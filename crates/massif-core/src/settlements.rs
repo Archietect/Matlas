@@ -581,6 +581,25 @@ impl Settlements {
         }
     }
 
+    /// Take away, locked or not, the villages, buildings and walls with no
+    /// column where `keep(x, z)` holds: what a map made smaller leaves of
+    /// them. Returns how many were taken.
+    pub fn keep_within(&mut self, keep: impl Fn(i32, i32) -> bool) -> usize {
+        let mut gone = Vec::new();
+        gone.extend(self.villages.iter().filter(|v| !v.outline.iter().any(|p| keep(p[0], p[1]))).map(|v| Item::Village(v.id)));
+        gone.extend(self.buildings.iter().filter(|b| !keep(b.origin[0], b.origin[2])).map(|b| Item::Building(b.id)));
+        gone.extend(self.walls.iter().filter(|w| !w.points.iter().any(|p| keep(p[0], p[2]))).map(|w| Item::Wall(w.id)));
+        for &item in &gone {
+            match item {
+                Item::Village(id) => self.villages.iter_mut().filter(|v| v.id == id).for_each(|v| v.locked = false),
+                Item::Building(id) => self.buildings.iter_mut().filter(|b| b.id == id).for_each(|b| b.locked = false),
+                Item::Wall(id) => self.walls.iter_mut().filter(|w| w.id == id).for_each(|w| w.locked = false),
+                Item::District(_) => {}
+            }
+        }
+        self.remove(&gone)
+    }
+
     /// Take items away: a village takes its districts, and its buildings
     /// and walls leave it (they stay on their own); locked ones stay.
     /// Returns how many were taken.

@@ -67,6 +67,7 @@ mod picker;
 mod player;
 mod quit;
 mod real_terrain;
+mod map_size;
 mod region_export;
 mod schem_export;
 mod report;

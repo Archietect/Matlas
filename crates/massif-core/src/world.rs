@@ -391,18 +391,7 @@ impl Dimension {
     /// Returns the ground tiles added.
     pub fn resize(&mut self, rect: BlockRect, blank: impl Fn() -> Tile) -> Vec<TilePos> {
         let inside: HashSet<TilePos> = rect.tiles().collect();
-        for level in &mut self.levels {
-            let out: Vec<TilePos> = level.positions().filter(|p| !inside.contains(p)).collect();
-            for pos in out {
-                level.remove(pos);
-            }
-        }
-        let out: Vec<ChunkPos> = self.voxels.iter().map(|(p, _)| p).filter(|p| !inside.contains(&p.tile())).collect();
-        for pos in out {
-            self.voxels.remove(pos);
-        }
-        // A structure stays while some of it is on the map still.
-        self.structures.retain(|s| !s.columns().intersect(&rect).is_empty());
+        self.keep_tiles(&inside);
         self.selection = None;
         let ground = self.ground_mut();
         let added: Vec<TilePos> = rect.tiles().filter(|p| !ground.contains(*p)).collect();
@@ -410,6 +399,60 @@ impl Dimension {
             ground.insert(pos, blank());
         }
         added
+    }
+}
+
+impl Dimension {
+    /// Drop the tiles of every level and the sculpted chunks outside
+    /// `inside`; the selection too when something was dropped. Returns
+    /// whether anything was.
+    pub fn keep_tiles(&mut self, inside: &HashSet<TilePos>) -> bool {
+        let mut dropped = false;
+        for level in &mut self.levels {
+            let out: Vec<TilePos> = level.positions().filter(|p| !inside.contains(p)).collect();
+            dropped |= !out.is_empty();
+            for pos in out {
+                level.remove(pos);
+            }
+        }
+        let out: Vec<ChunkPos> = self.voxels.iter().map(|(p, _)| p).filter(|p| !inside.contains(&p.tile())).collect();
+        dropped |= !out.is_empty();
+        for pos in out {
+            self.voxels.remove(pos);
+        }
+        let on_map = |x: i32, z: i32| inside.contains(&TilePos::containing(x, z));
+        let touches = |r: &BlockRect| r.tiles().any(|p| inside.contains(&p));
+        // A structure stays while some of it is on the map still.
+        let before = self.structures.len();
+        self.structures.retain(|s| touches(&s.columns()));
+        dropped |= self.structures.len() < before;
+        if self.forest.trees().any(|t| !on_map(t.x, t.z)) {
+            std::sync::Arc::make_mut(&mut self.forest).retain(|t| on_map(t.x, t.z));
+            dropped = true;
+        }
+        if self.settlements.villages.iter().any(|v| !v.outline.iter().any(|p| on_map(p[0], p[1])))
+            || self.settlements.buildings.iter().any(|b| !on_map(b.origin[0], b.origin[2]))
+            || self.settlements.walls.iter().any(|w| !w.points.iter().any(|p| on_map(p[0], p[2])))
+        {
+            std::sync::Arc::make_mut(&mut self.settlements).keep_within(on_map);
+            dropped = true;
+        }
+        // An area over no tile left goes; the others forget the ground they
+        // kept under tiles that went.
+        let before = self.areas.len();
+        self.areas.retain(|a| touches(&a.shape.bounds()));
+        dropped |= self.areas.len() < before;
+        for area in &mut self.areas {
+            if area.base.keys().any(|p| !inside.contains(p)) {
+                let area = std::sync::Arc::make_mut(area);
+                std::sync::Arc::make_mut(&mut area.base).retain(|p, _| inside.contains(p));
+                dropped = true;
+            }
+        }
+        if dropped {
+            self.selection = None;
+        }
+        dropped
     }
 }
 

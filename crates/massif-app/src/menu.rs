@@ -80,6 +80,8 @@ pub enum Command {
     RealTerrain,
     /// A script run on the map (see `run_script`).
     RunScript,
+    /// The map made larger or smaller by tiles.
+    MapSize,
     Ores,
     Analyse,
     Theme(ThemeChoice),
@@ -345,6 +347,7 @@ pub fn menus(state: &State) -> Vec<Menu> {
         },
         tipped(Command::Populate, Icon::TreeDeciduous, tr!("Populate whole map…"), map, tr!("Trees, plants, water plants, ores and villages laid as the game lays them, biome by biome: Massif's own layers and structures, to change afterwards")),
         tipped(Command::ReplaceTerrain(None), Icon::Replace, tr!("Replace terrain…"), map, tr!("Every column of one terrain painted with another, over the map or in the selection: to merge duplicates")),
+        tipped(Command::MapSize, Icon::Scaling, tr!("Map Size…"), map, tr!("Add tiles to any side of the map or take them away, the new land eased out of its edges")),
         tipped(Command::RealTerrain, Icon::Earth, tr!("Relief of a Real Place…"), map, tr!("The heights of a place on the Earth, into the selection or the whole map")),
         tipped(Command::ImportMask, Icon::ImageUp, tr!("Import Mask…"), map, tr!("An image painted onto the map: annotations, a layer, a terrain, a biome, water or the height")),
         tipped(Command::AddReference, Icon::ImagePlus, tr!("Add Reference Image…"), map, tr!("A picture over or under the map to trace over: shown only, never exported")),
