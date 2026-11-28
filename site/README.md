@@ -1,24 +1,42 @@
-# Massif's website
+# Massif website
 
-A static site built from the repository: the guide from `docs/guide.md` and
-`docs/terrain-graphs.md`, "What's new" from `.github/RELEASE_NOTES.md`, the
-figures and renders from `docs/assets`, the downloads from the latest GitHub
-release. `.github/workflows/pages.yml` publishes it on GitHub Pages on every
-push to `main` that touches them, and on every release.
+The site builds to static HTML, CSS and JavaScript in `site/dist/`. Node is
+needed only for the build. The guide and changelog come from this repository.
+The download page links to packages hosted by GitHub Releases. If the API is
+unavailable at build time, the page links to the releases on GitHub instead.
 
-```bash
+## Local preview
+
+```sh
 cd site
 npm ci
-node build.mjs --serve     # http://localhost:4321
+npm run dev
 ```
 
-- `site.config.mjs`: the Discord and Ko-fi links, the site's address, the
-  gallery's renders and their captions.
-- `src/home.mjs`: the home page's text and features, and `launch`, the next
-  release announced under the hero (its version, name and lines; once that
-  version is out, the banner says so by itself); `src/faq.mjs`: the FAQ.
-- `src/img`: the site's own pictures: the next release's mark.
-- `src/style.css`, `src/main.js`: the look and the little the browser does.
-- `build.mjs`: the Markdown to pages, the links between them, the releases.
+Open <http://localhost:4321/>. Use `SITE_BASE=/Massif npm run dev` to serve
+the same path prefix as the GitHub Pages project.
 
-The fonts are Geist and Geist Mono (SIL Open Font License, `src/fonts/OFL.txt`).
+- `site.config.mjs` contains the canonical site URL and community links.
+- `src/home.mjs` contains the landing page. The annotated guide images live in `docs/assets/workspaces`.
+- `src/style.css` and `src/main.js` provide styling and browser interactions.
+- `build.mjs` builds the pages, reads GitHub Releases and copies the files for deployment.
+
+## GitHub Pages
+
+In the repository's **Settings → Pages**, set the source to **GitHub Actions**.
+The Website workflow deploys after relevant pushes to `main`, after a release
+has been published, or on demand through **Actions → Website → Run workflow**.
+The workflow gets the path prefix from GitHub. For a custom domain, update
+the canonical URL in `site.config.mjs` as well.
+
+Geist and Geist Mono are bundled under the SIL Open Font License
+(`src/fonts/OFL.txt`).
+
+## Documentation languages
+
+The guide links to English, French, Spanish, German and Russian editions
+under `/guide/{language}/{document}/`. English is built from the Markdown
+files in `docs/`. The four translated editions are stored as HTML article
+fragments in `src/manual/{language}/`. They share the original heading
+IDs, code examples and image files. Update the matching articles when
+changing the English source. No translation service runs on GitHub Pages.

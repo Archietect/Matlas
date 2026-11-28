@@ -15,6 +15,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 import config from './site.config.mjs';
+import { languageLinks, writeManual } from './src/manual.mjs';
 import { home } from './src/home.mjs';
 import { faq } from './src/faq.mjs';
 import { groups } from './src/guide.mjs';
@@ -35,17 +36,24 @@ const plain = (md) => md.replace(/\*\*|`|\*/g, '').replace(/\[([^\]]+)\]\([^)]+\
 
 async function releases() {
   try {
-    const headers = { 'User-Agent': 'massif-site-build', Accept: 'application/vnd.github+json' };
+    const headers = { 'User-Agent': 'massif-site-build', Accept: 'application/vnd.github.full+json' };
     if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-    const res = await fetch(`https://api.github.com/repos/${config.repo}/releases?per_page=50`, { headers });
-    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-    const list = (await res.json()).filter((r) => !r.draft && !r.prerelease);
+    const list = [];
+    for (let page = 1; ; page++) {
+      const res = await fetch(`https://api.github.com/repos/${config.repo}/releases?per_page=100&page=${page}`, { headers, signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+      const batch = await res.json();
+      list.push(...batch.filter((r) => !r.draft));
+      if (batch.length < 100) break;
+    }
     return list.map((r) => ({
       version: r.tag_name.replace(/^v/, ''),
+      route: `/whats-new/${encodeURIComponent(r.tag_name)}/`,
+      preview: r.prerelease,
+      notes: r.body_html || (r.body ? `<pre class="raw-notes">${esc(r.body)}</pre>` : '<p>No release notes were published for this version.</p>'),
       date: r.published_at,
       url: r.html_url,
       assets: r.assets.map((a) => ({ name: a.name, size: a.size, url: a.browser_download_url })),
-      notes: releaseSection(r.body || '', r.tag_name.replace(/^v/, '')),
     }));
   } catch (e) {
     console.warn(`No releases from GitHub (${e.message}): the download buttons link to the releases page.`);
@@ -53,44 +61,23 @@ async function releases() {
   }
 }
 
-// A release's own part of its notes: the release publishes the whole notes
-// file, newest first, so its section is the one named after it.
-function releaseSection(body, version) {
-  const parts = body.split(/^(?=## )/m);
-  const own = parts.find((p) => p.startsWith(`## New in ${version}`)) || parts.find((p) => p.startsWith('## In this version'));
-  return own ? own.replace(/^## .*\n/, '').trim() : '';
+const packages = [
+  { id: 'windows', label: 'Windows ZIP', format: 'ZIP', pattern: /^Massif-.*windows.*\.zip$/i },
+  { id: 'macos', label: 'macOS DMG', format: 'DMG', pattern: /^Massif-.*macos\.dmg$/i },
+  { id: 'macos-zip', label: 'macOS ZIP', format: 'ZIP', pattern: /^Massif-.*macos\.zip$/i },
+  { id: 'linux', label: 'Linux TAR.GZ', format: 'TAR.GZ', pattern: /^Massif-.*linux.*\.tar\.gz$/i },
+  { id: 'cli', label: 'macOS CLI', format: 'ZIP', pattern: /^massif-cli-.*macos\.zip$/i },
+];
+
+function releaseFiles(release) {
+  if (!release) return [];
+  return packages.flatMap(({ pattern, id, label, format }) => {
+    const asset = release.assets.find((a) => pattern.test(a.name));
+    return asset ? [{ ...asset, id, label, format }] : [];
+  });
 }
 
-// What a release offers, by system, for the list of every version.
-function files(r) {
-  const mb = (a) => `${Math.round(a.size / 1e6)} MB`;
-  const kinds = [
-    ['Windows', /windows.*\.zip$/i], ['macOS', /^Massif-.*macos\.dmg$/i], ['macOS .zip', /^Massif-.*macos\.zip$/i],
-    ['Linux', /linux.*\.tar\.gz$/i], ['CLI for macOS', /^massif-cli-.*macos\.zip$/i],
-  ];
-  return kinds.map(([label, re]) => { const a = r.assets.find((x) => re.test(x.name)); return a && { label, url: a.url, size: mb(a), name: a.name }; }).filter(Boolean);
-}
-
-const cmp = (a, b) => {
-  const x = a.split('.').map(Number), y = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
-  return 0;
-};
-
-// The files a visitor downloads, by system.
-function downloads(latest) {
-  const pick = (re) => latest?.assets.find((a) => re.test(a.name));
-  const all = `${REPO}/releases/latest`;
-  const mb = (a) => (a ? `${Math.round(a.size / 1e6)} MB` : '');
-  const win = pick(/windows.*\.zip$/i), dmg = pick(/^Massif-.*macos\.dmg$/i), mzip = pick(/^Massif-.*macos\.zip$/i), lin = pick(/linux.*\.tar\.gz$/i), cli = pick(/^massif-cli-.*macos\.zip$/i);
-  return {
-    version: latest?.version || '',
-    page: latest?.url || all,
-    windows: { label: 'Windows', file: win?.name || 'Massif-…-windows-x86_64.zip', url: win?.url || all, size: mb(win) },
-    macos: { label: 'macOS', file: dmg?.name || 'Massif-…-macos.dmg', url: dmg?.url || all, size: mb(dmg), zip: mzip?.url, cli: cli?.url },
-    linux: { label: 'Linux', file: lin?.name || 'Massif-…-linux-x86_64.tar.gz', url: lin?.url || all, size: mb(lin) },
-  };
-}
+const sizeLabel = (bytes) => `${(bytes / 1e6).toLocaleString('en-GB', { maximumFractionDigits: 1 })} MB`;
 
 // ── Markdown ────────────────────────────────────────────────────────────
 
@@ -126,7 +113,6 @@ const docPages = [];
   }
   for (const p of all) if (!listed.has(p)) docPages.push(Object.assign(p, { group: 'More', summary: '' }));
 }
-const hasGallery = config.gallery.length > 0;
 
 // Where every heading of the docs ended up: "guide.md#rivers" → its page.
 const anchors = new Map();
@@ -139,18 +125,22 @@ for (const p of docPages) {
     if (!anchors.has(k)) anchors.set(k, `${p.path}#${slug(m[1])}`);
   }
 }
-const pageFor = (s) => docPages.find((p) => p.file === 'docs/guide.md' && p.slug === s);
 
 function resolveLink(href, file) {
-  if (/^(https?:|mailto:)/.test(href)) return href;
+  if (/^(https?:|mailto:)/.test(href) || href.startsWith('/')) return href;
   const doc = path.basename(file);
   if (href.startsWith('#')) return url(anchors.get(`${doc}#${href.slice(1)}`) || anchors.get(doc));
   const [p, hash] = href.split('#');
   const target = path.normalize(path.join(path.dirname(file), p));
+  if (/^docs\/assets\/(workspaces|renders)\//.test(target)) return url(target.slice(4));
+  if (target.startsWith('docs/images/')) return url(target.slice(4));
   if (target === 'README.md') return url('/');
   if (target.startsWith('docs/') && anchors.has(path.basename(target))) {
     const key = hash ? `${path.basename(target)}#${hash}` : path.basename(target);
     return url(anchors.get(key) || anchors.get(path.basename(target)));
+  }
+  if (/^docs\/[^/]+\.md$/.test(target) && fs.existsSync(path.join(root, target))) {
+    return url(`/guide/en/${path.basename(target, '.md')}/${hash ? '#' + hash : ''}`);
   }
   return `${REPO}/${/\.\w+$/.test(target) ? 'blob' : 'tree'}/main/${target}${hash ? '#' + hash : ''}`;
 }
@@ -164,6 +154,10 @@ function markdown(md, file = 'docs/guide.md', opts = {}) {
         const level = Math.min(6, depth + (opts.shift || 0));
         const id = slug(text);
         return `<h${level} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${inner}</h${level}>\n`;
+      },
+      image({ href, title, text }) {
+        const src = resolveLink(href, file);
+        return `<img src="${esc(src)}" alt="${esc(text)}"${title ? ` title="${esc(title)}"` : ''} loading="lazy" decoding="async">`;
       },
       link({ href, title, tokens }) {
         const h = resolveLink(href, file);
@@ -209,22 +203,19 @@ const icon = {
   list: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>',
   search: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
   chevron: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>',
-  arrow: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>',
   heart: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg>',
-  down: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4 7.5 8 11.5l4-4M3 14h10"/></svg>',
 };
 
 const nav = [
   ['Features', '/#features'],
-  ...(config.gallery.length ? [['Gallery', '/gallery/']] : []),
   ['Guide', '/guide/'],
   ["What's new", '/whats-new/'],
   ['FAQ', '/faq/'],
 ];
 
-function shell({ title, description, active = '', body, wide = false }) {
+function shell({ title, description, active = '', body, wide = false, route = '/' }) {
   const full = title ? `${title} · Massif` : 'Massif · The map editor for Minecraft';
-  const desc = description || 'A map editor for Minecraft Java worlds in the spirit of WorldPainter, with a node-based terrain generator in the spirit of Gaea, written in Rust.';
+  const desc = description || 'Massif is a free, open-source world editor for Minecraft Java Edition. Paint maps, create terrain with nodes and sculpt in 3D.';
   // The menu of narrow screens opens the guide at each group's first page.
   const guideGroups = docPages.filter((p, i) => i === 0 || docPages[i - 1].group !== p.group);
   const navLinks = nav.map(([t, h]) => `<a href="${url(h)}"${active === t ? ' aria-current="page"' : ''}>${t}</a>`).join('');
@@ -238,8 +229,11 @@ function shell({ title, description, active = '', body, wide = false }) {
 <meta property="og:title" content="${esc(full)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="website">
-${config.url ? `<meta property="og:image" content="${config.url}/assets/renders/canyon.jpg">\n` : ''}<meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta property="og:image" content="${config.url}/assets/workspaces/map-editor.webp">
+<meta property="og:url" content="${config.url}${route}">
+${route !== '/404.html' ? `<link rel="canonical" href="${config.url}${route}">` : '<meta name="robots" content="noindex">'}
+<meta name="theme-color" content="#101510" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f7ef" media="(prefers-color-scheme: light)">
 <link rel="icon" href="${url('/assets/icon.png')}" type="image/png">
 <link rel="preload" href="${url('/assets/fonts/Geist-Variable.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${url('/assets/style.css')}">
@@ -256,14 +250,14 @@ ${config.url ? `<meta property="og:image" content="${config.url}/assets/renders/
       <a class="icon-btn" href="${REPO}" aria-label="Massif on GitHub" rel="noopener">${icon.github}</a>
       ${config.discord ? `<a class="icon-btn hide-xs" href="${esc(config.discord)}" aria-label="Massif's Discord" rel="noopener">${icon.discord}</a>` : ''}
       <button class="icon-btn theme-btn" type="button" aria-label="Switch between light and dark">${icon.sun}${icon.moon}</button>
-      <a class="pill pill-solid small hide-sm" href="${url('/download/')}">Download</a>
+      <a class="pill pill-solid small hide-sm" href="${url('/download/')}"${active === 'Download' ? ' aria-current="page"' : ''}>Download</a>
       <button class="pill pill-ghost small menu-btn" type="button" aria-expanded="false" aria-controls="sheet">${icon.menu}${icon.close}Menu</button>
     </div>
   </div>
   <nav class="sheet" id="sheet" aria-label="Main menu" hidden>
     <div class="sheet-links">${navLinks}</div>
     ${guideGroups.length ? `<div class="sheet-guide"><h2>In the guide</h2><div>${guideGroups.map((g) => `<a href="${url(g.path)}">${esc(g.group)}</a>`).join('')}</div></div>` : ''}
-    <a class="pill pill-solid big" href="${url('/download/')}">${icon.down}Download Massif</a>
+    <a class="pill pill-solid big" href="${url('/download/')}">Download Massif</a>
     <div class="sheet-more"><a href="${REPO}" rel="noopener">${icon.github}GitHub</a>${config.kofi ? `<a href="${esc(config.kofi)}" rel="noopener">${icon.heart}Ko-fi</a>` : ''}${config.discord ? `<a href="${esc(config.discord)}" rel="noopener">${icon.discord}Discord</a>` : ''}</div>
   </nav>
 </header>
@@ -286,22 +280,16 @@ function footer() {
   <div class="foot-in">
     <div class="foot-brand">
       <a class="brand" href="${url('/')}"><img src="${url('/assets/icon.png')}" alt="" width="24" height="24">Massif</a>
-      <p>A map editor for Minecraft Java worlds, written in Rust. Free and open source under the GPL-3.0.</p>
+      <p>A map editor for Minecraft Java worlds, written in Rust. Free and open source under the GPL-3.0-or-later.</p>
     </div>
     <div class="foot-cols">
-      <div><h2>Product</h2><a href="${url('/#features')}">Features</a>${hasGallery ? `<a href="${url('/gallery/')}">Gallery</a>` : ''}<a href="${url('/whats-new/')}">What's new</a><a href="${url('/download/')}">Download</a></div>
+      <div><h2>Product</h2><a href="${url('/#features')}">Features</a><a href="${url('/whats-new/')}">What's new</a><a href="${url('/download/')}">Download</a></div>
       <div><h2>Learn</h2><a href="${url('/guide/')}">Guide</a><a href="${url('/guide/terrain-graphs/')}">Terrain graphs</a><a href="${url('/faq/')}">FAQ</a><a href="${REPO}/blob/main/docs/internals.md" rel="noopener">How it works</a></div>
       <div><h2>Community</h2>${community}<a href="${REPO}/issues" rel="noopener">Report a bug</a></div>
     </div>
   </div>
   <div class="foot-base"><span>Massif is not affiliated with Mojang or Microsoft. Minecraft is a trademark of Mojang Synergies AB.</span></div>
 </footer>`;
-}
-
-// A Hairline figure of docs/assets, in both themes: the solids are filled
-// with the colour of GitHub's page, here with the colour of the card.
-function figure(name, alt) {
-  return `<span class="fig"><img class="on-light" src="${url(`/assets/fig/${name}-light.svg`)}" alt="${esc(alt)}" decoding="async" width="400" height="270"><img class="on-dark" src="${url(`/assets/fig/${name}-dark.svg`)}" alt="${esc(alt)}" decoding="async" width="400" height="270"></span>`;
 }
 
 // ── Pages ───────────────────────────────────────────────────────────────
@@ -339,6 +327,7 @@ function guidePage(p, i) {
   <article class="prose">
     <p class="eyebrow">${esc(p.group)}</p>
     <h1>${esc(p.title)}</h1>
+    ${languageLinks(url, path.basename(p.file, '.md'), p.slug ? '#' + p.slug : '')}
     ${p.summary ? `<p class="summary">${esc(p.summary)}</p>` : ''}
     ${markdown(p.md, p.file)}
     <nav class="pager" aria-label="Pages">
@@ -349,7 +338,7 @@ function guidePage(p, i) {
   </article>
   ${toc ? `<aside class="toc"><h2>On this page</h2>${toc}</aside>` : '<aside class="toc"></aside>'}
 </div>`;
-  return shell({ title: p.title, active: 'Guide', body, wide: true, description: p.summary || plain(p.md.split('\n\n')[0]).slice(0, 180) });
+  return shell({ title: p.title, route: p.path, active: 'Guide', body, wide: true, description: p.summary || plain(p.md.split('\n\n')[0]).slice(0, 180) });
 }
 
 // What the guide's search box looks through.
@@ -362,92 +351,111 @@ function searchIndex() {
 }
 
 function whatsNew(notes, rels) {
+  if (rels.length) {
+    const rows = rels.map((r) => `<article class="version archive-row" id="v${esc(r.version)}">
+      <h2><a class="text-link" href="${url(r.route)}">Massif ${esc(r.version)}</a></h2>
+      <span>${r.preview ? 'Pre-release' : 'Stable'} · ${esc(r.date.slice(0, 10))}</span>
+    </article>`).join('');
+    return shell({ title: "What's new", active: "What's new", route: '/whats-new/', body: `<div class="page narrow"><header class="page-head"><h1>Release notes</h1><p class="lede">Choose a version to read its complete changelog and download its files.</p></header><div class="versions-list">${rows}</div></div>` });
+  }
   const dates = new Map(rels.map((r) => [r.version, r]));
   const fmt = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const items = notes.versions.map((v) => {
     const r = dates.get(v.version);
-    const meta = r ? `<a href="${r.url}" rel="noopener">${fmt(r.date)}</a>` : '<span class="tag">In progress</span>';
+    const meta = r ? `<a href="${esc(r.url)}" rel="noopener">${fmt(r.date)}</a>` : '';
     return `<section class="release" id="v${v.version}">
   <div class="release-head"><h2><a href="#v${v.version}">${v.version}</a></h2>${meta}</div>
   <div class="release-body">${v.entries.map((e) => `<div class="entry">${e.title ? `<h3>${markdown(e.title).replace(/^<p>|<\/p>\n?$/g, '')}</h3>` : ''}${markdown(e.md, '.github/RELEASE_NOTES.md')}</div>`).join('')}</div>
 </section>`;
   }).join('\n');
   const body = `<div class="page narrow">
-  <header class="page-head"><p class="eyebrow">Changelog</p><h1>What's new</h1><p class="lede">Every release of Massif, newest first, as its release notes tell it. The one at the top is still being made when it says so.</p></header>
+  <header class="page-head"><h1>What's new</h1><p class="lede">Development and release notes for Massif, newest first.</p></header>
   <div class="releases">${items}
   <section class="release" id="earlier"><div class="release-head"><h2><a href="#earlier">Earlier</a></h2></div><div class="release-body prose">${markdown(notes.earlier, '.github/RELEASE_NOTES.md')}</div></section>
   </div>
 </div>`;
-  return shell({ title: "What's new", active: "What's new", body, description: 'Every release of Massif, newest first.' });
+  return shell({ title: "What's new", route: '/whats-new/', active: "What's new", body, description: 'Every release of Massif, newest first.' });
 }
 
-function gallery() {
-  const items = config.gallery.map((g, i) => `<figure class="shot"><button type="button" class="shot-open" data-full="${url('/assets/renders/' + g.file)}" data-alt="${esc(g.alt)}" aria-label="Enlarge: ${esc(g.alt)}"><img src="${url('/assets/renders/' + g.file)}" alt="${esc(g.alt)}" loading="${i < 2 ? 'eager' : 'lazy'}"></button><figcaption><strong>${esc(g.title)}</strong><span>${esc(g.alt)}</span></figcaption></figure>`).join('');
-  const body = `<div class="page">
-  <header class="page-head"><p class="eyebrow">Gallery</p><h1>Made with Massif</h1><p class="lede">Maps made and rendered in Massif.</p></header>
-  <div class="gallery">${items}</div>
-</div>
-<dialog class="lightbox"><form method="dialog"><button class="icon-btn close" aria-label="Close">✕</button></form><img alt=""></dialog>`;
-  return shell({ title: 'Gallery', active: 'Gallery', body, description: 'Maps made and rendered in Massif.' });
-}
-
-function downloadPage(dl, rels) {
+function downloadPage(latest, rels) {
+  const releasesUrl = `${REPO}/releases`;
+  const releaseUrl = latest?.url || `${releasesUrl}/latest`;
+  const latestFiles = releaseFiles(latest);
+  const platforms = [
+    {
+      id: 'windows', label: 'Windows', requirements: 'Windows 10 or 11 · x86-64',
+      steps: `<li>Extract the ZIP and open <code>Massif.exe</code>.</li>
+        <li>If Microsoft Defender SmartScreen prompts you, verify that the archive came from the Massif GitHub repository before choosing <strong>More info ▸ Run anyway</strong>, when offered.</li>`,
+    },
+    {
+      id: 'macos', label: 'macOS', requirements: 'Apple silicon and Intel · Universal',
+      steps: `<li>Open the disk image and drag Massif into Applications. If you downloaded a ZIP, extract it and move Massif to Applications.</li>
+        <li>If macOS blocks the first launch, verify the download source, then go to <strong>System Settings ▸ Privacy &amp; Security</strong> and use <strong>Open Anyway</strong> if available.</li>`,
+    },
+    {
+      id: 'linux', label: 'Linux', requirements: 'x86-64 · Vulkan or OpenGL',
+      steps: '<li>Extract the archive and run <code>./massif</code> from the extracted folder.</li><li>Use current drivers for your graphics card.</li>',
+    },
+  ];
+  const crossPlatform = platforms.map(({ id, label, requirements, steps }) => {
+    const file = latestFiles.find((f) => f.id === id) || (id === 'macos' && latestFiles.find((f) => f.id === 'macos-zip'));
+    const zip = id === 'macos' && file?.id === 'macos' && latestFiles.find((f) => f.id === 'macos-zip');
+    return `<article class="os-card" id="${id}" data-os="${id}">
+      <div class="os-head"><h2>${label}</h2><p>${requirements}</p></div>
+      ${file
+        ? `<a class="pill pill-solid" href="${esc(file.url)}" aria-label="Download ${file.format} for ${label}">Download ${file.format}</a>
+           <p class="file">${esc(file.name)} · ${sizeLabel(file.size)}</p>`
+        : `<a class="pill pill-ghost" href="${esc(releaseUrl)}">Find ${label} builds on GitHub</a>`}
+      ${zip ? `<a class="text-link" href="${esc(zip.url)}">Download macOS ZIP · ${sizeLabel(zip.size)}</a>` : ''}
+      <details><summary>Installation</summary><ol class="steps">${steps}</ol></details>
+    </article>`;
+  }).join('');
+  const cli = latestFiles.find((f) => f.id === 'cli');
   const notStart = docPages.find((p) => p.slug === 'if-massif-does-not-start');
-  const card = (os, steps) => `<section class="os-card" id="${os}" data-os="${os}">
-  <div class="os-head"><h2>${dl[os].label}</h2><span class="muted">${{ windows: 'Windows 10 and 11, 64-bit', macos: 'macOS 11 or later, Apple silicon and Intel', linux: 'x86-64' }[os]}</span></div>
-  <a class="pill pill-solid" href="${dl[os].url}">${icon.down}Download for ${dl[os].label}</a>
-  <p class="file"><code>${esc(dl[os].file)}</code>${dl[os].size ? ` · ${dl[os].size}` : ''}</p>
-  <ol class="steps">${steps}</ol>
-</section>`;
-  const body = `<div class="page mid">
-  <header class="page-head"><p class="eyebrow">Download</p><h1>Get Massif${dl.version ? ` ${dl.version}` : ''}</h1><p class="lede">Free, for Windows, macOS and Linux. Massif reads the real Minecraft blocks from the game installed on your computer (official launcher, CurseForge, Prism); nothing from the game is included.</p>
-  <p class="head-links"><a href="${dl.page}" rel="noopener">Release page ${icon.arrow}</a><a href="${url('/whats-new/')}">What's new ${icon.arrow}</a></p></header>
-  <div class="os-cards">
-  ${card('windows', `<li>Unzip the file, then run <code>Massif.exe</code>.</li>
-    <li>Massif is not signed by Microsoft. If SmartScreen stops it, choose <strong>More info ▸ Run anyway</strong>.</li>
-    <li>On Windows 11 with <strong>Smart App Control</strong> on, Windows blocks apps that are not signed and offers no “Run anyway”. Massif can only run there with Smart App Control off, in <strong>Windows Security ▸ App &amp; browser control ▸ Smart App Control settings</strong>. That choice protects the whole computer: make it knowingly.</li>`)}
-  ${card('macos', `<li>Open the <code>.dmg</code> and drag Massif to Applications${dl.macos.zip ? ` (or take the <a href="${dl.macos.zip}">.zip</a>)` : ''}.</li>
-    <li>Massif is not notarized by Apple. The first time, right-click Massif ▸ <strong>Open</strong>, then <strong>Open</strong> again; or run <code>xattr -dr com.apple.quarantine /Applications/Massif.app</code>.</li>
-    <li>One app for both Apple silicon and Intel Macs.</li>`)}
-  ${card('linux', `<li>Extract the archive, then run <code>massif</code>.</li>
-    <li>Massif draws with Vulkan or OpenGL: keep the graphics driver up to date.</li>`)}
-  </div>
-  ${config.discord ? `<section class="support">
-    <span class="support-icon">${icon.discord}</span>
-    <div><h2>Questions, or a bug?</h2><p>Ask on Massif's Discord, show your maps, and send problems to <strong>#bug-reports</strong>. In the app: <strong>Help ▸ Join the Discord…</strong></p></div>
-    <a class="pill pill-ghost" href="${esc(config.discord)}" rel="noopener">Join the Discord ${icon.arrow}</a>
-  </section>` : ''}
-  ${config.kofi ? `<section class="support">
-    <span class="support-icon">${icon.heart}</span>
-    <div><h2>Support Massif</h2><p>Massif is free and made in the open. If it helps your maps, a coffee on Ko-fi helps it grow.</p></div>
-    <a class="pill pill-ghost" href="${esc(config.kofi)}" rel="noopener">Support on Ko-fi ${icon.arrow}</a>
-  </section>` : ''}
-  <section class="versions" id="all-versions"${rels.length ? '' : ' data-empty'}>
-    <div class="versions-head"><h2>Every version</h2><a href="${REPO}/releases" rel="noopener">On GitHub ${icon.arrow}</a></div>
-    <div class="versions-list">${rels.map((r, i) => {
-      const fmt = new Date(r.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-      return `<details class="version"${i === 0 ? ' open' : ''}>
-        <summary><span class="v-name">${esc(r.version)}</span>${i === 0 ? '<span class="tag accent">Latest</span>' : ''}<span class="v-date">${fmt}</span></summary>
+  const body = `<div class="page">
+  <header class="page-head download-head">
+    <p class="eyebrow">${latest ? `Stable release · ${esc(latest.version)}` : 'Desktop application'}</p>
+    <h1>Download Massif</h1>
+    <p class="lede">Choose a build for your computer. Massif is free and open source, and uses the blocks and textures from your own installation of Minecraft Java Edition.</p>
+    <p class="head-links"><a class="text-link" href="${esc(releaseUrl)}">Latest release on GitHub</a><a class="text-link" href="${url(latest?.route || '/whats-new/')}">Release notes</a><a class="text-link" href="#all-versions">All versions</a></p>
+  </header>
+  <div class="os-cards">${crossPlatform}</div>
+
+  <section class="versions" id="all-versions">
+    <div class="versions-head"><h2>All versions</h2><a class="text-link" href="${releasesUrl}">All releases and previews on GitHub</a></div>
+    <div class="versions-list">${rels.map((r) => {
+      const date = new Date(r.date);
+      const formatted = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+      return `<details class="version">
+        <summary><span class="v-name">Massif ${esc(r.version)} · ${r.preview ? 'Pre-release' : 'Stable'}</span><time class="v-date" datetime="${esc(r.date)}">${formatted}</time></summary>
         <div class="v-body">
-          <div class="v-files">${files(r).map((f) => `<a class="file-pill" href="${f.url}" title="${esc(f.name)}">${icon.down}${f.label}<span>${f.size}</span></a>`).join('')}</div>
-          ${r.notes ? `<details class="v-notes"><summary>Release notes</summary><div class="prose">${markdown(r.notes, '.github/RELEASE_NOTES.md')}</div></details>` : ''}
-          <a class="v-link" href="${r.url}" rel="noopener">Release ${esc(r.version)} on GitHub ${icon.arrow}</a>
+          <div class="v-files">${releaseFiles(r).map((f) => `<a class="file-pill" href="${esc(f.url)}" title="${esc(f.name)}">${f.label}<span>${sizeLabel(f.size)}</span></a>`).join('')}</div>
+          <a class="text-link" href="${url(r.route)}">Full changelog for ${esc(r.version)}</a>
         </div>
       </details>`;
     }).join('')}</div>
+    ${!rels.length ? '<p class="muted">Browse previous releases on GitHub.</p>' : ''}
   </section>
-  <section class="prose block">
-    <h2 id="command-line">The command line</h2>
-    <p><code>massif-cli</code> creates, inspects, verifies, imports and exports worlds without opening the editor. It comes with the Windows and Linux builds${dl.macos.cli ? `, and <a href="${dl.macos.cli}">separately for macOS</a>` : ', and separately for macOS'}.</p>
-    <h2 id="build-from-source">Build from source</h2>
-    <p>Massif needs a Rust toolchain; the exact version is pinned in <code>rust-toolchain.toml</code> and <code>rustup</code> installs it.</p>
-    <pre><code>git clone ${REPO}.git
+
+  <div class="download-extras">
+    <section id="command-line">
+      <h2>Command line</h2>
+      <p>Use <code>massif-cli</code> to create, inspect, verify, import and export worlds. It comes with the Windows and Linux packages.</p>
+      <a class="text-link" href="${esc(cli?.url || releaseUrl)}">${cli ? `Download macOS CLI · ${sizeLabel(cli.size)}` : 'Find the macOS CLI on GitHub'}</a>
+    </section>
+    <section id="build-from-source">
+      <h2>Build from source</h2>
+      <p>Clone the repository and use the Rust toolchain pinned in the project.</p>
+      <div class="prose"><pre><code>git clone ${REPO}.git
 cd Massif
-cargo run --release -p massif-app</code></pre>
-  </section>
-  ${notStart ? `<section class="prose block"><h2 id="if-massif-does-not-start">If Massif does not start</h2>${markdown(notStart.md, notStart.file, { shift: 1 })}</section>` : ''}
+cargo run --release -p massif-app</code></pre></div>
+      <a class="text-link" href="${REPO}/blob/main/docs/development.md">Development guide</a>
+    </section>
+  </div>
+
+  ${notStart ? `<details class="download-help prose" id="if-massif-does-not-start"><summary>If Massif does not start</summary>${markdown(notStart.md, notStart.file, { shift: 1 })}</details>` : ''}
 </div>`;
-  return shell({ title: 'Download', body, description: 'Download Massif for Windows, macOS and Linux.' });
+  return shell({ title: 'Download', active: 'Download', route: '/download/', body, description: 'Download Massif for Windows, macOS and Linux.' });
 }
 
 function faqPage() {
@@ -455,11 +463,11 @@ function faqPage() {
   <header class="page-head"><p class="eyebrow">FAQ</p><h1>Questions</h1><p class="lede">The short answers. The <a href="${url('/guide/')}">guide</a> has the long ones.</p></header>
   <div class="faq">${faq({ url, REPO, config }).map(([q, a], i) => `<details${i === 0 ? ' open' : ''}><summary>${esc(q)}</summary><div class="prose">${markdown(a)}</div></details>`).join('')}</div>
 </div>`;
-  return shell({ title: 'FAQ', active: 'FAQ', body, description: 'Short answers about Massif.' });
+  return shell({ title: 'FAQ', route: '/faq/', active: 'FAQ', body, description: 'Short answers about Massif.' });
 }
 
 function notFound() {
-  return shell({ title: 'Not found', body: `<div class="page narrow center"><p class="eyebrow">404</p><h1>No block here</h1><p class="lede">This page does not exist, or not any more.</p><p><a class="pill pill-solid" href="${url('/')}">Back home</a></p></div>` });
+  return shell({ title: 'Not found', route: '/404.html', body: `<div class="page narrow center"><p class="eyebrow">404</p><h1>No block here</h1><p class="lede">This page does not exist, or not any more.</p><p><a class="pill pill-solid" href="${url('/')}">Back home</a></p></div>` });
 }
 
 // ── Write it all ────────────────────────────────────────────────────────
@@ -472,47 +480,45 @@ function write(p, html) {
 
 function copyAssets() {
   const a = path.join(out, 'assets');
-  fs.mkdirSync(path.join(a, 'fig'), { recursive: true });
   fs.mkdirSync(path.join(a, 'renders'), { recursive: true });
   fs.mkdirSync(path.join(a, 'fonts'), { recursive: true });
-  for (const f of fs.readdirSync(path.join(root, 'docs/assets'))) {
-    // The README's pixel banner is not on the site: the home page has the next release's.
-    if (!f.endsWith('.svg') || f.startsWith('hero')) continue;
-    // The figures hide what is behind their solids with the page's colour.
-    const svg = read(`docs/assets/${f}`).replaceAll('#0d1117', '#0f0f11');
-    fs.writeFileSync(path.join(a, 'fig', f), svg);
+  const guideImages = path.join(root, 'docs/images');
+  if (fs.existsSync(guideImages)) fs.cpSync(guideImages, path.join(out, 'images'), { recursive: true });
+  fs.cpSync(path.join(root, 'docs/assets/workspaces'), path.join(a, 'workspaces'), { recursive: true });
+  for (const file of ['gradient-editor.jpg', 'gradient-patch.jpg']) {
+    fs.copyFileSync(path.join(root, 'docs/assets/renders', file), path.join(a, 'renders', file));
   }
-  for (const f of fs.readdirSync(path.join(root, 'docs/assets/renders'))) fs.copyFileSync(path.join(root, 'docs/assets/renders', f), path.join(a, 'renders', f));
   for (const f of fs.readdirSync(path.join(here, 'src/fonts'))) fs.copyFileSync(path.join(here, 'src/fonts', f), path.join(a, 'fonts', f));
-  // The site's own pictures: the next release's mark.
-  fs.mkdirSync(path.join(a, 'img'), { recursive: true });
-  for (const f of fs.readdirSync(path.join(here, 'src/img'))) fs.copyFileSync(path.join(here, 'src/img', f), path.join(a, 'img', f));
   fs.copyFileSync(path.join(root, 'crates/massif-app/assets/icon.png'), path.join(a, 'icon.png'));
-  fs.writeFileSync(path.join(a, 'style.css'), fs.readFileSync(path.join(here, 'src/style.css'), 'utf8').replaceAll('url(/assets/', `url(${BASE}/assets/`));
+  fs.copyFileSync(path.join(here, 'src/style.css'), path.join(a, 'style.css'));
   fs.copyFileSync(path.join(here, 'src/main.js'), path.join(a, 'main.js'));
 }
 
 async function build() {
   const t0 = Date.now();
   fs.rmSync(out, { recursive: true, force: true });
-  const rels = await releases();
-  const latest = rels.slice().sort((a, b) => cmp(b.version, a.version))[0];
-  const dl = downloads(latest);
+  const rels = (await releases()).sort((a, b) => b.date.localeCompare(a.date));
+  const latest = rels.find((r) => !r.preview);
   const notes = releaseNotes();
   copyAssets();
-  const ctx = { url, esc, REPO, icon, figure, dl, latest, cmp, config, markdown, guideLink: (s) => (pageFor(s) ? url(pageFor(s).path) : '') };
+  const ctx = { url, esc, REPO, latest };
   write('/', shell({ body: home(ctx) }));
-  if (hasGallery) write('/gallery/', gallery());
   fs.writeFileSync(path.join(out, 'assets/search.json'), JSON.stringify(searchIndex()));
   write('/whats-new/', whatsNew(notes, rels));
-  write('/download/', downloadPage(dl, rels.slice().sort((a, b) => cmp(b.version, a.version))));
+  for (const r of rels) {
+    const assets = r.assets.map((a) => `<a class="file-pill" href="${esc(a.url)}">${esc(a.name)} <span>${sizeLabel(a.size)}</span></a>`).join('');
+    write(r.route, shell({ title: `Massif ${r.version} release notes`, route: r.route, active: "What's new", body: `<div class="page narrow">
+      <header class="page-head"><p><a class="text-link" href="${url('/whats-new/')}">All release notes</a></p><p class="eyebrow">${r.preview ? 'Pre-release' : 'Stable release'} · ${esc(r.date.slice(0, 10))}</p><h1>Massif ${esc(r.version)}</h1>
+      <p class="head-links"><a class="text-link" href="#files">Download files</a><a class="text-link" href="${esc(r.url)}">Original release on GitHub</a></p></header>
+      <article class="prose">${r.notes}</article><section id="files"><h2>Downloads</h2><div class="v-files">${assets || 'No binaries were attached to this release.'}</div></section></div>` }));
+  }
+  write('/download/', downloadPage(latest, rels));
   write('/faq/', faqPage());
   docPages.forEach((p, i) => write(p.path, guidePage(p, i)));
+  const manualPages = writeManual({ docs: path.join(root, 'docs'), translations: path.join(here, 'src/manual'), repo: REPO, url, esc, write });
   write('/404.html', notFound());
-  // The download button, kept for main.js to update without a rebuild.
-  fs.writeFileSync(path.join(out, 'assets/release.json'), JSON.stringify(dl));
   fs.writeFileSync(path.join(out, '.nojekyll'), '');
-  console.log(`Built ${docPages.length + 6} pages into site/dist in ${Date.now() - t0} ms${latest ? ` (latest release ${latest.version})` : ''}.`);
+  console.log(`Built ${docPages.length + 5 + rels.length + manualPages} pages into site/dist in ${Date.now() - t0} ms${latest ? ` (latest release ${latest.version})` : ''}.`);
 }
 
 await build();
@@ -530,5 +536,5 @@ if (process.argv.includes('--serve')) {
     if (!ok) f = path.join(out, '404.html');
     res.writeHead(ok ? 200 : 404, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     fs.createReadStream(f).pipe(res);
-  }).listen(port, () => console.log(`Serving http://localhost:${port}${BASE}/`));
+  }).listen(port, '127.0.0.1', () => console.log(`Serving http://127.0.0.1:${port}${BASE}/`));
 }

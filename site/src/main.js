@@ -1,5 +1,5 @@
 // The few things the site does in the browser: the theme, the menu, the
-// download button for the visitor's system, the gallery's lightbox and the
+// download page for the visitor's system, and the
 // guide's "On this page".
 (() => {
   const root = document.documentElement;
@@ -47,48 +47,24 @@
   const mobile = /android|iphone|ipad|ipod/i.test(ua) || (navigator.maxTouchPoints > 1 && /mac/.test(platform));
   const os = mobile ? '' : /win/.test(platform) || /windows/i.test(ua) ? 'windows' : /mac/.test(platform) || /mac os/i.test(ua) ? 'macos' : /linux|x11/.test(platform) || /linux/i.test(ua) ? 'linux' : '';
 
-  const apply = (dl) => {
-    if (!dl || !os || !dl[os]) return;
-    document.querySelectorAll('.dl-auto').forEach((a) => {
-      a.href = dl[os].url;
-      a.querySelector('.dl-label').textContent = `Download for ${dl[os].label}`;
-    });
-    document.querySelectorAll('.dl-meta').forEach((m) => {
-      m.textContent = `${dl.version ? `Version ${dl.version} · ` : ''}${dl[os].label}${dl[os].size ? `, ${dl[os].size}` : ''} · `;
-      const other = document.createElement('a');
-      other.href = `${base}/download/`;
-      other.textContent = 'Other systems';
-      other.style.textDecoration = 'underline';
-      other.style.textUnderlineOffset = '3px';
-      m.append(other);
-    });
+  const card = os && document.querySelector(`.os-card[data-os="${os}"]`);
+  if (card) {
+    card.classList.add('mine');
+    card.parentElement.prepend(card);
+    const label = document.createElement('span');
+    label.className = 'platform-label';
+    label.textContent = 'Your platform';
+    card.querySelector('.os-head').append(label);
+  }
+
+  const showStartupHelp = () => {
+    if (location.hash === '#if-massif-does-not-start') {
+      const help = document.querySelector('.download-help');
+      if (help) help.open = true;
+    }
   };
-  if (document.querySelector('.dl-auto') && os) {
-    fetch(`${base}/assets/release.json`).then((r) => r.json()).then(apply).catch(() => {});
-  }
-  const mine = os && document.querySelector(`.os-card[data-os="${os}"]`);
-  if (mine) { mine.classList.add('mine'); mine.parentElement.prepend(mine); }
-
-  // Every version, when the site was built without GitHub's answer.
-  const versions = document.querySelector('.versions[data-empty] .versions-list');
-  if (versions) {
-    const repo = document.querySelector('.versions-head a')?.href.replace(/\/releases$/, '').replace('https://github.com/', '');
-    fetch(`https://api.github.com/repos/${repo}/releases?per_page=50`).then((r) => r.json()).then((list) => {
-      versions.innerHTML = list.filter((r) => !r.draft && !r.prerelease).map((r) => `<details class="version"><summary><span class="v-name">${r.tag_name.replace(/^v/, '')}</span><span class="v-date">${new Date(r.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span></summary><div class="v-body"><div class="v-files">${r.assets.map((a) => `<a class="file-pill" href="${a.browser_download_url}">${a.name}<span>${Math.round(a.size / 1e6)} MB</span></a>`).join('')}</div><a class="v-link" href="${r.html_url}" rel="noopener">On GitHub</a></div></details>`).join('');
-    }).catch(() => {});
-  }
-
-  // Gallery.
-  const box = document.querySelector('.lightbox');
-  if (box) {
-    document.querySelectorAll('.shot-open').forEach((b) => b.addEventListener('click', () => {
-      const img = box.querySelector('img');
-      img.src = b.dataset.full;
-      img.alt = b.dataset.alt;
-      box.showModal();
-    }));
-    box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
-  }
+  showStartupHelp();
+  addEventListener('hashchange', showStartupHelp);
 
   // The guide's "On this page" follows the reading.
   const toc = document.querySelectorAll('.toc a');
