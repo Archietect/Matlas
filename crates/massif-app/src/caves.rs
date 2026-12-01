@@ -227,7 +227,6 @@ pub fn cave_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
 /// biomes at hand, any other picked in the Biomes panel), and where it is
 /// painted: between two heights, or above the ground.
 pub fn cave_biome_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
-    let pal = Palette::of(ui);
     let reg = &doc.world.registry;
     let ids: Vec<Option<u16>> = CAVE_BIOMES.iter().map(|(id, _)| reg.biome_by_id(id).map(|b| b.0)).collect();
     if tools.cave_biome == 0 || reg.biomes.get(tools.cave_biome as usize).is_none() {
@@ -244,9 +243,9 @@ pub fn cave_biome_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Documen
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         crate::panels::swatch(ui, theme::rgb(def.color));
-        ui.label(RichText::new(crate::i18n::tr_name(&def.name)).strong());
-        ui.label(RichText::new(tr!("· any other in Biomes")).size(11.0).color(pal.weak));
+        ui.add(egui::Label::new(RichText::new(crate::i18n::tr_name(&def.name)).strong()).truncate());
     });
+    crate::panels::hint(ui, tr!("Any other biome: pick it in Biomes."));
     ui.add_space(6.0);
     if let Some(k) = button_group(ui, "biome where", &[tr!("Between heights"), tr!("Above the ground")], &[!tools.cave_above, tools.cave_above]) {
         tools.cave_above = k == 1;

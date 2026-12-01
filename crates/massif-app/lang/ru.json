@@ -4168,7 +4168,7 @@
  "Biome by height": "Биом по высоте",
  "Paint a biome at some heights only: between two heights, or above the ground, following it (a forest in the tree tops over a desert). Right button: rub it out.": "Рисуйте биом только на некоторых высотах: между двумя высотами или над землёй, следуя ей (лес в кронах деревьев над пустыней). Правая кнопка: стереть.",
  "Paints a biome at some heights only: between two heights (lush caves, dripstone caves, the deep dark, their caves decorated as the game does), or above the ground, following it (a forest in the tree tops over a desert). Any biome of the Biomes panel.": "Рисует биом только на некоторых высотах: между двумя высотами (пышные пещеры, карстовые пещеры, глубокая тьма, их пещеры украшены как в игре) или над землёй, следуя ей (лес в кронах деревьев над пустыней). Любой биом из панели «Биомы».",
- "· any other in Biomes": "· любой другой в «Биомах»",
+ "Any other biome: pick it in Biomes.": "Любой другой биом: выберите его в «Биомах».",
  "Between heights": "Между высотами",
  "From over the ground": "От уровня над землёй",
  "Up to over the ground": "До уровня над землёй",
