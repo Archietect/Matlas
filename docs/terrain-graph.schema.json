@@ -1925,6 +1925,72 @@
       "title": "Merge cave layers",
       "type": "object"
     },
+    "caves.merge@2": {
+      "additionalProperties": false,
+      "description": "Cave layers (or cave biomes) as one: each place takes the strongest, or, for cave biomes, all of them at their own heights. For a map with several kinds of caves (shallow tunnels everywhere, deep chambers under the mountains) or several cave biomes: connect them to A, B and on, a new empty input appearing as the last one is connected, and feed the Map Output's Caves or Cave biomes. A column holds one cave layer; with Both, cave biomes at different heights stack in a column.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^in\\.[A-Za-z0-9_-]{1,64}$": {
+              "$ref": "#/$defs/source",
+              "description": "A cave layer or cave biome, all of the same kind. (layer)",
+              "title": "In"
+            }
+          },
+          "properties": {},
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "default": "stronger",
+              "description": "How layers given at the same place merge.",
+              "enum": [
+                "stronger",
+                "both"
+              ],
+              "title": "Mode",
+              "x-options": [
+                {
+                  "help": "Each place takes the stronger of the two, B where they are equal: for cave layers, and for cave biomes at the same heights.",
+                  "label": "Stronger",
+                  "value": "stronger"
+                },
+                {
+                  "help": "Cave biomes only: where both are given, both are painted, each between its own heights (deep dark low down, lush caves above it).",
+                  "label": "Both",
+                  "value": "both"
+                }
+              ],
+              "x-section": "main"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "caves.merge@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Merge cave layers",
+      "type": "object"
+    },
     "climate.biomes": {
       "additionalProperties": false,
       "description": "The game's biomes from the climate: oceans by their warmth, beaches, rivers, peaks and meadows by height, and on land a table of temperature against humidity. Connect Temperature and Humidity (and Height, Water for oceans, beaches, rivers and peaks). Above Peaks blocks over the sea lie frozen, jagged or stony peaks, meadows and groves just under them; within Beach blocks of the sea level, beaches. On land: snowy plains and taiga in the cold, plains and forests in the mild, savanna and swamp in the warm, desert, badlands and jungle in the hot. The Biome output goes to the Map Output; the Colour output shows them as maps do.",
@@ -3886,6 +3952,103 @@
       "title": "Mix colours",
       "type": "object"
     },
+    "color.mix@2": {
+      "additionalProperties": false,
+      "description": "Colourings combined through masks: B laid over A, C over both and on, each where its mask is 1, by a mode. The way to put rock colour on cliffs (a slope mask), then snow on summits (a snow mask), then sand on beaches, in one node: connect the colourings to A, B and on, a new empty input appearing as the last one is connected, and each input after A its mask. Each takes the node's Mode unless given one of its own; Strength fades every input after A.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^in\\.[A-Za-z0-9_-]{1,64}$": {
+              "$ref": "#/$defs/source",
+              "description": "Colours mixed in, in the order of the letters. (color)",
+              "title": "In"
+            },
+            "^mask\\.[A-Za-z0-9_-]{1,64}$": {
+              "$ref": "#/$defs/source",
+              "description": "Where the input of the same letter is mixed in (everywhere when unconnected). (mask)",
+              "title": "Mask"
+            }
+          },
+          "properties": {},
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "default": "mix",
+              "description": "How each input combines with the ones above it, unless it has a mode of its own.",
+              "enum": [
+                "mix",
+                "multiply",
+                "screen",
+                "overlay"
+              ],
+              "title": "Mode",
+              "x-options": [
+                {
+                  "help": "B over A through the mask.",
+                  "label": "Mix",
+                  "value": "mix"
+                },
+                {
+                  "help": "A darkened by B: shadows, wet ground.",
+                  "label": "Multiply",
+                  "value": "multiply"
+                },
+                {
+                  "help": "A lightened by B: dust, frost.",
+                  "label": "Screen",
+                  "value": "screen"
+                },
+                {
+                  "help": "B deepening A's contrast: tinting while keeping detail.",
+                  "label": "Overlay",
+                  "value": "overlay"
+                }
+              ],
+              "x-section": "main"
+            },
+            "strength": {
+              "default": 1.0,
+              "description": "How much of each input after A is taken: 0 leaves A.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Strength",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "color.mix@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Mix colours",
+      "type": "object"
+    },
     "color.ramp": {
       "additionalProperties": false,
       "description": "Colours the ground by its height, from one colour at Low to another at High. The simplest colouring: a colour for the low ground and one for the high ground, blended between. Feed the Map Output's Albedo with it, or mix several through masks.",
@@ -4202,6 +4365,139 @@
       "required": [
         "type",
         "inputs"
+      ],
+      "title": "Blend",
+      "type": "object"
+    },
+    "combine.blend@2": {
+      "additionalProperties": false,
+      "description": "Combines reliefs, A, B, C and on, by a mode, each through its own mask where one is given. Connect the reliefs to A, B and on: a new empty input appears as soon as the last one is connected. A is the base; each input after it combines with what is above it by its mode (the node's Mode unless the input is given one of its own), as much as its mask says (everywhere when unconnected) and Strength. Add raises mountains on a plain, Max sets landforms side by side, Replace with a mask puts one landscape inside another.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^in\\.[A-Za-z0-9_-]{1,64}$": {
+              "$ref": "#/$defs/source",
+              "description": "A relief combined in, in the order of the letters. (height)",
+              "title": "In"
+            },
+            "^mask\\.[A-Za-z0-9_-]{1,64}$": {
+              "$ref": "#/$defs/source",
+              "description": "Where the input of the same letter is combined, and how much (everywhere when unconnected). (mask)",
+              "title": "Mask"
+            }
+          },
+          "properties": {},
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "default": "add",
+              "description": "How each input combines with the ones above it, unless it has a mode of its own.",
+              "enum": [
+                "add",
+                "subtract",
+                "multiply",
+                "max",
+                "min",
+                "average",
+                "difference",
+                "screen",
+                "overlay",
+                "replace"
+              ],
+              "title": "Mode",
+              "x-options": [
+                {
+                  "help": "A + B: B raised on top of A.",
+                  "label": "Add",
+                  "value": "add"
+                },
+                {
+                  "help": "A − B: B dug out of A.",
+                  "label": "Subtract",
+                  "value": "subtract"
+                },
+                {
+                  "help": "A × B: with a mask, A where the mask is 1 and 0 where it is 0.",
+                  "label": "Multiply",
+                  "value": "multiply"
+                },
+                {
+                  "help": "The higher of A and B: two landforms side by side.",
+                  "label": "Max",
+                  "value": "max"
+                },
+                {
+                  "help": "The lower of A and B: one relief cut down by another.",
+                  "label": "Min",
+                  "value": "min"
+                },
+                {
+                  "help": "Halfway between A and B.",
+                  "label": "Average",
+                  "value": "average"
+                },
+                {
+                  "help": "How far A and B lie apart.",
+                  "label": "Difference",
+                  "value": "difference"
+                },
+                {
+                  "help": "1 − (1 − A)(1 − B), for masks: either one.",
+                  "label": "Screen",
+                  "value": "screen"
+                },
+                {
+                  "help": "For masks: B deepens A's contrast.",
+                  "label": "Overlay",
+                  "value": "overlay"
+                },
+                {
+                  "help": "B: with a mask, B where the mask is 1 and A elsewhere.",
+                  "label": "Replace",
+                  "value": "replace"
+                }
+              ],
+              "x-section": "main"
+            },
+            "strength": {
+              "default": 1.0,
+              "description": "How much of each input after A is taken: 0 leaves A.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Strength",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "combine.blend@2"
+        }
+      },
+      "required": [
+        "type"
       ],
       "title": "Blend",
       "type": "object"
@@ -11199,6 +11495,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "color.mix@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/color.mix@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "color.adjust"
               }
             },
@@ -11223,6 +11534,21 @@
           },
           "then": {
             "$ref": "#/$defs/terrain.layers"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "terrain.layers@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/terrain.layers@2"
           }
         },
         {
@@ -11268,6 +11594,21 @@
           },
           "then": {
             "$ref": "#/$defs/combine.blend"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "combine.blend@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/combine.blend@2"
           }
         },
         {
@@ -11514,6 +11855,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "volume.combine@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/volume.combine@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "volume.shape"
               }
             },
@@ -11583,6 +11939,21 @@
           },
           "then": {
             "$ref": "#/$defs/caves.merge"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "caves.merge@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/caves.merge@2"
           }
         },
         {
@@ -11843,11 +12214,14 @@
                 "color.gradient",
                 "color.solid",
                 "color.mix",
+                "color.mix@2",
                 "color.adjust",
                 "terrain.layers",
+                "terrain.layers@2",
                 "terrain.select",
                 "combine.layers",
                 "combine.blend",
+                "combine.blend@2",
                 "points.scatter",
                 "points.mask",
                 "village.site",
@@ -11864,11 +12238,13 @@
                 "volume.noise",
                 "volume.caves",
                 "volume.combine",
+                "volume.combine@2",
                 "volume.shape",
                 "volume.limit",
                 "caves.layer",
                 "caves.biome",
                 "caves.merge",
+                "caves.merge@2",
                 "legacy.floating_islands",
                 "legacy.overhang",
                 "legacy.rocks",
@@ -13604,6 +13980,91 @@
         },
         "type": {
           "const": "terrain.layers"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Terrain layers",
+      "type": "object"
+    },
+    "terrain.layers@2": {
+      "additionalProperties": false,
+      "description": "The terrain (block material) of each place, from masks: a base terrain, and layers laid over it where their masks say, as many as needed. Base is the terrain everywhere (or Under, where connected); each layer lays its terrain where its mask passes Threshold, later layers over earlier ones (rock on slopes, then gravel on scree, then sand on beaches, then snow). Connect a mask to the last, empty Layer and a new one appears; pick each layer's terrain in the node's settings. Dither frays the edges so that terrains mix block by block. Terrains are named as in the world's terrain list (Grass, Rock, Gravel, Sand, Snow…). Feed the Map Output's Terrain with it.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^layer\\.[A-Za-z0-9_-]{1,64}$": {
+              "$ref": "#/$defs/source",
+              "description": "Where this layer's terrain lies, in the order of the numbers. (mask)",
+              "title": "Layer"
+            }
+          },
+          "properties": {
+            "under": {
+              "$ref": "#/$defs/source",
+              "description": "The terrains where no layer is laid (the map's own, through a Map input). (terrain) Left empty: Base everywhere.",
+              "title": "Under"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "default": "Grass",
+              "description": "The terrain everywhere no layer covers.",
+              "title": "Base",
+              "type": "string",
+              "x-section": "main"
+            },
+            "dither": {
+              "default": 0.3,
+              "description": "How much the edges fray, block by block.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Dither",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "threshold": {
+              "default": 0.5,
+              "description": "Where a layer's mask lays its terrain.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Threshold",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "terrain.layers@2"
         }
       },
       "required": [
@@ -15363,6 +15824,92 @@
         },
         "type": {
           "const": "volume.combine"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Combine volumes",
+      "type": "object"
+    },
+    "volume.combine@2": {
+      "additionalProperties": false,
+      "description": "Volumes as one: their union, one without the others, or what they share, with a smooth seam if asked. The booleans of solids, over as many volumes as needed: connect them to A, B and on, a new empty input appearing as the last one is connected. Each input after A combines with what is above it by the node's Operation, or one of its own: Union joins caves into one network; Subtract cuts it out (a cave out of the ground, a doorway out of a wall); Intersect keeps only what they share. Smoothness rounds where they meet, over that many blocks.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^in\\.[A-Za-z0-9_-]{1,64}$": {
+              "$ref": "#/$defs/source",
+              "description": "A volume, in the order of the letters. (density) Left empty: nothing.",
+              "title": "In"
+            }
+          },
+          "properties": {},
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "default": "union",
+              "description": "How each input combines with the ones above it, unless it has an operation of its own.",
+              "enum": [
+                "union",
+                "subtract",
+                "intersect"
+              ],
+              "title": "Operation",
+              "x-options": [
+                {
+                  "help": "Both: what is inside either.",
+                  "label": "Union",
+                  "value": "union"
+                },
+                {
+                  "help": "A without B: B cut out of A.",
+                  "label": "Subtract",
+                  "value": "subtract"
+                },
+                {
+                  "help": "Only what is inside both.",
+                  "label": "Intersect",
+                  "value": "intersect"
+                }
+              ],
+              "x-section": "main"
+            },
+            "smooth": {
+              "default": 0.0,
+              "description": "Over how many blocks the seams are rounded. Usually 0 to 32.",
+              "maximum": 4096.0,
+              "minimum": 0.0,
+              "title": "Smoothness",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                32.0
+              ],
+              "x-unit": "blocks"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "volume.combine@2"
         }
       },
       "required": [

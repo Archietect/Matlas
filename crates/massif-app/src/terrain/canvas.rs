@@ -160,6 +160,12 @@ pub fn rows(p: &TerrainPanel, id: &str) -> Vec<Row> {
     out
 }
 
+/// The labels of a node's input rows, in order (for the tests).
+#[cfg(test)]
+pub fn input_labels(p: &TerrainPanel, id: &str) -> Vec<String> {
+    rows(p, id).into_iter().filter_map(|r| if let Row::Input { label, .. } = r { Some(label) } else { None }).collect()
+}
+
 /// The inputs of a node whose inputs grow (a Combine): those connected in
 /// their order, each after the first with its mask, then an empty one, the
 /// next number, for the next wire.
@@ -171,13 +177,14 @@ fn growing_rows(spec: &'static NodeSpec, node: &massif_terrain::model::Node) -> 
     let mut next = 1;
     for (k, name) in names.iter().enumerate() {
         let tail = &name[open.name.len()..];
-        out.push(Row::Input { name: (*name).clone(), label: format!("{} {tail}", super::text::name(open.label)), kind: open.kind, form: sockets::shape(open.kind), default: String::new() });
+        out.push(Row::Input { name: (*name).clone(), label: registry::open_label(spec, super::text::name(open.label), tail), kind: open.kind, form: sockets::shape(open.kind), default: String::new() });
         if let (Some(mask), true) = (spec.open_masks, k > 0) {
-            out.push(Row::Input { name: format!("{}{tail}", mask.name), label: format!("{} {tail}", super::text::name(mask.label)), kind: mask.kind, form: sockets::shape(mask.kind), default: "none".to_owned() });
+            let label = if spec.open_letters { format!("{} {}", super::text::name(mask.label), registry::open_label(spec, "", tail)) } else { format!("{} {tail}", super::text::name(mask.label)) };
+            out.push(Row::Input { name: format!("{}{tail}", mask.name), label, kind: mask.kind, form: sockets::shape(mask.kind), default: "none".to_owned() });
         }
         next = next.max(tail.parse::<u64>().map_or(next, |n| n + 1));
     }
-    out.push(Row::Input { name: format!("{}{next}", open.name), label: format!("{} {next}", super::text::name(open.label)), kind: open.kind, form: sockets::shape(open.kind), default: String::new() });
+    out.push(Row::Input { name: format!("{}{next}", open.name), label: registry::open_label(spec, super::text::name(open.label), &next.to_string()), kind: open.kind, form: sockets::shape(open.kind), default: String::new() });
     out
 }
 
@@ -404,6 +411,8 @@ enum Act {
     RemoveReroute(String, usize),
     OpenSearch(Pos2, Option<PortKind>, Option<(String, u8)>),
     MoveFrame(String, Vec2),
+    /// Moves a frame's left, top, right and bottom edges (graph units).
+    ResizeFrame(String, [f32; 4]),
     FrameDropped(String),
     SelectFrame(String),
     ToggleFrame(String),
@@ -706,11 +715,31 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
         }
     }
 
-    // A box to select nodes with, dragged on the ground.
+    // A box to select nodes with, dragged on the ground; dragged inside a
+    // frame (without Shift or ⌘), the frame moves, as in Blender.
     if background.drag_started_by(egui::PointerButton::Primary) && p.marquee.is_none() && p.grab.is_none() && !p.swallow_click && p.wiring.is_none() && hot_wire.is_none() && !ui.input(|i| i.key_down(Key::Space)) {
-        p.marquee = ui.input(|i| i.pointer.press_origin());
-        if !(modifiers.shift || modifiers.command) {
+        let start = ui.input(|i| i.pointer.press_origin());
+        let inside = start.filter(|_| !(modifiers.shift || modifiers.command) && !read_only).and_then(|q| frame_at(p, origin, q));
+        if let Some(f) = inside {
             p.selected.clear();
+            p.selected_frame = Some(f.clone());
+            p.frame_drag = Some(f);
+        } else {
+            p.marquee = start;
+            if !(modifiers.shift || modifiers.command) {
+                p.selected.clear();
+            }
+        }
+    }
+    if let Some(f) = p.frame_drag.clone() {
+        if ui.input(|i| i.pointer.primary_down()) {
+            let d = ui.input(|i| i.pointer.delta()) / zoom;
+            if d != Vec2::ZERO {
+                acts.push(Act::MoveFrame(f, d));
+            }
+        } else {
+            p.frame_drag = None;
+            acts.push(Act::FrameDropped(f));
         }
     }
     if let (Some(start), Some(now_at)) = (p.marquee, pointer) {
@@ -860,12 +889,13 @@ fn keys(p: &mut TerrainPanel, ui: &mut Ui, pointer: Option<Pos2>, canvas: Rect, 
         group: take(i, true, false, false, Key::G),
         ungroup: take(i, true, true, false, Key::G) || take(i, true, false, true, Key::G),
         esc: i.key_pressed(Key::Escape),
-        zin: take(i, true, false, false, Key::Plus) || take(i, true, false, false, Key::Equals) || take(i, true, true, false, Key::Equals),
-        zout: take(i, true, false, false, Key::Minus),
-        zreset: take(i, true, false, false, Key::Num0),
+        zin: take(i, false, false, false, Key::Plus) || take(i, false, false, false, Key::Equals) || take(i, false, true, false, Key::Equals),
+        zout: take(i, false, false, false, Key::Minus),
+        zreset: take(i, false, false, false, Key::Num0),
     });
     k.tab = std::mem::take(&mut p.tab_key);
-    // ⌘+ and ⌘− zoom around the view's middle, ⌘0 back to full size.
+    // + and − zoom around the view's middle, 0 back to full size (⌘+ and
+    // ⌘− the whole interface, as everywhere).
     if k.zin {
         zoom_at(p, canvas.min, canvas.center(), 1.25);
     }
@@ -1207,6 +1237,34 @@ fn frames_ui(p: &mut TerrainPanel, ui: &mut Ui, painter: &Painter, canvas: Rect,
         if !f.description.is_empty() {
             handle.clone().on_hover_text(&f.description);
         }
+        // Its edges and corners resize it (its Shrink then off).
+        if !f.collapsed && !p.read_only() && zoom >= 0.25 {
+            for (k, (edges, grip, cursor)) in frame_grips(r, zoom).into_iter().enumerate() {
+                let g = ui.interact(grip, ui.scope_id().with(("frame grip", &id, k)), Sense::drag());
+                if g.hovered() || g.dragged() {
+                    ui.ctx().set_cursor_icon(cursor);
+                }
+                if g.drag_started() {
+                    acts.push(Act::SelectFrame(id.clone()));
+                }
+                if g.dragged() {
+                    let d = g.drag_delta() / zoom;
+                    let e = |on: bool, v: f32| if on { v } else { 0.0 };
+                    acts.push(Act::ResizeFrame(id.clone(), [e(edges[0], d.x), e(edges[1], d.y), e(edges[2], d.x), e(edges[3], d.y)]));
+                }
+                if g.drag_stopped() {
+                    acts.push(Act::EndEdit);
+                }
+            }
+            if picked && zoom >= 0.45 {
+                // The corner's grip, where it is resized from.
+                let c = r.right_bottom() - vec2(5.0, 5.0) * zoom.min(1.0);
+                for k in 0..3 {
+                    let o = (k as f32 * 3.5 + 2.0) * zoom.min(1.0);
+                    painter.line_segment([c + vec2(-o, 0.0), c + vec2(0.0, -o)], Stroke::new(1.0, tint.gamma_multiply(0.8)));
+                }
+            }
+        }
         if !p.read_only() {
             handle.context_menu(|ui| {
                 if ui.button(t!("Rename frame")).clicked() {
@@ -1215,6 +1273,10 @@ fn frames_ui(p: &mut TerrainPanel, ui: &mut Ui, painter: &Painter, canvas: Rect,
                 }
                 if ui.button(if f.collapsed { t!("Unfold") } else { t!("Fold") }).clicked() {
                     acts.push(Act::ToggleFrame(id.clone()));
+                    ui.close();
+                }
+                if ui.button(if f.fixed { t!("Shrink to its nodes") } else { t!("Keep its size") }).clicked() {
+                    p.set_frame_shrink(&id, f.fixed);
                     ui.close();
                 }
                 ui.menu_button(t!("Colour"), |ui| {
@@ -1239,6 +1301,30 @@ fn frames_ui(p: &mut TerrainPanel, ui: &mut Ui, painter: &Painter, canvas: Rect,
             });
         }
     }
+}
+
+/// The innermost open frame under screen point `q`.
+fn frame_at(p: &TerrainPanel, origin: Pos2, q: Pos2) -> Option<String> {
+    p.frames_in_order().into_iter().rev().find(|id| !p.frame_hidden(id) && !p.graph.frames[id].collapsed && frame_screen(p, origin, id).contains(q))
+}
+
+/// The edges and corners a frame is resized by: which edges each moves
+/// (left, top, right, bottom), its place, the cursor over it.
+fn frame_grips(r: Rect, zoom: f32) -> [([bool; 4], Rect, egui::CursorIcon); 8] {
+    use egui::CursorIcon as C;
+    let t = (6.0 * zoom).clamp(4.0, 8.0);
+    let c = t * 2.0;
+    let side = |a: Pos2, b: Pos2| Rect::from_two_pos(a, b);
+    [
+        ([true, false, false, false], side(pos2(r.left() - t, r.top() + c), pos2(r.left() + t, r.bottom() - c)), C::ResizeWest),
+        ([false, false, true, false], side(pos2(r.right() - t, r.top() + c), pos2(r.right() + t, r.bottom() - c)), C::ResizeEast),
+        ([false, true, false, false], side(pos2(r.left() + c, r.top() - t), pos2(r.right() - c, r.top() + t * 0.5)), C::ResizeNorth),
+        ([false, false, false, true], side(pos2(r.left() + c, r.bottom() - t), pos2(r.right() - c, r.bottom() + t)), C::ResizeSouth),
+        ([true, true, false, false], Rect::from_center_size(r.left_top(), Vec2::splat(c)), C::ResizeNorthWest),
+        ([false, true, true, false], Rect::from_center_size(r.right_top(), Vec2::splat(c)), C::ResizeNorthEast),
+        ([true, false, false, true], Rect::from_center_size(r.left_bottom(), Vec2::splat(c)), C::ResizeSouthWest),
+        ([false, false, true, true], Rect::from_center_size(r.right_bottom(), Vec2::splat(c)), C::ResizeSouthEast),
+    ]
 }
 
 /// The field over a frame's title being renamed.
@@ -1885,6 +1971,7 @@ fn apply(p: &mut TerrainPanel, ui: &Ui, acts: Vec<Act>, origin: Pos2, now: f64) 
                 p.search = Some(Search { at: g, screen: at, query: String::new(), takes, wire, hot: 0 });
             }
             Act::MoveFrame(id, d) => p.move_frame(&id, [d.x, d.y]),
+            Act::ResizeFrame(id, d) => p.resize_frame(&id, d),
             Act::FrameDropped(id) => {
                 let r = p.frame_rect(&id);
                 let snapped = [(r[0] / super::edit::GRID).round() * super::edit::GRID - r[0], (r[1] / super::edit::GRID).round() * super::edit::GRID - r[1]];

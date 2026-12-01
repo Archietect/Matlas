@@ -13,7 +13,7 @@ use crate::kernel::{BRICK, Brick, Ctx, Geo, Grid};
 use crate::registry::{Choice, Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, Section, Unit};
 use massif_core::caves::noise;
 
-pub const NODES: &[&NodeSpec] = &[&FROM_HEIGHT, &SPHERE, &BOX, &TUBE, &NOISE, &CAVE_NOISE, &COMBINE, &SHAPE, &LIMIT];
+pub const NODES: &[&NodeSpec] = &[&FROM_HEIGHT, &SPHERE, &BOX, &TUBE, &NOISE, &CAVE_NOISE, &COMBINE, &COMBINE_2, &SHAPE, &LIMIT];
 
 /// Far from anything: where a volume holds nothing.
 pub const EMPTY: f32 = 1.0e4;
@@ -397,6 +397,51 @@ pub static COMBINE: NodeSpec = NodeSpec {
     kernel: Kernel::Volume { cpu: combine, halo: 0 },
     ..NodeSpec::BASE
 };
+
+const INPUT_OPS: &[Choice] = &[
+    Choice { value: "node", label: "Node's operation", help: "The operation the node is set to." },
+    Choice { value: "union", label: "Union", help: "Joined to what is above it." },
+    Choice { value: "subtract", label: "Subtract", help: "Cut out of what is above it." },
+    Choice { value: "intersect", label: "Intersect", help: "Only what it shares with what is above it." },
+];
+
+/// Version 2: as many volumes as needed, A, B, C…, each after A with an
+/// operation of its own if asked (version 1 had A and B).
+pub static COMBINE_2: NodeSpec = NodeSpec {
+    id: "volume.combine",
+    version: 2,
+    label: "Combine volumes",
+    family: Family::Volume,
+    summary: "Volumes as one: their union, one without the others, or what they share, with a smooth seam if asked.",
+    help: "The booleans of solids, over as many volumes as needed: connect them to A, B and on, a new empty input appearing as the last one is connected. Each input after A combines with what is above it by the node's Operation, or one of its own: Union joins caves into one network; Subtract cuts it out (a cave out of the ground, a doorway out of a wall); Intersect keeps only what they share. Smoothness rounds where they meet, over that many blocks.",
+    keywords: &["combine", "boolean", "union", "subtract", "difference", "intersect", "csg", "smooth", "volume"],
+    open_inputs: Some(PortSpec::new("in.", "In", PortKind::Density, "A volume, in the order of the letters.").or("nothing")),
+    open_params: &[ParamSpec::choice("op", "Operation", INPUT_OPS, "node", "How this input combines with the ones above it.")],
+    open_letters: true,
+    outputs: &[PortSpec::new("volume", "Volume", PortKind::Density, "The volumes combined.")],
+    params: &[ParamSpec::choice("op", "Operation", OPS, "union", "How each input combines with the ones above it, unless it has an operation of its own."), blocks("smooth", "Smoothness", 0.0, 32.0, "Over how many blocks the seams are rounded.")],
+    kernel: Kernel::Volume { cpu: combine_2, halo: 0 },
+    ..NodeSpec::BASE
+};
+
+fn combine_2(ctx: &Ctx, _: [i32; 3], _: &[Option<&Grid>], volumes: &[Option<&Brick>], out: &mut [Brick]) {
+    let k = ctx.params.f("smooth").max(0.0);
+    let node = ctx.params.choice("op");
+    let ops: Vec<&str> = (0..volumes.len()).map(|v| ctx.params.grown_choice(v, "op")).map(|o| if o == "node" { node } else { o }).collect();
+    let n = out[0].data.len();
+    for i in 0..n {
+        let mut a = volumes.first().copied().flatten().map_or(EMPTY, |b| b.data[i]);
+        for (v, b) in volumes.iter().enumerate().skip(1) {
+            let b = b.map_or(EMPTY, |b| b.data[i]);
+            a = match ops[v] {
+                "subtract" => -smin(-a, b, k),
+                "intersect" => -smin(-a, -b, k),
+                _ => smin(a, b, k),
+            };
+        }
+        out[0].data[i] = a;
+    }
+}
 
 /// The smooth minimum of `a` and `b` over `k` blocks.
 #[inline]

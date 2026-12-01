@@ -5,7 +5,7 @@ use crate::kernel::{Ctx, GpuKernel, Uniforms};
 use crate::registry::{Choice, Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, Unit};
 
 /// The node types of this family, in the library's order.
-pub static NODES: &[&NodeSpec] = &[&COMBINE, &BLEND];
+pub static NODES: &[&NodeSpec] = &[&COMBINE, &BLEND, &BLEND_2];
 
 const MODES: &[Choice] = &[
     Choice { value: "add", label: "Add", help: "A + B: B raised on top of A." },
@@ -91,6 +91,79 @@ static BLEND_GPU: GpuKernel = GpuKernel {
     source: include_str!("wgsl/blend.wgsl"),
     uniforms: |ctx, connected| Uniforms::default().u32(mode(ctx)).f32(ctx.params.f("strength")).u32(connected[2] as u32).finish(),
 };
+
+/// The modes an input of a Blend can take: the node's, or one of its own.
+const INPUT_MODES: &[Choice] = &[
+    Choice { value: "node", label: "Node's mode", help: "The mode the node is set to." },
+    Choice { value: "add", label: "Add", help: "Raised on top of what is above it." },
+    Choice { value: "subtract", label: "Subtract", help: "Dug out of what is above it." },
+    Choice { value: "multiply", label: "Multiply", help: "Multiplied with what is above it." },
+    Choice { value: "max", label: "Max", help: "The higher of it and what is above it." },
+    Choice { value: "min", label: "Min", help: "The lower of it and what is above it." },
+    Choice { value: "average", label: "Average", help: "Halfway between it and what is above it." },
+    Choice { value: "difference", label: "Difference", help: "How far it lies from what is above it." },
+    Choice { value: "screen", label: "Screen", help: "1 − (1 − A)(1 − B), for masks." },
+    Choice { value: "overlay", label: "Overlay", help: "For masks: it deepens the contrast of what is above it." },
+    Choice { value: "replace", label: "Replace", help: "It, through its mask." },
+];
+
+/// Version 2: as many inputs as needed, A, B, C…, each after A with its
+/// own mask and mode (version 1 had A and B only).
+pub static BLEND_2: NodeSpec = NodeSpec {
+    id: "combine.blend",
+    version: 2,
+    label: "Blend",
+    family: Family::Combine,
+    summary: "Combines reliefs, A, B, C and on, by a mode, each through its own mask where one is given.",
+    help: "Connect the reliefs to A, B and on: a new empty input appears as soon as the last one is connected. A is the base; each input after it combines with what is above it by its mode (the node's Mode unless the input is given one of its own), as much as its mask says (everywhere when unconnected) and Strength. Add raises mountains on a plain, Max sets landforms side by side, Replace with a mask puts one landscape inside another.",
+    keywords: &["mix", "add", "max", "lerp", "layer", "merge", "combine", "blend"],
+    open_inputs: Some(PortSpec::new("in.", "In", PortKind::Height, "A relief combined in, in the order of the letters.").optional()),
+    open_masks: Some(PortSpec::new("mask.", "Mask", PortKind::Mask, "Where the input of the same letter is combined, and how much (everywhere when unconnected).").optional()),
+    open_params: &[ParamSpec::choice("mode", "Mode", INPUT_MODES, "node", "How this input combines with the ones above it.")],
+    open_letters: true,
+    outputs: &[height_out("The inputs combined.")],
+    params: &[
+        ParamSpec::choice("mode", "Mode", MODES, "add", "How each input combines with the ones above it, unless it has a mode of its own."),
+        ParamSpec::float("strength", "Strength", Unit::Ratio, 1.0, 0.0, 1.0, "How much of each input after A is taken: 0 leaves A."),
+    ],
+    kernel: Kernel::Point { cpu: blend_2_cpu, gpu: None },
+    ..NodeSpec::BASE
+};
+
+/// Its inputs come in pairs, in order: each relief, then its mask.
+fn blend_2_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
+    let node = mode(ctx);
+    let strength = ctx.params.f("strength");
+    let layers: Vec<(u32, &[f32], Option<&[f32]>)> = inputs
+        .chunks(2)
+        .enumerate()
+        .filter_map(|(k, p)| {
+            let own = ctx.params.grown_choice(k, "mode");
+            let m = if own == "node" { node } else { MODES.iter().position(|c| c.value == own).unwrap_or(0) as u32 };
+            p[0].map(|v| (m, v, p.get(1).copied().flatten()))
+        })
+        .collect();
+    let o = &mut out[0];
+    let Some(((_, base, _), rest)) = layers.split_first() else {
+        o.fill(0.0);
+        return;
+    };
+    o.copy_from_slice(base);
+    for &(m, v, mask) in rest {
+        match mask {
+            Some(w) => {
+                for (k, o) in o.iter_mut().enumerate() {
+                    *o += (blend(m, *o, v[k]) - *o) * strength * w[k].clamp(0.0, 1.0);
+                }
+            }
+            None => {
+                for (k, o) in o.iter_mut().enumerate() {
+                    *o += (blend(m, *o, v[k]) - *o) * strength;
+                }
+            }
+        }
+    }
+}
 
 // ---------------------------------------------------------------- combine --
 

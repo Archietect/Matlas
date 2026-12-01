@@ -168,11 +168,16 @@ pub struct Frame {
     /// The nodes it holds (moved with it).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<String>,
-    /// In graph units: x, y, width, height.
+    /// In graph units: x, y, width, height. With Shrink on (`fixed` false)
+    /// the frame fits what it holds and this places only an empty one.
     #[serde(default)]
     pub rect: [f32; 4],
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub collapsed: bool,
+    /// Shrink turned off: the frame keeps `rect`'s size (grown round what
+    /// it holds) instead of fitting what it holds, as Blender's frames.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
 }
 
 /// A composite node: a graph of its own that runs as one node, with

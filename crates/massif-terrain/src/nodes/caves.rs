@@ -17,7 +17,7 @@ use crate::util::Fnv;
 use massif_core::caves::{Aquifers, CaveDef, Feature};
 use std::hash::Hasher;
 
-pub const NODES: &[&NodeSpec] = &[&LAYER, &BIOME, &MERGE];
+pub const NODES: &[&NodeSpec] = &[&LAYER, &BIOME, &MERGE, &MERGE_2];
 
 const fn height(name: &'static str, label: &'static str, default: f64, help: &'static str) -> ParamSpec {
     ParamSpec::float(name, label, Unit::Blocks, default, -2048.0, 4096.0, help).soft(-64.0, 320.0)
@@ -129,6 +129,24 @@ pub fn key(kind: &str, params: &Params, seed: u32) -> u32 {
     ((v ^ (v >> 24) ^ (v >> 48)) as u32 & 0xFF_FFFF).max(1)
 }
 
+/// Version 2: as many cave layers as needed, A, B, C…, a new empty input
+/// appearing as the last one is connected (version 1 had A and B).
+pub static MERGE_2: NodeSpec = NodeSpec {
+    id: "caves.merge",
+    version: 2,
+    label: "Merge cave layers",
+    family: Family::Volume,
+    summary: "Cave layers (or cave biomes) as one: each place takes the strongest, or, for cave biomes, all of them at their own heights.",
+    help: "For a map with several kinds of caves (shallow tunnels everywhere, deep chambers under the mountains) or several cave biomes: connect them to A, B and on, a new empty input appearing as the last one is connected, and feed the Map Output's Caves or Cave biomes. A column holds one cave layer; with Both, cave biomes at different heights stack in a column.",
+    keywords: &["merge", "caves", "layers", "combine", "biomes", "union"],
+    open_inputs: Some(PortSpec::new("in.", "In", PortKind::Layer, "A cave layer or cave biome, all of the same kind.").optional()),
+    open_letters: true,
+    outputs: &[PortSpec::new("layer", "Layer", PortKind::Layer, "The strongest at each place.")],
+    params: &[ParamSpec::choice("mode", "Mode", MERGES, "stronger", "How layers given at the same place merge.")],
+    kernel: Kernel::Point { cpu: merge_cpu, gpu: None },
+    ..NodeSpec::BASE
+};
+
 /// The cave layer a Cave Layer node's settings stand for, made by node
 /// `node` (its id).
 pub fn def_of(params: &Params, seed: u32, node: &str, name: &str) -> CaveDef {
@@ -200,24 +218,32 @@ pub fn both(a: u32, b: u32) -> u32 {
     ((v ^ (v >> 24) ^ (v >> 48)) as u32 & 0xFF_FFFF).max(1)
 }
 
+/// Any number of layers, each merged into the ones before (version 1's A
+/// and B are the first two).
 fn merge_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let n = ctx.rect.area();
     let stack = ctx.params.choice("mode") == "both";
     let o = &mut out[0];
     for i in 0..n {
-        let (ka, sa) = inputs[0].map_or((0.0, 0.0), |a| (a[i], a[n + i]));
-        let (kb, sb) = inputs[1].map_or((0.0, 0.0), |b| (b[i], b[n + i]));
-        let (k, s) = if stack && ka > 0.0 && kb > 0.0 {
-            (both(ka as u32, kb as u32) as f32, sa.max(sb))
-        } else if sb >= sa && kb > 0.0 {
-            (kb, sb)
-        } else if ka > 0.0 {
-            (ka, sa)
-        } else {
-            (0.0, 0.0)
-        };
-        o[i] = k;
-        o[n + i] = s;
+        let (mut ka, mut sa) = (0.0, 0.0);
+        for (k, layer) in inputs.iter().enumerate() {
+            let (kb, sb) = layer.map_or((0.0, 0.0), |b| (b[i], b[n + i]));
+            if k == 0 {
+                (ka, sa) = (kb, sb);
+                continue;
+            }
+            (ka, sa) = if stack && ka > 0.0 && kb > 0.0 {
+                (both(ka as u32, kb as u32) as f32, sa.max(sb))
+            } else if sb >= sa && kb > 0.0 {
+                (kb, sb)
+            } else if ka > 0.0 {
+                (ka, sa)
+            } else {
+                (0.0, 0.0)
+            };
+        }
+        o[i] = ka;
+        o[n + i] = sa;
     }
 }
 

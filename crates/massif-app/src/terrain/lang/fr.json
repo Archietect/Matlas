@@ -555,5 +555,12 @@
   "16-bit PNG": "PNG 16 bits",
   "OpenEXR, heights in blocks": "OpenEXR, hauteurs en blocs",
   "Saved the terrain as an EXR height map of {n} × {n} in {s} s, heights in blocks from Y {lo} to {hi}": "Terrain enregistré en carte des hauteurs EXR de {n} × {n} en {s} s, hauteurs en blocs de Y {lo} à {hi}",
-  "The file's lowest and highest values: click to make them Low and High": "Les valeurs la plus basse et la plus haute du fichier : cliquez pour en faire Bas et Haut"
+  "The file's lowest and highest values: click to make them Low and High": "Les valeurs la plus basse et la plus haute du fichier : cliquez pour en faire Bas et Haut",
+  "Shrink": "Ajuster",
+  "Per input": "Par entrée",
+  "Shrink to its nodes": "Ajuster à ses nœuds",
+  "Keep its size": "Garder sa taille",
+  "How much steeper the relief is drawn": "De combien le relief est dessiné plus raide",
+  "How strongly a mask viewed is laid over its relief": "À quel point un masque affiché recouvre son relief",
+  "Samples a side the viewer's terrain is made with": "Échantillons par côté du terrain du viewer"
 }

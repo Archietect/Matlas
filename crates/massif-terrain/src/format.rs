@@ -450,6 +450,10 @@ fn node_json(s: &'static NodeSpec) -> Value {
     if let Some(open) = &s.open_masks {
         v["open_masks"] = port_json(open);
     }
+    if !s.open_params.is_empty() {
+        // Written `<setting>.<number>`: `mode.3` is input 3's.
+        v["open_settings"] = json!(s.open_params.iter().map(param_json).collect::<Vec<_>>());
+    }
     if matches!(s.kernel, Kernel::Global { .. }) {
         v["simulates"] = json!(true);
     }
@@ -1016,6 +1020,7 @@ fn apply_in(graph: &mut Graph, op: &Op, inputs: &[String]) -> Result<String, Str
             let n = graph.nodes.get_mut(node).expect("checked");
             if let Ok(spec) = type_of(&n.kind)
                 && spec.param(param).is_none()
+                && !param.split_once('.').is_some_and(|(base, tail)| spec.open_params.iter().any(|p| p.name == base) && valid_id(tail))
             {
                 let hint = closest(param, spec.params.iter().map(|p| p.name)).map(|c| format!(" (did you mean “{c}”?)")).unwrap_or_default();
                 return Err(format!("{} has no setting “{param}”{hint}", spec.id));

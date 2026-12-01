@@ -118,8 +118,10 @@ fn every_node_evaluates_with_its_defaults() {
     // Each node type, its required inputs fed by a noise.
     for spec in registry::all().iter().filter(|s| !s.is_output() && s.family != Family::Internal) {
         let mut inputs = String::new();
-        for (k, port) in spec.inputs.iter().enumerate() {
-            if !port.optional {
+        // A node whose inputs grow: two of them fed.
+        let grown: Vec<registry::PortSpec> = spec.open_inputs.filter(|_| spec.grows()).map(|o| (1..=2).map(|k| registry::PortSpec::new(Box::leak(format!("{}{k}", o.name).into_boxed_str()), "", o.kind, "")).collect()).unwrap_or_default();
+        for (k, port) in spec.inputs.iter().chain(&grown).enumerate() {
+            if !port.optional || grown.iter().any(|g| g.name == port.name) {
                 let src = match port.kind {
                     registry::PortKind::Color => "paint",
                     registry::PortKind::Terrain => "lay",
@@ -136,7 +138,7 @@ fn every_node_evaluates_with_its_defaults() {
         }
         let json = format!(
             r#"{{ "nodes": {{ "feed": {{ "type": "noise.fbm" }}, "paint": {{ "type": "color.ramp", "inputs": {{ "height": "feed" }} }}, "lay": {{ "type": "terrain.layers" }}, "pts": {{ "type": "points.scatter", "params": {{ "spacing": 256 }} }}, "rd": {{ "type": "village.roads", "inputs": {{ "squares": "pts" }} }}, "lt": {{ "type": "village.plots", "inputs": {{ "squares": "pts", "roads": "rd" }} }}, "bd": {{ "type": "village.buildings", "inputs": {{ "squares": "pts", "roads": "rd", "plots": "lt" }} }}, "vol": {{ "type": "volume.from_height", "inputs": {{ "height": "feed" }} }}, "cav": {{ "type": "caves.layer" }}, "n": {{ "type": "{}", "inputs": {{ {inputs} }} }} }} }}"#,
-            spec.id
+            spec.type_name()
         );
         let c = compiled(&json);
         for (p, port) in spec.outputs.iter().enumerate() {

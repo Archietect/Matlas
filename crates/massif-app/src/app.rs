@@ -208,7 +208,7 @@ fn yes() -> bool {
 const AUTOSAVE_MINUTES: [u32; 5] = [1, 2, 5, 10, 15];
 
 /// The sizes of the interface offered in the settings.
-const UI_SCALES: [f32; 4] = [1.0, 1.1, 1.25, 1.5];
+const UI_SCALES: [f32; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
 
 /// A section of the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1532,9 +1532,20 @@ impl MassifApp {
             crate::widgets::row(ui, tr!("Compact mode"), |ui| {
                 crate::widgets::switch(ui, &mut self.settings.compact);
             });
+            crate::widgets::row(ui, tr!("Interface size"), |ui| {
+                let labels = UI_SCALES.map(|s| format!("{:.0}%", s * 100.0));
+                let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                let on = UI_SCALES.map(|s| (s - self.settings.ui_scale).abs() < 0.01);
+                if let Some(k) = crate::widgets::button_group(ui, "interface size", &labels, &on) {
+                    self.settings.ui_scale = UI_SCALES[k];
+                }
+                if !on.contains(&true) {
+                    ui.label(RichText::new(tr!("{value:.0}% now", value = self.settings.ui_scale * 100.0)).size(11.5).color(pal.weak));
+                }
+            });
         });
         ui.add_space(4.0);
-        ui.add(egui::Label::new(RichText::new(tr!("One bar at the top and narrower gaps between the panels, for small screens. Also in View ▸ Compact mode.")).size(11.5).color(pal.weak)).wrap());
+        ui.add(egui::Label::new(RichText::new(tr!("Compact mode: one bar at the top and narrower gaps between the panels, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.")).size(11.5).color(pal.weak)).wrap());
         ui.add_space(PREFS_SECTION_GAP);
         crate::widgets::well(ui, |ui| {
             crate::widgets::row(ui, tr!("Language"), |ui| {
@@ -1891,23 +1902,12 @@ impl MassifApp {
         crate::widgets::well(ui, |ui| {
             crate::widgets::row(ui, tr!("High contrast"), |ui| follow(ui, "high contrast", &mut self.settings.high_contrast, system.contrast));
             crate::widgets::row(ui, tr!("Reduce motion"), |ui| follow(ui, "reduce motion", &mut self.settings.reduce_motion, system.reduce_motion));
-            crate::widgets::row(ui, tr!("Interface size"), |ui| {
-                let labels = UI_SCALES.map(|s| format!("{:.0}%", s * 100.0));
-                let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-                let on = UI_SCALES.map(|s| (s - self.settings.ui_scale).abs() < 0.01);
-                if let Some(k) = crate::widgets::button_group(ui, "interface size", &labels, &on) {
-                    self.settings.ui_scale = UI_SCALES[k];
-                }
-                if !on.contains(&true) {
-                    ui.label(RichText::new(tr!("{value:.0}% now", value = self.settings.ui_scale * 100.0)).size(11.5).color(pal.weak));
-                }
-            });
         });
         ui.add_space(12.0);
         for (name, what) in [
             (tr!("High contrast"), tr!("Text black or white, muted text and lines drawn stronger, the accent darkened or lightened until it reads; the home screen's picture calmer behind its words.")),
             (tr!("Reduce motion"), tr!("The map and the 3D views stop where they are let go and go straight where they are sent; the home screen's picture and the tools' cards stay still.")),
-            (tr!("Interface size"), tr!("Everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.")),
+            (tr!("Interface size"), tr!("In Settings ▸ Appearance: everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.")),
         ] {
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(vec2(104.0, 16.0), egui::Layout::left_to_right(Align::Min), |ui| {
@@ -3711,6 +3711,9 @@ impl MassifApp {
         if path.extension().is_none() {
             path.set_extension(massif_format::EXTENSION);
         }
+        if let Some(p) = &mut self.terrain_panel {
+            p.keep_view(&mut self.doc);
+        }
         let snapshot = self.doc.world.snapshot();
         self.jobs.push(Job::save(ctx, snapshot, path, self.doc.revision).on(self.doc.generation));
         true
@@ -4362,18 +4365,16 @@ impl MassifApp {
         if ctx.options(|o| o.zoom_with_keyboard) {
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
         }
-        // Over the terrain generator's graph, ⌘+ and ⌘− zoom it (see
-        // `terrain::canvas`), not the interface.
-        if !self.over_editor(ctx, EditorKind::GenGraph) && !self.over_editor(ctx, EditorKind::TerrainGraph) {
-            if pressed(Action::UiZoomReset) {
-                ctx.set_zoom_factor(1.0);
-            }
-            if pressed(Action::UiZoomIn) {
-                egui::gui_zoom::zoom_in(ctx);
-            }
-            if pressed(Action::UiZoomOut) {
-                egui::gui_zoom::zoom_out(ctx);
-            }
+        // Everywhere, the terrain generator's graph too (+ and − alone zoom
+        // it, see `terrain::canvas`); kept in Settings ▸ Appearance.
+        if pressed(Action::UiZoomReset) {
+            ctx.set_zoom_factor(1.0);
+        }
+        if pressed(Action::UiZoomIn) {
+            egui::gui_zoom::zoom_in(ctx);
+        }
+        if pressed(Action::UiZoomOut) {
+            egui::gui_zoom::zoom_out(ctx);
         }
         // Full screen and Quit, whatever is open (Quit asks first, as the
         // menu's does). On a Mac the app menu's ⌘Q quits.
@@ -4501,12 +4502,6 @@ impl MassifApp {
         if pressed(Action::LightLeft) {
             self.settings.light = (self.settings.light + 15) % 16;
         }
-    }
-
-    /// The area under a screen position, from the last layout pass.
-    /// Whether the pointer is over an area showing `kind`.
-    fn over_editor(&self, ctx: &egui::Context, kind: EditorKind) -> bool {
-        ctx.input(|i| i.pointer.hover_pos()).and_then(|p| self.area_at(ctx, p)).and_then(|id| self.layout.current().editor_of(id)) == Some(kind)
     }
 
     /// Whether the pointer is over a panel of the terrain generator,

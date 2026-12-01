@@ -344,7 +344,79 @@ fn node_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str) {
             }
         });
     }
+    grown_ui(p, ui, &id, spec);
     inputs_ui(p, ui, &id, &shape);
+}
+
+/// The settings of each connected input of a node whose inputs grow (a
+/// Blend's modes, Terrain layers' terrains), one row per input and setting.
+fn grown_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str, spec: &'static NodeSpec) {
+    let (Some(open), false) = (spec.open_inputs, spec.open_params.is_empty()) else { return };
+    let pal = Palette::of(ui);
+    let mut tails: Vec<String> = p.graph.nodes[id].inputs.keys().filter_map(|k| k.strip_prefix(open.name).filter(|_| spec.open_input(k).is_some()).map(str::to_owned)).collect();
+    tails.sort_by(|a, b| massif_terrain::registry::open_order(a).cmp(&massif_terrain::registry::open_order(b)));
+    // The first of a Blend is its base: nothing combines it.
+    let skip = usize::from(spec.open_masks.is_some());
+    if tails.len() <= skip {
+        return;
+    }
+    ui.add_space(12.0);
+    ui.label(egui::RichText::new(t!("Per input").to_uppercase()).size(10.5).color(pal.weak));
+    ui.add_space(4.0);
+    let read_only = p.read_only();
+    ui.add_enabled_ui(!read_only, |ui| {
+        widgets::well(ui, |ui| {
+            for tail in tails.iter().skip(skip) {
+                let name = massif_terrain::registry::open_label(spec, super::text::name(open.label), tail);
+                for q in spec.open_params {
+                    let key = format!("{}.{tail}", q.name);
+                    let label = if spec.open_params.len() > 1 { format!("{name} · {}", super::text::name(q.label)) } else { name.clone() };
+                    let given = p.graph.nodes[id].params.get(&key).cloned();
+                    let top = ui.cursor().top();
+                    widgets::row(ui, &label, |ui| {
+                        let width = (ui.available_width() - 40.0).clamp(90.0, 170.0);
+                        let write = |p: &mut TerrainPanel, value: serde_json::Value| {
+                            if let Err(e) = p.op(Op::Set { node: id.to_owned(), param: key.clone(), value }) {
+                                p.say(e, 0.0);
+                            }
+                        };
+                        match q.kind {
+                            ParamKind::Choice { options, default } => {
+                                let now = given.as_ref().and_then(|v| v.as_str()).and_then(|v| options.iter().position(|o| o.value == v)).or_else(|| options.iter().position(|o| o.value == default)).unwrap_or(0);
+                                let mut k = now;
+                                widgets::combo(format!("terrain {id}.{key}")).width(width).selected_text(super::text::name(options[now].label)).show_ui(ui, |ui| {
+                                    for (j, o) in options.iter().enumerate() {
+                                        let r = ui.selectable_value(&mut k, j, super::text::name(o.label));
+                                        if !o.help.is_empty() {
+                                            r.on_hover_text(super::text::name(o.help));
+                                        }
+                                    }
+                                });
+                                if k != now {
+                                    write(p, if options[k].value == default { serde_json::Value::Null } else { serde_json::Value::from(options[k].value) });
+                                }
+                            }
+                            ParamKind::Text { default } => {
+                                let mut s = given.as_ref().and_then(|v| v.as_str()).unwrap_or(default).to_owned();
+                                if ui.add(egui::TextEdit::singleline(&mut s).desired_width(width)).changed() {
+                                    write(p, serde_json::Value::from(s));
+                                    p.keep_editing();
+                                }
+                            }
+                            ParamKind::Float { min, max, soft, unit, default } => {
+                                let mut x = given.as_ref().and_then(|v| v.as_f64()).unwrap_or(default);
+                                if ui.add(widgets::Field::new(&mut x, soft[0]..=soft[1]).suffix(unit.suffix()).max_decimals(2).width(width)).changed() {
+                                    write(p, serde_json::Value::from(x.clamp(min, max)));
+                                }
+                            }
+                            _ => {}
+                        }
+                    });
+                    hover_help(p, ui, top, q.help);
+                }
+            }
+        });
+    });
 }
 
 /// A composite node's settings: the exposed ones, grouped by their
@@ -701,6 +773,14 @@ fn frame_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str) {
                     p.toggle_frame(id);
                 }
             });
+            let top = ui.cursor().top();
+            let mut shrink = !f.fixed;
+            widgets::row(ui, t!("Shrink"), |ui| {
+                if widgets::switch(ui, &mut shrink).changed() {
+                    p.set_frame_shrink(id, shrink);
+                }
+            });
+            hover_help(p, ui, top, "On, the frame fits the nodes it holds; off, it keeps the size its edges are dragged to.");
         });
         ui.add_space(8.0);
         ui.label(egui::RichText::new(t!("Note").to_uppercase()).size(10.5).color(pal.weak));

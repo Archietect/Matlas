@@ -2543,15 +2543,11 @@ Outputs:
 }
 ```
 
-### Mix colours — `color.mix`
+### Mix colours — `color.mix@2`
 
-Two colourings combined through a mask: B laid over A where the mask is 1, by a mode. The way to put rock colour on cliffs (a slope mask), snow on summits (a snow mask), sand on beaches (a distance mask from the sea). Strength fades the whole mix.
-
-Inputs:
-
-- `a` (color) — The colours mixed into.
-- `b` (color) — The colours mixed in.
-- `mask` (mask, optional) — Where B is mixed in (everywhere when unconnected).
+Colourings combined through masks: B laid over A, C over both and on, each where its mask is 1, by a mode. The way to put rock colour on cliffs (a slope mask), then snow on summits (a snow mask), then sand on beaches, in one node: connect the colourings to A, B and on, a new empty input appearing as the last one is connected, and each input after A its mask. Each takes the node's Mode unless given one of its own; Strength fades every input after A.
+- `in.<name>` (color, optional) — Colours mixed in, in the order of the letters.
+- `mask.<name>` (mask, optional) — Where the input of the same letter is mixed in (everywhere when unconnected).
 
 Outputs:
 
@@ -2559,17 +2555,18 @@ Outputs:
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `mode` | choice | `mix` | `mix`, `multiply`, `screen`, `overlay` | How B combines with A. `mix`: B over A through the mask. `multiply`: A darkened by B: shadows, wet ground. `screen`: A lightened by B: dust, frost. `overlay`: B deepening A's contrast: tinting while keeping detail. |
-| `strength` | number | 1 | 0 to 1 | How much of the mix is taken: 0 leaves A. |
+| `mode` | choice | `mix` | `mix`, `multiply`, `screen`, `overlay` | How each input combines with the ones above it, unless it has a mode of its own. `mix`: B over A through the mask. `multiply`: A darkened by B: shadows, wet ground. `screen`: A lightened by B: dust, frost. `overlay`: B deepening A's contrast: tinting while keeping detail. |
+| `strength` | number | 1 | 0 to 1 | How much of each input after A is taken: 0 leaves A. |
 
 ```json
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "colours": { "type": "color.gradient", "inputs": { "in": "relief" } },
-    "mix": { "type": "color.mix", "inputs": { "a": "colours", "b": "colours" } },
+    "mix": { "type": "color.mix@2", "inputs": { "in.1": "colours", "in.2": "colours", "mask.2": "slopes" } },
     "out": { "type": "output.map", "inputs": { "albedo": "mix", "height": "relief" } },
-    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
+    "slopes": { "type": "mask.slope", "inputs": { "height": "relief" } }
   }
 }
 ```
@@ -2605,19 +2602,14 @@ Outputs:
 }
 ```
 
-### Terrain layers — `terrain.layers`
+### Terrain layers — `terrain.layers@2`
 
-The terrain (block material) of each place, from masks: a base terrain, and up to six layers laid over it where their masks say. Base is the terrain everywhere (or Under, where connected); each layer lays its terrain where its mask passes Threshold, later layers over earlier ones (rock on slopes, then gravel on scree, then sand on beaches, then snow). Dither frays the edges so that terrains mix block by block. Terrains are named as in the world's terrain list (Grass, Rock, Gravel, Sand, Snow…). Feed the Map Output's Terrain with it.
+The terrain (block material) of each place, from masks: a base terrain, and layers laid over it where their masks say, as many as needed. Base is the terrain everywhere (or Under, where connected); each layer lays its terrain where its mask passes Threshold, later layers over earlier ones (rock on slopes, then gravel on scree, then sand on beaches, then snow). Connect a mask to the last, empty Layer and a new one appears; pick each layer's terrain in the node's settings. Dither frays the edges so that terrains mix block by block. Terrains are named as in the world's terrain list (Grass, Rock, Gravel, Sand, Snow…). Feed the Map Output's Terrain with it.
 
 Inputs:
 
-- `mask_1` (mask, optional) — Where this layer's terrain lies.
-- `mask_2` (mask, optional) — Where this layer's terrain lies.
-- `mask_3` (mask, optional) — Where this layer's terrain lies.
-- `mask_4` (mask, optional) — Where this layer's terrain lies.
-- `mask_5` (mask, optional) — Where this layer's terrain lies.
-- `mask_6` (mask, optional) — Where this layer's terrain lies.
 - `under` (terrain, optional) — The terrains where no layer is laid (the map's own, through a Map input). Left empty: Base everywhere.
+- `layer.<name>` (mask, optional) — Where this layer's terrain lies, in the order of the numbers.
 
 Outputs:
 
@@ -2627,12 +2619,6 @@ Outputs:
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
 | `base` | text | `Grass` |  | The terrain everywhere no layer covers. |
-| `terrain_1` | text | `Rock` |  | The terrain this layer lays, by its name. |
-| `terrain_2` | text | `Gravel` |  | The terrain this layer lays, by its name. |
-| `terrain_3` | text | `Sand` |  | The terrain this layer lays, by its name. |
-| `terrain_4` | text | `Snow` |  | The terrain this layer lays, by its name. |
-| `terrain_5` | text | `` |  | The terrain this layer lays, by its name. |
-| `terrain_6` | text | `` |  | The terrain this layer lays, by its name. |
 | `threshold` | number | 0.5 | 0 to 1 | Where a layer's mask lays its terrain. |
 | `dither` | number | 0.3 | 0 to 1 | How much the edges fray, block by block. |
 
@@ -2640,9 +2626,10 @@ Outputs:
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "layers": { "type": "terrain.layers" },
+    "layers": { "type": "terrain.layers@2", "inputs": { "layer.1": "slopes", "layer.2": "slopes" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "terrain": "layers" } },
-    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
+    "slopes": { "type": "mask.slope", "inputs": { "height": "relief" } }
   }
 }
 ```
@@ -2736,32 +2723,29 @@ Outputs:
 }
 ```
 
-### Blend — `combine.blend`
+### Blend — `combine.blend@2`
 
-Combines two reliefs, A and B, by a mode, through a mask where one is given. The result is A where the mask is 0 (or Strength is 0), and A combined with B by the mode where it is 1. Add raises mountains on a plain, Max sets landforms side by side, Replace with a mask puts one landscape inside another.
-
-Inputs:
-
-- `a` (height) — The relief combined into.
-- `b` (height) — The relief combined in.
-- `mask` (mask, optional) — Where B is combined (everywhere when unconnected).
+Combines reliefs, A, B, C and on, by a mode, each through its own mask where one is given. Connect the reliefs to A, B and on: a new empty input appears as soon as the last one is connected. A is the base; each input after it combines with what is above it by its mode (the node's Mode unless the input is given one of its own), as much as its mask says (everywhere when unconnected) and Strength. Add raises mountains on a plain, Max sets landforms side by side, Replace with a mask puts one landscape inside another.
+- `in.<name>` (height, optional) — A relief combined in, in the order of the letters.
+- `mask.<name>` (mask, optional) — Where the input of the same letter is combined, and how much (everywhere when unconnected).
 
 Outputs:
 
-- `height` (height) — A combined with B.
+- `height` (height) — The inputs combined.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `mode` | choice | `add` | `add`, `subtract`, `multiply`, `max`, `min`, `average`, `difference`, `screen`, `overlay`, `replace` | How A and B combine. `add`: A + B: B raised on top of A. `subtract`: A − B: B dug out of A. `multiply`: A × B: with a mask, A where the mask is 1 and 0 where it is 0. `max`: The higher of A and B: two landforms side by side. `min`: The lower of A and B: one relief cut down by another. `average`: Halfway between A and B. `difference`: How far A and B lie apart. `screen`: 1 − (1 − A)(1 − B), for masks: either one. `overlay`: For masks: B deepens A's contrast. `replace`: B: with a mask, B where the mask is 1 and A elsewhere. |
-| `strength` | number | 1 | 0 to 1 | How much of the combination is taken: 0 leaves A. |
+| `mode` | choice | `add` | `add`, `subtract`, `multiply`, `max`, `min`, `average`, `difference`, `screen`, `overlay`, `replace` | How each input combines with the ones above it, unless it has a mode of its own. `add`: A + B: B raised on top of A. `subtract`: A − B: B dug out of A. `multiply`: A × B: with a mask, A where the mask is 1 and 0 where it is 0. `max`: The higher of A and B: two landforms side by side. `min`: The lower of A and B: one relief cut down by another. `average`: Halfway between A and B. `difference`: How far A and B lie apart. `screen`: 1 − (1 − A)(1 − B), for masks: either one. `overlay`: For masks: B deepens A's contrast. `replace`: B: with a mask, B where the mask is 1 and A elsewhere. |
+| `strength` | number | 1 | 0 to 1 | How much of each input after A is taken: 0 leaves A. |
 
 ```json
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "blend": { "type": "combine.blend", "inputs": { "a": "relief", "b": "relief" } },
+    "blend": { "type": "combine.blend@2", "inputs": { "in.1": "relief", "in.2": "relief", "mask.2": "slopes" } },
     "out": { "type": "output.map", "inputs": { "height": "blend" } },
-    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
+    "slopes": { "type": "mask.slope", "inputs": { "height": "relief" } }
   }
 }
 ```
@@ -3286,29 +3270,26 @@ Outputs:
 }
 ```
 
-### Combine volumes — `volume.combine`
+### Combine volumes — `volume.combine@2`
 
-Two volumes as one: their union, A without B, or what they share, with a smooth seam if asked. The booleans of solids. Union joins caves into one network; Subtract cuts B out of A (a cave out of the ground, a doorway out of a wall); Intersect keeps the part of A inside B (cave noise kept under a relief). Smoothness rounds where they meet, over that many blocks.
-
-Inputs:
-
-- `a` (density, optional) — A volume. Left empty: nothing.
-- `b` (density, optional) — Another. Left empty: nothing.
+Volumes as one: their union, one without the others, or what they share, with a smooth seam if asked. The booleans of solids, over as many volumes as needed: connect them to A, B and on, a new empty input appearing as the last one is connected. Each input after A combines with what is above it by the node's Operation, or one of its own: Union joins caves into one network; Subtract cuts it out (a cave out of the ground, a doorway out of a wall); Intersect keeps only what they share. Smoothness rounds where they meet, over that many blocks.
+- `in.<name>` (density, optional) — A volume, in the order of the letters.
 
 Outputs:
 
-- `volume` (density) — The two combined.
+- `volume` (density) — The volumes combined.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `op` | choice | `union` | `union`, `subtract`, `intersect` | How they combine. `union`: Both: what is inside either. `subtract`: A without B: B cut out of A. `intersect`: Only what is inside both. |
-| `smooth` | number | 0 | 0 to 4096 blocks | Over how many blocks the seam is rounded. Usually 0 to 32. |
+| `op` | choice | `union` | `union`, `subtract`, `intersect` | How each input combines with the ones above it, unless it has an operation of its own. `union`: Both: what is inside either. `subtract`: A without B: B cut out of A. `intersect`: Only what is inside both. |
+| `smooth` | number | 0 | 0 to 4096 blocks | Over how many blocks the seams are rounded. Usually 0 to 32. |
 
 ```json
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "combine": { "type": "volume.combine" },
+    "combine": { "type": "volume.combine@2", "inputs": { "in.1": "ground", "in.2": "ground" } },
+    "ground": { "type": "volume.from_height", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "volume.carve": "combine" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
   }
@@ -3463,28 +3444,25 @@ Outputs:
 }
 ```
 
-### Merge cave layers — `caves.merge`
+### Merge cave layers — `caves.merge@2`
 
-Two cave layers (or cave biomes) as one: each place takes the stronger, or, for cave biomes, both at their own heights. For a map with several kinds of caves (shallow tunnels everywhere, deep chambers under the mountains) or several cave biomes: chain as many as needed into the Map Output's Caves or Cave biomes. A column holds one cave layer; with Both, cave biomes at different heights stack in a column.
-
-Inputs:
-
-- `a` (layer, optional) — A cave layer or cave biome.
-- `b` (layer, optional) — Another, of the same kind.
+Cave layers (or cave biomes) as one: each place takes the strongest, or, for cave biomes, all of them at their own heights. For a map with several kinds of caves (shallow tunnels everywhere, deep chambers under the mountains) or several cave biomes: connect them to A, B and on, a new empty input appearing as the last one is connected, and feed the Map Output's Caves or Cave biomes. A column holds one cave layer; with Both, cave biomes at different heights stack in a column.
+- `in.<name>` (layer, optional) — A cave layer or cave biome, all of the same kind.
 
 Outputs:
 
-- `layer` (layer) — The stronger of the two at each place.
+- `layer` (layer) — The strongest at each place.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `mode` | choice | `stronger` | `stronger`, `both` | How two layers given at the same place merge. `stronger`: Each place takes the stronger of the two, B where they are equal: for cave layers, and for cave biomes at the same heights. `both`: Cave biomes only: where both are given, both are painted, each between its own heights (deep dark low down, lush caves above it). |
+| `mode` | choice | `stronger` | `stronger`, `both` | How layers given at the same place merge. `stronger`: Each place takes the stronger of the two, B where they are equal: for cave layers, and for cave biomes at the same heights. `both`: Cave biomes only: where both are given, both are painted, each between its own heights (deep dark low down, lush caves above it). |
 
 ```json
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "merge": { "type": "caves.merge" },
+    "caves": { "type": "caves.layer" },
+    "merge": { "type": "caves.merge@2", "inputs": { "in.1": "caves", "in.2": "caves" } },
     "out": { "type": "output.map", "inputs": { "caves": "merge", "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
   }

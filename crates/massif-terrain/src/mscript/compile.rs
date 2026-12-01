@@ -556,8 +556,26 @@ impl<'l> Compiler<'l> {
                     given.insert(input);
                 }
                 Some(n) => {
+                    // A node whose inputs are letters (Blend): `a`, `b`, `c`
+                    // stand for its inputs, `mask` for B's mask, as on its
+                    // first version.
+                    let grown = spec_of(&kind).filter(|s| s.grows() && s.open_letters);
+                    let n = &match (grown.and_then(|s| s.open_inputs), n.as_bytes()) {
+                        (Some(o), [c]) if c.is_ascii_lowercase() => format!("{}{}", o.name, c - b'a' + 1),
+                        (Some(_), _) if n == "mask" => grown.and_then(|s| s.open_masks).map_or_else(|| n.clone(), |m| format!("{}2", m.name)),
+                        _ => n.clone(),
+                    };
                     if !given.insert(n.clone()) {
                         return err(*span, format!("“{n}” is given twice"));
+                    }
+                    // A setting of one of its inputs (`mode.3`).
+                    if let Some(spec) = spec_of(&kind)
+                        && n.split_once('.').is_some_and(|(base, tail)| spec.open_params.iter().any(|p| p.name == base) && valid_id(tail))
+                    {
+                        let json = to_json(&child).ok_or_else(|| Error::new(*span, format!("“{n}” takes a value, not {}", child.what())))?;
+                        params.retain(|(k, _, _)| k != n);
+                        params.push((n.clone(), json, *span));
+                        continue;
                     }
                     let is_input = inputs.iter().any(|(i, _, _)| i == n) || open.iter().any(|o| n.strip_prefix(o.as_str()).is_some_and(valid_id)) || n.starts_with('@');
                     if is_input {

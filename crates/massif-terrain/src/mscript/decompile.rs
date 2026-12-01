@@ -414,7 +414,8 @@ fn node(s: &Scope, id: &str, g: &Graph, mine: &BTreeSet<String>, ind: &str) -> S
         let order = params.iter().position(|p| p == k).unwrap_or(usize::MAX);
         match s.exposed.get(&format!("{id}.{k}")) {
             Some((e, rank)) => set.push(((rank + 1, 0), format!("{k}: {}", ident(e)))),
-            None if !v.is_null() => set.push(((0, order), format!("{k}: {}", value(v)))),
+            // A setting of a grown input (`mode.3`) in backquotes.
+            None if !v.is_null() => set.push(((0, order), if k.contains('.') { format!("`{k}`: {}", value(v)) } else { format!("{k}: {}", value(v)) })),
             None => {}
         }
     }

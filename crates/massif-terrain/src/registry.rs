@@ -464,6 +464,12 @@ pub struct NodeSpec {
     /// On a node whose inputs grow ([`NodeSpec::grows`]): the mask each of
     /// its open inputs can take, named alike (`in.2` takes `mask.2`).
     pub open_masks: Option<PortSpec>,
+    /// On a node whose inputs grow: the settings each of its open inputs
+    /// carries, written `<setting>.<number>` (`mode.3` is input 3's Mode).
+    pub open_params: &'static [ParamSpec],
+    /// On a node whose inputs grow: its open inputs are shown as letters,
+    /// A, B, C… (`in.1` is A) rather than In 1, In 2…
+    pub open_letters: bool,
     pub outputs: &'static [PortSpec],
     pub params: &'static [ParamSpec],
     pub kernel: Kernel,
@@ -483,6 +489,8 @@ impl NodeSpec {
         inputs: &[],
         open_inputs: None,
         open_masks: None,
+        open_params: &[],
+        open_letters: false,
         outputs: &[],
         params: &[],
         kernel: Kernel::Output,
@@ -537,6 +545,25 @@ impl NodeSpec {
 
     pub fn has_seed(&self) -> bool {
         self.params.iter().any(|p| matches!(p.kind, ParamKind::Seed))
+    }
+}
+
+/// What the editor calls open input number `n` of a node that grows:
+/// `In 3`, or `C` with [`NodeSpec::open_letters`] (`AA` after `Z`).
+pub fn open_label(spec: &NodeSpec, label: &str, tail: &str) -> String {
+    match (spec.open_letters, tail.parse::<u64>()) {
+        (true, Ok(n)) if n >= 1 => {
+            let mut n = n;
+            let mut s = Vec::new();
+            while n > 0 {
+                n -= 1;
+                s.push(b'A' + (n % 26) as u8);
+                n /= 26;
+            }
+            s.reverse();
+            String::from_utf8(s).expect("letters")
+        }
+        _ => format!("{label} {tail}"),
     }
 }
 

@@ -830,7 +830,7 @@
  "Every shortcut is as in {preset} again.": "Все сочетания клавиш снова как в {preset}.",
  "Every shortcut of Massif. Click one, then press the new keys; right-click it to remove it. Changes apply at once and are kept through updates.": "Все сочетания клавиш Massif. Щёлкните одно, затем нажмите новые клавиши; правый щелчок удаляет его. Изменения применяются сразу и сохраняются при обновлениях.",
  "Every tool, a row for each theme": "Каждый инструмент, по строке на тему",
- "Everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.": "Всё крупнее, и текст, и элементы управления. ⌘+ и ⌘− тоже меняют это, ⌘0 возвращает.",
+ "In Settings ▸ Appearance: everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.": "В Настройки ▸ Оформление: всё крупнее, и текст, и элементы управления. ⌘+ и ⌘− тоже меняют это, ⌘0 возвращает.",
  "Exaggeration": "Преувеличение",
  "Except in": "Кроме как в",
  "Export": "Экспорт",
@@ -4159,7 +4159,7 @@
  "Water in caves": "Вода в пещерах",
  "Map cache": "Кэш карты",
  "No dry land: the whole map is under water.": "Суши нет: вся карта под водой.",
- "One bar at the top and narrower gaps between the panels, for small screens. Also in View ▸ Compact mode.": "Одна панель сверху и более узкие промежутки между панелями — для маленьких экранов. Также в меню Вид ▸ Компактный режим.",
+ "Compact mode: one bar at the top and narrower gaps between the panels, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.": "Компактный режим: одна панель сверху и более узкие промежутки между панелями — для маленьких экранов (также в меню Вид ▸ Компактный режим). Размер интерфейса: всё мельче или крупнее; ⌘+ и ⌘− меняют его где угодно, ⌘0 возвращает.",
  "Saved as": "Сохранено как",
  "{fluid}: {percent} of the map, not in the chart": "{fluid}: {percent} карты, не на графике",
  "{tiles} tiles, {hot_tiles} hot": "{tiles} тайлов, {hot_tiles} активных"

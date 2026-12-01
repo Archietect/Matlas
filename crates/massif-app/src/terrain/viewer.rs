@@ -119,7 +119,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             egui::Image::new((tex.id(), r.size())).corner_radius(theme::TILE_RADIUS).paint_at(ui, r);
             legend(ui, &painter, pic, picture, &pal);
             if !picture.sharp {
-                chip(&painter, pic.right_top() + vec2(-10.0, 10.0), Align2::RIGHT_TOP, t!("refining…"));
+                chip(&painter, pic.right_top() + vec2(-10.0, 46.0), Align2::RIGHT_TOP, t!("refining…"));
             }
         }
         None => {
@@ -135,6 +135,52 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     }
     points_overlay(p, ui, pic, &pal);
     sun_badge(p, ui, &painter, pic);
+    quick_bar(p, ui, pic, &pal);
+}
+
+/// The view's settings changed most often, at hand on the picture's top
+/// right: relief, mask opacity, resolution, and in 2D the contour lines.
+/// The rest (sun height, background) stays in the View popover.
+fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
+    if pic.width() < 300.0 || pic.height() < 120.0 {
+        return;
+    }
+    let wide = pic.width() >= 520.0;
+    let bar = Rect::from_min_max(pos2(pic.left() + 48.0, pic.top() + 8.0), pos2(pic.right() - 8.0, pic.top() + 40.0));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::right_to_left(egui::Align::Min)));
+    egui::Frame::new().fill(pal.panel.gamma_multiply(0.94)).stroke(Stroke::new(1.0, pal.border)).corner_radius(theme::PILL).inner_margin(egui::Margin::symmetric(6, 3)).show(&mut child, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().interact_size.y = 22.0;
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let w = if wide { 112.0 } else { 86.0 };
+            // Laid from the right: read left to right, Relief first.
+            if !p.look.three_d {
+                let on = p.look.contours;
+                let ink = if on { pal.accent } else { pal.weak };
+                if ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::Ruler).to_string()).size(13.0).color(ink)).frame(false).min_size(vec2(22.0, 22.0))).on_hover_text(t!("Contour lines")).clicked() {
+                    p.look.contours = !on;
+                }
+            }
+            let label = |r: u32| if r == 0 { t!("Auto").to_owned() } else { format!("{}K", r / 1024) };
+            let mut res = p.look.resolution;
+            widgets::combo("terrain viewer quick resolution").width(if wide { 64.0 } else { 52.0 }).selected_text(label(res)).show_ui(ui, |ui| {
+                for r in RESOLUTIONS {
+                    ui.selectable_value(&mut res, r, label(r));
+                }
+            })
+            .response
+            .on_hover_text(t!("Samples a side the viewer's terrain is made with"));
+            p.look.resolution = res;
+            let mut mask = p.look.overlay as f64 * 100.0;
+            if ui.add(widgets::Field::new(&mut mask, 0.0..=100.0).text(t!("Mask")).suffix(" %").max_decimals(0).width(w)).on_hover_text(t!("How strongly a mask viewed is laid over its relief")).changed() {
+                p.look.overlay = (mask / 100.0) as f32;
+            }
+            let mut relief = p.look.relief as f64;
+            if ui.add(widgets::Field::new(&mut relief, 0.25..=4.0).text(t!("Relief")).suffix("×").max_decimals(2).width(w)).on_hover_text(t!("How much steeper the relief is drawn")).changed() {
+                p.look.relief = relief as f32;
+            }
+        });
+    });
 }
 
 /// The sun's bearing, at the top left, and how to turn it.
@@ -181,10 +227,11 @@ fn three_d(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
     if let Some(picture) = &p.viewer3d {
         legend(ui, &painter, Rect::from_min_max(pic.min, pos2(pic.max.x, pic.max.y - 44.0)), picture, pal);
         if !picture.sharp {
-            chip(&painter, pic.right_top() + vec2(-10.0, 10.0), Align2::RIGHT_TOP, t!("refining…"));
+            chip(&painter, pic.right_top() + vec2(-10.0, 46.0), Align2::RIGHT_TOP, t!("refining…"));
         }
     }
     sun_badge(p, ui, &painter, pic);
+    quick_bar(p, ui, pic, pal);
     // The view's commands, at its foot, as in the graph's viewport.
     let bar = Rect::from_min_max(pos2(pic.left() + 10.0, pic.bottom() - 40.0), pos2(pic.right() - 10.0, pic.bottom() - 8.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));

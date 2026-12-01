@@ -76,6 +76,23 @@ and **Strength**. In MassifScript the inputs are given in order,
 (`` `mask.2`: m ``); in a graph's JSON they are `in.1`, `in.2`… and
 `mask.2`, `mask.3`….
 
+**Blend**, **Mix colours**, **Terrain layers**, **Merge cave layers** and
+**Combine volumes** grow the same way since 1.3: Blend takes **A**, **B**,
+**C** and on, a new empty input appearing as soon as the last one is
+connected, so that one Blend · Max stands for a chain of them. Each input
+after A has its own mask and, in the node's settings under **Per input**,
+its own mode (the node's Mode unless another is picked): B added, C taken
+by Max, D subtracted, in one node. Mix colours lays any number of
+colourings, each with its mask and mode; Terrain layers takes as many
+layers as needed (Layer 1, Layer 2…), each with its terrain under Per
+input; Merge cave layers and Combine volumes take any number of inputs, a
+volume with an operation of its own if asked. Graphs made before keep their
+nodes as they were (Blend with A, B and Mask, Terrain layers with six
+layers): they load and compute unchanged, and new nodes are the new
+versions. In a graph's JSON the inputs are `in.1`, `in.2`… (`layer.1`… for
+Terrain layers) and an input's setting is written after its number:
+`"mode.3": "subtract"`, `"terrain.2": "Sand"`.
+
 ### Erosion
 
 **Erosion** (in the Simulate family, a new version of Stream erosion) turns
@@ -274,12 +291,18 @@ search like any node. They are saved with the world.
 
 Frames gather nodes under a title, a colour and a note; frames sit in
 frames. Select nodes and press **⌘J** (or the frame button) to frame them,
-in the frame they all sit in. Drag a frame by its title to move it with
-everything it holds; a node dropped inside a frame joins it, dragged out it
-leaves it; a frame dropped in another sits in it. The chevron folds a frame
-to its title bar, its wires ending on it. Click its title to show its
-settings (title, colour, note, folded); double-click to rename it;
-right-click it for its colour, or to remove it (the nodes stay).
+in the frame they all sit in. As in Blender, a frame **shrinks** to fit its
+nodes: it follows them as they move, and grows or shrinks as nodes join and
+leave it. Drag a frame by its title, or by any empty place inside it, to
+move it with everything it holds (hold Shift or ⌘ to draw a selection box
+inside a frame instead); a node dropped inside a frame joins it, dragged out
+it leaves it; a frame dropped in another sits in it. Drag its edges or
+corners to resize it: its **Shrink** turns off, and it keeps the size given
+(never smaller than its nodes) until Shrink is turned on again, in its
+settings or its right-click menu. The chevron folds a frame to its title
+bar, its wires ending on it. Click its title to show its settings (title,
+colour, note, folded, Shrink); double-click to rename it; right-click it for
+its colour, Shrink, or to remove it (the nodes stay).
 
 ### Sockets and wires
 
@@ -389,6 +412,11 @@ A picture comes coarse first, then sharp.
 - 3D: drag to turn around the terrain, scroll to come closer; turning
   keeps the camera's distance, only the wheel changes it.
 - **Shift + drag** turns the sun, in both.
+- At the picture's top right, the settings changed most often are at
+  hand: **Relief** (how much it is exaggerated), **Mask** (the opacity of a
+  mask over its relief), the **Resolution**, and in 2D the contour lines.
+- Where the viewer looks from, in 2D and in 3D, is kept in the map: it opens
+  where it was when the map was saved.
 - **View** options, the sliders beside 2D/3D and Clay/Colours: they
   change only what the viewer shows, never the map. How much the relief is
   exaggerated, contour lines, the mask's opacity, the sun's height, the 3D
@@ -483,5 +511,5 @@ Script pane's included).
 | ⌘J | frame the selected nodes |
 | F, Home, double-click the ground | show the whole graph |
 | . (numpad .) | show the selected nodes |
-| wheel, pinch, ⌘+ ⌘− ⌘0 | zoom (⌘0: full size) |
+| wheel, pinch, + − 0 | zoom (0: full size); ⌘+ ⌘− ⌘0 size the whole interface |
 | ⌘Z, ⌘⇧Z | undo, redo |

@@ -479,6 +479,95 @@ fn frames_nest_move_and_fold() {
     assert_eq!(p.frame_of("worn").as_deref(), Some(outer.as_str()));
 }
 
+/// Frames fit their nodes (Shrink, as Blender's): they follow them and
+/// grow and shrink with them; resized by an edge they keep their size until
+/// Shrink is on again, and a frame's own nodes dragged together stay in it.
+#[test]
+fn frames_shrink_and_resize() {
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    p.selected = vec!["alps".into(), "worn".into()];
+    let f = p.frame_selection().unwrap();
+    p.end_edit();
+    // Its stored place is far off, as in a graph of 1.2: it fits its nodes
+    // all the same.
+    p.graph.frames.get_mut(&f).unwrap().rect = [-3000.0, -3000.0, 120.0, 60.0];
+    let fit = |p: &super::TerrainPanel| {
+        let (a, w) = (p.pos("alps"), p.pos("worn"));
+        let (sa, sw) = (super::canvas::node_size(p, "alps"), super::canvas::node_size(p, "worn"));
+        [a[0].min(w[0]) - 16.0, a[1].min(w[1]) - 40.0, (a[0] + sa.x).max(w[0] + sw.x) + 16.0, (a[1] + sa.y).max(w[1] + sw.y) + 16.0]
+    };
+    let r = p.frame_rect(&f);
+    let want = fit(&p);
+    assert!((r[0] - want[0]).abs() < 1e-3 && (r[1] - want[1]).abs() < 1e-3 && (r[0] + r[2] - want[2]).abs() < 1e-3 && (r[1] + r[3] - want[3]).abs() < 1e-3, "{r:?} fits {want:?}");
+    // A node moved right: the frame follows, its left edge too.
+    p.graph.ui.get_mut("alps").unwrap().pos[0] += 400.0;
+    p.graph.ui.get_mut("worn").unwrap().pos[0] += 400.0;
+    assert!((p.frame_rect(&f)[0] - fit(&p)[0]).abs() < 1e-3, "it followed its nodes");
+    // Both of its nodes dropped elsewhere together: still its own.
+    p.refile(&["alps".to_owned(), "worn".to_owned()]);
+    assert_eq!(p.frame_of("alps").as_deref(), Some(f.as_str()));
+    // Resized by its right edge: Shrink off, the size kept.
+    let before = p.frame_rect(&f);
+    p.resize_frame(&f, [0.0, 0.0, 300.0, 0.0]);
+    p.end_edit();
+    assert!(p.graph.frames[&f].fixed);
+    assert!((p.frame_rect(&f)[2] - (before[2] + 300.0)).abs() < 1e-3);
+    // Never smaller than its nodes.
+    p.resize_frame(&f, [0.0, 0.0, -5000.0, -5000.0]);
+    p.end_edit();
+    let small = p.frame_rect(&f);
+    assert!(small[0] + small[2] >= fit(&p)[2] - 1e-3 && small[1] + small[3] >= fit(&p)[3] - 1e-3);
+    // Shrink on again: it fits.
+    p.resize_frame(&f, [0.0, 0.0, 600.0, 0.0]);
+    p.set_frame_shrink(&f, true);
+    assert!(!p.graph.frames[&f].fixed);
+    assert!((p.frame_rect(&f)[2] - before[2]).abs() < 1e-3);
+    // Saved: only a frame without Shrink says so.
+    assert!(!p.saved().to_json().contains("\"fixed\""));
+    p.set_frame_shrink(&f, false);
+    let again = Graph::from_json(&p.saved().to_json()).unwrap();
+    assert!(again.frames[&f].fixed);
+}
+
+/// Where the Generator Viewer looks from is kept in the map, without the
+/// map counting as changed by a turn of the camera.
+#[test]
+fn the_viewer_camera_lives_in_the_map() {
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    p.look.three_d = false;
+    p.look.center = [0.3, 0.7];
+    p.look.span = 0.4;
+    p.view3d.camera.yaw = 1.2;
+    p.view3d.camera.distance = 0.8;
+    let saved = p.saved();
+    let mut q = cpu_panel();
+    q.set_graph(Graph::from_json(&saved.to_json()).unwrap());
+    assert!(!q.look.three_d);
+    assert_eq!((q.look.center, q.look.span), ([0.3, 0.7], 0.4));
+    assert_eq!((q.view3d.camera.yaw, q.view3d.camera.distance), (1.2, 0.8));
+    // Another graph without a camera: the viewer's own default.
+    q.set_graph(example("m4-alpine-colors"));
+    assert!(q.look.three_d);
+    assert_eq!(q.look.span, 1.0);
+}
+
+/// A Blend whose inputs grow: its rows A, B (with its mask), then an empty
+/// C; its inputs' modes under Per input.
+#[test]
+fn blend_grows_on_the_canvas() {
+    let mut p = cpu_panel();
+    p.set_graph(Graph::from_json(r#"{ "nodes": { "a": { "type": "noise.fbm" }, "b": { "type": "noise.fbm", "params": { "seed": 3 } }, "n": { "type": "combine.blend@2", "inputs": { "in.1": "a", "in.2": "b" } } } }"#).unwrap());
+    let labels: Vec<String> = super::canvas::input_labels(&p, "n");
+    assert_eq!(labels, ["A", "B", "Mask B", "C"]);
+    p.connect("a", 0, "n", "in.3");
+    p.end_edit();
+    assert_eq!(super::canvas::input_labels(&p, "n"), ["A", "B", "Mask B", "C", "Mask C", "D"]);
+    // A new Blend from the library is the version that grows.
+    assert_eq!(massif_terrain::registry::latest("combine.blend").unwrap().version, 2);
+}
+
 /// A link between sockets of types nothing converts is refused, saying
 /// why and which node to put between them.
 #[test]
@@ -663,6 +752,46 @@ fn the_editor_renders() {
         },
         |p| p.connect("pts", 0, "worn", "height"),
     );
+    // 1.3: a Blend of three reliefs (C subtracted through its mask) and
+    // Terrain layers with as many layers as connected, each frame fitting
+    // its nodes, one resized by hand; the Blend selected, its modes per
+    // input; the viewer in 2D, its settings at hand on the picture.
+    for (theme, tag) in [(Dark, "dark"), (Light, "light")] {
+        render_editor(&dir, &format!("editor-node-ux-{tag}"), theme, 1.0, engine.clone(), node_ux(), |p| {
+            p.selected = vec!["mix".into()];
+            p.look.three_d = false;
+            p.look.contours = true;
+        });
+    }
+}
+
+/// A graph of 1.3's editor: Blend and Terrain layers grown, frames fitting
+/// their nodes and one of a size of its own.
+fn node_ux() -> Graph {
+    Graph::from_json(
+        r##"{ "nodes": {
+            "hills": { "type": "noise.fbm", "params": { "scale": 900, "height": 120 } },
+            "peaks": { "type": "massif:mountain", "params": { "height": 260 } },
+            "dunes": { "type": "noise.fbm", "params": { "seed": 7, "scale": 300, "height": 40 } },
+            "edge": { "type": "pattern.gradient" },
+            "mix": { "type": "combine.blend@2", "params": { "mode": "max", "mode.3": "subtract" }, "inputs": { "in.1": "hills", "in.2": "peaks.height", "in.3": "dunes", "mask.3": "edge" } },
+            "slope": { "type": "mask.slope", "inputs": { "height": "mix" } },
+            "high": { "type": "mask.height", "inputs": { "height": "mix" } },
+            "paint": { "type": "terrain.layers@2", "params": { "terrain.1": "Rock", "terrain.2": "Snow" }, "inputs": { "layer.1": "slope", "layer.2": "high" } },
+            "out": { "type": "output.map", "inputs": { "height": "mix", "terrain": "paint" } }
+        },
+        "ui": {
+            "hills": { "pos": [0, 0] }, "peaks": { "pos": [0, 220] }, "dunes": { "pos": [0, 440] }, "edge": { "pos": [0, 640] },
+            "mix": { "pos": [300, 200] }, "slope": { "pos": [560, 360] }, "high": { "pos": [560, 560] },
+            "paint": { "pos": [820, 420] }, "out": { "pos": [1080, 160] }
+        },
+        "frames": {
+            "relief": { "title": "Relief", "color": "#5c92ff", "members": ["hills", "peaks", "dunes", "edge", "mix"], "rect": [-2000, -2000, 120, 60] },
+            "ground": { "title": "Ground", "color": "#56c478", "members": ["slope", "high", "paint"], "rect": [520, 300, 560, 560], "fixed": true }
+        },
+        "terrain": { "size": 2048 } }"##,
+    )
+    .unwrap()
 }
 
 /// Inside a composite of the document, its inputs' column feeds nodes
@@ -943,12 +1072,12 @@ fn the_canvas_zooms_and_its_minimap_moves_it() {
     h.input_mut().events.push(Event::MouseWheel { unit: MouseWheelUnit::Line, delta: vec2(0.0, -3.0), phase: TouchPhase::Move, source: MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
     h.run_steps(1);
     assert!(h.state().view.zoom < z1);
-    // ⌘− from the keyboard; F shows it all, as far out as it takes, and the
+    // − from the keyboard; F shows it all, as far out as it takes, and the
     // minimap goes.
     h.input_mut().events.push(Event::PointerMoved(at));
     h.run_steps(1);
     let z2 = h.state().view.zoom;
-    h.input_mut().events.push(Event::Key { key: egui::Key::Minus, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+    h.input_mut().events.push(Event::Key { key: egui::Key::Minus, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
     h.run_steps(1);
     assert!((h.state().view.zoom - z2 * 0.8).abs() < 1e-3, "{z2} → {}", h.state().view.zoom);
     h.input_mut().events.push(Event::Key { key: egui::Key::F, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
@@ -1320,12 +1449,13 @@ fn the_viewer_options_stay_open_while_resolution_is_picked() {
     h.run_steps(3);
     h.get_by_label(&crate::theme::glyph(crate::theme::Icon::SlidersHorizontal).to_string()).click();
     h.run_steps(3);
-    assert!(h.query_by_label("Relief").is_some(), "the view options open");
+    // The bar on the picture shows Relief too: the popover's makes two.
+    assert_eq!(h.query_all_by_label("Relief").count(), 2, "the view options open");
     assert!(h.query_by_label("Keep the map's ground").is_none(), "the map's commands are not among them");
     h.get_by_label("2K").click();
     h.run_steps(3);
     assert_eq!(h.state().look.resolution, 2048);
-    assert!(h.query_by_label("Relief").is_some(), "still open");
+    assert_eq!(h.query_all_by_label("Relief").count(), 2, "still open");
     h.get_by_label("8K").click();
     h.run_steps(3);
     assert_eq!(h.state().look.resolution, 8192);

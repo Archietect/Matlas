@@ -416,6 +416,7 @@ pub fn compile_in(graph: &Graph, mut space: Space, sim_res: u32, env: Arc<dyn En
         let inputs: Vec<Option<(usize, u8)>> = p.inputs.iter().enumerate().map(|(k, w)| w.as_ref().and_then(|w| resolve(spec.inputs[k].name, w, &mut broken))).collect();
         let mut open: Vec<(String, (usize, u8))> = p.open.iter().filter_map(|(name, w)| resolve(name, w, &mut broken).map(|s| (name.clone(), s))).collect();
         let mut inputs = inputs;
+        let mut grown = Vec::new();
         if spec.grows() {
             // Its open inputs feed the kernel after the declared ones, each
             // followed by its mask (`in.2`, `mask.2`); a mask without its
@@ -423,6 +424,7 @@ pub fn compile_in(graph: &Graph, mut space: Space, sim_res: u32, env: Arc<dyn En
             let (pre, masks) = (spec.open_inputs.map_or("", |o| o.name), spec.open_masks.map_or("", |o| o.name));
             let mut layers: Vec<&(String, (usize, u8))> = open.iter().filter(|(n, _)| n.starts_with(pre)).collect();
             layers.sort_by(|a, b| registry::open_order(&a.0).cmp(&registry::open_order(&b.0)));
+            grown = layers.iter().map(|(n, _)| n[pre.len()..].to_owned()).collect();
             for (name, src) in layers {
                 inputs.push(Some(*src));
                 if spec.open_masks.is_some() {
@@ -433,7 +435,8 @@ pub fn compile_in(graph: &Graph, mut space: Space, sim_res: u32, env: Arc<dyn En
             open.clear();
         }
         let driven: Vec<Option<(usize, u8)>> = p.driven.iter().enumerate().map(|(i, w)| w.as_ref().and_then(|w| resolve(&format!("@{}", spec.params[i].name), w, &mut broken))).collect();
-        let params = p.params.expect("known types have settings");
+        let mut params = p.params.expect("known types have settings");
+        params.set_grown(grown);
         b.push(id.to_owned(), spec, params, Links { inputs, open, driven }, broken);
     }
 

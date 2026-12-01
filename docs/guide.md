@@ -132,12 +132,18 @@ The words over it always stay legible: the colours are held toward the page's ow
 Massif's window has three **sides**, switched at the top left, each with its own workspaces, remembered as you left them:
 
 - **World**: the map editor, where you paint and shape the map. Its workspaces are **Layout** (tools on the left, the map in the middle, 3D view, brushes, terrains, layers, levels and info on the right), **Sculpting** (a big map with the brushes and the 3D view), **Painting** (palettes on both sides of the map), **3D** (the 3D view takes the stage), **3D Sculpt** (the world in 3D with its tools), **Maps** (two maps side by side, to compare display modes), **Minimal** (the tools and the map) and **WorldPainter** (laid out as WorldPainter is).
-- **Terrain**: the node-based terrain generator. Its **Generator** workspace holds the four panels of the [Terrain Generator](terrain-graphs.md), Massif's only generator: a map made with the classic graph of earlier versions opens with it converted.
+- **Terrain**: the node-based terrain generator. Its **Generator** workspace holds the four panels of the [Terrain Generator](terrain-graphs.md), Massif's only generator: a map made with the classic graph of earlier versions opens with it converted. Its frames fit their nodes as Blender's do, Blend, Mix colours and Terrain layers take as many inputs as are connected, and the Generator Viewer keeps its relief, mask opacity and resolution at hand on the picture and its camera in the map.
 - **Render** (Beta): the map path-traced under a real sky and saved as images, in the **Still** and **Animation** workspaces (see [Render](#render)).
 
 [![Annotated map editor showing a brush footprint, biomes, village and diorama preview.](assets/workspaces/map-editor.webp)](assets/workspaces/map-editor.webp)
 
 The circle marks the brush footprint. The diorama on the right shows the village at block scale. [View full size](assets/workspaces/map-editor.webp).
+
+**Settings ▸ Appearance ▸ Interface size**, under Compact mode, makes the
+whole interface smaller or larger, text and controls alike: 90, 100, 110,
+125 or 150 %. **⌘+** and **⌘−** (Ctrl on Windows and Linux) change it from
+anywhere, the Generator Graph too, and **⌘0** puts it back to 100 %; the size
+is kept for the next time Massif opens.
 
 **Settings ▸ Appearance ▸ Compact mode**, the first setting of the page,
 or **View ▸ Compact mode** puts the top of the window on one row, for small screens: New, Open, Save and Export, the sides, the workspaces (scrolled sideways when the window is narrow), then the map's title as a menu (World Information, Save Point, Versions, Save As) and Versions. The favourite tools leave the bar for the Tools panel, Undo and Redo for the Edit menu and ⌘Z, and the hint about maximising and moving areas goes into the workspaces' tooltip. The gaps between the panels narrow too.
@@ -3598,9 +3604,8 @@ their own:
   home screen's ridges reduced to their crests, none behind its words; **Reduce motion** — the map
   and the 3D views stop where they are let go and go straight where they are
   sent (no gliding on, no coasting, no easing), the home screen's ridges and
-  the cards of tools and brushes stay still, switches flip at once; and
-  **Interface size** — 100, 110, 125 or 150 %, everything larger at once (⌘+
-  and ⌘− change it too, ⌘0 puts it back, and the change is kept). On macOS
+  the cards of tools and brushes stay still, switches flip at once (the
+  interface's size is in Appearance). On macOS
   the first two follow the system by default (System Settings ▸
   Accessibility ▸ Display: Increase contrast, Reduce motion), and can be set
   off or on whatever it says.

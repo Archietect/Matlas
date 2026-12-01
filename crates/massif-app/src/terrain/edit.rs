@@ -373,8 +373,9 @@ impl TerrainPanel {
     /// being dragged in or out).
     fn frame_rect_in(&self, id: &str, depth: usize, skip: &[String]) -> [f32; 4] {
         let Some(f) = self.graph.frames.get(id) else { return [0.0; 4] };
-        let mut lo = [f.rect[0], f.rect[1]];
-        let mut hi = [f.rect[0] + f.rect[2].max(120.0), f.rect[1] + f.rect[3].max(60.0)];
+        // With Shrink on, only what it holds: its own rectangle counts when
+        // it holds nothing.
+        let (mut lo, mut hi) = if f.fixed { ([f.rect[0], f.rect[1]], [f.rect[0] + f.rect[2].max(120.0), f.rect[1] + f.rect[3].max(60.0)]) } else { ([f32::MAX; 2], [f32::MIN; 2]) };
         let mut grow = |a: [f32; 2], b: [f32; 2]| {
             lo = [lo[0].min(a[0]), lo[1].min(a[1])];
             hi = [hi[0].max(b[0]), hi[1].max(b[1])];
@@ -396,10 +397,37 @@ impl TerrainPanel {
                 }
             }
         }
+        if lo[0] > hi[0] {
+            // Shrink on and nothing in it.
+            (lo, hi) = ([f.rect[0], f.rect[1]], [f.rect[0] + 120.0, f.rect[1] + 60.0]);
+        }
         if f.collapsed {
             return [lo[0], lo[1], (hi[0] - lo[0]).clamp(180.0, 320.0), 30.0];
         }
-        [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]]
+        [lo[0], lo[1], (hi[0] - lo[0]).max(120.0), (hi[1] - lo[1]).max(60.0)]
+    }
+
+    /// Turns a frame's Shrink on (it fits what it holds) or off (it keeps
+    /// the size it has now, to be resized by its edges).
+    pub fn set_frame_shrink(&mut self, id: &str, shrink: bool) {
+        let r = self.frame_rect(id);
+        if let Some(f) = self.edit().frames.get_mut(id) {
+            f.fixed = !shrink;
+            f.rect = r;
+        }
+        self.end_edit();
+    }
+
+    /// Resizes a frame by its edges: `d` moves its left, top, right and
+    /// bottom edges (graph units). Its Shrink turns off; it never gets
+    /// smaller than what it holds.
+    pub fn resize_frame(&mut self, id: &str, d: [f32; 4]) {
+        let r = self.frame_rect(id);
+        if let Some(f) = self.edit().frames.get_mut(id) {
+            let (x0, y0, x1, y1) = (r[0] + d[0], r[1] + d[1], r[0] + r[2] + d[2], r[1] + r[3] + d[3]);
+            f.fixed = true;
+            f.rect = [x0.min(x1 - 120.0), y0.min(y1 - 60.0), (x1 - x0).max(120.0), (y1 - y0).max(60.0)];
+        }
     }
 
     /// A frame round the selected nodes, in the frame they all sit in; its
@@ -518,6 +546,14 @@ impl TerrainPanel {
             });
             let now = self.frame_of(id);
             if now.as_ref() == inside {
+                continue;
+            }
+            // A frame that fits its nodes, all of them dragged together:
+            // it went with them.
+            if let Some(n) = &now
+                && !self.graph.frames[n].fixed
+                && self.frame_nodes(n).iter().all(|m| ids.contains(m))
+            {
                 continue;
             }
             // Still in the frame it was in (dragged within it, in a frame

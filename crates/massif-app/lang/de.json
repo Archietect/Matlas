@@ -825,7 +825,7 @@
  "Every shortcut is as in {preset} again.": "Alle Tastenkürzel sind wieder wie in {preset}.",
  "Every shortcut of Massif. Click one, then press the new keys; right-click it to remove it. Changes apply at once and are kept through updates.": "Alle Tastenkürzel von Massif. Klicken Sie auf eines und drücken Sie dann die neuen Tasten; Rechtsklick entfernt es. Änderungen gelten sofort und bleiben über Updates hinweg erhalten.",
  "Every tool, a row for each theme": "Jedes Werkzeug, eine Reihe pro Thema",
- "Everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.": "Alles größer, Text und Bedienelemente. ⌘+ und ⌘− ändern es auch, ⌘0 setzt es zurück.",
+ "In Settings ▸ Appearance: everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.": "In Einstellungen ▸ Darstellung: alles größer, Text und Bedienelemente. ⌘+ und ⌘− ändern es auch, ⌘0 setzt es zurück.",
  "Exaggeration": "Überhöhung",
  "Except in": "Außer in",
  "Export": "Exportieren",
@@ -4190,7 +4190,7 @@
  "Water in caves": "Wasser in Höhlen",
  "Map cache": "Karten-Cache",
  "No dry land: the whole map is under water.": "Kein trockenes Land: die ganze Karte liegt unter Wasser.",
- "One bar at the top and narrower gaps between the panels, for small screens. Also in View ▸ Compact mode.": "Eine Leiste oben und schmalere Abstände zwischen den Bereichen, für kleine Bildschirme. Auch unter Ansicht ▸ Kompaktmodus.",
+ "Compact mode: one bar at the top and narrower gaps between the panels, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.": "Kompaktmodus: eine Leiste oben und schmalere Abstände zwischen den Bereichen, für kleine Bildschirme (auch unter Ansicht ▸ Kompaktmodus). Größe der Oberfläche: alles kleiner oder größer; ⌘+ und ⌘− ändern sie überall, ⌘0 setzt sie zurück.",
  "Saved as": "Gespeichert als",
  "{fluid}: {percent} of the map, not in the chart": "{fluid}: {percent} der Karte, nicht im Diagramm",
  "{tiles} tiles, {hot_tiles} hot": "{tiles} Kacheln, {hot_tiles} aktiv"

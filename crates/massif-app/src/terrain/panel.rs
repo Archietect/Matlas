@@ -50,6 +50,45 @@ pub struct Layout {
     /// Nodes snap to the grid when let go.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_snap: bool,
+    /// The Generator Viewer's camera when last saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<ViewerCamera>,
+}
+
+/// Where the Generator Viewer looks from, kept in the map: 2D or 3D, the
+/// 2D window, the 3D orbit.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ViewerCamera {
+    pub three_d: bool,
+    /// 2D: the middle of the view (fractions of the terrain), and how much
+    /// of the terrain its shorter side shows.
+    pub center: [f32; 2],
+    pub span: f32,
+    /// 3D: the orbit's turn and height (radians), distance (in sides of the
+    /// relief) and the point looked at (blocks from the middle).
+    pub yaw: f32,
+    pub pitch: f32,
+    pub distance: f32,
+    pub target: [f32; 3],
+}
+
+impl ViewerCamera {
+    pub fn of(look: &ViewerLook, orbit: &crate::terrain_view::OrbitCamera) -> Self {
+        Self { three_d: look.three_d, center: look.center, span: look.span, yaw: orbit.yaw, pitch: orbit.pitch, distance: orbit.distance, target: orbit.target }
+    }
+
+    /// Puts the viewer there (values out of range brought back in).
+    pub fn apply(&self, look: &mut ViewerLook, orbit: &mut crate::terrain_view::OrbitCamera) {
+        let ok = |v: f32| v.is_finite();
+        look.three_d = self.three_d;
+        if self.center.iter().all(|v| ok(*v)) && ok(self.span) {
+            look.center = self.center.map(|v| v.clamp(-1.0, 2.0));
+            look.span = self.span.clamp(0.02, 2.5);
+        }
+        if [self.yaw, self.pitch, self.distance].into_iter().chain(self.target).all(ok) {
+            *orbit = crate::terrain_view::OrbitCamera { yaw: self.yaw, pitch: self.pitch.clamp(-1.55, 1.55), distance: self.distance.clamp(0.02, 20.0), target: self.target };
+        }
+    }
 }
 
 impl Layout {
@@ -155,6 +194,8 @@ pub struct TerrainPanel {
     pub selected: Vec<String>,
     /// The frame selected (its settings shown).
     pub selected_frame: Option<String>,
+    /// The frame dragged by its body (a drag started on its empty inside).
+    pub frame_drag: Option<String>,
     /// The node viewed, in the scope it was viewed in.
     pub viewed: Option<(Vec<Crumb>, Shown)>,
     pub view: View,
@@ -302,6 +343,7 @@ impl TerrainPanel {
             categories: Arc::new(Categories::of(&massif_core::registry::Registry::vanilla())),
             selected: Vec::new(),
             selected_frame: None,
+            frame_drag: None,
             viewed: None,
             view: View::default(),
             wiring: None,
@@ -444,6 +486,14 @@ impl TerrainPanel {
         self.viewer = None;
         self.viewer3d = None;
         self.revision += 1;
+        match self.layout.viewer {
+            Some(cam) => cam.apply(&mut self.look, &mut self.view3d.camera),
+            None => {
+                let d = ViewerLook::default();
+                (self.look.three_d, self.look.center, self.look.span) = (d.three_d, d.center, d.span);
+                self.view3d.camera = Default::default();
+            }
+        }
         match self.layout.view {
             Some([x, y, z]) => {
                 self.view = View { offset: vec2(x, y), zoom: z.clamp(super::canvas::ZOOM_MIN, super::canvas::ZOOM_MAX) };
@@ -585,8 +635,23 @@ impl TerrainPanel {
         let mut l = self.layout.clone();
         let v = self.outer.first().map_or(self.view, |o| o.view);
         l.view = Some([v.offset.x, v.offset.y, v.zoom]);
+        l.viewer = Some(ViewerCamera::of(&self.look, &self.view3d.camera));
         g.editor = l.value();
         g
+    }
+
+    /// Before the map is saved: the canvas's view and the viewer's camera
+    /// written into it as they are now, without counting as a change of the
+    /// map (they are only where the editor looks from).
+    pub fn keep_view(&mut self, doc: &mut crate::doc::Document) {
+        if self.written.is_none() {
+            return;
+        }
+        let value = serde_json::to_value(self.saved()).ok();
+        if self.written.as_ref() != Some(&value) {
+            doc.world.meta.terrain_graph = value.clone();
+            self.written = Some(value);
+        }
     }
 
     /// The panel in the app: the document's graph, edited, written back.

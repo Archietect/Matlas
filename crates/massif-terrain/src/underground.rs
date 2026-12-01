@@ -351,12 +351,21 @@ fn biome_keys(c: &Compiled, reg: &Registry, src: usize, memo: &mut HashMap<usize
         for m in &ins {
             out.extend(m.iter().map(|(k, v)| (*k, v.clone())));
         }
-        if node.spec.id == MERGE.id && node.params.choice("mode") == "both" && ins.len() == 2 {
-            for (ka, va) in &ins[0] {
-                for (kb, vb) in &ins[1] {
-                    out.insert(both(*ka, *kb), va.iter().chain(vb).copied().collect());
+        // Both: each key with those of the inputs after it, folded in order
+        // as the kernel merges them.
+        if node.spec.id == MERGE.id && node.params.choice("mode") == "both" && ins.len() >= 2 {
+            let mut acc = ins[0].clone();
+            for next in &ins[1..] {
+                let mut grown = acc.clone();
+                grown.extend(next.iter().map(|(k, v)| (*k, v.clone())));
+                for (ka, va) in &acc {
+                    for (kb, vb) in next {
+                        grown.insert(both(*ka, *kb), va.iter().chain(vb).copied().collect());
+                    }
                 }
+                acc = grown;
             }
+            out.extend(acc);
         }
     }
     memo.insert(src, out.clone());

@@ -7,7 +7,7 @@ use crate::registry::{Choice, Family, Kernel, NodeSpec, ParamSpec, PortKind, Por
 use crate::util::{hash_str, mix32};
 
 /// The node types of this family, in the library's order.
-pub static NODES: &[&NodeSpec] = &[&RAMP, &GRADIENT, &SOLID, &MIX, &ADJUST, &LAYERS, &SELECT];
+pub static NODES: &[&NodeSpec] = &[&RAMP, &GRADIENT, &SOLID, &MIX, &MIX_2, &ADJUST, &LAYERS, &LAYERS_2, &SELECT];
 
 const COLOR_OUT: PortSpec = PortSpec::new("color", "Colour", PortKind::Color, "The colours.");
 
@@ -206,6 +206,83 @@ fn mix_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     }
 }
 
+const INPUT_MIX_MODES: &[Choice] = &[
+    Choice { value: "node", label: "Node's mode", help: "The mode the node is set to." },
+    Choice { value: "mix", label: "Mix", help: "Laid over what is above it through its mask." },
+    Choice { value: "multiply", label: "Multiply", help: "Darkens what is above it." },
+    Choice { value: "screen", label: "Screen", help: "Lightens what is above it." },
+    Choice { value: "overlay", label: "Overlay", help: "Deepens the contrast of what is above it." },
+];
+
+/// Version 2: as many colourings as needed, A, B, C…, each after A with
+/// its own mask and mode (version 1 had A and B only).
+pub static MIX_2: NodeSpec = NodeSpec {
+    id: "color.mix",
+    version: 2,
+    label: "Mix colours",
+    family: Family::Color,
+    summary: "Colourings combined through masks: B laid over A, C over both and on, each where its mask is 1, by a mode.",
+    help: "The way to put rock colour on cliffs (a slope mask), then snow on summits (a snow mask), then sand on beaches, in one node: connect the colourings to A, B and on, a new empty input appearing as the last one is connected, and each input after A its mask. Each takes the node's Mode unless given one of its own; Strength fades every input after A.",
+    keywords: &["mix", "blend", "lerp", "colour", "color", "layer", "tint", "overlay"],
+    open_inputs: Some(PortSpec::new("in.", "In", PortKind::Color, "Colours mixed in, in the order of the letters.").optional()),
+    open_masks: Some(PortSpec::new("mask.", "Mask", PortKind::Mask, "Where the input of the same letter is mixed in (everywhere when unconnected).").optional()),
+    open_params: &[ParamSpec::choice("mode", "Mode", INPUT_MIX_MODES, "node", "How this input combines with the ones above it.")],
+    open_letters: true,
+    outputs: &[COLOR_OUT],
+    params: &[
+        ParamSpec::choice("mode", "Mode", MIX_MODES, "mix", "How each input combines with the ones above it, unless it has a mode of its own."),
+        ParamSpec::float("strength", "Strength", Unit::Ratio, 1.0, 0.0, 1.0, "How much of each input after A is taken: 0 leaves A."),
+    ],
+    kernel: Kernel::Point { cpu: mix_2_cpu, gpu: None },
+    ..NodeSpec::BASE
+};
+
+#[inline]
+fn mix_one(mode: &str, x: f32, y: f32) -> f32 {
+    match mode {
+        "multiply" => x * y,
+        "screen" => 1.0 - (1.0 - x) * (1.0 - y),
+        "overlay" => {
+            if x < 0.5 {
+                2.0 * x * y
+            } else {
+                1.0 - 2.0 * (1.0 - x) * (1.0 - y)
+            }
+        }
+        _ => y,
+    }
+}
+
+fn mix_2_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
+    let node = ctx.params.choice("mode");
+    let strength = ctx.params.f("strength");
+    let n = ctx.rect.area();
+    let layers: Vec<(&str, &[f32], Option<&[f32]>)> = inputs
+        .chunks(2)
+        .enumerate()
+        .filter_map(|(k, p)| {
+            let own = ctx.params.grown_choice(k, "mode");
+            p[0].map(|v| (if own == "node" { node } else { own }, v, p.get(1).copied().flatten()))
+        })
+        .collect();
+    let o = &mut out[0];
+    let Some(((_, base, _), rest)) = layers.split_first() else {
+        o.fill(0.0);
+        return;
+    };
+    let len = o.len();
+    o.copy_from_slice(&base[..len]);
+    for &(mode, v, mask) in rest {
+        for k in 0..n {
+            let w = strength * mask.map_or(1.0, |m| m[k].clamp(0.0, 1.0));
+            for q in 0..3 {
+                let x = o[q * n + k];
+                o[q * n + k] = x + (mix_one(mode, x, v[q * n + k]) - x) * w;
+            }
+        }
+    }
+}
+
 pub static ADJUST: NodeSpec = NodeSpec {
     id: "color.adjust",
     label: "Adjust colours",
@@ -360,7 +437,44 @@ pub static LAYERS: NodeSpec = NodeSpec {
 
 fn layers_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let p = ctx.params;
-    let names: Vec<&str> = std::iter::once(p.text("base")).chain((1..=6).map(|i| p.text(["terrain_1", "terrain_2", "terrain_3", "terrain_4", "terrain_5", "terrain_6"][i - 1]))).collect();
+    let names: Vec<&str> = std::iter::once(p.text("base")).chain(["terrain_1", "terrain_2", "terrain_3", "terrain_4", "terrain_5", "terrain_6"].map(|n| p.text(n))).collect();
+    paint_layers(ctx, &names, &inputs[..6], inputs.get(6).copied().flatten(), out);
+}
+
+/// Version 2: as many layers as needed, a new empty one appearing as the
+/// last is connected, each with its terrain (version 1 had six).
+pub static LAYERS_2: NodeSpec = NodeSpec {
+    id: "terrain.layers",
+    version: 2,
+    label: "Terrain layers",
+    family: Family::Color,
+    summary: "The terrain (block material) of each place, from masks: a base terrain, and layers laid over it where their masks say, as many as needed.",
+    help: "Base is the terrain everywhere (or Under, where connected); each layer lays its terrain where its mask passes Threshold, later layers over earlier ones (rock on slopes, then gravel on scree, then sand on beaches, then snow). Connect a mask to the last, empty Layer and a new one appears; pick each layer's terrain in the node's settings. Dither frays the edges so that terrains mix block by block. Terrains are named as in the world's terrain list (Grass, Rock, Gravel, Sand, Snow…). Feed the Map Output's Terrain with it.",
+    keywords: &["terrain", "material", "blocks", "layers", "paint", "splat", "texture"],
+    inputs: &[PortSpec::new("under", "Under", PortKind::Terrain, "The terrains where no layer is laid (the map's own, through a Map input).").or("Base everywhere")],
+    open_inputs: Some(PortSpec::new("layer.", "Layer", PortKind::Mask, "Where this layer's terrain lies, in the order of the numbers.").optional()),
+    open_params: &[ParamSpec::text("terrain", "Terrain", "Rock", "The terrain this layer lays, by its name.")],
+    outputs: &[PortSpec::new("terrain", "Terrain", PortKind::Terrain, "The terrain of each place."), PortSpec::new("color", "Colour", PortKind::Color, "Each terrain's colour, for previews.")],
+    params: &[
+        ParamSpec::text("base", "Base", "Grass", "The terrain everywhere no layer covers."),
+        ParamSpec::float("threshold", "Threshold", Unit::Ratio, 0.5, 0.0, 1.0, "Where a layer's mask lays its terrain.").section(Section::Detail),
+        ParamSpec::float("dither", "Dither", Unit::Ratio, 0.3, 0.0, 1.0, "How much the edges fray, block by block.").section(Section::Detail),
+    ],
+    kernel: Kernel::Point { cpu: layers_2_cpu, gpu: None },
+    ..NodeSpec::BASE
+};
+
+fn layers_2_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
+    let p = ctx.params;
+    let names: Vec<&str> = std::iter::once(p.text("base")).chain((0..p.grown_count()).map(|k| p.grown_text(k, "terrain"))).collect();
+    let masks: Vec<Option<&[f32]>> = inputs.get(1..).unwrap_or(&[]).to_vec();
+    paint_layers(ctx, &names, &masks, inputs[0], out);
+}
+
+/// Lays terrain `names[k + 1]` where `masks[k]` passes the threshold,
+/// `names[0]` (or `under`) elsewhere.
+fn paint_layers(ctx: &Ctx, names: &[&str], masks: &[Option<&[f32]>], under: Option<&[f32]>, out: &mut [Vec<f32>]) {
+    let p = ctx.params;
     let ids: Vec<f32> = names.iter().map(|n| ctx.env.terrain_id(n).unwrap_or(0) as f32).collect();
     let colors: Vec<[f32; 3]> = names.iter().map(|n| terrain_color(n)).collect();
     let (threshold, dither) = (p.f("threshold"), p.f("dither"));
@@ -372,15 +486,15 @@ fn layers_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         let (x, z) = ctx.world(i, j);
         let fray = (crate::noise::hash2(x as i64 as u32, z as i64 as u32, ctx.seed) & 0xffff) as f32 / 65535.0 - 0.5;
         let mut chosen = 0usize;
-        for (layer, mask) in inputs[..6].iter().enumerate() {
+        for (layer, mask) in masks.iter().enumerate() {
             if let Some(m) = mask
-                && !names[layer + 1].trim().is_empty()
+                && names.get(layer + 1).is_some_and(|n| !n.trim().is_empty())
                 && m[k] > threshold + dither * fray
             {
                 chosen = layer + 1;
             }
         }
-        out[0][k] = match (chosen, inputs.get(6).copied().flatten()) {
+        out[0][k] = match (chosen, under) {
             (0, Some(under)) => under[k],
             _ => ids[chosen],
         };

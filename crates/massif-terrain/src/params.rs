@@ -1,7 +1,7 @@
 //! A node's settings, checked against its type and with defaults filled in.
 
 use crate::compile::Diagnostic;
-use crate::registry::{Field, NodeSpec, ParamKind};
+use crate::registry::{Field, NodeSpec, ParamKind, ParamSpec};
 use crate::util::{closest, hash_str};
 use std::collections::BTreeMap;
 use std::hash::Hasher;
@@ -67,6 +67,12 @@ pub fn linear(c: [f32; 3]) -> [f32; 3] {
 pub struct Params {
     spec: &'static NodeSpec,
     values: Vec<Value>,
+    /// The settings of grown inputs a graph gives (`mode.3`: the setting
+    /// `mode` of input 3), by name; those left out take their defaults.
+    open: BTreeMap<String, Value>,
+    /// The number (or name) of each grown input, in the order they feed the
+    /// kernel (set when the graph is compiled).
+    grown: Vec<String>,
 }
 
 impl Params {
@@ -90,7 +96,7 @@ impl Params {
                 ParamKind::Seed => Value::Seed((hash_str(id) & 0xffff_ffff) as u32),
             })
             .collect();
-        Self { spec, values }
+        Self { spec, values, open: BTreeMap::new(), grown: Vec::new() }
     }
 
     /// The settings a graph gives, checked: what is unknown, of the wrong
@@ -100,11 +106,18 @@ impl Params {
         let mut out = Self::defaults(spec, id);
         for (name, v) in given {
             let here = format!("{path}.{name}");
-            let Some((k, p)) = spec.param(name) else {
-                let hint = closest(name, spec.params.iter().map(|p| p.name)).map(|c| format!(" (did you mean “{c}”?)")).unwrap_or_default();
-                diags.push(Diagnostic::error(here, format!("{} has no setting “{name}”{hint}", spec.id)));
-                continue;
+            // `name.<tail>`: the setting `name` of the grown input `<tail>`.
+            let open = name.split_once('.').and_then(|(base, tail)| spec.open_params.iter().find(|p| p.name == base).filter(|_| crate::model::valid_id(tail)));
+            let (k, p) = match (spec.param(name), open) {
+                (Some((k, p)), _) => (Some(k), p),
+                (None, Some(p)) => (None, p),
+                (None, None) => {
+                    let hint = closest(name, spec.params.iter().map(|p| p.name)).map(|c| format!(" (did you mean “{c}”?)")).unwrap_or_default();
+                    diags.push(Diagnostic::error(here, format!("{} has no setting “{name}”{hint}", spec.id)));
+                    continue;
+                }
             };
+            let mut slot: Option<Value> = None;
             let wrong = |diags: &mut Vec<Diagnostic>, what: &str| diags.push(Diagnostic::error(here.clone(), format!("“{name}” takes {what}, not {v}")));
             match p.kind {
                 ParamKind::Float { min, max, unit, .. } => match v.as_f64() {
@@ -113,7 +126,7 @@ impl Params {
                         if c != x {
                             diags.push(Diagnostic::warning(here.clone(), format!("“{name}” goes from {min} to {max} {}: {x} taken as {c}", unit.id())));
                         }
-                        out.values[k] = Value::Num(c);
+                        slot = Some(Value::Num(c));
                     }
                     None => wrong(diags, "a number"),
                 },
@@ -123,17 +136,17 @@ impl Params {
                         if c as f64 != x {
                             diags.push(Diagnostic::warning(here.clone(), format!("“{name}” goes from {min} to {max}: {x} taken as {c}")));
                         }
-                        out.values[k] = Value::Num(c as f64);
+                        slot = Some(Value::Num(c as f64));
                     }
                     _ => wrong(diags, "a whole number"),
                 },
                 ParamKind::Bool { .. } => match v.as_bool() {
-                    Some(b) => out.values[k] = Value::Bool(b),
+                    Some(b) => slot = Some(Value::Bool(b)),
                     None => wrong(diags, "true or false"),
                 },
                 ParamKind::Choice { options, .. } => match v.as_str() {
                     Some(s) => match options.iter().position(|o| o.value.eq_ignore_ascii_case(s)) {
-                        Some(i) => out.values[k] = Value::Choice(i),
+                        Some(i) => slot = Some(Value::Choice(i)),
                         None => {
                             let list = options.iter().map(|o| o.value).collect::<Vec<_>>().join(", ");
                             let hint = closest(s, options.iter().map(|o| o.value)).map(|c| format!(" (did you mean “{c}”?)")).unwrap_or_default();
@@ -148,12 +161,12 @@ impl Params {
                         c.map(|c| [c[0], c[1], c[2]])
                     });
                     match v.as_str().and_then(parse_color).or(from_list) {
-                        Some(c) => out.values[k] = Value::Color(c),
+                        Some(c) => slot = Some(Value::Color(c)),
                         None => wrong(diags, "a colour, \"#rrggbb\""),
                     }
                 }
                 ParamKind::Seed => match v.as_u64() {
-                    Some(s) => out.values[k] = Value::Seed((s & 0xffff_ffff) as u32),
+                    Some(s) => slot = Some(Value::Seed((s & 0xffff_ffff) as u32)),
                     None => wrong(diags, "a whole number from 0"),
                 },
                 ParamKind::Points { fields, max } => match decode_points(v, fields, &here, diags) {
@@ -162,12 +175,12 @@ impl Params {
                             diags.push(Diagnostic::warning(here.clone(), format!("“{name}” holds at most {max} points; the first {max} are kept")));
                             pts.truncate(max);
                         }
-                        out.values[k] = Value::Points(pts);
+                        slot = Some(Value::Points(pts));
                     }
                     None => wrong(diags, "a list of points, [{ \"x\": 0.5, \"z\": 0.5 }, …]"),
                 },
                 ParamKind::Curve { fields, .. } => match decode_points(v, fields, &here, diags) {
-                    Some(pts) => out.values[k] = Value::Points(pts),
+                    Some(pts) => slot = Some(Value::Points(pts)),
                     None => wrong(diags, "a list of points, [{ \"x\": 0.5, \"z\": 0.5 }, …]"),
                 },
                 ParamKind::Profile { .. } => {
@@ -183,7 +196,7 @@ impl Params {
                         Some(mut pts) => {
                             pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
                             pts.dedup_by(|a, b| a[0] == b[0]);
-                            out.values[k] = Value::Profile(pts);
+                            slot = Some(Value::Profile(pts));
                         }
                         None => wrong(diags, "two points or more, [[0, 0], [1, 1]]"),
                     }
@@ -201,15 +214,22 @@ impl Params {
                     match stops.filter(|s| !s.is_empty()) {
                         Some(mut stops) => {
                             stops.sort_by(|a, b| a.0.total_cmp(&b.0));
-                            out.values[k] = Value::Gradient(stops);
+                            slot = Some(Value::Gradient(stops));
                         }
                         None => wrong(diags, "colour stops, [{ \"at\": 0, \"color\": \"#rrggbb\" }, …]"),
                     }
                 }
                 ParamKind::Text { .. } | ParamKind::File { .. } => match v.as_str() {
-                    Some(t) => out.values[k] = Value::Text(t.to_owned()),
+                    Some(t) => slot = Some(Value::Text(t.to_owned())),
                     None => wrong(diags, "text"),
                 },
+            }
+            match (slot, k) {
+                (Some(v), Some(k)) => out.values[k] = v,
+                (Some(v), None) => {
+                    out.open.insert(name.clone(), v);
+                }
+                (None, _) => {}
             }
         }
         out
@@ -314,68 +334,133 @@ impl Params {
         self.values[k] = Value::Num(v);
     }
 
-    /// Feeds every setting to a hasher.
-    pub fn hash_into(&self, h: &mut impl Hasher) {
-        for v in &self.values {
-            match v {
-                Value::Num(x) => {
-                    h.write_u8(0);
-                    h.write_u64(x.to_bits());
-                }
-                Value::Bool(b) => {
-                    h.write_u8(1);
-                    h.write_u8(*b as u8);
-                }
-                Value::Choice(i) => {
-                    h.write_u8(2);
-                    h.write_u64(*i as u64);
-                }
-                Value::Seed(s) => {
-                    h.write_u8(3);
-                    h.write_u32(*s);
-                }
-                Value::Color(c) => {
-                    h.write_u8(4);
-                    for v in c {
-                        h.write_u32(v.to_bits());
-                    }
-                }
-                Value::Points(pts) => {
-                    h.write_u8(5);
-                    h.write_u64(pts.len() as u64);
-                    for p in pts {
-                        h.write_u64(p.x.to_bits());
-                        h.write_u64(p.z.to_bits());
-                        for v in &p.values {
-                            h.write_u64(v.to_bits());
-                        }
-                    }
-                }
-                Value::Profile(pts) => {
-                    h.write_u8(6);
-                    for p in pts {
-                        h.write_u64(p[0].to_bits());
-                        h.write_u64(p[1].to_bits());
-                    }
-                }
-                Value::Gradient(stops) => {
-                    h.write_u8(7);
-                    for (at, c) in stops {
-                        h.write_u64(at.to_bits());
-                        for v in c {
-                            h.write_u32(v.to_bits());
-                        }
-                    }
-                }
-                Value::Text(t) => {
-                    h.write_u8(8);
-                    h.write(t.as_bytes());
-                    h.write_u8(0xff);
-                }
-            }
+    /// Says which grown inputs feed the kernel, in order: their numbers.
+    pub fn set_grown(&mut self, tails: Vec<String>) {
+        self.grown = tails;
+    }
+
+    /// How many grown inputs feed the kernel.
+    pub fn grown_count(&self) -> usize {
+        self.grown.len()
+    }
+
+    /// Setting `name` of the `k`-th grown input feeding the kernel: the
+    /// graph's, or its default.
+    fn grown_value(&self, k: usize, name: &str) -> (Option<&Value>, &'static ParamSpec) {
+        let p = self.spec.open_params.iter().find(|p| p.name == name).unwrap_or_else(|| panic!("{} has no setting {name} per input", self.spec.id));
+        (self.grown.get(k).and_then(|tail| self.open.get(&format!("{name}.{tail}"))), p)
+    }
+
+    /// A choice setting of the `k`-th grown input.
+    pub fn grown_choice(&self, k: usize, name: &str) -> &'static str {
+        match self.grown_value(k, name) {
+            (Some(Value::Choice(i)), ParamSpec { kind: ParamKind::Choice { options, .. }, .. }) => options[*i].value,
+            (_, ParamSpec { kind: ParamKind::Choice { default, .. }, .. }) => default,
+            _ => panic!("{}.{name} is no choice", self.spec.id),
         }
     }
 
+    /// A text setting of the `k`-th grown input.
+    pub fn grown_text(&self, k: usize, name: &str) -> &str {
+        match self.grown_value(k, name) {
+            (Some(Value::Text(t)), _) => t,
+            (_, ParamSpec { kind: ParamKind::Text { default }, .. }) => default,
+            _ => panic!("{}.{name} is no text", self.spec.id),
+        }
+    }
+
+    /// A number setting of the `k`-th grown input.
+    pub fn grown_f(&self, k: usize, name: &str) -> f32 {
+        match self.grown_value(k, name) {
+            (Some(Value::Num(v)), _) => *v as f32,
+            (_, ParamSpec { kind: ParamKind::Float { default, .. }, .. }) => *default as f32,
+            _ => panic!("{}.{name} is no number", self.spec.id),
+        }
+    }
+
+    /// Feeds every setting to a hasher.
+    pub fn hash_into(&self, h: &mut impl Hasher) {
+        // The settings of grown inputs, and which input has which: only for
+        // types that have them, so that the others keep their hashes.
+        if !self.spec.open_params.is_empty() {
+            for tail in &self.grown {
+                h.write(tail.as_bytes());
+                h.write_u8(0xfe);
+                for p in self.spec.open_params {
+                    let key = format!("{}.{tail}", p.name);
+                    if let Some(v) = self.open.get(&key) {
+                        h.write(key.as_bytes());
+                        hash_value(v, h);
+                    }
+                }
+            }
+        }
+        for v in &self.values {
+            hash_value(v, h);
+        }
+    }
+}
+
+fn hash_value(v: &Value, h: &mut impl Hasher) {
+    match v {
+        Value::Num(x) => {
+            h.write_u8(0);
+            h.write_u64(x.to_bits());
+        }
+        Value::Bool(b) => {
+            h.write_u8(1);
+            h.write_u8(*b as u8);
+        }
+        Value::Choice(i) => {
+            h.write_u8(2);
+            h.write_u64(*i as u64);
+        }
+        Value::Seed(s) => {
+            h.write_u8(3);
+            h.write_u32(*s);
+        }
+        Value::Color(c) => {
+            h.write_u8(4);
+            for v in c {
+                h.write_u32(v.to_bits());
+            }
+        }
+        Value::Points(pts) => {
+            h.write_u8(5);
+            h.write_u64(pts.len() as u64);
+            for p in pts {
+                h.write_u64(p.x.to_bits());
+                h.write_u64(p.z.to_bits());
+                for v in &p.values {
+                    h.write_u64(v.to_bits());
+                }
+            }
+        }
+        Value::Profile(pts) => {
+            h.write_u8(6);
+            for p in pts {
+                h.write_u64(p[0].to_bits());
+                h.write_u64(p[1].to_bits());
+            }
+        }
+        Value::Gradient(stops) => {
+            h.write_u8(7);
+            for (at, c) in stops {
+                h.write_u64(at.to_bits());
+                for v in c {
+                    h.write_u32(v.to_bits());
+                }
+            }
+        }
+        Value::Text(t) => {
+            h.write_u8(8);
+            h.write(t.as_bytes());
+            h.write_u8(0xff);
+        }
+    }
+}
+
+impl Params {
     /// Every setting as a graph would write it.
     pub fn to_json(&self) -> BTreeMap<String, serde_json::Value> {
         self.spec
@@ -383,35 +468,43 @@ impl Params {
             .iter()
             .zip(&self.values)
             .map(|(p, v)| {
-                let j = match (v, p.kind) {
-                    (Value::Num(x), ParamKind::Int { .. }) => serde_json::Value::from(*x as i64),
-                    (Value::Num(x), _) => serde_json::Value::from(*x),
-                    (Value::Bool(b), _) => serde_json::Value::from(*b),
-                    (Value::Choice(i), ParamKind::Choice { options, .. }) => serde_json::Value::from(options[*i].value),
-                    (Value::Choice(i), _) => serde_json::Value::from(*i),
-                    (Value::Seed(s), _) => serde_json::Value::from(*s),
-                    (Value::Color(c), _) => serde_json::Value::from(color_hex(*c)),
-                    (Value::Points(pts), ParamKind::Points { fields, .. } | ParamKind::Curve { fields, .. }) => serde_json::Value::Array(
-                        pts.iter()
-                            .map(|pt| {
-                                let mut o = serde_json::Map::new();
-                                o.insert("x".into(), pt.x.into());
-                                o.insert("z".into(), pt.z.into());
-                                for (f, v) in fields.iter().zip(&pt.values) {
-                                    o.insert(f.name.into(), (*v).into());
-                                }
-                                serde_json::Value::Object(o)
-                            })
-                            .collect(),
-                    ),
-                    (Value::Points(_), _) => serde_json::Value::Array(Vec::new()),
-                    (Value::Profile(pts), _) => serde_json::Value::Array(pts.iter().map(|p| serde_json::json!([p[0], p[1]])).collect()),
-                    (Value::Gradient(stops), _) => serde_json::Value::Array(stops.iter().map(|(at, c)| serde_json::json!({ "at": at, "color": color_hex(*c) })).collect()),
-                    (Value::Text(t), _) => serde_json::Value::from(t.clone()),
-                };
-                (p.name.to_owned(), j)
+                (p.name.to_owned(), value_json(v, p.kind))
             })
+            .chain(self.open.iter().filter_map(|(name, v)| {
+                let p = self.spec.open_params.iter().find(|p| name.split_once('.').is_some_and(|(base, _)| base == p.name))?;
+                Some((name.clone(), value_json(v, p.kind)))
+            }))
             .collect()
+    }
+}
+
+/// A setting as a graph writes it.
+fn value_json(v: &Value, kind: ParamKind) -> serde_json::Value {
+    match (v, kind) {
+        (Value::Num(x), ParamKind::Int { .. }) => serde_json::Value::from(*x as i64),
+        (Value::Num(x), _) => serde_json::Value::from(*x),
+        (Value::Bool(b), _) => serde_json::Value::from(*b),
+        (Value::Choice(i), ParamKind::Choice { options, .. }) => serde_json::Value::from(options[*i].value),
+        (Value::Choice(i), _) => serde_json::Value::from(*i),
+        (Value::Seed(s), _) => serde_json::Value::from(*s),
+        (Value::Color(c), _) => serde_json::Value::from(color_hex(*c)),
+        (Value::Points(pts), ParamKind::Points { fields, .. } | ParamKind::Curve { fields, .. }) => serde_json::Value::Array(
+            pts.iter()
+                .map(|pt| {
+                    let mut o = serde_json::Map::new();
+                    o.insert("x".into(), pt.x.into());
+                    o.insert("z".into(), pt.z.into());
+                    for (f, v) in fields.iter().zip(&pt.values) {
+                        o.insert(f.name.into(), (*v).into());
+                    }
+                    serde_json::Value::Object(o)
+                })
+                .collect(),
+        ),
+        (Value::Points(_), _) => serde_json::Value::Array(Vec::new()),
+        (Value::Profile(pts), _) => serde_json::Value::Array(pts.iter().map(|p| serde_json::json!([p[0], p[1]])).collect()),
+        (Value::Gradient(stops), _) => serde_json::Value::Array(stops.iter().map(|(at, c)| serde_json::json!({ "at": at, "color": color_hex(*c) })).collect()),
+        (Value::Text(t), _) => serde_json::Value::from(t.clone()),
     }
 }
 

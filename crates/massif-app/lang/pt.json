@@ -825,7 +825,7 @@
  "Every shortcut is as in {preset} again.": "Todos os atalhos voltaram a ser os de {preset}.",
  "Every shortcut of Massif. Click one, then press the new keys; right-click it to remove it. Changes apply at once and are kept through updates.": "Todos os atalhos do Massif. Clique em um e pressione as novas teclas; clique com o botão direito para removê-lo. As mudanças valem na hora e são mantidas entre atualizações.",
  "Every tool, a row for each theme": "Todas as ferramentas, uma linha por tema",
- "Everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.": "Tudo maior, texto e controles. ⌘+ e ⌘− também mudam, ⌘0 volta ao normal.",
+ "In Settings ▸ Appearance: everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.": "Em Definições ▸ Aparência: tudo maior, texto e controles. ⌘+ e ⌘− também mudam, ⌘0 volta ao normal.",
  "Exaggeration": "Exagero",
  "Except in": "Exceto em",
  "Export": "Exportar",
@@ -4187,7 +4187,7 @@
  "Water in caves": "Água em cavernas",
  "Map cache": "Cache do mapa",
  "No dry land: the whole map is under water.": "Sem terra seca: o mapa inteiro está debaixo de água.",
- "One bar at the top and narrower gaps between the panels, for small screens. Also in View ▸ Compact mode.": "Uma só barra no topo e espaços mais estreitos entre os painéis, para ecrãs pequenos. Também em Ver ▸ Modo compacto.",
+ "Compact mode: one bar at the top and narrower gaps between the panels, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.": "Modo compacto: uma só barra no topo e espaços mais estreitos entre os painéis, para ecrãs pequenos (também em Ver ▸ Modo compacto). Tamanho da interface: tudo menor ou maior; ⌘+ e ⌘− mudam-no em qualquer lado, ⌘0 volta ao normal.",
  "Saved as": "Guardado como",
  "{fluid}: {percent} of the map, not in the chart": "{fluid}: {percent} do mapa, fora do gráfico",
  "{tiles} tiles, {hot_tiles} hot": "{tiles} blocos, {hot_tiles} ativos"

@@ -43,8 +43,9 @@ fn the_examples_build() {
     assert_eq!(alpine.terrain.seed, 4268);
     assert_eq!(alpine.nodes["base"].kind, "noise.fbm");
     assert_eq!(alpine.nodes["ridges"].params["style"], "ridged");
-    assert_eq!(alpine.nodes["mountains"].kind, "combine.blend");
-    assert_eq!(alpine.nodes["mountains"].inputs["a"], "base");
+    // Blend's latest version: its inputs grow, A in.1, B in.2.
+    assert_eq!(alpine.nodes["mountains"].kind, "combine.blend@2");
+    assert_eq!(alpine.nodes["mountains"].inputs["in.1"], "base");
     assert_eq!(alpine.nodes["mountains"].params["mode"], "add");
     assert_eq!(alpine.nodes["out"].inputs["height"], "eroded");
     assert_eq!(alpine.nodes["out"].inputs["mask.flat"], "flat");
@@ -202,7 +203,8 @@ fn language() {
     assert_eq!(g.nodes["soft"].kind, "adjust.blur");
     assert_eq!((g.nodes["soft"].name.as_deref(), g.nodes["soft"].note.as_deref()), (Some("Soft"), Some("smooth")));
     assert_eq!(g.nodes["mixed"].params["mode"], "max");
-    assert_eq!(g.nodes["mixed"].inputs["mask"], "mixed_invert_mask");
+    // `mask:` is B's mask on a Blend of today.
+    assert_eq!(g.nodes["mixed"].inputs["mask.2"], "mixed_invert_mask");
     assert_eq!(g.nodes["mixed_invert_mask"].inputs["mask"], "mixed_invert_mask_slope_mask");
     no_errors(&g);
 }
