@@ -1468,7 +1468,7 @@ impl MapView {
                                 (false, true) => (r / 1.1).min(r - 1.0),
                                 (false, false) => (r * 1.1).max(r + 1.0),
                             };
-                            tools.brush.radius = next.round().clamp(1.0, massif_core::MAX_RADIUS);
+                            tools.brush.radius = next.round().clamp(1.0, crate::tools::max_radius(ui.ctx()));
                         }
                     }
                 }

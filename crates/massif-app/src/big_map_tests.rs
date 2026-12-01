@@ -61,3 +61,62 @@ fn a_map_wider_than_the_old_limit_goes_through_the_app() {
     let after = crate::memory_tests::resident();
     println!("saved, opened and exported: {:.0} MB more than before it was shown", after.0 - before.0);
 }
+
+/// A stroke of Raise / Lower 10,000 blocks in radius over a map wider than
+/// it, going far faster than the usual 120 blocks a second: the time it
+/// takes and the memory it reaches.
+/// `MASSIF_BIG_BRUSH=<tiles a side> cargo test --release -p massif-app a_huge_brush -- --nocapture`
+#[test]
+fn a_huge_brush_stroke_ends() {
+    let Some(tiles) = std::env::var("MASSIF_BIG_BRUSH").ok().and_then(|v| v.parse::<i32>().ok()) else {
+        return;
+    };
+    let t = std::time::Instant::now();
+    let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: tiles, tiles_z: tiles, ..Default::default() });
+    println!("{tiles} × {tiles} tiles made in {:.1} s", t.elapsed().as_secs_f64());
+    let mut app = MassifApp::for_tests(world);
+    let mut tools = app.tools_for_tests().clone();
+    tools.tool = crate::tools::Tool::Raise;
+    tools.brush.radius = crate::tools::LARGE_MAX_RADIUS;
+    tools.raise_speed = crate::tools::LARGE_MAX_RAISE_SPEED;
+    let doc = app.doc_for_tests();
+    let before = crate::memory_tests::resident();
+    let cpu = cpu_seconds();
+    let t = std::time::Instant::now();
+    let (Some(mut stroke), _) = crate::tools::begin_stroke(doc, &tools, (0.0, 0.0), false, false) else { panic!("no stroke") };
+    println!("first dab: {:.2} s", t.elapsed().as_secs_f64());
+    for s in 1..=10 {
+        let at = std::time::Instant::now();
+        crate::tools::continue_stroke(doc, &tools, &mut stroke, (500.0 * s as f32, 0.0), 1.0 / 60.0);
+        println!("move {s}: {:.2} s", at.elapsed().as_secs_f64());
+    }
+    crate::tools::end_stroke(doc, stroke);
+    doc.commit();
+    let after = crate::memory_tests::resident();
+    println!(
+        "a stroke of 11 moves, radius 10,000: {:.1} s ({:.1} s of processor), {:.0} MB more, {:.0} MB at most",
+        t.elapsed().as_secs_f64(),
+        cpu_seconds() - cpu,
+        after.0 - before.0,
+        after.1
+    );
+}
+
+/// The processor time the process took so far, in seconds.
+#[cfg(not(unix))]
+fn cpu_seconds() -> f64 {
+    0.0
+}
+
+/// The processor time the process took so far, in seconds.
+#[cfg(unix)]
+fn cpu_seconds() -> f64 {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
+    // SAFETY: getrusage fills the struct it is given.
+    let usage = unsafe {
+        libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr());
+        usage.assume_init()
+    };
+    let s = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
+    s(usage.ru_utime) + s(usage.ru_stime)
+}

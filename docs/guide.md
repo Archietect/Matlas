@@ -900,7 +900,8 @@ Presets (Meadow, Forest floor, Rocky ground, Gravel paths, Snowy rocks,
 Dunes, Fields) are a start, and any pattern can be saved under a name.
 
 It paints with the brush of every tool — its shape, size (up to a radius of
-4,096 blocks: type it in Brush Settings, or scroll), intensity and options —,
+4,096 blocks, 10,000 with **Settings ▸ Experimental ▸ Larger brushes**:
+type it in Brush Settings, or scroll), intensity and options —,
 and **Paint the whole map** lays it over every column of the active level in
 the background, where the brush options let it (only on grass, a height
 band, a slope…), as one step to undo. The pattern is laid in world
@@ -3786,7 +3787,13 @@ their own:
   will take, in red when it is more than half the computer's memory. Making
   it takes minutes, and the map view, the 3D view and the export are slower
   over it; maps saved this way open, save and export as any other. Turned
-  off again, a size past 65,536 comes back to it.
+  off again, a size past 65,536 comes back to it. **Larger brushes** lets a
+  brush be up to 10,000 blocks in radius rather than 4,096, and Raise /
+  Lower's **Speed** go up to 2,000 blocks a second rather than 120. A brush
+  that large changes some 300 million columns at each move: on a map 24,576
+  blocks wide, a third of a second each and 1.7 GB of memory more over a
+  stroke, so it follows the pointer slowly; turned off again, the wheel
+  brings the brush back within 4,096.
 
 ![Settings ▸ Graphics: the Low · Medium · High presets above the 3D views' settings](images/settings-graphics.png)
 

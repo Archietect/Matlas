@@ -6081,7 +6081,7 @@ impl View3d {
             // The brush's size, sideways (as wide as the tool goes in 3D).
             use crate::tools::Use3d;
             let in_3d = matches!(tools.tool.in_3d(), Use3d::Sculpt | Use3d::Smooth | Use3d::Paint);
-            let most = if in_3d { massif_core::voxel::MAX_SCULPT_RADIUS } else { massif_core::MAX_RADIUS };
+            let most = if in_3d { massif_core::voxel::MAX_SCULPT_RADIUS } else { crate::tools::max_radius(ui.ctx()) };
             let r = &mut tools.brush.radius;
             *r = (r.min(most) * (response.drag_delta().x * 0.01).exp()).clamp(1.0, most);
         }
@@ -6965,7 +6965,7 @@ impl View3d {
             if sculpting && command && zoom != 1.0 {
                 // The brush of every tool, as in Brush Settings, as wide as
                 // it sculpts in 3D.
-                let most = if in_3d { massif_core::voxel::MAX_SCULPT_RADIUS } else { massif_core::MAX_RADIUS };
+                let most = if in_3d { massif_core::voxel::MAX_SCULPT_RADIUS } else { crate::tools::max_radius(ui.ctx()) };
                 let r = &mut tools.brush.radius;
                 *r = (r.min(most) * zoom).clamp(1.0, most);
             } else if walking {

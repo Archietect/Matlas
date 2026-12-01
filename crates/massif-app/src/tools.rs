@@ -11,6 +11,35 @@ use massif_core::tile::NO_FLUID;
 use massif_core::{Brush, TilePos};
 use serde::{Deserialize, Serialize};
 
+/// The largest radius a brush has with Larger brushes on, in blocks.
+/// One move of a stroke this large changes 314 million columns: about a
+/// third of a second and 1.7 GB of memory on a map 24,576 blocks wide.
+pub const LARGE_MAX_RADIUS: f32 = 10_000.0;
+/// Raise / Lower's fastest speed, in blocks a second: usually, and with
+/// Larger brushes on.
+pub const MAX_RAISE_SPEED: f32 = 120.0;
+pub const LARGE_MAX_RAISE_SPEED: f32 = 2_000.0;
+
+/// Brushes and Raise / Lower may go past their usual limits in this window
+/// (Settings ▸ Experimental ▸ Larger brushes, set by the app every frame).
+pub fn set_large_brushes(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("large brushes"), on));
+}
+
+fn large_brushes(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("large brushes"))).unwrap_or(false)
+}
+
+/// The largest radius a brush may have now.
+pub fn max_radius(ctx: &egui::Context) -> f32 {
+    if large_brushes(ctx) { LARGE_MAX_RADIUS } else { massif_core::MAX_RADIUS }
+}
+
+/// Raise / Lower's fastest speed now, in blocks a second.
+pub fn max_raise_speed(ctx: &egui::Context) -> f32 {
+    if large_brushes(ctx) { LARGE_MAX_RAISE_SPEED } else { MAX_RAISE_SPEED }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Tool {
     Raise,
@@ -503,7 +532,8 @@ pub struct ToolState {
     pub brush_source: BrushSource,
     /// Where on the map brushes act (WorldPainter's brush options).
     pub filter: massif_core::filter::Filter,
-    /// Blocks per second at the brush centre, full strength.
+    /// Blocks per second at the brush centre, full strength (up to
+    /// [`max_raise_speed`]).
     pub raise_speed: f32,
     pub target_height: f32,
     /// Which way Flatten moves the land, and whether it paints the land it

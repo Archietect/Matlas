@@ -76,6 +76,9 @@ struct Settings {
     theme: ThemeChoice,
     /// New maps may be wider than 65,536 blocks (Settings ▸ Experimental).
     large_maps: bool,
+    /// Brushes larger than 4,096 blocks in radius, Raise / Lower faster
+    /// than 120 blocks a second (Settings ▸ Experimental).
+    large_brushes: bool,
     recent: Vec<PathBuf>,
     solo: bool,
     /// Where the light of the map comes from (R and L turn it).
@@ -235,6 +238,7 @@ impl Default for Settings {
         Self {
             theme: ThemeChoice::System,
             large_maps: false,
+            large_brushes: false,
             recent: Vec::new(),
             solo: false,
             light: crate::map_render::DEFAULT_LIGHT,
@@ -1461,6 +1465,7 @@ impl MassifApp {
         if (high, still) != (theme::high_contrast(ctx), theme::reduce_motion(ctx)) {
             theme::set_access(ctx, high, still);
         }
+        crate::tools::set_large_brushes(ctx, self.settings.large_brushes);
         let zoom = ctx.zoom_factor();
         if let Some(set) = self.access.zoom
             && (zoom - set).abs() > 1e-3
@@ -2057,10 +2062,19 @@ impl MassifApp {
             crate::widgets::row(ui, tr!("Larger maps"), |ui| {
                 crate::widgets::switch(ui, &mut self.settings.large_maps);
             });
+            crate::widgets::row(ui, tr!("Larger brushes"), |ui| {
+                crate::widgets::switch(ui, &mut self.settings.large_brushes);
+            });
         });
         ui.add_space(6.0);
+        let note = |ui: &mut Ui, text: String| {
+            ui.add(egui::Label::new(RichText::new(text).size(11.5).color(pal.weak)).wrap());
+            ui.add_space(4.0);
+        };
         let most = *crate::home::LARGE_MAP_SIDES.end();
-        ui.add(egui::Label::new(RichText::new(tr!("New maps may be up to {most} blocks a side rather than 65,536. A map takes about 12 KB of memory for every 128 × 128 blocks, so one of 131,072 blocks a side takes about 12 GB, and the editor, the 3D view and the export are slower over it.", most = crate::home::thousands(most))).size(11.5).color(pal.weak)).wrap());
+        note(ui, tr!("Larger maps: new maps may be up to {most} blocks a side rather than 65,536. A map takes about 12 KB of memory for every 128 × 128 blocks, so one of 131,072 blocks a side takes about 12 GB, and the editor, the 3D view and the export are slower over it.", most = crate::home::thousands(most)));
+        let (radius, speed) = (crate::home::thousands(crate::tools::LARGE_MAX_RADIUS as i32), crate::home::thousands(crate::tools::LARGE_MAX_RAISE_SPEED as i32));
+        note(ui, tr!("Larger brushes: a brush may be up to {radius} blocks in radius rather than 4,096, and Raise / Lower may go up to {speed} blocks a second rather than 120. A brush that large changes hundreds of millions of blocks at each move: about a third of a second and 1.7 GB of memory at the largest, so it follows the pointer slowly.", radius, speed));
     }
 
     fn prefs_keyboard(&mut self, ui: &mut Ui) {
@@ -4507,7 +4521,7 @@ impl MassifApp {
         }
         if pressed(Action::BrushLarger) {
             let r = brush.radius;
-            brush.radius = (r * 1.1).max(r + 1.0).round().min(massif_core::MAX_RADIUS);
+            brush.radius = (r * 1.1).max(r + 1.0).round().min(crate::tools::max_radius(ctx));
         }
         for (action, degrees) in [(Action::TurnLeft, -15.0), (Action::TurnRight, 15.0), (Action::Turn30, 30.0), (Action::Turn45, 45.0), (Action::Turn90, 90.0)] {
             if pressed(action) {
@@ -12579,6 +12593,31 @@ mod tests {
             h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
             h.run_steps(4);
             assert!(!h.state().doc.history.can_undo());
+        }
+    }
+
+    /// The wheel grows a brush up to 4,096 blocks in radius, and up to
+    /// 10,000 with Settings ▸ Experimental ▸ Larger brushes on; Raise /
+    /// Lower's speed field takes up to 120 blocks a second, then 2,000.
+    #[test]
+    fn larger_brushes_are_an_experimental_setting() {
+        let mut h = harness(ThemeChoice::Dark);
+        let rect = map_rect(h.state(), &h.ctx);
+        let wheel = egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, -200.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE };
+        for (on, most, fastest) in [(false, massif_core::MAX_RADIUS, crate::tools::MAX_RAISE_SPEED), (true, crate::tools::LARGE_MAX_RADIUS, crate::tools::LARGE_MAX_RAISE_SPEED)] {
+            {
+                let app = h.state_mut();
+                app.settings.large_brushes = on;
+                app.tools.brush.radius = 3_000.0;
+            }
+            h.event(egui::Event::PointerMoved(rect.center()));
+            h.run_steps(2);
+            for _ in 0..20 {
+                h.event(wheel.clone());
+                h.run_steps(1);
+            }
+            assert_eq!(h.state().tools.brush.radius, most, "larger brushes {on}");
+            assert_eq!(crate::tools::max_raise_speed(&h.ctx), fastest);
         }
     }
 
@@ -23509,7 +23548,7 @@ mod tests {
         }
         openers.push(("Snowfall".into(), Box::new(|app: &mut MassifApp, ctx: &egui::Context| app.command(ctx, Command::Snowfall))));
         openers.push(("ReplaceTerrain".into(), Box::new(|app: &mut MassifApp, ctx: &egui::Context| app.command(ctx, Command::ReplaceTerrain(None)))));
-        for section in [PrefsSection::Appearance, PrefsSection::Accessibility, PrefsSection::Typeface, PrefsSection::Sounds, PrefsSection::Notifications, PrefsSection::Memory, PrefsSection::Autosave, PrefsSection::Keyboard, PrefsSection::Updates, PrefsSection::Graphics, PrefsSection::Developer] {
+        for section in [PrefsSection::Appearance, PrefsSection::Accessibility, PrefsSection::Typeface, PrefsSection::Sounds, PrefsSection::Notifications, PrefsSection::Memory, PrefsSection::Autosave, PrefsSection::Keyboard, PrefsSection::Updates, PrefsSection::Graphics, PrefsSection::Developer, PrefsSection::Experimental] {
             openers.push((format!("Settings-{section:?}"), Box::new(move |app: &mut MassifApp, _: &egui::Context| app.dialog = Some(Dialog::Preferences(section)))));
         }
         openers.push(("Recover".into(), Box::new(|app: &mut MassifApp, _: &egui::Context| app.dialog = Some(Dialog::Recover))));

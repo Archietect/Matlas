@@ -11,7 +11,6 @@ use egui::{Align, Color32, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKi
 use massif_core::level::LevelKind;
 use massif_core::registry::{BiomeId, Registry, TerrainId};
 use massif_core::stamps::{Family, Stamp};
-use massif_core::MAX_RADIUS;
 use std::collections::HashSet;
 
 pub(crate) fn section(ui: &mut Ui, icon: Icon, title: &str) {
@@ -476,7 +475,7 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
     match tool {
         Tool::Raise => {
             slider_row(ui, tr!("Speed"), |ui| {
-                ui.add(crate::widgets::Field::new(&mut tools.raise_speed, 1.0..=120.0).logarithmic(true).suffix(" b/s"))
+                ui.add(crate::widgets::Field::new(&mut tools.raise_speed, 1.0..=crate::tools::max_raise_speed(ui.ctx())).logarithmic(true).suffix(" b/s"))
             });
         }
         Tool::Flatten | Tool::SetHeight => {
@@ -1124,7 +1123,7 @@ pub fn brush_settings(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLib
     ui.add_space(4.0);
     let b = &mut tools.brush;
     slider_row(ui, tr!("Size"), |ui| {
-        ui.add(crate::widgets::Field::new(&mut b.radius, 1.0..=MAX_RADIUS).logarithmic(true).suffix(tr!(" radius")).max_decimals(0))
+        ui.add(crate::widgets::Field::new(&mut b.radius, 1.0..=crate::tools::max_radius(ui.ctx())).logarithmic(true).suffix(tr!(" radius")).max_decimals(0))
     });
     // In 3D Sculpt, the tools that shape and paint matter take no more than
     // their reach: said by the size, in the accent when it is passed.
