@@ -130,11 +130,14 @@ pub static BLEND_2: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
+/// A grown input: its mode, its samples, its mask.
+type Grown<'a, M> = (M, &'a [f32], Option<&'a [f32]>);
+
 /// Its inputs come in pairs, in order: each relief, then its mask.
 fn blend_2_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let node = mode(ctx);
     let strength = ctx.params.f("strength");
-    let layers: Vec<(u32, &[f32], Option<&[f32]>)> = inputs
+    let layers: Vec<Grown<u32>> = inputs
         .chunks(2)
         .enumerate()
         .filter_map(|(k, p)| {

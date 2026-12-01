@@ -253,11 +253,14 @@ fn mix_one(mode: &str, x: f32, y: f32) -> f32 {
     }
 }
 
+/// A grown input: its mode, its samples, its mask.
+type Grown<'a, M> = (M, &'a [f32], Option<&'a [f32]>);
+
 fn mix_2_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let node = ctx.params.choice("mode");
     let strength = ctx.params.f("strength");
     let n = ctx.rect.area();
-    let layers: Vec<(&str, &[f32], Option<&[f32]>)> = inputs
+    let layers: Vec<Grown<&str>> = inputs
         .chunks(2)
         .enumerate()
         .filter_map(|(k, p)| {
