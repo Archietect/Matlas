@@ -291,7 +291,7 @@ mod tests {
                     ui.horizontal(|ui| {
                         for (title, trees) in [("On a grid of 14 (before)", &before), ("By canopy (after)", &after)] {
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(title).strong());
+                                ui.label(egui::RichText::new(title).strong());
                                 let (rect, _) = ui.allocate_exact_size(vec2(290.0, 290.0), Sense::hover());
                                 let painter = ui.painter_at(rect);
                                 painter.rect_filled(rect, 4, Color32::from_rgb(112, 92, 60));
