@@ -474,6 +474,33 @@ mod tests {
         }
     }
 
+    /// The settings of Jack's own blob terrains, from his map's registry
+    /// (`MASSIF_JACK_REGISTRY`, written by massif-anvil's jack_import test)
+    /// rendered into MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn jacks_terrains_render() {
+        let (Some(path), Some(dir)) = (std::env::var_os("MASSIF_JACK_REGISTRY"), std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from)) else { return };
+        let reg: Registry = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        type S = (TerrainWindow, Registry, BlockLibrary);
+        for (t, def) in reg.terrains.iter().enumerate().filter(|(_, d)| matches!(d.strata.first().map(|s| s.mix), Some(Mix::Blobs { .. }))).take(3) {
+            let window = TerrainWindow::new(&reg, t as u16);
+            assert_eq!(window.mode, Mode::Blobs, "{}", def.name);
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(620.0, 700.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+                |ui, s: &mut S| {
+                    ui.ctx().set_theme(egui::Theme::Dark);
+                    crate::theme::install(ui.ctx());
+                    let pal = Palette::of(ui);
+                    egui::Frame::new().fill(pal.panel).inner_margin(22).show(ui, |ui| {
+                        let _ = s.0.ui(ui, &s.1, &mut s.2);
+                    });
+                },
+                (window, reg.clone(), BlockLibrary::default()),
+            );
+            h.run_steps(3);
+            h.render().unwrap().save(dir.join(format!("jack-terrain-{}.png", def.name.replace([' ', '/'], "-")))).unwrap();
+        }
+    }
+
     /// Blobs as WorldPainter lays them: each block about its weight's share
     /// of a large area, in blobs (a block's neighbours mostly the same
     /// block), not grains.

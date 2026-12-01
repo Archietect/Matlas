@@ -70,6 +70,33 @@ fn jacks_world_imports_as_he_painted_it() {
         };
         eprintln!("terrain {:<36} {:?} {:?}", t.name, s.mix, s.blocks.iter().map(|b| (reg.block(b.0).name(), b.1)).take(5).collect::<Vec<_>>());
     }
+    // His blob terrains seen from above, as imported before (patches of
+    // the same size) and now (blobs), into MASSIF_JACK_SHOTS as PPM, and
+    // the registry for the app's renders of their settings.
+    if let Some(dir) = std::env::var_os("MASSIF_JACK_SHOTS").map(std::path::PathBuf::from) {
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("registry.json"), serde_json::to_vec(reg).unwrap()).unwrap();
+        for t in reg.terrains.iter().filter(|t| matches!(t.strata.first().map(|s| s.mix), Some(massif_core::registry::Mix::Blobs { .. }))) {
+            let s = &t.strata[0];
+            let massif_core::registry::Mix::Blobs { size, .. } = s.mix else { continue };
+            let before = massif_core::registry::Stratum { mix: massif_core::registry::Mix::Patches { size }, ..s.clone() };
+            const N: usize = 160;
+            let mut ppm = format!("P6 {} {N} 255\n", 2 * N + 8).into_bytes();
+            for z in 0..N {
+                for half in 0..2 {
+                    for x in 0..N {
+                        let st = if half == 0 { &before } else { s };
+                        let b = massif_core::compose::stratum_block(st, x as i32, 64, z as i32, world.meta.seed as u64);
+                        ppm.extend_from_slice(&reg.block(b).color);
+                    }
+                    if half == 0 {
+                        ppm.extend(std::iter::repeat_n(255u8, 8 * 3));
+                    }
+                }
+            }
+            std::fs::write(dir.join(format!("blobs-{}.ppm", t.name.replace([' ', '/'], "-"))), ppm).unwrap();
+        }
+    }
     // The covers, those of layers marked.
     let found = surface_covers(reg, &known);
     for (k, def) in reg.covers.iter().enumerate().filter(|(_, d)| !d.removed) {

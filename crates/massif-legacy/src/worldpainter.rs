@@ -815,7 +815,12 @@ pub(crate) fn read_mixed(a: &Arena, v: Value) -> Option<CustomMaterial> {
             let rows_scale = scales.iter().sum::<f32>() / scales.len().max(1) as f32;
             let (lo, hi) = scales.iter().fold((f32::MAX, 0f32), |(lo, hi), &s| (lo.min(s), hi.max(s)));
             let variation = if hi > lo { ((hi - lo) / (hi + lo)).clamp(0.0, 1.0) } else { 0.0 };
-            Mix::Blobs { size: (4.099 * scale * rows_scale).max(1.0), variation, roughness: 0.0 }
+            // WorldPainter's Perlin noise turns about 1.4 times as fast as
+            // Massif's blob noise of the same size: measured on its own
+            // code, neighbours of the same block 68 % (four rows) and 63 %
+            // (six) of the time, as Massif's blobs at 0.72 of the size.
+            const PERLIN: f32 = 0.72;
+            Mix::Blobs { size: (4.099 * PERLIN * scale * rows_scale).max(1.0), variation, roughness: 0.0 }
         }
         "LAYERED" => {
             let repeat = a.field(v, "repeat").and_then(|r| a.bool(r)).unwrap_or(false);

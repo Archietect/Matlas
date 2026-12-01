@@ -1306,3 +1306,29 @@ mod tests {
         assert_eq!(m.recipe_depth(reg.terrain_by_name("Stone").unwrap(), 5, 7), u32::MAX);
     }
 }
+
+#[cfg(test)]
+mod blob_calibration {
+    /// How often a block's neighbour is the same block in blobs of
+    /// WorldPainter's tiny size times `f`, for four and six rows: what the
+    /// import's size for WorldPainter's blobs is measured against (its own
+    /// code gives 0.683 and 0.634). `--ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn blob_clumping() {
+        use crate::registry::{BlockId, Mix, Stratum};
+        for weights in [vec![357u16, 214, 214, 214], vec![166; 6]] {
+            for f in [1.0f32, 0.75, 0.6, 0.5, 0.45, 0.4] {
+                let s = Stratum { blocks: weights.iter().enumerate().map(|(k, &w)| (BlockId(k as u16), w)).collect(), depth: (1, 1), mix: Mix::Blobs { size: 4.099 * f, variation: 0.0, roughness: 0.0 } };
+                const N: i32 = 400;
+                let mut same = 0;
+                for z in 0..N {
+                    for x in 0..N {
+                        same += usize::from(super::stratum_block(&s, x, 64, z, 9) == super::stratum_block(&s, x + 1, 64, z, 9));
+                    }
+                }
+                eprintln!("{} rows, factor {f}: same {:.3}", weights.len(), same as f64 / (N * N) as f64);
+            }
+        }
+    }
+}
