@@ -676,3 +676,14 @@ pub(super) fn valleys_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn(
     let wear = height.par_iter().zip(h).map(|(a, b)| soft_mask(b - a, 0.1 * depth.max(1.0))).collect();
     Some(vec![height, ice, wear])
 }
+
+/// Micro erosion over a window finer than the simulations': it is local,
+/// so it runs on the window's own input, the whole run's result left.
+pub(super) fn micro_refine(ctx: &Ctx, inputs: &[Option<&Grid>], _: &[Grid], _: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    micro_cpu(ctx, inputs, cancel)
+}
+
+/// Rock slide over a window finer than the simulations', likewise.
+pub(super) fn rockslide_refine(ctx: &Ctx, inputs: &[Option<&Grid>], _: &[Grid], _: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    rockslide_cpu(ctx, inputs, cancel)
+}

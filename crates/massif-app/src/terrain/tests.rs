@@ -1624,3 +1624,24 @@ fn a_script_seen_in_3d() {
     let (w, hh, rgba) = p.view3d.render_image([1600, 900]).expect("an image");
     image::save_buffer(&out, &rgba, w, hh, image::ColorType::Rgba8).unwrap();
 }
+
+/// A baked result stands in for its node in everything the node fed, the
+/// node kept beside it, as one step to undo.
+#[test]
+fn a_baked_node_takes_its_place() {
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    let fed: Vec<(String, String)> = p.graph.nodes.iter().flat_map(|(to, n)| n.inputs.iter().filter(|(_, f)| f.as_str() == "worn" || f.starts_with("worn.height")).map(move |(i, _)| (to.clone(), i.clone()))).collect();
+    assert!(!fed.is_empty());
+    let id = p.use_baked("worn", "height", "Massif baked/worn.mbake").unwrap();
+    assert_eq!(p.graph.nodes[&id].kind, "input.baked");
+    assert!(p.graph.nodes.contains_key("worn"), "the node baked stays");
+    for (to, input) in &fed {
+        assert_eq!(p.graph.nodes[to].inputs[input], id, "{to}.{input}");
+    }
+    assert!(p.undo());
+    assert!(!p.graph.nodes.contains_key(&id));
+    for (to, input) in &fed {
+        assert!(p.graph.nodes[to].inputs[input].starts_with("worn"));
+    }
+}

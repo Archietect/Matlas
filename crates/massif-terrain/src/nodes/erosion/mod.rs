@@ -54,6 +54,7 @@ pub static STREAM_3: NodeSpec = NodeSpec {
         ParamSpec::seed(),
     ],
     kernel: Kernel::Global { cpu: hydraulic::erosion3_cpu, gpu: None, carry: &[Some(0), None, None, None, None] },
+    refine: Some(hydraulic::erosion3_refine),
     ..NodeSpec::BASE
 };
 
@@ -100,6 +101,7 @@ pub static MICRO: NodeSpec = NodeSpec {
         ParamSpec::seed(),
     ],
     kernel: Kernel::Global { cpu: fine::micro_cpu, gpu: None, carry: &[Some(0), None, None, None] },
+    refine: Some(fine::micro_refine),
     ..NodeSpec::BASE
 };
 
@@ -122,6 +124,7 @@ pub static ROCKSLIDE: NodeSpec = NodeSpec {
         ParamSpec::seed(),
     ],
     kernel: Kernel::Global { cpu: fine::rockslide_cpu, gpu: None, carry: &[Some(0), None, None, None] },
+    refine: Some(fine::rockslide_refine),
     ..NodeSpec::BASE
 };
 

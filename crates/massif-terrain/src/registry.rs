@@ -474,6 +474,10 @@ pub struct NodeSpec {
     pub params: &'static [ParamSpec],
     pub kernel: Kernel,
     pub reads: Reads,
+    /// A simulation that refines its result window by window at levels
+    /// finer than the simulations' (see [`crate::kernel::RefineFn`]); the
+    /// others bring their whole result there smoothly.
+    pub refine: Option<crate::kernel::RefineFn>,
 }
 
 impl NodeSpec {
@@ -495,6 +499,7 @@ impl NodeSpec {
         params: &[],
         kernel: Kernel::Output,
         reads: Reads::Nothing,
+        refine: None,
     };
 }
 

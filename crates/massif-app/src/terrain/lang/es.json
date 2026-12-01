@@ -325,5 +325,16 @@
   "Canyon Lands": "Tierra de cañones",
   "Course": "Trazado",
   "Fall": "Caída",
-  "Canyons": "Cañones"
+  "Canyons": "Cañones",
+  "Bake": "Hornear",
+  "Baked": "Horneado",
+  "Makes this node's result once and keeps it in a file beside the map: the same on every machine, and nothing before it is made again.": "Calcula una vez el resultado de este nodo y lo guarda en un archivo junto al mapa: el mismo en cada equipo, y nada anterior se vuelve a calcular.",
+  "A node is being baked already.": "Ya se está horneando un nodo.",
+  "Bake the nodes of the graph itself, outside composites.": "Hornea los nodos del grafo mismo, fuera de los compuestos.",
+  "Save the map first: the baked result is kept beside it.": "Guarda primero el mapa: el resultado horneado se guarda a su lado.",
+  "Only a relief or a mask can be baked.": "Solo se puede hornear un relieve o una máscara.",
+  "Baking {node}…": "Horneando {node}…",
+  "Baked {node}.": "{node} horneado.",
+  "The node baked is gone.": "El nodo horneado ya no existe.",
+  "Missing": "Ausente"
 }

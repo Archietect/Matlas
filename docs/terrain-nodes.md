@@ -138,6 +138,31 @@ Outputs:
 }
 ```
 
+### Baked — `input.baked`
+
+A result made once and kept in a file: the same relief on every machine, at once, whatever the nodes before it would make now. Right-click a node ▸ Bake to make its result once, at full detail up to 4096 samples a side, and keep it in a file beside the map; a Baked node then stands in for it, fed from that file. Erosion and the other simulations may give slightly different results from one graphics card or processor to another: a baked result is read back as it was written, number for number. Bake again to take a change of the nodes before it.
+
+It reads the files its settings name, and follows them when they change.
+
+Outputs:
+
+- `height` (height) — The baked result.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `file` | file | — | .mbake | The baked result, beside the map. |
+| `fallback` | number | 64 | -2048 to 4096 blocks | The height given while the file is missing. In blocks. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "baked": { "type": "input.baked", "params": { "file": "file.mbake" } },
+    "out": { "type": "output.map", "inputs": { "height": "baked" } }
+  }
+}
+```
+
 ### World file (1.2) — `legacy.file_input`
 
 A world brought in (WorldPainter's .world, Massif's .massif): its surface, its water and its colours. Path is the world's file; Fit stretches it over the terrain, or lays it at its own blocks. Low and High are the heights a height map's black and white stand for (Heightmap reads those better).

@@ -6,7 +6,7 @@ use crate::params::Params;
 use crate::registry::{Choice, Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, Reads, Section, Unit};
 
 /// The node types of this family, in the library's order.
-pub static NODES: &[&NodeSpec] = &[&MAP, &HEIGHTMAP, &IMAGE];
+pub static NODES: &[&NodeSpec] = &[&MAP, &HEIGHTMAP, &IMAGE, &BAKED];
 
 // ------------------------------------------------------------------ map --
 
@@ -310,5 +310,46 @@ fn image_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         for q in 0..3 {
             out[1][q * n + k] = lin[q];
         }
+    }
+}
+
+pub static BAKED: NodeSpec = NodeSpec {
+    id: "input.baked",
+    label: "Baked",
+    family: Family::Input,
+    summary: "A result made once and kept in a file: the same relief on every machine, at once, whatever the nodes before it would make now.",
+    help: "Right-click a node ▸ Bake to make its result once, at full detail up to 4096 samples a side, and keep it in a file beside the map; a Baked node then stands in for it, fed from that file. Erosion and the other simulations may give slightly different results from one graphics card or processor to another: a baked result is read back as it was written, number for number. Bake again to take a change of the nodes before it.",
+    keywords: &["bake", "baked", "freeze", "cache", "file", "reproducible", "snapshot"],
+    inputs: &[],
+    outputs: &[PortSpec::new("height", "Height", PortKind::Height, "The baked result.")],
+    params: &[ParamSpec::file("file", "File", &[crate::files::BAKE_EXT], "The baked result, beside the map."), ParamSpec::float("fallback", "Missing", Unit::Blocks, 64.0, -2048.0, 4096.0, "The height given while the file is missing.").section(Section::Advanced)],
+    kernel: Kernel::Point { cpu: baked_cpu, gpu: None },
+    reads: Reads::Files,
+    ..NodeSpec::BASE
+};
+
+fn baked_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
+    let p = ctx.params;
+    let Some(img) = ctx.env.image(p.text("file")).filter(|i| i.height > i.width && i.channels == 1) else {
+        out[0].fill(p.f("fallback"));
+        return;
+    };
+    let (lod, n) = crate::files::baked_level(&img);
+    let sp = crate::space::Space::spacing(lod);
+    let w = ctx.rect.w as usize;
+    let at = |x: i64, z: i64| img.data[(z.clamp(0, n as i64 - 1) * n as i64 + x.clamp(0, n as i64 - 1)) as usize];
+    for (k, h) in out[0].iter_mut().enumerate() {
+        let (x, z) = ctx.world(ctx.rect.x + (k % w) as i32, ctx.rect.z + (k / w) as i32);
+        let (u, v) = (x / sp, z / sp);
+        let (fx, fz) = (u.floor(), v.floor());
+        let (ix, iz) = (fx as i64, fz as i64);
+        let (tx, tz) = ((u - fx) as f32, (v - fz) as f32);
+        *h = if tx == 0.0 && tz == 0.0 {
+            at(ix, iz)
+        } else {
+            let a = at(ix, iz) + (at(ix + 1, iz) - at(ix, iz)) * tx;
+            let b = at(ix, iz + 1) + (at(ix + 1, iz + 1) - at(ix, iz + 1)) * tx;
+            a + (b - a) * tz
+        };
     }
 }

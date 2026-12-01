@@ -423,6 +423,7 @@ enum Act {
     RenameMask(String, String),
     SetActive(String),
     Bypass(Vec<String>, bool),
+    Bake(String),
     ToggleBypass,
     Group,
     Ungroup(String),
@@ -1755,6 +1756,10 @@ fn node_menu(p: &TerrainPanel, handle: &egui::Response, n: &Placed, is_output: b
             acts.push(Act::Bypass(ids, !bypassed));
             ui.close();
         }
+        if !is_output && !many && p.baking.is_none() && ui.button(t!("Bake")).on_hover_text(t!("Makes this node's result once and keeps it in a file beside the map: the same on every machine, and nothing before it is made again.")).clicked() {
+            acts.push(Act::Bake(n.id.clone()));
+            ui.close();
+        }
         if ui.button(t!("Duplicate (⌘D)")).clicked() {
             if !many {
                 acts.push(Act::Select(n.id.clone(), false));
@@ -2016,6 +2021,7 @@ fn apply(p: &mut TerrainPanel, ui: &Ui, acts: Vec<Act>, origin: Pos2, now: f64) 
             Act::RenameMask(id, name) => p.renaming_mask = Some((id, name)),
             Act::SetActive(id) => p.set_active_output(&id),
             Act::Bypass(ids, on) => p.set_bypass(&ids, on),
+            Act::Bake(id) => p.start_bake(&id, now),
             Act::ToggleBypass => p.toggle_bypass(),
             Act::Group => match p.group_selected(t!("Group")) {
                 Ok(_) => p.say(t!("Made a composite of the document: double-click it to open it."), now),

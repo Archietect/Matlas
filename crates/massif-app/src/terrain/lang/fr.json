@@ -600,5 +600,16 @@
   "Canyon Lands": "Plateau de canyons",
   "Course": "Tracé",
   "Fall": "Pente",
-  "Canyons": "Canyons"
+  "Canyons": "Canyons",
+  "Bake": "Figer (bake)",
+  "Baked": "Figé",
+  "Makes this node's result once and keeps it in a file beside the map: the same on every machine, and nothing before it is made again.": "Calcule une fois le résultat de ce nœud et le garde dans un fichier à côté de la carte : le même sur toutes les machines, et rien en amont n'est recalculé.",
+  "A node is being baked already.": "Un nœud est déjà en train d'être figé.",
+  "Bake the nodes of the graph itself, outside composites.": "Figez les nœuds du graphe lui-même, hors des composites.",
+  "Save the map first: the baked result is kept beside it.": "Enregistrez d'abord la carte : le résultat figé est gardé à côté.",
+  "Only a relief or a mask can be baked.": "Seul un relief ou un masque peut être figé.",
+  "Baking {node}…": "{node} en cours de figeage…",
+  "Baked {node}.": "{node} figé.",
+  "The node baked is gone.": "Le nœud figé n'existe plus.",
+  "Missing": "Manquant"
 }

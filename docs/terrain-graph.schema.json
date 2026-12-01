@@ -7178,6 +7178,66 @@
       "title": "Glacial valleys",
       "type": "object"
     },
+    "input.baked": {
+      "additionalProperties": false,
+      "description": "A result made once and kept in a file: the same relief on every machine, at once, whatever the nodes before it would make now. Right-click a node ▸ Bake to make its result once, at full detail up to 4096 samples a side, and keep it in a file beside the map; a Baked node then stands in for it, fed from that file. Erosion and the other simulations may give slightly different results from one graphics card or processor to another: a baked result is read back as it was written, number for number. Bake again to take a change of the nodes before it.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "fallback": {
+              "default": 64.0,
+              "description": "The height given while the file is missing. In blocks.",
+              "maximum": 4096.0,
+              "minimum": -2048.0,
+              "title": "Missing",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                -2048.0,
+                4096.0
+              ],
+              "x-unit": "blocks"
+            },
+            "file": {
+              "description": "The baked result, beside the map.",
+              "title": "File",
+              "type": "string",
+              "x-extensions": [
+                "mbake"
+              ],
+              "x-section": "main"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "input.baked"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Baked",
+      "type": "object"
+    },
     "input.heightmap": {
       "additionalProperties": false,
       "description": "A heightmap image turned into relief: black at Low, white at High, laid over a rectangle of the terrain. Choose the file (PNG, TIFF, JPEG, BMP, OpenEXR or a square RAW of 16-bit samples; 16-bit greys and EXR floats keep their precision, an EXR's lowest value black and its highest white), then where it lies: X, Z, Width and Depth as shares of the terrain, Rotation, and how its shape fits. Outside it, the relief is Low (or the image repeats when Tile is on); the Mask output says where the image lies, fading over Edge fade, to blend several heightmaps or a heightmap into a generated relief.",
@@ -11618,6 +11678,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "input.baked"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/input.baked"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "pattern.constant"
               }
             },
@@ -13364,6 +13439,7 @@
                 "input.map",
                 "input.heightmap",
                 "input.image",
+                "input.baked",
                 "pattern.constant",
                 "noise.fbm",
                 "noise.eroded",

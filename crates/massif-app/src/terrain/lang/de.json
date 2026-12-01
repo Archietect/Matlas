@@ -325,5 +325,16 @@
   "Canyon Lands": "Canyonland",
   "Course": "Verlauf",
   "Fall": "Gefälle",
-  "Canyons": "Schluchten"
+  "Canyons": "Schluchten",
+  "Bake": "Backen",
+  "Baked": "Gebacken",
+  "Makes this node's result once and keeps it in a file beside the map: the same on every machine, and nothing before it is made again.": "Berechnet das Ergebnis dieses Knotens einmal und speichert es in einer Datei neben der Karte: auf jedem Rechner gleich, und nichts davor wird neu berechnet.",
+  "A node is being baked already.": "Ein Knoten wird bereits gebacken.",
+  "Bake the nodes of the graph itself, outside composites.": "Backe die Knoten des Graphen selbst, außerhalb von Komposita.",
+  "Save the map first: the baked result is kept beside it.": "Speichere zuerst die Karte: das gebackene Ergebnis liegt daneben.",
+  "Only a relief or a mask can be baked.": "Nur ein Relief oder eine Maske kann gebacken werden.",
+  "Baking {node}…": "{node} wird gebacken…",
+  "Baked {node}.": "{node} gebacken.",
+  "The node baked is gone.": "Der gebackene Knoten ist weg.",
+  "Missing": "Fehlend"
 }

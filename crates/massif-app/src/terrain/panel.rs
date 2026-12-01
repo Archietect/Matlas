@@ -288,6 +288,8 @@ pub struct TerrainPanel {
     /// map's revision, the world, the folder files are read from.
     env_key: Option<(bool, u64, u64, std::path::PathBuf)>,
     env_at: Option<std::time::Instant>,
+    /// A node being baked in the background (see `start_bake`).
+    pub(super) baking: Option<super::edit::Baking>,
     /// Bumped whenever the environment is made again.
     pub env_revision: u64,
     /// The document's revision the panel last saw or made.
@@ -404,6 +406,7 @@ impl TerrainPanel {
             viewer_px: [640, 360],
             env_key: None,
             env_at: None,
+            baking: None,
             env_revision: 0,
             doc_seen: 0,
             map_revision: 0,
@@ -1034,6 +1037,11 @@ impl TerrainPanel {
         }
     }
 
+    /// The folder the map's files are read from (empty before it is saved).
+    pub(super) fn folder(&self) -> Option<&std::path::Path> {
+        self.env_key.as_ref().map(|k| k.3.as_path()).filter(|p| !p.as_os_str().is_empty())
+    }
+
     /// Tells something on the canvas for a few seconds.
     pub fn say(&mut self, text: impl Into<String>, now: f64) {
         self.notice = Some((text.into(), now));
@@ -1583,6 +1591,10 @@ impl TerrainPanel {
     /// The whole panel, in `ui`'s room.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.events.clear();
+        if self.baking.is_some() {
+            self.poll_bake(ui.ctx().input(|i| i.time));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        }
         self.docked = false;
         let pal = Palette::of(ui);
         let full = ui.available_rect_before_wrap();

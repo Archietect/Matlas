@@ -825,3 +825,100 @@ impl TerrainPanel {
         self.selected_frame = None;
     }
 }
+
+/// A node's result being baked in the background: the node, its output,
+/// and where the result comes back.
+pub struct Baking {
+    node: String,
+    port: String,
+    rx: std::sync::mpsc::Receiver<Result<String, String>>,
+}
+
+impl TerrainPanel {
+    /// Bakes node `id`'s first output: makes it over the whole terrain, at
+    /// most 4096 samples a side, in the background and keeps it in a file
+    /// beside the map (`Massif baked/`); then a Baked node reading that file
+    /// takes its place in everything it fed, as one step to undo.
+    pub fn start_bake(&mut self, id: &str, now: f64) {
+        if self.baking.is_some() {
+            self.say(t!("A node is being baked already."), now);
+            return;
+        }
+        if self.read_only() || !self.crumbs().is_empty() {
+            self.say(t!("Bake the nodes of the graph itself, outside composites."), now);
+            return;
+        }
+        let Some(folder) = self.folder().map(std::path::Path::to_path_buf) else {
+            self.say(t!("Save the map first: the baked result is kept beside it."), now);
+            return;
+        };
+        let (c, _) = massif_terrain::compile::compile_in(&self.graph, self.space, self.sim_res, self.env.clone());
+        let Some(src) = c.source(id, None) else { return };
+        let kind = c.kind(src);
+        if kind.planes() != 1 || !kind.is_raster() {
+            self.say(t!("Only a relief or a mask can be baked."), now);
+            return;
+        }
+        let spec = c.nodes[src.0].spec;
+        let port = spec.outputs.get(src.1 as usize).map_or("height", |o| o.name).to_owned();
+        let rel = format!("Massif baked/{id}-{:08x}.{}", c.nodes[src.0].hash as u32, massif_terrain::files::BAKE_EXT);
+        let path = folder.join(&rel);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let engine = massif_terrain::engine::Engine::new(massif_terrain::engine::Settings::default());
+            let _ = tx.send(engine.bake(&c, src, 4096, &path, &massif_terrain::engine::never).map(|_| rel));
+        });
+        self.baking = Some(Baking { node: id.to_owned(), port, rx });
+        self.say(crate::i18n::fill(t!("Baking {node}…"), &[("node", &id as &dyn std::fmt::Display)]), now);
+    }
+
+    /// Takes a bake that has finished.
+    pub(super) fn poll_bake(&mut self, now: f64) {
+        let Some(b) = &self.baking else { return };
+        let got = match b.rx.try_recv() {
+            Ok(r) => r,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(_) => Err("the bake stopped".to_owned()),
+        };
+        let b = self.baking.take().expect("baking");
+        match got {
+            Ok(rel) => {
+                if let Err(e) = self.use_baked(&b.node, &b.port, &rel) {
+                    self.say(e, now);
+                } else {
+                    self.say(crate::i18n::fill(t!("Baked {node}."), &[("node", &b.node as &dyn std::fmt::Display)]), now);
+                }
+            }
+            Err(e) => self.say(e, now),
+        }
+    }
+
+    /// A Baked node reading `file` in place of node `id`'s output `port`
+    /// wherever it fed, beside it; the node itself stays, to bake again.
+    pub fn use_baked(&mut self, id: &str, port: &str, file: &str) -> Result<String, String> {
+        if !self.graph.nodes.contains_key(id) {
+            return Err(t!("The node baked is gone.").to_owned());
+        }
+        let mut new = format!("{id}_baked");
+        let mut k = 2;
+        while self.graph.nodes.contains_key(&new) {
+            new = format!("{id}_baked_{k}");
+            k += 1;
+        }
+        let mut ops = vec![Op::Add { id: Some(new.clone()), kind: "input.baked".to_owned(), params: BTreeMap::from([("file".to_owned(), serde_json::Value::from(file))]), inputs: BTreeMap::new() }];
+        let first = self.graph.nodes.get(id).and_then(|n| massif_terrain::registry::spec(&n.kind)).and_then(|s| s.outputs.first().map(|o| o.name));
+        for (to, node) in &self.graph.nodes {
+            for (input, from) in &node.inputs {
+                let (f, p) = from.split_once('.').unwrap_or((from.as_str(), ""));
+                if f == id && (p == port || (p.is_empty() && first == Some(port))) {
+                    ops.push(Op::Link { from: new.clone(), to: to.clone(), input: input.clone() });
+                }
+            }
+        }
+        self.ops(ops)?;
+        let at = self.pos(id);
+        self.graph.ui.insert(new.clone(), NodeUi { pos: [at[0] + 40.0, at[1] + 140.0], collapsed: false });
+        self.end_edit();
+        Ok(new)
+    }
+}

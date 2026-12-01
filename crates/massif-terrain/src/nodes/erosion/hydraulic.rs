@@ -338,7 +338,15 @@ fn level(p: &P, h: &mut [f32], worn: &mut [f32], laid: &mut [f32], n: usize, sp:
 /// The run over the whole terrain: `h0` (`n` a side, `sp0` blocks between
 /// samples), coarse to fine.
 pub(super) fn run(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, rain: Option<&[f32]>, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Run> {
-    let sizes = levels(n);
+    run_levels(p, h0, n, sp0, hard, rain, usize::MAX, None, cancel)
+}
+
+/// [`run`] on at most `top` levels from the finest, each step `dt` long
+/// (by default the run's length shared over the levels simulated).
+#[allow(clippy::too_many_arguments)]
+fn run_levels(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, rain: Option<&[f32]>, top: usize, dt: Option<f32>, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Run> {
+    let mut sizes = levels(n);
+    sizes.truncate(top.max(1));
     let mut hin = vec![h0.to_vec()];
     let mut hards = vec![hard.map(<[f32]>::to_vec)];
     let mut rains = vec![rain.map(<[f32]>::to_vec)];
@@ -356,7 +364,11 @@ pub(super) fn run(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, r
     while finest < 2 && finest + 1 < sizes.len() && sizes[finest + 1] >= FINEST_SIDE && sp0 * (2u32 << finest) as f32 <= p.width {
         finest += 1;
     }
-    let dt = 1.0 / (p.steps * (sizes.len() - finest)) as f32;
+    if finest >= sizes.len() {
+        let z = vec![0.0; n * n];
+        return Some(Run { h: h0.to_vec(), area: vec![1.0; n * n], qs: z.clone(), worn: z.clone(), laid: z });
+    }
+    let dt = dt.unwrap_or(1.0 / (p.steps * (sizes.len() - finest)) as f32);
     let mut h: Vec<f32> = Vec::new();
     let (mut worn, mut laid): (Vec<f32>, Vec<f32>) = (Vec::new(), Vec::new());
     let mut last = (Vec::new(), Vec::new());
@@ -406,6 +418,25 @@ pub(super) fn erosion_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn(
 /// where the water has left.
 pub(super) fn erosion3_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     erode(ctx, inputs, cancel, P { warp: WARP, cap: true, ..P::of(ctx) })
+}
+
+/// Version 3 at a level finer than the simulations', over a window: the
+/// whole run's result brought there (`coarse`) eroded further on the
+/// levels finer than the simulations', each step as long as the whole
+/// run's, so that valleys narrower than its samples are cut. The masks
+/// stay the whole run's, the same across windows.
+pub(super) fn erosion3_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], coarse_lod: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    let p = P { warp: WARP, cap: true, ..P::of(ctx) };
+    let n = ctx.rect.w as usize;
+    let plane = |i: usize| inputs.get(i).copied().flatten().map(|g| g.plane(0));
+    let finer = coarse_lod.saturating_sub(ctx.lod) as usize;
+    // The whole run's levels: from its grid down to the coarsest.
+    let whole = ctx.space.samples(coarse_lod) as usize;
+    let dt = 1.0 / (p.steps * levels(whole).len()) as f32;
+    let r = run_levels(&p, coarse[0].plane(0), n, ctx.spacing() as f32, plane(1), plane(2), finer, Some(dt), cancel)?;
+    let mut out = vec![r.h];
+    out.extend(coarse[1..].iter().map(|g| g.data.clone()));
+    Some(out)
 }
 
 /// How far version 3 warps each level's change, in coarse samples.

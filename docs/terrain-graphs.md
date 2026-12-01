@@ -222,6 +222,36 @@ is made in about 5 s. On the relief bench it stands at 0.32 from the
 Grand Canyon (drainage 0.03, ridges 0.03), where the Canyon node alone
 stands at 1.39.
 
+### Large maps: erosion by regions
+
+A simulation runs once over the whole terrain at the simulation
+resolution (the viewer's Resolution, 2048 samples a side for Live), and
+finer levels used to get its result smoothly enlarged: on a map of 16,384
+blocks the valleys narrower than 8 blocks were not there. Erosion
+(version 3), Micro erosion and Rock slide now refine their result where
+the map is made finer than that (Apply, a close view): window by window
+of 2048 samples with 128 more all around, each starting from the whole
+run's result there, Erosion cutting on the finer levels only, Micro
+erosion and Rock slide running on the window's own relief. Neighbouring
+windows overlap and are blended over 128 samples, so no seam shows; a
+chain of these nodes passes each window on before blending, so it costs
+one window per node. On an M4 a window of 2048² blocks takes about 0.8 s
+of Erosion, 3.4 s of Micro erosion and 1.8 s of Rock slide (35 s for a
+square of 2048 blocks straddling four windows of an 8192 map simulated at
+1024, with all three). The other simulations (Glaciers, Glacial valleys,
+rivers) keep the whole run's result, smoothly enlarged.
+
+### Bake
+
+Right-click a node ▸ **Bake** makes its result once, over the whole map at
+up to 4096 samples a side, in the background, and keeps it in a file
+beside the map (`Massif baked/<node>-<hash>.mbake`, compressed floats);
+a **Baked** node reading that file then takes the node's place in
+everything it fed, as one step to undo, the node itself left beside it to
+bake again. A baked result is read back number for number on any machine
+(simulations may otherwise differ slightly between graphics cards and
+processors), and nothing before it is computed again.
+
 ### The relief bench
 
 `tools/relief_bench.sh fetch` downloads five real landforms once

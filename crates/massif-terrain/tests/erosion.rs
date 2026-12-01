@@ -652,3 +652,53 @@ fn eroded_massif_timing() {
     }
     println!("Eroded Massif, 2048² at a block a sample: {best:.2} s");
 }
+
+/// Erosion over a map finer than its simulation is refined window by
+/// window: deeper detail than the simulation's grid, no seam where two
+/// windows meet, and the same again.
+#[test]
+fn regional_erosion_refines_without_seams() {
+    let g = graph(
+        r#"{ "terrain": { "size": 4096, "seed": 5 }, "nodes": {
+            "peaks": { "type": "noise.fbm", "params": { "style": "ridged", "scale": 900, "height": 200, "base": 70 } },
+            "e": { "type": "erosion.stream@3", "inputs": { "height": "peaks" }, "params": { "scale": 8 } } } }"#,
+    );
+    let c = compiled(&g, 4096, 512);
+    assert!(c.sim_lod() == 3);
+    let e = engine(false);
+    // Across the junction of the first two windows' cores, at x = 2048.
+    let rect = massif_terrain::space::Rect::new(1920, 1920, 256, 256);
+    let fine = e.region(&c, c.source("e", None).unwrap(), 0, rect, &never).unwrap();
+    let coarse = e.whole(&c, c.source("e", None).unwrap(), 3, &never).unwrap();
+    // Refined: it differs from the simulation brought smoothly to the blocks.
+    let off = (0..rect.area()).filter(|&k| (fine.data[k] - coarse.bicubic((1920 + (k % 256) as i32) as f64 / 8.0, (1920 + (k / 256) as i32) as f64 / 8.0)).abs() > 0.5).count();
+    assert!(off > rect.area() / 50, "{off}");
+    // No seam: the steps across x = 2048 are no larger than elsewhere.
+    let step = |x: usize| (0..256).map(|z| (fine.data[z * 256 + x + 1] - fine.data[z * 256 + x]).abs()).sum::<f32>() / 256.0;
+    let at = step(127);
+    let mut all: Vec<f32> = (0..255).filter(|&x| x != 127).map(step).collect();
+    all.sort_by(f32::total_cmp);
+    assert!(at <= all[all.len() - 3] * 1.2, "across the junction {at}, elsewhere up to {}", all[all.len() - 1]);
+    let again = engine(false).region(&c, c.source("e", None).unwrap(), 0, rect, &never).unwrap();
+    assert_eq!(fine.data, again.data);
+}
+
+/// A baked result reads back number for number, at its level, and the
+/// Baked node gives it.
+#[test]
+fn a_baked_result_reads_back_the_same() {
+    let dir = std::env::temp_dir().join(format!("massif-bake-{}", std::process::id()));
+    let g = graph(r#"{ "terrain": { "size": 1024, "seed": 5 }, "nodes": { "peaks": { "type": "noise.fbm", "params": { "style": "ridged", "scale": 300, "height": 120, "base": 70 } }, "e": { "type": "erosion.stream@3", "inputs": { "height": "peaks" } } } }"#);
+    let c = compiled(&g, 1024, 512);
+    let e = engine(false);
+    let path = dir.join("e.mbake");
+    let lod = e.bake(&c, c.source("e", None).unwrap(), 512, &path, &never).unwrap();
+    assert_eq!(lod, 1);
+    let made = e.whole(&c, c.source("e", None).unwrap(), lod, &never).unwrap();
+    let b = graph(&format!(r#"{{ "terrain": {{ "size": 1024 }}, "nodes": {{ "b": {{ "type": "input.baked", "params": {{ "file": "{}" }} }} }} }}"#, path.display()));
+    let (cb, d) = massif_terrain::compile::compile_in(&b, massif_terrain::space::Space::new(1024), 512, std::sync::Arc::new(massif_terrain::files::DiskEnv::new(&dir)));
+    assert!(d.is_empty(), "{d:?}");
+    let read = engine(false).whole(&cb, cb.source("b", None).unwrap(), lod, &never).unwrap();
+    assert_eq!(made.data, read.data);
+    let _ = std::fs::remove_dir_all(&dir);
+}

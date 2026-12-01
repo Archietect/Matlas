@@ -309,6 +309,14 @@ pub type StatsFn = fn(&Ctx, &[Option<Stats>], &[Option<&[f32]>], &mut [Vec<f32>]
 /// Makes the outputs over the whole terrain (`ctx.rect`) from the inputs
 /// over it; `None` when cancelled.
 pub type GlobalFn = fn(&Ctx, &[Option<&Grid>], &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>>;
+/// A simulation's refinement over a window of the terrain finer than the
+/// simulations' level, for maps larger than one simulation can hold at
+/// full resolution: given its inputs over the window (`ctx.rect`, at
+/// `ctx.lod`) and its outputs as the simulation over the whole terrain made
+/// them (at level `coarse`, brought to the window: values, the carried
+/// ones added to their input), it gives its outputs over the window. The
+/// engine blends overlapping windows so that no seam shows.
+pub type RefineFn = fn(&Ctx, &[Option<&Grid>], &[Grid], u8, &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>>;
 /// A global kernel on the graphics card: the inputs and outputs are grids
 /// over the whole terrain in its memory. `None` when cancelled or when the
 /// device refused it (the engine then runs the CPU kernel, unless

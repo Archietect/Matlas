@@ -147,6 +147,9 @@ enum Key {
     Stats { hash: u64, port: u8, lod: u8 },
     /// Geometry a node made, whole.
     Geo { hash: u64, port: u8 },
+    /// A simulation's refinement over window `(x, z)` (see [`windows`]) of
+    /// level `lod`.
+    Window { hash: u64, port: u8, lod: u8, x: u32, z: u32 },
     /// A brick of a volume, by its west, bottom, north block.
     Brick { hash: u64, port: u8, x: i32, y: i32, z: i32 },
 }
@@ -310,6 +313,17 @@ impl Engine {
     /// The whole terrain at `lod` of output `out`.
     pub fn whole(&self, c: &Compiled, out: (usize, u8), lod: u8, cancel: Cancel) -> Result<Grid, EvalError> {
         self.region(c, out, lod, c.space.whole(lod), cancel)
+    }
+
+    /// Bakes output `out`: makes it over the whole terrain at the finest
+    /// level with at most `max` samples a side and writes it to `path`
+    /// ([`crate::files::write_bake`]), for an `input.baked` node to read
+    /// back. The level it was made at.
+    pub fn bake(&self, c: &Compiled, out: (usize, u8), max: u32, path: &std::path::Path, cancel: Cancel) -> Result<u8, String> {
+        let lod = c.space.lod_for(max);
+        let grid = self.whole(c, out, lod, cancel).map_err(|e| e.to_string())?;
+        crate::files::write_bake(path, &grid).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(lod)
     }
 
     /// Tiles `keys` of output `out` at `lod`, their samples on the CPU.
@@ -562,6 +576,59 @@ impl Engine {
                     })
                     .collect()
             }
+            Kernel::Global { .. } if node.spec.refine.is_some() && tiles.iter().all(|t| t.0 < c.sim_lod()) => {
+                // Finer than the simulation: refined window by window,
+                // the windows each tile overlaps blended.
+                let mut need: BTreeSet<(u8, u32, u32)> = BTreeSet::new();
+                for &(l, x, z) in tiles {
+                    let r = Rect::tile(x, z);
+                    let n = c.space.whole(l).w;
+                    for wz in windows_over(n, r.z, r.h) {
+                        for wx in windows_over(n, r.x, r.w) {
+                            need.insert((l, wx, wz));
+                        }
+                    }
+                }
+                let mut made: HashMap<(u8, u32, u32), Vec<Arc<Grid>>> = HashMap::new();
+                for (l, wx, wz) in need {
+                    made.insert((l, wx, wz), self.window(c, n, l, wx, wz, cancel)?);
+                }
+                tiles
+                    .par_iter()
+                    .map(|&(l, x, z)| {
+                        let rect = Rect::tile(x, z);
+                        let n = c.space.whole(l).w;
+                        let outs = (0..planes.len())
+                            .map(|p| {
+                                let mut o = vec![0.0f32; area * planes[p]];
+                                for wz in windows_over(n, rect.z, rect.h) {
+                                    for wx in windows_over(n, rect.x, rect.w) {
+                                        let g = &made[&(l, wx, wz)][p];
+                                        for q in 0..planes[p] {
+                                            for j in 0..TILE as usize {
+                                                let gz = rect.z + j as i32;
+                                                let w_z = window_weight(n, wz, gz);
+                                                if w_z <= 0.0 {
+                                                    continue;
+                                                }
+                                                for i in 0..TILE as usize {
+                                                    let gx = rect.x + i as i32;
+                                                    let w = w_z * window_weight(n, wx, gx);
+                                                    if w > 0.0 {
+                                                        o[q * area + j * TILE as usize + i] += w * g.at_plane(q, gx, gz);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Arc::new(TileData::cpu(o))
+                            })
+                            .collect();
+                        Ok(outs)
+                    })
+                    .collect()
+            }
             Kernel::Global { carry, .. } => {
                 let lods: BTreeSet<u8> = tiles.iter().map(|t| t.0).collect();
                 let mut wholes: HashMap<u8, Vec<Arc<Grid>>> = HashMap::new();
@@ -786,6 +853,77 @@ impl Engine {
         Ok(grids)
     }
 
+    /// Node `n`'s refinement over window `(wx, wz)` of level `l` (finer
+    /// than the simulations'): its inputs read over the window, its whole
+    /// result brought there, then its [`crate::kernel::RefineFn`].
+    fn window(&self, c: &Compiled, n: usize, l: u8, wx: u32, wz: u32, cancel: Cancel) -> Result<Vec<Arc<Grid>>, EvalError> {
+        let node = &c.nodes[n];
+        let Kernel::Global { carry, .. } = node.spec.kernel else { unreachable!("only simulations refine") };
+        let refine = node.spec.refine.expect("a refining simulation");
+        let keys: Vec<Key> = (0..node.spec.outputs.len()).map(|p| Key::Window { hash: node.hash, port: p as u8, lod: l, x: wx, z: wz }).collect();
+        let found: Option<Vec<Arc<Grid>>> = keys
+            .iter()
+            .map(|k| match self.get(k) {
+                Some(Entry::Whole(g)) => Some(g),
+                _ => None,
+            })
+            .collect();
+        if let Some(found) = found {
+            return Ok(found);
+        }
+        let started = std::time::Instant::now();
+        let run = c.sim_lod();
+        let wholes = self.global(c, n, run, cancel)?;
+        let side = c.space.whole(l).w;
+        let rect = window_rect(side, wx, wz);
+        let geos = self.geos(c, n, cancel)?;
+        // An input that is itself refined window by window gives this very
+        // window, before any blending: a chain of them costs one window
+        // each, not the windows around too.
+        let read = |src: (usize, u8)| -> Result<Grid, EvalError> {
+            let from = &c.nodes[src.0];
+            if from.spec.refine.is_some() && from.broken.is_none() && matches!(from.spec.kernel, Kernel::Global { .. }) {
+                Ok((*self.window(c, src.0, l, wx, wz, cancel)?[src.1 as usize]).clone())
+            } else {
+                self.region(c, src, l, rect, cancel)
+            }
+        };
+        let inputs: Vec<Option<Grid>> = node.inputs.iter().map(|i| i.filter(|&src| c.kind(src).is_raster()).map(read).transpose()).collect::<Result<_, _>>()?;
+        let driven_grids: Vec<Option<Grid>> = (0..node.spec.params.len()).map(|i| node.driven.get(i).copied().flatten().map(|src| self.region(c, src, l, rect, cancel)).transpose()).collect::<Result<_, _>>()?;
+        let driven: Vec<Option<&[f32]>> = driven_grids.iter().map(|g| g.as_ref().map(|g| g.plane(0))).collect();
+        let f = Space::spacing(l) / Space::spacing(run);
+        // The whole result brought to the window, as the tiles would have it.
+        let coarse: Vec<Grid> = (0..node.spec.outputs.len())
+            .map(|p| {
+                let g = &wholes[p];
+                let kind = node.spec.outputs[p].kind;
+                let planes = kind.planes();
+                let base = carry[p].and_then(|k| inputs[k as usize].as_ref());
+                let a = rect.area();
+                let mut o = vec![0.0f32; a * planes];
+                o.par_chunks_mut(rect.w as usize).enumerate().for_each(|(r, row)| {
+                    let (q, j) = (r / rect.h as usize, r % rect.h as usize);
+                    let v = (rect.z + j as i32) as f64 * f;
+                    for (i, s) in row.iter_mut().enumerate() {
+                        let u = (rect.x + i as i32) as f64 * f;
+                        let d = if kind.categorical() { g.nearest(q, u, v) } else { g.bicubic_plane(q, u, v) };
+                        *s = d + base.map_or(0.0, |b| b.data[q * a + j * rect.w as usize + i]);
+                    }
+                });
+                Grid::new(l, rect, o)
+            })
+            .collect();
+        let ctx = ctx_of(c, &geos, n, l, rect, &driven, &[]);
+        let ins: Vec<Option<&Grid>> = inputs.iter().map(Option::as_ref).collect();
+        let outs = refine(&ctx, &ins, &coarse, run, cancel).ok_or(EvalError::Cancelled)?;
+        self.counters.add(&node.id, 1, started.elapsed().as_secs_f64() * 1000.0);
+        let grids: Vec<Arc<Grid>> = outs.into_iter().map(|o| Arc::new(Grid::new(l, rect, o))).collect();
+        for (k, g) in keys.into_iter().zip(&grids) {
+            self.put(k, Entry::Whole(g.clone()));
+        }
+        Ok(grids)
+    }
+
     /// Figures over the whole of an output, measured at the simulations'
     /// level (or 1024 samples a side, if finer).
     fn stats(&self, c: &Compiled, src: (usize, u8), cancel: Cancel) -> Result<Stats, EvalError> {
@@ -902,6 +1040,60 @@ fn ctx_of<'a>(c: &'a Compiled, geos: &'a [Option<Arc<Geo>>], n: usize, lod: u8, 
     let mut ctx = c.ctx(n, lod, rect, driven, reads);
     ctx.geos = geos;
     ctx
+}
+
+/// The core of a refinement window, in samples a side: each sample of the
+/// level lies in one window's core, and is blended with the next window's
+/// over [`WINDOW_BLEND`] samples around the cores' edge.
+const WINDOW_CORE: u32 = 2048;
+/// The samples over which two windows' refinements are blended.
+const WINDOW_BLEND: u32 = 128;
+/// A window's side: its core, the blend and as much again where its own
+/// edges (where water leaves the window) do not reach.
+const WINDOW_SIDE: u32 = WINDOW_CORE + 2 * WINDOW_BLEND;
+
+/// The windows (by their index along one axis) whose blended part covers
+/// samples `at..at + len` of a level `side` samples a side.
+fn windows_over(side: u32, at: i32, len: u32) -> impl Iterator<Item = u32> {
+    let count = if side <= WINDOW_SIDE { 1 } else { side.div_ceil(WINDOW_CORE) };
+    (0..count).filter(move |&k| window_weight_span(side, k).is_some_and(|(a, b)| a < at + len as i32 && b > at))
+}
+
+/// The samples window `k` gives some weight to, along one axis.
+fn window_weight_span(side: u32, k: u32) -> Option<(i32, i32)> {
+    if side <= WINDOW_SIDE {
+        return (k == 0).then_some((0, side as i32));
+    }
+    let count = side.div_ceil(WINDOW_CORE);
+    let (lo, hi) = ((k * WINDOW_CORE) as i32, ((k + 1) * WINDOW_CORE).min(side) as i32);
+    let half = (WINDOW_BLEND / 2) as i32;
+    Some((if k == 0 { 0 } else { lo - half }, if k + 1 == count { side as i32 } else { hi + half }))
+}
+
+/// How much window `k` counts at sample `x` along one axis: ramps of
+/// [`WINDOW_BLEND`] samples across each edge of its core that has a
+/// neighbour, which sum to 1 with the neighbour's.
+fn window_weight(side: u32, k: u32, x: i32) -> f32 {
+    if side <= WINDOW_SIDE {
+        return 1.0;
+    }
+    let count = side.div_ceil(WINDOW_CORE);
+    let (lo, hi) = ((k * WINDOW_CORE) as f32, ((k + 1) * WINDOW_CORE) as f32);
+    let (b, x) = (WINDOW_BLEND as f32, x as f32 + 0.5);
+    let left = if k == 0 { 1.0 } else { ((x - (lo - 0.5 * b)) / b).clamp(0.0, 1.0) };
+    let right = if k + 1 == count { 1.0 } else { (((hi + 0.5 * b) - x) / b).clamp(0.0, 1.0) };
+    left * right
+}
+
+/// Window `(wx, wz)`'s samples on a level `side` samples a side: its core
+/// with [`WINDOW_BLEND`] all around, moved in at the terrain's edges; the
+/// whole level when it is no larger than a window.
+fn window_rect(side: u32, wx: u32, wz: u32) -> Rect {
+    if side <= WINDOW_SIDE {
+        return Rect::new(0, 0, side, side);
+    }
+    let at = |k: u32| (k as i32 * WINDOW_CORE as i32 - WINDOW_BLEND as i32).clamp(0, (side - WINDOW_SIDE) as i32);
+    Rect::new(at(wx), at(wz), WINDOW_SIDE, WINDOW_SIDE)
 }
 
 /// About how many bytes geometry takes in the cache.

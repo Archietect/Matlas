@@ -325,5 +325,16 @@
   "Canyon Lands": "Terra de cânions",
   "Course": "Traçado",
   "Fall": "Queda",
-  "Canyons": "Cânions"
+  "Canyons": "Cânions",
+  "Bake": "Fixar (bake)",
+  "Baked": "Fixado",
+  "Makes this node's result once and keeps it in a file beside the map: the same on every machine, and nothing before it is made again.": "Calcula uma vez o resultado deste nó e guarda-o num ficheiro junto ao mapa: o mesmo em todas as máquinas, e nada antes dele é recalculado.",
+  "A node is being baked already.": "Já está a ser fixado um nó.",
+  "Bake the nodes of the graph itself, outside composites.": "Fixe os nós do próprio grafo, fora dos compostos.",
+  "Save the map first: the baked result is kept beside it.": "Guarde primeiro o mapa: o resultado fixado fica ao lado dele.",
+  "Only a relief or a mask can be baked.": "Só um relevo ou uma máscara pode ser fixado.",
+  "Baking {node}…": "A fixar {node}…",
+  "Baked {node}.": "{node} fixado.",
+  "The node baked is gone.": "O nó fixado já não existe.",
+  "Missing": "Em falta"
 }

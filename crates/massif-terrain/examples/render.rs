@@ -28,7 +28,9 @@ fn main() {
     let text = std::fs::read_to_string(input).expect("the graph reads");
     let graph = Graph::from_json(&text).unwrap_or_else(|e| panic!("{input}: {e}"));
     let size = graph.terrain.size.unwrap_or(8192);
-    let (c, diags) = compile(&graph, Space::new(size), 2048);
+    // MASSIF_RENDER_SIM: the simulations' resolution (2048 by default).
+    let sim: u32 = std::env::var("MASSIF_RENDER_SIM").ok().and_then(|v| v.parse().ok()).unwrap_or(2048);
+    let (c, diags) = compile(&graph, Space::new(size), sim);
     for d in &diags {
         eprintln!("{d}");
     }
@@ -41,9 +43,17 @@ fn main() {
         None => Engine::new(Settings::default()),
     };
     let out = c.output("height").expect("the graph’s Map Output has a Height");
-    let lod = c.space.lod_for(pixels);
+    let mut lod = c.space.lod_for(pixels);
+    // MASSIF_RENDER_RECT=x,z,w: only that square, a block a sample.
+    let rect = match std::env::var("MASSIF_RENDER_RECT").ok().map(|v| v.split(',').filter_map(|t| t.trim().parse::<i32>().ok()).collect::<Vec<_>>()) {
+        Some(v) if v.len() == 3 => {
+            lod = 0;
+            massif_terrain::space::Rect::new(v[0], v[1], v[2] as u32, v[2] as u32)
+        }
+        _ => c.space.whole(lod),
+    };
     let started = Instant::now();
-    let grid = engine.region(&c, out, lod, c.space.whole(lod), &never).expect("the graph evaluates");
+    let grid = engine.region(&c, out, lod, rect, &never).expect("the graph evaluates");
     let ms = started.elapsed().as_secs_f64() * 1000.0;
     let (lo, hi) = grid.range();
     eprintln!("{}² at level {lod} on {} in {ms:.0} ms; heights {lo:.0} to {hi:.0}", grid.rect.w, engine.gpu_name().unwrap_or("the CPU"));
@@ -52,12 +62,12 @@ fn main() {
     for (id, (tiles, ms)) in nodes {
         eprintln!("  {id}: {tiles} tiles, {ms:.0} ms");
     }
-    let albedo = c.output("albedo").map(|src| engine.region(&c, src, lod, c.space.whole(lod), &never).expect("the albedo evaluates"));
+    let albedo = c.output("albedo").map(|src| engine.region(&c, src, lod, rect, &never).expect("the albedo evaluates"));
     let mut rgb = massif_terrain::preview::shade_with(&grid, c.space.sea_level, albedo.as_ref());
     if let Some(spec) = &mask_of {
         let (node, port) = spec.split_once('.').map_or((spec.as_str(), None), |(n, p)| (n, Some(p)));
         let src = c.source(node, port).unwrap_or_else(|| panic!("no output {spec}"));
-        let mask = engine.region(&c, src, lod, c.space.whole(lod), &never).expect("the mask evaluates");
+        let mask = engine.region(&c, src, lod, rect, &never).expect("the mask evaluates");
         massif_terrain::preview::overlay(&mut rgb, &mask, [236, 192, 64], 0.75);
     }
     let (rgb, pw, ph) = if oblique { (view(&grid, &if albedo.is_some() || mask_of.is_some() { rgb } else { grey(&grid) }, 1600, 900), 1600, 900) } else { (rgb, grid.rect.w, grid.rect.h) };
@@ -76,7 +86,7 @@ fn main() {
 fn view(grid: &massif_terrain::kernel::Grid, rgb: &[[u8; 3]], w: u32, h: u32) -> Vec<[u8; 3]> {
     let n = grid.rect.w as usize;
     let hs = grid.plane(0);
-    let sp = grid.rect.w as f32 / n as f32 * (1u32 << grid.lod) as f32;
+    let sp = (1u32 << grid.lod) as f32;
     let (lo, hi) = grid.range();
     let size = n as f32;
     // The camera, in samples and blocks of height.
