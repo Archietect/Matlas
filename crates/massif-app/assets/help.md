@@ -96,6 +96,10 @@ The check runs in the background — a few seconds for a map of 5,888 blocks a s
 - **Help ▸ Join the Discord…** opens Massif's community server in your browser: questions, maps to show, and **#bug-reports**.
 - On Windows and Linux they are at the top left of the window, and the first, **Massif**, holds what the Mac's does: **About Massif**, **Settings…** (`Ctrl ,`), **Check for Updates…** (asks GitHub at once and shows the answer in Settings ▸ Updates), **Full Screen** (`F11`) and **Quit** (`Ctrl Q`).
 - `⌘Q` (`Ctrl Q`) asks first when the map has changes that are not saved, and so does quitting from the Dock or the app switcher (`⌘Tab`, then `Q`): Massif comes to the front to ask. A logout, a restart or a shut-down waits for the answer: **Save** or **Don't Save**, and it goes on once Massif has quit; **Cancel**, and it stops.
+- While a text or number field has the keys, **Edit ▸ Undo**, **Redo** and **Select All** act on its text, not on the map; on a Mac `Ctrl A`, `Ctrl C`, `Ctrl V`, `Ctrl X` and `Ctrl Z` work there as `⌘A`, `⌘C`, `⌘V`, `⌘X` and `⌘Z`.
+
+## Numbers
+A setting's number is a slim slider with its value after it: click the track to jump there, drag the thumb (Shift: finer), drag the value sideways, or click it to type one. The caret goes where you clicked; `⌘A` (`Ctrl A`), or a double-click, takes the whole number. Nothing is checked while you type: **Enter**, **Tab** or a click elsewhere takes it, kept within the setting's range then, and **Escape** drops it. A comma works as the decimal point (`12,5`), and a little sum is worked out (`2*64`, `(10+6)/4`). Entries of a list are taken out with the bin at their side; **Undo** brings them back.
 
 ## Areas
 The window is made of areas, as in Blender. Each area shows one editor: the map, the 3D view, tools, settings, brushes, palettes, levels or information.

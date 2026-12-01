@@ -348,7 +348,7 @@ pub fn editor(ui: &mut Ui, reg: &mut Registry, k: usize, rows: &[usize]) -> bool
             let field = crate::widgets::Field::new(&mut canopy, 0.0..=32.0)
                 .width(120.0)
                 .custom_formatter(move |v, _| if v <= 0.0 { tr!("Auto ({r:.1})", r = measured) } else { tr!("{v:.1} blocks", v) })
-                .custom_parser(|s| s.trim().trim_end_matches(|c: char| !c.is_ascii_digit() && c != '.').trim().parse::<f64>().ok().or(Some(0.0)));
+                .custom_parser(|s| crate::widgets::parse_number(s.trim().trim_end_matches(|c: char| c.is_alphabetic() || c.is_whitespace()), false).or(Some(0.0)));
             if ui.add(field).on_hover_text(tr!("The radius of its crown: two trees spaced by canopy stand as far apart as their radii added. Auto: measured from its leaves")).changed() {
                 edits.push(Box::new(move |d, _| d.canopy = canopy.max(0.0)));
             }

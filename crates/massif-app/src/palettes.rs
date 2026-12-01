@@ -335,7 +335,7 @@ impl PaletteEditor {
                         (false, p) => *p = None,
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button(theme::glyph(Icon::X).to_string()).on_hover_text(tr!("Remove the layer")).clicked() {
+                        if crate::widgets::remove_button(ui, tr!("Remove the layer")).clicked() {
                             gone = true;
                         }
                     });
@@ -353,8 +353,7 @@ impl PaletteEditor {
                             }
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let x = ui.small_button(theme::glyph(Icon::X).to_string()).on_hover_text(tr!("Remove the block"));
-                            x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("Remove {block}", block = state.as_str())));
+                            let x = crate::widgets::remove_button(ui, &tr!("Remove {block}", block = state.as_str()));
                             if x.clicked() {
                                 remove = Some(i);
                             }

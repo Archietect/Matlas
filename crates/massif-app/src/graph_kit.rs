@@ -391,7 +391,7 @@ fn fraction(ui: &mut Ui, label: &str, v: &mut f32) -> bool {
         ui.add(
             crate::widgets::Field::new(v, 0.0..=1.0)
                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                .custom_parser(crate::widgets::parse_percent),
         )
     })
 }

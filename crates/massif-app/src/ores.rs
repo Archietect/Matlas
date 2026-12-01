@@ -1362,7 +1362,7 @@ impl OresView {
                         }
                         ui.add(widgets::Field::new(&mut band.veins, 0.0..=60.0).max_decimals(2).text(tr!("Veins a chunk")).width(170.0));
                         ui.add(widgets::Field::new(&mut band.size, 1..=massif_core::ores::MAX_SIZE).text(tr!("Blocks a vein")).width(150.0));
-                        let x = ui.add(egui::Button::new(RichText::new(theme::glyph(Icon::X).to_string()).size(13.0).color(pal.weak)).frame(false)).on_hover_text(tr!("Remove this band"));
+                        let x = widgets::remove_button(ui, tr!("Remove this band"));
                         if x.clicked() {
                             remove_band = Some(j);
                         }

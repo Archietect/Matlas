@@ -2182,6 +2182,7 @@ dependencies = [
 name = "massif-app"
 version = "1.2.6"
 dependencies = [
+ "arboard",
  "bytemuck",
  "color_quant",
  "crc32fast",

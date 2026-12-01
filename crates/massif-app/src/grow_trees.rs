@@ -285,7 +285,7 @@ fn tr(s: &'static str) -> &'static str {
 }
 
 fn percent(v: &mut f32) -> Field<'_> {
-    Field::new(v, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0))
+    Field::new(v, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(crate::widgets::parse_percent)
 }
 
 /// `dark_oak` as `Dark oak`.

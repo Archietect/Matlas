@@ -721,7 +721,7 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState) {
             }
             let reach = if ring.follows_land() { tr!("At most {distance}", distance = distance(ring.radius(), imperial)) } else { distance(ring.radius(), imperial) };
             row(ui, &reach, |ui| {
-                if ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false)).on_hover_text(tr!("Remove this ring")).clicked() {
+                if crate::widgets::remove_button(ui, tr!("Remove this ring")).clicked() {
                     remove = Some(i);
                 }
             });

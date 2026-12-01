@@ -6,7 +6,7 @@
 //! density of each size.
 
 use crate::theme::{self, Icon, Palette};
-use egui::{Color32, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Color32, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
 use massif_core::registry::{Registry, TreeSize};
 
 /// The names of the four sizes of every map, translated where shown.
@@ -83,12 +83,8 @@ pub fn editor(ui: &mut Ui, reg: &mut Registry) -> bool {
             let own = k >= BUILT_IN.len();
             let label = name_of(t);
             crate::widgets::row(ui, "", |ui| {
-                if own {
-                    let x = ui.add(egui::Button::new(RichText::new(theme::glyph(Icon::X).to_string()).size(12.0)).frame(false));
-                    x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("Remove this size")));
-                    if x.on_hover_text(tr!("Remove this size: where it is painted, any size stands")).clicked() {
-                        remove = Some(k);
-                    }
+                if own && crate::widgets::remove_button(ui, tr!("Remove this size: where it is painted, any size stands")).clicked() {
+                    remove = Some(k);
                 }
                 // Its name, the four of every map shown in the language of
                 // the interface until they are renamed.
@@ -199,7 +195,7 @@ mod tests {
         assert_eq!(label(h.state(), 2), "Small trees");
         assert_eq!(label(h.state(), 0), "Any size");
         // Removed: no longer offered, its number kept.
-        h.get_by_label("Remove this size").click();
+        h.get_by_label("Remove this size: where it is painted, any size stands").click();
         h.run_steps(2);
         assert!(h.state().tree_sizes[4].removed && h.state().tree_size(5).is_none());
         assert_eq!(live(h.state()).count(), 4);

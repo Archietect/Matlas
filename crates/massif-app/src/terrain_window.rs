@@ -232,8 +232,7 @@ impl TerrainWindow {
                     icon(ui, blocks, state);
                     ui.add(egui::Label::new(RichText::new(name(blocks, state)).size(12.5)).truncate()).on_hover_text(state.as_str());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let x = ui.small_button(theme::glyph(Icon::X).to_string()).on_hover_text(tr!("Remove the block"));
-                        x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("Remove {block}", block = state.as_str())));
+                        let x = crate::widgets::remove_button(ui, &tr!("Remove {block}", block = state.as_str()));
                         if x.clicked() {
                             remove = Some(i);
                         }

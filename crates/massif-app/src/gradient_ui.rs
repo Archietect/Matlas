@@ -706,7 +706,7 @@ fn editor_body(ui: &mut Ui, ed: &mut Editor, doc: &Document, blocks: &mut BlockL
 
 /// A share typed or dragged as a percentage.
 fn percent(v: &mut f32, range: std::ops::RangeInclusive<f32>) -> crate::widgets::Field<'_> {
-    crate::widgets::Field::new(v, range).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0))
+    crate::widgets::Field::new(v, range).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(crate::widgets::parse_percent)
 }
 
 /// The settings of the selected band or transition.

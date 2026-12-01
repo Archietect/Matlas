@@ -150,7 +150,7 @@ impl SnowfallForm {
                 ui.add(Field::new(&mut f.most, 1..=128).suffix(tr!(" layers"))).on_hover_text(tr!("The most snow anywhere, in snow layers: 8 make a block"));
             });
             row(ui, tr!("Accumulation"), |ui| {
-                ui.add(Field::new(&mut f.settle, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0))).on_hover_text(tr!("How much of the snow settles where it falls; the rest drifts with the wind"));
+                ui.add(Field::new(&mut f.settle, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(crate::widgets::parse_percent)).on_hover_text(tr!("How much of the snow settles where it falls; the rest drifts with the wind"));
             });
             row(ui, tr!("Steepest slope"), |ui| {
                 ui.add(Field::new(&mut f.slope, 10.0..=85.0).max_decimals(0).suffix("°")).on_hover_text(tr!("Slopes steeper than this shed their snow"));

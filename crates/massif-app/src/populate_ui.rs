@@ -255,7 +255,7 @@ fn family(ui: &mut Ui, name: &str, f: &mut Family, about: Option<&str>) {
         if let Some(about) = about {
             r.on_hover_text(about);
         }
-        ui.add_enabled(f.on, Field::new(&mut f.density, 0.0..=MAX_DENSITY).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)));
+        ui.add_enabled(f.on, Field::new(&mut f.density, 0.0..=MAX_DENSITY).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(crate::widgets::parse_percent));
     });
 }
 

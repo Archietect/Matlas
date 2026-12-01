@@ -590,7 +590,7 @@ impl MaskForm {
                 if let Some(k) = button_group(ui, "mask images", &labels, &on) {
                     self.show(k);
                 }
-                if ui.button(theme::glyph(Icon::X).to_string()).on_hover_text(tr!("Leave this image out")).clicked() {
+                if crate::widgets::remove_button(ui, tr!("Leave this image out")).clicked() {
                     remove = Some(self.current);
                 }
             }

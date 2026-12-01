@@ -608,7 +608,7 @@ impl Diorama {
                 });
                 widgets::row(ui, tr!("Caves under"), |ui| {
                     if let Some((lo, hi)) = self.scene.as_ref().map(|s| (s.min_y + 1, s.max_y)) {
-                        ui.add(egui::Slider::new(&mut self.slice, lo..=hi).suffix(" Y"));
+                        ui.add(widgets::Field::new(&mut self.slice, lo..=hi).suffix(" Y"));
                     }
                 });
                 widgets::row(ui, tr!("Up is"), |ui| {

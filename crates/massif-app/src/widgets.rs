@@ -146,8 +146,93 @@ impl<'a> Field<'a> {
         if let Some(p) = &self.parser {
             return p(s);
         }
-        let s = s.trim().trim_end_matches(self.suffix.trim()).trim();
-        s.parse::<f64>().ok()
+        let s = s.trim();
+        let s = if self.suffix.trim().is_empty() { s } else { s.trim_end_matches(self.suffix.trim()).trim() };
+        parse_number(s, self.integer)
+    }
+}
+
+/// A number as people type one: `12.5`, `12,5` (a comma for the decimal
+/// point), `1 024` or, in a whole number, `1,024`; or a little sum,
+/// `2*64`, `(10 + 6) / 4`, `-3`. `None` when it is none of these.
+pub fn parse_number(s: &str, whole: bool) -> Option<f64> {
+    let s: String = s.chars().filter(|c| !c.is_whitespace() && !matches!(c, '_' | '\'' | '\u{202f}' | '\u{a0}')).collect();
+    if s.is_empty() {
+        return None;
+    }
+    // Commas: thousands in a whole number written so (1,024 or 65,536),
+    // else the decimal point.
+    let thousands = whole && !s.contains('.') && s.split(',').skip(1).all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit())) && s.contains(',');
+    let s = if thousands { s.replace(',', "") } else { s.replace(',', ".") };
+    let s = s.replace(['×', '·'], "*").replace(['÷', ':'], "/").replace('−', "-");
+    if let Ok(v) = s.parse::<f64>() {
+        return v.is_finite().then_some(v);
+    }
+    let mut sum = Sum { s: s.as_bytes(), at: 0 };
+    let v = sum.add()?;
+    (sum.at == s.len() && v.is_finite()).then_some(v)
+}
+
+/// A percentage typed (`45`, `45 %`, `12,5%`) as a fraction (0.45).
+pub fn parse_percent(s: &str) -> Option<f64> {
+    parse_number(s.trim().trim_end_matches('%'), false).map(|v| v / 100.0)
+}
+
+/// A little sum read left to right: + − × ÷ and brackets.
+struct Sum<'a> {
+    s: &'a [u8],
+    at: usize,
+}
+
+impl Sum<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.s.get(self.at).copied()
+    }
+
+    fn add(&mut self) -> Option<f64> {
+        let mut v = self.mul()?;
+        while let Some(op @ (b'+' | b'-')) = self.peek() {
+            self.at += 1;
+            let w = self.mul()?;
+            v = if op == b'+' { v + w } else { v - w };
+        }
+        Some(v)
+    }
+
+    fn mul(&mut self) -> Option<f64> {
+        let mut v = self.atom()?;
+        while let Some(op @ (b'*' | b'/')) = self.peek() {
+            self.at += 1;
+            let w = self.atom()?;
+            v = if op == b'*' { v * w } else { v / w };
+        }
+        Some(v)
+    }
+
+    fn atom(&mut self) -> Option<f64> {
+        match self.peek()? {
+            b'-' => {
+                self.at += 1;
+                Some(-self.atom()?)
+            }
+            b'+' => {
+                self.at += 1;
+                self.atom()
+            }
+            b'(' => {
+                self.at += 1;
+                let v = self.add()?;
+                (self.peek() == Some(b')')).then(|| self.at += 1)?;
+                Some(v)
+            }
+            _ => {
+                let start = self.at;
+                while self.peek().is_some_and(|b| b.is_ascii_digit() || b == b'.' || b == b'e' || b == b'E') {
+                    self.at += 1;
+                }
+                std::str::from_utf8(&self.s[start..self.at]).ok()?.parse().ok()
+            }
+        }
     }
 }
 
@@ -162,6 +247,22 @@ fn split_unit(s: &str) -> (&str, &str) {
 
 /// The radius of a slider's thumb.
 const THUMB: f32 = 6.0;
+/// The least width of a field's value, room enough to type a number in.
+const VALUE_MIN: f32 = 38.0;
+/// Between the end of a track (its thumb's edge) and the value.
+const GAP: f32 = 14.0;
+/// How much wider than its value the box a value is typed in is, to its
+/// left: still GAP − EDIT_PAD clear of the thumb.
+const EDIT_PAD: f32 = 6.0;
+
+/// All the text of the text field `id` chosen.
+fn select_all(ui: &Ui, id: egui::Id, text: &str) {
+    if let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::select_all_str(text)));
+        state.store(ui.ctx(), id);
+        ui.ctx().request_repaint();
+    }
+}
 
 impl Widget for Field<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
@@ -173,27 +274,7 @@ impl Widget for Field<'_> {
         let value = self.get();
         let font = FontId::proportional(12.0);
 
-        // ---- layout: [name] track value --------------------------------------
-        // The value is as wide as its widest, so that the track does not
-        // move as it changes. A field too narrow for a track is its value
-        // alone, in a pill, dragged sideways.
-        let measure = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), font.clone(), pal.text).size().x;
-        // The widest of values along the whole range (with all their
-        // decimals), not only the one shown: the track then stays put while
-        // the value is dragged, and fields of a range line up.
-        let along = [0.0, 0.123_456, 0.555_555, 0.876_543, 1.0].map(|t| self.format(self.at(t)));
-        let past = (!self.range.contains(&value)).then(|| self.format(value));
-        let widest = along.iter().chain(past.iter()).map(|s| measure(s)).fold(0.0f32, f32::max);
-        let named = self.text.is_some();
-        let inner = if named { rect.shrink2(vec2(10.0, 0.0)) } else { rect };
-        let name_w = self.text.as_ref().map_or(0.0, |n| measure(n) + 10.0);
-        // A field wide enough keeps a column for its value, so that the
-        // tracks of a group of them end together.
-        let column = if inner.width() - name_w >= 120.0 { 58.0 } else { 0.0 };
-        let value_w = (widest + 2.0).max(column).min(inner.width());
-        let value_rect = Rect::from_min_max(pos2(inner.right() - value_w, rect.top()), pos2(inner.right(), rect.bottom()));
-        let (x0, x1) = (inner.left() + name_w + THUMB + 1.0, value_rect.left() - 10.0 - THUMB);
-        let has_track = x1 - x0 >= 24.0;
+        let Geometry { named, inner, value: value_rect, edit: edit_rect, x0, x1, has_track } = self.layout(ui, rect, value);
         let on_value = |p: egui::Pos2| !has_track || p.x >= value_rect.left() - 6.0;
 
         // ---- typed in --------------------------------------------------------
@@ -202,7 +283,6 @@ impl Widget for Field<'_> {
             if has_track {
                 self.paint_track(ui, &pal, rect, named, inner, x0, x1, value, false, false);
             }
-            let edit_rect = if has_track { Rect::from_min_max(pos2(value_rect.right() - value_w.max(52.0) - 8.0, rect.top() + 1.0), pos2(rect.right(), rect.bottom() - 1.0)) } else { rect };
             let edit = ui.put(
                 edit_rect,
                 TextEdit::singleline(&mut buffer)
@@ -221,16 +301,28 @@ impl Widget for Field<'_> {
                 let galley = ui.painter().layout_no_wrap(buffer.clone(), FontId::proportional(12.0), pal.text);
                 let drawn: Option<f32> = ui.data(|d| d.get_temp(id.with("number at")));
                 let left = drawn.unwrap_or(edit_rect.center().x - galley.size().x / 2.0);
-                let caret = match at {
-                    Some(p) => galley.cursor_from_pos(vec2(p.x - left, galley.size().y / 2.0)),
-                    None => galley.end(),
+                // Come to without a click: all of it chosen, so that what is
+                // typed replaces it.
+                let range = match at {
+                    Some(p) => egui::text::CCursorRange::one(galley.cursor_from_pos(vec2(p.x - left, galley.size().y / 2.0))),
+                    None => egui::text::CCursorRange::two(galley.begin(), galley.end()),
                 };
                 let mut state = TextEdit::load_state(ui.ctx(), edit.id).unwrap_or_default();
-                state.cursor.set_char_range(Some(egui::text::CCursorRange::one(caret)));
+                state.cursor.set_char_range(Some(range));
                 state.store(ui.ctx(), edit.id);
+            } else if edit.double_clicked() {
+                // A double-click takes the whole number, not a word of it
+                // (`2` of `2.36`).
+                select_all(ui, edit.id, &buffer);
             }
             let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
             if edit.lost_focus() || enter || escape {
+                // The key ends the typing and does nothing else (Escape does
+                // not also close the panel, Enter not also apply).
+                ui.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+                });
                 ui.data_mut(|d| {
                     d.remove::<String>(id);
                     d.remove::<bool>(id.with("focus"));
@@ -346,7 +438,54 @@ impl Widget for Field<'_> {
     }
 }
 
+/// Where the parts of a [`Field`] lie.
+struct Geometry {
+    named: bool,
+    /// The field less its pill's ends.
+    inner: Rect,
+    /// The value's column.
+    value: Rect,
+    /// The box a value is typed in.
+    edit: Rect,
+    /// The track, from the thumb's middle at the least to at the most.
+    x0: f32,
+    x1: f32,
+    /// Whether there is room for a track (else the value alone).
+    has_track: bool,
+}
+
 impl Field<'_> {
+    /// Lays out `[name] track value` in `rect`. The value is as wide as its
+    /// widest, so that the track does not move as it changes. A field too
+    /// narrow for a track is its value alone, in a pill, dragged sideways.
+    fn layout(&self, ui: &Ui, rect: Rect, value: f64) -> Geometry {
+        let font = FontId::proportional(12.0);
+        let measure = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE).size().x;
+        // The widest of values along the whole range (with all their
+        // decimals), not only the one shown: the track then stays put while
+        // the value is dragged, and fields of a range line up.
+        let along = [0.0, 0.123_456, 0.555_555, 0.876_543, 1.0].map(|t| self.format(self.at(t)));
+        let past = (!self.range.contains(&value)).then(|| self.format(value));
+        let widest = along.iter().chain(past.iter()).map(|s| measure(s)).fold(0.0f32, f32::max);
+        let named = self.text.is_some();
+        let inner = if named { rect.shrink2(vec2(10.0, 0.0)) } else { rect };
+        let name_w = self.text.as_ref().map_or(0.0, |n| measure(n) + 10.0);
+        // A field wide enough keeps a column for its value, so that the
+        // tracks of a group of them end together.
+        let column = if inner.width() - name_w >= 120.0 { 58.0 } else { 0.0 };
+        // At least VALUE_MIN, so that the box a value is typed in fits in
+        // it, and the track ends GAP short of it: the thumb never touches
+        // the value, shown or typed in.
+        let value_w = (widest + 2.0).max(column).max(VALUE_MIN).min(inner.width());
+        let value_rect = Rect::from_min_max(pos2(inner.right() - value_w, rect.top()), pos2(inner.right(), rect.bottom()));
+        let (x0, x1) = (inner.left() + name_w + THUMB + 1.0, value_rect.left() - GAP - THUMB);
+        let has_track = x1 - x0 >= 24.0;
+        // Over the value's own column (a little wider, as far as the
+        // field's end), clear of the track.
+        let edit = if has_track { Rect::from_min_max(pos2(value_rect.left() - EDIT_PAD, rect.top() + 1.0), pos2(rect.right(), rect.bottom() - 1.0)) } else { rect };
+        Geometry { named, inner, value: value_rect, edit, x0, x1, has_track }
+    }
+
     /// The slim track of a slider, filled up to its value, and its thumb;
     /// in a pill of its own, with its name, for a named field.
     #[allow(clippy::too_many_arguments)]
@@ -531,6 +670,30 @@ pub fn button(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> Response {
     ui.add(egui::Button::new(text).truncate())
 }
 
+/// The button that takes an entry out of a list: a bin, dim until
+/// pointed at, then in the danger colour on a soft square, with room
+/// enough around it to hit (as tall as a control). `what` names it for
+/// screen readers and in its tooltip ("Remove the point").
+pub fn remove_button(ui: &mut Ui, what: &str) -> Response {
+    let pal = Palette::of(ui);
+    let side = ui.spacing().interact_size.y.clamp(22.0, 26.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), what));
+    let lit = response.hovered() || response.has_focus();
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        if lit {
+            painter.rect_filled(rect, theme::TILE_RADIUS / 2, theme::mix(pal.panel, pal.danger, if response.is_pointer_button_down_on() { 0.22 } else { 0.13 }));
+        }
+        let ink = if !ui.is_enabled() { pal.weak.gamma_multiply(0.5) } else if lit { pal.danger } else { pal.weak };
+        painter.text(rect.center(), Align2::CENTER_CENTER, theme::glyph(Icon::Trash2), FontId::proportional(13.5), ink);
+    }
+    if response.hovered() && ui.is_enabled() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    response.on_hover_text(what)
+}
+
 /// A button opening a menu, its words on one line as [`button`]'s.
 pub fn menu_button(ui: &mut Ui, text: impl Into<egui::WidgetText>, add: impl FnOnce(&mut Ui)) -> Response {
     egui::containers::menu::MenuButton::from_button(egui::Button::new(text).truncate()).ui(ui, add).0
@@ -662,7 +825,7 @@ pub enum Part<'a> {
 /// does not stop at 1, below the least the number may be, and become that
 /// least before the rest is typed.
 pub fn drag(ui: &mut Ui, drag: egui::DragValue<'_>) -> Response {
-    let response = ui.add(drag.update_while_editing(false));
+    let response = ui.add(drag.update_while_editing(false).custom_parser(|s| parse_number(s, false)));
     let id = response.id;
     let key = id.with("caret since");
     if ui.memory(|m| m.has_focus(id)) {
@@ -730,6 +893,8 @@ fn number(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i32, range: RangeIn
             let mut state = TextEdit::load_state(ui.ctx(), edit_id).unwrap_or_default();
             state.cursor.set_char_range(Some(range));
             state.store(ui.ctx(), edit_id);
+        } else if edit.double_clicked() {
+            select_all(ui, edit_id, &buffer);
         }
         let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
         if edit.lost_focus() || enter || escape {
@@ -827,11 +992,10 @@ fn number(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i32, range: RangeIn
     changed
 }
 
-/// A whole number as people write it: `1024`, `1 024`, `1,024`, `-64`, or
-/// `1024.4` (rounded).
+/// A whole number as people write it: `1024`, `1 024`, `1,024`, `-64`,
+/// `1024.4` or `12,5` (rounded), `4*256`.
 fn parse_whole(s: &str) -> Option<i64> {
-    let s: String = s.chars().filter(|c| !c.is_whitespace() && !matches!(c, ',' | '_' | '\'' | '\u{202f}')).collect();
-    s.parse::<i64>().ok().or_else(|| s.parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v.round() as i64))
+    parse_number(s, true).filter(|v| v.abs() < 9.0e15).map(|v| v.round() as i64)
 }
 
 /// Parts joined in one outline, as one control. Returns whether a value
@@ -1168,6 +1332,139 @@ mod tests {
         h.key_press(egui::Key::Enter);
         h.run();
         assert_eq!(*h.state(), 245.0);
+    }
+
+    /// A field of `range` holding `value`, `width` wide, clicked on its
+    /// number to be typed in.
+    fn field_typed_in(value: f32, range: RangeInclusive<f32>, width: f32) -> Harness<'static, f32> {
+        let mut h = Harness::builder().with_size(vec2(width + 20.0, 40.0)).with_accessibility_check(false).build_ui_state(
+            move |ui, value: &mut f32| {
+                ui.add(Field::new(value, range.clone()).width(width));
+            },
+            value,
+        );
+        h.run();
+        let rect = h.get_by_role(egui::accesskit::Role::Slider).rect();
+        let p = egui::pos2(rect.right() - 4.0, rect.center().y);
+        h.event(egui::Event::PointerMoved(p));
+        h.step();
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            h.step();
+        }
+        h.run();
+        h
+    }
+
+    /// ⌘A (Ctrl+A) in a field typed in chooses all of it: what is typed
+    /// then replaces it.
+    #[test]
+    fn select_all_in_a_field_replaces_it() {
+        let mut h = field_typed_in(2.36, 0.0..=10.0, 200.0);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run();
+        h.get_by_role(egui::accesskit::Role::TextInput).type_text("7");
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        assert_eq!(*h.state(), 7.0);
+    }
+
+    /// A comma is a decimal point, and a little sum is worked out.
+    #[test]
+    fn a_field_reads_commas_and_sums() {
+        for (typed, want) in [("12,5", 12.5), ("2*16", 32.0), ("(10 + 6) / 4", 4.0), ("-3", -3.0), ("1 000", 100.0), ("abc", 50.0)] {
+            let mut h = field_typed_in(50.0, -10.0..=100.0, 200.0);
+            h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+            h.run();
+            h.get_by_role(egui::accesskit::Role::TextInput).type_text(typed);
+            h.run();
+            h.key_press(egui::Key::Enter);
+            h.run();
+            assert_eq!(*h.state(), want, "{typed}");
+        }
+    }
+
+    /// Nothing is kept in range or rewritten while it is typed: only once
+    /// it is done, kept in range then.
+    #[test]
+    fn a_field_waits_for_the_end_of_the_typing() {
+        let mut h = field_typed_in(50.0, 20.0..=100.0, 200.0);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run();
+        h.get_by_role(egui::accesskit::Role::TextInput).type_text("1");
+        h.run();
+        assert_eq!(*h.state(), 50.0, "nothing changes while typing");
+        assert_eq!(h.get_by_role(egui::accesskit::Role::TextInput).value().as_deref(), Some("1"), "the 1 stays a 1, under the least");
+        h.get_by_role(egui::accesskit::Role::TextInput).type_text("5");
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        assert_eq!(*h.state(), 20.0, "15 became the least once done");
+        let mut h = field_typed_in(50.0, 20.0..=100.0, 200.0);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.get_by_role(egui::accesskit::Role::TextInput).type_text("64");
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        assert_eq!(*h.state(), 64.0);
+    }
+
+    /// Escape drops what was typed, and the key goes no further.
+    #[test]
+    fn escape_drops_the_typing() {
+        let mut h = field_typed_in(50.0, 0.0..=100.0, 200.0);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.get_by_role(egui::accesskit::Role::TextInput).type_text("9");
+        h.run();
+        h.key_press(egui::Key::Escape);
+        h.run();
+        assert_eq!(*h.state(), 50.0);
+        assert!(h.query_by_role(egui::accesskit::Role::TextInput).is_none(), "no longer typed in");
+    }
+
+    /// The box a number is typed in, and the value shown, stay clear of
+    /// the track at every width and size of the interface: the thumb at
+    /// the top of the range ends at least 6 points short of either.
+    #[test]
+    fn the_value_never_touches_the_track() {
+        for width in [60.0, 90.0, 120.0, 150.0, 200.0, 320.0] {
+            for named in [false, true] {
+                let mut v = 0.0f32;
+                let l = Field::new(&mut v, 0.0..=1000.0).max_decimals(2);
+                let l = if named { l.text("Height") } else { l };
+                let ctx = egui::Context::default();
+                let mut out = None;
+                ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+                ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 24.0));
+                    out = Some(l.layout(ui, rect, 0.0));
+                })
+                .textures_delta
+                .clear();
+                let g = out.unwrap();
+                if !g.has_track {
+                    continue;
+                }
+                let thumb_edge = g.x1 + THUMB;
+                assert!(g.value.left() - thumb_edge >= 12.0, "{width} {named}: value {:?}, thumb to {thumb_edge}", g.value);
+                assert!(g.edit.left() - thumb_edge >= 6.0, "{width} {named}: edit {:?}, thumb to {thumb_edge}", g.edit);
+                assert!(g.edit.width() >= VALUE_MIN, "{width} {named}: an edit {} wide", g.edit.width());
+            }
+        }
+    }
+
+    #[test]
+    fn numbers_are_read_as_written() {
+        assert_eq!(parse_number("12,5", false), Some(12.5));
+        assert_eq!(parse_number("1,024", true), Some(1024.0));
+        assert_eq!(parse_number("1,5", true), Some(1.5));
+        assert_eq!(parse_number("−4", false), Some(-4.0));
+        assert_eq!(parse_number("3×4", false), Some(12.0));
+        assert_eq!(parse_number("2+", false), None);
+        assert_eq!(parse_number("1/0", false), None);
+        assert_eq!(parse_percent("12,5 %"), Some(0.125));
+        assert_eq!(parse_whole("4*256"), Some(1024));
     }
 
     /// Progress bars as the busy dialog shows them, at 0, 27 and 100 % and

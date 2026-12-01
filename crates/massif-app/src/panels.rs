@@ -591,7 +591,7 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
             fn percent(v: &mut f32) -> crate::widgets::Field<'_> {
                 crate::widgets::Field::new(v, 0.0..=1.0)
                     .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                    .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0))
+                    .custom_parser(crate::widgets::parse_percent)
             }
             let mut changed = false;
             changed |= tip_row(ui, tr!("Width"), tr!("Width of the water at the source"), |ui| ui.add(crate::widgets::Field::new(&mut r.width, 2.0..=200.0).suffix(tr!(" blocks")).max_decimals(0)));
@@ -1140,7 +1140,7 @@ pub fn brush_settings(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLib
         ui.add(
             crate::widgets::Field::new(&mut b.strength, 0.01..=1.0)
                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                .custom_parser(crate::widgets::parse_percent),
         )
     });
     let mut degrees = if b.rotation > 180.0 { b.rotation - 360.0 } else { b.rotation };
@@ -1514,7 +1514,7 @@ pub fn object_layer_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Docum
         ui.add(
             crate::widgets::Field::new(&mut layer.density, 0.0..=1.0)
                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                .custom_parser(crate::widgets::parse_percent),
         )
     });
     tip_row(ui, tr!("Sink"), tr!("How many blocks into the ground they go (rocks bedded in)"), |ui| {
@@ -1529,7 +1529,7 @@ pub fn object_layer_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Docum
             ui.add(
                 crate::widgets::Field::new(&mut share, 0.0..=1.0)
                     .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                    .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                    .custom_parser(crate::widgets::parse_percent),
             )
         });
         if changed {
@@ -2082,7 +2082,7 @@ pub fn pocket_editor(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
         ui.add(
             crate::widgets::Field::new(&mut def.share, 0.0..=1.0)
                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                .custom_parser(crate::widgets::parse_percent),
         )
     });
     tip_row(ui, tr!("Size"), tr!("About how many blocks across a pocket is"), |ui| ui.add(crate::widgets::Field::new(&mut def.size, 1.0..=64.0).suffix(tr!(" blocks"))));
@@ -2112,7 +2112,7 @@ pub fn pocket_editor(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
                 crate::widgets::drag(ui, egui::DragValue::new(weight).range(1..=1000).speed(0.2));
                 ui.label(RichText::new(format!("{:.0}%", *weight as f32 * 100.0 / total)).size(11.0).color(pal.weak));
             });
-            if ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false).small()).clicked() {
+            if crate::widgets::remove_button(ui, tr!("Take it out")).clicked() {
                 remove = Some(k);
             }
             ui.end_row();
@@ -2327,7 +2327,7 @@ pub fn combined_editor(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
                 let field = crate::widgets::Field::new(share, 0.0..=1.0)
                     .width(SHARE_W)
                     .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                    .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0));
+                    .custom_parser(crate::widgets::parse_percent);
                 if ui.add(field).on_hover_text(tr!("The share of the columns painted it takes")).changed() {
                     def.set(part, current);
                 }
@@ -2454,14 +2454,14 @@ pub fn cover_editor(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
         ui.add(
             crate::widgets::Field::new(&mut def.opacity, 0.0..=1.0)
                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                .custom_parser(crate::widgets::parse_percent),
         )
     });
     tip_row(ui, tr!("Density"), tr!("Share of the painted ground where something grows"), |ui| {
         ui.add(
             crate::widgets::Field::new(&mut def.density, 0.0..=1.0)
                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                .custom_parser(crate::widgets::parse_percent),
         )
     });
     ui.horizontal_wrapped(|ui| {
@@ -2541,7 +2541,7 @@ pub fn cover_editor(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
             if shares {
                 ui.label(RichText::new(share).size(11.0).color(pal.weak));
             }
-            if ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false).small()).on_hover_text(tr!("Take it out")).clicked() {
+            if crate::widgets::remove_button(ui, tr!("Take it out")).clicked() {
                 remove = Some(k);
             }
             ui.end_row();
@@ -2844,7 +2844,7 @@ pub fn pattern_presets(ui: &mut Ui, ps: &mut crate::tools::PatternSettings) {
                         if ui.selectable_label(current.as_deref() == Some(p.name.as_str()), &p.name).clicked() {
                             load = Some(p.clone());
                         }
-                        if ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false).small()).on_hover_text(tr!("Forget it")).clicked() {
+                        if crate::widgets::remove_button(ui, tr!("Forget it")).clicked() {
                             forget = Some(k);
                         }
                     });
@@ -2954,12 +2954,12 @@ fn pattern_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
                         crate::widgets::Field::new(&mut share, 0.0..=1.0)
                             .width((ui.available_width() - 26.0).max(60.0))
                             .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                            .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                            .custom_parser(crate::widgets::parse_percent),
                     );
                     if field.on_hover_text(tr!("Its share of the ground: the others share the rest")).changed() {
                         ps.set_share(k, share);
                     }
-                    if ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false).small()).on_hover_text(tr!("Take it out")).clicked() {
+                    if crate::widgets::remove_button(ui, tr!("Take it out")).clicked() {
                         remove = Some(k);
                     }
                 })
@@ -3092,14 +3092,14 @@ pub fn pattern_noise_rows(ui: &mut Ui, p: &mut massif_core::pattern::Pattern) ->
         ui.add(
             crate::widgets::Field::new(&mut p.softness, 0.0..=1.0)
                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                .custom_parser(crate::widgets::parse_percent),
         )
     });
     changed |= tip_row(ui, tr!("Blend"), tr!("Neighbours in the list dithered into each other: 0, sharp bands; 100%, a gradient from one to the next"), |ui| {
         ui.add(
             crate::widgets::Field::new(&mut p.blend, 0.0..=1.0)
                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                .custom_parser(crate::widgets::parse_percent),
         )
     });
     ui.horizontal(|ui| {

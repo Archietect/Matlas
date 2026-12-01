@@ -598,6 +598,9 @@ struct Sep {
 }
 
 pub struct MassifApp {
+    /// The keys of Edit ▸ Undo, Redo or Select All picked while text had
+    /// the keys, for the next frame (see `text_keys`).
+    text_events: Vec<egui::Event>,
     doc: Document,
     /// A copy of the settings eframe keeps, written whole or not at all.
     settings_backup: crate::settings_backup::SettingsBackup,
@@ -1339,6 +1342,7 @@ impl MassifApp {
             doc: Document::new(world, None, 1),
             settings_backup: Default::default(),
             panics: Vec::new(),
+            text_events: Vec::new(),
             has_map: true,
             home: None,
             after_create: None,
@@ -1711,7 +1715,7 @@ impl MassifApp {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(1.0 / FPS));
             }
             let percent = |v: f64, _: std::ops::RangeInclusive<usize>| format!("{:.0}%", v * 100.0);
-            let parse = |s: &str| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0);
+            let parse = crate::widgets::parse_percent;
             // A palette: its colours in a disc, its name, in a menu of rows.
             let palette_row = |ui: &mut Ui, id: &str, names: Vec<(&'static str, Vec<Color32>)>, chosen: usize| -> Option<usize> {
                 let mut picked = None;
@@ -1880,7 +1884,7 @@ impl MassifApp {
                             shown,
                             crate::widgets::Field::new(&mut r.opacity, 0.2..=1.0)
                                 .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                                .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0))
+                                .custom_parser(crate::widgets::parse_percent)
                                 .width(150.0),
                         );
                     });
@@ -1983,7 +1987,7 @@ impl MassifApp {
                     self.settings.sounds != SoundLevel::Off,
                     crate::widgets::Field::new(&mut self.settings.volume, 0.0..=1.0)
                         .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                        .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0))
+                        .custom_parser(crate::widgets::parse_percent)
                         .width(220.0),
                 );
                 if self.settings.volume != before {
@@ -4980,6 +4984,14 @@ impl MassifApp {
     /// Do what an item of the menus does, wherever it was picked: in the
     /// window's menus, or in macOS's menu bar.
     fn command(&mut self, ctx: &egui::Context, command: Command) {
+        // Undo, Redo and Select All act on the text that has the keys.
+        if ctx.egui_wants_keyboard_input()
+            && let Some(keys) = crate::text_keys::for_text(&command)
+        {
+            self.text_events.push(keys);
+            ctx.request_repaint();
+            return;
+        }
         match command {
             Command::NewWorld => self.open_home(Page::NewMap),
             // On the home screen, as its own Open… does.
@@ -8624,7 +8636,11 @@ impl MassifApp {
 }
 
 impl eframe::App for MassifApp {
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // Ctrl's editing keys as ⌘'s in text on a Mac, and Edit ▸ Undo,
+        // Redo or Select All picked while text had the keys.
+        crate::text_keys::ctrl_as_command(ctx.egui_wants_keyboard_input(), &mut raw_input.events, crate::text_keys::clipboard_text);
+        raw_input.events.append(&mut self.text_events);
         // The player's view holding the mouse keeps the pointer at its
         // crosshair.
         self.sculpt3d.pin_pointer(raw_input);

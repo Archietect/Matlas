@@ -350,7 +350,7 @@ impl References {
                     self.selected = if self.selected == Some(k) { None } else { Some(k) };
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false).small()).on_hover_text(tr!("Take it off the map")).clicked() {
+                    if crate::widgets::remove_button(ui, tr!("Take it off the map")).clicked() {
                         remove = Some(k);
                     }
                 });
@@ -386,7 +386,7 @@ impl References {
                     }
                 });
                 row(ui, tr!("Opacity"), |ui| {
-                    ui.add(Field::new(&mut r.opacity, 0.05..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)));
+                    ui.add(Field::new(&mut r.opacity, 0.05..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(crate::widgets::parse_percent));
                 });
                 ui.add_enabled_ui(!r.locked, |ui| {
                     row(ui, tr!("Middle"), |ui| {

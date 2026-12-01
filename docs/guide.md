@@ -184,7 +184,7 @@ A workspace is made of **areas**, as in Blender. Each area shows one panel, and 
 
 ### Controls of the panels
 
-A slider is a slim track with its value after it: click the track to jump there, drag the thumb (Shift: finer), drag the value sideways, or click it to type one. A narrow Tools area keeps each row of tools on one line, its name under the pointer.
+A slider is a slim track with its value after it: click the track to jump there, drag the thumb (Shift: finer), drag the value sideways, or click it to type one. Typed values count once done (Enter, Tab or a click elsewhere; Escape drops them), take a comma as the decimal point and work out little sums such as `2*64`; `⌘A` or a double-click takes the whole number. A narrow Tools area keeps each row of tools on one line, its name under the pointer.
 
 What Massif is doing in the background (saving, exporting, the automatic tools over a whole map) shows at the bottom right of the window, over the areas, with **Cancel** for long tasks. Messages appear there too, and fade.
 

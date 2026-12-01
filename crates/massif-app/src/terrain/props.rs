@@ -581,7 +581,7 @@ fn composite_ui(p: &mut TerrainPanel, ui: &mut Ui) {
             for d in &comp.inputs {
                 let kind = PortKind::from_id(&d.kind).unwrap_or(PortKind::Height);
                 widgets::row(ui, if d.label.is_empty() { &d.name } else { &d.label }, |ui| {
-                    if icon_button(ui, Icon::X, t!("Remove the input")) {
+                    if widgets::remove_button(ui, t!("Remove the input")).clicked() {
                         remove_in = Some(d.name.clone());
                     }
                     ui.label(egui::RichText::new(sockets::kind_label(kind)).size(11.5).color(pal.weak));
@@ -633,7 +633,7 @@ fn composite_ui(p: &mut TerrainPanel, ui: &mut Ui) {
         widgets::well(ui, |ui| {
             for o in &comp.outputs {
                 widgets::row(ui, if o.label.is_empty() { &o.name } else { &o.label }, |ui| {
-                    if comp.outputs.len() > 1 && icon_button(ui, Icon::X, t!("Remove the output")) {
+                    if comp.outputs.len() > 1 && widgets::remove_button(ui, t!("Remove the output")).clicked() {
                         remove_out = Some(o.name.clone());
                     }
                     let from = if o.from.is_empty() { t!("nothing yet").to_owned() } else { o.from.clone() };
@@ -681,7 +681,7 @@ fn composite_ui(p: &mut TerrainPanel, ui: &mut Ui) {
             for e in &comp.exposed {
                 let top = ui.cursor().top();
                 widgets::row(ui, if e.label.is_empty() { &e.name } else { &e.label }, |ui| {
-                    if icon_button(ui, Icon::X, t!("Take it off the composite")) {
+                    if widgets::remove_button(ui, t!("Take it off the composite")).clicked() {
                         unexpose = Some(e.name.clone());
                     }
                     let mut adv = e.advanced;
@@ -1383,7 +1383,7 @@ pub fn gradient_editor(ui: &mut Ui, id: &str, stops: &mut Vec<(f64, [f32; 3])>) 
 
 /// Points placed on the terrain, as a table: position in blocks and each
 /// value, a point added or removed.
-fn points_table(ui: &mut Ui, id: &str, fields: &'static [massif_terrain::registry::Field], pts: &mut Vec<Point>, max: usize, size: f64) -> bool {
+pub(super) fn points_table(ui: &mut Ui, id: &str, fields: &'static [massif_terrain::registry::Field], pts: &mut Vec<Point>, max: usize, size: f64) -> bool {
     let pal = Palette::of(ui);
     let mut changed = false;
     let mut remove = None;
@@ -1391,14 +1391,16 @@ fn points_table(ui: &mut Ui, id: &str, fields: &'static [massif_terrain::registr
         for (k, pt) in pts.iter_mut().enumerate() {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(format!("{}", k + 1)).size(11.0).color(pal.weak));
+                // Its number in a column of its own, so that the fields of
+                // every point line up.
+                ui.add_sized(vec2(14.0, 20.0), egui::Label::new(egui::RichText::new(format!("{}", k + 1)).size(11.0).color(pal.weak)));
                 let mut x = pt.x * size;
                 let mut z = pt.z * size;
                 changed |= ui.add(widgets::Field::new(&mut x, 0.0..=size).text("x").max_decimals(0).width(92.0)).changed();
                 changed |= ui.add(widgets::Field::new(&mut z, 0.0..=size).text("z").max_decimals(0).width(92.0)).changed();
                 pt.x = x / size;
                 pt.z = z / size;
-                if ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false)).on_hover_text(t!("Remove the point")).clicked() {
+                if widgets::remove_button(ui, t!("Remove the point")).clicked() {
                     remove = Some(k);
                 }
             });

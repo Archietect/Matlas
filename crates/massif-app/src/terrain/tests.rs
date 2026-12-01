@@ -1646,3 +1646,56 @@ fn a_baked_node_takes_its_place() {
         assert!(p.graph.nodes[to].inputs[input].starts_with("worn"));
     }
 }
+
+/// A table of points as a node's settings show it — each point's bin, its
+/// values as fields — in panels of two widths, light and dark, at 100 %
+/// and 150 %, the second value of the first point being typed in: the
+/// thumbs stay clear of the values and of the box typed in.
+#[test]
+fn the_points_table_renders() {
+    use egui_kittest::kittest::Queryable;
+    let Some(dir) = snapshot_dir() else { return };
+    use massif_terrain::registry::{Field, Unit};
+    static FIELDS: [Field; 2] = [
+        Field { name: "weight", label: "Weight", unit: Unit::Ratio, default: 1.0, min: 0.0, max: 4.0, help: "" },
+        Field { name: "radius", label: "Radius", unit: Unit::Ratio, default: 1.0, min: 0.25, max: 8.0, help: "" },
+    ];
+    for ppp in [1.0, 1.5] {
+        for width in [300.0, 420.0] {
+            for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
+                let pts = vec![massif_terrain::params::Point { x: 0.25, z: 0.5, values: vec![1.0, 2.36] }, massif_terrain::params::Point { x: 0.6, z: 0.4, values: vec![1.0, 0.5] }];
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(width, 300.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+                    move |ui, pts: &mut Vec<massif_terrain::params::Point>| {
+                        if ui.ctx().cumulative_pass_nr() == 0 {
+                            crate::theme::install(ui.ctx());
+                        }
+                        ui.ctx().set_theme(theme);
+                        egui::Frame::new().fill(crate::theme::Palette::of(ui).panel).inner_margin(12).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            super::props::points_table(ui, "test", &FIELDS, pts, 8, 1024.0);
+                        });
+                    },
+                    pts,
+                );
+                h.run_steps(2);
+                // The second value of the first point clicked on its number.
+                let sliders: Vec<_> = h.query_all_by_role(egui::accesskit::Role::Slider).map(|n| n.rect()).collect();
+                let r = sliders.iter().filter(|r| r.width() > 120.0).nth(1).copied().expect("the radius of the first point");
+                let p = egui::pos2(r.right() - 6.0, r.center().y);
+                h.hover_at(p);
+                h.step();
+                for pressed in [true, false] {
+                    h.event(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+                    h.step();
+                }
+                h.run_steps(2);
+                // The bin of the second point pointed at.
+                if let Some(bin) = h.query_all_by_label("Remove the point").nth(1) {
+                    h.hover_at(bin.rect().center());
+                }
+                h.run_steps(2);
+                h.render().unwrap().save(dir.join(format!("points-table-{width}-{tag}-{}.png", (ppp * 100.0) as u32))).unwrap();
+            }
+        }
+    }
+}

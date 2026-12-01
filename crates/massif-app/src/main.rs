@@ -93,6 +93,7 @@ mod terrain;
 mod structure_tool;
 mod building_tool;
 mod terrain_view;
+mod text_keys;
 mod theme;
 mod tools;
 mod travel;
