@@ -223,7 +223,7 @@ struct Uniforms {
     zenith: [f32; 4],
     /// Sky at the horizon; w: exposure.
     horizon: [f32; 4],
-    /// Sea level (drawn height), shown.
+    /// Sea level (drawn height), shown, slabs, vertices a side of the mesh.
     sea: [f32; 4],
     /// Cloud base and top (drawn heights), cover, density.
     clouds: [f32; 4],
@@ -280,6 +280,38 @@ fn height_at(i: i32, j: i32) -> f32 {
     let n = i32(u.grid.x);
     let c = clamp(vec2<i32>(i, j), vec2<i32>(0), vec2<i32>(n - 1));
     return textureLoad(heights, c, 0).r * u.grid.z;
+}
+
+/// The height between samples, at sample coordinates `(x, z)`, bilinear.
+fn height_lerp(x: f32, z: f32) -> f32 {
+    let f = floor(vec2<f32>(x, z));
+    let t = vec2<f32>(x, z) - f;
+    let i = i32(f.x);
+    let j = i32(f.y);
+    let a = mix(height_at(i, j), height_at(i + 1, j), t.x);
+    let b = mix(height_at(i, j + 1), height_at(i + 1, j + 1), t.x);
+    return mix(a, b, t.y);
+}
+
+/// The relief's normal at `uv`, from the samples themselves (Sobel's, a
+/// sample apart): the mesh may be coarser than the samples, the light
+/// never is.
+fn sample_normal(uv: vec2<f32>) -> vec3<f32> {
+    let n = u.grid.x;
+    let spacing = u.grid.y / n;
+    let x = uv.x * n - 0.5;
+    let z = uv.y * n - 0.5;
+    let a = height_lerp(x - 1.0, z - 1.0);
+    let b = height_lerp(x, z - 1.0);
+    let c = height_lerp(x + 1.0, z - 1.0);
+    let d = height_lerp(x - 1.0, z);
+    let f = height_lerp(x + 1.0, z);
+    let g = height_lerp(x - 1.0, z + 1.0);
+    let h = height_lerp(x, z + 1.0);
+    let k = height_lerp(x + 1.0, z + 1.0);
+    let dx = ((c + 2.0 * f + k) - (a + 2.0 * d + g)) / (8.0 * spacing);
+    let dz = ((g + 2.0 * h + k) - (a + 2.0 * b + c)) / (8.0 * spacing);
+    return normalize(vec3<f32>(-dx, 1.0, -dz));
 }
 
 /// The sample of the grid under a point of the scene.
@@ -809,16 +841,23 @@ struct In {
 fn vs_main(@builtin(vertex_index) vi: u32) -> Out {
     let n = i32(u.grid.x);
     let spacing = u.grid.y / f32(n);
+    // The mesh: m vertices a side, spread over the n samples.
+    let m = i32(u.sea.w);
+    let step = f32(n - 1) / f32(max(m - 1, 1));
     var i: i32;
     var j: i32;
+    var fx: f32;
+    var fz: f32;
     var y: f32;
     var normal: vec3<f32>;
     var side = 0.0;
-    let nn = u32(n * n);
+    let nn = u32(m * m);
     if (vi < nn) {
-        i = i32(vi) % n;
-        j = i32(vi) / n;
-        y = height_at(i, j);
+        fx = f32(i32(vi) % m) * step;
+        fz = f32(i32(vi) / m) * step;
+        i = i32(round(fx));
+        j = i32(round(fz));
+        y = height_lerp(fx, fz);
         // Sobel's: the slope over the eight samples around, smoother than
         // over the two beside, so that the steps of the grid along a cliff
         // do not stripe it.
@@ -837,24 +876,25 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> Out {
         // The sides, down to the base: four edges of n top and bottom
         // vertices each.
         let k = vi - nn;
-        let s = k / u32(2 * n);
-        let t = i32((k % u32(2 * n)) / 2u);
+        let s = k / u32(2 * m);
+        let t = f32(i32((k % u32(2 * m)) / 2u)) * step;
         let bottom = (k % 2u) == 1u;
+        let e = f32(n - 1);
         switch s {
-            case 0u: { i = t; j = 0; normal = vec3<f32>(0.0, 0.0, -1.0); }
-            case 1u: { i = n - 1; j = t; normal = vec3<f32>(1.0, 0.0, 0.0); }
-            case 2u: { i = t; j = n - 1; normal = vec3<f32>(0.0, 0.0, 1.0); }
-            default: { i = 0; j = t; normal = vec3<f32>(-1.0, 0.0, 0.0); }
+            case 0u: { fx = t; fz = 0.0; normal = vec3<f32>(0.0, 0.0, -1.0); }
+            case 1u: { fx = e; fz = t; normal = vec3<f32>(1.0, 0.0, 0.0); }
+            case 2u: { fx = t; fz = e; normal = vec3<f32>(0.0, 0.0, 1.0); }
+            default: { fx = 0.0; fz = t; normal = vec3<f32>(-1.0, 0.0, 0.0); }
         }
-        y = select(height_at(i, j), u.grid.w, bottom);
+        y = select(height_lerp(fx, fz), u.grid.w, bottom);
         side = 1.0;
     }
     let half = u.grid.y * 0.5;
-    let p = vec3<f32>((f32(i) + 0.5) * spacing - half, y, (f32(j) + 0.5) * spacing - half);
+    let p = vec3<f32>((fx + 0.5) * spacing - half, y, (fz + 0.5) * spacing - half);
     var out: Out;
     out.clip = u.view_proj * vec4<f32>(p, 1.0);
     out.world = p;
-    out.uv = (vec2<f32>(f32(i), f32(j)) + 0.5) / f32(n);
+    out.uv = (vec2<f32>(fx, fz) + 0.5) / f32(n);
     out.normal = normal;
     out.side = side;
     return out;
@@ -898,9 +938,10 @@ fn fs_main(in: In) -> @location(0) vec4<f32> {
         base = mix(vec3<f32>(0.10, 0.08, 0.065), base * 0.55, depth);
         c = lighting(base, normalize(in.normal), cloud_shadow(in.world), 0.8);
     } else {
-        let s = surface(base, wide_color(colors, in.uv), in.world, in.normal, footprint);
+        let fine = sample_normal(in.uv);
+        let s = surface(base, wide_color(colors, in.uv), in.world, fine, footprint);
         let spacing = u.grid.y / u.grid.x;
-        let geo = normalize(in.normal);
+        let geo = fine;
         let sun_seen = relief_shadow(in.world + geo * spacing * 0.8) * cloud_shadow(in.world);
         // The occlusion worked out with the preview, sample by sample, only
         // on gentle ground: down a cliff its samples would stripe it.
@@ -945,11 +986,13 @@ fn slab_side(k: u32, i: i32, j: i32, under: bool) -> f32 {
 fn vs_slab(@builtin(vertex_index) vi: u32, @builtin(instance_index) k: u32) -> SlabOut {
     let n = i32(u.grid.x);
     let spacing = u.grid.y / f32(n);
-    let nn = u32(n * n);
+    let m = i32(u.sea.w);
+    let step = f32(n - 1) / f32(max(m - 1, 1));
+    let nn = u32(m * m);
     let under = vi >= nn;
     let v = i32(select(vi, vi - nn, under));
-    let i = v % n;
-    let j = v / n;
+    let i = i32(round(f32(v % m) * step));
+    let j = i32(round(f32(v / m) * step));
     let s = slab_at(k, i, j);
     let dx = (slab_side(k, i + 1, j, under) - slab_side(k, i - 1, j, under)) / (2.0 * spacing);
     let dz = (slab_side(k, i, j + 1, under) - slab_side(k, i, j - 1, under)) / (2.0 * spacing);
@@ -1412,8 +1455,8 @@ impl TerrainRenderer {
         let (indices, count, slab_indices, slab_count) = match self.relief.take() {
             Some(r) if r.n == data.n => (r.indices, r.count, r.slab_indices, r.slab_count),
             _ => {
-                let idx = grid_indices(data.n);
-                let slab = slab_indices(data.n);
+                let idx = grid_indices(mesh_side(data.n));
+                let slab = slab_indices(mesh_side(data.n));
                 (
                     buffer("massif graph triangles", &idx),
                     idx.len() as u32,
@@ -1637,6 +1680,20 @@ fn slab_indices(n: usize) -> Vec<u32> {
     idx
 }
 
+/// Vertices a side of the mesh drawn for `n` samples a side: as many, up
+/// to [`MESH_MAX`]. Its heights are read between samples, and the light
+/// from every sample, so a mesh coarser than the samples loses only the
+/// finest outline: 8192² samples would be 67 million vertices and an index
+/// list of 3 GB, built on the interface's thread.
+pub fn mesh_side(n: usize) -> usize {
+    // MASSIF_MESH_MAX: another ceiling, to measure.
+    static MAX: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    n.clamp(2, *MAX.get_or_init(|| std::env::var("MASSIF_MESH_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(MESH_MAX)))
+}
+
+/// The finest mesh drawn, vertices a side.
+const MESH_MAX: usize = 2048;
+
 /// Triangles of an `n` × `n` grid, then of its four sides (see the vertex
 /// shader for how side vertices are numbered).
 fn grid_indices(n: usize) -> Vec<u32> {
@@ -1818,7 +1875,7 @@ impl TerrainView {
             grid: [data.n as f32, size, ex, lo * ex - size * 0.03],
             zenith: [zenith[0], zenith[1], zenith[2], haze],
             horizon: [horizon[0], horizon[1], horizon[2], r.exposure.max(0.05)],
-            sea: [self.sea_level * ex, r.sea as u8 as f32, data.slabs.len().min(MAX_SLABS) as f32, 0.0],
+            sea: [self.sea_level * ex, r.sea as u8 as f32, data.slabs.len().min(MAX_SLABS) as f32, mesh_side(data.n) as f32],
             clouds: [r.cloud_base * ex, (r.cloud_base + r.cloud_thickness.max(1.0)) * ex, r.cloud_cover.clamp(0.0, 1.0), r.cloud_density.max(0.0)],
             // Clouds left out by Settings ▸ Graphics, except in saved images.
             clouds2: [r.cloud_size.max(10.0), (r.cloud_seed % 1000) as f32 * 7.31, (r.clouds && (quality == Quality::Final || crate::graphics::get().clouds)) as u8 as f32, 0.0],
@@ -2049,6 +2106,47 @@ impl TerrainView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Frame times of the view of an 8192² relief, as it is shown and while
+    /// it turns: `MASSIF_PERF=1 cargo test --release -p massif-app
+    /// view_frame_times -- --nocapture` (`MASSIF_MESH_MAX=8192` for a mesh
+    /// of every sample, as before).
+    #[test]
+    fn view_frame_times() {
+        if std::env::var_os("MASSIF_PERF").is_none() {
+            return;
+        }
+        let instance = wgpu::Instance::default();
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else { return };
+        let mut limits = wgpu::Limits::default();
+        limits.max_texture_dimension_2d = adapter.limits().max_texture_dimension_2d;
+        limits.max_buffer_size = adapter.limits().max_buffer_size;
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: limits, ..Default::default() })).unwrap();
+        for n in [2048usize, 4096, 8192] {
+            let heights: Vec<f32> = (0..n * n).into_par_iter().map(|k| { let (x, z) = ((k % n) as f32 / n as f32, (k / n) as f32 / n as f32); 120.0 + 80.0 * (x * 9.0).sin() * (z * 7.0).cos() + 20.0 * (x * 61.0).sin() * (z * 53.0).sin() }).collect();
+            let data = Arc::new(ViewData { n, heights, colors: vec![[150, 140, 120, 255]; n * n], light: vec![[255, 255]; n * n], size: n as f32, exaggeration: 1.0, slabs: Vec::new(), water: Vec::new() });
+            let mut v = TerrainView::default();
+            v.renderer = Some(TerrainRenderer::with_samples(&device, &queue, 1));
+            let t = Instant::now();
+            v.set(data.clone());
+            let r = v.renderer.as_mut().unwrap();
+            r.upload(&data);
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            let upload = t.elapsed();
+            let target = r.make_target([1600, 900]);
+            let mut times = Vec::new();
+            for f in 0..30 {
+                v.camera.yaw = 0.6 + f as f32 * 0.05;
+                let u = v.uniforms(&data, 16.0 / 9.0, if f % 2 == 0 { Quality::Moving } else { Quality::Still });
+                let t = Instant::now();
+                v.renderer.as_mut().unwrap().render_to(&target, &u, false);
+                let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                times.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            times.sort_by(f64::total_cmp);
+            println!("{n}²: shown in {:.0} ms (upload and mesh), a frame turning: median {:.1} ms, worst {:.1} ms", upload.as_secs_f64() * 1000.0, times[15], times[29]);
+        }
+    }
 
     #[test]
     fn grids_have_two_triangles_per_cell_and_closed_sides() {

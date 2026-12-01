@@ -327,6 +327,29 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 impl Graph {
+    /// A fingerprint of what the graph makes: its nodes, settings, wires
+    /// and composites, without where they sit, the frames, the names and
+    /// notes the editor shows. Moving a node leaves it as it was.
+    pub fn content_hash(&self) -> u64 {
+        let mut g = self.clone();
+        g.ui.clear();
+        g.frames.clear();
+        g.editor = serde_json::Value::Null;
+        for n in g.nodes.values_mut() {
+            n.name = None;
+            n.note = None;
+        }
+        for c in g.components.values_mut() {
+            c.ui.clear();
+            c.frames.clear();
+            for n in c.nodes.values_mut() {
+                n.name = None;
+                n.note = None;
+            }
+        }
+        crate::util::hash_str(&serde_json::to_string(&g).unwrap_or_default())
+    }
+
     /// Whether `other` makes the same terrain: the same nodes and terrain
     /// settings, whatever the editor's layout.
     pub fn same_terrain(&self, other: &Graph) -> bool {

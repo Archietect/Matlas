@@ -256,6 +256,12 @@ pub struct TerrainPanel {
     /// The engine's counts when the graph last changed.
     cost_start: HashMap<String, (u64, f64)>,
     keys_for: (u64, u64),
+    /// The graph's revision last fingerprinted, its content's fingerprint,
+    /// and the revision of its content: bumped only when what the graph
+    /// makes changes, not when nodes move.
+    content: (u64, u64, u64),
+    /// The revision the document was last told of.
+    told: u64,
 
     pub look: ViewerLook,
     pub thumb_surface: Surface,
@@ -266,7 +272,7 @@ pub struct TerrainPanel {
     pub thumbs: HashMap<Shown, (TextureHandle, Picture)>,
     pub viewer: Option<(TextureHandle, Picture)>,
     asked: Option<Asked>,
-    asks: u64,
+    pub(super) asks: u64,
     pub events: Vec<Event>,
     /// The viewer's and the graph's share of the middle column's height.
     pub split: f32,
@@ -383,6 +389,8 @@ impl TerrainPanel {
             costs: HashMap::new(),
             cost_start: HashMap::new(),
             keys_for: (0, u64::MAX),
+            content: (0, 0, 0),
+            told: 0,
             look: ViewerLook::default(),
             thumb_surface: Surface::Clay,
             live_on: false,
@@ -1044,6 +1052,19 @@ impl TerrainPanel {
         }
     }
 
+    /// The revision of what the graph makes: the graph's revision when its
+    /// content changed since the last look, else the last one.
+    pub fn content_revision(&mut self) -> u64 {
+        if self.content.0 != self.revision {
+            let h = self.graph.content_hash();
+            if h != self.content.1 || self.content.0 == 0 {
+                self.content.2 = self.revision;
+            }
+            self.content = (self.revision, h, self.content.2);
+        }
+        self.content.2
+    }
+
     /// The folder the map's files are read from (empty before it is saved).
     pub(super) fn folder(&self) -> Option<&std::path::Path> {
         self.env_key.as_ref().map(|k| k.3.as_path()).filter(|p| !p.as_os_str().is_empty())
@@ -1507,11 +1528,18 @@ impl TerrainPanel {
                 }
             }
         }
+        // A change of layout alone (a node moved, a frame, a name) is the
+        // document's, saved with it, but makes nothing again.
+        if self.told != self.revision {
+            self.told = self.revision;
+            self.events.push(Event::Changed);
+        }
+        let revision = self.content_revision();
         let doc = if self.outer.is_empty() { None } else { Some(self.document()) };
         let doc = doc.as_ref().unwrap_or(&self.graph);
         // What each node's thumbnail is of, once composites unfold.
-        if self.keys_for != (self.revision, self.scope_revision) {
-            self.keys_for = (self.revision, self.scope_revision);
+        if self.keys_for != (revision, self.scope_revision) {
+            self.keys_for = (revision, self.scope_revision);
             let crumbs = self.crumbs();
             self.thumb_keys = self
                 .graph
@@ -1539,12 +1567,12 @@ impl TerrainPanel {
         }
         let shown = self.shown();
         let nodes = self.graph.nodes.len();
-        let key = (self.revision, shown.clone(), look, self.thumb_surface, nodes, self.space, thumb_px, self.env_revision, self.scope_revision);
+        let key = (revision, shown.clone(), look, self.thumb_surface, nodes, self.space, thumb_px, self.env_revision, self.scope_revision);
         if self.asked.as_ref() == Some(&key) {
             return;
         }
-        let graph_changed = self.asked.as_ref().is_none_or(|a| a.0 != self.revision || a.3 != self.thumb_surface || a.4 != nodes || a.5 != self.space || a.6 != thumb_px || a.7 != self.env_revision || a.8 != self.scope_revision);
-        let doc_changed = self.asked.as_ref().is_none_or(|a| a.0 != self.revision || a.5 != self.space || a.7 != self.env_revision);
+        let graph_changed = self.asked.as_ref().is_none_or(|a| a.0 != revision || a.3 != self.thumb_surface || a.4 != nodes || a.5 != self.space || a.6 != thumb_px || a.7 != self.env_revision || a.8 != self.scope_revision);
+        let doc_changed = self.asked.as_ref().is_none_or(|a| a.0 != revision || a.5 != self.space || a.7 != self.env_revision);
         self.asked = Some(key);
         if graph_changed {
             // What is made from now on is this version's cost.
@@ -1570,7 +1598,7 @@ impl TerrainPanel {
         let mut compiled = None;
         if let Some(live) = self.live.as_ref().filter(|_| self.live_on) {
             if doc_changed {
-                live.set_graph(doc, self.space, self.env.clone(), self.revision);
+                live.set_graph(doc, self.space, self.env.clone(), revision);
             }
             compiled = live.compiled();
         }

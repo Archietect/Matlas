@@ -1761,3 +1761,44 @@ fn the_points_table_renders() {
         }
     }
 }
+
+/// Moving a node, renaming it or framing it is layout: the previews are
+/// not asked for again and the viewer's resolution stays; a setting
+/// changed asks for them again, at that resolution.
+#[test]
+fn moving_a_node_makes_nothing_again() {
+    let mut panel = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), mountain_graph());
+    panel.look.resolution = 4096;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 700.0)).with_accessibility_check(false).build_ui_state(
+        |ui, p: &mut super::TerrainPanel| {
+            if ui.ctx().cumulative_pass_nr() == 0 {
+                crate::theme::install(ui.ctx());
+            }
+            p.ui(ui);
+        },
+        panel,
+    );
+    h.run_steps(4);
+    let asked = h.state().asks;
+    let id = "worn".to_owned();
+    for _ in 0..5 {
+        let g = h.state_mut().edit();
+        g.ui.entry(id.clone()).or_default().pos[0] += 12.0;
+        h.run_steps(1);
+    }
+    h.state_mut().end_edit();
+    h.state_mut().edit().nodes.get_mut(&id).unwrap().name = Some("Renamed".into());
+    h.state_mut().end_edit();
+    h.run_steps(3);
+    assert_eq!(h.state().asks, asked, "layout asked for the previews again");
+    assert_eq!(h.state().look.resolution, 4096);
+    // A setting changed is asked for again.
+    let kind = h.state().graph.nodes[&id].kind.clone();
+    let spec = massif_terrain::registry::spec(&kind).unwrap();
+    let param = spec.params.iter().find(|p| matches!(p.kind, massif_terrain::registry::ParamKind::Float { .. })).unwrap().name;
+    h.state_mut().edit().nodes.get_mut(&id).unwrap().params.insert(param.to_owned(), serde_json::json!(123.0));
+    h.state_mut().end_edit();
+    h.run_steps(3);
+    assert!(h.state().asks > asked);
+    assert_eq!(h.state().look.resolution, 4096);
+}
