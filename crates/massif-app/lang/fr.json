@@ -4292,5 +4292,12 @@
  "From the side": "Vu de côté",
  "Edit a terrain": "Modifier un terrain",
  "Its name, colour, blocks and how they mix, as WorldPainter's custom terrains": "Son nom, sa couleur, ses blocs et leur mélange, comme les terrains personnalisés de WorldPainter",
- "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Ce fichier s'arrête trop tôt, comme un téléchargement interrompu : la carte a été lue jusqu'où il va. Ce qui était enregistré après la coupure manque, souvent les terrains personnalisés (affichés Custom 1, Custom 2…) et les dernières tuiles. Récupérez le fichier complet pour tout importer."
+ "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Ce fichier s'arrête trop tôt, comme un téléchargement interrompu : la carte a été lue jusqu'où il va. Ce qui était enregistré après la coupure manque, souvent les terrains personnalisés (affichés Custom 1, Custom 2…) et les dernières tuiles. Récupérez le fichier complet pour tout importer.",
+ "Auto paint: whole map…": "Peinture auto : toute la carte…",
+ "Choose a style, then paint every column of the map in it": "Choisir un style, puis y peindre chaque colonne de la carte",
+ "Auto paint the whole map": "Peindre automatiquement toute la carte",
+ "Every column of the map painted in the style chosen, in one undoable step.": "Chaque colonne de la carte peinte dans le style choisi, en une étape annulable.",
+ "Each column as its biome calls for, by the paint rules of Automatic rules…": "Chaque colonne comme son biome le demande, selon les règles de peinture des Règles automatiques…",
+ "Made by hand in Auto paint's Tool Settings: {terrains}": "Fait à la main dans les Réglages de l'outil Peinture auto : {terrains}",
+ "A style of your own: {terrains}": "Un style à vous : {terrains}"
 }

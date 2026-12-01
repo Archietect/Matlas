@@ -4220,5 +4220,12 @@
  "From the side": "Von der Seite",
  "Edit a terrain": "Ein Gelände bearbeiten",
  "Its name, colour, blocks and how they mix, as WorldPainter's custom terrains": "Name, Farbe, Blöcke und ihre Mischung, wie WorldPainters eigene Gelände",
- "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Diese Datei endet zu früh, wie ein abgebrochener Download: Die Karte wurde so weit gelesen, wie sie reicht. Was nach dem Schnitt gespeichert war, fehlt, oft eigene Gelände (als Custom 1, Custom 2… gezeigt) und die letzten Kacheln. Holen Sie die ganze Datei erneut, um alles zu importieren."
+ "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Diese Datei endet zu früh, wie ein abgebrochener Download: Die Karte wurde so weit gelesen, wie sie reicht. Was nach dem Schnitt gespeichert war, fehlt, oft eigene Gelände (als Custom 1, Custom 2… gezeigt) und die letzten Kacheln. Holen Sie die ganze Datei erneut, um alles zu importieren.",
+ "Auto paint: whole map…": "Auto-Bemalung: ganze Karte…",
+ "Choose a style, then paint every column of the map in it": "Einen Stil wählen und dann jede Spalte der Karte darin malen",
+ "Auto paint the whole map": "Die ganze Karte automatisch malen",
+ "Every column of the map painted in the style chosen, in one undoable step.": "Jede Spalte der Karte im gewählten Stil gemalt, in einem Schritt rückgängig zu machen.",
+ "Each column as its biome calls for, by the paint rules of Automatic rules…": "Jede Spalte, wie ihr Biom es verlangt, nach den Malregeln der Automatischen Regeln…",
+ "Made by hand in Auto paint's Tool Settings: {terrains}": "Von Hand in den Werkzeug-Einstellungen der Auto-Bemalung gemacht: {terrains}",
+ "A style of your own: {terrains}": "Ein eigener Stil: {terrains}"
 }

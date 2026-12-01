@@ -203,7 +203,7 @@ A column keeps the biome it has when its ground agrees with it: a desert on sand
 
 Hovered over the map, they show what the brush would change, in its new colour; what already has what the land calls for (painted by an earlier stroke, say) is hatched, and a bar under the map names what the columns become and how much stays as it is. Biomes show on the map in its **Biome** mode.
 
-Both work with the brush, or over the whole map at once: **Whole map** in the tool settings, or **Edit ▸ Auto biome: whole map** and **Auto paint: whole map**. Over the whole map they run in the background, with their progress, and are one step to undo. **Rules…** sets the heights and slopes the land is read with, the biome of each kind of land and the terrains of each biome.
+Both work with the brush, or over the whole map at once: **Whole map** in the tool settings, or **Edit ▸ Auto biome: whole map** and **Auto paint: whole map…**. Over the whole map they run in the background, with their progress, and are one step to undo. **Auto paint: whole map…** asks the style to paint in first (set to the tool's; the tool takes the one chosen), where **Whole map** in Tool Settings paints in the style chosen above it. **Rules…** sets the heights and slopes the land is read with, the biome of each kind of land and the terrains of each biome.
 
 Hovered over the map, the brush shows in colour what would change.
 

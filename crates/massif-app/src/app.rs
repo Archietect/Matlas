@@ -491,6 +491,8 @@ enum Dialog {
     Preferences(PrefsSection),
     /// The rules of the automatic biomes (false) or paint (true).
     AutoRules(bool),
+    /// Auto paint over the whole map: the style chosen to paint it in.
+    AutoPaint(String),
     /// What an import brought in, with the file's thumbnail.
     /// The report of an import, its picture, and the ground covers of
     /// layer blocks it brought, each ticked to become the ground's own.
@@ -2873,6 +2875,97 @@ impl MassifApp {
         (start, close || response.should_close())
     }
 
+    /// Edit ▸ Auto paint: whole map…: the style to paint the whole map in,
+    /// `style` (as [`massif_core::auto::AutoRules::style`]). `Some(true)` to
+    /// paint, `Some(false)` when closed, `None` while it stays open.
+    fn auto_paint_dialog(ctx: &egui::Context, rules: &massif_core::auto::AutoRules, style: &mut String) -> Option<bool> {
+        use massif_core::auto::{PaintStyle, Preset};
+        let name = |s: &str| crate::i18n::tr_name(s).to_owned();
+        // The terrains of a style, each once, in the order of its parts.
+        let terrains = |st: &PaintStyle| {
+            let mut seen: Vec<&str> = Vec::new();
+            for z in st.zones() {
+                if !z.is_empty() && !seen.contains(&z) {
+                    seen.push(z);
+                }
+            }
+            seen.iter().map(|z| name(z)).collect::<Vec<_>>().join(", ")
+        };
+        // Custom only once it has terrains: an empty one paints nothing.
+        let custom = rules.custom.zones().iter().any(|z| !z.is_empty());
+        let shown = |s: &str| match s {
+            "" => tr!("Follow biome").to_owned(),
+            PaintStyle::CUSTOM => tr!("Custom").to_owned(),
+            s => name(s),
+        };
+        let about = match style.as_str() {
+            "" => tr!("Each column as its biome calls for, by the paint rules of Automatic rules…").to_owned(),
+            PaintStyle::CUSTOM => tr!("Made by hand in Auto paint's Tool Settings: {terrains}", terrains = terrains(&rules.custom)),
+            s => match Preset::by_name(s) {
+                Some(p) => name(p.describe()),
+                None => match rules.styles.iter().find(|st| st.name == s) {
+                    Some(st) => tr!("A style of your own: {terrains}", terrains = terrains(st)),
+                    None => String::new(),
+                },
+            },
+        };
+        let mut done = None;
+        let response = modal(ctx, "auto paint whole map").show(ctx, |ui| {
+            ui.set_width(440.0);
+            let pal = Palette::of(ui);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(theme::glyph(Icon::WandSparkles).to_string()).size(17.0).color(pal.accent));
+                ui.label(RichText::new(tr!("Auto paint the whole map")).bold().size(15.0));
+            });
+            ui.add_space(2.0);
+            ui.add(egui::Label::new(RichText::new(tr!("Every column of the map painted in the style chosen, in one undoable step.")).color(pal.weak)).wrap());
+            ui.add_space(10.0);
+            crate::widgets::well(ui, |ui| {
+                crate::widgets::row(ui, tr!("Style"), |ui| {
+                    crate::widgets::combo("auto paint whole map style").selected_text(shown(style)).width(210.0).height(360.0).truncate().show_ui(ui, |ui| {
+                        if ui.selectable_label(style.is_empty(), tr!("Follow biome")).clicked() {
+                            style.clear();
+                        }
+                        ui.separator();
+                        for p in Preset::ALL {
+                            if ui.selectable_label(*style == p.name(), name(p.name())).clicked() {
+                                *style = p.name().to_owned();
+                            }
+                        }
+                        if !rules.styles.is_empty() {
+                            ui.separator();
+                            for st in &rules.styles {
+                                if ui.selectable_label(*style == st.name, &st.name).clicked() {
+                                    style.clone_from(&st.name);
+                                }
+                            }
+                        }
+                        if custom {
+                            ui.separator();
+                            if ui.selectable_label(style == PaintStyle::CUSTOM, tr!("Custom")).clicked() {
+                                *style = PaintStyle::CUSTOM.to_owned();
+                            }
+                        }
+                    });
+                });
+            });
+            if !about.is_empty() {
+                ui.add_space(6.0);
+                ui.add(egui::Label::new(RichText::new(about).size(12.0).color(pal.weak)).wrap());
+            }
+            ui.add_space(14.0);
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                if ui.add(theme::primary_button(ui, tr!("Paint"))).clicked() {
+                    done = Some(true);
+                }
+                if crate::widgets::button(ui, tr!("Cancel")).clicked() {
+                    done = Some(false);
+                }
+            });
+        });
+        done.or(response.should_close().then_some(false))
+    }
+
     /// The dialog of a filter over the whole map, with a cold copy of the
     /// map for its pictures.
     fn open_reshape(&mut self, what: crate::reshape::WholeOp) {
@@ -4847,7 +4940,7 @@ impl MassifApp {
                 crate::select::invert(&mut self.doc);
             }
             Command::AutoBiome => self.tools.run_auto = Some(true),
-            Command::AutoPaint => self.tools.run_auto = Some(false),
+            Command::AutoPaint => self.dialog = Some(Dialog::AutoPaint(self.tools.auto.style.clone())),
             Command::AutoRules => self.dialog = Some(Dialog::AutoRules(false)),
             Command::WholeMap(what) => self.open_reshape(what),
             Command::AddReference => self.pick_reference(),
@@ -7901,6 +7994,16 @@ impl MassifApp {
                     None => self.dialog = Some(Dialog::Origin),
                 }
             }
+            Dialog::AutoPaint(mut style) => match Self::auto_paint_dialog(ctx, &self.tools.auto, &mut style) {
+                // The tool takes the style too: painted by hand after, the
+                // map goes on in the style it was painted in.
+                Some(true) => {
+                    self.tools.auto.style = style;
+                    self.tools.run_auto = Some(false);
+                }
+                Some(false) => {}
+                None => self.dialog = Some(Dialog::AutoPaint(style)),
+            },
             Dialog::RecordPerformance => {
                 let (start, close) = Self::record_performance_dialog(ctx);
                 if start {
@@ -18136,6 +18239,38 @@ mod tests {
         assert_eq!(h.state().doc.path, None, "the new map keeps no file of the other's");
     }
 
+    /// Edit ▸ Auto paint: whole map… asks the style, the tool's at first;
+    /// Cancel paints nothing, Paint paints in the style chosen, which the
+    /// tool takes too. Rendered with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn auto_paint_whole_map_asks_the_style() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness(ThemeChoice::Dark);
+        h.run_steps(2);
+        let ctx = h.ctx.clone();
+        h.state_mut().tools.auto.style = "Desert".into();
+        h.state_mut().command(&ctx, Command::AutoPaint);
+        h.run_steps(3);
+        assert!(matches!(&h.state().dialog, Some(Dialog::AutoPaint(s)) if s == "Desert"), "the tool's style, chosen");
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            h.render().unwrap().save(dir.join("auto-paint-whole-map.png")).unwrap();
+        }
+        h.get_by_label("Cancel").click();
+        h.run_steps(2);
+        assert!(h.state().dialog.is_none() && h.state().jobs.is_empty(), "nothing painted");
+        h.state_mut().command(&ctx, Command::AutoPaint);
+        h.run_steps(2);
+        if let Some(Dialog::AutoPaint(s)) = &mut h.state_mut().dialog {
+            *s = "Snowy".into();
+        }
+        h.run_steps(2);
+        h.get_by_label("Paint").click();
+        h.run_steps(2);
+        assert!(h.state().dialog.is_none(), "closed");
+        assert_eq!(h.state().tools.auto.style, "Snowy", "the tool takes the style");
+        assert_eq!(h.state().jobs.len(), 1, "auto paint started");
+    }
+
     /// The automatic tools over the whole map: biomes read from the land,
     /// shown by the biome mode, then the paint that follows a changed rule;
     /// and the dialog of their rules. Needs a GPU: runs with
@@ -23619,6 +23754,7 @@ mod tests {
         openers.push(("Update".into(), Box::new(|app: &mut MassifApp, _: &egui::Context| app.dialog = Some(Dialog::Update))));
         openers.push(("Crashed".into(), Box::new(|app: &mut MassifApp, _: &egui::Context| app.dialog = Some(Dialog::Crashed("index out of bounds: the len is 3 but the index is 7".into(), None)))));
         openers.push(("PointName".into(), Box::new(|app: &mut MassifApp, _: &egui::Context| app.dialog = Some(Dialog::PointName(None, "Before the rivers".into())))));
+        openers.push(("AutoPaint".into(), Box::new(|app: &mut MassifApp, ctx: &egui::Context| app.command(ctx, Command::AutoPaint))));
         openers.push(("SmoothTerrain".into(), Box::new(|app: &mut MassifApp, ctx: &egui::Context| app.command(ctx, Command::SmoothTerrain))));
         openers.push(("FloodAsk".into(), Box::new(|app: &mut MassifApp, _: &egui::Context| app.dialog = Some(Dialog::FloodAsk(crate::tools::FloodAsk { x: 0, z: 0, level: 70, columns: 65536, at_rim: false })))));
         // What is past the window with no dialog (the 3D View's header, cut

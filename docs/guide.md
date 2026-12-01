@@ -222,7 +222,7 @@ The menus hold every command, each item with its shortcut beside it (⌘ on a Ma
 
 - **Massif** (the Mac's app menu; the first menu on Windows and Linux): **About Massif**, **Settings…** (⌘,), **Check for Updates…**, **Full Screen** (F11), **Quit**.
 - **File**: **New World…** (⌘N), **Open…** (⌘O), **Import WorldPainter World…**, **Import Minecraft World…**, **Merge Massif Map…**, **New World from Height Map…**, **New World from a Real Place…**, **Open Recent**; **Save** (⌘S), **Save As…**, **Save Point…**, **World Information…**, **Import Report…** (after importing a WorldPainter world), **Game & mods…**; **Share Image…**, **Export Height Map…**, **Export Region…**, **Export Selection as Schematic…**, **Export to Minecraft…** (⌘E); **Run Script…**; **Import Pack…**, **Export Pack…**.
-- **Edit**: **Undo** and **Redo** (naming the step), **Select All**, **Deselect**, **Invert Selection**; **Auto biome: whole map**, **Auto paint: whole map**, **Automatic rules…**, **Smooth terrain…**, **Covers of Layers to Ground…**; **Whole map ▸** (Erosion, Thermal erosion, Rivers, Lakes, Smooth, Sharpen, Terraces, Strata, Scale and raise, then Snowfall… and Caves…), **Replace terrain…**, **Relief of a Real Place…**, **Import Mask…**, **Add Reference Image…**; **Ores…**, **Analyse the map…**.
+- **Edit**: **Undo** and **Redo** (naming the step), **Select All**, **Deselect**, **Invert Selection**; **Auto biome: whole map**, **Auto paint: whole map…** (asks the style), **Automatic rules…**, **Smooth terrain…**, **Covers of Layers to Ground…**; **Whole map ▸** (Erosion, Thermal erosion, Rivers, Lakes, Smooth, Sharpen, Terraces, Strata, Scale and raise, then Snowfall… and Caves…), **Replace terrain…**, **Relief of a Real Place…**, **Import Mask…**, **Add Reference Image…**; **Ores…**, **Analyse the map…**.
 - **View**: the theme (**Follow the system**, **Light**, **Dark**), **Fit the whole map**, **Show Annotations**, **Reset workspaces**.
 - **Help**: **Massif Help** (F1), **Keyboard shortcuts**, **Take the tour**, **Where are my WorldPainter tools?**, **Report a Problem…**, **Record Performance…**, **Join the Discord…**, **Home screen**.
 
@@ -968,8 +968,15 @@ brush (and its options) or over the whole map at once:
   of yours, in the menu with the others, and **Delete** takes it out.
   **Change…** makes a custom style of the one shown.
 
-Over the whole map (**Whole map** in Tool Settings, or Edit ▸ Auto biome /
-Auto paint: whole map) they run in the background, a progress bar and a
+Edit ▸ **Auto paint: whole map…** asks the style first: a **Style** menu of
+them all (Follow biome, Massif's, your presets, and Custom once it has
+terrains), set to the tool's, with a line on what the one chosen paints;
+**Paint** paints the whole map in it, and the tool takes it too, so that the
+brush goes on in the style the map was painted in. **Whole map** in Tool
+Settings paints in the style chosen just above it, without asking.
+
+Over the whole map (**Whole map** in Tool Settings, or Edit ▸ Auto biome:
+whole map and Auto paint: whole map…) they run in the background, a progress bar and a
 Cancel button in front of the map, and their result is one undoable step;
 the map is read by squares of 4 × 4 tiles and never decoded whole (a map
 of 44,544 × 33,536 blocks takes about 15 seconds). Hovered over the map,

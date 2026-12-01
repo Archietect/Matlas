@@ -4192,5 +4192,12 @@
  "From the side": "Сбоку",
  "Edit a terrain": "Изменить рельеф",
  "Its name, colour, blocks and how they mix, as WorldPainter's custom terrains": "Название, цвет, блоки и их смесь, как пользовательские рельефы WorldPainter",
- "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Этот файл обрывается раньше времени, как прерванная загрузка: карта прочитана, насколько возможно. Сохранённое после обрыва потеряно, часто пользовательские рельефы (показаны как Custom 1, Custom 2…) и последние тайлы. Скачайте файл целиком, чтобы импортировать всё."
+ "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Этот файл обрывается раньше времени, как прерванная загрузка: карта прочитана, насколько возможно. Сохранённое после обрыва потеряно, часто пользовательские рельефы (показаны как Custom 1, Custom 2…) и последние тайлы. Скачайте файл целиком, чтобы импортировать всё.",
+ "Auto paint: whole map…": "Автораскраска: вся карта…",
+ "Choose a style, then paint every column of the map in it": "Выбрать стиль и раскрасить в нём каждый столбец карты",
+ "Auto paint the whole map": "Автоматически раскрасить всю карту",
+ "Every column of the map painted in the style chosen, in one undoable step.": "Каждый столбец карты раскрашивается в выбранном стиле, одним шагом, который можно отменить.",
+ "Each column as its biome calls for, by the paint rules of Automatic rules…": "Каждый столбец так, как требует его биом, по правилам раскраски из «Автоматических правил…»",
+ "Made by hand in Auto paint's Tool Settings: {terrains}": "Задан вручную в настройках инструмента «Автораскраска»: {terrains}",
+ "A style of your own: {terrains}": "Ваш собственный стиль: {terrains}"
 }

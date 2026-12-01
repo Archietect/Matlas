@@ -318,7 +318,7 @@ pub fn menus(state: &State) -> Vec<Menu> {
         tipped(Command::InvertSelection, Icon::SquaresExclude, tr!("Invert Selection"), map && state.selected, tr!("Select what is not selected")),
         Entry::Separator,
         tipped(Command::AutoBiome, Icon::Earth, tr!("Auto biome: whole map"), map, tr!("Give every column the biome its land calls for")),
-        tipped(Command::AutoPaint, Icon::WandSparkles, tr!("Auto paint: whole map"), map, tr!("Paint every column as its biome calls for")),
+        tipped(Command::AutoPaint, Icon::WandSparkles, tr!("Auto paint: whole map…"), map, tr!("Choose a style, then paint every column of the map in it")),
         item(Command::AutoRules, Icon::Settings2, tr!("Automatic rules…"), map),
         tipped(Command::SmoothTerrain, Icon::ChartNoAxesColumn, tr!("Smooth terrain…"), map, tr!("The top of the land in partial blocks when it is exported: layers, slabs, stairs, terrain by terrain")),
         tipped(Command::LayerCovers, Icon::ChartNoAxesColumn, tr!("Covers of Layers to Ground…"), map, tr!("Ground covers of layer blocks, as Conquest Reforged maps lay them, made the land's own height and smoothed with layers")),
