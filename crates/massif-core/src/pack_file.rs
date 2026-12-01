@@ -133,6 +133,13 @@ pub enum PackMix {
         repeat: bool,
         slope: [f32; 2],
     },
+    Blobs {
+        size: f32,
+        #[serde(default)]
+        variation: f32,
+        #[serde(default)]
+        roughness: f32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -508,6 +515,11 @@ impl Pack {
                 if let PackMix::Patches { size } = &mut s.mix {
                     *size = finite(*size, 0.0, 1.0, "a patch size")?;
                 }
+                if let PackMix::Blobs { size, variation, roughness } = &mut s.mix {
+                    *size = finite(*size, 1.0, 256.0, "a blob size")?;
+                    *variation = finite(*variation, 0.0, 1.0, "a blob variation")?;
+                    *roughness = finite(*roughness, 0.0, 1.0, "a blob roughness")?;
+                }
             }
             if let Some(b) = &t.submerged_top {
                 check_state(&b.state)?;
@@ -671,6 +683,7 @@ impl Pack {
                     PackMix::Patches { size } => Mix::Patches { size },
                     PackMix::Beds => Mix::Beds,
                     PackMix::Heights { repeat, slope } => Mix::Heights { repeat, slope },
+                    PackMix::Blobs { size, variation, roughness } => Mix::Blobs { size, variation, roughness },
                 },
             })
             .collect();
@@ -928,6 +941,7 @@ fn terrain_of(reg: &Registry, t: &TerrainDef) -> PackTerrain {
                     Mix::Patches { size } => PackMix::Patches { size },
                     Mix::Beds => PackMix::Beds,
                     Mix::Heights { repeat, slope } => PackMix::Heights { repeat, slope },
+                    Mix::Blobs { size, variation, roughness } => PackMix::Blobs { size, variation, roughness },
                 },
             })
             .collect(),

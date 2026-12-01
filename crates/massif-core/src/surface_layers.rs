@@ -65,6 +65,12 @@ pub fn full_block_of(state: &str, known: &Known) -> Option<(String, u8)> {
         return Some(("minecraft:snow_block".into(), eighths));
     }
     let (shape, stem) = crate::block_families::shape_of(name)?;
+    // Leaves, branches and wood laid as slabs or layers on the ground (a
+    // forest's fallen leaves, Jack's `dead_cypress_leaves_slab` in an
+    // undergrowth) lie on it: their full block is no ground.
+    if !lies_as_ground(stem) {
+        return None;
+    }
     let layered = prop("layers").is_some() || known.has_property(name, "layers");
     let eighths = match (shape, prop("layers").and_then(|v| v.parse::<u8>().ok()), prop("type")) {
         (Shape::Layers, n, _) => n.unwrap_or(1),
@@ -92,6 +98,13 @@ pub fn full_block_of(state: &str, known: &Known) -> Option<(String, u8)> {
         Shape::Slab if layered && known.exists(name) => Some((format!("{name}[layers=8,type=bottom]"), eighths)),
         _ => None,
     }
+}
+
+/// Whether layers or slabs of `stem` can be the ground's own: not those
+/// of leaves, branches, wood, straw or wool, which lie on it.
+fn lies_as_ground(stem: &str) -> bool {
+    const LYING: [&str; 12] = ["leaves", "leaf", "branch", "twig", "log", "wood", "planks", "thatch", "hay", "straw", "wool", "carpet"];
+    !LYING.iter().any(|w| stem.contains(w))
 }
 
 /// The map's ground covers whose plants are layers of full blocks, all or
@@ -125,10 +138,12 @@ pub struct Grounded {
 
 /// Dimension `dim` of the map with the covers `chosen` turned into ground:
 /// on each column one grows on, the ground at its own precise height, its
-/// terrain one whose top block is the full block (the column's own when it
-/// already is, else one made of that block over the column's terrain, once
-/// for each cover and block), the cover gone. The whole map is smoothed
-/// with layers, every terrain allowed them, so that the ground with no
+/// terrain one whose top block is the full block: the column's own when its
+/// top already has the cover's blocks, else one terrain made for the cover
+/// (its blocks over the strata of the terrain it lies on most), one a
+/// cover however many terrains it lies on; the cover gone. The whole map is smoothed
+/// with layers (a block's slab where it has none), every terrain allowed
+/// them, so that the ground with no
 /// cover meets it level. The covers are removed from the map's layers. Returned with the
 /// map's settings and registry as they become, to replace as one step.
 pub fn to_ground(dimension: &Dimension, meta: &WorldMeta, registry: &Registry, chosen: &[SurfaceCover]) -> Grounded {
@@ -137,94 +152,107 @@ pub fn to_ground(dimension: &Dimension, meta: &WorldMeta, registry: &Registry, c
     let mut dim = dimension.clone();
     let seed = meta.seed as u64;
     let by_cover: HashMap<u16, &SurfaceCover> = chosen.iter().map(|c| (c.cover, c)).collect();
-    // The terrain of each (terrain under it, cover), made once: the
-    // terrain under it where its top already has all the cover's blocks,
-    // else one of the cover's blocks in its mix over that terrain (one
-    // terrain for a cover of several blocks, not one a block).
-    let mut terrains: HashMap<(u16, u16), u16> = HashMap::new();
-    // The terrains made, with the cover, the terrain under and the columns.
-    let mut made: Vec<(u16, u16, u16, usize)> = Vec::new();
-    let mut columns = 0;
-    let positions: Vec<TilePos> = dim.ground().positions().collect();
-    for pos in positions {
-        let has = dim.ground().view(pos).is_some_and(|t| {
-            by_cover.keys().any(|&c| t.stacked.holds(crate::layer_stack::Kind::Cover, c))
-                || match t.cover.uniform_value() {
-                    Some(v) => by_cover.contains_key(&v),
-                    None => t.cover.dense().iter().any(|v| by_cover.contains_key(v)),
-                }
-        });
-        if !has {
-            continue;
+    // The covers chosen on a column, from the ground up, each with whether
+    // its layers grow there (not its other plants, nor bare ground).
+    let on = |tile: &crate::tile::Tile, reg: &Registry, i: usize, x: i32, z: i32| -> Vec<(u16, bool)> {
+        tile.stacked
+            .covers_under(i)
+            .into_iter()
+            .chain(std::iter::once(tile.cover.get(i)))
+            .filter_map(|c| by_cover.get(&c))
+            .map(|cover| (cover.cover, reg.cover(cover.cover).and_then(|d| d.growth(x, z, seed)).is_some_and(|g| matches!(cover.plants.get(g.plant), Some(Some(_))))))
+            .collect()
+    };
+    // The cover of layers that makes a column's ground: of those whose
+    // layers grow there, the last laid (the highest of the stack), as
+    // WorldPainter's last cover wins.
+    let lying = |tile: &crate::tile::Tile, reg: &Registry, i: usize, x: i32, z: i32| -> Option<u16> { on(tile, reg, i, x, z).into_iter().rev().find(|c| c.1).map(|c| c.0) };
+    let holds = |t: &crate::tile::Tile| {
+        by_cover.keys().any(|&c| t.stacked.holds(crate::layer_stack::Kind::Cover, c))
+            || match t.cover.uniform_value() {
+                Some(v) => by_cover.contains_key(&v),
+                None => t.cover.dense().iter().any(|v| by_cover.contains_key(v)),
+            }
+    };
+    let positions: Vec<TilePos> = dim.ground().positions().filter(|&p| dim.ground().view(p).is_some_and(|t| holds(&t))).collect();
+    // The terrains each cover lies on, by columns.
+    let mut under: HashMap<(u16, u16), usize> = HashMap::new();
+    for &pos in &positions {
+        let Some(tile) = dim.ground().view(pos) else { continue };
+        let (ox, oz) = pos.origin();
+        for i in 0..crate::TILE_AREA {
+            if let Some(c) = lying(&tile, &reg, i, ox + (i & 127) as i32, oz + (i >> 7) as i32) {
+                *under.entry((c, tile.terrain.get(i))).or_default() += 1;
+            }
         }
+    }
+    // A terrain already topped with all a cover's blocks stays as it is;
+    // elsewhere the cover makes one terrain of its own (never one for each
+    // terrain it lies on): its blocks, in its weights, over the strata of
+    // the terrain it lies on most.
+    let tops_with = |reg: &Registry, cover: &SurfaceCover, base: u16| {
+        let tops: Vec<&str> = reg.terrain(TerrainId(base)).strata.first().map(|s| s.blocks.iter().map(|b| reg.block(b.0).name()).collect()).unwrap_or_default();
+        cover.blocks().iter().all(|b| tops.contains(b))
+    };
+    let mut made: HashMap<u16, u16> = HashMap::new();
+    for cover in chosen {
+        let most = under.iter().filter(|((c, base), _)| *c == cover.cover && !tops_with(&reg, cover, *base)).max_by_key(|((_, base), n)| (**n, std::cmp::Reverse(*base))).map(|((_, base), _)| *base);
+        let Some(most) = most else { continue };
+        let Some(def) = reg.cover(cover.cover) else { continue };
+        let color = def.color;
+        let weights: Vec<u32> = def.plants.iter().map(|p| p.1 as u32).collect();
+        // The cover's full blocks, weighed as its plants.
+        let mut mix: Vec<(String, u32)> = Vec::new();
+        for ((full, _), w) in cover.plants.iter().zip(&weights).filter_map(|(p, w)| p.as_ref().map(|p| (p, *w))) {
+            match mix.iter_mut().find(|(b, _)| b == full) {
+                Some(m) => m.1 += w.max(1),
+                None => mix.push((full.clone(), w.max(1))),
+            }
+        }
+        let below = reg.terrain(TerrainId(most)).clone();
+        let blocks = mix.iter().map(|(b, w)| (reg.intern_block(b, color), (*w).min(u16::MAX as u32) as u16)).collect();
+        let mut strata = vec![Stratum { blocks, depth: (1, 1), mix: Default::default() }];
+        strata.extend(below.strata.iter().skip(1).cloned());
+        let name = unique_name(&reg, &cover.name);
+        reg.terrains.push(TerrainDef { name, group: below.group.clone(), color, strata, submerged_top: None, biome_hint: below.biome_hint });
+        made.insert(cover.cover, (reg.terrains.len() - 1) as u16);
+    }
+    let mut columns = 0;
+    for pos in positions {
         let Some(tile) = dim.ground_mut().tile_mut(pos) else { continue };
         let (ox, oz) = pos.origin();
         for i in 0..crate::TILE_AREA {
-            // The lowest cover of layers of the column's stack, the one
-            // lying on the ground.
-            let Some(cover) = tile.stacked.covers_under(i).iter().chain(std::iter::once(&tile.cover.get(i))).find_map(|c| by_cover.get(c)) else { continue };
             let (x, z) = (ox + (i & 127) as i32, oz + (i >> 7) as i32);
-            let Some(def) = reg.cover(cover.cover) else { continue };
-            let color = def.color;
-            let Some(growth) = def.growth(x, z, seed) else { continue };
-            let weights: Vec<u32> = def.plants.iter().map(|p| p.1 as u32).collect();
-            if !matches!(cover.plants.get(growth.plant), Some(Some(_))) {
+            let here = on(tile, &reg, i, x, z);
+            if here.is_empty() {
                 continue;
-            }
-            let base = tile.terrain.get(i);
-            let terrain = *terrains.entry((base, cover.cover)).or_insert_with(|| {
-                // The cover's full blocks, weighed as its plants.
-                let mut mix: Vec<(String, u32)> = Vec::new();
-                for ((full, _), w) in cover.plants.iter().zip(&weights).filter_map(|(p, w)| p.as_ref().map(|p| (p, *w))) {
-                    match mix.iter_mut().find(|(b, _)| b == full) {
-                        Some(m) => m.1 += w.max(1),
-                        None => mix.push((full.clone(), w.max(1))),
-                    }
-                }
-                let under = reg.terrain(TerrainId(base)).clone();
-                let tops: Vec<&str> = under.strata.first().map(|s| s.blocks.iter().map(|b| reg.block(b.0).name()).collect()).unwrap_or_default();
-                if mix.iter().all(|(b, _)| tops.contains(&b.as_str())) {
-                    return base;
-                }
-                let blocks = mix.iter().map(|(b, w)| (reg.intern_block(b, color), (*w).min(u16::MAX as u32) as u16)).collect();
-                let mut strata = vec![Stratum { blocks, depth: (1, 1), mix: Default::default() }];
-                strata.extend(under.strata.iter().skip(1).cloned());
-                let name = unique_name(&reg, &cover.name);
-                reg.terrains.push(TerrainDef { name, group: under.group.clone(), color, strata, submerged_top: None, biome_hint: under.biome_hint });
-                let t = (reg.terrains.len() - 1) as u16;
-                made.push((t, cover.cover, base, 0));
-                t
-            });
-            if let Some(m) = made.iter_mut().find(|m| m.0 == terrain) {
-                m.3 += 1;
             }
             // The cover's layers become the top of the land where it is:
             // the ground keeps its precise height, its top block the full
             // block, smoothed with layers as the land around it, so that
             // ground with a cover and ground without one meet level.
-            tile.terrain.set(i, terrain);
-            if tile.cover.get(i) == cover.cover {
-                let next = tile.stacked.pop_cover(i).unwrap_or(0);
-                tile.cover.set(i, next);
-            } else {
-                tile.stacked.remove(i, crate::layer_stack::Kind::Cover, cover.cover);
+            if let Some(&(cover, _)) = here.iter().rev().find(|c| c.1) {
+                let base = tile.terrain.get(i);
+                let terrain = if tops_with(&reg, by_cover[&cover], base) { base } else { made[&cover] };
+                tile.terrain.set(i, terrain);
+                tile.slabs.set(i, crate::shapes::value(None, false));
+                columns += 1;
             }
-            tile.slabs.set(i, crate::shapes::value(None, false));
-            columns += 1;
+            // Every chosen cover goes from the column, but where one that
+            // is not all layers grows its other plants (its stones stay).
+            for &(cover, layers) in &here {
+                if !layers && !by_cover[&cover].all_layers() {
+                    continue;
+                }
+                if tile.cover.get(i) == cover {
+                    let next = tile.stacked.pop_cover(i).unwrap_or(0);
+                    tile.cover.set(i, next);
+                } else {
+                    tile.stacked.remove(i, crate::layer_stack::Kind::Cover, cover);
+                }
+            }
         }
         tile.compact();
-    }
-    // A cover lying on several terrains: the terrain made over the one it
-    // covers most takes the cover's name, the others say what they lie on.
-    for m in &made {
-        reg.terrains[m.0 as usize].name.clear();
-    }
-    let mut order = made.clone();
-    order.sort_by_key(|m| (m.1, std::cmp::Reverse(m.3), m.0));
-    for (k, &(t, cover, base, _)) in order.iter().enumerate() {
-        let own = &by_cover[&cover].name;
-        let name = if k == 0 || order[k - 1].1 != cover { own.clone() } else { format!("{own} on {}", reg.terrains[base as usize].name) };
-        reg.terrains[t as usize].name = unique_name(&reg, &name);
     }
     dim.ground_mut().take_dirty();
     dim.ground_mut().freeze();
@@ -239,8 +267,12 @@ pub fn to_ground(dimension: &Dimension, meta: &WorldMeta, registry: &Registry, c
             None if meta.smooth.on => meta.smooth.shapes_of(&reg, TerrainId(t as u16)),
             None => crate::shapes::ShapeSet::NONE,
         };
-        if !shapes.has(Shape::Layers) || !meta.smooth.terrains.contains_key(&name) {
+        // Layers, and the slab of a block that has no layers (Jack's green
+        // terracotta of steep slopes, its deepslate): by halves rather
+        // than whole steps.
+        if !shapes.has(Shape::Layers) || !shapes.has(Shape::Slab) || !meta.smooth.terrains.contains_key(&name) {
             shapes.set(Shape::Layers, true);
+            shapes.set(Shape::Slab, true);
             meta.smooth.terrains.insert(name, shapes);
         }
     }
@@ -275,7 +307,7 @@ mod tests {
     }
 
     fn mods() -> HashMap<String, Vec<String>> {
-        [("conquest:grass_block_layer", vec!["layers"]), ("conquest:sand_layer", vec!["layers"]), ("conquest:sand", vec![]), ("conquest:small_stones", vec![])].into_iter().map(|(k, v)| (k.to_owned(), v.into_iter().map(str::to_owned).collect())).collect()
+        [("conquest:grass_block_layer", vec!["layers"]), ("conquest:sand_layer", vec!["layers"]), ("conquest:sand", vec![]), ("conquest:small_stones", vec![]), ("conquest:dead_cypress_leaves_slab", vec!["layers", "type"])].into_iter().map(|(k, v)| (k.to_owned(), v.into_iter().map(str::to_owned).collect())).collect()
     }
 
     #[test]
@@ -286,6 +318,7 @@ mod tests {
         assert_eq!(full_block_of("conquest:sand_layer[layers=8]", &k), Some(("conquest:sand".into(), 8)));
         assert_eq!(full_block_of("minecraft:snow[layers=2]", &k), Some(("minecraft:snow_block".into(), 2)));
         assert_eq!(full_block_of("conquest:small_stones", &k), None);
+        assert_eq!(full_block_of("conquest:dead_cypress_leaves_slab[layers=8,type=bottom]", &k), None, "fallen leaves lie on the ground (Jack's G24 Undergrowth)");
         assert_eq!(full_block_of("minecraft:water", &k), None);
     }
 
@@ -334,13 +367,13 @@ mod tests {
         assert_eq!((made.name.as_str(), g.registry.block(made.strata[0].blocks[0].0).name()), ("Thick grass", "minecraft:grass_block"));
         assert!(g.registry.covers[thin as usize - 1].removed && g.registry.covers[full as usize - 1].removed && !g.registry.covers[stones as usize - 1].removed);
         assert!(g.meta.smooth.on, "the whole map smoothed");
-        assert!((0..g.registry.terrains.len()).all(|t| g.meta.smooth.shapes_of(&g.registry, TerrainId(t as u16)) == crate::shapes::ShapeSet::of(&[Shape::Layers])), "every terrain with layers, and only layers");
+        assert!((0..g.registry.terrains.len()).all(|t| g.meta.smooth.shapes_of(&g.registry, TerrainId(t as u16)) == crate::shapes::ShapeSet::of(&[Shape::Layers, Shape::Slab])), "every terrain with layers, or its slab where it has none");
     }
 
     /// Jack's "Mixed Upland Layer": one cover of the layers of several
     /// blocks (and small stones) over a terrain. Turned into ground it makes
-    /// one terrain of those blocks in their weights, not one a block; over
-    /// a second terrain, one more, named for it; a cover whose blocks the
+    /// one terrain of those blocks in their weights, not one a block, and no
+    /// other for a second terrain it lies on; a cover whose blocks the
     /// terrain's top already has makes none.
     #[test]
     fn a_cover_of_several_blocks_makes_one_terrain() {
@@ -370,9 +403,8 @@ mod tests {
         let g = to_ground(&world.dims[0], &world.meta, &world.registry, &found);
         let made: Vec<&TerrainDef> = g.registry.terrains[before..].iter().collect();
         let names: Vec<&str> = made.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names.len(), 2, "one terrain a terrain under the cover, not one a block: {names:?}");
-        let main = made.iter().find(|t| t.name == "Upland Layer").unwrap_or_else(|| panic!("{names:?}"));
-        assert!(made.iter().any(|t| t.name == "Upland Layer on Dirt"), "{names:?}");
+        assert_eq!(names, ["Upland Layer"], "one terrain for the cover, not one a block nor one a terrain under it (Jack's thousands of \"… on …\")");
+        let main = made[0];
         let top: Vec<(&str, u16)> = main.strata[0].blocks.iter().map(|&(b, w)| (g.registry.block(b).name(), w)).collect();
         assert_eq!(top, [("minecraft:grass_block", 2), ("conquest:sand", 1), ("minecraft:snow_block", 1)]);
         assert_eq!(main.strata[1..], g.registry.terrains[grass as usize].strata[1..], "over the grass's own strata");
@@ -380,6 +412,38 @@ mod tests {
         assert!((0..16 * 128).all(|i| t.terrain.get(i) == grass && t.cover.get(i) == 0), "grass layers over grass: the grass itself");
         let stones = (16 * 128..crate::TILE_AREA).filter(|&i| t.cover.get(i) == upland).count();
         assert!(stones > 1500 && (16 * 128..crate::TILE_AREA).all(|i| (t.cover.get(i) == upland) == (t.terrain.get(i) == grass || t.terrain.get(i) == dirt)), "the stones stay a cover over the terrain: {stones}");
+    }
+
+    /// Jack's "Mixed Upland Layers" left beside the terrain it made: two
+    /// covers of layers laid on the same columns. The last laid (the
+    /// highest) makes the ground, as in WorldPainter, and neither is left.
+    #[test]
+    fn stacked_covers_of_layers_all_go() {
+        use crate::layer_stack::{Entry, Kind};
+        let mods = mods();
+        let k = known(&mods);
+        let mut world = crate::generate::generate(&crate::generate::GenParams { tiles_x: 1, tiles_z: 1, ..Default::default() });
+        let reg = &mut world.registry;
+        let dirt = reg.terrain_by_name("Dirt").unwrap().0;
+        let mut def = |name: &str, state: &str| {
+            let mut c = CoverDef::new(name, [90, 140, 60], &[(state, 1)], 1.0);
+            c.soil_only = false;
+            reg.add_cover(c)
+        };
+        let (upland, sand) = (def("Mixed Upland Layers", "conquest:grass_block_layer[layers=3]"), def("Sand Layers", "conquest:sand_layer[layers=2]"));
+        let found: Vec<SurfaceCover> = surface_covers(&world.registry, &k).into_iter().filter(|c| c.cover == upland || c.cover == sand).collect();
+        let pos = world.dims[0].ground().positions().next().unwrap();
+        let mut tile = Tile::ground(70.0, dirt, NO_FLUID);
+        for i in 0..crate::TILE_AREA {
+            tile.cover.set(i, sand);
+            tile.stacked.set(i, &[Entry::new(Kind::Cover, upland, 255)]);
+        }
+        world.dims[0].ground_mut().insert(pos, tile);
+        let g = to_ground(&world.dims[0], &world.meta, &world.registry, &found);
+        let t = g.dimension.ground().view(pos).unwrap();
+        assert!((0..crate::TILE_AREA).all(|i| t.cover.get(i) == 0 && t.stacked.covers_under(i).is_empty()), "no cover of layers left");
+        let top = crate::shapes::top_block(&g.registry, TerrainId(t.terrain.get(0))).unwrap();
+        assert_eq!(g.registry.block(top).name(), "conquest:sand", "the last laid wins");
     }
 
     /// A WorldPainter map of Conquest Reforged, the mod not read: its covers

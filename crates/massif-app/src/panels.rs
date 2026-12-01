@@ -4687,6 +4687,8 @@ enum GroupAction {
     Place(u16, u16, bool),
     /// A terrain's map colour, or its own again (`None`).
     Colour(u16, Option<[u8; 3]>),
+    /// Its settings to open.
+    Edit(u16),
 }
 
 /// The Terrain panel: the map's terrains in categories the user orders,
@@ -4787,7 +4789,14 @@ pub fn terrain_panel(ui: &mut Ui, tools: &mut ToolState, reg: &mut Registry, sol
         if response.clicked() {
             *picked = Some(i as u16);
         }
+        if response.double_clicked() {
+            actions.push(GroupAction::Edit(i as u16));
+        }
         response.context_menu(|ui| {
+            if crate::widgets::button(ui, theme::with_icon(Icon::SlidersHorizontal, tr!("Settings…"))).on_hover_text(tr!("Its name, colour, blocks and how they mix, as WorldPainter's custom terrains")).clicked() {
+                actions.push(GroupAction::Edit(i as u16));
+                ui.close();
+            }
             // Its colour on the map, the user's or its own.
             let set = reg.terrain_color_set(i as u16);
             ui.horizontal(|ui| {
@@ -4966,7 +4975,7 @@ pub fn terrain_panel(ui: &mut Ui, tools: &mut ToolState, reg: &mut Registry, sol
         actions.push(GroupAction::NewGroup(None));
     }
     let made = ground_blocks(ui, reg, blocks, &needle);
-    let mut edited = sorted_imported || actions.iter().any(|a| !matches!(a, GroupAction::Replace(_) | GroupAction::Place(..)));
+    let mut edited = sorted_imported || actions.iter().any(|a| !matches!(a, GroupAction::Replace(_) | GroupAction::Place(..) | GroupAction::Edit(_)));
     for action in actions {
         match action {
             GroupAction::Move(t, g) => reg.move_terrain(t, &g),
@@ -4991,6 +5000,7 @@ pub fn terrain_panel(ui: &mut Ui, tools: &mut ToolState, reg: &mut Registry, sol
             }
             GroupAction::Delete(g) => reg.delete_terrain_group(&g, if g == "Other" { "Imported" } else { "Other" }),
             GroupAction::Replace(t) => tools.replace_terrain = Some(t),
+            GroupAction::Edit(t) => tools.edit_terrain = Some(t),
             GroupAction::Place(t, target, after) => tools.place_terrain = Some((t, target, after)),
             GroupAction::Colour(t, c) => {
                 reg.set_terrain_color(t, c);

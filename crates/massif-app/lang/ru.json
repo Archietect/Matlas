@@ -4172,5 +4172,18 @@
  "Between heights": "Между высотами",
  "From over the ground": "От уровня над землёй",
  "Up to over the ground": "До уровня над землёй",
- "Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is.": "Следует за землёй под кистью: например, лесной биом в кронах деревьев над пустыней. Листья и трава принимают цвет биома, в котором находятся; небо, туман, дождь и музыка следуют биому, где стоит игрок."
+ "Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is.": "Следует за землёй под кистью: например, лесной биом в кронах деревьев над пустыней. Листья и трава принимают цвет биома, в котором находятся; небо, туман, дождь и музыка следуют биому, где стоит игрок.",
+ "Terrain settings": "Настройки рельефа",
+ "Beds": "Пласты",
+ "Blobs larger here and smaller there": "Пятна то крупнее, то мельче",
+ "Frayed edges rather than round ones": "Рваные края вместо круглых",
+ "Repeat": "Повторять",
+ "X angle": "Угол X",
+ "Z angle": "Угол Z",
+ "Count": "Количество",
+ "From above": "Сверху",
+ "From the side": "Сбоку",
+ "Edit a terrain": "Изменить рельеф",
+ "Its name, colour, blocks and how they mix, as WorldPainter's custom terrains": "Название, цвет, блоки и их смесь, как пользовательские рельефы WorldPainter",
+ "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Этот файл обрывается раньше времени, как прерванная загрузка: карта прочитана, насколько возможно. Сохранённое после обрыва потеряно, часто пользовательские рельефы (показаны как Custom 1, Custom 2…) и последние тайлы. Скачайте файл целиком, чтобы импортировать всё."
 }

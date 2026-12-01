@@ -49,7 +49,7 @@ top left.
 | Paint a biome; Automatic Biomes | **Paint biome**; **Auto biome** | Tools ▸ Paint; Biomes panel |
 | The Layers palette (Frost, trees, plants, Resources…) | The **Layers** panel and the Decor tools: Ground cover, Objects, Tree sizes, Underground pockets, Combined layer | Right of the WorldPainter workspace |
 | Custom layers, Import layer (`.layer`) | **Import WorldPainter layer…** | Top of the Layers panel |
-| Custom terrains and materials | Every block of the game and of your mods; block palettes | Blocks panel; Settings for mods |
+| Custom terrains and materials | Every block of the game and of your mods; block palettes; a terrain's settings (Noise, Blobs, Layers) | Blocks panel; Terrain panel ▸ right-click ▸ Settings…; Settings for mods |
 | Brushes, custom brushes folder | **Brushes**, **Custom Brushes** (WorldPainter's brushes folders are read in place) | Brushes panel |
 | Brush intensity `1`–`0`, rotation `⌥3` `⌥4` `⌥9` | The same keys | Brush Settings |
 | Flood (`⌥F`) | **Flood** | Tools ▸ Water |
@@ -107,9 +107,15 @@ becomes a layer of the Layers panel, painted where it was:
   (Conquest's slabs by eighths, `*_slab[layers=N]`, count too) (its terrain
   stays when its top already has all the cover's blocks). A cover of the
   layers of several blocks makes one terrain of those blocks, mixed in the
-  cover's weights, over the terrain it lies on (and one more, named "… on
-  …", for each other terrain it lies on), not one terrain a block. Smooth terrain then lays layers on the whole
-  map, the ground with no cover too, so that ground that had a cover and
+  cover's weights, over the strata of the terrain it lies on most: one
+  terrain a cover, never one for each cover and terrain it lies on nor one
+  a block. Where two covers of layers were laid on the same blocks, the
+  last laid makes the ground, as in WorldPainter, and neither is left
+  beside it. Layers or slabs of leaves, branches and wood (fallen
+  `dead_cypress_leaves_slab` in an undergrowth) lie on the ground: their
+  cover stays a cover. Smooth terrain then lays layers on the whole
+  map, the ground with no cover too (half slabs on a block that has no
+  layers, as the green terracotta of steep slopes), so that ground that had a cover and
   ground that had none meet level, with no seam a block high where the
   cover ended (WorldPainter lays the cover over the ground, a block higher
   than the ground beside it); the map, the 3D view, the

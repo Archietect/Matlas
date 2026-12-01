@@ -539,6 +539,8 @@ enum Dialog {
     Report(Box<crate::report_view::ReportForm>),
     /// The settings of one layer of the Layers panel.
     Layer(crate::layers::Kind, usize),
+    /// A terrain's settings (its menu in the Terrain panel ▸ Settings…).
+    Terrain(Box<crate::terrain_window::TerrainWindow>),
     /// What WorldPainter `.layer` files became.
     LayerImport(Vec<crate::layers::LayerImport>),
     /// File ▸ World Information…: the world's settings, size and memory.
@@ -5878,6 +5880,11 @@ impl MassifApp {
                     let ctx = ui.ctx().clone();
                     self.command(&ctx, Command::ReplaceTerrain(Some(t)));
                 }
+                if let Some(t) = self.tools.edit_terrain.take()
+                    && (t as usize) < self.doc.world.registry.terrains.len()
+                {
+                    self.dialog = Some(Dialog::Terrain(Box::new(crate::terrain_window::TerrainWindow::new(&self.doc.world.registry, t))));
+                }
                 // A terrain dragged to sort: one step to undo.
                 if let Some((t, target, after)) = self.tools.place_terrain.take() {
                     let mut new = self.doc.world.registry.clone();
@@ -6311,6 +6318,26 @@ impl MassifApp {
                 }
                 if keep {
                     self.dialog = Some(Dialog::Layer(kind, n));
+                }
+            }
+            Dialog::Terrain(mut window) => {
+                use crate::terrain_window::Outcome;
+                let mut outcome = Outcome::Open;
+                let response = modal(ctx, "terrain settings").show(ctx, |ui| outcome = window.ui(ui, &self.doc.world.registry, &mut self.blocks));
+                match outcome {
+                    Outcome::Apply => {
+                        let mut new = self.doc.world.registry.clone();
+                        let blocks = &self.blocks;
+                        let reg = &self.doc.world.registry;
+                        if window.apply(&mut new, &|state: &str| crate::terrain_window::colour(reg, blocks, state)) {
+                            let meta = self.doc.world.meta.clone();
+                            self.doc.history.replace_settings(&mut self.doc.world, meta, new, tr!("Edit a terrain"));
+                            self.doc.mark_changed();
+                            self.map_cache.invalidate_all();
+                        }
+                    }
+                    Outcome::Open if !response.should_close() => self.dialog = Some(Dialog::Terrain(window)),
+                    _ => {}
                 }
             }
             Dialog::Help(mut state) => {
@@ -7561,6 +7588,13 @@ impl MassifApp {
                         let size = tex.size_vec2();
                         let scale = (520.0 / size.x).min(220.0 / size.y).min(1.0);
                         ui.image((tex.id(), size * scale));
+                        ui.add_space(6.0);
+                    }
+                    // A file cut short: what comes after the cut is missing.
+                    if report.cut_short {
+                        crate::widgets::well(ui, |ui| {
+                            ui.label(RichText::new(tr!("This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.")).color(pal.danger));
+                        });
                         ui.add_space(6.0);
                     }
                     // First, the mods the world is made of and that are not read.

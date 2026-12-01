@@ -439,6 +439,12 @@ pub struct Parser<'a, R: Read> {
     depth: usize,
     /// Bytes read so far.
     pub position: u64,
+    /// Read a stream cut short (a download that stopped) as far as it
+    /// goes: at its end every object open is closed with what it has, its
+    /// missing fields null or zero.
+    pub salvage: bool,
+    /// Whether the stream ended early (with `salvage`).
+    pub ended: bool,
 }
 
 impl<'a, R: Read> Parser<'a, R> {
@@ -455,6 +461,8 @@ impl<'a, R: Read> Parser<'a, R> {
             hook: None,
             depth: 0,
             position: 4,
+            salvage: false,
+            ended: false,
         })
     }
 
@@ -473,7 +481,15 @@ impl<'a, R: Read> Parser<'a, R> {
             let chunk = left.min(1 << 20);
             let at = buf.len();
             buf.resize(at + chunk, 0);
-            self.r.read_exact(&mut buf[at..])?;
+            if self.ended {
+                // Past the end: zeros, no more than an array already read
+                // asks for.
+                left -= chunk;
+                continue;
+            }
+            if let Err(e) = self.r.read_exact(&mut buf[at..]) {
+                self.cut(e)?;
+            }
             left -= chunk;
         }
         self.position += n as u64;
@@ -481,17 +497,29 @@ impl<'a, R: Read> Parser<'a, R> {
     }
 
     fn u8(&mut self) -> Result<u8> {
-        let mut b = [0u8; 1];
-        self.r.read_exact(&mut b)?;
-        self.position += 1;
-        Ok(b[0])
+        Ok(self.array_of::<1>()?[0])
     }
 
     fn array_of<const N: usize>(&mut self) -> Result<[u8; N]> {
         let mut b = [0u8; N];
-        self.r.read_exact(&mut b)?;
+        if !self.ended
+            && let Err(e) = self.r.read_exact(&mut b)
+        {
+            self.cut(e)?;
+            b = [0; N];
+        }
         self.position += N as u64;
         Ok(b)
+    }
+
+    /// A read that failed: the stream's end when salvaging, else an error.
+    fn cut(&mut self, e: io::Error) -> Result<()> {
+        if self.salvage {
+            self.ended = true;
+            Ok(())
+        } else {
+            Err(e.into())
+        }
     }
 
     fn u16(&mut self) -> Result<u16> {
@@ -565,6 +593,9 @@ impl<'a, R: Read> Parser<'a, R> {
 
     fn object(&mut self) -> Result<Value> {
         let tag = self.u8()?;
+        if self.ended {
+            return Ok(Value::Null);
+        }
         self.object_tagged(tag)
     }
 
@@ -575,7 +606,11 @@ impl<'a, R: Read> Parser<'a, R> {
         }
         let result = self.object_inner(tag);
         self.depth -= 1;
-        result
+        // What the end of a stream cut short leaves half read: nothing.
+        match result {
+            Err(JavaError::Corrupt(_)) if self.ended => Ok(Value::Null),
+            r => r,
+        }
     }
 
     fn object_inner(&mut self, tag: u8) -> Result<Value> {
@@ -632,7 +667,10 @@ impl<'a, R: Read> Parser<'a, R> {
 
     fn class_desc(&mut self) -> Result<Option<Handle>> {
         let tag = self.u8()?;
-        self.class_desc_tagged(tag)
+        match self.class_desc_tagged(tag) {
+            Err(JavaError::Corrupt(_)) if self.ended => Ok(None),
+            r => r,
+        }
     }
 
     fn class_desc_tagged(&mut self, tag: u8) -> Result<Option<Handle>> {
@@ -709,7 +747,11 @@ impl<'a, R: Read> Parser<'a, R> {
     fn annotation(&mut self) -> Result<Vec<Item>> {
         let mut items = Vec::new();
         loop {
-            match self.u8()? {
+            let tag = self.u8()?;
+            if self.ended {
+                return Ok(items);
+            }
+            match tag {
                 TC_ENDBLOCKDATA => return Ok(items),
                 TC_BLOCKDATA => {
                     let n = self.u8()? as usize;
@@ -751,6 +793,9 @@ impl<'a, R: Read> Parser<'a, R> {
 
     fn new_object(&mut self) -> Result<Value> {
         let Some(desc) = self.class_desc()? else {
+            if self.ended {
+                return Ok(Value::Null);
+            }
             return corrupt("object without a class");
         };
         let h = self.new_handle(Content::Pending);
@@ -816,7 +861,7 @@ impl<'a, R: Read> Parser<'a, R> {
         if n < 0 {
             return corrupt("negative array length");
         }
-        let n = n as usize;
+        let n = if self.ended { 0 } else { n as usize };
         let element = name.as_bytes().get(1).copied().unwrap_or(0);
         let data = match element {
             b'B' => Array::Byte(self.bytes(n)?),
@@ -830,6 +875,9 @@ impl<'a, R: Read> Parser<'a, R> {
             b'L' | b'[' => {
                 let mut items = Vec::with_capacity(n.min(1 << 16));
                 for _ in 0..n {
+                    if self.ended {
+                        break;
+                    }
                     items.push(self.object()?);
                 }
                 Array::Object(items)

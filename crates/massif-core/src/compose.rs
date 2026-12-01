@@ -964,6 +964,7 @@ pub fn stratum_block(s: &crate::registry::Stratum, x: i32, y: i32, z: i32, seed:
             let (wx, wy, wz) = (fx + warp(0x0077_6172_7031), fy + 0.5 * warp(0x0077_6172_7032), fz + warp(0x0077_6172_7033));
             pick(&s.blocks, hash3(wx.floor() as i32, wy.floor() as i32, wz.floor() as i32, seed ^ 0x7061_7463_6865))
         }
+        Mix::Blobs { size, variation, roughness } => blob_block(&s.blocks, x, y, z, seed, size, variation, roughness),
         Mix::Beds => {
             let total: i32 = s.blocks.iter().map(|b| b.1 as i32).sum::<i32>().max(1);
             // The beds dip a little to the east and waver.
@@ -995,6 +996,97 @@ pub fn stratum_block(s: &crate::registry::Stratum, x: i32, y: i32, z: i32, seed:
             s.blocks[s.blocks.len() - 1].0
         }
     }
+}
+
+/// The block of a [`Mix::Blobs`](crate::registry::Mix::Blobs) mix at
+/// `(x, y, z)`: as WorldPainter's blobs, the blocks from the rarest up,
+/// each with a smooth noise of its own, taking the place where its noise
+/// is among the highest its share of what is left (so that each covers its
+/// weight's share), the most common where none does.
+#[allow(clippy::too_many_arguments)]
+pub fn blob_block(blocks: &[(BlockId, u16)], x: i32, y: i32, z: i32, seed: u64, size: f32, variation: f32, roughness: f32) -> BlockId {
+    if blocks.len() == 1 {
+        return blocks[0].0;
+    }
+    let mut left: u32 = blocks.iter().map(|b| b.1 as u32).sum::<u32>().max(1);
+    let roughness = roughness.clamp(0.0, 1.0);
+    // Larger blobs here, smaller there.
+    let scale = size.max(1.0) * if variation > 0.0 { 2f32.powf(variation.clamp(0.0, 1.0) * 2.0 * (value3(x as f32 / 96.0, 0.0, z as f32 / 96.0, seed ^ 0x7661_7269) - 0.5) * 2.0) } else { 1.0 };
+    let (fx, fy, fz) = (x as f32 / scale, y as f32 / scale, z as f32 / scale);
+    // A level's blocks lie at one height of the noise: its values spread
+    // as they do there.
+    let cdf = blob_cdf(roughness, fy - fy.floor());
+    // The rarest first; the same weights in their order.
+    let mut order: [u8; 32] = std::array::from_fn(|k| k as u8);
+    let n = blocks.len().min(32);
+    order[..n].sort_by_key(|&k| (blocks[k as usize].1, k));
+    for &k in &order[..n - 1] {
+        let w = blocks[k as usize].1 as u32;
+        let share = w as f32 / left as f32;
+        left = left.saturating_sub(w).max(1);
+        let salt = seed ^ 0x626c_6f62_0000 ^ ((k as u64 + 1) << 20);
+        let v = blob_noise(fx, fy, fz, salt, roughness);
+        if quantile(&cdf, v) >= 1.0 - share {
+            return blocks[k as usize].0;
+        }
+    }
+    blocks[order[n - 1] as usize].0
+}
+
+/// The noise of a block's blobs: smooth, with a finer one over it as
+/// rough as asked.
+#[inline]
+fn blob_noise(x: f32, y: f32, z: f32, seed: u64, roughness: f32) -> f32 {
+    let base = value3(x, y, z, seed);
+    if roughness <= 0.0 {
+        return base;
+    }
+    let fine = value3(x * 3.1 + 17.3, y * 3.1 + 5.9, z * 3.1 + 11.1, seed ^ 0x726f_7567);
+    base * (1.0 - 0.45 * roughness) + fine * 0.45 * roughness
+}
+
+/// Where `v` falls among the values of the blob noise (0 to 1), from its
+/// distribution sampled once.
+#[inline]
+fn quantile(cdf: &[f32; 257], v: f32) -> f32 {
+    let k = cdf.partition_point(|&c| c < v);
+    if k == 0 {
+        return 0.0;
+    }
+    if k >= cdf.len() {
+        return 1.0;
+    }
+    let (a, b) = (cdf[k - 1], cdf[k]);
+    ((k - 1) as f32 + if b > a { (v - a) / (b - a) } else { 0.0 }) / 256.0
+}
+
+/// The distribution of the blob noise at each tenth of roughness, on a
+/// level `fy` (0 to 1) between two of the noise's: 257 values, the noise
+/// at each 256th of the samples. On a level of the noise's own, its values
+/// spread wider than between two.
+fn blob_cdf(roughness: f32, fy: f32) -> &'static [f32; 257] {
+    const LEVELS: usize = 5;
+    static TABLES: std::sync::OnceLock<Vec<[f32; 257]>> = std::sync::OnceLock::new();
+    let tables = TABLES.get_or_init(|| {
+        (0..=10)
+            .flat_map(|r| (0..LEVELS).map(move |l| (r, l)))
+            .map(|(r, l)| {
+                const SAMPLES: usize = 32_768;
+                let level = l as f32 / (2 * (LEVELS - 1)) as f32;
+                let mut v: Vec<f32> = (0..SAMPLES)
+                    .map(|i| {
+                        // Anywhere on that level, in a square of 1,024.
+                        let at = |axis: i32| (hash3(i as i32, axis, 13, 0x6364_6600) % 1_048_576) as f32 / 1024.0;
+                        blob_noise(at(0), (i % 1000) as f32 + level, at(2), 0x5eed, r as f32 / 10.0)
+                    })
+                    .collect();
+                v.sort_by(f32::total_cmp);
+                std::array::from_fn(|k| v[(k * (SAMPLES - 1)) / 256])
+            })
+            .collect()
+    });
+    let level = ((fy.min(1.0 - fy).max(0.0) * 2.0 * (LEVELS - 1) as f32).round() as usize).min(LEVELS - 1);
+    &tables[(roughness * 10.0).round().clamp(0.0, 10.0) as usize * LEVELS + level]
 }
 
 /// A smooth value noise in `0..1`, trilinear between random values at the

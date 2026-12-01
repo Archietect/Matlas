@@ -334,7 +334,18 @@ impl Job {
         let label = tr!("Importing {file}", file = display_name(&path));
         let p = progress.clone();
         Job::spawn(JobKind::Import, label, Some(progress as Arc<dyn JobProgress>), ctx, move || {
-            match massif_legacy::import_world(&path, Some(&p)) {
+            // A file cut short (a download that stopped): read again as far
+            // as it goes, the report saying so.
+            let result = match massif_legacy::import_world(&path, Some(&p)) {
+                Err(massif_legacy::ImportError::Damaged(_)) if !p.cancel.load(std::sync::atomic::Ordering::Relaxed) => {
+                    p.salvage.store(true, std::sync::atomic::Ordering::Relaxed);
+                    p.read.store(0, std::sync::atomic::Ordering::Relaxed);
+                    p.tiles.store(0, std::sync::atomic::Ordering::Relaxed);
+                    massif_legacy::import_world(&path, Some(&p))
+                }
+                r => r,
+            };
+            match result {
                 Ok((world, report)) => Outcome::Imported {
                     world,
                     report: Box::new(report),

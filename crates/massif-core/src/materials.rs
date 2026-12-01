@@ -151,7 +151,7 @@ pub fn vanilla_recipe(name: &str) -> Option<Recipe> {
                 blocks: s.blocks.iter().map(|&(b, w)| (state(b), w)).collect(),
                 depth: s.depth,
                 patches: match s.mix {
-                    Mix::Patches { size } => Some(size),
+                    Mix::Patches { size } | Mix::Blobs { size, .. } => Some(size),
                     _ => None,
                 },
             })
@@ -237,7 +237,7 @@ pub fn read(reg: &Registry, name: &str) -> Palette {
                     blocks: s.blocks.iter().map(|&(b, w)| (state(b), w)).collect(),
                     depth: s.depth,
                     patches: match s.mix {
-                        Mix::Patches { size } => Some(size),
+                        Mix::Patches { size } | Mix::Blobs { size, .. } => Some(size),
                         _ => None,
                     },
                 })

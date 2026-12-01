@@ -4200,5 +4200,18 @@
  "Between heights": "Zwischen Höhen",
  "From over the ground": "Ab über dem Boden",
  "Up to over the ground": "Bis über dem Boden",
- "Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is.": "Folgt dem Boden unter dem Pinsel: etwa ein Waldbiom in den Baumkronen über einer Wüste. Blätter und Gras nehmen die Farbe des Bioms an, in dem sie stehen; Himmel, Nebel, Regen und Musik folgen dem Biom, in dem der Spieler ist."
+ "Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is.": "Folgt dem Boden unter dem Pinsel: etwa ein Waldbiom in den Baumkronen über einer Wüste. Blätter und Gras nehmen die Farbe des Bioms an, in dem sie stehen; Himmel, Nebel, Regen und Musik folgen dem Biom, in dem der Spieler ist.",
+ "Terrain settings": "Geländeeinstellungen",
+ "Beds": "Bänke",
+ "Blobs larger here and smaller there": "Kleckse hier größer und dort kleiner",
+ "Frayed edges rather than round ones": "Ausgefranste statt runder Ränder",
+ "Repeat": "Wiederholen",
+ "X angle": "X-Winkel",
+ "Z angle": "Z-Winkel",
+ "Count": "Anzahl",
+ "From above": "Von oben",
+ "From the side": "Von der Seite",
+ "Edit a terrain": "Ein Gelände bearbeiten",
+ "Its name, colour, blocks and how they mix, as WorldPainter's custom terrains": "Name, Farbe, Blöcke und ihre Mischung, wie WorldPainters eigene Gelände",
+ "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Diese Datei endet zu früh, wie ein abgebrochener Download: Die Karte wurde so weit gelesen, wie sie reicht. Was nach dem Schnitt gespeichert war, fehlt, oft eigene Gelände (als Custom 1, Custom 2… gezeigt) und die letzten Kacheln. Holen Sie die ganze Datei erneut, um alles zu importieren."
 }

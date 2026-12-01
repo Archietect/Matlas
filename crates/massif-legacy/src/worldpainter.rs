@@ -59,6 +59,9 @@ pub struct ImportProgress {
     /// Tiles converted so far.
     pub tiles: AtomicUsize,
     pub cancel: AtomicBool,
+    /// Read a file cut short (a download that stopped) as far as it goes,
+    /// rather than refuse it: what comes after the cut is missing.
+    pub salvage: AtomicBool,
 }
 
 impl ImportProgress {
@@ -115,6 +118,10 @@ pub struct ImportReport {
     pub dropped: Vec<(String, u64)>,
     /// The terrains made for the import.
     pub created_terrains: Vec<String>,
+    /// The file ended early and was read as far as it goes (see
+    /// [`ImportProgress::salvage`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cut_short: bool,
     /// Imported from a Minecraft world (not a WorldPainter one).
     pub minecraft: bool,
 }
@@ -801,11 +808,14 @@ pub(crate) fn read_mixed(a: &Arena, v: Value) -> Option<CustomMaterial> {
     let mix = match mode {
         _ if rows.len() < 2 => Mix::Grain,
         "BLOBS" => {
-            // Blobs of WorldPainter's tiny size times the material's scale
-            // and its rows', on average.
+            // Blobs of WorldPainter's tiny size (4.099 blocks) times the
+            // material's scale and its rows', on average; rows of blobs of
+            // different sizes, blobs that vary in size.
             let scale = if float("scale") > 0.0 { float("scale") } else { 1.0 };
             let rows_scale = scales.iter().sum::<f32>() / scales.len().max(1) as f32;
-            Mix::Patches { size: (4.099 * scale * rows_scale).max(1.0) }
+            let (lo, hi) = scales.iter().fold((f32::MAX, 0f32), |(lo, hi), &s| (lo.min(s), hi.max(s)));
+            let variation = if hi > lo { ((hi - lo) / (hi + lo)).clamp(0.0, 1.0) } else { 0.0 };
+            Mix::Blobs { size: (4.099 * scale * rows_scale).max(1.0), variation, roughness: 0.0 }
         }
         "LAYERED" => {
             let repeat = a.field(v, "repeat").and_then(|r| a.bool(r)).unwrap_or(false);
@@ -862,12 +872,14 @@ pub fn import_stream<R: Read + Send>(reader: R, progress: &ImportProgress) -> Re
     let converted: Mutex<HashMap<Handle, (TilePos, Blob, After)>> = Mutex::new(HashMap::new());
     let mut histogram = [0u64; 256];
     let mut damaged_tiles = 0;
+    let mut cut_short = false;
     let beaches = crate::terrains::Beaches::new(&mapper.registry);
 
     // In place: the parse runs on this thread (whose stack the caller
     // chose) while tiles are encoded on the pool.
     let (tops, arena) = rayon::in_place_scope(|s| -> Result<(Vec<Value>, Arena), ImportError> {
         let mut parser = Parser::new(reader).map_err(|e| damaged(e, progress))?;
+        parser.salvage = progress.salvage.load(Ordering::Relaxed);
         let mut hook = TileHook {
             mapper: &mut mapper,
             layers: &mut layers,
@@ -898,6 +910,7 @@ pub fn import_stream<R: Read + Send>(reader: R, progress: &ImportProgress) -> Re
                 }
             };
             let arena = std::mem::take(&mut parser.arena);
+            cut_short = parser.ended;
             drop(parser);
             outcome.map(|()| (tops, arena))
         };
@@ -917,7 +930,7 @@ pub fn import_stream<R: Read + Send>(reader: R, progress: &ImportProgress) -> Re
         }
         return Err(ImportError::NotWorldPainter);
     };
-    let mut report = ImportReport::default();
+    let mut report = ImportReport { cut_short, ..Default::default() };
     if let Some(entries) = tops.first().and_then(|m| arena.map_entries(*m)) {
         for (k, v) in entries {
             if arena.string(k) == Some("org.pepsoft.worldpainter.wp.version") {
@@ -2144,6 +2157,26 @@ mod tests {
         let bytes = synthetic_world();
         let truncated = &bytes[..bytes.len() / 2];
         assert!(matches!(import_stream(truncated, &progress), Err(ImportError::Damaged(_))));
+    }
+
+    /// A file cut short (Jack's download that stopped) is read as far as
+    /// it goes when asked to: wherever it is cut, the import ends without a
+    /// fault, and cut near its end it brings the world, saying it was cut.
+    #[test]
+    fn a_world_cut_short_is_read_as_far_as_it_goes() {
+        let bytes = synthetic_world();
+        let progress = ImportProgress::default();
+        progress.salvage.store(true, Ordering::Relaxed);
+        for cut in (1..bytes.len()).step_by((bytes.len() / 97).max(1)) {
+            match import_stream(&bytes[..cut], &progress) {
+                Ok((_, report)) => assert!(report.cut_short, "cut at {cut} of {}", bytes.len()),
+                Err(e) => assert!(matches!(e, ImportError::NotWorldPainter | ImportError::Damaged(_)), "cut at {cut}: {e}"),
+            }
+        }
+        let (world, report) = import_stream(&bytes[..bytes.len() - 8], &progress).expect("most of the world");
+        assert!(report.cut_short && !world.dims.is_empty());
+        let (_, whole) = import_stream(&bytes[..], &progress).expect("the whole world");
+        assert!(!whole.cut_short, "a whole file is not cut");
     }
 
     /// The user's own worlds, when present: `MASSIF_WORLD_SAMPLES` lists

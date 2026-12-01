@@ -694,6 +694,8 @@ pub struct ToolState {
     /// window opens Replace terrain… with it.
     #[serde(skip)]
     pub replace_terrain: Option<u16>,
+    /// A terrain whose settings to open (its menu ▸ Settings…).
+    pub edit_terrain: Option<u16>,
     /// A terrain dragged onto another in the Terrain panel: put before it
     /// (or after, `true`), one step to undo, by the window.
     #[serde(skip)]
@@ -1350,6 +1352,7 @@ impl Default for ToolState {
             filter_pick: None,
             filter_pick_at: None,
             replace_terrain: None,
+            edit_terrain: None,
             place_terrain: None,
             terrain_recoloured: false,
             eyedrop_at: None,

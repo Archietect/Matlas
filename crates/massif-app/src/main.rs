@@ -5,6 +5,7 @@
 mod i18n;
 mod file_names;
 mod inspect;
+mod terrain_window;
 mod access;
 mod analysis;
 mod video;

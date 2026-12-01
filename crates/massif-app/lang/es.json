@@ -4197,5 +4197,18 @@
  "Between heights": "Entre alturas",
  "From over the ground": "Desde sobre el suelo",
  "Up to over the ground": "Hasta sobre el suelo",
- "Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is.": "Sigue el suelo bajo el pincel: un bioma de bosque en las copas de los árboles sobre un desierto, por ejemplo. Las hojas y la hierba toman el color del bioma donde están; el cielo, la niebla, la lluvia y la música siguen el bioma donde está el jugador."
+ "Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is.": "Sigue el suelo bajo el pincel: un bioma de bosque en las copas de los árboles sobre un desierto, por ejemplo. Las hojas y la hierba toman el color del bioma donde están; el cielo, la niebla, la lluvia y la música siguen el bioma donde está el jugador.",
+ "Terrain settings": "Ajustes del terreno",
+ "Beds": "Estratos",
+ "Blobs larger here and smaller there": "Manchas más grandes aquí y más pequeñas allí",
+ "Frayed edges rather than round ones": "Bordes deshilachados en vez de redondos",
+ "Repeat": "Repetir",
+ "X angle": "Ángulo X",
+ "Z angle": "Ángulo Z",
+ "Count": "Cantidad",
+ "From above": "Desde arriba",
+ "From the side": "De lado",
+ "Edit a terrain": "Editar un terreno",
+ "Its name, colour, blocks and how they mix, as WorldPainter's custom terrains": "Su nombre, color, bloques y cómo se mezclan, como los terrenos personalizados de WorldPainter",
+ "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Este archivo termina antes de tiempo, como una descarga interrumpida: el mapa se leyó hasta donde llega. Falta lo que se guardó después del corte, a menudo los terrenos personalizados (mostrados como Custom 1, Custom 2…) y las últimas teselas. Vuelve a obtener el archivo completo para importarlo todo."
 }

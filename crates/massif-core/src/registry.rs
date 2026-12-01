@@ -98,6 +98,18 @@ pub enum Mix {
     /// Patches of about `size` blocks across, each of one block drawn by
     /// its weight, their edges wavering.
     Patches { size: f32 },
+    /// Blobs, as a WorldPainter custom terrain of blobs lays them: the
+    /// most common block all around, each other block in rounded blobs of
+    /// about `size` blocks across, as many as its weight asks for, the
+    /// rarest over the others. `variation` (0 to 1) makes the blobs larger
+    /// here and smaller there; `roughness` (0 to 1) frays their edges.
+    Blobs {
+        size: f32,
+        #[serde(default)]
+        variation: f32,
+        #[serde(default)]
+        roughness: f32,
+    },
     /// Horizontal beds, as in a cliff of sedimentary rock: the blocks in
     /// their order upwards, each as many blocks thick as its weight,
     /// repeating, dipping a little and wavering.

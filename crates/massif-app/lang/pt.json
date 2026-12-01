@@ -4197,5 +4197,18 @@
  "Between heights": "Entre alturas",
  "From over the ground": "A partir do solo",
  "Up to over the ground": "Até acima do solo",
- "Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is.": "Segue o solo sob o pincel: um bioma de floresta nas copas das árvores sobre um deserto, por exemplo. As folhas e a relva tomam a cor do bioma onde estão; o céu, o nevoeiro, a chuva e a música seguem o bioma onde o jogador está."
+ "Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is.": "Segue o solo sob o pincel: um bioma de floresta nas copas das árvores sobre um deserto, por exemplo. As folhas e a relva tomam a cor do bioma onde estão; o céu, o nevoeiro, a chuva e a música seguem o bioma onde o jogador está.",
+ "Terrain settings": "Definições do terreno",
+ "Beds": "Estratos",
+ "Blobs larger here and smaller there": "Manchas maiores aqui e menores ali",
+ "Frayed edges rather than round ones": "Bordas desfiadas em vez de redondas",
+ "Repeat": "Repetir",
+ "X angle": "Ângulo X",
+ "Z angle": "Ângulo Z",
+ "Count": "Quantidade",
+ "From above": "De cima",
+ "From the side": "De lado",
+ "Edit a terrain": "Editar um terreno",
+ "Its name, colour, blocks and how they mix, as WorldPainter's custom terrains": "O nome, a cor, os blocos e como se misturam, como os terrenos personalizados do WorldPainter",
+ "This file ends early, as a download that stopped does: the map was read as far as it goes. What was saved after the cut is missing, often custom terrains (shown as Custom 1, Custom 2…) and the last tiles. Get the whole file again to import all of it.": "Este ficheiro acaba antes do tempo, como uma transferência interrompida: o mapa foi lido até onde vai. Falta o que foi guardado depois do corte, muitas vezes os terrenos personalizados (mostrados como Custom 1, Custom 2…) e os últimos mosaicos. Obtenha de novo o ficheiro completo para importar tudo."
 }
