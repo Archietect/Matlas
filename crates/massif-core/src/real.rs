@@ -631,6 +631,10 @@ pub struct Samples {
     pub metres: Vec<f32>,
     /// The lakes found in the heights (see [`crate::coast::find_lakes`]).
     pub lakes: crate::coast::Lakes,
+    /// How smooth the coasts are, 0 to 1: the heights read between the
+    /// samples by a cubic through them at 0, rounder toward 1 (see
+    /// [`SMOOTH_COAST`]).
+    pub smooth: f32,
 }
 
 impl Samples {
@@ -648,7 +652,7 @@ impl Samples {
                 source.metres(area, bx / area.blocks_per_metre, bz / area.blocks_per_metre).unwrap_or(f32::NAN)
             })
             .collect();
-        Samples { spacing, nx, nz, metres, lakes: Default::default() }
+        Samples { spacing, nx, nz, metres, lakes: Default::default(), smooth: SMOOTH_COAST }
     }
 
     /// The lowest and highest real heights read, `None` when none was.
@@ -692,19 +696,24 @@ impl Samples {
         // shaped.
         self.lakes = crate::coast::find_lakes(&self.metres, self.nx, self.nz, mps, water);
         let coast = crate::coast::shape(&mut self.metres, self.nx, self.nz, mps, square);
+        crate::coast::round(&mut self.metres, self.nx, self.nz, mps, self.smooth);
         crate::coast::dig_lakes(&mut self.metres, self.nx, self.nz, mps, &self.lakes);
         Prepared { missing, coast, lakes: self.lakes.levels.len() }
     }
 
     /// The level of the lake at `(bx, bz)` blocks from the area's
-    /// north-west corner, in metres: the nearest sample's.
+    /// north-west corner, in metres: its edge read smooth between the
+    /// samples (see [`Samples::at`]), its level the highest of the lakes
+    /// around.
     pub fn lake_at(&self, bx: f64, bz: f64) -> Option<f32> {
-        if self.lakes.levels.is_empty() {
+        if self.lakes.levels.is_empty() || !self.flag_at(bx, bz, |k| self.lakes.level(k).is_some()) {
             return None;
         }
-        let i = ((bx / self.spacing).floor().max(0.0) as usize).min(self.nx - 1);
-        let j = ((bz / self.spacing).floor().max(0.0) as usize).min(self.nz - 1);
-        self.lakes.level(j * self.nx + i)
+        self.lake_near(bx, bz).or_else(|| {
+            let i = ((bx / self.spacing).floor().max(0.0) as usize).min(self.nx - 1);
+            let j = ((bz / self.spacing).floor().max(0.0) as usize).min(self.nz - 1);
+            self.lakes.level(j * self.nx + i)
+        })
     }
 
     /// The highest level of the lakes among the four samples `(bx, bz)` is
@@ -727,25 +736,98 @@ impl Samples {
     }
 
     /// The real height at `(bx, bz)` blocks from the area's north-west
-    /// corner, bilinear; `None` where there is no data.
+    /// corner, bicubic over the 4 × 4 samples around it (see [`Kernel`]),
+    /// so that the coastline, where the heights cross the sea's level, is a
+    /// smooth curve rather than the samples' steps; `None` where there is
+    /// no data.
     pub fn at(&self, bx: f64, bz: f64) -> Option<f32> {
-        let u = (bx / self.spacing - 0.5).clamp(0.0, (self.nx - 1) as f64);
-        let v = (bz / self.spacing - 0.5).clamp(0.0, (self.nz - 1) as f64);
-        let (i, j) = (u.floor() as usize, v.floor() as usize);
-        let (i1, j1) = ((i + 1).min(self.nx - 1), (j + 1).min(self.nz - 1));
-        let (fu, fv) = ((u - i as f64) as f32, (v - j as f64) as f32);
+        let k = Kernel::new(self, bx, bz);
         let at = |i: usize, j: usize| self.metres[j * self.nx + i];
-        let (a, b, c, d) = (at(i, j), at(i1, j), at(i, j1), at(i1, j1));
-        if [a, b, c, d].iter().all(|m| m.is_finite()) {
-            let top = a + (b - a) * fu;
-            let bottom = c + (d - c) * fu;
-            Some(top + (bottom - top) * fv)
-        } else {
+        let (a, b, c, d) = (at(k.i[1], k.j[1]), at(k.i[2], k.j[1]), at(k.i[1], k.j[2]), at(k.i[2], k.j[2]));
+        if ![a, b, c, d].iter().all(|m| m.is_finite()) {
             // At the edge of the data: the nearest sample that has some.
-            let near = at(u.round() as usize, v.round() as usize);
-            near.is_finite().then_some(near)
+            let near = at(k.near.0, k.near.1);
+            return near.is_finite().then_some(near);
+        }
+        match k.sum(|i, j| at(i, j)) {
+            // Never past the four samples it is read between: a cubic
+            // overshoots a sharp step (a cliff or a coast).
+            Some(m) => Some(m.clamp(a.min(b).min(c).min(d), a.max(b).max(c).max(d))),
+            // A sample of the ring without data: bilinear.
+            None => {
+                let (fu, fv) = k.frac;
+                let top = a + (b - a) * fu;
+                let bottom = c + (d - c) * fu;
+                Some(top + (bottom - top) * fv)
+            }
         }
     }
+
+    /// Whether `(bx, bz)` is on the side of `of` (one flag a sample) where
+    /// it is set, the flags read with the heights' kernel: the edge of what
+    /// they mark is a smooth curve through the samples rather than their
+    /// squares.
+    fn flag_at(&self, bx: f64, bz: f64, of: impl Fn(usize) -> bool) -> bool {
+        let k = Kernel::new(self, bx, bz);
+        k.sum(|i, j| if of(j * self.nx + i) { 1.0 } else { 0.0 }).is_some_and(|w| w >= 0.5)
+    }
+}
+
+/// How smooth a real place's coasts are by default (see [`Samples::smooth`]).
+pub const SMOOTH_COAST: f32 = 0.5;
+
+/// The 4 × 4 samples a point of the map is read between, and their weights:
+/// a cubic that goes through the samples (Catmull-Rom) blended toward one
+/// that rounds them (a B-spline) by [`Samples::smooth`].
+struct Kernel {
+    i: [usize; 4],
+    j: [usize; 4],
+    wu: [f32; 4],
+    wv: [f32; 4],
+    frac: (f32, f32),
+    near: (usize, usize),
+}
+
+impl Kernel {
+    fn new(s: &Samples, bx: f64, bz: f64) -> Kernel {
+        let u = (bx / s.spacing - 0.5).clamp(0.0, (s.nx - 1) as f64);
+        let v = (bz / s.spacing - 0.5).clamp(0.0, (s.nz - 1) as f64);
+        let (i, j) = (u.floor() as isize, v.floor() as isize);
+        let (fu, fv) = ((u - i as f64) as f32, (v - j as f64) as f32);
+        let ring = |c: isize, n: usize| [c - 1, c, c + 1, c + 2].map(|c| c.clamp(0, n as isize - 1) as usize);
+        let smooth = s.smooth.clamp(0.0, 1.0);
+        Kernel { i: ring(i, s.nx), j: ring(j, s.nz), wu: weights(fu, smooth), wv: weights(fv, smooth), frac: (fu, fv), near: (u.round() as usize, v.round() as usize) }
+    }
+
+    /// The weighed sum of `value` over the 4 × 4 samples; `None` when one of
+    /// those weighed is not finite.
+    fn sum(&self, value: impl Fn(usize, usize) -> f32) -> Option<f32> {
+        let mut total = 0.0;
+        for (b, &j) in self.j.iter().enumerate() {
+            for (a, &i) in self.i.iter().enumerate() {
+                let w = self.wu[a] * self.wv[b];
+                if w == 0.0 {
+                    continue;
+                }
+                let m = value(i, j);
+                if !m.is_finite() {
+                    return None;
+                }
+                total += w * m;
+            }
+        }
+        Some(total)
+    }
+}
+
+/// The weights of the four samples around `t` (0..1 between the middle
+/// two): Catmull-Rom, blended toward the cubic B-spline by `smooth`.
+fn weights(t: f32, smooth: f32) -> [f32; 4] {
+    let (t2, t3) = (t * t, t * t * t);
+    let cr = [(-t3 + 2.0 * t2 - t) * 0.5, (3.0 * t3 - 5.0 * t2 + 2.0) * 0.5, (-3.0 * t3 + 4.0 * t2 + t) * 0.5, (t3 - t2) * 0.5];
+    let it = 1.0 - t;
+    let bs = [it * it * it / 6.0, (3.0 * t3 - 6.0 * t2 + 4.0) / 6.0, (-3.0 * t3 + 3.0 * t2 + 3.0 * t + 1.0) / 6.0, t3 / 6.0];
+    std::array::from_fn(|k| cr[k] + (bs[k] - cr[k]) * smooth)
 }
 
 /// What [`Samples::prepare`] found.
@@ -960,10 +1042,10 @@ impl<'a> Ground<'a> {
         Some(lake_level(self.fit, level))
     }
 
+    /// Whether column `(bx, bz)` is near water: the edge of the shore read
+    /// smooth between the samples, as the coast is.
     fn near_water(&self, bx: i32, bz: i32) -> bool {
-        let s = self.samples;
-        let (i, j) = ((((bx - self.origin.0) as f64 + 0.5) / s.spacing) as usize, (((bz - self.origin.1) as f64 + 0.5) / s.spacing) as usize);
-        self.shore[j.min(s.nz - 1) * s.nx + i.min(s.nx - 1)]
+        self.samples.flag_at((bx - self.origin.0) as f64 + 0.5, (bz - self.origin.1) as f64 + 0.5, |k| self.shore[k])
     }
 
     /// The terrain of column `(bx, bz)`, `metres` high on the Earth and `h`
@@ -1399,12 +1481,12 @@ mod tests {
         let (x, y) = ((501 * 256 + 20) as f64 + 0.5, (300 * 256 + 20) as f64 + 0.5);
         let (lat, lon) = from_px(x, y, z);
         assert_eq!(tiles.at(lat, lon), None);
-        let mut s = Samples { spacing: 1.0, nx: 4, nz: 3, metres: vec![1.0, 2.0, 3.0, 4.0, 1.0, f32::NAN, f32::NAN, 4.0, 1.0, 2.0, 3.0, 4.0], lakes: Default::default() };
+        let mut s = Samples { spacing: 1.0, nx: 4, nz: 3, metres: vec![1.0, 2.0, 3.0, 4.0, 1.0, f32::NAN, f32::NAN, 4.0, 1.0, 2.0, 3.0, 4.0], lakes: Default::default(), smooth: SMOOTH_COAST };
         s.fill_gaps();
         assert_eq!(s.missing(), 0);
         assert!(s.metres[5] > 1.0 && s.metres[5] < 3.5 && s.metres[6] > 2.0 && s.metres[6] < 4.0, "{:?}", s.metres);
         // A grid without any data is left as it is.
-        let mut none = Samples { spacing: 1.0, nx: 2, nz: 2, metres: vec![f32::NAN; 4], lakes: Default::default() };
+        let mut none = Samples { spacing: 1.0, nx: 2, nz: 2, metres: vec![f32::NAN; 4], lakes: Default::default(), smooth: SMOOTH_COAST };
         none.fill_gaps();
         assert_eq!(none.missing(), 4);
     }

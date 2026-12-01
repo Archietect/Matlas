@@ -163,6 +163,31 @@ pub fn shape(metres: &mut [f32], nx: usize, nz: usize, metres_per_sample: f64, s
     report
 }
 
+/// How far the coast is rounded at full strength, in metres: past the
+/// squares of some 15 m the data comes in near coasts, which would make the
+/// coast steps of as many blocks at a block a metre.
+pub const ROUND_METRES: f64 = 30.0;
+
+/// Round the coastline of a grid shaped by [`shape`]: near the sea's
+/// level, the heights blurred over `strength` (0 to 1) of
+/// [`ROUND_METRES`], so that where they cross 0 m is a smooth curve rather
+/// than the steps of the data's squares; the land and the sea away from
+/// the coast stay as they are. Samples without data are left so.
+pub fn round(metres: &mut [f32], nx: usize, nz: usize, metres_per_sample: f64, strength: f32) {
+    let sigma = (strength.clamp(0.0, 1.0) as f64 * ROUND_METRES / metres_per_sample.max(1e-6)) as f32;
+    if sigma < 0.5 || nx < 2 || nz < 2 || metres.iter().any(|m| !m.is_finite()) {
+        return;
+    }
+    let mut blurred = metres.to_vec();
+    gaussian(&mut blurred, nx, nz, sigma);
+    metres.par_iter_mut().zip(blurred.par_iter()).for_each(|(m, &b)| {
+        let far = m.abs().max(b.abs());
+        let t = ((far - BAND_IN) / (BAND_OUT - BAND_IN)).clamp(0.0, 1.0);
+        let h = b + (*m - b) * t;
+        *m = if h > 0.0 { h.max(LAND_MIN) } else { h.min(-1e-3) };
+    });
+}
+
 /// The lakes of a grid of heights: for each sample, the lake it is in
 /// (0: none; `k`: `levels[k − 1]`).
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -870,5 +895,25 @@ mod tests {
         assert!(g[200 * n + 10] >= -20.5);
         assert!(g.iter().all(|m| *m >= -20.5));
         assert!(g[200 * n + 199] < 0.0 && g[200 * n + 196] <= -SHORE_DEPTH);
+    }
+
+    /// A straight coast given in steps of 6 samples, 3 m apart: rounded,
+    /// its line moves a sample or so from row to row rather than 6 at once,
+    /// and the land and the sea away from it keep their heights.
+    #[test]
+    fn a_stepped_coast_is_rounded() {
+        let n = 120;
+        let edge = |z: usize| 40 + (z / 6) * 6 / 2;
+        let mut g: Vec<f32> = (0..n * n).map(|k| if k % n >= edge(k / n) { 10.0 } else { -3.0 }).collect();
+        let line = |g: &[f32], z: usize| (0..n).position(|x| g[z * n + x] > 0.0).unwrap() as i32;
+        let jump = |g: &[f32]| (20..n - 21).map(|z| (line(g, z + 1) - line(g, z)).abs()).max().unwrap();
+        assert_eq!(jump(&g), 3);
+        let mut kept = g.clone();
+        round(&mut kept, n, n, 3.0, 0.0);
+        assert_eq!(kept, g);
+        round(&mut g, n, n, 3.0, 1.0);
+        assert!(jump(&g) <= 1, "{}", jump(&g));
+        assert_eq!(g[60 * n + 110], 10.0);
+        assert_eq!(g[60 * n + 2], -3.0);
     }
 }

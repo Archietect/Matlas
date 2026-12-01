@@ -2684,6 +2684,14 @@ A world, or a part of one, from the relief of a real place on the Earth.
   the map's own); **Squeeze into the range** brings what would go past it
   into it, above and under the sea apart, so the summit stands at the top
   and the sea where it is, rather than cutting it off.
+- **Smooth coast.** The elevation data comes in squares (some 30 m apart,
+  finer in places), and read as they are its coasts would be steps of as
+  many blocks. The heights are read between the samples with a smooth
+  curve, and near the sea's level the coastline is rounded over up to
+  30 m: **Smooth coast** sets how much, from 0 % (the data as it is,
+  steps and all) to 100 %; the default, 50 %, takes the steps off and
+  keeps the narrow inlets. The shores of lakes and the sand along the
+  water follow the same curve.
 - **Preview.** The picture under the small map shows the ground it makes,
   and the line under the heights the real heights it reads and the
   heights of blocks they become.

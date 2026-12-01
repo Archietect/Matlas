@@ -104,6 +104,8 @@ pub struct RealJob {
     /// What the built-in terrains are made of: a new world's, or, into the
     /// map, the map's after it (another one switched in the same step).
     pub palette: BlockPalette,
+    /// How smooth the coasts are (see [`massif_core::real::Samples::smooth`]).
+    pub coast: f32,
 }
 
 impl std::fmt::Debug for RealJob {
@@ -117,6 +119,7 @@ impl std::fmt::Debug for RealJob {
 pub struct Remembered {
     pub area: Area,
     pub vertical: Vertical,
+    pub coast: f32,
 }
 
 /// What the dialog wants done.
@@ -177,6 +180,8 @@ pub struct RealForm {
     pub name: String,
     pub area: Area,
     pub vertical: Vertical,
+    /// How smooth the coasts are, 0 to 1.
+    pub coast: f32,
     pub file: Option<FileSource>,
     pub online: bool,
     /// Over the whole map: whether it keeps its size, else the size it is
@@ -221,6 +226,7 @@ impl RealForm {
             name: String::new(),
             area,
             vertical,
+            coast: kept.map_or(massif_core::real::SMOOTH_COAST, |k| k.coast),
             file: None,
             online: true,
             keep_size: true,
@@ -243,7 +249,7 @@ impl RealForm {
     }
 
     pub fn remembered(&self) -> Remembered {
-        Remembered { area: self.area, vertical: self.vertical }
+        Remembered { area: self.area, vertical: self.vertical, coast: self.coast }
     }
 
     fn new_world(&self) -> bool {
@@ -355,6 +361,7 @@ impl RealForm {
             resize: self.resize(),
             repaint: self.repaint,
             palette: self.palette.clone(),
+            coast: self.coast,
         }
     }
 
@@ -707,6 +714,14 @@ impl RealForm {
         row(ui, tr!("Squeeze into the range"), |ui| {
             switch(ui, &mut v.fit).on_hover_text(tr!("Heights past the range brought into it, above and under the sea apart, rather than cut off"));
         });
+        let coast = &mut self.coast;
+        row(ui, tr!("Smooth coast"), |ui| {
+            let mut percent = (*coast * 100.0).round() as i32;
+            if ui.add(Field::new(&mut percent, 0..=100).suffix(" %")).on_hover_text(tr!("How round the coasts and the shores of lakes are drawn between the samples of the data: 0 follows them closely, 100 rounds them most")).changed() {
+                *coast = percent as f32 / 100.0;
+            }
+        });
+        let v = &mut self.vertical;
         if v.high < v.low + 2 {
             v.high = v.low + 2;
         }
@@ -1072,6 +1087,9 @@ pub mod tests {
             eprintln!("{name}: the low land in squares of {:.1} m", square);
             eprintln!("{name}: z{z}, {} tiles, {:.1} m a pixel, {:.2} m a block", keys.len(), metres_per_px(read.lat, z), 1.0 / area.blocks_per_metre);
             let mut samples = Samples::read(&read, &source, spacing(&read, metres_per_px(read.lat, z)));
+            if let Some(smooth) = std::env::var("MASSIF_REAL_COAST").ok().and_then(|v| v.parse().ok()) {
+                samples.smooth = smooth;
+            }
             eprintln!("{name}: {} × {} samples {:.1} blocks apart, {} without data", samples.nx, samples.nz, samples.spacing, samples.missing());
             drop(source);
             let prepared = if std::env::var_os("MASSIF_REAL_BEFORE").is_some() {
