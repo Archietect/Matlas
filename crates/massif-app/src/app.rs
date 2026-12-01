@@ -9956,9 +9956,10 @@ mod tests {
     }
 
     /// The 2D map with a brush: the crosshair of Settings ▸ Appearance at
-    /// the middle of the view, white in a dark edge, over land and over
-    /// water, in high contrast too, none with None; the pointer, away from
-    /// it, the system's crosshair with a white dot. Crops of each saved to
+    /// the middle of the map, fixed to it as the map is panned (left of the
+    /// view's middle, then above it), white in a dark edge, in high
+    /// contrast too, none with None; the pointer, away from it, the
+    /// system's crosshair with a white dot. Crops of each saved to
     /// MASSIF_SNAPSHOT_DIR.
     #[test]
     fn the_pointer_shows_on_the_map_in_every_crosshair() {
@@ -9971,52 +9972,55 @@ mod tests {
             h.state_mut().tools.brush.radius = 30.0;
             h.run_steps(5);
             let id = h.state().active_map.or_else(|| h.state().maps.keys().next().copied()).expect("a map view");
-            // A column of land and one of water, near the middle.
-            let (land, water) = {
-                let doc = &h.state().doc;
-                let (mut land, mut water) = (None, None);
-                for x in (-400..400).step_by(7) {
-                    if let Some(p) = crate::tools::probe(doc, x, x / 3) {
-                        if p.fluid == massif_core::NO_FLUID { land.get_or_insert((x, x / 3)) } else { water.get_or_insert((x, x / 3)) };
-                    }
-                }
-                (land.expect("land"), water.expect("water"))
-            };
+            let [mx, mz] = crate::map_view::map_middle(&h.state().doc).expect("a map");
+            // The spawn point and the 3D View's mark, at the origin of this
+            // map too, set aside so that the crosshair is seen alone.
+            h.state_mut().doc.world.meta.spawn = [mx as i32 - 300, 64, mz as i32 + 300];
+            h.state_mut().view3d.camera.target = [mx - 300.0, 64.0, mz - 300.0];
             let ppp = h.ctx.pixels_per_point();
-            for (ground, (x, z)) in [("land", land), ("water", water)] {
+            // The view panned so that the map's middle is 150 points left of
+            // the view's middle, then 120 points above it.
+            for (pan, (dx, dz)) in [("left", (150.0, 0.0)), ("up", (0.0, 120.0))] {
                 {
                     let view = h.state_mut().maps.get_mut(&id).unwrap();
-                    view.center = [x as f64, z as f64];
+                    view.center = [mx + dx, mz + dz];
                     view.zoom = 1.0;
                 }
                 h.run_steps(5);
                 for shape in Shape::ALL {
                     crate::reticle::set(&h.ctx, Reticle { shape, ..Default::default() });
-                    // The pointer over the land or water, the crosshair at the
-                    // middle of the view: on that ground too, the view
-                    // centred on it.
-                    let p = h.state().maps[&id].screen_of(x as f64 + 0.5, z as f64 + 0.5);
+                    // The pointer away from the mark, beyond the view's middle.
+                    let p = h.state().maps[&id].screen_of(mx + 2.0 * dx + 40.0, mz + 2.0 * dz + 40.0);
                     h.event(egui::Event::PointerMoved(p));
                     h.run_steps(3);
                     assert_eq!(h.output().platform_output.cursor_icon, egui::CursorIcon::Crosshair, "{shape:?}: the pointer is the system's crosshair");
                     if shape == Shape::None {
                         continue;
                     }
+                    let view = &h.state().maps[&id];
+                    let mid = view.map_middle_on_screen(&h.state().doc).expect("the map's middle");
+                    let centre = view.screen_of(view.center[0], view.center[1]);
+                    assert!((mid.x - (centre.x - dx as f32)).abs() < 1.0 && (mid.y - (centre.y - dz as f32)).abs() < 1.0, "{shape:?} panned {pan}: the mark follows the map ({mid:?}, the view's middle {centre:?})");
                     let image = h.render().expect("rendered");
                     let half = (24.0 * ppp) as u32;
-                    let mid = h.state().maps[&id].canvas_centre();
                     let (cx, cy) = ((mid.x * ppp) as u32, (mid.y * ppp) as u32);
                     let crop = image::imageops::crop_imm(&image, cx - half, cy - half, 2 * half, 2 * half).to_image();
-                    // White ink and a dark edge under the pointer, whatever
-                    // the ground.
                     let near = image::imageops::crop_imm(&image, cx - (8.0 * ppp) as u32, cy - (8.0 * ppp) as u32, (16.0 * ppp) as u32, (16.0 * ppp) as u32).to_image();
                     let luma = |p: &image::Rgba<u8>| 0.3 * p[0] as f32 + 0.59 * p[1] as f32 + 0.11 * p[2] as f32;
-                    assert!(near.pixels().any(|p| luma(p) > 225.0), "{shape:?} over {ground}: no white ink at the middle of the view");
-                    assert!(near.pixels().any(|p| luma(p) < 50.0), "{shape:?} over {ground}: no dark edge at the middle of the view");
                     if let Some(dir) = &dir {
                         let contrast = if high { "-high" } else { "" };
-                        crop.save(dir.join(format!("map-pointer-{}-{ground}{contrast}.png", format!("{shape:?}").to_lowercase()))).unwrap();
+                        crop.save(dir.join(format!("map-pointer-{}-{pan}{contrast}.png", format!("{shape:?}").to_lowercase()))).unwrap();
+                        if shape == Shape::Circle && !high {
+                            image.save(dir.join(format!("map-centre-mark-{pan}.png"))).unwrap();
+                        }
                     }
+                    // Light ink and a dark edge, against the ground there (the
+                    // middle luma of the square, mostly ground).
+                    let mut lumas: Vec<f32> = near.pixels().map(luma).collect();
+                    lumas.sort_by(f32::total_cmp);
+                    let (ground, darkest, lightest) = (lumas[lumas.len() / 2], lumas[0], lumas[lumas.len() - 1]);
+                    assert!(lightest > ground + 0.5 * (255.0 - ground), "{shape:?} panned {pan}: no white ink at the middle of the map ({lightest} on ground {ground})");
+                    assert!(darkest < ground * 0.6, "{shape:?} panned {pan}: no dark edge at the middle of the map ({darkest} on ground {ground})");
                 }
             }
             crate::reticle::set(&h.ctx, Reticle::default());

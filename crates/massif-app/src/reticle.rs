@@ -1,5 +1,5 @@
-//! The crosshair at the middle of the player's view and under the pointer
-//! on the map (Settings ▸ Appearance ▸ Crosshair): its shape, size and
+//! The crosshair at the middle of the player's view and at the middle of
+//! the 2D map (Settings ▸ Appearance ▸ Crosshair): its shape, size and
 //! opacity, and how it is
 //! drawn, white in a soft dark outline so that it reads on snow as on deep
 //! water.

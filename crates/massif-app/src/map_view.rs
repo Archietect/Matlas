@@ -1010,10 +1010,11 @@ impl MapView {
         self.canvas.contains(p).then(|| self.to_world(self.canvas, p))
     }
 
-    /// The middle of the canvas as last drawn, where the crosshair is.
+    /// Where the middle of `doc`'s map was on the screen last frame, where
+    /// the crosshair is.
     #[cfg(test)]
-    pub fn canvas_centre(&self) -> Pos2 {
-        self.canvas.center()
+    pub fn map_middle_on_screen(&self, doc: &Document) -> Option<Pos2> {
+        map_middle(doc).map(|[x, z]| self.to_screen(self.canvas, x, z))
     }
 
     /// Where block coordinates `(x, z)` were on the screen, last frame.
@@ -2420,7 +2421,14 @@ impl MapView {
                 pointer_mark(ui.ctx(), &painter, p);
             }
         }
-        centre_mark(ui.ctx(), &painter, canvas);
+        // The middle of the map, fixed to it: it pans and zooms with the
+        // map, and is not drawn when it is out of the view.
+        if let Some([x, z]) = map_middle(doc) {
+            let at = self.to_screen(canvas, x, z);
+            if canvas.contains(at) {
+                centre_mark(ui.ctx(), &painter, at);
+            }
+        }
 
         // The water tools say what they would do under the cursor: the
         // level they fill to, or why it stays dry.
@@ -2736,13 +2744,21 @@ fn pointer_mark(ctx: &egui::Context, painter: &egui::Painter, p: Pos2) {
     ctx.set_cursor_icon(CursorIcon::Crosshair);
 }
 
-/// The crosshair of Settings ▸ Appearance at the middle of the map view, as
-/// at the middle of the player's view: where the view is centred, white in
-/// a dark outline. None when it is turned off.
-fn centre_mark(ctx: &egui::Context, painter: &egui::Painter, canvas: Rect) {
+/// The middle of the map in blocks: the middle of its tiles' extent, the
+/// point that framing the whole map centres. On a map made around the
+/// origin, the origin.
+pub fn map_middle(doc: &Document) -> Option<[f64; 2]> {
+    let (lo, hi) = doc.dimension().bounds()?;
+    let t = TILE_SIZE as f64;
+    Some([(lo.x + hi.x + 1) as f64 * t / 2.0, (lo.z + hi.z + 1) as f64 * t / 2.0])
+}
+
+/// The crosshair of Settings ▸ Appearance at the middle of the map, `at` on
+/// the screen, white in a dark outline. None when it is turned off.
+fn centre_mark(ctx: &egui::Context, painter: &egui::Painter, at: Pos2) {
     let reticle = crate::reticle::get(ctx);
     if reticle.shape != crate::reticle::Shape::None && reticle.opacity > 0.0 {
-        crate::reticle::paint(painter, canvas.center(), &reticle);
+        crate::reticle::paint(painter, at, &reticle);
     }
 }
 

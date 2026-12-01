@@ -3655,9 +3655,10 @@ their own:
   to 32 points) and **Opacity**, beside a preview on light ground and dark.
   It is drawn white in a soft dark outline, so that it shows on snow as on
   deep water, more strongly in high contrast. The 2D map draws it at the
-  middle of its view too, as at the middle of the player's view, to show
-  where the view is centred; the pointer keeps the system's crosshair, with
-  a white dot. Last, the **Home background** (**Ridges**, **Waves**, **Pixel**
+  middle of the map too (the middle of its extent, the origin on a map made
+  around it), fixed to the map: it moves as the map is panned or zoomed, and
+  is not drawn while the middle is out of the view; the pointer keeps the
+  system's crosshair, with a white dot. Last, the **Home background** (**Ridges**, **Waves**, **Pixel**
   or **Prism**, alive in a picture above its few settings, and **Animate the
   background**; see [the home screen](#the-home-screen)).
 - **Accessibility**: **High contrast** — text black or white, muted text
