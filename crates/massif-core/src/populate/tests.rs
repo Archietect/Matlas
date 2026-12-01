@@ -1,0 +1,192 @@
+use super::*;
+use crate::auto::AutoRules;
+use crate::history::History;
+use crate::tile::{NO_FLUID, Tile};
+use crate::world::{DimensionKind, World, WorldMeta};
+
+/// Four tiles: a plain of grass with a lake, a forest, a sandy desert and
+/// a steep stony slope; the forest painted as such, the rest automatic.
+fn sample() -> World {
+    let mut world = World::new(WorldMeta::default());
+    let reg = world.registry.clone();
+    let t = |name: &str| reg.terrain_by_name(name).unwrap().0;
+    let forest = reg.biome_by_id("minecraft:forest").unwrap().0;
+    let desert = reg.biome_by_id("minecraft:desert").unwrap().0;
+    let mut dim = Dimension::new(DimensionKind::Overworld, -64, 320);
+    for (tz, tx) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        let mut tile = Tile::ground(66.0, t("Grass"), NO_FLUID);
+        for z in 0..128i32 {
+            for x in 0..128i32 {
+                let i = local_index(x, z);
+                let (gx, gz) = (tx * 128 + x, tz * 128 + z);
+                match (tx, tz) {
+                    (0, 0) => {
+                        if (gx - 64).pow(2) + (gz - 64).pow(2) < 30 * 30 {
+                            tile.top.set(i, 58.0);
+                            tile.fluid.set(i, 62);
+                        } else if (gx - 64).pow(2) + (gz - 64).pow(2) < 36 * 36 {
+                            tile.top.set(i, 62.0);
+                        }
+                    }
+                    (1, 0) => tile.biome.set(i, forest),
+                    (0, 1) => {
+                        tile.terrain.set(i, t("Sand"));
+                        tile.biome.set(i, desert);
+                    }
+                    _ => {
+                        tile.top.set(i, 70.0 + x as f32 * 1.5);
+                        tile.terrain.set(i, t("Stone"));
+                    }
+                }
+            }
+        }
+        dim.ground_mut().insert(TilePos::new(tx, tz), tile);
+    }
+    world.dims = vec![dim];
+    world
+}
+
+fn run(world: &mut World, settings: &Settings, area: Option<&Arc<Selection>>) -> Laid {
+    let reg = world.registry.clone();
+    let sea = world.meta.sea_level;
+    let mut history = History::new(4);
+    history.begin("Populate", 0);
+    let laid = lay(&mut history.edit(world, 0), &reg, &AutoRules::default(), sea, settings, area, &Steps::default());
+    history.commit();
+    if let Some(r) = &laid.registry {
+        world.registry = r.clone();
+    }
+    laid
+}
+
+fn planes(world: &World) -> Vec<(TilePos, Vec<u16>, Vec<u16>, Vec<u16>)> {
+    let mut out: Vec<_> = world.dims[0]
+        .ground()
+        .positions()
+        .map(|p| {
+            let t = world.dims[0].ground().view(p).unwrap();
+            (p, (0..TILE_AREA).map(|i| t.cover.get(i)).collect(), (0..TILE_AREA).map(|i| t.objects.get(i)).collect(), (0..TILE_AREA).map(|i| t.understory.get(i)).collect())
+        })
+        .collect();
+    out.sort_by_key(|p| (p.0.z, p.0.x));
+    out
+}
+
+fn name_at(world: &World, pos: TilePos, x: i32, z: i32, objects: bool) -> Option<String> {
+    let t = world.dims[0].ground().view(pos).unwrap();
+    let i = local_index(x, z);
+    if objects { world.registry.object_layer(t.objects.get(i)).map(|l| l.name.clone()) } else { world.registry.cover(t.cover.get(i)).map(|c| c.name.clone()) }
+}
+
+#[test]
+fn biomes_get_their_own_trees_and_plants() {
+    let mut world = sample();
+    let laid = run(&mut world, &Settings::default(), None);
+    assert!(laid.trees > 10_000 && laid.covers > 20_000, "{laid:?}");
+    // The forest: oaks and birches.
+    let count = |pos: TilePos, objects: bool, name: &str| (0..128).flat_map(|z| (0..128).map(move |x| (x, z))).filter(|&(x, z)| name_at(&world, pos, x, z, objects).as_deref() == Some(name)).count();
+    assert!(count(TilePos::new(1, 0), true, "Oak and birch forest") > 12_000);
+    // The desert: its plants on sand, no trees.
+    assert!(count(TilePos::new(0, 1), false, "Desert plants") > 12_000);
+    assert_eq!(count(TilePos::new(0, 1), true, "Oak and birch forest") + count(TilePos::new(0, 1), true, "Big oaks"), 0);
+    // The lake: seagrass under water, cane on some of its bank.
+    assert!(count(TilePos::new(0, 0), false, "Seagrass") > 300);
+    assert!(count(TilePos::new(0, 0), false, "Sugar cane") > 5);
+    // Every layer added is used: none left over, numbers in a row.
+    let reg = &world.registry;
+    let added: Vec<&str> = reg.object_layers.iter().map(|l| l.name.as_str()).collect();
+    assert!(!added.contains(&"Rainforest giants") && !added.contains(&"Acacias"), "{added:?}");
+    let all = planes(&world);
+    for (_, c, o, u) in &all {
+        assert!(c.iter().all(|&v| (v as usize) <= reg.covers.len()));
+        assert!(o.iter().chain(u).all(|&v| (v as usize) <= reg.object_layers.len()));
+    }
+}
+
+#[test]
+fn the_same_seed_lays_the_same() {
+    let (mut a, mut b, mut c) = (sample(), sample(), sample());
+    let s = Settings::default();
+    run(&mut a, &s, None);
+    run(&mut b, &s, None);
+    run(&mut c, &Settings { seed: 2, ..s }, None);
+    assert_eq!(planes(&a), planes(&b));
+    assert_eq!(a.registry, b.registry);
+    assert_ne!(planes(&a), planes(&c));
+}
+
+#[test]
+fn undo_puts_the_map_back_exactly() {
+    let mut world = sample();
+    let before = planes(&world);
+    let reg = world.registry.clone();
+    let mut history = History::new(4);
+    history.begin("Populate", 0);
+    let laid = lay(&mut history.edit(&mut world, 0), &reg, &AutoRules::default(), 62, &Settings::default(), None, &Steps::default());
+    history.set_settings(&mut world, None, laid.registry.clone());
+    history.commit();
+    assert_ne!(planes(&world), before);
+    assert_ne!(world.registry, reg);
+    history.undo(&mut world);
+    assert_eq!(planes(&world), before);
+    assert_eq!(world.registry, reg);
+    history.redo(&mut world);
+    assert_eq!(Some(&world.registry), laid.registry.as_ref());
+}
+
+#[test]
+fn painted_layers_stay_unless_replaced() {
+    let mut world = sample();
+    let flowers = world.registry.cover_by_name("Flowers").unwrap();
+    let pos = TilePos::new(1, 0);
+    {
+        let level = world.dims[0].ground_mut();
+        let mut t: Tile = (*level.view(pos).unwrap()).clone();
+        for i in 0..TILE_AREA {
+            t.cover.set(i, flowers);
+        }
+        level.insert(pos, t);
+    }
+    run(&mut world, &Settings::default(), None);
+    let t = world.dims[0].ground().view(pos).unwrap();
+    assert!((0..TILE_AREA).all(|i| t.cover.get(i) == flowers));
+    run(&mut world, &Settings { replace: true, ..Settings::default() }, None);
+    let t = world.dims[0].ground().view(pos).unwrap();
+    assert!((0..TILE_AREA).filter(|&i| t.cover.get(i) != flowers).count() > 1000);
+}
+
+#[test]
+fn only_the_selection() {
+    let mut world = sample();
+    let sel = Arc::new(Selection::from_tiles([(TilePos::new(1, 0), (0..TILE_AREA).map(|i| if i % 128 < 64 { 255 } else { 0 }).collect())]));
+    run(&mut world, &Settings { selection_only: true, ..Settings::default() }, Some(&sel));
+    for (pos, c, o, _) in planes(&world) {
+        for i in 0..TILE_AREA {
+            let (x, z) = (pos.x * 128 + (i % 128) as i32, pos.z * 128 + (i / 128) as i32);
+            if !(128..192).contains(&x) {
+                assert!(c[i] == 0 && o[i] == 0, "{x},{z} outside the selection");
+            }
+        }
+    }
+    let forest = planes(&world).into_iter().find(|p| p.0 == TilePos::new(1, 0)).unwrap();
+    assert!(forest.2.iter().filter(|&&v| v != 0).count() > 4000);
+}
+
+#[test]
+fn ores_follow_the_density() {
+    let now = crate::ores::OreSettings { on: false, ..Default::default() };
+    let s = Settings { ores: Family { on: true, density: 1.5 }, ..Settings::default() };
+    let next = ores(&now, &s, -64).unwrap();
+    assert!(next.on && next.richness == 1.5 && next.preset() == Some(crate::ores::Preset::Modern));
+    assert_eq!(ores(&next, &s, -64), None);
+    assert_eq!(ores(&now, &Settings { ores: Family::new(false), ..s }, -64), None);
+}
+
+#[test]
+fn preview_agrees_with_the_pass() {
+    let world = sample();
+    let p = preview(&world.dims[0], &world.registry, &AutoRules::default(), 62, &Settings::default(), None, 64);
+    assert!(p.columns > 3000);
+    assert!(p.trees > 0.15 && p.trees < 0.5, "{p:?}");
+    assert!(p.layers.iter().any(|l| l == "Oak and birch forest"), "{p:?}");
+}

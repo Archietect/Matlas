@@ -59,6 +59,7 @@ top left.
 | Text, Annotations | **Annotations** | Tools ▸ Paint |
 | Caverns, Chasms, Tunnel layers | **Caves…**, and levels | Edit menu, Levels panel |
 | Global Operations | **Whole map** | Edit menu |
+| Populate (left to Minecraft on export) | **Populate whole map…**: the game's trees, plants, ores and villages laid by Massif, as layers and structures you can change | Edit menu |
 | World and dimension properties | Name, seed, sea level and size | Info panel |
 | 3D View | The **3D View** and **3D Sculpt** editors | 3D and 3D Sculpt workspaces |
 | Export (`⌘E`) | **Export to Minecraft…** | File menu, top bar |

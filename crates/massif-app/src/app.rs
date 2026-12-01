@@ -518,6 +518,7 @@ enum Dialog {
     Reshape(Box<crate::reshape::ReshapeForm>),
     /// Snowfall over the whole map: its settings and a picture of the snow.
     Snowfall(Box<crate::snowfall_ui::SnowfallForm>),
+    Populate(Box<crate::populate_ui::PopulateForm>),
     GrowTrees(Box<crate::grow_trees::GrowForm>),
     /// The survival check of the whole map.
     Analysis(Box<crate::analysis::AnalysisView>),
@@ -615,6 +616,8 @@ pub struct MassifApp {
     next_generation: u64,
     /// The settings caves were last carved with (per run of the app).
     caves: Option<massif_core::caves::CaveDef>,
+    /// The settings the map was last populated with (per run of the app).
+    populate: Option<massif_core::populate::Settings>,
     /// The reference images' textures and handles on the map.
     references: crate::references::References,
     /// The place, scale and heights the relief of a real place was last
@@ -1342,6 +1345,7 @@ impl MassifApp {
             covers_key: None,
             next_generation: 1,
             caves: None,
+            populate: None,
             references: Default::default(),
             real: None,
             real_parked: None,
@@ -4333,6 +4337,34 @@ impl MassifApp {
                         self.say(ctx, msg, false, None);
                     }
                 }
+                Outcome::Populated { done, revision, dim } => {
+                    if other_map || revision != self.doc.revision || dim != self.doc.dim {
+                        crate::sounds::play(Cue::Warning);
+                        self.say(ctx, tr!("Populate: {meanwhile}, nothing was done", meanwhile), true, None);
+                    } else {
+                        let done = *done;
+                        self.doc.history.begin(tr!("Populate"), dim);
+                        self.doc.history.set_settings(&mut self.doc.world, done.meta, done.registry);
+                        {
+                            let mut edit = self.doc.history.edit(&mut self.doc.world, 0);
+                            edit.replace_tiles(done.tiles);
+                            if let Some(structures) = done.structures {
+                                *edit.structures_mut() = structures;
+                            }
+                        }
+                        self.doc.commit();
+                        self.map_cache.invalidate_all();
+                        self.view3d.invalidate_all();
+                        self.sculpt3d.invalidate_all();
+                        let l = &done.laid;
+                        let mut msg = tr!("Map populated in {secs:.1} s: trees on {trees} columns, plants on {covers}", secs, trees = l.trees, covers = l.covers);
+                        if done.villages > 0 {
+                            msg.push_str(&trn!(", {n} village", ", {n} villages", n = done.villages));
+                        }
+                        self.task_done(ctx, Cue::Ready, tr!("Populate done"), &msg, secs);
+                        self.say(ctx, msg, false, None);
+                    }
+                }
                 Outcome::Reshaped { label, tiles, columns, revision, dim } => {
                     if other_map || revision != self.doc.revision || dim != self.doc.dim {
                         crate::sounds::play(Cue::Warning);
@@ -5002,6 +5034,11 @@ impl MassifApp {
             Command::Snowfall => {
                 let map = self.doc.world.dims[self.doc.dim].snapshot();
                 self.dialog = Some(Dialog::Snowfall(Box::new(crate::snowfall_ui::SnowfallForm::new(map))));
+            }
+            Command::Populate => {
+                let map = self.doc.world.dims[self.doc.dim].snapshot();
+                let form = crate::populate_ui::PopulateForm::new(map, self.doc.world.registry.clone(), self.tools.auto.clone(), self.doc.world.meta.sea_level, self.populate.clone());
+                self.dialog = Some(Dialog::Populate(Box::new(form)));
             }
             Command::LayerCovers => self.dialog = Some(Dialog::LayerCovers(self.layer_covers(None))),
             Command::ImportReport => {
@@ -6717,6 +6754,45 @@ impl MassifApp {
                 }
                 if keep {
                     self.dialog = Some(Dialog::Snowfall(form));
+                }
+            }
+            Dialog::Populate(mut form) => {
+                use crate::populate_ui::{Choice, Villages};
+                let mut choice = Choice::Keep;
+                // The game's files, for its villages, read once asked for.
+                let villages = if form.settings.villages.on {
+                    self.tools.structure.rt.ensure_library(ctx, self.settings.minecraft_jar.clone(), self.settings.mod_jars.clone());
+                    match (self.tools.structure.rt.library(), self.tools.structure.rt.error()) {
+                        (Some(_), _) => Villages::Ready,
+                        (None, Some(e)) => Villages::Missing(e),
+                        (None, None) => {
+                            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                            Villages::Reading
+                        }
+                    }
+                } else {
+                    Villages::Ready
+                };
+                let response = modal(ctx, "populate").show(ctx, |ui| {
+                    choice = form.ui(ui, &villages);
+                });
+                if response.should_close() {
+                    keep = false;
+                }
+                match choice {
+                    Choice::Keep => {}
+                    Choice::Close => keep = false,
+                    Choice::Apply(settings) => {
+                        keep = false;
+                        self.populate = Some(settings.clone());
+                        let snapshot = self.doc.world.snapshot();
+                        let lib = if settings.villages.on { self.tools.structure.rt.library() } else { None };
+                        let themes = if settings.villages.on { self.tools.village.rt.themes(&self.tools.village.packs) } else { Vec::new() };
+                        self.jobs.push(Job::populate(ctx, snapshot, self.doc.dim, settings, self.tools.auto.clone(), lib, themes, self.blocks.catalogue.clone(), self.doc.revision).on(self.doc.generation));
+                    }
+                }
+                if keep {
+                    self.dialog = Some(Dialog::Populate(form));
                 }
             }
             Dialog::GrowTrees(mut form) => {
@@ -9638,6 +9714,9 @@ mod paint_check_tests;
 #[cfg(test)]
 #[path = "structures_tests.rs"]
 mod structures_tests;
+#[cfg(test)]
+#[path = "populate_tests.rs"]
+mod populate_tests;
 
 #[cfg(test)]
 #[path = "ideas_tests.rs"]
@@ -23874,7 +23953,7 @@ mod tests {
         let shown = if face == theme::Typeface::System { String::new() } else { format!("-{}", face.name().to_lowercase().replace(' ', "-")) };
         type Opener = Box<dyn Fn(&mut MassifApp, &egui::Context)>;
         let mut openers: Vec<(String, Opener)> = Vec::new();
-        for command in [Command::Export, Command::ExportPack, Command::ExportRegion, Command::AutoRules, Command::Caves, Command::RealTerrain, Command::Ores, Command::Analyse, Command::Help, Command::Shortcuts, Command::About, Command::ReportProblem, Command::SavePoint, Command::NewWorld, Command::FromHeightMap] {
+        for command in [Command::Export, Command::ExportPack, Command::ExportRegion, Command::AutoRules, Command::Caves, Command::RealTerrain, Command::Ores, Command::Analyse, Command::Help, Command::Shortcuts, Command::About, Command::ReportProblem, Command::SavePoint, Command::NewWorld, Command::FromHeightMap, Command::Populate] {
             let name = format!("{command:?}");
             openers.push((name, Box::new(move |app: &mut MassifApp, ctx: &egui::Context| app.command(ctx, command.clone()))));
         }

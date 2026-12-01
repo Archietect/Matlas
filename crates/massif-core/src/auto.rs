@@ -639,6 +639,21 @@ pub struct Survey {
     moments: Vec<[f64; 6]>,
 }
 
+/// A column as Edit ▸ Populate reads it (see [`Survey::facts`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Facts {
+    /// The top of its ground.
+    pub height: f32,
+    pub terrain: u16,
+    /// Its painted biome (0: automatic).
+    pub biome: u16,
+    /// Water over the ground, in blocks (0: dry), and its surface.
+    pub depth: f32,
+    pub level: f32,
+    /// Its slope, in degrees.
+    pub slope: f32,
+}
+
 /// Slopes (degrees) snow holds on: steeper, a snowy biome shows its cliffs.
 const SNOW_HOLDS: f32 = 55.0;
 /// Blocks from the water within which ground can be its shore.
@@ -684,7 +699,7 @@ impl<'a> Reader<'a> {
     }
 
     /// The margin a survey needs around what it reads.
-    fn margin(&self) -> i32 {
+    pub fn margin(&self) -> i32 {
         self.rules.land.river_width.clamp(4, 64).max(SHORE_REACH).max(SLOPE_REACH).max(DESERT_REACH)
     }
 
@@ -1059,6 +1074,13 @@ impl Survey {
         let sum = |s: &[u32]| s[z1 * row + x1] + s[z0 * row + x0] - s[z0 * row + x1] - s[z1 * row + x0];
         let dry = sum(&self.dry_sum);
         if dry == 0 { 0.0 } else { sum(&self.sand_sum) as f32 / dry as f32 }
+    }
+
+    /// What Edit ▸ Populate reads of column `(x, z)` (see
+    /// [`crate::populate`]); `None` off the map.
+    pub fn facts(&self, x: i32, z: i32) -> Option<Facts> {
+        let c = self.col(x, z)?;
+        Some(Facts { height: c.height, terrain: c.terrain, biome: c.biome, depth: c.depth, level: c.level, slope: self.slope(x, z) })
     }
 
     #[inline]

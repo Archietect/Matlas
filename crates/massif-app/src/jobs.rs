@@ -44,6 +44,13 @@ pub enum Outcome {
         report: Box<ImportReport>,
         source: PathBuf,
     },
+    /// Edit ▸ Populate whole map, worked out on a copy of the map: to put
+    /// in place in one undoable step.
+    Populated {
+        done: Box<crate::populate_ui::Populated>,
+        revision: u64,
+        dim: usize,
+    },
     /// An automatic tool over the whole map, worked out on a copy of it: the
     /// tiles it changed, to put in place in one undoable step.
     Auto {
@@ -545,6 +552,21 @@ impl Job {
             level.encode_blobs(&changes.tiles);
             let tiles = changes.tiles.iter().filter_map(|&pos| level.blob(pos).map(|b| (pos, b))).collect();
             Outcome::Reshaped { label, tiles, columns: changes.columns, revision, dim }
+        })
+    }
+
+    /// Populate dimension `dim` of a snapshot of the document at
+    /// `revision` as `settings` asks (see `populate_ui::populate`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn populate(ctx: &egui::Context, mut snapshot: World, dim: usize, settings: massif_core::populate::Settings, rules: massif_core::auto::AutoRules, lib: Option<Arc<massif_structures::Library>>, themes: Vec<massif_structures::village::Theme>, catalogue: Option<Arc<massif_assets::Catalogue>>, revision: u64) -> Job {
+        use massif_core::auto::Steps;
+        let progress = Arc::new(Steps::default());
+        let p = progress.clone();
+        Job::spawn(JobKind::Auto, tr!("Populating the map").to_owned(), Some(progress as Arc<dyn JobProgress>), ctx, move || {
+            match crate::populate_ui::populate(&mut snapshot, dim, &settings, &rules, lib.as_deref(), &themes, catalogue.as_deref(), &p) {
+                Some(done) => Outcome::Populated { done: Box::new(done), revision, dim },
+                None => Outcome::Cancelled,
+            }
         })
     }
 

@@ -1273,7 +1273,8 @@ and corners half). Exports to 1.12 and older have no pieces.
 | Combined layers | Combined layers | Converted: a combined layer of the same layers (its terrain, biome, covers, trees and pockets) at their factors, to paint on with; where it was painted, the layers it holds, each as strong as its factor, and its terrain and biome where painted at half strength or more |
 | Underground pockets | Underground pockets | Converted: a pocket layer of the same blocks (its material, its mixed material, or its terrain's blocks), as frequent and as large, between the same heights |
 | River | A river dug into the ground | Converted: dug where painted as WorldPainter's export digs it (its water two blocks under the ground, its bed four to seven blocks under the water, shallower towards the edges of what is painted, under water already there only its bed), joining a lake or the sea within ten blocks at its level; its bed is Massif's rivers' (gravel, sand in the shallows, clay in patches) rather than WorldPainter's mix of grass, gravel, clay and stone, with the river biome. Exported, its ground and water match WorldPainter's own export to the block in 78 columns of 80 checked, the other two a block apart |
-| Populate, Read Only | — (Massif writes finished chunks, and merges none) | Left out |
+| Populate | **Edit ▸ Populate whole map…** (Massif lays the trees, plants, ores and villages itself, as layers and structures to change afterwards; see [Populate whole map](#populate-whole-map)) | Left out: populate the map with the command |
+| Read Only | — (Massif writes finished chunks, and merges none) | Left out |
 
 The import's report says which layers became what, and lists those it
 left out with the number of tiles each covered.
@@ -2023,6 +2024,42 @@ larger map is read a sample every few blocks and the change is spread over
 the blocks between, so the ground keeps its own detail. On a WorldPainter
 map of 5,888 blocks a side, erosion takes about twenty seconds, the others
 two or three, terraces and smoothing under half a second.
+
+### Populate whole map
+
+WorldPainter's Populate leaves the decoration to Minecraft when the world
+is first loaded: you get the game's trees, grass, ores and villages, but you
+cannot see them in the editor nor change them. **Edit ▸ Populate whole
+map…** lays the same things in Massif, as ordinary layers and structures, so
+that a village where you did not want one is deleted or moved, a forest is
+rubbed out or repainted, before anything is exported.
+
+| Family | What it lays | As |
+|---|---|---|
+| Trees | The tree pack's species of each biome: oaks and birches in forests, birches, dark and pale oaks, cherry trees, spruces and firs in taigas (firs on snow), slender spruces on windswept hills, acacias in savannas, rainforest giants in jungles, willows in swamps; a forest with its clearings, plains with a clump here and there; bushes under some trees | Object layers (Oak and birch forest, Taiga forest, Big oaks…) and the Bushes sub-canopy layer |
+| Ground plants | Grass, tall grass, flowers in patches, ferns and mushrooms in forests, sunflowers, pink petals under cherries, blue orchids in swamps, dry grass in savannas, dead bushes and cacti in deserts and badlands, snow in snowy biomes | Ground covers |
+| Water plants | Seagrass, kelp in deep oceans, coral in warm seas, sugar cane on banks with water at their foot | Ground covers |
+| Ores | The game's ores for the map's depth (1.18 and later below 0, before 1.18 otherwise), as rich as set; a map's own ores are kept unless Replace is on | Edit ▸ Ores, laid by the export |
+| Villages (off at first) | The game's villages (Plains, Desert, Savanna, Taiga, Snowy) as its village generator spaces them, one in each square of 34 chunks (closer at a higher density), on dry land flat enough, clear of other structures | Structures, as the village brush places them: select, move, draw again with another seed, delete |
+
+Each column follows its biome — the one painted, or the one its land calls
+for, as the automatic biomes read it —, its height (trees thin out above
+the mountains' height of Automatic rules and stop at the peaks'), its slope
+(no trees on slopes over 38°, no plants over 50°) and its water. Each family
+has a switch and a density, 100 % being as the game has it, up to 200 %.
+
+- **Over**: the whole map, or the selection by its weight (villages only
+  where the whole village fits in it).
+- **Replace painted layers**: off, every column with a cover or trees
+  painted keeps them; on, the families ticked are laid again from scratch
+  over them. Locked layers are never touched.
+- **Seed**, with its dice: the same seed lays the same map.
+
+The preview reads a sample of the map and says how much of the land each
+family covers, the layers it paints and how many village sites it found.
+**Populate** works in the background (Cancel stops it) and puts everything
+in place as one step to undo. Villages need the game's files (Settings ▸
+Game and mods), read the first time the switch is turned on.
 
 ### Snowfall
 

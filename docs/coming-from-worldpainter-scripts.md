@@ -79,7 +79,9 @@ These stop the script with "… is not supported yet":
   (`getLayersAt`, `getMixedMaterial`…).
 
 Populate and Read Only do nothing in Massif, which writes finished chunks:
-it says so once.
+it says so once. To populate a map, use **Edit ▸ Populate whole map…**,
+which lays the game's trees, plants, ores and villages as layers and
+structures.
 
 ## Going further
 

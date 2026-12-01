@@ -60,6 +60,9 @@ pub enum Command {
     AddReference,
     /// Edit ▸ Whole map ▸ Snowfall…
     Snowfall,
+    /// Edit ▸ Populate whole map…: trees, plants, ores and villages laid
+    /// as the game lays them (see `populate_ui`).
+    Populate,
     /// Edit ▸ Smooth terrain…: the top of the land in partial blocks.
     SmoothTerrain,
     /// Edit ▸ Covers of Layers to Ground…: ground covers of layer blocks
@@ -333,6 +336,7 @@ pub fn menus(state: &State) -> Vec<Menu> {
                 .chain([Entry::Separator, tipped(Command::Snowfall, Icon::Snowflake, tr!("Snowfall…"), map, tr!("Snow laid by the wind and the slopes: drifts in the lee, bare windward ridges")), tipped(Command::Caves, Icon::Shovel, tr!("Caves…"), map, tr!("Chambers, tunnels, ravines and lakes of water and lava, as the game's: a cave layer over the whole map or the selection"))])
                 .collect(),
         },
+        tipped(Command::Populate, Icon::TreeDeciduous, tr!("Populate whole map…"), map, tr!("Trees, plants, water plants, ores and villages laid as the game lays them, biome by biome: Massif's own layers and structures, to change afterwards")),
         tipped(Command::ReplaceTerrain(None), Icon::Replace, tr!("Replace terrain…"), map, tr!("Every column of one terrain painted with another, over the map or in the selection: to merge duplicates")),
         tipped(Command::RealTerrain, Icon::Earth, tr!("Relief of a Real Place…"), map, tr!("The heights of a place on the Earth, into the selection or the whole map")),
         tipped(Command::ImportMask, Icon::ImageUp, tr!("Import Mask…"), map, tr!("An image painted onto the map: annotations, a layer, a terrain, a biome, water or the height")),
