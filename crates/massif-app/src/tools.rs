@@ -1519,7 +1519,7 @@ impl ToolState {
     /// hard and at full strength.
     pub fn pencil_brush(&self) -> Brush {
         let width = (self.pencil_width.max(1) | 1) as f32;
-        Brush { shape: massif_core::brush::BrushShape::Square, profile: massif_core::brush::Profile::Constant, radius: width / 2.0, strength: 1.0, rotation: 0.0, mask: None, filter: None }
+        Brush { shape: massif_core::brush::BrushShape::Square, profile: massif_core::brush::Profile::Constant, radius: width / 2.0, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 }
     }
 
     /// The brush the map shows and the strokes paint with: the Pencil's
@@ -1621,6 +1621,14 @@ pub struct Stroke {
     drawn: bool,
     /// The columns gone over, to tell afterwards why some show no change.
     probe: Option<crate::paint_check::Probe>,
+    /// Where the pointer has gone, and the time held, since the brush was
+    /// last applied: a brush slower than a frame is applied every few
+    /// frames, for all the way and all the time since.
+    to: (f32, f32),
+    owed: f32,
+    /// What one dab of this stroke takes, in seconds (smoothed; 0 before
+    /// the first).
+    cost: f32,
 }
 
 impl Stroke {
@@ -1783,6 +1791,9 @@ pub fn begin_stroke(doc: &mut Document, tools: &ToolState, at: (f32, f32), inver
         note: None,
         drawn: false,
         probe: probe_for(doc, tools, tool, inverse, level),
+        to: at,
+        owed: 0.0,
+        cost: 0.0,
     };
     if tool == Tool::Gradient {
         // The map keeps the gradients it is painted with.
@@ -1844,9 +1855,70 @@ fn end_step(doc: &mut Document, step: u64) {
     }
 }
 
+/// What a dab may take before a stroke is applied every few frames rather
+/// than at each: a frame at 60 Hz.
+const DAB_BUDGET: f32 = 1.0 / 60.0;
+
+/// The most one call of a stroke counts for, unless the brush itself takes
+/// longer: a stall of the app (a save, a window being moved) is not taken
+/// for a long press.
+const STROKE_STALL: f32 = 0.25;
+
 /// Continue a stroke to `to`. `dt` is the time since the previous call.
+///
+/// Time counts in full, whatever the frame rate: a stroke raises, smooths
+/// or paints as much in a second at 5 frames a second as at 60. A brush
+/// whose dab takes longer than a frame (the larger brushes) is applied
+/// once the time held makes up for its cost, for all the time and all the
+/// way since its last application, so that the map stays fluid between;
+/// [`finish_stroke`] applies what is left when the button is let go.
 pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke, to: (f32, f32), dt: f32) {
+    // The time held counts the brush's own work too: applied once it is
+    // twice that, the map gets as much time as the brush.
+    let cap = STROKE_STALL.max(stroke.cost * 3.0);
+    stroke.owed = (stroke.owed + dt.clamp(0.0, cap)).min(cap);
+    stroke.to = to;
+    if !tools.pencil && stroke.cost > DAB_BUDGET && stroke.owed < stroke.cost * 2.0 {
+        return;
+    }
+    apply_stroke(doc, tools, stroke);
+}
+
+/// Whether a stroke has time or a way held back, that [`finish_stroke`]
+/// would apply.
+pub fn stroke_pending(stroke: &Stroke) -> bool {
+    stroke.owed > 0.0 || stroke.to != stroke.last
+}
+
+/// End a stroke as its button is let go: what was held back of it applied
+/// first, then [`end_stroke`].
+pub fn finish_stroke(doc: &mut Document, tools: &ToolState, mut stroke: Stroke) -> Feedback {
+    if stroke_pending(&stroke) {
+        apply_stroke(doc, tools, &mut stroke);
+    }
+    end_stroke(doc, stroke)
+}
+
+/// The share of the way to its aim a dab lasting `dt` seconds takes the
+/// land, for a tool going `per_frame` of the way each 60th of a second: as
+/// much in a second, whatever the frame rate, as at 60 Hz.
+pub fn eased(per_frame: f32, dt: f32) -> f32 {
+    let a = per_frame.clamp(0.0, 1.0);
+    if dt <= 0.0 {
+        0.0
+    } else if a >= 1.0 {
+        1.0
+    } else {
+        1.0 - (1.0 - a).powf(dt * 60.0)
+    }
+}
+
+/// Apply a stroke for the time and the way held since it was last applied.
+fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
     profiling::scope!("brush stroke");
+    let started = std::time::Instant::now();
+    let to = stroke.to;
+    let dt = std::mem::take(&mut stroke.owed);
     keep_step(doc, &mut stroke.step, &stroke.label);
     let invert = stroke.inverse;
     // The zones: Paint terrain's left button in Zones, and the right
@@ -1878,7 +1950,7 @@ pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Strok
             doc.world.meta.sea_level as f32,
         )
     });
-    let brush = &tools.stroke_brush();
+    let mut brush = tools.stroke_brush();
     let (dx, dz) = (to.0 - stroke.last.0, to.1 - stroke.last.1);
     let len = (dx * dx + dz * dz).sqrt();
     let spacing = (brush.radius * 0.25).max(1.0);
@@ -1903,7 +1975,10 @@ pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Strok
         Some(p) => p.len(),
         None => ((len / spacing).ceil() as usize).clamp(1, 512),
     };
-    let dt = dt.clamp(0.0, 0.1);
+    // The painting tools' dabs stand for those a 60 Hz stroke would have
+    // laid in the time, when there are fewer.
+    brush.repeat = (dt * 60.0 / n as f32).max(1.0);
+    let brush = &brush;
     // Annotations are marks on the map, whatever the level: on the ground's.
     // Pockets are in the rock of the ground: on its level too.
     let level = if matches!(stroke.tool, Tool::Annotate | Tool::Pockets | Tool::Slabs | Tool::Caves | Tool::CaveBiome | Tool::Layer) { 0 } else { stroke.level.min(doc.dimension().levels.len() - 1) };
@@ -1957,14 +2032,14 @@ pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Strok
             }
             Tool::Smooth => {
                 let b = Brush {
-                    strength: (brush.strength * dt * 10.0 * share).min(1.0),
+                    strength: eased(brush.strength * 10.0 / 60.0, dt * share),
                     ..brush.clone()
                 };
                 ops::smooth(&mut edit, &b, x, z, surface);
             }
             Tool::Flatten => {
                 let b = Brush {
-                    strength: (brush.strength * dt * 8.0 * share).min(1.0),
+                    strength: eased(brush.strength * 8.0 / 60.0, dt * share),
                     ..brush.clone()
                 };
                 let target = stroke.flatten_to.unwrap_or(tools.target_height);
@@ -2105,6 +2180,8 @@ pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Strok
         }
     }
     stroke.last = to;
+    let took = started.elapsed().as_secs_f32() / n as f32;
+    stroke.cost = if stroke.cost == 0.0 { took } else { stroke.cost * 0.6 + took * 0.4 };
 }
 
 /// End a stroke: one step to undo. The automatic tools say what they did.
@@ -2233,13 +2310,16 @@ pub fn sculpt_dab(doc: &mut Document, tools: &ToolState, stroke: &mut SculptStro
         keep_step(doc, &mut stroke.step, &stroke.label);
     }
     let brush = tools.sculpt_brush();
-    let dt = dt.clamp(0.0, 0.1);
     stroke.salt = stroke.salt.wrapping_add(0x632b_e59b);
+    // The map's brushes count their time themselves (see
+    // [`continue_stroke`]).
+    if let Stroke3d::Map(map) = &mut stroke.what {
+        continue_stroke(doc, tools, map, (frame.center[0], frame.center[2]), dt);
+        return 1;
+    }
+    let dt = dt.clamp(0.0, 0.1);
     match &mut stroke.what {
-        Stroke3d::Map(map) => {
-            continue_stroke(doc, tools, map, (frame.center[0], frame.center[2]), dt);
-            1
-        }
+        Stroke3d::Map(_) => 0,
         Stroke3d::Clicked => 0,
         Stroke3d::Water(hold) => hold_water(doc, tools, hold, dt) as usize,
         Stroke3d::Sculpt(SculptMode::Smooth, _) => {
@@ -2284,9 +2364,9 @@ pub fn sculpt_dab(doc: &mut Document, tools: &ToolState, stroke: &mut SculptStro
 
 /// End a stroke of the 3D Sculpt editor: one step to undo. The automatic
 /// tools say what they did.
-pub fn end_sculpt(doc: &mut Document, stroke: SculptStroke) -> Feedback {
+pub fn end_sculpt(doc: &mut Document, tools: &ToolState, stroke: SculptStroke) -> Feedback {
     match stroke.what {
-        Stroke3d::Map(map) => end_stroke(doc, *map),
+        Stroke3d::Map(map) => finish_stroke(doc, tools, *map),
         Stroke3d::Clicked => None,
         Stroke3d::Water(hold) => release_water(doc, hold),
         Stroke3d::Sculpt(..) | Stroke3d::Paint { .. } => {
@@ -3250,7 +3330,7 @@ mod tests {
         for inverse in [false, true] {
             let mut stroke = begin_sculpt(&mut d, &mut tools, inverse, &frame).0.unwrap();
             sculpt_dab(&mut d, &tools, &mut stroke, &frame, 0.1);
-            end_sculpt(&mut d, stroke);
+            end_sculpt(&mut d, &tools, stroke);
             assert_eq!(TerrainId(probe(&d, 20, 20).unwrap().terrain), if inverse { TerrainId::ROCK } else { sand });
         }
     }
@@ -3720,7 +3800,7 @@ mod tests {
     /// A dry pit 30 blocks across and 14 deep at (60, 60) in flat land: its
     /// bottom and its rim, as fluid levels (water at the rim stays in it).
     fn pit(d: &mut Document) -> (i16, i16) {
-        let brush = Brush { shape: massif_core::BrushShape::Circle, radius: 15.0, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let brush = Brush { shape: massif_core::BrushShape::Circle, radius: 15.0, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let rim = block_top(height(d, 60, 60)) as i16;
         d.history.begin("Dig", d.dim);
         ops::raise(&mut d.history.edit(&mut d.world, 0), &brush, 60.0, 60.0, -14.0, ops::Surface::Top);
@@ -4491,7 +4571,7 @@ mod tests {
         for _ in 0..6 {
             sculpt_dab(&mut d, &tools, &mut s, &frame, 0.05);
         }
-        end_sculpt(&mut d, s);
+        end_sculpt(&mut d, &tools, s);
         assert_ne!(ground(&d), was, "smoothed in 3D");
         assert_eq!(whole(&d), ledge.len(), "Smooth in 3D: the ledge stays whole");
     }
@@ -4527,7 +4607,7 @@ mod tests {
         };
         let mut s = begin_sculpt(&mut d, &mut tools, true, &frame).0.unwrap();
         let n = sculpt_dab(&mut d, &tools, &mut s, &frame, 0.1);
-        end_sculpt(&mut d, s);
+        end_sculpt(&mut d, &tools, s);
         assert!(n > 0);
         assert!(height(&d, 5, 5) > 64.0);
     }
@@ -4564,7 +4644,7 @@ mod tests {
         for _ in 0..10 {
             sculpt_dab(&mut view, &tools, &mut s, &frame, 0.05);
         }
-        end_sculpt(&mut view, s);
+        end_sculpt(&mut view, &tools, s);
         let first = hilly();
         let (mut changed, mut differ) = (0, 0);
         for z in cz - 30..cz + 31 {
@@ -4638,7 +4718,7 @@ mod tests {
             for _ in 0..5 {
                 sculpt_dab(d, tools, &mut s, &frame, 0.05);
             }
-            end_sculpt(d, s)
+            end_sculpt(d, tools, s)
         };
         // Raise adds matter, its inverse digs.
         let mut d = doc();
@@ -4664,11 +4744,177 @@ mod tests {
         tools.target_height = 0.0;
         let (s, note) = begin_sculpt(&mut d, &mut tools, false, &frame);
         assert!(note.as_deref().is_some_and(|n| n.starts_with("Painting with")) || tools.eyedrop_at.is_some(), "picked, or the choice offered: {note:?}");
-        assert!(end_sculpt(&mut d, s.unwrap()).is_none());
+        assert!(end_sculpt(&mut d, &tools, s.unwrap()).is_none());
         // A selection shape does nothing in 3D.
         tools.select(Tool::SelectRect);
         assert!(begin_sculpt(&mut d, &mut tools, false, &frame).0.is_none());
         assert!(d.history.undo_label().is_none());
+    }
+
+    /// A map with bumps, the same each time, for the brushes that smooth
+    /// or flatten.
+    fn bumpy() -> Document {
+        let mut d = doc();
+        d.history.begin("bumps", d.dim);
+        {
+            let mut edit = d.history.edit(&mut d.world, 0);
+            let b = Brush { radius: 30.0, strength: 1.0, profile: massif_core::Profile::Constant, ..Brush::default() };
+            ops::roughen(&mut edit, &b, 30.0, 30.0, 12.0, 7, Surface::Top);
+        }
+        d.commit();
+        d
+    }
+
+    /// The heights and terrains of the columns around `(30, 30)`.
+    fn around(d: &Document) -> Vec<(f32, u16)> {
+        (14..47).flat_map(|z| (14..47).map(move |x| (x, z))).map(|(x, z)| probe(d, x, z).map(|p| (p.height, p.terrain)).unwrap()).collect()
+    }
+
+    /// A stroke held for `secs` seconds at `fps` frames a second, moving
+    /// from `from` to `to`; what it left.
+    fn held(mut d: Document, tools: &ToolState, fps: f32, secs: f32, from: (f32, f32), to: (f32, f32)) -> Document {
+        let (stroke, _) = begin_stroke(&mut d, tools, from, false, false);
+        let mut stroke = stroke.unwrap();
+        let frames = (fps * secs).round() as usize;
+        for k in 1..=frames {
+            let t = k as f32 / frames as f32;
+            continue_stroke(&mut d, tools, &mut stroke, (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t), 1.0 / fps);
+        }
+        finish_stroke(&mut d, tools, stroke);
+        d
+    }
+
+    /// A stroke does as much in a second at 5 frames a second as at 60:
+    /// Raise / Lower raises as far, Smooth and Flatten go as far toward
+    /// their aim, a light Paint terrain covers as much. (Smooth goes a
+    /// little less far in fewer dabs: twelve blurs spread further than one
+    /// as strong.)
+    #[test]
+    fn strokes_do_as_much_whatever_the_frame_rate() {
+        let tool = |tool: Tool, strength: f32| {
+            let mut t = ToolState::default();
+            t.select(tool);
+            t.brush = Brush { radius: 10.0, strength, profile: massif_core::Profile::Constant, ..Brush::default() };
+            t
+        };
+        let change = |before: &[(f32, u16)], after: &[(f32, u16)]| before.iter().zip(after).map(|(a, b)| (a.0 - b.0).abs()).sum::<f32>();
+        for (name, tools, from, to, within) in [
+            ("raise", tool(Tool::Raise, 0.3), (30.5, 30.5), (30.5, 30.5), 0.02),
+            ("raise along", tool(Tool::Raise, 0.3), (20.5, 30.5), (40.5, 30.5), 0.05),
+            ("smooth", tool(Tool::Smooth, 0.3), (30.5, 30.5), (30.5, 30.5), 0.12),
+            ("flatten", tool(Tool::Flatten, 0.2), (30.5, 30.5), (30.5, 30.5), 0.05),
+        ] {
+            let before = around(&bumpy());
+            let fast = change(&before, &around(&held(bumpy(), &tools, 60.0, 1.0, from, to)));
+            let slow = change(&before, &around(&held(bumpy(), &tools, 5.0, 1.0, from, to)));
+            assert!(fast > 1.0, "{name}: the stroke changed the land ({fast})");
+            assert!((slow / fast - 1.0).abs() < within, "{name}: {slow} at 5 fps against {fast} at 60");
+        }
+        // Raise at 0.3 for a second: 24 × 0.3 blocks.
+        let d = held(doc(), &tool(Tool::Raise, 0.3), 5.0, 1.0, (30.5, 30.5), (30.5, 30.5));
+        assert!((height(&d, 30, 30) - height(&doc(), 30, 30) - 7.2).abs() < 0.3, "{}", height(&d, 30, 30) - height(&doc(), 30, 30));
+        // A light paint, held a quarter of a second, covers as much.
+        let sand = doc().world.registry.terrain_by_name("Sand").unwrap();
+        let mut paint = tool(Tool::PaintTerrain, 0.1);
+        paint.terrain = sand.0;
+        let covered = |fps: f32| around(&held(doc(), &paint, fps, 0.25, (30.5, 30.5), (30.5, 30.5))).iter().filter(|c| c.1 == sand.0).count() as f32;
+        let (fast, slow) = (covered(60.0), covered(4.0));
+        assert!(fast > 50.0 && fast < 300.0, "partly covered: {fast}");
+        assert!((slow / fast - 1.0).abs() < 0.15, "{slow} columns at 4 fps against {fast} at 60");
+    }
+
+    /// A brush whose dab takes longer than a frame is applied every few
+    /// frames, for all the time since: as far in the end, the frames in
+    /// between free; a stall counts for a quarter of a second only.
+    #[test]
+    fn a_slow_brush_is_applied_every_few_frames() {
+        let mut tools = ToolState::default();
+        tools.select(Tool::Raise);
+        tools.brush = Brush { radius: 10.0, strength: 0.3, profile: massif_core::Profile::Constant, ..Brush::default() };
+        let mut d = doc();
+        let start = height(&d, 30, 30);
+        let (stroke, _) = begin_stroke(&mut d, &tools, (30.5, 30.5), false, false);
+        let mut stroke = stroke.unwrap();
+        let mut applied = 0;
+        for _ in 0..60 {
+            // As if each dab took 50 ms.
+            stroke.cost = 0.05;
+            let before = height(&d, 30, 30);
+            continue_stroke(&mut d, &tools, &mut stroke, (30.5, 30.5), 1.0 / 60.0);
+            applied += (height(&d, 30, 30) != before) as usize;
+        }
+        assert!((8..=13).contains(&applied), "every sixth frame: {applied} of 60");
+        finish_stroke(&mut d, &tools, stroke);
+        assert!((height(&d, 30, 30) - start - 7.2).abs() < 0.3, "{}", height(&d, 30, 30) - start);
+        // A stall of three seconds counts for a quarter of one.
+        let mut d = doc();
+        let (stroke, _) = begin_stroke(&mut d, &tools, (30.5, 30.5), false, false);
+        let mut stroke = stroke.unwrap();
+        continue_stroke(&mut d, &tools, &mut stroke, (30.5, 30.5), 3.0);
+        finish_stroke(&mut d, &tools, stroke);
+        assert!((height(&d, 30, 30) - start - 24.0 * 0.3 * 0.25).abs() < 0.3, "{}", height(&d, 30, 30) - start);
+    }
+
+    /// Timings of a large brush held on a large map, as the map view calls
+    /// it (each frame the brush's work plus a 60th of a second drawing),
+    /// before (every frame, a frame counting a tenth of a second at most)
+    /// and now. `cargo test --release -p massif-app -- --ignored
+    /// --nocapture large_brush_timings`; MASSIF_BRUSH_TILES sets the map's
+    /// side in tiles (64: 8192 blocks).
+    #[test]
+    #[ignore]
+    fn large_brush_timings() {
+        let side = std::env::var("MASSIF_BRUSH_TILES").ok().and_then(|s| s.parse().ok()).unwrap_or(64);
+        let base = || Document::new(generate(&GenParams { tiles_x: side, tiles_z: side, landform: Landform::Flat, ..GenParams::default() }), None, 1);
+        // (The map is centred on the origin.)
+        let centre = 0.5;
+        for (tool, radius) in [(Tool::Raise, 4096.0), (Tool::Raise, 10_000.0), (Tool::Smooth, 4096.0)] {
+            for before in [true, false] {
+                let mut d = base();
+                let mut tools = ToolState::default();
+                tools.select(tool);
+                tools.brush = Brush { radius, strength: 0.3, profile: massif_core::Profile::Constant, ..Brush::default() };
+                let h0 = height(&d, centre as i32, centre as i32);
+                let (stroke, _) = begin_stroke(&mut d, &tools, (centre, centre), false, false);
+                let mut stroke = stroke.unwrap();
+                let began = std::time::Instant::now();
+                let (mut frames, mut work, mut worst, mut idle) = (Vec::new(), 0.0f32, 0.0f32, 0);
+                let mut dt: f32 = 1.0 / 60.0;
+                while began.elapsed().as_secs_f32() < 4.0 {
+                    let t = std::time::Instant::now();
+                    if before {
+                        stroke.cost = 0.0;
+                        continue_stroke(&mut d, &tools, &mut stroke, (centre, centre), dt.min(0.1));
+                    } else {
+                        continue_stroke(&mut d, &tools, &mut stroke, (centre, centre), dt);
+                    }
+                    let took = t.elapsed().as_secs_f32();
+                    idle += (took < 0.002) as usize;
+                    work += took;
+                    worst = worst.max(took);
+                    // The frame's drawing.
+                    std::thread::sleep(std::time::Duration::from_secs_f32(1.0 / 60.0));
+                    dt = t.elapsed().as_secs_f32();
+                    frames.push(dt);
+                }
+                let held = began.elapsed().as_secs_f32();
+                let t = std::time::Instant::now();
+                finish_stroke(&mut d, &tools, stroke);
+                let tail = t.elapsed().as_secs_f32();
+                frames.sort_by(f32::total_cmp);
+                let effect = height(&d, centre as i32, centre as i32) - h0;
+                let what = if tool == Tool::Raise { format!("raised {effect:.2} of {:.2} ({:.0} %)", 24.0 * 0.3 * held, effect / (24.0 * 0.3 * held) * 100.0) } else { format!("changed {effect:.3}") };
+                eprintln!(
+                    "{:?} r {radius}: {} — {} frames in {held:.2} s, median frame {:.0} ms, worst {:.0} ms, {idle} frames free; brush work {work:.2} s, at the end {:.0} ms; {what}",
+                    tool,
+                    if before { "before" } else { "now" },
+                    frames.len(),
+                    frames[frames.len() / 2] * 1000.0,
+                    worst * 1000.0 + 16.7,
+                    tail * 1000.0,
+                );
+            }
+        }
     }
 }
 

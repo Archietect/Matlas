@@ -56,6 +56,7 @@ fn save_points_on_a_large_map() {
         rotation: 0.0,
         mask: None,
         filter: None,
+        repeat: 1.0,
     };
     let best = |f: &mut dyn FnMut() -> usize| -> (f64, f64, usize) {
         let mut out = (f64::MAX, f64::MAX, 0);

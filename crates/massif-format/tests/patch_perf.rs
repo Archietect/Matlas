@@ -90,6 +90,7 @@ fn a_contribution_on_a_real_map() {
         rotation: 0.0,
         mask: None,
         filter: None,
+        repeat: 1.0,
     };
     let mut history = massif_core::history::History::new(4);
     history.begin("Raise", 0);

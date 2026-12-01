@@ -129,7 +129,7 @@ What Massif did, and what it does in the background (saving, exporting, automati
 
 # Sculpting
 ## The tools
-- **Raise / Lower**: left button raises, right button lowers, at its **Speed** in Tool Settings (up to 120 blocks a second). Brushes go up to 4,096 blocks in radius. **Settings ▸ Experimental ▸ Larger brushes** lets them go up to 10,000 and Raise / Lower up to 2,000 blocks a second: a brush that large changes hundreds of millions of blocks at each move, about a third of a second each and 1.7 GB of memory over a stroke, so it follows the pointer slowly.
+- **Raise / Lower**: left button raises, right button lowers, at its **Speed** in Tool Settings (up to 120 blocks a second). Brushes go up to 4,096 blocks in radius. **Settings ▸ Experimental ▸ Larger brushes** lets them go up to 10,000 and Raise / Lower up to 2,000 blocks a second: a brush that large changes hundreds of millions of blocks at each move, about a fifth to a third of a second each and 1.7 GB of memory over a stroke. A brush that slow is applied every few frames rather than at each, for all the time held since, so the map stays fluid in between and a stroke raises, smooths or paints as much in a second as a small brush.
 - **Smooth**: rounds the land off.
 - **Flatten**: levels the land to the height where the stroke starts. In Tool Settings, **Both ways** (the default), **Only raise** (fills what is under the height, leaves what is over it) or **Only lower** (the other way round); **Apply theme** repaints the land it flattens with the terrain its new height calls for.
 - **Set height**: sets the land to a height. `Alt`-click on the map picks it.

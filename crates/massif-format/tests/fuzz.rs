@@ -16,7 +16,7 @@ use massif_core::{Brush, BrushShape, Profile};
 use std::path::Path;
 
 fn brush(radius: f32) -> Brush {
-    Brush { shape: BrushShape::Circle, radius, profile: Profile::Dome, strength: 1.0, rotation: 0.0, mask: None, filter: None }
+    Brush { shape: BrushShape::Circle, radius, profile: Profile::Dome, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 }
 }
 
 /// A small map with every kind of section: two levels, sculpted chunks, a

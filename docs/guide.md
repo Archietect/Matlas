@@ -3805,7 +3805,13 @@ their own:
   Lower's **Speed** go up to 2,000 blocks a second rather than 120. A brush
   that large changes some 300 million columns at each move: on a map 24,576
   blocks wide, a third of a second each and 1.7 GB of memory more over a
-  stroke, so it follows the pointer slowly; turned off again, the wheel
+  stroke. A brush whose application takes longer than a frame is applied
+  every few frames rather than at each, once the time held is twice what it
+  takes, for all that time and all the way since its last application: the
+  map stays fluid in between (about nine frames in ten free with a radius of
+  10,000), the brush follows the pointer in steps, and a stroke raises,
+  smooths, flattens or paints as much in a second as a small one; what is
+  left is applied when the button is let go. Turned off again, the wheel
   brings the brush back within 4,096.
 
 ![Settings ▸ Graphics: the Low · Medium · High presets above the 3D views' settings](images/settings-graphics.png)

@@ -1150,6 +1150,7 @@ pub(crate) mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         };
         hist.begin("stamp", 0);
         ops::stamp_slab(&mut hist.edit(&mut world, island), &brush, -3.0, 5.0, Anchor::Absolute(150.0), 24.0);
@@ -1552,6 +1553,7 @@ pub(crate) mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         };
         hist.begin("raise", 0);
         ops::raise(&mut hist.edit(world, 0), &brush, x, z, 6.0, ops::Surface::Top);

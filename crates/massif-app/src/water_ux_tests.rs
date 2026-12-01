@@ -472,7 +472,7 @@ fn flood_puts_water_wherever_clicked() {
     let (hx, hz) = block_at(&h, q);
     {
         let app = h.state_mut();
-        let brush = massif_core::Brush { shape: massif_core::BrushShape::Circle, radius: 14.0, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let brush = massif_core::Brush { shape: massif_core::BrushShape::Circle, radius: 14.0, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let dim = app.doc.dim;
         app.doc.history.begin("Dig", dim);
         massif_core::ops::raise(&mut app.doc.history.edit(&mut app.doc.world, 0), &brush, hx as f32 + 0.5, hz as f32 + 0.5, -10.0, massif_core::ops::Surface::Top);

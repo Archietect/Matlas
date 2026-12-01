@@ -7101,7 +7101,7 @@ impl View3d {
             }
             (Some(_), false, _) => {
                 if let Some((stroke, _)) = self.sculpt.take()
-                    && let Some(note) = crate::tools::end_sculpt(doc, stroke)
+                    && let Some(note) = crate::tools::end_sculpt(doc, tools, stroke)
                 {
                     self.feedback = Some(note);
                 }
@@ -7757,7 +7757,7 @@ mod tests {
         let layer = w.registry.add_object_layer(def);
         let corner = w.dims[0].bounds().expect("a tile").0;
         let (x0, z0) = (corner.x * TILE_SIZE, corner.z * TILE_SIZE);
-        let brush = Brush { shape: BrushShape::Circle, radius: 40.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let brush = Brush { shape: BrushShape::Circle, radius: 40.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let mut h = History::default();
         h.begin("forest", 0);
         ops::paint_objects(&mut h.edit(&mut w, 0), &brush, (x0 + 64) as f32, (z0 + 64) as f32, layer, 1);
@@ -7901,6 +7901,7 @@ mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         };
         h.begin("stamp", 0);
         ops::stamp_slab(&mut h.edit(&mut w, island), &brush, 60.0, -60.0, Anchor::Absolute(150.0), 30.0);
@@ -8223,7 +8224,7 @@ mod tests {
     fn annotations_tint_the_tops_in_3d() {
         use massif_core::generate::{GenParams, Landform, generate};
         let mut w = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Plains, seed: 5, ..GenParams::default() });
-        let brush = massif_core::Brush { shape: massif_core::BrushShape::Circle, radius: 30.0, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let brush = massif_core::Brush { shape: massif_core::BrushShape::Circle, radius: 30.0, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let mut h = massif_core::history::History::default();
         h.begin("mark", 0);
         massif_core::ops::paint_annotation(&mut h.edit(&mut w, 0), &brush, 64.0, 64.0, 11, 1);
@@ -9208,7 +9209,7 @@ mod shaders_shots {
         let (lo, hi) = w.dims[0].bounds().expect("tiles");
         let (x0, z0, x1, z1) = (lo.x * TILE_SIZE, lo.z * TILE_SIZE, (hi.x + 1) * TILE_SIZE, (hi.z + 1) * TILE_SIZE);
         let (cx, cz) = ((x0 + x1) / 2, (z0 + z1) / 2);
-        let brush = Brush { shape: BrushShape::Square, radius: (x1 - x0) as f32 * 0.5, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let brush = Brush { shape: BrushShape::Square, radius: (x1 - x0) as f32 * 0.5, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let mut h = History::default();
         h.begin("forest", 0);
         ops::paint_objects(&mut h.edit(&mut w, 0), &brush, cx as f32, cz as f32, layer, 1);

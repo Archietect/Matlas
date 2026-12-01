@@ -1546,6 +1546,7 @@ mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         }
     }
 

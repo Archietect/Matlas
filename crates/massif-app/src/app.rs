@@ -11672,7 +11672,7 @@ mod tests {
         let (lo, hi) = h.state().doc.dimension().bounds().unwrap();
         let t = massif_core::coords::TILE_SIZE;
         let (cx, cz) = (((lo.x + hi.x + 1) * t / 2) as f32, ((lo.z + hi.z + 1) * t / 2) as f32);
-        let square = |radius: f32| massif_core::Brush { shape: massif_core::BrushShape::Square, radius, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let square = |radius: f32| massif_core::Brush { shape: massif_core::BrushShape::Square, radius, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         {
             let app = h.state_mut();
             let doc = &mut app.doc;
@@ -15744,7 +15744,7 @@ mod tests {
             let dim = app.doc.dim;
             app.doc.history.begin("forest", dim);
             {
-                let brush = |r: f32| massif_core::Brush { shape: massif_core::BrushShape::Circle, radius: r, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+                let brush = |r: f32| massif_core::Brush { shape: massif_core::BrushShape::Circle, radius: r, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
                 let mut e = app.doc.history.edit(&mut app.doc.world, 0);
                 massif_core::ops::paint_objects(&mut e, &brush(150.0), -120.0, -60.0, layer, 1);
                 massif_core::ops::paint_objects(&mut e, &brush(70.0), 140.0, 90.0, thick, 2);
@@ -20539,8 +20539,8 @@ mod tests {
             let t = massif_core::coords::TILE_SIZE;
             let centre = ((lo.x + hi.x + 1) * t / 2, (lo.z + hi.z + 1) * t / 2);
             let ground = crate::tools::probe(doc, centre.0, centre.1).map_or(doc.world.meta.sea_level + 8, |p| p.height.round() as i32).max(doc.world.meta.sea_level + 4);
-            let square = |radius: f32| Brush { shape: massif_core::BrushShape::Square, radius, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
-            let disc = |radius: f32| Brush { shape: massif_core::BrushShape::Circle, radius, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+            let square = |radius: f32| Brush { shape: massif_core::BrushShape::Square, radius, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+            let disc = |radius: f32| Brush { shape: massif_core::BrushShape::Circle, radius, profile: massif_core::Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
             doc.history.begin("Conquest", 0);
             {
                 let mut e = doc.history.edit(&mut doc.world, 0);
@@ -21981,6 +21981,7 @@ mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         };
         let raise = |app: &mut MassifApp| {
             let doc = &mut app.doc;
@@ -22558,6 +22559,7 @@ mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         };
         let mut history = massif_core::history::History::new(4);
         history.begin("Raise", 0);

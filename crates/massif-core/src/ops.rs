@@ -464,9 +464,15 @@ fn auto_hit(w: f32, strength: f32, x: i32, z: i32, salt: u64) -> bool {
     p >= 1.0 || (hash2(x, z, salt) as f32) < p * u32::MAX as f32
 }
 
-fn paint_hit(w: f32, strength: f32, x: i32, z: i32, salt: u64) -> bool {
-    let p = (w * strength * 2.0).min(1.0);
-    p >= 1.0 || (hash2(x, z, salt) as f32) < p * p * u32::MAX as f32
+/// A brush standing for several dabs ([`Brush::repeat`]) hits as often as
+/// those dabs would have, one at least.
+fn paint_hit(w: f32, brush: &Brush, x: i32, z: i32, salt: u64) -> bool {
+    let p = (w * brush.strength * 2.0).min(1.0);
+    if p >= 1.0 {
+        return true;
+    }
+    let p = if brush.repeat > 1.0 { 1.0 - (1.0 - p * p).powf(brush.repeat) } else { p * p };
+    (hash2(x, z, salt) as f32) < p * u32::MAX as f32
 }
 
 /// Paint `value` into a plane of the tiles under the brush. `slot`: the
@@ -560,7 +566,7 @@ fn paint_plane_over(
         for z in clip.z0..clip.z1 {
             for x in dab.row(z, &clip) {
                 let w = dab.weight(x, z);
-                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                     continue;
                 }
                 if let Some((share, seed)) = share
@@ -641,7 +647,7 @@ pub fn paint_terrain_with(
         for z in clip.z0..clip.z1 {
             for x in dab.row(z, &clip) {
                 let w = dab.weight(x, z);
-                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                     continue;
                 }
                 let i = local_index(x, z);
@@ -669,7 +675,7 @@ pub fn paint_by_zones(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, salt: u6
         for z in clip.z0..clip.z1 {
             for x in dab.row(z, &clip) {
                 let w = dab.weight(x, z);
-                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                     continue;
                 }
                 let i = local_index(x, z);
@@ -755,7 +761,7 @@ fn note_dabs(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, salt: u64, f: imp
         for z in clip.z0..clip.z1 {
             for x in dab.row(z, &clip) {
                 let w = dab.weight(x, z);
-                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                     continue;
                 }
                 let i = local_index(x, z);
@@ -895,7 +901,7 @@ pub fn paint_caves(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, layer: u16,
         for z in clip.z0..clip.z1 {
             for x in dab.row(z, &clip) {
                 let w = dab.weight(x, z);
-                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                     continue;
                 }
                 let i = local_index(x, z);
@@ -1042,7 +1048,7 @@ pub fn paint_cave_biome(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, biome:
                     continue;
                 }
                 let w = dab.weight(x, z);
-                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                     continue;
                 }
                 tile.cave_biomes.paint((cx, cx + 1), (cy0, cy1), (cz, cz + 1), biome, |_, _, _| true);
@@ -1073,7 +1079,7 @@ pub fn paint_biome_above(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, biome
                     continue;
                 }
                 let w = dab.weight(x, z);
-                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                     continue;
                 }
                 // The highest ground of the cell's columns: the block over
@@ -1298,7 +1304,7 @@ pub fn paint_pattern(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, salt: u64
         for z in clip.z0..clip.z1 {
             for x in dab.row(z, &clip) {
                 let w = dab.weight(x, z);
-                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                     continue;
                 }
                 let i = local_index(x, z);
@@ -1359,7 +1365,7 @@ pub fn paint_gradient(
                             continue;
                         }
                         let w = dab.weight(x, z);
-                        if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                        if w <= 0.0 || !paint_hit(w, brush, x, z, salt) {
                             continue;
                         }
                         let i = local_index(x, z);
@@ -2488,6 +2494,7 @@ mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         }
     }
 

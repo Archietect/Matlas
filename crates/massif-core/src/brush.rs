@@ -389,6 +389,11 @@ pub struct Brush {
     /// Where on the map the brush acts (WorldPainter's brush options).
     #[serde(skip)]
     pub filter: Option<Arc<crate::filter::Filter>>,
+    /// How many dabs one dab of the painting tools stands for (1 at
+    /// least): a stroke applied less often, for a longer time each, paints
+    /// as the dabs it stands for would have.
+    #[serde(skip)]
+    pub repeat: f32,
 }
 
 impl Default for Brush {
@@ -401,6 +406,7 @@ impl Default for Brush {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         }
     }
 }

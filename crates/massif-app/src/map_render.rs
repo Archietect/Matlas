@@ -2280,6 +2280,7 @@ mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         };
         ops::stamp_slab(&mut h.edit(&mut w, lvl), &brush, 60.0, -60.0, Anchor::Absolute(140.0), 30.0);
         h.commit();
@@ -2512,7 +2513,7 @@ mod tests {
         let mut w = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Hills, seed: 7, ..GenParams::default() });
         let granite = w.registry.intern_block("minecraft:granite", [149, 103, 85]);
         let red = w.registry.add_pocket(massif_core::pockets::PocketDef::new("Red", [220, 30, 30], &[(granite, 1)], 0.3, 4.0, -64, 60));
-        let hard = Brush { shape: BrushShape::Circle, radius: 20.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let hard = Brush { shape: BrushShape::Circle, radius: 20.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let mut h = History::default();
         h.begin("paint", 0);
         ops::paint_pockets(&mut h.edit(&mut w, 0), &hard, -40.0, -40.0, red, 1);
@@ -2543,7 +2544,7 @@ mod tests {
     #[test]
     fn frost_lava_and_annotations_show_on_the_map() {
         let mut w = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Hills, seed: 7, ..GenParams::default() });
-        let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let reg = &w.registry;
         let (frost, lava) = (reg.cover_by_name("Frost").unwrap(), reg.cover_by_name("Lava").unwrap());
         let mut h = History::default();
@@ -2611,7 +2612,7 @@ mod tests {
         h.begin("paint", 0);
         {
             let mut e = h.edit(&mut w, 0);
-            let square = Brush { shape: BrushShape::Square, radius: 56.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+            let square = Brush { shape: BrushShape::Square, radius: 56.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
             for (k, &c) in covers.iter().enumerate() {
                 ops::paint_cover(&mut e, &square, (x0 + 64 + 128 * k as i32) as f32, (z0 + 128) as f32, c, k as u64);
             }
@@ -2690,7 +2691,7 @@ mod tests {
     #[test]
     fn annotations_fade_with_their_opacity() {
         let mut w = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Plains, seed: 3, ..GenParams::default() });
-        let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let own = w.registry.annotations.number_of([20, 80, 255]).unwrap();
         let mut h = History::default();
         h.begin("mark", 0);
@@ -2728,7 +2729,7 @@ mod tests {
     #[test]
     fn annotation_layers_overlap_on_the_map() {
         let mut w = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Plains, seed: 3, ..GenParams::default() });
-        let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None };
+        let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
         let red = w.registry.annotations.add_layer("Tundra", [230, 30, 30]).unwrap();
         let blue = w.registry.annotations.add_layer("Big trees", [30, 30, 230]).unwrap();
         w.registry.annotations.set_opacity(red, 60);
@@ -3080,6 +3081,7 @@ mod tests {
             rotation: 0.0,
             mask: None,
             filter: None,
+            repeat: 1.0,
         };
         // Held off the middle, a frame's time drawing one batch at most.
         let (cx, cz) = (380.0, 250.0);

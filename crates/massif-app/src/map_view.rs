@@ -256,6 +256,9 @@ pub struct MapView {
     fitted: Option<u64>,
     fit_view: Option<([f64; 2], f32, Vec2)>,
     stroke: Option<Stroke>,
+    /// When the stroke was last continued: its time counts in full (the
+    /// frame's `dt` stops at a tenth of a second).
+    stroke_time: f64,
     /// Flood held down, and whether by the right button.
     water: Option<(tools::WaterHold, bool)>,
     /// What the water tool in hand would do under the cursor, and what it
@@ -356,6 +359,7 @@ impl Default for MapView {
             water: None,
             water_tag: None,
             last_time: 0.0,
+            stroke_time: 0.0,
             probe: None,
             wheel: 0.0,
             turn: 0.0,
@@ -1668,6 +1672,7 @@ impl MapView {
                         *feedback = Some(note);
                     }
                     self.stroke = Some(stroke);
+                    self.stroke_time = time;
                 }
             }
         }
@@ -1789,6 +1794,8 @@ impl MapView {
         if let Some(stroke) = &mut self.stroke {
             let held = if stroke.secondary() { down[1] } else { down[0] };
             if held {
+                let dt = (time - self.stroke_time).max(0.0) as f32;
+                self.stroke_time = time;
                 let parts = passed.len().max(1) as f32;
                 for (x, z) in passed.iter().take(passed.len().saturating_sub(1)) {
                     tools::continue_stroke(doc, tools, stroke, (*x as f32, *z as f32), dt / parts);
@@ -1804,7 +1811,7 @@ impl MapView {
                 // Biomes do not change what the land calls for: what Auto
                 // biome read still holds once it has painted them.
                 let classes = stroke.take_classes().filter(|c| c.biomes());
-                if let Some(note) = tools::end_stroke(doc, stroke) {
+                if let Some(note) = tools::finish_stroke(doc, tools, stroke) {
                     *feedback = Some(note);
                 }
                 if let Some(classes) = classes {

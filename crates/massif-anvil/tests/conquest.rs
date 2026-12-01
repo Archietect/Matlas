@@ -36,6 +36,7 @@ fn hard(radius: f32) -> Brush {
         rotation: 0.0,
         mask: None,
         filter: None,
+        repeat: 1.0,
     }
 }
 
