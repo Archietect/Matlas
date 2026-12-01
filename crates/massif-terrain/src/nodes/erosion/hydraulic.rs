@@ -130,7 +130,7 @@ fn stack(rcv: &[u32]) -> Vec<u32> {
 /// the seed), so that water crosses flats and lakes (priority flood,
 /// Barnes et al. 2014): outlets first, then always the lowest sample
 /// reached.
-fn flood(h: &[f32], n: usize, base: f32, eps: f32, seed: u32) -> Vec<f32> {
+pub(super) fn flood(h: &[f32], n: usize, base: f32, eps: f32, seed: u32) -> Vec<f32> {
     use std::cmp::Reverse;
     let mut w = vec![f32::MAX; n * n];
     let mut heap = std::collections::BinaryHeap::with_capacity(4 * n);

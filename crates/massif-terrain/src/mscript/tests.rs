@@ -285,7 +285,7 @@ fn the_reference_is_current() {
 fn calls_make_the_latest_version() {
     let g = ok("h = Erosion(FractalNoise(), duration: 2);\nold = Erosion@1(h);\nr = AlpineRange();\noutput height = old;\n");
     let kinds: Vec<&str> = g.nodes.values().map(|n| n.kind.as_str()).collect();
-    assert!(kinds.contains(&"erosion.stream@2") && kinds.contains(&"erosion.stream") && kinds.contains(&"massif:alpine-range@2"), "{kinds:?}");
+    assert!(kinds.contains(&"erosion.stream@2") && kinds.contains(&"erosion.stream") && kinds.contains(&"massif:alpine-range@3"), "{kinds:?}");
     let text = decompile(&g, None);
     assert!(text.contains("Erosion(") && text.contains("@1(") && !text.contains("@2"), "{text}");
     assert_eq!(shape(&ok(&text)).nodes, shape(&g).nodes);

@@ -118,6 +118,43 @@ on any machine. Graphs made with Stream erosion keep it (`Erosion@1` in
 MassifScript), and the **Alpine Range** composite now uses Erosion (its
 version 2: Erosion and Downcutting exposed, a Deposition output).
 
+### Fine erosion: Micro erosion, Rock slide, Glacial valleys
+
+Three nodes of the Simulate family finish a relief Erosion has shaped,
+the way Gaea's erosion leaves it, at the simulation's full resolution:
+
+- **Micro erosion** cuts the fine texture: on every slope the rain gathers
+  into rills that run down side by side, join and cut gullies, and what
+  they wear away settles where the slope eases. It leaves the large
+  valleys as they are. **Scale** is how far apart the gullies run,
+  **Strength** how deep they cut, **Debris** how much of what they cut
+  stays at the slopes' feet; **Hardness** keeps rock smooth and **Mask**
+  says where it acts. Its **Gullies** and **Debris** masks colour them.
+- **Rock slide** makes bare faces over scree: slopes steeper than **Cliff
+  angle** shed rock, more down their hollows (chutes) than off their ribs;
+  the rock falls while the ground is steeper than the **Talus angle**, then
+  gathers into aprons and cones standing at that angle, burying the foot
+  of the faces. **Amount** is how much the faces wear back, **River
+  removal** how much of what falls into a stream is carried away. Its
+  **Scree** and **Rock** masks colour gravel and stone.
+- **Glacial valleys** turns the V valleys rivers cut into the U troughs
+  glaciers leave, at once rather than by simulating the ice (**Glaciers**
+  does that, slowly): every valley draining at least **Smallest glacier**
+  is lowered by up to **Depth** blocks and widened around its axis, its
+  floor up to **Width** blocks wide and its walls rising at **Wall angle**;
+  where troughs meet the lowest wins, so spurs are cut off, side valleys
+  hang over the main one and floors run even, below the sea as fjords.
+  **Snow line** keeps the ice to the high valleys.
+
+Use them in that order after Erosion: Glacial valleys, Micro erosion, Rock
+slide. The **Eroded Massif** composite chains them after three mountains,
+ridged noise and Erosion: a massif of sharp crests, branching valleys,
+troughs, gullies and scree, made whole at 2048 × 2048 blocks, a sample a
+block, in 5.3 s on an M4 (Erosion about 0.8 s, Glacial valleys 1.6 s,
+Micro erosion 2.6 s, Rock slide 1.3 s). The **Alpine Range** composite's
+version 3 adds them too, with Glaciers and Gullies exposed; maps made
+before keep version 2.
+
 ### The relief bench
 
 `tools/relief_bench.sh fetch` downloads five real landforms once
@@ -259,7 +296,8 @@ mask) when the graph is zoomed in.
 
 A composite is a node that holds a graph of its own, with inputs, outputs
 and settings it exposes. Massif ships **Alpine Range** (a chain along a drawn crest, its rivers
-cutting valleys up every flank, snow above a line), **Cave System** and
+cutting valleys up every flank, snow above a line), **Eroded Massif** (a
+worn massif of crests, troughs, gullies and scree), **Cave System** and
 **Village Generator**; any nodes can be made into one of the world's own.
 
 - **Make a composite**: select nodes and press **⌘G** (or the composite

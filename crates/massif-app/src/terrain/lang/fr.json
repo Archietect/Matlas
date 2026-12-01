@@ -562,5 +562,22 @@
   "Keep its size": "Garder sa taille",
   "How much steeper the relief is drawn": "De combien le relief est dessiné plus raide",
   "How strongly a mask viewed is laid over its relief": "À quel point un masque affiché recouvre son relief",
-  "Samples a side the viewer's terrain is made with": "Échantillons par côté du terrain du viewer"
+  "Samples a side the viewer's terrain is made with": "Échantillons par côté du terrain du viewer",
+  "Micro erosion": "Micro-érosion",
+  "Rock slide": "Éboulement",
+  "Glacial valleys": "Vallées glaciaires",
+  "Eroded Massif": "Massif érodé",
+  "Debris": "Débris",
+  "Scree": "Éboulis",
+  "Rock": "Roche",
+  "Chutes": "Couloirs",
+  "Troughs": "Auges",
+  "Cliff angle": "Angle des falaises",
+  "River removal": "Évacuation par les rivières",
+  "Smallest glacier": "Plus petit glacier",
+  "U shape": "Forme en U",
+  "Wall angle": "Angle des parois",
+  "Glaciers": "Glaciers",
+  "Summit": "Sommet",
+  "Foot": "Pied"
 }

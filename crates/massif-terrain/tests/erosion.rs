@@ -562,3 +562,93 @@ fn erosion_timing() {
     }
     println!("{node} at {side}²: best of 3 {best:.0} ms");
 }
+
+/// Peaks steep enough for rock to fall, 2048 blocks simulated at 512.
+fn steep(more: &str) -> Graph {
+    graph(&format!(
+        r#"{{ "terrain": {{ "size": 2048, "seed": 5 }}, "nodes": {{
+            "peaks": {{ "type": "noise.fbm", "params": {{ "style": "ridged", "scale": 500, "height": 260, "base": 70 }} }},
+            "land": {{ "type": "erosion.stream@2", "inputs": {{ "height": "peaks" }}, "params": {{ "scale": 16 }} }}{more} }} }}"#
+    ))
+}
+
+#[test]
+fn micro_erosion_cuts_gullies_and_leaves_the_relief_whole() {
+    let g = steep(r#", "micro": { "type": "erosion.micro", "inputs": { "height": "land.height" } }"#);
+    let c = compiled(&g, 2048, 512);
+    let e = engine(false);
+    let land = whole(&e, &c, "land", None);
+    let cut = whole(&e, &c, "micro", None);
+    let gullies = whole(&e, &c, "micro", Some("wear"));
+    // Gullies a few blocks deep on many slopes…
+    let deep = cut.data.iter().zip(&land.data).filter(|(a, b)| *b - *a > 2.0).count() as f32 / cut.data.len() as f32;
+    assert!(deep > 0.02, "{deep}");
+    assert!(gullies.range().1 > 0.5, "{:?}", gullies.range());
+    // …but the relief stays as it was: no sample moved further than the
+    // scale, and the mean height barely.
+    assert!(cut.data.iter().zip(&land.data).all(|(a, b)| (a - b).abs() < 64.0));
+    assert!((mean(&cut) - mean(&land)).abs() < 1.5, "{} {}", mean(&cut), mean(&land));
+    // The same again.
+    let again = whole(&engine(false), &c, "micro", None);
+    assert_eq!(cut.data, again.data);
+}
+
+#[test]
+fn rock_slides_into_scree_at_the_angle_of_repose() {
+    let g = steep(r#", "slide": { "type": "erosion.rockslide", "inputs": { "height": "land.height" }, "params": { "amount": 8, "removal": 0 } }"#);
+    let c = compiled(&g, 2048, 512);
+    let e = engine(false);
+    let land = whole(&e, &c, "land", None);
+    let slid = whole(&e, &c, "slide", None);
+    let scree = whole(&e, &c, "slide", Some("scree"));
+    let rock = whole(&e, &c, "slide", Some("rock"));
+    assert!(scree.range().1 > 0.5, "no scree: {:?}", scree.range());
+    assert!(rock.range().1 > 0.5, "no bare rock: {:?}", rock.range());
+    // Faces worn back, their feet buried.
+    assert!(slid.data.iter().zip(&land.data).any(|(a, b)| b - a > 2.0));
+    assert!(slid.data.iter().zip(&land.data).any(|(a, b)| a - b > 2.0));
+    // Rock is moved, not made or lost (none removed by rivers here, and
+    // only what leaves at the terrain's edge).
+    assert!((mean(&slid) - mean(&land)).abs() < 0.25, "{} {}", mean(&slid), mean(&land));
+}
+
+#[test]
+fn glacial_valleys_scour_troughs_and_raise_nothing() {
+    let g = steep(r#", "ice": { "type": "ice.valleys", "inputs": { "height": "land.height" }, "params": { "depth": 30, "width": 120, "smallest": 200 } }"#);
+    let c = compiled(&g, 2048, 512);
+    let e = engine(false);
+    let land = whole(&e, &c, "land", None);
+    let carved = whole(&e, &c, "ice", None);
+    let troughs = whole(&e, &c, "ice", Some("ice"));
+    assert!(troughs.range().1 > 0.9, "{:?}", troughs.range());
+    assert!(carved.data.iter().zip(&land.data).all(|(a, b)| a <= &(b + 1e-3)), "the ice raised ground");
+    let scoured = carved.data.iter().zip(&land.data).filter(|(a, b)| *b - *a > 5.0).count() as f32 / land.data.len() as f32;
+    assert!(scoured > 0.01 && scoured < 0.6, "{scoured}");
+    // The troughs' floors are broad: a sample scoured deepest has its
+    // neighbours scoured nearly as deep across the trough.
+    let n = land.rect.w as usize;
+    let (k, _) = carved.data.iter().zip(&land.data).enumerate().map(|(k, (a, b))| (k, b - a)).filter(|(k, _)| k % n > 8 && k % n < n - 8 && k / n > 8 && k / n < n - 8).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    let cut = |k: usize| land.data[k] - carved.data[k];
+    let around = [k - 2, k + 2, k - 2 * n, k + 2 * n].iter().map(|&j| cut(j)).fold(f32::MAX, f32::min);
+    assert!(around > 0.3 * cut(k), "{} around {}", cut(k), around);
+}
+
+/// The Eroded Massif composite at 2048² simulated in full: `cargo test
+/// --release -p massif-terrain --test erosion -- --ignored --nocapture
+/// eroded_massif_timing` (the best of three runs, each on a fresh engine).
+#[test]
+#[ignore]
+fn eroded_massif_timing() {
+    let g = graph(r#"{ "terrain": { "size": 2048, "seed": 5 }, "nodes": { "m": { "type": "massif:eroded-massif" }, "out": { "type": "output.map", "inputs": { "height": "m.height" } } } }"#);
+    let c = compiled(&g, 2048, 2048);
+    let mut best = f64::MAX;
+    for _ in 0..3 {
+        let e = engine(std::env::var("MASSIF_EROSION_CPU").is_err());
+        let started = Instant::now();
+        let lod = c.sim_lod();
+        let h = e.region(&c, c.output("height").unwrap(), lod, c.space.whole(lod), &never).unwrap();
+        best = best.min(started.elapsed().as_secs_f64());
+        assert_eq!(h.rect.w, 2048);
+    }
+    println!("Eroded Massif, 2048² at a block a sample: {best:.2} s");
+}

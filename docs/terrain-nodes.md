@@ -1438,6 +1438,122 @@ Outputs:
 }
 ```
 
+### Micro erosion — `erosion.micro`
+
+Fine rills and gullies cut down every slope, side by side and branching, their debris laid at the slopes' feet: the last texture of an eroded relief. Gives an eroded relief its fine texture: on every slope the rain gathers into rills a few blocks apart that run straight down, join and cut gullies, while what they wear away settles where the slope eases. It leaves the large valleys as they are, so use it after Erosion (or on any relief already shaped). Scale is how far apart the gullies are; Strength how deep they cut; Debris how much of what they cut stays at the slopes' feet rather than going down the rivers. Hardness keeps some rock smooth; Mask says where it acts.
+
+A simulation: it works over the whole terrain at the simulations' resolution.
+
+Inputs:
+
+- `height` (height) — The relief to texture, already eroded.
+- `hardness` (mask, optional) — Rock that resists: 1 wears twenty times slower than 0. Left empty: soft rock everywhere.
+- `mask` (mask, optional) — Where the gullies are cut: 0 nowhere. Left empty: everywhere.
+
+Outputs:
+
+- `height` (height) — The relief with its gullies.
+- `flow` (mask) — Where water runs: 1 in the largest rivers, fading up the smallest rills.
+- `wear` (mask) — Where the rills and gullies cut, the most in the deepest.
+- `deposition` (mask) — Where what they cut came to rest: the feet of slopes, hollows.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `strength` | number | 1 | 0 to 10 | How deep the gullies cut. Usually 0 to 3. |
+| `scale` | number | 16 | 2 to 256 blocks | How far apart the gullies run, and how wide the smallest is: under twice the simulation's sample it is that. In blocks. Usually 4 to 64. |
+| `debris` | number | 0.5 | 0 to 1 | How much of what the gullies cut settles at the slopes' feet: 0 carries it all away. |
+| `talus` | number | 50 | 10 to 80 degrees | The steepest the gullies' walls stand: lower, broader and softer gullies. In degrees. |
+| `steps` | integer | 12 | 1 to 100 | Steps of the simulation: more, gullies more joined and branching, slower. |
+| `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "micro": { "type": "erosion.micro", "inputs": { "height": "relief" } },
+    "out": { "type": "output.map", "inputs": { "height": "micro" } },
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
+  }
+}
+```
+
+### Rock slide — `erosion.rockslide`
+
+Steep faces shed rock down their chutes, left bare and sharp above aprons and cones of scree at the angle of repose. What frost and gravity do to mountains: slopes steeper than Cliff angle are bare rock that sheds, more down the hollows of the faces (chutes) than off their ribs. The rock falls while the ground is steeper than the talus angle, then gathers at the faces' feet into aprons and cones standing at that angle, burying the foot of the cliffs. Amount is how much rock the faces shed, in blocks of retreat; Reach how far the scree may spread. Use it after Erosion and Micro erosion; colour the Scree and Rock masks as gravel and stone.
+
+A simulation: it works over the whole terrain at the simulations' resolution.
+
+Inputs:
+
+- `height` (height) — The relief whose faces shed.
+- `hardness` (mask, optional) — Rock that holds: 1 sheds nothing. Left empty: the same rock everywhere.
+
+Outputs:
+
+- `height` (height) — The relief, its faces worn back over their scree.
+- `scree` (mask) — Where the scree lies, by how deep (a half at a block and a half).
+- `rock` (mask) — The bare faces steeper than Cliff angle.
+- `wear` (mask) — Where the faces shed the most rock.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `amount` | number | 6 | 0 to 200 blocks | How much rock the steepest faces shed, in blocks they wear back. Usually 0 to 32. |
+| `angle` | number | 40 | 15 to 85 degrees | Slopes steeper than this are bare rock that sheds. In degrees. |
+| `talus` | number | 32 | 10 to 80 degrees | The angle of repose the scree stands at: lower, wider aprons. In degrees. |
+| `chutes` | number | 0.6 | 0 to 1 | How much more the hollows of the faces shed than their ribs: higher, deeper chutes between sharper ribs. |
+| `removal` | number | 0.8 | 0 to 1 | How much of the rock that falls into a river or stream it carries away: 0 leaves cones in the valleys' beds. |
+| `reach` | number | 160 | 8 to 2048 blocks | How far the scree may spread from the faces: further, slower. In blocks. Usually 32 to 512. |
+| `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "out": { "type": "output.map", "inputs": { "height": "rockslide" } },
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
+    "rockslide": { "type": "erosion.rockslide", "inputs": { "height": "relief" } }
+  }
+}
+```
+
+### Glacial valleys — `ice.valleys`
+
+The valleys that drained enough ice are scoured into U-shaped troughs: broad floors, steep walls, truncated spurs and side valleys left hanging. Turns the V-shaped valleys rivers cut into the troughs glaciers leave, at once rather than by simulating the ice (Glaciers does that, slowly): every valley draining at least Smallest glacier is lowered Depth blocks for the largest, less for the smaller, and widened to a U around its axis, Width blocks across for the largest. Where troughs meet the lowest wins, so spurs between them are cut off, side valleys hang over the main one and floors run even, through hollows and below the sea as fjords. Snow line keeps the ice to the high valleys; Snow, if wired, says where ice gathers. Use it after Erosion, before Micro erosion and Rock slide.
+
+A simulation: it works over the whole terrain at the simulations' resolution.
+
+Inputs:
+
+- `height` (height) — The relief whose valleys the ice scours, already eroded by rivers.
+- `snow` (mask, optional) — Where snow gathers into ice: valleys drain more ice from more of it. Left empty: the same snow everywhere.
+
+Outputs:
+
+- `height` (height) — The relief, its valleys scoured into troughs.
+- `ice` (mask) — Where the ice scoured, the most on the troughs' floors.
+- `wear` (mask) — Where the water wore the ground away, the most where it cut the most: river beds, gullies.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `depth` | number | 40 | 0 to 1000 blocks | How deep the largest trough is scoured below the river's bed; smaller ones less, left hanging. In blocks. Usually 0 to 160. |
+| `width` | number | 160 | 8 to 8192 blocks | How wide the largest trough's floor is; smaller ones narrower. In blocks. Usually 16 to 1000. |
+| `smallest` | number | 400 | 8 to 8192 blocks | The side of the least land that must drain to a valley for ice to fill it: higher, fewer troughs, only the large valleys. In blocks. Usually 64 to 2048. |
+| `shape` | number | 0.5 | 0 to 1 | 0 rounded troughs; 1 flat floors meeting their walls sharply. |
+| `walls` | number | 40 | 10 to 80 degrees | How steep the troughs' walls rise from their floors. In degrees. |
+| `ela` | number | -64 | -64 to 2000 blocks | Valleys below it hold less and less ice: -64, every valley. In blocks. Usually -64 to 320. |
+| `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "out": { "type": "output.map", "inputs": { "height": "valleys" } },
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
+    "valleys": { "type": "ice.valleys", "inputs": { "height": "relief" } }
+  }
+}
+```
+
 ### Particle erosion — `erosion.particle`
 
 Raindrops run down the slopes, wearing gullies and rills where they speed up and laying soil where they slow down. The fine detail of erosion: each drop of rain runs downhill, picks up soil where it gathers speed and drops it where it slows, in hollows and at the feet of slopes. Use it after Stream erosion, or on its own on hills and cliffs, for gullies, rills, scree fans and soft valley floors. More Rain cuts deeper; Capacity is how much a drop carries; Radius how wide it wears.
