@@ -2572,6 +2572,55 @@ Outputs:
 
 ## Colours
 
+### SatMap — `color.satmap`
+
+Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion node's Flow, Wear and Deposition masks too for colours that follow its gullies and fans. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear) and deposits take the sediment's colour (Deposition). Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. Feed the Map Output's Albedo with it: the blocks nearest to the colours are chosen when Terrain is left empty. The Rock output is a mask of where rock shows, for Terrain layers.
+
+Inputs:
+
+- `height` (height) — The relief to colour.
+- `flow` (mask, optional) — Where water runs (an Erosion node's Flow): darkened toward the gully colour.
+- `wear` (mask, optional) — Where the ground was worn away (an Erosion node's Wear): rock shows.
+- `deposition` (mask, optional) — Where sediment settled (an Erosion node's Deposition): the sediment colour.
+
+Outputs:
+
+- `color` (color) — The colours.
+- `rock` (mask) — 1 where the rock's colours show.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `palette` | choice | `alpine` | `alpine`, `olive`, `ochre`, `desert`, `badlands`, `highlands`, `tundra`, `volcanic`, `stone`, `tropical`, `custom` | The colours, after satellite pictures of real ranges, or Custom. `alpine`: Green valleys, olive and brown meadows, grey rock, snow on the summits. `olive`: Olive grass on gentle slopes, grey rock on steep ones. `ochre`: Dry ochre ground, dark brown rock in the gullies and on the cliffs. `desert`: Pale sand on the flats, red rock on the slopes. `badlands`: Bands of red, orange and cream rock by height. `highlands`: Green hills, olive moors, grey crags. `tundra`: Olive moss, grey stone, snow. `volcanic`: Black basalt and ash, rusty slopes. `stone`: Bare grey stone, darker in the gullies. `tropical`: White sand, deep greens, dark rock. `custom`: The gradients and colours under Custom palette. |
+| `auto` | boolean | true |  | Spread the palette from the relief's lowest to its highest ground. |
+| `low` | number | 62 | -4096 to 4096 blocks | The height that takes the palette's first colours, when Auto is off. In blocks. Usually -64 to 320. |
+| `high` | number | 300 | -4096 to 4096 blocks | The height that takes its last colours, when Auto is off. In blocks. Usually -64 to 320. |
+| `shift` | number | 0 | -1 to 1 | Moves every colour up (negative) or down the slopes: snow lower, grass higher. |
+| `rock_from` | number | 32 | 0 to 90 degrees | The slope where the rock starts to show. In degrees. |
+| `rock_to` | number | 48 | 0 to 90 degrees | The slope where only rock shows. In degrees. |
+| `cavity` | number | 0.8 | 0 to 2 | How much hollows darken and crests lighten. |
+| `cavity_size` | number | 10 | 1 to 64 blocks | The size of the hollows and crests measured. In blocks. |
+| `flow_strength` | number | 0.6 | 0 to 1 | How dark the water's paths are, from the Flow input. |
+| `wear_strength` | number | 0.5 | 0 to 1 | How much worn ground shows rock, from the Wear input. |
+| `deposition_strength` | number | 0.7 | 0 to 1 | How much deposits take the sediment colour, from the Deposition input. |
+| `variation` | number | 0.4 | 0 to 1 | How much the colours and the rock's edge vary from place to place. |
+| `variation_size` | number | 96 | 8 to 1024 blocks | The size of the patches the colours vary in. In blocks. |
+| `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
+| `ground` | gradient | `[{"at":0.0,"color":"#4a5a2c"},{"at":0.3,"color":"#66693a"},{"at":0.55,"color":"#7a7158"},{"at":0.74,"color":"#8b8780"},{"at":0.82,"color":"#dfe3e7"},{"at":1.0,"color":"#f4f6f8"}]` |  | The ground's colours over the height, when Palette is Custom. |
+| `rock` | gradient | `[{"at":0.0,"color":"#5c5850"},{"at":0.5,"color":"#74716a"},{"at":0.8,"color":"#8a8883"},{"at":1.0,"color":"#b4b7bb"}]` |  | The rock's colours over the height, when Palette is Custom. |
+| `sediment` | colour | `#8b8170` |  | The colour of deposits, when Palette is Custom. |
+| `gully` | colour | `#36332e` |  | The colour hollows and the water's paths darken toward, when Palette is Custom. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "out": { "type": "output.map", "inputs": { "albedo": "satmap", "height": "relief" } },
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
+    "satmap": { "type": "color.satmap", "inputs": { "height": "relief" } }
+  }
+}
+```
+
 ### Colour ramp — `color.ramp`
 
 Colours the ground by its height, from one colour at Low to another at High. The simplest colouring: a colour for the low ground and one for the high ground, blended between. Feed the Map Output's Albedo with it, or mix several through masks.

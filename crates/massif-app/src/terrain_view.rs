@@ -642,7 +642,9 @@ fn surface(base: vec3<f32>, wide: vec3<f32>, world: vec3<f32>, smooth_n: vec3<f3
     let bed = fbmd(vec3<f32>(p.x * 0.01, (p.y + waver) * 0.32, p.z * 0.01), octaves - 1);
     var g_rock = big.yzw * 0.085 * 2.6 * medium + grain.yzw * 0.42 * 0.5 * fine;
     g_rock += vec3<f32>(0.0, bed.z * 0.32 * 1.4 * medium, 0.0);
-    let stone = mix(vec3<f32>(dot(wide, lum)), wide, 0.5) * 0.85;
+    // The graph's own colour, a little greyed: a SatMap's brown or red
+    // rock stays brown or red.
+    let stone = mix(vec3<f32>(dot(wide, lum)), wide, 0.85) * 0.9;
     let rock_albedo = stone * (0.62 + 0.66 * big.x) * mix(1.0, 0.84 + 0.32 * grain.x, fine) * (0.82 + 0.36 * bed.x);
 
     // Ground: the graph's colours, mottled; a forest where they are dark

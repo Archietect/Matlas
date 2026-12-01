@@ -1559,3 +1559,53 @@ fn apply_speed() {
         eprintln!("APPLY {size}²: best {wall:.2} s wall, {cpu:.2} s CPU · make {:.2} · write {:.2} · underground {:.2} · villages {:.2} · commit {:.2}", t.make, t.write, t.underground, t.villages, t.commit);
     }
 }
+
+/// A MassifScript's map in the Generator Viewer's 3D view, coloured and
+/// lit as the app shows it, saved as a picture: MASSIF_VIEW_SCRIPT (the
+/// script), MASSIF_VIEW_OUT (the picture), MASSIF_VIEW_CAM ("yaw, pitch,
+/// distance, target x, y, z"), MASSIF_VIEW_SUN ("azimuth, elevation"),
+/// MASSIF_VIEW_RES (samples a side). For comparing colourings with the
+/// pictures they aim at.
+#[test]
+fn a_script_seen_in_3d() {
+    let (Ok(script), Ok(out)) = (std::env::var("MASSIF_VIEW_SCRIPT"), std::env::var("MASSIF_VIEW_OUT")) else { return };
+    let Some(gpu) = Gpu::headless() else { return };
+    let text = std::fs::read_to_string(&script).unwrap();
+    let mut loader = massif_terrain::mscript::FileLoader { dir: std::path::Path::new(&script).parent().map(|p| p.to_path_buf()) };
+    let compiled = massif_terrain::mscript::compile_named(&script, &text, &mut loader);
+    for e in &compiled.errors {
+        eprintln!("{}:{}: {}", e.span.line, e.span.col, e.message);
+    }
+    let graph = compiled.graph.expect("the script makes a graph");
+    let nums = |k: &str, d: &[f32]| -> Vec<f32> { std::env::var(k).ok().map(|v| v.split(',').map(|s| s.trim().parse().unwrap()).collect()).unwrap_or(d.to_vec()) };
+    let cam = nums("MASSIF_VIEW_CAM", &[30.0, 0.5, 1.1, 0.0, 0.0, 0.0]);
+    let sun = nums("MASSIF_VIEW_SUN", &[250.0, 25.0]);
+    let res = nums("MASSIF_VIEW_RES", &[2048.0])[0] as u32;
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let mut panel = super::TerrainPanel::with_graph(engine, graph);
+    panel.look.three_d = true;
+    panel.look.sky = std::env::var_os("MASSIF_VIEW_DARK").is_none();
+    panel.look.surface = Surface::Colour;
+    panel.look.resolution = res;
+    panel.split = 0.3;
+    panel.view3d.render.sun_azimuth = sun[0];
+    panel.view3d.render.sun_elevation = sun[1];
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    h.run_steps(3);
+    let t0 = std::time::Instant::now();
+    loop {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        if (h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp) && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 300 {
+            break;
+        }
+    }
+    eprintln!("relief in {:.1} s", t0.elapsed().as_secs_f64());
+    let p = &mut h.state_mut().panel;
+    p.view3d.render.sun_azimuth = sun[0];
+    p.view3d.render.sun_elevation = sun[1];
+    p.view3d.render.haze = nums("MASSIF_VIEW_HAZE", &[p.view3d.render.haze])[0];
+    p.view3d.camera = crate::terrain_view::OrbitCamera { yaw: cam[0], pitch: cam[1], distance: cam[2], target: [cam[3], cam[4], cam[5]] };
+    let (w, hh, rgba) = p.view3d.render_image([1600, 900]).expect("an image");
+    image::save_buffer(&out, &rgba, w, hh, image::ColorType::Rgba8).unwrap();
+}

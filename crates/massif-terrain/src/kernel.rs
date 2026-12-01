@@ -25,6 +25,10 @@ pub struct Ctx<'a> {
     /// For each input (by its index), the geometry feeding it, made whole
     /// (see [`Ctx::geo`]); empty when none of its inputs is geometry.
     pub geos: &'a [Option<Arc<Geo>>],
+    /// For each input (by its index), its figures over the whole terrain:
+    /// given to a local kernel whose `auto` setting is on (a SatMap taking
+    /// its relief's own lowest and highest heights), empty otherwise.
+    pub stats: &'a [Option<Stats>],
 }
 
 impl Ctx<'_> {

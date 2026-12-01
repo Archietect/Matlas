@@ -132,7 +132,7 @@ impl Compiled {
     /// fields driving its settings and where its inputs were read.
     pub fn ctx<'a>(&'a self, n: usize, lod: u8, rect: Rect, driven: &'a [Option<&'a [f32]>], reads: &'a [Option<(u8, Rect)>]) -> Ctx<'a> {
         let node = &self.nodes[n];
-        Ctx { space: &self.space, lod, rect, seed: node.seed, params: &node.params, driven, reads, env: &*self.env, geos: &[] }
+        Ctx { space: &self.space, lod, rect, seed: node.seed, params: &node.params, driven, reads, env: &*self.env, geos: &[], stats: &[] }
     }
 
     /// The world outside the graph it was compiled with.

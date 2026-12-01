@@ -579,5 +579,20 @@
   "Wall angle": "Angle des parois",
   "Glaciers": "Glaciers",
   "Summit": "Sommet",
-  "Foot": "Pied"
+  "Foot": "Pied",
+  "SatMap": "SatMap",
+  "Palette": "Palette",
+  "Olive ridge": "Crête olive",
+  "Ochre": "Ocre",
+  "Highlands": "Hautes terres",
+  "Stone": "Pierre",
+  "Badlands": "Badlands",
+  "Shift": "Décalage",
+  "Rock from": "Roche dès",
+  "Rock at": "Roche à",
+  "Cavity": "Creux",
+  "Cavity size": "Taille des creux",
+  "Variation size": "Taille des variations",
+  "Sediment": "Sédiments",
+  "Gully": "Ravines"
 }

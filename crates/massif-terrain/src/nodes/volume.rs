@@ -569,7 +569,7 @@ mod tests {
         }
         let space = Space::new(256);
         let env = crate::kernel::NoEnv;
-        let ctx = Ctx { space: &space, lod: 0, rect: crate::space::Rect::new(0, 0, 16, 16), seed: 7, params: &params, driven: &[], reads: &[], env: &env, geos: &[] };
+        let ctx = Ctx { space: &space, lod: 0, rect: crate::space::Rect::new(0, 0, 16, 16), seed: 7, params: &params, driven: &[], reads: &[], env: &env, geos: &[], stats: &[] };
         let Kernel::Volume { cpu, .. } = spec.kernel else { unreachable!() };
         let mut out = vec![Brick::filled(origin, 0.0)];
         let rasters = vec![None; spec.inputs.len()];
@@ -599,7 +599,7 @@ mod tests {
             let p = Params::decode(&COMBINE, "n", &given, "n", &mut Vec::new());
             let space = Space::new(256);
             let env = crate::kernel::NoEnv;
-            let ctx = Ctx { space: &space, lod: 0, rect: crate::space::Rect::new(0, 0, 16, 16), seed: 0, params: &p, driven: &[], reads: &[], env: &env, geos: &[] };
+            let ctx = Ctx { space: &space, lod: 0, rect: crate::space::Rect::new(0, 0, 16, 16), seed: 0, params: &p, driven: &[], reads: &[], env: &env, geos: &[], stats: &[] };
             let mut out = vec![Brick::filled([0, 0, 0], 0.0)];
             combine(&ctx, [0, 0, 0], &[None, None], &[Some(&a), Some(&b)], &mut out);
             out[0].data[0]

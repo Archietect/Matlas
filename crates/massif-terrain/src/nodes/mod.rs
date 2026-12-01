@@ -16,6 +16,7 @@ mod legacy;
 mod masks;
 mod output;
 mod primitives;
+mod satmap;
 mod shapes;
 mod volume;
 mod structures;

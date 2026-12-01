@@ -155,6 +155,38 @@ Micro erosion 2.6 s, Rock slide 1.3 s). The **Alpine Range** composite's
 version 3 adds them too, with Glaciers and Gullies exposed; maps made
 before keep version 2.
 
+### SatMap
+
+**SatMap** (in the Colour family) colours the ground as satellite pictures
+of mountains do, in one node. Connect the relief to Height, and an Erosion
+node's **Flow**, **Wear** and **Deposition** to the inputs of the same
+names: the colours then follow its gullies and fans. A palette gives two
+gradients over the height, the ground's (soil, grass, snow) and the rock's,
+and two colours, the sediment's and the gullies'. Slopes steeper than
+**Rock from** take the rock's colours, all of them at **Rock at**, their
+edge frayed by **Variation** so that grass holds on some ledges and rock
+shows through some meadows. Hollows darken toward the gully colour and
+crests lighten (**Cavity**, over **Cavity size**), the water's paths darken
+on slopes and only faintly on the flats (**Flow**), worn ground shows rock
+(**Wear**) and deposits take the sediment's colour (**Deposition**).
+**Auto** spreads the palette from the relief's lowest to its highest
+ground; turn it off to give **Low** and **High** in blocks. **Shift** moves
+every colour up or down the slopes: snow lower, grass higher.
+
+The palettes are Alpine (green valleys, olive and brown meadows, grey rock,
+snow), Olive ridge (olive grass on gentle slopes, grey rock on steep ones),
+Ochre (dry ochre ground, dark brown rock), Desert, Badlands (bands of red,
+orange and cream rock), Highlands, Tundra, Volcanic, Stone and Tropical.
+**Custom** uses the **Ground** and **Rock** gradients and the **Sediment**
+and **Gully** colours under Advanced, to make a palette of your own.
+
+Feed the Map Output's **Albedo** with its Colour: the Generator Viewer shows
+it lit, and Apply paints each column with the block nearest to its colour
+(from the Map Output's **Albedo blocks** palette) when Terrain is left
+empty. Its **Rock** output is a mask of where the rock's colours show, to
+lay Stone or Gravel through **Terrain layers** instead. Colouring a map of
+2048 × 2048 blocks takes about 150 ms.
+
 ### The relief bench
 
 `tools/relief_bench.sh fetch` downloads five real landforms once

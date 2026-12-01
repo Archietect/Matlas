@@ -507,6 +507,12 @@ impl Engine {
                     .collect()
             }
             Kernel::Local { cpu, gpu, .. } => {
+                // Figures over the whole inputs, only for a node that takes
+                // its range from them.
+                let stats: Vec<Option<Stats>> = match node.spec.param("auto").is_some() && node.params.flag("auto") {
+                    true => node.inputs.iter().map(|i| i.filter(|&s| c.kind(s).is_raster()).map(|src| self.stats(c, src, cancel)).transpose()).collect::<Result<_, _>>()?,
+                    false => Vec::new(),
+                };
                 self.feeds_to_cpu(c, n, tiles, have);
                 let regions = |l: u8, x: i32, z: i32| -> (Reads, Vec<Option<Grid>>) {
                     let fs = feeds(c, n, l, x, z);
@@ -549,7 +555,9 @@ impl Engine {
                         let ins: Vec<Option<&Grid>> = grids.iter().map(Option::as_ref).collect();
                         let driven: Vec<Option<&[f32]>> = (0..node.spec.params.len()).map(|i| same(driving(i), l, x, z).map(|t| t.values().expect("fed on the CPU"))).collect();
                         let mut outs = fresh();
-                        cpu(&ctx_of(c, &geos, n, l, Rect::tile(x, z), &driven, &reads), &ins, &mut outs);
+                        let mut ctx = ctx_of(c, &geos, n, l, Rect::tile(x, z), &driven, &reads);
+                        ctx.stats = &stats;
+                        cpu(&ctx, &ins, &mut outs);
                         Ok(done(outs))
                     })
                     .collect()

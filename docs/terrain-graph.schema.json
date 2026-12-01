@@ -4168,6 +4168,507 @@
       "title": "Colour ramp",
       "type": "object"
     },
+    "color.satmap": {
+      "additionalProperties": false,
+      "description": "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion node's Flow, Wear and Deposition masks too for colours that follow its gullies and fans. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear) and deposits take the sediment's colour (Deposition). Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. Feed the Map Output's Albedo with it: the blocks nearest to the colours are chosen when Terrain is left empty. The Rock output is a mask of where rock shows, for Terrain layers.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "deposition": {
+              "$ref": "#/$defs/source",
+              "description": "Where sediment settled (an Erosion node's Deposition): the sediment colour. (mask)",
+              "title": "Deposition"
+            },
+            "flow": {
+              "$ref": "#/$defs/source",
+              "description": "Where water runs (an Erosion node's Flow): darkened toward the gully colour. (mask)",
+              "title": "Flow"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief to colour. (height)",
+              "title": "Height"
+            },
+            "wear": {
+              "$ref": "#/$defs/source",
+              "description": "Where the ground was worn away (an Erosion node's Wear): rock shows. (mask)",
+              "title": "Wear"
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "auto": {
+              "default": true,
+              "description": "Spread the palette from the relief's lowest to its highest ground.",
+              "title": "Auto",
+              "type": "boolean",
+              "x-section": "main"
+            },
+            "cavity": {
+              "default": 0.8,
+              "description": "How much hollows darken and crests lighten.",
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "title": "Cavity",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                2.0
+              ],
+              "x-unit": "ratio"
+            },
+            "cavity_size": {
+              "default": 10.0,
+              "description": "The size of the hollows and crests measured. In blocks.",
+              "maximum": 64.0,
+              "minimum": 1.0,
+              "title": "Cavity size",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                1.0,
+                64.0
+              ],
+              "x-unit": "blocks"
+            },
+            "deposition_strength": {
+              "default": 0.7,
+              "description": "How much deposits take the sediment colour, from the Deposition input.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Deposition",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "flow_strength": {
+              "default": 0.6,
+              "description": "How dark the water's paths are, from the Flow input.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Flow",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "ground": {
+              "default": [
+                {
+                  "at": 0.0,
+                  "color": "#4a5a2c"
+                },
+                {
+                  "at": 0.3,
+                  "color": "#66693a"
+                },
+                {
+                  "at": 0.55,
+                  "color": "#7a7158"
+                },
+                {
+                  "at": 0.74,
+                  "color": "#8b8780"
+                },
+                {
+                  "at": 0.82,
+                  "color": "#dfe3e7"
+                },
+                {
+                  "at": 1.0,
+                  "color": "#f4f6f8"
+                }
+              ],
+              "description": "The ground's colours over the height, when Palette is Custom.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "color": {
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "color"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "type": "string"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "title": "Ground",
+              "type": "array",
+              "x-section": "advanced"
+            },
+            "gully": {
+              "anyOf": [
+                {
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              ],
+              "default": "#36332e",
+              "description": "The colour hollows and the water's paths darken toward, when Palette is Custom.",
+              "title": "Gully",
+              "x-section": "advanced"
+            },
+            "high": {
+              "default": 300.0,
+              "description": "The height that takes its last colours, when Auto is off. In blocks. Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -4096.0,
+              "title": "High",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "low": {
+              "default": 62.0,
+              "description": "The height that takes the palette's first colours, when Auto is off. In blocks. Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -4096.0,
+              "title": "Low",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "palette": {
+              "default": "alpine",
+              "description": "The colours, after satellite pictures of real ranges, or Custom.",
+              "enum": [
+                "alpine",
+                "olive",
+                "ochre",
+                "desert",
+                "badlands",
+                "highlands",
+                "tundra",
+                "volcanic",
+                "stone",
+                "tropical",
+                "custom"
+              ],
+              "title": "Palette",
+              "x-options": [
+                {
+                  "help": "Green valleys, olive and brown meadows, grey rock, snow on the summits.",
+                  "label": "Alpine",
+                  "value": "alpine"
+                },
+                {
+                  "help": "Olive grass on gentle slopes, grey rock on steep ones.",
+                  "label": "Olive ridge",
+                  "value": "olive"
+                },
+                {
+                  "help": "Dry ochre ground, dark brown rock in the gullies and on the cliffs.",
+                  "label": "Ochre",
+                  "value": "ochre"
+                },
+                {
+                  "help": "Pale sand on the flats, red rock on the slopes.",
+                  "label": "Desert",
+                  "value": "desert"
+                },
+                {
+                  "help": "Bands of red, orange and cream rock by height.",
+                  "label": "Badlands",
+                  "value": "badlands"
+                },
+                {
+                  "help": "Green hills, olive moors, grey crags.",
+                  "label": "Highlands",
+                  "value": "highlands"
+                },
+                {
+                  "help": "Olive moss, grey stone, snow.",
+                  "label": "Tundra",
+                  "value": "tundra"
+                },
+                {
+                  "help": "Black basalt and ash, rusty slopes.",
+                  "label": "Volcanic",
+                  "value": "volcanic"
+                },
+                {
+                  "help": "Bare grey stone, darker in the gullies.",
+                  "label": "Stone",
+                  "value": "stone"
+                },
+                {
+                  "help": "White sand, deep greens, dark rock.",
+                  "label": "Tropical",
+                  "value": "tropical"
+                },
+                {
+                  "help": "The gradients and colours under Custom palette.",
+                  "label": "Custom",
+                  "value": "custom"
+                }
+              ],
+              "x-section": "main"
+            },
+            "rock": {
+              "default": [
+                {
+                  "at": 0.0,
+                  "color": "#5c5850"
+                },
+                {
+                  "at": 0.5,
+                  "color": "#74716a"
+                },
+                {
+                  "at": 0.8,
+                  "color": "#8a8883"
+                },
+                {
+                  "at": 1.0,
+                  "color": "#b4b7bb"
+                }
+              ],
+              "description": "The rock's colours over the height, when Palette is Custom.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "color": {
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "color"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "type": "string"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "title": "Rock",
+              "type": "array",
+              "x-section": "advanced"
+            },
+            "rock_from": {
+              "default": 32.0,
+              "description": "The slope where the rock starts to show. In degrees.",
+              "maximum": 90.0,
+              "minimum": 0.0,
+              "title": "Rock from",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                90.0
+              ],
+              "x-unit": "degrees"
+            },
+            "rock_to": {
+              "default": 48.0,
+              "description": "The slope where only rock shows. In degrees.",
+              "maximum": 90.0,
+              "minimum": 0.0,
+              "title": "Rock at",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                90.0
+              ],
+              "x-unit": "degrees"
+            },
+            "sediment": {
+              "anyOf": [
+                {
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              ],
+              "default": "#8b8170",
+              "description": "The colour of deposits, when Palette is Custom.",
+              "title": "Sediment",
+              "x-section": "advanced"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "shift": {
+              "default": 0.0,
+              "description": "Moves every colour up (negative) or down the slopes: snow lower, grass higher.",
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "title": "Shift",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -1.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "variation": {
+              "default": 0.4,
+              "description": "How much the colours and the rock's edge vary from place to place.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Variation",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "variation_size": {
+              "default": 96.0,
+              "description": "The size of the patches the colours vary in. In blocks.",
+              "maximum": 1024.0,
+              "minimum": 8.0,
+              "title": "Variation size",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                8.0,
+                1024.0
+              ],
+              "x-unit": "blocks"
+            },
+            "wear_strength": {
+              "default": 0.5,
+              "description": "How much worn ground shows rock, from the Wear input.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wear",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "color.satmap"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "SatMap",
+      "type": "object"
+    },
     "color.solid": {
       "additionalProperties": false,
       "description": "One colour everywhere. A colour to mix in through a mask: snow white where the snow mask says, grey rock on cliffs.",
@@ -11898,6 +12399,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "color.satmap"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/color.satmap"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "color.ramp"
               }
             },
@@ -12676,6 +13192,7 @@
                 "mask.threshold",
                 "mask.invert",
                 "mask.expand",
+                "color.satmap",
                 "color.ramp",
                 "color.gradient",
                 "color.solid",
