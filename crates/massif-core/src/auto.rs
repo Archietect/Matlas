@@ -566,6 +566,9 @@ pub struct Reader<'a> {
     /// The terrain the map was filled with (see [`base_terrain`]): read as
     /// grass, from the shape of the land, but at the water's edge.
     base: Option<u16>,
+    /// How far the slopes and heights the paint cuts at are dithered
+    /// column by column (see [`Reader::with_dither`]): degrees, blocks.
+    dither: (f32, f32),
 }
 
 /// The terrain a map was filled with, when one other than grass covers
@@ -689,6 +692,7 @@ impl<'a> Reader<'a> {
             agrees,
             style,
             base: None,
+            dither: (0.0, 0.0),
         }
     }
 
@@ -696,6 +700,30 @@ impl<'a> Reader<'a> {
     pub fn with_base(mut self, base: Option<TerrainId>) -> Self {
         self.base = base.map(|t| t.0);
         self
+    }
+
+    /// The same, the slopes read up to `degrees` steeper or gentler and
+    /// the heights up to `blocks` higher or lower, column by column by
+    /// [`crate::noise::dither`]: where the land crosses a threshold of the
+    /// paint (the cliffs' slope, the hills' height) the border is ragged
+    /// patches rather than a line along the blocks' steps. The same columns
+    /// always move the same way.
+    pub fn with_dither(mut self, degrees: f32, blocks: f32) -> Self {
+        self.dither = (degrees.max(0.0), blocks.max(0.0));
+        self
+    }
+
+    /// The slope of column `(x, z)` the paint cuts at, dithered.
+    fn slope(&self, s: &Survey, x: i32, z: i32) -> f32 {
+        let slope = s.slope(x, z);
+        if self.dither.0 > 0.0 { slope + self.dither.0 * crate::noise::dither(x, z, 1) } else { slope }
+    }
+
+    /// The height of column `(x, z)` over the sea the paint cuts at,
+    /// dithered.
+    fn over(&self, c: &Col, x: i32, z: i32) -> f32 {
+        let over = c.height - self.sea;
+        if self.dither.1 > 0.0 { over + self.dither.1 * crate::noise::dither(x, z, 2) } else { over }
     }
 
     /// The margin a survey needs around what it reads.
@@ -729,7 +757,7 @@ impl<'a> Reader<'a> {
         // Only a fill of rock: sand all over is a desert, snow all over a
         // snowy land, as they look.
         let ground = if self.base == Some(c.terrain) && own == Ground::Rock { Ground::Grass } else { own };
-        let slope = s.slope(x, z);
+        let slope = self.slope(s, x, z);
         let steep = slope >= r.steep;
         let near = s.water_near[s.index(x, z)];
         if !near.is_nan() {
@@ -744,7 +772,7 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
-        let over = c.height - self.sea;
+        let over = self.over(&c, x, z);
         // Over the peaks' height the land is cold whatever its ground: snow,
         // with the game's stone where it is too steep for snow (the frozen
         // peaks' cliffs), as the game's own peaks.
@@ -813,7 +841,7 @@ impl<'a> Reader<'a> {
         if !near.is_nan() && matches!(own, Ground::Sand | Ground::Snow | Ground::Rock) && c.height - near <= r.shore_height * BEACH_RISE {
             return None;
         }
-        if mask & Ground::Rock.bit() == 0 && s.slope(x, z) >= r.steep {
+        if mask & Ground::Rock.bit() == 0 && self.slope(s, x, z) >= r.steep {
             return None;
         }
         Some(BiomeId(c.biome))
@@ -829,14 +857,14 @@ impl<'a> Reader<'a> {
                 return underwater;
             }
             let r = &self.rules.land;
-            if s.slope(x, z) >= self.rules.paint.steep {
+            if self.slope(s, x, z) >= self.rules.paint.steep {
                 return cliffs.or(ground);
             }
             let near = s.water_near[s.index(x, z)];
             if !near.is_nan() && c.height - near <= r.shore_height * BEACH_RISE {
                 return shore.or(ground);
             }
-            let over = c.height - self.sea;
+            let over = self.over(&c, x, z);
             return if over >= r.peaks {
                 peaks.or(high).or(hills).or(ground)
             } else if over >= r.mountains {
@@ -856,7 +884,7 @@ impl<'a> Reader<'a> {
         if c.depth > 0.0 {
             return underwater;
         }
-        let slope = s.slope(x, z);
+        let slope = self.slope(s, x, z);
         // Snow holds on steeper slopes than soil: the high peaks are white
         // down their flanks, stone only where they are sheer.
         let snowy = ground.is_some_and(|g| self.grounds.get(g.0 as usize) == Some(&Ground::Snow));

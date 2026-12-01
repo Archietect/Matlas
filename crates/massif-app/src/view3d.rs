@@ -9020,6 +9020,46 @@ mod gradient_shots {
         set_smooth(&massif_core::shapes::SmoothSettings::default());
     }
 
+    /// Saved maps seen close up in the game's look, to MASSIF_SNAPSHOT_DIR:
+    /// MASSIF_SEE_MAPS lists `.massif` files apart with `;`, and
+    /// MASSIF_SEE_CAMERA the views, `x,z,yaw,pitch,distance` apart with `;`
+    /// (the camera on the ground at `x, z`). Each map is drawn from each
+    /// view, `<file>-<view>.png`. Needs Minecraft.
+    #[test]
+    fn saved_maps_seen_close_in_3d() {
+        let (Some(dir), Some(maps)) = (std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from), std::env::var("MASSIF_SEE_MAPS").ok()) else {
+            return;
+        };
+        let Some((vanilla, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let views: Vec<Vec<f64>> = std::env::var("MASSIF_SEE_CAMERA").unwrap_or_else(|_| "0,0,0.75,0.5,40".into()).split(';').map(|v| v.split(',').map(|x| x.trim().parse().unwrap()).collect()).collect();
+        for path in maps.split(';').filter(|p| !p.trim().is_empty()) {
+            let path = std::path::Path::new(path.trim());
+            let mut world = massif_format::load(path).unwrap();
+            massif_assets::apply_colors(&mut world.registry, &vanilla);
+            let stem = path.file_stem().unwrap().to_string_lossy();
+            if std::env::var_os("MASSIF_SEE_ROW").is_some() {
+                for z in 0..4 {
+                    let row: Vec<String> = (-12..12).map(|x| format!("{:.2}", ops::height_at(&world.dims[0], 0, x, z, Surface::Top).unwrap_or(0.0))).collect();
+                    eprintln!("{stem} z={z}: {}", row.join(" "));
+                }
+            }
+            for (k, v) in views.iter().enumerate() {
+                let h = ops::height_at(&world.dims[0], 0, v[0] as i32, v[1] as i32, Surface::Top).unwrap_or(70.0) as f64;
+                let camera = Camera { target: [v[0], h, v[1]], yaw: v[2] as f32, pitch: v[3] as f32, distance: v[4] as f32 };
+                game_look(&device, &queue, &world, &vanilla, camera, [1200, 760]).save(dir.join(format!("{stem}-{k}.png"))).unwrap();
+            }
+        }
+    }
+
     /// Smooth terrain over Conquest Reforged's ground, on a slope
     /// (MASSIF_SNAPSHOT_DIR, Minecraft and MASSIF_CONQUEST_JAR): the game's
     /// grass with meadow grass growing on half of it, the game's stone

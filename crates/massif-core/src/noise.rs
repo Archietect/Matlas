@@ -191,9 +191,41 @@ impl Noise {
     }
 }
 
+/// A dither for column `(x, z)`, in `-1..1`: patches of some 4 blocks
+/// (simplex noise) with a grain of single blocks (a hash of the column)
+/// over them, a field of its own for each `salt`. A threshold moved by it
+/// draws a border of ragged, organic patches where the value it cuts is
+/// smooth, rather than a line along the blocks' steps. The same for a column
+/// whatever the map.
+pub fn dither(x: i32, z: i32, salt: u64) -> f32 {
+    static NOISE: std::sync::OnceLock<Noise> = std::sync::OnceLock::new();
+    let noise = NOISE.get_or_init(|| Noise::new(0xd17e_4e55));
+    let shift = salt as f64 * 1013.37;
+    let patch = noise.simplex(x as f64 / 4.5 + shift, z as f64 / 4.5 - shift).clamp(-1.0, 1.0);
+    let grain = (hash(x as i64, z as i64, salt ^ 0xd17e_4e55) >> 11) as f64 / (1u64 << 52) as f64 - 1.0;
+    (0.6 * patch + 0.4 * grain) as f32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The dither is the same for a column every time, within -1..1, its
+    /// fields of each salt apart, and spread over the whole range.
+    #[test]
+    fn the_dither_is_fixed_bounded_and_spread() {
+        let (mut lo, mut hi, mut same) = (f32::MAX, f32::MIN, 0);
+        for k in 0..10_000 {
+            let (x, z) = (k % 100 - 50, k / 100 - 50);
+            let d = dither(x, z, 1);
+            assert_eq!(d, dither(x, z, 1));
+            assert!((-1.0..=1.0).contains(&d), "{d}");
+            same += (d == dither(x, z, 2)) as usize;
+            (lo, hi) = (lo.min(d), hi.max(d));
+        }
+        assert!(same < 10, "{same} columns alike across salts");
+        assert!(lo < -0.6 && hi > 0.6, "{lo}..{hi}");
+    }
 
     #[test]
     fn noise_is_deterministic_bounded_and_continuous() {

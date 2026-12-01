@@ -1106,7 +1106,7 @@ pub mod tests {
             history.begin("automatic", 0);
             let base = massif_core::auto::base_terrain(&world.dims[0], &world.registry);
             let rules = massif_core::real::rules_at(&rules, area.lat);
-            let reader = massif_core::auto::Reader::new(&rules, &world.registry, 62).with_base(base);
+            let reader = massif_core::auto::Reader::new(&rules, &world.registry, 62).with_base(base).with_dither(massif_core::real::PAINT_DITHER.0, massif_core::real::PAINT_DITHER.1);
             massif_core::auto::paint_over_the_map(&mut history.edit(&mut world, 0), &reader);
             if std::env::var_os("MASSIF_REAL_BEFORE").is_none() {
                 massif_core::auto::biomes_over_the_map(&mut history.edit(&mut world, 0), &reader);
@@ -1227,9 +1227,13 @@ pub mod tests {
             history.begin("real terrain", 0);
             let written = massif_core::real::write_ground(&mut history.edit(&mut world, 0), &samples, &fit, rect, Some((&area, theme)), &Default::default());
             drop(samples);
-            let rules = massif_core::real::rules_at(&massif_core::auto::AutoRules::default(), area.lat);
+            let mut rules = massif_core::auto::AutoRules::default();
+            if let Ok(style) = std::env::var("MASSIF_REAL_STYLE") {
+                rules.style = style;
+            }
+            let rules = massif_core::real::rules_at(&rules, area.lat);
             let base = massif_core::auto::base_terrain(&world.dims[0], &world.registry);
-            let reader = massif_core::auto::Reader::new(&rules, &world.registry, sea).with_base(base);
+            let reader = massif_core::auto::Reader::new(&rules, &world.registry, sea).with_base(base).with_dither(massif_core::real::PAINT_DITHER.0, massif_core::real::PAINT_DITHER.1);
             massif_core::auto::paint_over_the_map(&mut history.edit(&mut world, 0), &reader);
             massif_core::auto::biomes_over_the_map(&mut history.edit(&mut world, 0), &reader);
             drop(history);
@@ -1248,6 +1252,9 @@ pub mod tests {
             eprintln!("{name}: {:.1} % of the map under water", 100.0 * wet as f64 / all.max(1) as f64);
             let held = massif_core::water::check(dim);
             eprintln!("{name}: water beside open land {}, over air {}, steps {}, falls {}", held.spills, held.floating, held.steps, held.falls);
+            if std::env::var_os("MASSIF_REAL_SAVE").is_some() {
+                massif_format::save(&world.clone().snapshot(), &std::path::Path::new(&out).join(format!("{name}.massif"))).unwrap();
+            }
             let save = |file: &str, image: &ColorImage| {
                 let rgba: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
                 image::save_buffer(std::path::Path::new(&out).join(format!("{name}-{file}.png")), &rgba, image.width() as u32, image.height() as u32, image::ColorType::Rgba8).unwrap();

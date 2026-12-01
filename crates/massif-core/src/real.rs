@@ -457,16 +457,11 @@ impl Tiles {
         self.tiles.get(&key).map(|t| t.at((x % p) as usize, (y % p) as usize)).filter(|v| v.is_finite())
     }
 
-    /// The height at a latitude and longitude, bilinear between pixels.
+    /// The height at a latitude and longitude, bicubic between pixels (see
+    /// [`cubic`]).
     pub fn at(&self, lat: f64, lon: f64) -> Option<f32> {
         let (x, y) = to_px(lat, lon, self.z);
-        let (x, y) = (x - 0.5, y - 0.5);
-        let (i, j) = (x.floor() as i64, y.floor() as i64);
-        let (fx, fy) = ((x - i as f64) as f32, (y - j as f64) as f32);
-        let (a, b, c, d) = (self.px(i, j)?, self.px(i + 1, j)?, self.px(i, j + 1)?, self.px(i + 1, j + 1)?);
-        let top = a + (b - a) * fx;
-        let bottom = c + (d - c) * fx;
-        Some(top + (bottom - top) * fy)
+        cubic(x - 0.5, y - 0.5, |i, j| self.px(i, j))
     }
 }
 
@@ -475,6 +470,34 @@ impl Elevation for Tiles {
         let (lat, lon) = area.lat_lon(east, south);
         self.at(lat, lon)
     }
+}
+
+/// The height at `(x, y)` of a grid of pixels `px` gives (centred on whole
+/// numbers): a cubic through the 4 × 4 pixels around (Catmull-Rom), never
+/// past the four it lies between, so that a cliff does not overshoot.
+/// Bilinear, as data was read before, bends at every pixel: over curved
+/// ground its blocks' steps make a lattice of lone blocks a pixel apart;
+/// the cubic's slope runs on smoothly. Bilinear where a pixel of the ring
+/// has no data, `None` where one of the four has none.
+pub fn cubic(x: f64, y: f64, px: impl Fn(i64, i64) -> Option<f32>) -> Option<f32> {
+    let (i, j) = (x.floor() as i64, y.floor() as i64);
+    let (fx, fy) = ((x - i as f64) as f32, (y - j as f64) as f32);
+    let (a, b, c, d) = (px(i, j)?, px(i + 1, j)?, px(i, j + 1)?, px(i + 1, j + 1)?);
+    let (wx, wy) = (weights(fx, 0.0), weights(fy, 0.0));
+    let mut total = 0.0;
+    for (n, dy) in (-1..=2).enumerate() {
+        for (m, dx) in (-1..=2).enumerate() {
+            match px(i + dx, j + dy) {
+                Some(v) => total += wx[m] * wy[n] * v,
+                None => {
+                    let top = a + (b - a) * fx;
+                    let bottom = c + (d - c) * fx;
+                    return Some(top + (bottom - top) * fy);
+                }
+            }
+        }
+    }
+    Some(total.clamp(a.min(b).min(c).min(d), a.max(b).max(c).max(d)))
 }
 
 /// Tile `key` made from `parent`, a tile of a coarser zoom over it, its
@@ -534,8 +557,12 @@ impl Elevation for Grid {
                 return None;
             }
         }
-        let s = self.map.sample(u as f32, v as f32);
-        s.is_finite().then_some(self.low + (self.high - self.low) * s)
+        let (w, h) = (self.map.width as i64, self.map.height as i64);
+        let s = cubic(u.clamp(0.0, (w - 1) as f64), v.clamp(0.0, (h - 1) as f64), |i, j| {
+            let v = self.map.data[(j.clamp(0, h - 1) * w + i.clamp(0, w - 1)) as usize];
+            (v.is_finite() && Some(v) != self.nodata).then_some(v)
+        })?;
+        Some(self.low + (self.high - self.low) * s)
     }
 }
 
@@ -990,6 +1017,47 @@ pub fn snow_line(lat: f64) -> f32 {
     (5200.0 - 85.0 * (lat.abs() - 20.0).max(0.0)).max(0.0) as f32
 }
 
+/// How high the grain of a real place's heights is, in blocks either way
+/// (see [`Grain`]).
+pub const GRAIN_BLOCKS: f32 = 0.3;
+
+/// How far the automatic paint of a real place dithers the slopes it cuts
+/// at, in degrees, and the heights, in blocks (see
+/// [`crate::auto::Reader::with_dither`]).
+pub const PAINT_DITHER: (f32, f32) = (7.0, 4.0);
+
+/// The grain a real place's heights are given below what its data tells:
+/// the data comes a sample every few blocks, and a smooth surface through
+/// its samples makes the blocks' steps regular lines and, across a slope,
+/// stairs of even squares. Two octaves of noise some three samples
+/// across (at least 8 blocks), [`GRAIN_BLOCKS`] high, make them wander as the
+/// ground does; none near the water's level, so that coasts and shores stay
+/// as they are shaped. The same for a column whatever the map.
+pub struct Grain {
+    noise: crate::noise::Noise,
+    wave: f64,
+}
+
+impl Grain {
+    /// The grain of samples `spacing` blocks apart.
+    pub fn new(spacing: f64) -> Grain {
+        Grain { noise: crate::noise::Noise::new(0x9ea1_2e11), wave: (3.0 * spacing).max(8.0) }
+    }
+
+    /// The grain of column `(x, z)`, `h` blocks high over water at
+    /// `water` blocks: within [`GRAIN_BLOCKS`] either way, none within a
+    /// block of the water, the whole of it from 4 blocks over it.
+    pub fn at(&self, x: i32, z: i32, h: f32, water: f32) -> f32 {
+        let near = ((h - water - 1.0) / 3.0).clamp(0.0, 1.0);
+        if near == 0.0 {
+            return 0.0;
+        }
+        let (u, v) = ((x as f64 + 0.5) / self.wave, (z as f64 + 0.5) / self.wave);
+        let n = self.noise.simplex(u, v) * 0.8 + self.noise.simplex(u * 2.0 + 17.1, v * 2.0 - 5.3) * 0.2;
+        n.clamp(-1.0, 1.0) as f32 * GRAIN_BLOCKS * near
+    }
+}
+
 /// The ground a real place gives its land, from its real heights: gravel
 /// deep under the water, sand only along the water (as far as a beach goes
 /// on the Earth, about 30 m, and no more than 12 blocks), rock on steep slopes, snow above the
@@ -1006,6 +1074,7 @@ struct Ground<'a> {
     limits: (f32, f32),
     /// Whether water is near each sample.
     shore: Vec<bool>,
+    grain: Grain,
 }
 
 impl<'a> Ground<'a> {
@@ -1015,14 +1084,18 @@ impl<'a> Ground<'a> {
         let blocks = (BEACH_METRES * area.blocks_per_metre).clamp(2.0, 2.0 * BEACH_REACH as f64);
         let reach = (blocks / samples.spacing).ceil().max(1.0) as usize;
         let shore = within_reach(&wet, samples.nx, reach);
-        Self { samples, fit, theme, sea, snow: snow_line(area.lat), origin, limits, shore }
+        Self { samples, fit, theme, sea, snow: snow_line(area.lat), origin, limits, shore, grain: Grain::new(samples.spacing) }
     }
 
     /// The real height of column `(bx, bz)` (`f32::MIN` where there is no
     /// data), and its height in blocks.
     fn column(&self, bx: i32, bz: i32) -> (f32, f32) {
         let metres = self.samples.at((bx - self.origin.0) as f64 + 0.5, (bz - self.origin.1) as f64 + 0.5);
-        let mut h = metres.map_or(self.fit.sea - 1.0, |m| self.fit.height(m)).clamp(self.limits.0, self.limits.1);
+        let mut h = metres.map_or(self.fit.sea - 1.0, |m| self.fit.height(m));
+        if self.lake_near(bx, bz).is_none() {
+            h += self.grain.at(bx, bz, h, self.sea);
+        }
+        let mut h = h.clamp(self.limits.0, self.limits.1);
         if let Some(level) = self.lake(bx, bz) {
             h = h.min(level as f32 - 1.0);
         }
@@ -1052,6 +1125,10 @@ impl<'a> Ground<'a> {
     /// in blocks, its slope `slope` blocks a block.
     fn terrain(&self, bx: i32, bz: i32, metres: f32, h: f32, slope: f32) -> crate::registry::TerrainId {
         let t = &self.theme;
+        // The thresholds dithered column by column, so that the borders
+        // are ragged patches rather than lines along the blocks' steps.
+        let slope = slope + 0.15 * crate::noise::dither(bx, bz, 3);
+        let metres = metres + 60.0 * crate::noise::dither(bx, bz, 4);
         if h < self.sea - 14.0 {
             t.gravel
         } else if h < self.sea + 2.2 && slope < 0.9 && self.near_water(bx, bz) {
@@ -1177,6 +1254,7 @@ pub fn write_ground(edit: &mut Edit, samples: &Samples, fit: &Fit, rect: BlockRe
     let (min_y, max_y) = (edit.dim().min_y as f32 + 1.0, (edit.dim().max_y - 1) as f32);
     let sea = fit.sea.round() as i16;
     let ground = repaint.map(|(area, theme)| Ground::new(samples, fit, area, theme, fit.sea, (rect.x0, rect.z0), (min_y, max_y)));
+    let grain = Grain::new(samples.spacing);
     let changed = AtomicUsize::new(0);
     let mut touched = Vec::new();
     let mut cancelled = false;
@@ -1211,10 +1289,13 @@ pub fn write_ground(edit: &mut Edit, samples: &Samples, fit: &Fit, rect: BlockRe
                     let (sx, sz) = ((x - rect.x0) as f64 + 0.5, (z - rect.z0) as f64 + 0.5);
                     let lake = samples.lake_at(sx, sz).map(|m| lake_level(fit, m));
                     let shore = samples.lake_near(sx, sz).map(|m| lake_level(fit, m));
-                    let target = match lake {
-                        Some(level) => fit.height(metres).min(level as f32 - 1.0),
-                        None => fit.height(metres),
-                    };
+                    let mut target = fit.height(metres);
+                    if shore.is_none() {
+                        target += grain.at(x, z, target, fit.sea);
+                    }
+                    if let Some(level) = lake {
+                        target = target.min(level as f32 - 1.0);
+                    }
                     let old = tile.top.get(i);
                     let new = if weight == IN { target } else { old + (target - old) * weight as f32 / IN as f32 };
                     let new = snap_height(new.clamp(min_y, max_y));
@@ -1439,7 +1520,7 @@ mod tests {
         assert!((at - (x - 0.5) as f32 + 100_000.0).abs() < 0.05, "{at} at pixel {x}");
         // A pixel east, a metre higher.
         let east = tiles.metres(&area, metres_per_px(10.0, z), 0.0).unwrap();
-        assert!((east - at - 1.0).abs() < 0.02, "{east} {at}");
+        assert!((east - at - 1.0).abs() < 0.06, "{east} {at}");
         // Off the tiles read: no data.
         assert_eq!(tiles.metres(&area, 1.0e6, 0.0), None);
         let samples = Samples::read(&area, &tiles, 4.0);
@@ -1522,8 +1603,9 @@ mod tests {
         let (x0, x1, z1) = (lo.x * TILE_SIZE, (hi.x + 1) * TILE_SIZE, (hi.z + 1) * TILE_SIZE);
         // Every column of the last ones rises as the slope does: none
         // repeats the one before it (the stretched edge of 0.6).
+        // (Four columns apart: the grain moves them a little.)
         for x in x1 - 40..x1 {
-            assert!(top(x, z1 - 1) > top(x - 2, z1 - 1) + 0.3, "column {x}: {} after {}", top(x, z1 - 1), top(x - 2, z1 - 1));
+            assert!(top(x, z1 - 1) > top(x - 4, z1 - 1) + 0.3, "column {x}: {} after {}", top(x, z1 - 1), top(x - 4, z1 - 1));
         }
         // The east edge as high as its real height says.
         let east = (x1 - x0) as f32 - 0.5 - area.width as f32 / 2.0;
@@ -2112,5 +2194,47 @@ mod tests {
         assert!(beach);
         assert_eq!(sea_biomes(10.0).0, "minecraft:warm_ocean");
         assert_eq!(sea_biomes(-75.0).1, "minecraft:deep_frozen_ocean");
+    }
+
+    /// A slope rising a block every three, across the diagonal, read
+    /// smooth: its blocks' steps are lines of even squares. With the grain
+    /// its steps wander: the run of columns between two steps along a row
+    /// is no longer the same everywhere; none by the water, and never more
+    /// than its height either way.
+    #[test]
+    fn the_grain_breaks_the_stairs_of_a_smooth_slope() {
+        let grain = Grain::new(3.0);
+        let height = |x: i32, z: i32, with: bool| {
+            let h = 80.0 + (x + z) as f32 / 6.0;
+            if with { h + grain.at(x, z, h, 62.0) } else { h }
+        };
+        let runs = |with: bool| {
+            let mut runs = std::collections::BTreeSet::new();
+            for z in (0..256).step_by(7) {
+                // From the first step on.
+                let mut last: Option<(i32, f32)> = None;
+                let mut before = height(0, z, with).floor();
+                for x in 1..256 {
+                    let top = height(x, z, with).floor();
+                    if top != before {
+                        if let Some((at, _)) = last {
+                            runs.insert(x - at);
+                        }
+                        last = Some((x, top));
+                        before = top;
+                    }
+                }
+            }
+            runs
+        };
+        assert!(runs(false).len() <= 2, "a smooth slope steps evenly: {:?}", runs(false));
+        assert!(runs(true).len() >= 5, "the grain makes its steps wander: {:?}", runs(true));
+        for k in 0..2000 {
+            let (x, z) = (k * 37 % 911 - 400, k * 53 % 677 - 300);
+            assert_eq!(grain.at(x, z, 62.5, 62.0), 0.0, "none by the water");
+            let g = grain.at(x, z, 90.0, 62.0);
+            assert!(g.abs() <= GRAIN_BLOCKS, "{g}");
+            assert_eq!(g, Grain::new(3.0).at(x, z, 90.0, 62.0), "the same every time");
+        }
     }
 }

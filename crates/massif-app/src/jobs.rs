@@ -987,7 +987,7 @@ impl Job {
             let painted_land = snapshot.is_none() || job.repaint;
             let paint = |world: &mut World, history: &mut massif_core::history::History| {
                 let base = massif_core::auto::base_terrain(&world.dims[dim], &world.registry);
-                let reader = massif_core::auto::Reader::new(&rules, &world.registry, sea).with_base(base);
+                let reader = massif_core::auto::Reader::new(&rules, &world.registry, sea).with_base(base).with_dither(massif_core::real::PAINT_DITHER.0, massif_core::real::PAINT_DITHER.1);
                 let mut painted = massif_core::auto::paint_over_the_map_with(&mut history.edit(world, 0), &reader, &p.pass);
                 // A land painted from the place gets its biomes too: the sea's
                 // ocean, its lakes river, its beaches beach.
