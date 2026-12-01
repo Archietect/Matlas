@@ -1408,18 +1408,18 @@ fn the_graph_opens_composites_and_boxes_as_blender_does() {
     assert_eq!(chosen(&h), ["m", "out", "worn"]);
 }
 
-/// The viewer's bar with its options open, and with the map's commands
+/// The viewer as it stands, in 2D and 3D, and with the map's commands
 /// open: `viewer-options-*.png`.
 #[test]
 fn the_viewer_options_render() {
     let Some(dir) = snapshot_dir() else { return };
     let Some(gpu) = Gpu::headless() else { return };
     let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
-    let glyphs = [("view", crate::theme::glyph(crate::theme::Icon::SlidersHorizontal).to_string()), ("map", crate::theme::glyph(crate::theme::Icon::ChevronDown).to_string())];
-    for (which, glyph) in glyphs {
+    let map = crate::theme::glyph(crate::theme::Icon::ChevronDown).to_string();
+    for (which, three_d, click) in [("2d", false, None), ("3d", true, None), ("map", false, Some(map.clone()))] {
         for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
             let mut panel = super::TerrainPanel::with_graph(engine.clone(), example("m4-alpine-colors"));
-            panel.look.three_d = false;
+            panel.look.three_d = three_d;
             let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(760.0, 520.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
                 move |ui, p: &mut super::TerrainPanel| {
                     if ui.ctx().cumulative_pass_nr() == 0 {
@@ -1437,18 +1437,21 @@ fn the_viewer_options_render() {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
             use egui_kittest::kittest::Queryable;
-            let Some(button) = h.query_by_label(&glyph) else { continue };
-            button.click();
+            if let Some(glyph) = &click {
+                let Some(button) = h.query_by_label(glyph) else { continue };
+                button.click();
+            }
             h.run_steps(3);
             h.render().unwrap().save(dir.join(format!("viewer-options-{which}-{tag}.png"))).unwrap();
         }
     }
 }
 
-/// The viewer's options stay open while Resolution is picked in them (a
-/// list opened there closed them), and the map's commands are apart.
+/// Each of the viewer's settings is in one place: Relief, Mask and the
+/// resolution on the picture, the background at its foot, Clay a button
+/// pressed or not; the sun's height on its badge.
 #[test]
-fn the_viewer_options_stay_open_while_resolution_is_picked() {
+fn the_viewer_settings_are_in_one_place() {
     use egui_kittest::kittest::Queryable;
     let panel = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), mountain_graph());
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 520.0)).with_accessibility_check(false).build_ui_state(
@@ -1461,19 +1464,17 @@ fn the_viewer_options_stay_open_while_resolution_is_picked() {
         panel,
     );
     h.run_steps(3);
-    h.get_by_label(&crate::theme::glyph(crate::theme::Icon::SlidersHorizontal).to_string()).click();
-    h.run_steps(3);
-    // The bar on the picture shows Relief too: the popover's makes two.
-    assert_eq!(h.query_all_by_label("Relief").count(), 2, "the view options open");
-    assert!(h.query_by_label("Keep the map's ground").is_none(), "the map's commands are not among them");
-    h.get_by_label("2K").click();
-    h.run_steps(3);
-    assert_eq!(h.state().look.resolution, 2048);
-    assert_eq!(h.query_all_by_label("Relief").count(), 2, "still open");
-    h.get_by_label("8K").click();
-    h.run_steps(3);
-    assert_eq!(h.state().look.resolution, 8192);
-    assert!(h.query_by_label("Mask opacity").is_some(), "still open");
+    assert_eq!(h.query_all_by_label("Relief").count(), 1);
+    assert!(h.query_by_label(&crate::theme::glyph(crate::theme::Icon::SlidersHorizontal).to_string()).is_none(), "no View popover");
+    let clay = h.state().look.surface == super::shade::Surface::Clay;
+    h.get_by_label("Clay").click();
+    h.run_steps(2);
+    assert_eq!(h.state().look.surface == super::shade::Surface::Clay, !clay);
+    let sky = h.state().look.sky;
+    let icon = if sky { crate::theme::Icon::CloudSun } else { crate::theme::Icon::Moon };
+    h.get_by_label(&crate::theme::glyph(icon).to_string()).click();
+    h.run_steps(2);
+    assert_eq!(h.state().look.sky, !sky);
 }
 
 /// The CPU time this process has used, user and system, in seconds.

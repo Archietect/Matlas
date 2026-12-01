@@ -336,5 +336,11 @@
   "Baking {node}…": "{node} wird gebacken…",
   "Baked {node}.": "{node} gebacken.",
   "The node baked is gone.": "Der gebackene Knoten ist weg.",
-  "Missing": "Fehlend"
+  "Missing": "Fehlend",
+  "The relief alone, in one colour, rather than its colours": "Nur das Relief, einfarbig, statt seiner Farben",
+  "Sun: {bearing}° bearing, {height}° high. Shift + drag on the picture turns it; click for its height.": "Sonne: {bearing}° Richtung, {height}° hoch. Umschalt + Ziehen auf dem Bild dreht sie; klicken für ihre Höhe.",
+  "Render: sun, clouds, haze, sea and exposure of the view": "Rendern: Sonne, Wolken, Dunst, Meer und Belichtung der Ansicht",
+  "Sea: water at the world's sea level ({sea_level})": "Meer: Wasser auf Meereshöhe der Welt ({sea_level})",
+  "Background: sky. Click for a plain dark background": "Hintergrund: Himmel. Klicken für einen schlichten dunklen Hintergrund",
+  "Background: plain dark. Click for the sky": "Hintergrund: schlicht dunkel. Klicken für den Himmel"
 }

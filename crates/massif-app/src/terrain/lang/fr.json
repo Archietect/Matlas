@@ -611,5 +611,11 @@
   "Baking {node}…": "{node} en cours de figeage…",
   "Baked {node}.": "{node} figé.",
   "The node baked is gone.": "Le nœud figé n'existe plus.",
-  "Missing": "Manquant"
+  "Missing": "Manquant",
+  "The relief alone, in one colour, rather than its colours": "Le relief seul, d'une seule couleur, plutôt que ses couleurs",
+  "Sun: {bearing}° bearing, {height}° high. Shift + drag on the picture turns it; click for its height.": "Soleil : azimut {bearing}°, hauteur {height}°. Maj + glisser sur l'image le tourne ; cliquez pour sa hauteur.",
+  "Render: sun, clouds, haze, sea and exposure of the view": "Rendu : soleil, nuages, brume, mer et exposition de la vue",
+  "Sea: water at the world's sea level ({sea_level})": "Mer : l'eau au niveau de la mer du monde ({sea_level})",
+  "Background: sky. Click for a plain dark background": "Fond : ciel. Cliquez pour un fond sombre uni",
+  "Background: plain dark. Click for the sky": "Fond : sombre uni. Cliquez pour le ciel"
 }

@@ -336,5 +336,11 @@
   "Baking {node}…": "Horneando {node}…",
   "Baked {node}.": "{node} horneado.",
   "The node baked is gone.": "El nodo horneado ya no existe.",
-  "Missing": "Ausente"
+  "Missing": "Ausente",
+  "The relief alone, in one colour, rather than its colours": "Solo el relieve, de un color, en lugar de sus colores",
+  "Sun: {bearing}° bearing, {height}° high. Shift + drag on the picture turns it; click for its height.": "Sol: rumbo {bearing}°, altura {height}°. Mayús + arrastrar en la imagen lo gira; clic para su altura.",
+  "Render: sun, clouds, haze, sea and exposure of the view": "Render: sol, nubes, bruma, mar y exposición de la vista",
+  "Sea: water at the world's sea level ({sea_level})": "Mar: agua al nivel del mar del mundo ({sea_level})",
+  "Background: sky. Click for a plain dark background": "Fondo: cielo. Clic para un fondo oscuro liso",
+  "Background: plain dark. Click for the sky": "Fondo: oscuro liso. Clic para el cielo"
 }

@@ -136,11 +136,12 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     points_overlay(p, ui, pic, &pal);
     sun_badge(p, ui, &painter, pic);
     quick_bar(p, ui, pic, &pal);
+    foot_bar(p, ui, pic, &pal, false);
 }
 
-/// The view's settings changed most often, at hand on the picture's top
-/// right: relief, mask opacity, resolution, and in 2D the contour lines.
-/// The rest (sun height, background) stays in the View popover.
+/// The view's settings, at hand on the picture's top right: relief, mask
+/// opacity, resolution, and in 2D the contour lines. The sun's height is
+/// on its badge, the background in the bar at the picture's foot.
 fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
     if pic.width() < 300.0 || pic.height() < 120.0 {
         return;
@@ -169,7 +170,7 @@ fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
                 }
             })
             .response
-            .on_hover_text(t!("Samples a side the viewer's terrain is made with"));
+            .on_hover_text(if res >= 4096 { t!("{n} samples a side: about {mb} MB and several seconds a picture", n = res, mb = ((res as u64).pow(2) * 4 * 5) >> 20).to_owned() } else { t!("Samples a side the viewer's terrain is made with").to_owned() });
             p.look.resolution = res;
             let mut mask = p.look.overlay as f64 * 100.0;
             if ui.add(widgets::Field::new(&mut mask, 0.0..=100.0).text(t!("Mask")).suffix(" %").max_decimals(0).width(w)).on_hover_text(t!("How strongly a mask viewed is laid over its relief")).changed() {
@@ -184,15 +185,75 @@ fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
 }
 
 /// The sun's bearing, at the top left, and how to turn it.
-fn sun_badge(p: &TerrainPanel, ui: &Ui, painter: &egui::Painter, pic: Rect) {
+fn sun_badge(p: &mut TerrainPanel, ui: &mut Ui, painter: &egui::Painter, pic: Rect) {
     let sun_at = pic.left_top() + vec2(22.0, 22.0);
     painter.circle(sun_at, 12.0, Color32::from_black_alpha(90), Stroke::NONE);
     let a = p.look.sun[0].to_radians();
     let reach = 9.0 * (1.0 - p.look.sun[1] / 100.0);
     let s = sun_at + vec2(a.sin(), -a.cos()) * reach;
     painter.circle_filled(s, 3.2, Color32::from_rgb(255, 214, 120));
-    let sun_hit = ui.interact(Rect::from_center_size(sun_at, vec2(26.0, 26.0)), ui.scope_id().with("sun"), Sense::hover());
-    sun_hit.on_hover_text(t!("Sun: {bearing}° bearing, {height}° high. Shift + drag on the picture turns it.", bearing = format!("{:.0}", p.look.sun[0]), height = format!("{:.0}", p.look.sun[1])));
+    let sun_hit = ui.interact(Rect::from_center_size(sun_at, vec2(26.0, 26.0)), ui.scope_id().with("sun"), Sense::click());
+    let sun_hit = sun_hit.on_hover_text(t!("Sun: {bearing}° bearing, {height}° high. Shift + drag on the picture turns it; click for its height.", bearing = format!("{:.0}", p.look.sun[0]), height = format!("{:.0}", p.look.sun[1])));
+    egui::Popup::menu(&sun_hit).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        widgets::well(ui, |ui| {
+            widgets::row(ui, t!("Sun height"), |ui| {
+                let mut v = p.look.sun[1] as f64;
+                if ui.add(widgets::Field::new(&mut v, 4.0..=85.0).suffix("°").max_decimals(0).width(110.0)).changed() {
+                    p.look.sun[1] = v as f32;
+                    p.view3d.render.sun_elevation = v as f32;
+                }
+            });
+        });
+    });
+}
+
+/// The bar at the picture's foot: icons, their names on hover. In 3D the
+/// render settings, clouds, sea, background, framing and saving; in 2D
+/// the background alone.
+fn foot_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette, three_d: bool) {
+    let bar = Rect::from_min_max(pos2(pic.left() + 10.0, pic.bottom() - 40.0), pos2(pic.right() - 10.0, pic.bottom() - 8.0));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    egui::Frame::new().fill(pal.panel.gamma_multiply(0.94)).stroke(Stroke::new(1.0, pal.border)).corner_radius(theme::PILL).inner_margin(egui::Margin::symmetric(5, 4)).show(&mut child, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().interact_size.y = 22.0;
+            ui.spacing_mut().item_spacing.x = 2.0;
+            {
+                let w = &mut ui.visuals_mut().widgets;
+                w.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+                    state.bg_stroke = Stroke::NONE;
+                }
+            }
+            let icon = |i: Icon| egui::RichText::new(theme::glyph(i).to_string()).size(14.0);
+            if three_d {
+                ui.toggle_value(&mut p.render_open, icon(Icon::Sun)).on_hover_text(t!("Render: sun, clouds, haze, sea and exposure of the view"));
+                ui.toggle_value(&mut p.view3d.render.clouds, icon(Icon::Cloud)).on_hover_text(t!("Clouds"));
+                ui.toggle_value(&mut p.view3d.render.sea, icon(Icon::Waves)).on_hover_text(t!("Sea: water at the world's sea level ({sea_level})", sea_level = format!("{:.0}", p.space.sea_level)));
+            }
+            let sky = p.look.sky;
+            if ui.add(egui::Button::new(icon(if sky { Icon::CloudSun } else { Icon::Moon }))).on_hover_text(if sky { t!("Background: sky. Click for a plain dark background") } else { t!("Background: plain dark. Click for the sky") }).clicked() {
+                p.look.sky = !sky;
+            }
+            if three_d {
+                if ui.button(icon(Icon::Focus)).on_hover_text(t!("Frame the relief")).clicked() {
+                    p.view3d.camera = Default::default();
+                }
+                let [w, h] = IMAGE_SIZE;
+                if ui.button(icon(Icon::Camera)).on_hover_text(t!("Save the view as an image, at full quality ({w} × {h})", w = w, h = h)).clicked() {
+                    save_image(p);
+                }
+                match &p.saved {
+                    Some(Ok(name)) => {
+                        ui.label(egui::RichText::new(t!("Saved {name}", name = name)).size(11.5).color(pal.weak));
+                    }
+                    Some(Err(e)) => {
+                        ui.label(egui::RichText::new(e).size(11.5).color(pal.danger));
+                    }
+                    None => {}
+                }
+            }
+        });
+    });
 }
 
 /// The viewer in 3D: the relief as the graph's viewport draws it (sky,
@@ -233,40 +294,7 @@ fn three_d(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
     sun_badge(p, ui, &painter, pic);
     quick_bar(p, ui, pic, pal);
     // The view's commands, at its foot, as in the graph's viewport.
-    let bar = Rect::from_min_max(pos2(pic.left() + 10.0, pic.bottom() - 40.0), pos2(pic.right() - 10.0, pic.bottom() - 8.0));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    egui::Frame::new().fill(pal.panel.gamma_multiply(0.94)).stroke(Stroke::new(1.0, pal.border)).corner_radius(theme::PILL).inner_margin(egui::Margin::symmetric(5, 4)).show(&mut child, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().interact_size.y = 22.0;
-            ui.spacing_mut().item_spacing.x = 2.0;
-            {
-                let w = &mut ui.visuals_mut().widgets;
-                w.inactive.weak_bg_fill = Color32::TRANSPARENT;
-                for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
-                    state.bg_stroke = Stroke::NONE;
-                }
-            }
-            ui.toggle_value(&mut p.render_open, theme::with_icon(Icon::Sun, t!("Render"))).on_hover_text(t!("Sun, clouds, haze, sea and exposure of the view"));
-            ui.toggle_value(&mut p.view3d.render.clouds, theme::with_icon(Icon::Cloud, t!("Clouds")));
-            ui.toggle_value(&mut p.view3d.render.sea, theme::with_icon(Icon::Waves, t!("Sea"))).on_hover_text(t!("Water at the world's sea level ({sea_level})", sea_level = format!("{:.0}", p.space.sea_level)));
-            if ui.button(theme::glyph(Icon::Focus).to_string()).on_hover_text(t!("Frame the relief")).clicked() {
-                p.view3d.camera = Default::default();
-            }
-            let [w, h] = IMAGE_SIZE;
-            if ui.button(theme::glyph(Icon::Camera).to_string()).on_hover_text(t!("Save the view as an image, at full quality ({w} × {h})", w = w, h = h)).clicked() {
-                save_image(p);
-            }
-            match &p.saved {
-                Some(Ok(name)) => {
-                    ui.label(egui::RichText::new(t!("Saved {name}", name = name)).size(11.5).color(pal.weak));
-                }
-                Some(Err(e)) => {
-                    ui.label(egui::RichText::new(e).size(11.5).color(pal.danger));
-                }
-                None => {}
-            }
-        });
-    });
+    foot_bar(p, ui, pic, pal, true);
     if p.render_open {
         egui::Area::new(ui.scope_id().with("generator render settings")).order(egui::Order::Foreground).fixed_pos(pos2(pic.left() + 10.0, pic.top() + 44.0)).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
@@ -340,12 +368,12 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
         p.look.three_d = k == 1;
     }
     ui.add_space(4.0);
-    let colour = p.look.surface == Surface::Colour;
-    if let Some(k) = widgets::button_group(ui, "terrain viewer surface", &[t!("Clay"), t!("Colours")], &[!colour, colour]) {
-        p.look.surface = if k == 0 { Surface::Clay } else { Surface::Colour };
+    // Clay pressed shows the relief alone, in one colour; released, its
+    // colours.
+    let clay = p.look.surface == Surface::Clay;
+    if ui.add(egui::Button::new(t!("Clay")).selected(clay).corner_radius(theme::PILL)).on_hover_text(t!("The relief alone, in one colour, rather than its colours")).clicked() {
+        p.look.surface = if clay { Surface::Colour } else { Surface::Clay };
     }
-    ui.add_space(2.0);
-    view_options(p, ui);
     ui.add_space(8.0);
     // What is viewed, in the room the commands on the right leave (none
     // when the viewer is too narrow: the node stays selected in the graph).
@@ -429,63 +457,6 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
         ui.add_space(6.0);
         let (line, _) = ui.allocate_exact_size(vec2(1.0, 18.0), Sense::hover());
         ui.painter().vline(line.center().x, line.y_range(), Stroke::new(1.0, pal.border));
-    });
-}
-
-/// What the viewer shows, and how: never the map.
-fn view_options(p: &mut TerrainPanel, ui: &mut Ui) {
-    let r = ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::SlidersHorizontal).to_string()).size(13.0)).frame(false).min_size(vec2(24.0, 24.0))).on_hover_text(t!("View options"));
-    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-        ui.set_min_width(280.0);
-        ui.set_max_width(320.0);
-        let pal = Palette::of(ui);
-        ui.label(egui::RichText::new(t!("View")).size(12.5).strong());
-        ui.label(egui::RichText::new(t!("How the viewer shows the terrain. The map is left as it is.")).size(11.0).color(pal.weak));
-        ui.add_space(6.0);
-        widgets::well(ui, |ui| {
-            widgets::row(ui, t!("Relief"), |ui| {
-                let mut v = p.look.relief as f64;
-                if ui.add(widgets::Field::new(&mut v, 0.25..=4.0).suffix("×").width(110.0)).changed() {
-                    p.look.relief = v as f32;
-                }
-            });
-            widgets::row(ui, t!("Contour lines"), |ui| {
-                widgets::switch(ui, &mut p.look.contours);
-            });
-            widgets::row(ui, t!("Mask opacity"), |ui| {
-                let mut v = p.look.overlay as f64 * 100.0;
-                if ui.add(widgets::Field::new(&mut v, 0.0..=100.0).suffix(" %").max_decimals(0).width(110.0)).changed() {
-                    p.look.overlay = (v / 100.0) as f32;
-                }
-            });
-            widgets::row(ui, t!("Sun height"), |ui| {
-                let mut v = p.look.sun[1] as f64;
-                if ui.add(widgets::Field::new(&mut v, 4.0..=85.0).suffix("°").max_decimals(0).width(110.0)).changed() {
-                    p.look.sun[1] = v as f32;
-                }
-            });
-            widgets::row(ui, t!("Background"), |ui| {
-                if let Some(k) = widgets::button_group(ui, "terrain viewer background", &[t!("Dark"), t!("Sky")], &[!p.look.sky, p.look.sky]) {
-                    p.look.sky = k == 1;
-                }
-            });
-            // A segmented control, not a list: a list opened from this
-            // popover closed it.
-            widgets::row(ui, t!("Resolution"), |ui| {
-                let labels: Vec<String> = RESOLUTIONS.iter().map(|&r| if r == 0 { t!("Auto").to_owned() } else { format!("{}K", r / 1024) }).collect();
-                let names: Vec<&str> = labels.iter().map(String::as_str).collect();
-                let on: Vec<bool> = RESOLUTIONS.iter().map(|&r| r == p.look.resolution).collect();
-                if let Some(k) = widgets::button_group(ui, "terrain viewer resolution", &names, &on) {
-                    p.look.resolution = RESOLUTIONS[k];
-                }
-            });
-            if p.look.resolution >= 4096 {
-                ui.add_space(2.0);
-                let mb = ((p.look.resolution as u64).pow(2) * 4 * 5) >> 20;
-                ui.add(egui::Label::new(egui::RichText::new(t!("{n} samples a side: about {mb} MB and several seconds a picture", n = p.look.resolution, mb = mb)).size(11.0).color(pal.weak)).wrap());
-                ui.add_space(4.0);
-            }
-        });
     });
 }
 

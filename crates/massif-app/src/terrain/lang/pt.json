@@ -336,5 +336,11 @@
   "Baking {node}…": "A fixar {node}…",
   "Baked {node}.": "{node} fixado.",
   "The node baked is gone.": "O nó fixado já não existe.",
-  "Missing": "Em falta"
+  "Missing": "Em falta",
+  "The relief alone, in one colour, rather than its colours": "Só o relevo, de uma cor, em vez das suas cores",
+  "Sun: {bearing}° bearing, {height}° high. Shift + drag on the picture turns it; click for its height.": "Sol: rumo {bearing}°, altura {height}°. Shift + arrastar na imagem roda-o; clique para a sua altura.",
+  "Render: sun, clouds, haze, sea and exposure of the view": "Render: sol, nuvens, neblina, mar e exposição da vista",
+  "Sea: water at the world's sea level ({sea_level})": "Mar: água ao nível do mar do mundo ({sea_level})",
+  "Background: sky. Click for a plain dark background": "Fundo: céu. Clique para um fundo escuro liso",
+  "Background: plain dark. Click for the sky": "Fundo: escuro liso. Clique para o céu"
 }
