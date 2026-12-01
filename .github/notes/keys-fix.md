@@ -1,0 +1,3 @@
+**⌘+ and ⌘− size the interface on every keyboard, and − and + size the brush evenly**
+
+⌘= works as ⌘+ (on a QWERTY keyboard + is Shift and =), with or without Shift, as do the keypad's + and −. On a Mac, ⌃ with +, − and 0 sizes the interface too, with Massif's keys and with WorldPainter's, where ⌘ keeps zooming the map: on a PC keyboard whose Ctrl acts as ⌘, that is its Windows key. − and + now size the brush by the same steps either way, a tenth at a time, and a block at a time with Shift for both (Shift + = used to grow it by a tenth while Shift + − took off a block); a step down undoes a step up at every size, up to Larger brushes' limit too, and the wheel takes the same steps.

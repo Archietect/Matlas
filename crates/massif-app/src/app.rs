@@ -4515,13 +4515,12 @@ impl MassifApp {
                 brush.strength = n as f32 / 10.0;
             }
         }
-        if let Some(press) = take(Action::BrushSmaller) {
-            let r = brush.radius;
-            brush.radius = if press.shift { r - 1.0 } else { (r / 1.1).min(r - 1.0) }.round().max(1.0);
-        }
-        if pressed(Action::BrushLarger) {
-            let r = brush.radius;
-            brush.radius = (r * 1.1).max(r + 1.0).round().min(crate::tools::max_radius(ctx));
+        // − and + the same steps either way: a tenth, a block with Shift
+        // (Shift + = types + on a QWERTY keyboard: a block too).
+        for (action, larger) in [(Action::BrushSmaller, false), (Action::BrushLarger, true)] {
+            if let Some(press) = take(action) {
+                brush.radius = crate::tools::step_radius(brush.radius, larger, press.shift, crate::tools::max_radius(ctx));
+            }
         }
         for (action, degrees) in [(Action::TurnLeft, -15.0), (Action::TurnRight, 15.0), (Action::Turn30, 30.0), (Action::Turn45, 45.0), (Action::Turn90, 90.0)] {
             if pressed(action) {
@@ -21361,6 +21360,71 @@ mod tests {
         h.set_size(vec2(900.0, 900.0));
         h.run_steps(4);
         save(&mut h, "narrow");
+    }
+
+    /// The keys as a QWERTY keyboard sends them: ⌘ with = (Shift or not),
+    /// − and 0 size the interface; with WorldPainter's keys ⌘ zooms the map
+    /// and, on a Mac, ⌃ sizes the interface. − and + size the brush by the
+    /// same steps either way, a block with Shift, up to Larger brushes'
+    /// limit when it is on.
+    #[test]
+    fn interface_and_brush_keys() {
+        let mut h = harness(ThemeChoice::Light);
+        h.run_steps(4);
+        let key = |h: &mut egui_kittest::Harness<'static, MassifApp>, key, modifiers| {
+            h.event(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
+            h.run_steps(3);
+        };
+        let scale = |h: &egui_kittest::Harness<'static, MassifApp>| (h.state().settings.ui_scale * 100.0).round();
+        assert_eq!(scale(&h), 100.0);
+        key(&mut h, egui::Key::Equals, Modifiers::COMMAND);
+        assert_eq!(scale(&h), 110.0, "⌘=");
+        key(&mut h, egui::Key::Plus, Modifiers::COMMAND | Modifiers::SHIFT);
+        assert_eq!(scale(&h), 120.0, "⌘⇧= (⌘+)");
+        key(&mut h, egui::Key::Minus, Modifiers::COMMAND);
+        assert_eq!(scale(&h), 110.0, "⌘−");
+        key(&mut h, egui::Key::Num0, Modifiers::COMMAND);
+        assert_eq!(scale(&h), 100.0, "⌘0");
+        // WorldPainter's keys: ⌘ zooms the map, ⌃ (a Mac's) the interface.
+        h.state_mut().settings.keys = crate::keymap::Saved { preset: crate::keymap::Preset::WorldPainter, ..Default::default() };
+        h.state_mut().settings.reduce_motion = Follow::On;
+        h.run_steps(3);
+        let before = h.state().maps.values().next().expect("a map view").zoom;
+        key(&mut h, egui::Key::Equals, Modifiers::COMMAND);
+        assert_eq!(scale(&h), 100.0, "⌘= zooms the map");
+        let after = h.state().maps.values().next().unwrap().zoom;
+        assert!((after / before - 2.0).abs() < 1e-3, "map zoom {before} to {after}");
+        if crate::keymap::MAC {
+            key(&mut h, egui::Key::Equals, Modifiers::CTRL);
+            assert_eq!(scale(&h), 110.0, "⌃=");
+            key(&mut h, egui::Key::Minus, Modifiers::CTRL);
+            assert_eq!(scale(&h), 100.0, "⌃−");
+        }
+        // The brush.
+        h.state_mut().tools.brush.radius = 100.0;
+        for (k, mods, radius) in [
+            (egui::Key::Plus, Modifiers::SHIFT, 101.0),
+            (egui::Key::Minus, Modifiers::SHIFT, 100.0),
+            (egui::Key::Equals, Modifiers::NONE, 110.0),
+            (egui::Key::Minus, Modifiers::NONE, 100.0),
+            (egui::Key::Minus, Modifiers::NONE, 91.0),
+            (egui::Key::Equals, Modifiers::NONE, 100.0),
+        ] {
+            key(&mut h, k, mods);
+            assert_eq!(h.state().tools.brush.radius, radius, "{mods:?} {k:?}");
+        }
+        h.state_mut().tools.brush.radius = 4_000.0;
+        key(&mut h, egui::Key::Equals, Modifiers::NONE);
+        assert_eq!(h.state().tools.brush.radius, massif_core::MAX_RADIUS);
+        h.state_mut().settings.large_brushes = true;
+        h.state_mut().tools.brush.radius = 9_500.0;
+        h.run_steps(2);
+        key(&mut h, egui::Key::Equals, Modifiers::NONE);
+        assert_eq!(h.state().tools.brush.radius, crate::tools::LARGE_MAX_RADIUS);
+        key(&mut h, egui::Key::Plus, Modifiers::SHIFT);
+        assert_eq!(h.state().tools.brush.radius, crate::tools::LARGE_MAX_RADIUS);
+        key(&mut h, egui::Key::Minus, Modifiers::SHIFT);
+        assert_eq!(h.state().tools.brush.radius, crate::tools::LARGE_MAX_RADIUS - 1.0);
     }
 
     /// Settings ▸ Accessibility: high contrast and reduced motion as the

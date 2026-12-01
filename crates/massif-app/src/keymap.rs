@@ -558,14 +558,30 @@ impl Action {
             Quit => vec![c(Key::Q)],
             FullScreen => vec![k(Key::F11)],
             // WorldPainter zooms the map with ⌘ and +, − and 0; Massif the
-            // interface, as a browser does (Settings ▸ Accessibility).
-            UiZoomIn if !wp => vec![c(Key::Plus), c(Key::Equals)],
-            UiZoomOut if !wp => vec![c(Key::Minus)],
-            UiZoomReset if !wp => vec![c(Key::Num0)],
+            // interface, as a browser does (Settings ▸ Accessibility). On a
+            // Mac ⌃ sizes the interface too, in both: with a PC keyboard
+            // whose Ctrl is made ⌘, its Windows key is ⌃. + is = (Shift
+            // or not) on a QWERTY keyboard, and the keypad's + and − are
+            // read as + and −.
+            UiZoomIn | UiZoomOut | UiZoomReset => {
+                let keys: &[Key] = match self {
+                    UiZoomIn => &[Key::Plus, Key::Equals],
+                    UiZoomOut => &[Key::Minus],
+                    _ => &[Key::Num0],
+                };
+                let mut mods = Vec::new();
+                if !wp {
+                    mods.push(Mods::COMMAND);
+                }
+                if MAC {
+                    mods.push(Mods::CTRL);
+                }
+                mods.iter().flat_map(|m| keys.iter().map(|k| Chord::with(*m, *k))).collect()
+            }
             MapZoomIn if wp => vec![c(Key::Plus), c(Key::Equals)],
             MapZoomOut if wp => vec![c(Key::Minus)],
             MapZoomReset if wp => vec![c(Key::Num0)],
-            UiZoomIn | UiZoomOut | UiZoomReset | MapZoomIn | MapZoomOut | MapZoomReset => vec![],
+            MapZoomIn | MapZoomOut | MapZoomReset => vec![],
             MapFit => vec![k(Key::Home)],
             LayerUp => vec![k(Key::PageUp)],
             LayerDown => vec![k(Key::PageDown)],
@@ -990,7 +1006,9 @@ mod tests {
         let wp = Saved { preset: Preset::WorldPainter, ..Saved::default() }.keymap();
         assert_eq!(wp.keys(Action::Redo)[0].id(), "Cmd+Y");
         assert_eq!(wp.keys(Action::MapZoomIn)[0].id(), "Cmd+Plus");
-        assert!(wp.keys(Action::UiZoomIn).is_empty());
+        // The interface with ⌃ on a Mac (a PC keyboard's Windows key there,
+        // when its Ctrl is made ⌘), with no key elsewhere.
+        assert_eq!(wp.keys(Action::UiZoomIn).iter().map(|c| c.id()).collect::<Vec<_>>(), if MAC { vec!["Ctrl+Plus", "Ctrl+Equals"] } else { vec![] });
         // Its tools: Height ⌥H and Raise Mountain ⌥M are both Raise / Lower.
         assert_eq!(wp.keys(Action::Tool(Tool::Raise)).iter().map(|c| c.id()).collect::<Vec<_>>(), ["Alt+H", "Alt+M"]);
         assert_eq!(wp.keys(Action::Tool(Tool::Flood))[0].id(), "Alt+F");
@@ -1041,6 +1059,34 @@ mod tests {
         assert!(press(&map, Mods::NONE, Key::Delete, true).is_empty());
         assert_eq!(press(&map, Mods::COMMAND, Key::S, true), [(Action::Save, false)]);
         assert_eq!(press(&map, Mods::NONE, Key::F1, true), [(Action::Help, false)]);
+    }
+
+    /// ⌘ with = (Shift and = type a plus on a QWERTY keyboard), with the
+    /// minus and with the keypad's keys sizes the interface; WorldPainter's
+    /// keys keep ⌘ for the map, and on a Mac ⌃ sizes the interface in both.
+    #[test]
+    fn interface_size_keys() {
+        let map = Keymap::default();
+        for (mods, key) in [(Mods::COMMAND, Key::Equals), (Mods::COMMAND, Key::Plus), (Mods::COMMAND_SHIFT, Key::Equals), (Mods::COMMAND_SHIFT, Key::Plus)] {
+            assert_eq!(press(&map, mods, key, false).first().map(|p| p.0), Some(Action::UiZoomIn), "{mods:?} {key:?}");
+        }
+        assert_eq!(press(&map, Mods::COMMAND, Key::Minus, false), [(Action::UiZoomOut, false)]);
+        assert_eq!(press(&map, Mods::COMMAND, Key::Num0, false), [(Action::UiZoomReset, false)]);
+        // While a field is typed in too.
+        assert_eq!(press(&map, Mods::COMMAND, Key::Equals, true), [(Action::UiZoomIn, false)]);
+        let wp = Saved { preset: Preset::WorldPainter, ..Saved::default() }.keymap();
+        assert_eq!(press(&wp, Mods::COMMAND, Key::Equals, false), [(Action::MapZoomIn, false)]);
+        assert_eq!(press(&wp, Mods::COMMAND, Key::Minus, false), [(Action::MapZoomOut, false)]);
+        for map in [&map, &wp] {
+            let ctrl = |key| press(map, Mods::CTRL, key, false).first().map(|p| p.0);
+            if MAC {
+                assert_eq!(ctrl(Key::Equals), Some(Action::UiZoomIn));
+                assert_eq!(ctrl(Key::Plus), Some(Action::UiZoomIn));
+                assert_eq!(ctrl(Key::Minus), Some(Action::UiZoomOut));
+                assert_eq!(ctrl(Key::Num0), Some(Action::UiZoomReset));
+                assert_eq!(press(map, Mods { ctrl: true, shift: true, ..Mods::NONE }, Key::Plus, false).first().map(|p| p.0), Some(Action::UiZoomIn));
+            }
+        }
     }
 
     #[test]

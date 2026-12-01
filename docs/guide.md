@@ -141,9 +141,11 @@ The circle marks the brush footprint. The diorama on the right shows the village
 
 **Settings ▸ Appearance ▸ Interface size**, under Compact mode, makes the
 whole interface smaller or larger, text and controls alike: 90, 100, 110,
-125 or 150 %. **⌘+** and **⌘−** (Ctrl on Windows and Linux) change it from
-anywhere, the Generator Graph too, and **⌘0** puts it back to 100 %; the size
-is kept for the next time Massif opens.
+125 or 150 %. **⌘+** (⌘= on a QWERTY keyboard, or the keypad's +) and **⌘−**
+(Ctrl on Windows and Linux) change it from anywhere, the Generator Graph too,
+and **⌘0** puts it back to 100 %; on a Mac **⌃** does it as well, which is the
+Windows key of a PC keyboard whose Ctrl acts as ⌘. The size is kept for the
+next time Massif opens.
 
 **Settings ▸ Appearance ▸ Compact mode**, the first setting of the page,
 or **View ▸ Compact mode** puts the top of the window on one row, for small screens: New, Open, Save and Export, the sides, the workspaces (scrolled sideways when the window is narrow), then the map's title as a menu (World Information, Save Point, Versions, Save As) and Versions. The favourite tools leave the bar for the Tools panel, Undo and Redo for the Edit menu and ⌘Z, and the hint about maximising and moving areas goes into the workspaces' tooltip. The gaps between the panels narrow too.
@@ -3835,7 +3837,8 @@ Underground, Levels, Navigate), 3D Sculpt, then General, Map, Brushes,
   they were. W is Forward both in the 3D view and in Player, which never
   listen at once.
 - **Start from** Massif's keys or WorldPainter's: there ⌘Y redoes first,
-  and ⌘ with +, − and 0 zoom the map rather than the interface. Your changes
+  and ⌘ with +, − and 0 zoom the map rather than the interface (⌃ with
+  them sizes the interface on a Mac). Your changes
   stay over the preset chosen; ↺ beside an action, or **Reset all**, takes
   them back.
 - **Export…** writes every shortcut to a keymap file (JSON, the same on
@@ -3860,14 +3863,14 @@ Underground, Levels, Navigate), 3D Sculpt, then General, Map, Brushes,
 | Ctrl + scroll, pinch | Zoom the map |
 | Middle button, Space + drag | Move the map |
 | Home, View ▸ Fit the whole map, the button by the zoom | The whole map in view (a map opened is framed so by itself) |
-| `−` `+` | Brush size |
+| `−` `+` (`=` too) | Brush size, a tenth at a time, the same steps either way (Shift: one block) |
 | `1` … `9`, `0` | Intensity 10 % … 100 % |
 | `[` `]` | Turn the brush |
 | `R` `L` | Turn the light of the map |
 | ⌥H ⌥A ⌥S ⌥P ⌥R ⌥F ⌥Y | Height, Flatten, Smooth, Paint, Spray, Flood, Eyedropper |
 | ⌘Z / ⇧⌘Z, ⌘S, ⌘O, ⌘N, ⌘E | Undo / redo, save, open, new, export |
 | ⌘A, ⌘D, ⇧⌘I | Select the whole map, deselect, invert the selection |
-| ⌘+, ⌘−, ⌘0 | A larger, smaller interface; back to its size |
+| ⌘+ (⌘=), ⌘−, ⌘0 | A larger, smaller interface; back to its size (⌃ too on a Mac) |
 | Ctrl + Space | Fill the window with the area under the pointer |
 | Shift or ⌘ (Ctrl) / Alt + drag (Select tools) | Add to the selection / take out of it (both: intersect) |
 | Right-click, Esc (Select tools) | Clear the selection |

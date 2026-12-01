@@ -1461,14 +1461,7 @@ impl MapView {
                             // Scrolling up makes the brush smaller, as in WorldPainter.
                             let up = self.wheel > 0.0;
                             self.wheel -= WHEEL_STEP.copysign(self.wheel);
-                            let r = tools.brush.radius;
-                            let next = match (modifiers.shift, up) {
-                                (true, true) => r - 1.0,
-                                (true, false) => r + 1.0,
-                                (false, true) => (r / 1.1).min(r - 1.0),
-                                (false, false) => (r * 1.1).max(r + 1.0),
-                            };
-                            tools.brush.radius = next.round().clamp(1.0, crate::tools::max_radius(ui.ctx()));
+                            tools.brush.radius = crate::tools::step_radius(tools.brush.radius, !up, modifiers.shift, crate::tools::max_radius(ui.ctx()));
                         }
                     }
                 }

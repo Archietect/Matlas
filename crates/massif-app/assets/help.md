@@ -441,7 +441,7 @@ Its layers come too. Forests (Deciduous, Pine, Jungle, Swamp) and the trees of W
 
 # Settings
 **Settings…** (`⌘,`: in the **Massif** menu, or the home screen's sidebar) has ten sections.
-- **Appearance**: Compact mode, the **Interface size** (90 to 150 %; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back, and it is kept), the theme, the accent colour, the loader shown while Massif works (a grid of dots in one of eight patterns), the tool icons (Line or Classic), the crosshair of the player's view and of the middle of the map view (a dot, a cross, a circle, Minecraft's plus or none, its size and opacity, with a preview), and last the **Home background** (Ridges, Waves, Pixel or Prism, with a live picture and its few settings) and **Animate the background**.
+- **Appearance**: Compact mode, the **Interface size** (90 to 150 %; ⌘+ or ⌘= and ⌘− change it anywhere, ⌘0 puts it back, ⌃ as well on a Mac, and it is kept), the theme, the accent colour, the loader shown while Massif works (a grid of dots in one of eight patterns), the tool icons (Line or Classic), the crosshair of the player's view and of the middle of the map view (a dot, a cross, a circle, Minecraft's plus or none, its size and opacity, with a preview), and last the **Home background** (Ridges, Waves, Pixel or Prism, with a live picture and its few settings) and **Animate the background**.
 - **Typeface**: what the interface is set in — the system's own typeface, or Inter, Geist, IBM Plex Sans or Manrope, built into Massif. Each is shown in itself; a click sets the whole interface in it.
 - **Sounds**: little sounds for what happens, made by Massif as it plays them. **Essential**: tasks done, saving, errors. **All**: the interface too (choices, switches, windows, workspaces). Each can be heard from there. The sound output is held only while a sound plays: headphones are free to go to another device.
 - **Notifications**: the system tells when a long task ends (an export, an import, a conversion, a pass over the whole map): never, while Massif is in the background, or always.
@@ -469,7 +469,7 @@ When Massif stutters, **Help ▸ Record Performance…** (or **Record…** in **
 Massif writes every step of its start in `startup.log` (on Windows in `%LOCALAPPDATA%\Massif`, on macOS in `~/Library/Logs/Massif`, on Linux in `~/.local/state/massif`), the start before in `startup.previous.log`. Once Massif starts again, **Help ▸ Report a Problem…** puts them in the report; if it never starts, send those two files. A graphics API whose driver got stuck is set aside in `graphics.txt` beside them: delete it to try them all again.
 
 # Shortcuts
-Massif's own keys, as they are out of the box. **Settings ▸ Keyboard** changes any of them: click a shortcut, press the new keys (another action's keys are asked about first: Replace or Cancel), right-click one to remove it. The actions are in groups that fold (click a group's name), the tools grouped as in the Tools panel; **Search** finds an action by its name, its keys or its group's name, and **With keys only** hides those that have none. Keys two actions share where both listen are in red, the other named under the pointer. It starts from **Massif** or **WorldPainter**'s keys (`⌘Y` redo, `⌘` `+` `−` `0` zoom the map), resets one action or all, and exports or imports a keymap file. Shortcuts wait while a text field is typed in, but those with `⌘` typing has no use for, as Save. The mouse keeps its own.
+Massif's own keys, as they are out of the box. **Settings ▸ Keyboard** changes any of them: click a shortcut, press the new keys (another action's keys are asked about first: Replace or Cancel), right-click one to remove it. The actions are in groups that fold (click a group's name), the tools grouped as in the Tools panel; **Search** finds an action by its name, its keys or its group's name, and **With keys only** hides those that have none. Keys two actions share where both listen are in red, the other named under the pointer. It starts from **Massif** or **WorldPainter**'s keys (`⌘Y` redo, `⌘` `+` `−` `0` zoom the map, `⌃` with them sizes the interface on a Mac), resets one action or all, and exports or imports a keymap file. Shortcuts wait while a text field is typed in, but those with `⌘` typing has no use for, as Save. The mouse keeps its own.
 
 | `⌘N` `⌘O` `⌘S` `⌘E` | New, open, save, export |
 | `⌘Z` / `⇧⌘Z` | Undo / redo |
@@ -480,7 +480,7 @@ Massif's own keys, as they are out of the box. **Settings ▸ Keyboard** changes
 | `Ctrl` + scroll, pinch | Zoom the map |
 | `Home` | The whole map in view (also View ▸ Fit the whole map, and the button by the zoom) |
 | Middle button, `Space` + drag | Move the map |
-| `−` `+` | Brush size |
+| `−` `+` (`=` too) | Brush size, a tenth at a time, the same steps either way (Shift: one block) |
 | `1` … `9`, `0` | Intensity 10 % … 100 % |
 | `[` `]` | Turn the brush |
 | `R` `L` | Turn the light of the map |
@@ -494,5 +494,5 @@ Massif's own keys, as they are out of the box. **Settings ▸ Keyboard** changes
 | `Ctrl Space` | Maximise the area under the pointer |
 | `Shift A` | Add a node (terrain graph; see Keys of the Generator Graph) |
 | `V` | View the selected node (terrain graph) |
-| `⌘+` `⌘−` `⌘0` | Larger, smaller interface; back to its size |
+| `⌘+` (`⌘=`) `⌘−` `⌘0` | Larger, smaller interface; back to its size (`⌃` too on a Mac) |
 | `F1` | This help |

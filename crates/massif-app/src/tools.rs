@@ -35,6 +35,32 @@ pub fn max_radius(ctx: &egui::Context) -> f32 {
     if large_brushes(ctx) { LARGE_MAX_RADIUS } else { massif_core::MAX_RADIUS }
 }
 
+/// A brush's radius a step larger or smaller, as − and + and the wheel
+/// size it: a tenth of it at a time (a block at least), or a block with
+/// `fine` (Shift), within 1 and `max`. The steps down are the steps up
+/// backwards, so that a step down after a step up (or the other way)
+/// gives back the size there was, at every size.
+pub fn step_radius(radius: f32, larger: bool, fine: bool, max: f32) -> f32 {
+    let up = |r: f32| if fine { r + 1.0 } else { (r * 1.1).round().max(r + 1.0) };
+    let r = radius.round().max(1.0);
+    let next = if larger {
+        up(r)
+    } else if fine {
+        r - 1.0
+    } else {
+        // The largest size a step up from which stays within `r`.
+        let mut v = (r / 1.1).round().min(r - 1.0);
+        while v + 1.0 < r && up(v + 1.0) <= r {
+            v += 1.0;
+        }
+        while v > 1.0 && up(v) > r {
+            v -= 1.0;
+        }
+        v
+    };
+    next.clamp(1.0, max.max(1.0))
+}
+
 /// Raise / Lower's fastest speed now, in blocks a second.
 pub fn max_raise_speed(ctx: &egui::Context) -> f32 {
     if large_brushes(ctx) { LARGE_MAX_RAISE_SPEED } else { MAX_RAISE_SPEED }
@@ -3003,6 +3029,41 @@ pub fn pick_all(doc: &Document, tools: &mut ToolState, x: i32, z: i32) -> Feedba
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// − and + step the brush the same either way: a step down undoes a
+    /// step up at every size, a block at a time with Shift, within the
+    /// limit, Larger brushes' too.
+    #[test]
+    fn brush_steps_are_symmetric() {
+        for max in [massif_core::MAX_RADIUS, LARGE_MAX_RADIUS] {
+            let mut r = 1.0;
+            while r < max {
+                for fine in [false, true] {
+                    let up = step_radius(r, true, fine, max);
+                    assert!(up > r, "{r} grows");
+                    if up < max {
+                        assert_eq!(step_radius(up, false, fine, max), r, "{r} up to {up} and back (fine {fine})");
+                    }
+                    if r > 1.0 {
+                        let down = step_radius(r, false, fine, max);
+                        assert!(down < r, "{r} shrinks");
+                        // Back to it, or a block short where no step up
+                        // lands on it (a tenth of 105 is not a whole block).
+                        let back = step_radius(down, true, fine, max);
+                        assert!(back <= r && r - back <= if fine { 0.0 } else { 1.0 }, "{r} down to {down} and back to {back} (fine {fine})");
+                    }
+                }
+                r += 1.0;
+            }
+            assert_eq!(step_radius(max, true, false, max), max);
+            assert_eq!(step_radius(1.0, false, false, max), 1.0);
+        }
+        // A tenth at a time, a block with Shift.
+        assert_eq!(step_radius(100.0, true, false, 4096.0), 110.0);
+        assert_eq!(step_radius(110.0, false, false, 4096.0), 100.0);
+        assert_eq!(step_radius(100.0, true, true, 4096.0), 101.0);
+        assert_eq!(step_radius(100.0, false, true, 4096.0), 99.0);
+    }
     use massif_core::generate::{GenParams, Landform, generate};
 
     fn doc() -> Document {
