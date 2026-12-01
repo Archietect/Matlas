@@ -2764,6 +2764,15 @@ A world, or a part of one, from the relief of a real place on the Earth.
   blocks that the scale and the exaggeration move. The biomes follow: the
   sea is ocean (deep ocean where deep), warm in the tropics and cold toward
   the poles; lakes and rivers are river; the sand along the water beach.
+- **Close up.** The heights are read between the data's pixels by a smooth
+  cubic, so curved ground has no lattice of lone blocks a pixel apart. A
+  slight grain, a third of a block at most and none by the water, makes
+  the steps of even slopes wander as on real ground rather than climb in
+  even diagonal squares. The automatic paint cuts its slopes and heights
+  with a dither, column by column, so that the border between two
+  terrains (coarse dirt and terracotta, grass and stone) is ragged patches
+  rather than a line along the blocks' steps. The same place always makes
+  the same map.
 - **Heights.** At an **Exaggeration** of 1 the relief keeps the same scale
   upward as across. **Sea level** is the map's, and **Real height there**
   the real height standing at it (0, the sea's; for a place inland, its

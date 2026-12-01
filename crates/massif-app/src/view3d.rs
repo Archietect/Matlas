@@ -9046,12 +9046,6 @@ mod gradient_shots {
             let mut world = massif_format::load(path).unwrap();
             massif_assets::apply_colors(&mut world.registry, &vanilla);
             let stem = path.file_stem().unwrap().to_string_lossy();
-            if std::env::var_os("MASSIF_SEE_ROW").is_some() {
-                for z in 0..4 {
-                    let row: Vec<String> = (-12..12).map(|x| format!("{:.2}", ops::height_at(&world.dims[0], 0, x, z, Surface::Top).unwrap_or(0.0))).collect();
-                    eprintln!("{stem} z={z}: {}", row.join(" "));
-                }
-            }
             for (k, v) in views.iter().enumerate() {
                 let h = ops::height_at(&world.dims[0], 0, v[0] as i32, v[1] as i32, Surface::Top).unwrap_or(70.0) as f64;
                 let camera = Camera { target: [v[0], h, v[1]], yaw: v[2] as f32, pitch: v[3] as f32, distance: v[4] as f32 };

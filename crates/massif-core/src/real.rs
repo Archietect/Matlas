@@ -461,7 +461,20 @@ impl Tiles {
     /// [`cubic`]).
     pub fn at(&self, lat: f64, lon: f64) -> Option<f32> {
         let (x, y) = to_px(lat, lon, self.z);
-        cubic(x - 0.5, y - 0.5, |i, j| self.px(i, j))
+        let (x, y) = (x - 0.5, y - 0.5);
+        // The 4 × 4 pixels within one tile, as nearly all are: read from it
+        // alone rather than looked up pixel by pixel.
+        let (i, j) = (x.floor() as i64, y.floor() as i64);
+        let p = TILE_PX as i64;
+        let (u, v) = (i.rem_euclid(p), j.rem_euclid(p));
+        if (1..p - 2).contains(&u) && (1..p - 2).contains(&v) && j >= 0 {
+            let side = (1i64 << self.z) * p;
+            let key = TileKey { z: self.z, x: (i.rem_euclid(side) / p) as u32, y: (j / p) as u32 };
+            let tile = self.tiles.get(&key)?;
+            let (ox, oy) = (i - u, j - v);
+            return cubic(x, y, |a, b| Some(tile.at((a - ox) as usize, (b - oy) as usize)).filter(|v| v.is_finite()));
+        }
+        cubic(x, y, |i, j| self.px(i, j))
     }
 }
 
