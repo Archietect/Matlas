@@ -679,7 +679,7 @@ pub fn centre(travel: &Travel, pointer: Option<(f32, f32)>) -> Option<(f32, f32)
 /// The tool's options, in Tool Settings: its rings, each a time, a unit
 /// and a way of going.
 pub fn settings(ui: &mut Ui, tools: &mut ToolState) {
-    use crate::widgets::{Field, button, button_group, combo, row, switch, well};
+    use crate::widgets::{Field, button_group, combo, row, switch, well};
     let travel = &mut tools.travel;
     let imperial = travel.imperial;
     well(ui, |ui| {
@@ -736,12 +736,11 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState) {
     }
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
-        let add = ui.add_enabled_ui(travel.rings.len() < MAX_RINGS, |ui| button(ui, theme::with_icon(Icon::Plus, tr!("Add")))).inner;
-        if add.on_hover_text(tr!("Add a ring")).clicked() {
+        if ui.add_enabled(travel.rings.len() < MAX_RINGS, egui::Button::new(theme::with_icon(Icon::Plus, tr!("Add")))).on_hover_text(tr!("Add a ring")).clicked() {
             let last = travel.rings.last().copied();
             travel.rings.push(last.unwrap_or(Ring { amount: 5.0, unit: Unit::Minutes, mode: travel.mode, terrain: false }));
         }
-        if ui.add_enabled_ui(travel.pin.is_some(), |ui| button(ui, theme::with_icon(Icon::X, tr!("Unpin")))).inner.clicked() {
+        if ui.add_enabled(travel.pin.is_some(), egui::Button::new(theme::with_icon(Icon::X, tr!("Unpin")))).clicked() {
             travel.pin = None;
         }
     });
