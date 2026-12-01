@@ -59,7 +59,10 @@ fn run(world: &mut World, settings: &Settings, area: Option<&Arc<Selection>>) ->
     laid
 }
 
-fn planes(world: &World) -> Vec<(TilePos, Vec<u16>, Vec<u16>, Vec<u16>)> {
+/// A tile's cover, base object and sub-canopy planes.
+type Planes = (TilePos, Vec<u16>, Vec<u16>, Vec<u16>);
+
+fn planes(world: &World) -> Vec<Planes> {
     let mut out: Vec<_> = world.dims[0]
         .ground()
         .positions()
