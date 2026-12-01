@@ -207,6 +207,21 @@ Simulation resolution, its simulations run at the viewer's (up to the
 terrain's size): an erosion made at half the samples and stretched would
 blur the relief it shows.
 
+### Canyon Lands
+
+The **Canyon Lands** composite cuts canyons the way water cuts them,
+where the Canyon node draws one: a plateau falling gently towards where
+its rivers leave is given a faint course (the Canyon node, a few blocks
+deep, along the drawn **Course** or as a network **Spacing** apart), then
+Erosion with high downcutting carves the gorges and their side canyons,
+Micro erosion textures the tables, Thermal erosion with **Strata** leaves
+hard beds standing as cliffs over benches of the soft ones, and Rock
+slide piles scree at the cliffs' feet. Its outputs give the canyons, the
+talus, the scree and the bare rock as masks. A map of 2048 × 2048 blocks
+is made in about 5 s. On the relief bench it stands at 0.32 from the
+Grand Canyon (drainage 0.03, ridges 0.03), where the Canyon node alone
+stands at 1.39.
+
 ### The relief bench
 
 `tools/relief_bench.sh fetch` downloads five real landforms once
@@ -349,7 +364,8 @@ mask) when the graph is zoomed in.
 A composite is a node that holds a graph of its own, with inputs, outputs
 and settings it exposes. Massif ships **Alpine Range** (a chain along a drawn crest, its rivers
 cutting valleys up every flank, snow above a line), **Eroded Massif** (a
-worn massif of crests, troughs, gullies and scree), **Cave System** and
+worn massif of crests, troughs, gullies and scree), **Canyon Lands** (a
+plateau cut by its rivers into stepped canyons), **Cave System** and
 **Village Generator**; any nodes can be made into one of the world's own.
 
 - **Make a composite**: select nodes and press **⌘G** (or the composite

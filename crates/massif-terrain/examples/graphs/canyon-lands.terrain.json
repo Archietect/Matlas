@@ -1,0 +1,19 @@
+{
+  "format": "massif.terrain-graph",
+  "version": 2,
+  "terrain": {
+    "size": 2048,
+    "seed": 5
+  },
+  "nodes": {
+    "canyons": {
+      "type": "massif:canyon-lands"
+    },
+    "out": {
+      "type": "output.map",
+      "inputs": {
+        "height": "canyons.height"
+      }
+    }
+  }
+}
