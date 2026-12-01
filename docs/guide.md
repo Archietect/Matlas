@@ -3644,7 +3644,10 @@ their own:
   chosen, of the main buttons and of the home screen's art: eight colours, or
   any other), the **Loader** shown while Massif works (eight grids of dots
   lighting in patterns — Orbit, Ripple, Scan, Rain, Bars, Spiral, Sweep,
-  Twinkle — each alive in its tile, still with Reduce motion), the **Tool
+  Twinkle — each alive in its tile, still with Reduce motion; progress bars
+  are two rows of the same dots, filling in the accent colour with the share
+  done beside them, a few twinkling at the edge, or a wave running along
+  them while the end is not known, a plain fill with Reduce motion), the **Tool
   icons** (**Line**, the default, in the style of the interface's other
   icons, or **Classic**, Massif's first drawings), the **Crosshair** of the player's view: a **Dot**, a
   **Cross** (the default: four short strokes around an open middle), a

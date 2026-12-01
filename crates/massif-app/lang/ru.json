@@ -4197,5 +4197,6 @@
  "Every column of the map painted in the style chosen, in one undoable step.": "Каждый столбец карты раскрашивается в выбранном стиле, одним шагом, который можно отменить.",
  "Each column as its biome calls for, by the paint rules of Automatic rules…": "Каждый столбец так, как требует его биом, по правилам раскраски из «Автоматических правил…»",
  "Made by hand in Auto paint's Tool Settings: {terrains}": "Задан вручную в настройках инструмента «Автораскраска»: {terrains}",
- "A style of your own: {terrains}": "Ваш собственный стиль: {terrains}"
+ "A style of your own: {terrains}": "Ваш собственный стиль: {terrains}",
+ "Progress": "Ход работы"
 }

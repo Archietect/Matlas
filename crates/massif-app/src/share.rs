@@ -911,10 +911,8 @@ impl ShareForm {
             let p = self.job.as_ref().map_or(0.0, |j| j.progress);
             let bar = Rect::from_center_size(frame.center() + vec2(0.0, 14.0), vec2(frame.width() * 0.4, 4.0));
             painter.text(frame.center() - vec2(0.0, 6.0), egui::Align2::CENTER_CENTER, tr!("Drawing the pictures…"), egui::FontId::proportional(13.0), pal.weak);
-            painter.rect_filled(bar, theme::PILL, theme::mix(pal.well(), pal.text, 0.12));
-            painter.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * p, bar.height())), theme::PILL, pal.accent);
-            if self.job.is_some() && !theme::reduce_motion(ui.ctx()) {
-                ui.ctx().request_repaint_after(Duration::from_millis(50));
+            if self.job.is_some() {
+                crate::widgets::paint_progress(ui, bar, Some(p));
             }
         }
         if self.job.is_some() {

@@ -352,7 +352,7 @@ impl SchemForm {
         // What it holds.
         if let Some(w) = &self.building {
             ui.horizontal(|ui| {
-                ui.add(egui::ProgressBar::new(w.progress.fraction()).desired_width(ui.available_width() - 90.0).show_percentage());
+                crate::widgets::progress(ui, Some(w.progress.fraction()), ui.available_width() - 90.0);
                 if ui.button(tr!("Stop")).clicked() {
                     w.progress.cancel.store(true, Ordering::Relaxed);
                 }

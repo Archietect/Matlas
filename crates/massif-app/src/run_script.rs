@@ -231,7 +231,9 @@ impl ScriptForm {
                 let label = run.progress.label();
                 let elapsed = run.started.elapsed().as_secs_f32();
                 let text = if label.is_empty() { tr!("Running · {elapsed:.0} s", elapsed) } else { format!("{label} · {elapsed:.0} s") };
-                ui.add(egui::ProgressBar::new(fraction).text(text).animate(!theme::reduce_motion(ui.ctx()) && fraction == 0.0));
+                // Until the script says how far it is, a wave.
+                crate::widgets::progress(ui, (fraction > 0.0).then_some(fraction), ui.available_width());
+                ui.label(RichText::new(text).size(11.5).color(pal.weak));
                 // The output and the progress as they come.
                 ui.ctx().request_repaint_after(Duration::from_millis(150));
             }

@@ -4297,5 +4297,6 @@
  "Every column of the map painted in the style chosen, in one undoable step.": "Chaque colonne de la carte peinte dans le style choisi, en une étape annulable.",
  "Each column as its biome calls for, by the paint rules of Automatic rules…": "Chaque colonne comme son biome le demande, selon les règles de peinture des Règles automatiques…",
  "Made by hand in Auto paint's Tool Settings: {terrains}": "Fait à la main dans les Réglages de l'outil Peinture auto : {terrains}",
- "A style of your own: {terrains}": "Un style à vous : {terrains}"
+ "A style of your own: {terrains}": "Un style à vous : {terrains}",
+ "Progress": "Progression"
 }

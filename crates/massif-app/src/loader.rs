@@ -243,6 +243,99 @@ fn dim(pal: &Palette) -> Color32 {
     theme::mix(pal.panel, pal.text, if pal.dark { 0.16 } else { 0.13 })
 }
 
+/// The side of a dot of a progress bar, and the gap between two.
+pub const BAR_DOT: f32 = 3.0;
+pub const BAR_GAP: f32 = 2.0;
+/// The height of a progress bar of two rows of dots.
+pub const BAR_H: f32 = 2.0 * BAR_DOT + BAR_GAP;
+
+/// How far a twinkling dot is lit at `t`: 0 to 1, each dot at its pace.
+fn twinkle(x: usize, y: usize, t: f64) -> f64 {
+    let phase = hash(x, y * 13 + 1);
+    let pace = 0.7 + 0.6 * hash(y, x * 17 + 2);
+    (std::f64::consts::TAU * (t * pace + phase)).sin().max(0.0).powi(2)
+}
+
+/// How lit dot `x` of `n` columns, row `y`, of a progress bar is: 0 dark,
+/// 1 the accent. The columns fill from the left with `fraction`, the few
+/// at the leading edge twinkling; with no fraction, a soft wave travels
+/// along. `t` is the time in seconds, none for a still bar (Reduce motion):
+/// a plain fill, the wave where it stands.
+pub fn bar_light(x: usize, y: usize, n: usize, fraction: Option<f32>, t: Option<f64>) -> f32 {
+    let fx = x as f64;
+    let v = match fraction {
+        Some(f) => {
+            let f = f.clamp(0.0, 1.0) as f64;
+            let lit = f * n as f64;
+            // Twinkling only while the work runs.
+            let tw = match t {
+                Some(t) if f < 1.0 => twinkle(x, y, t),
+                _ => 0.0,
+            };
+            if fx + 1.0 <= lit {
+                // Lit; the three columns behind the edge flicker, less and
+                // less away from it.
+                let d = lit - (fx + 1.0);
+                1.0 - 0.5 * (1.0 - d / 3.0).max(0.0) * tw
+            } else if fx < lit {
+                // The column the edge is in: as lit as it is filled.
+                (lit - fx) * (0.55 + 0.45 * tw)
+            } else {
+                // A glimmer in the two columns ahead.
+                let k = fx - lit;
+                0.3 * (1.0 - k / 2.0).max(0.0) * tw
+            }
+        }
+        None => {
+            let span = n as f64 + 12.0;
+            let head = match t {
+                Some(t) => (t * 16.0).rem_euclid(span) - 6.0,
+                None => n as f64 * 0.4,
+            };
+            // A little slanted, the lower row behind.
+            let d = (fx + 0.8 * y as f64 - head) / 3.0;
+            (-d * d).exp()
+        }
+    };
+    v.clamp(0.0, 1.0) as f32
+}
+
+/// A progress bar of dots drawn over `rect`: as many rows of square dots as
+/// its height holds, filled from the left in the accent up to `fraction`,
+/// or a wave travelling along them when the end is not known. Asks for
+/// repaints while it moves, none with Reduce motion or once full.
+pub fn paint_bar(ui: &Ui, rect: Rect, fraction: Option<f32>) {
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let pal = Palette::of(ui);
+    let still = theme::reduce_motion(ui.ctx());
+    let moving = !still && fraction.is_none_or(|f| f < 1.0);
+    let t = (!still).then(|| ui.input(|i| i.time));
+    if moving {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    }
+    let pitch = BAR_DOT + BAR_GAP;
+    let n = (((rect.width() + BAR_GAP) / pitch).floor() as usize).max(1);
+    let rows = (((rect.height() + BAR_GAP) / pitch).floor() as usize).max(1);
+    // Centred in the rect, the dots on whole points.
+    let used = vec2(n as f32 * pitch - BAR_GAP, rows as f32 * pitch - BAR_GAP);
+    let ppp = ui.ctx().pixels_per_point();
+    let o = rect.center() - used / 2.0;
+    let origin = pos2((o.x * ppp).round() / ppp, (o.y * ppp).round() / ppp);
+    // In high contrast the dots to come stand out more, so the bar's end shows.
+    let dark = if pal.high { theme::mix(pal.panel, pal.text, 0.3) } else { dim(&pal) };
+    let radius = (BAR_DOT * 0.25) as u8;
+    let painter = ui.painter();
+    for y in 0..rows {
+        for x in 0..n {
+            let l = bar_light(x, y, n, fraction, t);
+            let r = Rect::from_min_size(origin + vec2(x as f32 * pitch, y as f32 * pitch), vec2(BAR_DOT, BAR_DOT));
+            painter.rect_filled(r, radius, theme::mix(dark, pal.accent, l));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,6 +356,37 @@ mod tests {
             assert_ne!(frame(0.0), frame(0.15), "{p:?} does not move");
             assert!(frame(p.still_time()).iter().any(|v| *v > 0.5), "{p:?} is dark when still");
         }
+    }
+
+    /// A bar is lit up to its fraction and dark beyond, still or moving;
+    /// full, it is all lit; the wave lights some dots and moves.
+    #[test]
+    fn a_bar_fills_to_its_fraction() {
+        let n = 40;
+        for t in [None, Some(0.0), Some(1.3), Some(7.7)] {
+            for f in [0.0f32, 0.27, 0.5, 1.0] {
+                let lit = (f * n as f32).floor() as usize;
+                for y in 0..2 {
+                    for x in 0..n {
+                        let v = bar_light(x, y, n, Some(f), t);
+                        assert!((0.0..=1.0).contains(&v));
+                        if x < lit {
+                            assert!(v >= 0.5, "{f} {t:?} column {x}: {v}");
+                        }
+                        if x >= lit + 3 {
+                            assert_eq!(v, 0.0, "{f} {t:?} column {x}");
+                        }
+                    }
+                }
+            }
+            assert!((0..n).all(|x| bar_light(x, 0, n, Some(1.0), t) == 1.0));
+        }
+        // Still, the fill is plain: the lit columns fully lit.
+        assert!((0..10).all(|x| bar_light(x, 1, n, Some(0.27), None) == 1.0));
+        let wave = |t: f64| -> Vec<f32> { (0..n).map(|x| bar_light(x, 0, n, None, Some(t))).collect() };
+        assert!(wave(1.0).iter().any(|v| *v > 0.9));
+        assert!(wave(1.0).iter().any(|v| *v < 0.05));
+        assert_ne!(wave(1.0), wave(1.2));
     }
 
     #[test]

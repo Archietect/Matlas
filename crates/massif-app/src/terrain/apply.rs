@@ -8,7 +8,7 @@
 
 use super::panel::TerrainPanel;
 use crate::doc::Document;
-use crate::theme::{self, Palette};
+use crate::theme::Palette;
 use crate::widgets;
 use massif_core::geometry::{Instances, Splines};
 use massif_core::graph::{ClimateTable, Extent, GroundWrite, Outputs, Painting};
@@ -470,11 +470,7 @@ pub fn dialog(a: &Applying, ctx: &egui::Context) -> bool {
         };
         ui.label(egui::RichText::new(what).size(12.0).color(pal.weak));
         ui.add_space(10.0);
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 6.0), egui::Sense::hover());
-        ui.painter().rect_filled(rect, theme::PILL, pal.well());
-        let mut done = rect;
-        done.set_width(rect.width() * a.progress().clamp(0.0, 1.0));
-        ui.painter().rect_filled(done, theme::PILL, pal.accent);
+        widgets::progress(ui, Some(a.progress()), ui.available_width());
         ui.add_space(8.0);
         ui.label(egui::RichText::new(t!("{s} s · one step you can undo", s = format!("{:.0}", a.started.elapsed().as_secs_f64()))).size(11.0).color(pal.weak));
         ui.add_space(12.0);

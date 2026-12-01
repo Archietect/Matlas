@@ -5254,7 +5254,7 @@ impl MassifApp {
                             ui.label(RichText::new(&job.label).size(12.5));
                             match &job.progress {
                                 Some(p) => {
-                                    ui.add(egui::ProgressBar::new(p.fraction()).desired_width(120.0).show_percentage());
+                                    crate::widgets::progress(ui, Some(p.fraction()), 150.0);
                                     if ui.button(tr!("Cancel")).clicked() {
                                         cancel = Some(k);
                                     }
@@ -6245,7 +6245,9 @@ impl MassifApp {
                     ui.label(RichText::new(label).bold());
                 });
                 if let Some(f) = progress {
-                    ui.add(egui::ProgressBar::new(f).show_percentage());
+                    ui.add_space(6.0);
+                    crate::widgets::progress(ui, Some(f), ui.available_width());
+                    ui.add_space(6.0);
                 }
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("{secs:.0} s", secs)).color(Palette::of(ui).weak));

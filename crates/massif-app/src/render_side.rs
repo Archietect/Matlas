@@ -1901,7 +1901,7 @@ impl RenderSide {
             let done = (scene.renderer.samples as f32 + s.row as f32 / s.size[1].max(1) as f32) / s.samples.max(1) as f32;
             let mut cancel = false;
             ui.horizontal(|ui| {
-                ui.add(egui::ProgressBar::new(done.clamp(0.0, 1.0)).desired_width(ui.available_width() - 90.0));
+                crate::widgets::progress(ui, Some(done), ui.available_width() - 90.0);
                 cancel = ui.button(tr!("Cancel")).clicked();
             });
             if cancel {
@@ -2003,7 +2003,7 @@ impl RenderSide {
             let left = (done > 0).then(|| m.started.elapsed().as_secs_f64() / done as f64 * (all - done) as f64);
             let mut cancel = false;
             ui.horizontal(|ui| {
-                ui.add(egui::ProgressBar::new(done as f32 / all.max(1) as f32).desired_width(ui.available_width() - 90.0));
+                crate::widgets::progress(ui, Some(done as f32 / all.max(1) as f32), ui.available_width() - 90.0);
                 cancel = ui.button(tr!("Cancel")).clicked();
             });
             let left = left.map_or_else(String::new, |s| format!(" · {}", tr!("{min} min {sec} s left", min = (s / 60.0) as u32, sec = (s % 60.0) as u32)));

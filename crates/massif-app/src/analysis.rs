@@ -1055,12 +1055,7 @@ fn progress(ui: &mut Ui, pal: &Palette, steps: &Steps) {
         ui.add_space(4.0);
         ui.label(RichText::new(tr!("As the export will write them: terrains, rock, water, plants and objects.")).size(12.0).color(pal.weak));
         ui.add_space(18.0);
-        let (bar, _) = ui.allocate_exact_size(vec2(300.0, 4.0), Sense::hover());
-        ui.painter().rect_filled(bar, 2, pal.border);
-        let f = if total == 0 { 0.0 } else { done as f32 / total as f32 };
-        if f > 0.0 {
-            ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * f, bar.height())), 2, pal.accent);
-        }
+        crate::widgets::progress(ui, Some(if total == 0 { 0.0 } else { done as f32 / total as f32 }), 300.0);
         ui.add_space(10.0);
         ui.label(RichText::new(tr!("{thousands} of {thousands2} tiles", thousands = thousands(done as u64), thousands2 = thousands(total as u64))).size(11.5).color(pal.weak));
     });
