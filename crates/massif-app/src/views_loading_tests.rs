@@ -84,8 +84,9 @@ fn set_whole(h: &mut H, whole: bool) {
 }
 
 /// On a map of 24 × 24 tiles, a view distance of 1,024 blocks: the 3D view
-/// builds the tiles around its camera and stops; the whole map builds
-/// every tile.
+/// builds every block of the tiles around its camera, the rest in rings of
+/// coarser detail (see `crate::lod`), and stops; the whole map builds every
+/// block of every tile.
 #[test]
 fn the_3d_view_builds_around_its_camera() {
     let all = 24 * 24;
@@ -96,20 +97,22 @@ fn the_3d_view_builds_around_its_camera() {
         let (both, _) = workspaces(&h);
         h.state_mut().layout.active = both;
         until(&mut h, 120.0, &|app| app.view3d.pending() == 0 && !app.view3d.building());
-        let built = h.state().view3d.cells_built();
+        let (built, fine) = (h.state().view3d.cells_built(), h.state().view3d.fine_cells());
+        assert_eq!(built, all, "every tile shows");
         if whole {
-            assert_eq!(built, all, "the whole map built");
+            assert_eq!(fine, all, "the whole map built");
         } else {
             // A disc of 1,024 blocks (8 tiles) and a half diagonal more.
-            assert!(built > 0 && built < all / 2, "{built} of {all} tiles built around the camera");
-            // The camera taken to a corner: the corner built, then rest.
+            assert!(fine > 0 && fine < all / 2, "{fine} of {all} tiles built with every block around the camera");
+            // The camera taken to a corner: the corner built finer, then rest.
             let (_, hi) = h.state().doc.dimension().bounds().expect("a map");
             let corner = (hi.x * 128 + 28, hi.z * 128 + 28);
-            assert!(!h.state().view3d.built_at(corner.0, corner.1));
+            assert!(!h.state().view3d.fine_at(corner.0, corner.1));
             h.state_mut().view3d.camera.target = [corner.0 as f64, 80.0, corner.1 as f64];
             until(&mut h, 120.0, &|app| app.view3d.pending() == 0 && !app.view3d.building());
-            assert!(h.state().view3d.built_at(corner.0, corner.1), "the corner built once the camera is there");
-            assert!(h.state().view3d.cells_built() < all, "still not the whole map");
+            assert!(h.state().view3d.fine_at(corner.0, corner.1), "the corner built once the camera is there");
+            // Nothing made coarser behind it.
+            assert!(h.state().view3d.fine_cells() > fine && h.state().view3d.fine_cells() < all, "still not the whole map with every block");
         }
         // Nothing more to do: no frame asked for at once.
         h.run_steps(10);
@@ -282,7 +285,7 @@ fn view_distance_512_against_1024() {
         let (both, _) = workspaces(&h);
         h.state_mut().layout.active = both;
         let (seconds, cpu, _) = until(&mut h, 180.0, &|app| app.view3d.pending() == 0 && !app.view3d.building());
-        let cells = h.state().view3d.cells_built();
+        let cells = h.state().view3d.fine_cells();
         // The frames' time as the camera turns, a frame drawn each time.
         let mut times = Vec::new();
         for k in 0..40 {
@@ -301,5 +304,98 @@ fn view_distance_512_against_1024() {
         }
         built.push(cells);
     }
-    assert!(built[0] > 0 && built[0] * 2 < built[1], "fewer tiles built at 512 blocks: {built:?}");
+    assert!(built[0] > 0 && built[0] * 2 < built[1], "fewer tiles built with every block at 512 blocks: {built:?}");
+}
+
+/// The 3D view's level of detail on a real map (MASSIF_MOVE_WORLD, a
+/// .massif; MASSIF_LOD_DISTANCE, the view distance, default 1,024): from a
+/// camera over the middle of the map looking out across it, and from a
+/// player's eyes on the ground, the time and the processor's time until the
+/// view is complete, the cells of its grid that show something, the
+/// graphics card's memory, and a frame's time as the camera turns; then the
+/// camera moved 10,000 blocks (MASSIF_SNAPSHOT_DIR: the view each time).
+#[test]
+fn level_of_detail_on_a_real_world() {
+    let Some(path) = std::env::var_os("MASSIF_MOVE_WORLD").map(PathBuf::from) else {
+        return;
+    };
+    let distance = std::env::var("MASSIF_LOD_DISTANCE").ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(1024);
+    let cap = std::env::var("MASSIF_MOVE_SECONDS").ok().and_then(|s| s.parse::<f32>().ok()).unwrap_or(180.0);
+    let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+    let mut h = harness(generate(&GenParams { tiles_x: 2, tiles_z: 2, ..GenParams::default() }));
+    h.state_mut().settings.view_distance = distance;
+    set_whole(&mut h, false);
+    let (both, _) = workspaces(&h);
+    let ctx = h.ctx.clone();
+    h.state_mut().jobs.push(Job::open(&ctx, path.clone()));
+    while !h.state().jobs.is_empty() {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.state_mut().dialog = None;
+    h.state_mut().layout.active = both;
+    let (lo, hi) = h.state().doc.dimension().bounds().expect("a map");
+    let (cx, cz) = (((lo.x + hi.x + 1) * 64) as f64, ((lo.z + hi.z + 1) * 64) as f64);
+    let ground = |h: &H, x: f64, z: f64| crate::tools::probe(&h.state().doc, x as i32, z as i32).map_or(70.0, |p| p.height.max(h.state().doc.world.meta.sea_level as f32) as f64);
+    eprintln!("== {} tiles, view distance {distance}", h.state().doc.dimension().ground().len());
+    let done = |app: &MassifApp| app.view3d.pending() == 0 && !app.view3d.building();
+    let report = |h: &mut H, name: &str| {
+        let (t, cpu, n) = until(h, cap, &done);
+        let (shown, all) = h.state().view3d.covered();
+        eprintln!(
+            "{name}: complete in {t:.2} s, CPU {cpu:.1} s, {n} frames; cells showing {shown} of {all}, {} built for good, {} pending; GPU {} MB; {} MB in use",
+            h.state().view3d.cells_built(),
+            h.state().view3d.pending(),
+            h.state().view3d.gpu_bytes() >> 20,
+            crate::devtools::memory_in_use().unwrap_or(0) >> 20
+        );
+        let mut times = Vec::new();
+        for k in 0..30 {
+            h.state_mut().view3d.camera.yaw += 0.02;
+            let t = std::time::Instant::now();
+            h.step();
+            let _ = h.render();
+            if k >= 5 {
+                times.push(t.elapsed().as_secs_f32() * 1000.0);
+            }
+        }
+        times.sort_by(f32::total_cmp);
+        eprintln!("    turning: a frame best {:.1} ms, middle {:.1} ms", times[0], times[times.len() / 2]);
+        until(h, cap, &done);
+        if let Some(dir) = &dir {
+            std::fs::create_dir_all(dir).unwrap();
+            h.render().unwrap().save(dir.join(format!("lod-{distance}-{name}.png"))).unwrap();
+        }
+    };
+    let y = ground(&h, cx, cz);
+    h.state_mut().view3d.camera = crate::view3d::Camera { target: [cx, y, cz], yaw: 0.6, pitch: 0.22, distance: 900.0 };
+    report(&mut h, "over-the-middle");
+    let y = ground(&h, cx, cz);
+    h.state_mut().view3d.camera = crate::view3d::Camera { target: [cx, y + 1.62, cz], yaw: 0.6, pitch: 0.04, distance: 1.0 };
+    report(&mut h, "eyes");
+    let x = cx + 10_000.0;
+    let y = ground(&h, x, cz);
+    h.state_mut().view3d.camera = crate::view3d::Camera { target: [x, y, cz], yaw: 0.6, pitch: 0.22, distance: 900.0 };
+    report(&mut h, "moved-10000");
+    // The Diorama in the map's place, zoomed out over the whole map.
+    let id = *h.state().maps.keys().next().expect("a map area");
+    h.state_mut().layout.current_mut().root.set_editor(id, EditorKind::Diorama);
+    h.state_mut().diorama.zoom = 0.04;
+    h.state_mut().diorama.center = Some([cx, cz]);
+    let (t, cpu, n) = until(&mut h, cap, &|app| app.diorama.settled() && !app.diorama.coarse().2);
+    let (coarse, all, _) = h.state().diorama.coarse();
+    eprintln!("Diorama, the whole map in view: complete in {t:.2} s, CPU {cpu:.1} s, {n} frames; {coarse} of {all} tiles far off, {:?}", h.state().diorama.progress());
+    if let Some(dir) = &dir {
+        h.render().unwrap().save(dir.join(format!("lod-{distance}-diorama.png"))).unwrap();
+    }
+    // The Render in the Diorama's place, looking across the map.
+    h.state_mut().layout.current_mut().root.set_editor(id, EditorKind::RenderView);
+    let y = ground(&h, cx, cz);
+    h.state_mut().render_side.look_from([cx, y, cz], 0.6, -0.12, 700.0);
+    let (t, cpu, n) = until(&mut h, cap, &|app| !app.render_side.building() && !app.render_side.far_tiles().1);
+    eprintln!("Render: complete in {t:.2} s, CPU {cpu:.1} s, {n} frames; {} tiles far off; tiles {:?}", h.state().render_side.far_tiles().0, h.state().render_side.tiles_built());
+    h.run_steps(60);
+    if let Some(dir) = &dir {
+        h.render().unwrap().save(dir.join(format!("lod-{distance}-render.png"))).unwrap();
+    }
 }

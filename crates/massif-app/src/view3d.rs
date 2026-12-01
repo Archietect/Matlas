@@ -425,8 +425,19 @@ impl Grid {
 
 /// Compose the columns of the `w` × `d` rectangle at `(x0, z0)`, with the
 /// objects `standing` on them.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn compose_area(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: MapMode, water: bool, caves: massif_core::compose::Caves, standing: Option<Standing>) -> Grid {
+    compose_some(dim, x0, z0, w, d, mode, water, caves, standing, None)
+}
+
+/// [`compose_area`], with `keep` (`(x, z, every)`) only the columns every
+/// `every` blocks from `(x + every / 2, z + every / 2)`: the others are
+/// left empty (a level of detail, see [`crate::lod`], reads a 4th of the
+/// columns, or a 16th, or fewer).
+#[allow(clippy::too_many_arguments)]
+fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: MapMode, water: bool, caves: massif_core::compose::Caves, standing: Option<Standing>, keep: Option<(i32, i32, usize)>) -> Grid {
+    let kept = |x: i32, z: i32| keep.is_none_or(|(kx, kz, e)| (x - kx).rem_euclid(e as i32) == e as i32 / 2 && (z - kz).rem_euclid(e as i32) == e as i32 / 2);
     let runs = standing.map(|s| object_runs(dim, s, x0, z0, w, d));
     // The tiles the area lies on, each composed once; then its rows side by
     // side (a tile rebuilt alone, as while sculpting, uses every core).
@@ -453,6 +464,13 @@ fn compose_area(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                 let mut wet = i32::MIN;
                 let mut top = Sample::EMPTY;
                 let mut cover = 0;
+                if !kept(x, z) {
+                    row.ends.push(row.spans.len() as u32);
+                    row.water.push(wet);
+                    row.top.push(top);
+                    row.cover.push(cover);
+                    continue;
+                }
                 if let Some(stack) = stacks.get(&TilePos::containing(x, z)) {
                     let cell = local_index(x, z);
                     stack.spans(cell, &mut sp);
@@ -969,7 +987,12 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
     // With the density shown, the objects step aside for the land's tint.
     let standing = Standing { reg, seed, lava: style.lava, objects: style.objects && !style.density };
     let density = if style.density { object_density(dim, reg, seed, style.lava, cx, cz, n) } else { Vec::new() };
-    let mut grid = compose_area(dim, cx - ring, cz - ring, n + 2 * ring as usize, n + 2 * ring as usize, style.mode, style.water, style.caves, Some(standing));
+    // A column every `every` blocks: those only, without the objects (their
+    // columns are meshed, which a coarse build leaves out), but for the
+    // slopes, measured from the columns around.
+    let keep = every.filter(|_| style.mode != MapMode::Slope).map(|e| (cx, cz, e));
+    let standing = if keep.is_some() { None } else { Some(standing) };
+    let mut grid = compose_some(dim, cx - ring, cz - ring, n + 2 * ring as usize, n + 2 * ring as usize, style.mode, style.water, style.caves, standing, keep);
     // Smooth terrain: the piece of each column, as the export lays it (of
     // its terrain's top block); a piece in place of its top block lowers
     // the column a block first.
@@ -4948,6 +4971,9 @@ fn build_sampled(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, cell: Til
 struct TileInfo {
     faces: usize,
     stale: bool,
+    /// Its level of detail (see [`crate::lod`]): a column every `2^level`
+    /// places of the grid.
+    level: u8,
 }
 
 /// Tiles built away from the frames, on threads of their own, from a cold
@@ -4959,9 +4985,10 @@ struct Builder {
     /// What it builds for: the document's generation, the style and the
     /// grid's stride.
     key: (u64, Style, i32),
-    /// What it built: the cell, its build, and whether it is a first look
-    /// (see [`build_rough`]) the cell's own build comes after.
-    results: std::sync::mpsc::Receiver<(TilePos, TileBuild, bool)>,
+    /// What it built: the cell, its build, and its level of detail, none
+    /// for a first look (see [`build_rough`]) the cell's own build comes
+    /// after.
+    results: std::sync::mpsc::Receiver<(TilePos, TileBuild, Option<u8>)>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The tiles it builds, and how many it brought.
     given: HashSet<TilePos>,
@@ -4972,6 +4999,9 @@ struct Builder {
     /// Where the camera looked when it started, loading around the view:
     /// gone far from there, it stops for one around the new place.
     around: Option<(f64, f64)>,
+    /// The view distance its rings of detail were for (see `crate::lod`):
+    /// another stops it.
+    full: Option<f64>,
 }
 
 impl Drop for Builder {
@@ -5052,6 +5082,54 @@ fn build_cell(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, cell: TilePo
         build_tile(dim, reg, sea, seed, cell, style)
     }
 }
+
+/// A tile of the view's grid at a level of detail (see [`crate::lod`]):
+/// its own build at level 0, else a column every `2^level` of its places,
+/// the columns' colours and heights only (no meshes: far off, the tracer
+/// draws it all).
+#[allow(clippy::too_many_arguments)]
+fn build_level(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, cell: TilePos, stride: i32, level: u8, style: Style) -> TileBuild {
+    if level == 0 {
+        build_cell(dim, reg, sea, seed, cell, stride, style)
+    } else {
+        build_sampled(dim, reg, sea, seed, cell, stride, 1 << level.min(crate::lod::max_level(stride)), style)
+    }
+}
+
+/// The columns of `tile` every `128 / size` blocks, `size` × `size` of them,
+/// as a level of detail (see [`crate::lod`]) builds them for the 3D view:
+/// the height of each one's top (its water's, over water; NaN where the map
+/// has nothing) and its top's colour (sRGB) in the map's own terrain
+/// colours. What the Diorama and the Render show far off.
+pub fn far_columns(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, lava: bool, tile: TilePos, size: usize) -> Option<(Vec<f32>, Vec<[u8; 3]>)> {
+    if !dim.ground().contains(tile) {
+        return None;
+    }
+    let size = size.clamp(2, TILE_SIZE as usize);
+    let step = TILE_SIZE as usize / size;
+    let level = step.trailing_zeros() as u8;
+    let style = Style { mode: MapMode::Terrain, water: true, lava, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: false, density: false };
+    let b = build_level(dim, reg, sea, seed, tile, 1, level, style);
+    let n = TILE_SIZE as usize;
+    let mut heights = Vec::with_capacity(size * size);
+    let mut colours = Vec::with_capacity(size * size);
+    for j in 0..size {
+        for i in 0..size {
+            let c = (j * step + step / 2) * n + i * step + step / 2;
+            let h = b.heights[c];
+            heights.push(if h == 0 { f32::NAN } else { (h as i32 + dim.min_y) as f32 });
+            colours.push(b.pairs.get(b.colors[c] as usize).map_or([0; 3], |p| p.top));
+        }
+    }
+    Some((heights, colours))
+}
+
+/// The level of first looks (see [`build_rough`]): a column every
+/// [`ROUGH`] places.
+const ROUGH_LEVEL: u8 = ROUGH.trailing_zeros() as u8;
+
+/// The level of a cell that shows only a first look.
+const FIRST_LOOK: u8 = u8::MAX;
 
 /// The tiles of the view's grid that the map covers, with what they were
 /// listed for: the generation, the number of the map's tiles, the stride.
@@ -5757,10 +5835,17 @@ impl View3d {
         self.tiles.values().filter(|c| !c.stale).count()
     }
 
+    /// Cells built with every column (level of detail 0, see
+    /// [`crate::lod`]), and whether the cell holding block `(x, z)` is one.
     #[cfg(test)]
-    pub fn built_at(&self, x: i32, z: i32) -> bool {
+    pub fn fine_cells(&self) -> usize {
+        self.tiles.values().filter(|c| !c.stale && c.level == 0).count()
+    }
+
+    #[cfg(test)]
+    pub fn fine_at(&self, x: i32, z: i32) -> bool {
         let stride = self.grid.as_ref().map_or(1, |g| g.stride);
-        self.tiles.get(&grid_tile(TilePos::containing(x, z), stride)).is_some_and(|c| !c.stale)
+        self.tiles.get(&grid_tile(TilePos::containing(x, z), stride)).is_some_and(|c| !c.stale && c.level == 0)
     }
 
     pub fn gpu_bytes(&self) -> u64 {
@@ -6302,19 +6387,26 @@ impl View3d {
                     break;
                 }
                 match b.results.try_recv() {
-                    Ok((t, built, rough)) => {
-                        if !rough {
+                    Ok((t, built, level)) => {
+                        if level.is_some() {
                             b.delivered += 1;
                         }
                         let edited = b.edited.contains(&t);
                         // Built again here since it changed: newer than this.
-                        // A first look never covers a cell's own build.
-                        if (edited || rough) && self.tiles.get(&t).is_some_and(|c| !c.stale) {
+                        // A first look never covers a cell's own build, nor
+                        // a coarser level a finer one (see `crate::lod`).
+                        let covered = self.tiles.get(&t).is_some_and(|c| match level {
+                            None => !c.stale || c.level <= crate::lod::MAX_LEVEL,
+                            Some(l) => (!c.stale && (edited || c.level <= l)) || (c.stale && c.level < l),
+                        });
+                        if covered {
                             continue;
                         }
                         let packed = self.pairs.pack(&built);
                         renderer.upload_columns(t, &packed);
-                        if stride == 1 && !rough {
+                        // A coarse level has no faces: those of a finer build
+                        // go.
+                        if stride == 1 && level.is_some() {
                             renderer.upload(t, &built.faces);
                         }
                         self.tiles.insert(
@@ -6322,7 +6414,8 @@ impl View3d {
                             TileInfo {
                                 faces: built.faces.solid.len() + built.faces.water.len(),
                                 // A first look stays to build.
-                                stale: edited || rough,
+                                stale: edited || level.is_none(),
+                                level: level.unwrap_or(FIRST_LOOK),
                             },
                         );
                         uploaded += 1;
@@ -6358,29 +6451,40 @@ impl View3d {
         {
             self.builder = None;
         }
+        // Beyond the view distance, the rings of detail (see `crate::lod`):
+        // a column every 2, 4, 8… places out to the map's edge. A cell
+        // holding a level as fine as its ring's or finer is left as it is.
+        // A builder for another view distance stops.
+        let rings = crate::lod::Rings::around((tx, tz));
+        if self.builder.as_ref().is_some_and(|b| b.full != rings.full) {
+            self.builder = None;
+        }
+        let coarsest = crate::lod::max_level(stride);
         let cells = self.cells(doc.dimension(), doc.generation, stride);
-        let mut todo: Vec<(f64, TilePos)> = cells
+        let mut todo: Vec<(f64, TilePos, u8)> = cells
             .iter()
-            .filter(|t| self.tiles.get(t).is_none_or(|c| c.stale))
-            .filter(|t| self.builder.as_ref().is_none_or(|b| !b.given.contains(t) || b.edited.contains(t)))
-            .map(|&t| (((t.x as f64 + 0.5) * span - tx).hypot((t.z as f64 + 0.5) * span - tz), t))
+            .filter_map(|&t| {
+                let want = rings.level_of_square(t.x as f64 * span, t.z as f64 * span, span).min(coarsest);
+                let have = self.tiles.get(&t);
+                if have.is_some_and(|c| !c.stale && crate::lod::serves(c.level, want)) {
+                    return None;
+                }
+                if self.builder.as_ref().is_some_and(|b| b.given.contains(&t) && !b.edited.contains(&t)) {
+                    return None;
+                }
+                let level = crate::lod::to_build(have.map(|c| c.level).filter(|l| *l <= crate::lod::MAX_LEVEL), want);
+                Some((((t.x as f64 + 0.5) * span - tx).hypot((t.z as f64 + 0.5) * span - tz), t, level))
+            })
             .collect();
         todo.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let far: Vec<TilePos> = match reach {
-            Some(reach) => {
-                let k = todo.partition_point(|(d, _)| *d <= reach);
-                todo.split_off(k).into_iter().filter(|(_, t)| !self.tiles.contains_key(t)).map(|(_, t)| t).collect()
-            }
-            None => Vec::new(),
-        };
         // Many: away from the frames, once a stroke is over. A brush held
         // over the map changes the same tiles every frame: a builder for
         // them would copy the map and take every core but two again and
         // again, under the brush's feet, for tiles changed again before it
         // brings them. Until it lets go, they are shown as they were.
         if todo.len() > BUILD_AWAY && self.builder.is_none() && !doc.history.is_recording() {
-            let order: Vec<TilePos> = todo.drain(..).map(|(_, t)| t).collect();
-            self.start_builder(doc, order, far, style, stride, (tx, tz), ctx);
+            let order: Vec<(TilePos, u8, bool)> = todo.drain(..).map(|(_, t, l)| (t, l, !self.tiles.contains_key(&t))).collect();
+            self.start_builder(doc, order, style, stride, (tx, tz), ctx);
         }
         // A few: here, now (while a view moves, nothing: a tile takes
         // longer than a frame should).
@@ -6397,8 +6501,8 @@ impl View3d {
                 if done > 0 && started.elapsed() > budget {
                     break;
                 }
-                let built: Vec<(TilePos, TileBuild)> = part.par_iter().map(|&(_, t)| (t, build_cell(dim, reg, sea, seed, t, stride, style))).collect();
-                for (t, b) in built {
+                let built: Vec<(TilePos, TileBuild, u8)> = part.par_iter().map(|&(_, t, l)| (t, build_level(dim, reg, sea, seed, t, stride, l, style), l)).collect();
+                for (t, b, level) in built {
                     let packed = self.pairs.pack(&b);
                     renderer.upload_columns(t, &packed);
                     if stride == 1 {
@@ -6409,6 +6513,7 @@ impl View3d {
                         TileInfo {
                             faces: b.faces.solid.len() + b.faces.water.len(),
                             stale: false,
+                            level,
                         },
                     );
                     done += 1;
@@ -6436,11 +6541,11 @@ impl View3d {
 
     /// Build `order`'s tiles away from the frames, from a cold copy of the
     /// map (see [`Builder`]).
-    /// `far`, beyond the view distance, has only the first look the 2D
-    /// map's summaries give, if any (nothing decoded).
+    /// Each cell at its level of detail (see [`crate::lod`]), and whether
+    /// the view shows nothing of it yet.
     #[allow(clippy::too_many_arguments)]
-    fn start_builder(&mut self, doc: &mut Document, order: Vec<TilePos>, far: Vec<TilePos>, style: Style, stride: i32, at: (f64, f64), ctx: &egui::Context) {
-        let around_at = (!far.is_empty() || !crate::graphics::loading().whole).then_some(at);
+    fn start_builder(&mut self, doc: &mut Document, order: Vec<(TilePos, u8, bool)>, style: Style, stride: i32, at: (f64, f64), ctx: &egui::Context) {
+        let around_at = (!crate::graphics::loading().whole).then_some(at);
         // A copy that encodes nothing here: the tiles changed since they
         // were last saved are encoded by the builder's thread (a map
         // edited at length took seconds of the frame to freeze).
@@ -6459,36 +6564,42 @@ impl View3d {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop = cancel.clone();
         let ctx = ctx.clone();
-        let given: HashSet<TilePos> = order.iter().copied().collect();
+        let given: HashSet<TilePos> = order.iter().map(|o| o.0).collect();
         let spawned = std::thread::Builder::new().name("massif 3d builder".into()).spawn(move || {
             let mut copy = copy;
             let mut dim = copy.snapshot();
             let pool = builders();
             pool.install(|| {
-                // Many cells: a first look at all of them first, the nearest
-                // first, then every column. The first look is the 2D map's
-                // summaries of the tiles where it read them all (nothing
-                // decoded: the whole map within a second), else a column
-                // every `ROUGH` places (see `build_rough`): the whole map
-                // stands at once rather than black or missing.
+                // Many cells: a first look at those showing nothing yet, the
+                // nearest first, then each at its level. The first look is
+                // the 2D map's summaries of the tiles where it read them all
+                // (nothing decoded: the whole map within a second), else a
+                // column every `ROUGH` places (see `build_rough`): the whole
+                // map stands at once rather than black or missing. A cell
+                // whose ring is that coarse or coarser is built at its own
+                // level then, for good.
                 let first = rough_first && order.len() >= ROUGH_FROM;
-                let (mut seen, unseen): (Vec<TilePos>, Vec<TilePos>) = match glimpse.as_deref().filter(|_| first) {
-                    Some(g) => order.iter().partition(|&&c| glimpsed(&dim, g, c, stride)),
-                    None => (Vec::new(), order.clone()),
+                let fresh: Vec<TilePos> = if first { order.iter().filter(|o| o.2).map(|o| o.0).collect() } else { Vec::new() };
+                let seen: HashSet<TilePos> = match glimpse.as_deref() {
+                    Some(g) => fresh.iter().copied().filter(|&c| glimpsed(&dim, g, c, stride)).collect(),
+                    None => HashSet::new(),
                 };
-                // Beyond the view distance: a first look where the 2D map
-                // read the tiles, after those within.
-                if let Some(g) = glimpse.as_deref() {
-                    seen.extend(far.iter().copied().filter(|&c| glimpsed(&dim, g, c, stride)));
+                let glimpses: Vec<(TilePos, Option<u8>)> = fresh.iter().filter(|c| seen.contains(c)).map(|&c| (c, None)).collect();
+                let mut rough: Vec<(TilePos, Option<u8>)> = Vec::new();
+                let mut fine: Vec<(TilePos, Option<u8>)> = Vec::new();
+                for &(c, level, new) in &order {
+                    if first && level >= ROUGH_LEVEL {
+                        rough.push((c, Some(level)));
+                    } else {
+                        if first && new && !seen.contains(&c) {
+                            rough.push((c, None));
+                        }
+                        fine.push((c, Some(level)));
+                    }
                 }
-                let first = first || !seen.is_empty();
-                let rough_too = rough_first && order.len() >= ROUGH_FROM;
-                let passes: Vec<(Pass, &[TilePos])> = if first {
-                    vec![(Pass::Glimpse, &seen[..]), (Pass::Rough, if rough_too { &unseen[..] } else { &[] }), (Pass::Fine, &order[..])]
-                } else {
-                    vec![(Pass::Fine, &order[..])]
-                };
-                for (pass, cells) in passes {
+                let passes = [(Pass::Glimpse, glimpses), (Pass::Rough, rough), (Pass::Fine, fine)];
+                for (pass, cells) in &passes {
+                    let pass = *pass;
                     // As many at a time as there are threads (twice: they do
                     // not all take as long; more for a first look, quicker).
                     let batch = match pass {
@@ -6506,7 +6617,8 @@ impl View3d {
                         // whole map). The tiles this part reads are decoded
                         // once, and those read longest ago put away again.
                         if warm && pass != Pass::Glimpse {
-                            let mut read: Vec<TilePos> = part.iter().flat_map(|&c| cell_reads(c, stride, around)).collect();
+                            // A coarse level reads only its own tiles.
+                            let mut read: Vec<TilePos> = part.iter().flat_map(|&(c, l)| cell_reads(c, stride, if l.is_some_and(|l| l > 0) { 0 } else { around })).collect();
                             read.sort_unstable_by_key(|t| (t.z, t.x));
                             read.dedup();
                             for level in &mut dim.levels {
@@ -6514,15 +6626,15 @@ impl View3d {
                                 level.trim(WARM_TILES.max(read.len()));
                             }
                         }
-                        let built: Vec<(TilePos, TileBuild, bool)> = part
+                        let built: Vec<(TilePos, TileBuild, Option<u8>)> = part
                             .par_iter()
-                            .map(|&t| {
-                                let b = match (pass, glimpse.as_deref()) {
-                                    (Pass::Glimpse, Some(g)) => build_glimpse(&dim, &reg, sea, seed, t, stride, style, g),
-                                    (Pass::Fine, _) => build_cell(&dim, &reg, sea, seed, t, stride, style),
+                            .map(|&(t, level)| {
+                                let b = match (pass, level, glimpse.as_deref()) {
+                                    (Pass::Glimpse, _, Some(g)) => build_glimpse(&dim, &reg, sea, seed, t, stride, style, g),
+                                    (_, Some(l), _) => build_level(&dim, &reg, sea, seed, t, stride, l, style),
                                     _ => build_rough(&dim, &reg, sea, seed, t, stride, style),
                                 };
-                                (t, b, pass != Pass::Fine)
+                                (t, b, level)
                             })
                             .collect();
                         for b in built {
@@ -6544,6 +6656,7 @@ impl View3d {
                 delivered: 0,
                 edited: HashSet::new(),
                 around: around_at,
+                full: crate::lod::Rings::around(at).full,
             });
         }
     }
@@ -7190,14 +7303,15 @@ impl View3d {
         if !graphics.fog && !under_water {
             globals.mist[3] = 0.0;
         }
-        // Loading around the view: the land fades into the haze toward the
-        // view distance, from three quarters of it, rather than ending in
-        // an edge; not under water, whose murk is nearer, nor without fog.
+        // Loading around the view: past the view distance the land fades a
+        // little into the haze, over the coarser rings of detail beyond (see
+        // `crate::lod`), seen through it out to the map's edge; not under
+        // water, whose murk is nearer, nor without fog.
         let load = crate::graphics::loading();
         if !load.whole && graphics.fog && !under_water {
             let d = load.distance as f32;
             let (tx, tz) = (self.camera.target[0] - origin.0 as f64, self.camera.target[2] - origin.1 as f64);
-            globals.edge = [tx as f32, tz as f32, d * 0.75, d];
+            globals.edge = [tx as f32, tz as f32, d, d * 8.0];
         }
         // The game's textures (Settings ▸ Graphics), in the player's view and
         // in the views' own look of the map's blocks (Terrain).

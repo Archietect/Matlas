@@ -3709,19 +3709,31 @@ their own:
   the eyes). Water there is drawn as on a smaller map, clearer over the
   shallows, where farther off it is a plain surface.
   **Load**: **Around the view** (the default) or **The whole map**. Around
-  the view, a 3D view builds the land within the **View distance** of its
-  camera (512, 1,024, 2,048, 4,096 or 8,192 blocks; 512 for a slower
-  computer), the nearest first, and shows the rest at most as the first
-  look the 2D map's summaries give, nothing decoded; with **Fog** on, the
-  land fades into the haze from three quarters of the view distance to it
-  (in the player's view too, and with Shaders), so that it ends softly
-  rather than at an edge; the Diorama builds the tiles in view and a quarter of the
-  view around them, within the view distance of its middle; the Render
-  holds and builds only the part of the map within the view distance of the
-  point its camera looks at, and makes it again around the new place once
-  the camera has gone half the distance away (for a camera path that flies
-  far, choose the whole map). Once what they show is built they rest, and
-  moving builds the new place. On a huge map
+  the view, a 3D view builds every block within the **View distance** of
+  its camera (512, 1,024, 2,048, 4,096 or 8,192 blocks; 512 for a slower
+  computer), the nearest first, and the rest of the map in rings of
+  coarser detail out to its edge, as the Distant Horizons mod does in the
+  game: a column every 2 blocks out to twice the view distance, every 4 out
+  to four times, then 8, 16, 32 and 64. Each ring costs about what the one
+  inside it does, so the whole map stands on the horizon for little more
+  than the land around the camera (on a map of 108,000 tiles, in some
+  12 seconds). What is built stays: a tile is built again only when it
+  changes, or finer when the camera comes near, never coarser as it goes
+  away, so the land does not pop back and forth as you fly. With **Fog**
+  on, the land past the view distance fades a little into the haze (in the
+  player's view too, and with Shaders), still seen to the map's edge. The
+  Diorama builds the tiles in view and a quarter of the view around them,
+  within the view distance of its middle, and shows every other tile of
+  the map as a small image of its columns. The Render holds and builds
+  only the part of the map within the view distance of the point its
+  camera looks at, and makes it again around the new place once the camera
+  has gone half the distance away (for a camera path that flies far, choose
+  the whole map); beyond it, the rest of the map stands as a column every
+  8 to 64 blocks, lit by the sun and the sky, and the Render's rays that
+  leave the built land meet it rather than the empty sky. Those columns
+  are kept as the camera moves, built again only where the map changes.
+  Once what they show is built they rest, and moving builds the new place.
+  On a huge map
   they are ready far sooner, and the processor rests. The whole map builds
   every tile, as before 1.2, for flying over all of it at length.
   The Terrain viewport: its **Light and shadows** (the steps of its

@@ -80,6 +80,12 @@ struct Scene {
     queued_whole: bool,
     around: Option<(i32, i32, i32, i32)>,
     wanted: usize,
+    /// Loading around the view, the tiles beyond it shown at a coarser
+    /// level of detail (see `crate::lod`): those drawn so, the job building
+    /// them, and whether some remain to build.
+    coarse: HashSet<TilePos>,
+    far_job: Option<crate::lod::FarJob>,
+    coarse_due: bool,
 }
 
 /// The tile bounds and count of a dimension's ground.
@@ -160,6 +166,13 @@ impl Diorama {
     #[cfg(test)]
     pub fn settled(&self) -> bool {
         self.scene.as_ref().is_some_and(|s| s.builder.pending() == 0 && s.asked.is_empty() && s.stale.is_empty() && (s.far.len() >= s.tiles.len() || !s.queued_whole))
+    }
+
+    /// Tiles shown far off at a coarser level, of the map's; and whether
+    /// some are being built.
+    #[cfg(test)]
+    pub fn coarse(&self) -> (usize, usize, bool) {
+        self.scene.as_ref().map_or((0, 0, false), |s| (s.coarse.len(), s.tiles.len(), s.far_job.is_some() || s.coarse_due))
     }
 
     /// Each built tile's surface as a hash, and how many tiles of the map
@@ -304,6 +317,12 @@ impl Diorama {
             self.restarted = Some(Instant::now());
             let target = target_for(catalogue.as_ref().map(|c| c.version.as_str()));
             let mut again: Vec<TilePos> = self.dirty.drain().collect();
+            // Those shown far off: built again so.
+            for t in &again {
+                if scene.coarse.remove(t) {
+                    scene.coarse_due = true;
+                }
+            }
             let near = |p: &TilePos| {
                 let (x, z) = ((p.x as f64 + 0.5) * 128.0 - center[0], (p.z as f64 + 0.5) * 128.0 - center[1]);
                 x * x + z * z
@@ -454,6 +473,33 @@ impl Diorama {
                 scene.asked = list.into_iter().collect();
                 scene.whole = None;
                 scene.last_wanted.clear();
+            }
+        }
+        // Beyond what it builds, the rest of the map far off, at the level
+        // of detail of the small images (see `crate::lod`), nearest first:
+        // never black past the view distance. What is built every block
+        // takes their place.
+        if load.whole {
+            scene.far_job = None;
+        } else {
+            if scene.far_job.is_none() && scene.coarse_due {
+                scene.coarse_due = false;
+                let rest: Vec<TilePos> = sorted_from(&scene.tiles, center).into_iter().filter(|t| !scene.far.contains(t) && !scene.coarse.contains(t)).collect();
+                if !rest.is_empty() {
+                    scene.far_job = crate::lod::FarJob::start(doc, rest, scene.gpu.far_size(), ui.ctx());
+                }
+            }
+            if let Some(job) = &mut scene.far_job {
+                let (gpu, far, coarse) = (&mut scene.gpu, &scene.far, &mut scene.coarse);
+                let done = job.take(TAKE_BUDGET, |t, tile| {
+                    if !far.contains(&t) {
+                        gpu.put_far(t, &tile.image());
+                        coarse.insert(t);
+                    }
+                });
+                if done {
+                    scene.far_job = None;
+                }
             }
         }
         let near = blocks_per_px <= 1.0 && in_view.len() <= DioramaGpu::near_capacity();
@@ -679,5 +725,8 @@ fn make_scene(device: &wgpu::Device, queue: &wgpu::Queue, doc: &mut Document, ca
         queued_whole: whole,
         around: None,
         wanted: 0,
+        coarse: HashSet::new(),
+        far_job: None,
+        coarse_due: true,
     }))
 }

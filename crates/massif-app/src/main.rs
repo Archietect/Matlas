@@ -36,6 +36,7 @@ mod keys_page;
 mod layers;
 mod layout;
 mod loader;
+mod lod;
 mod map_render;
 mod map_view;
 mod mc_import;
