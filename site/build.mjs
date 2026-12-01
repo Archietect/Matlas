@@ -15,7 +15,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 import config from './site.config.mjs';
-import { languageLinks, writeManual } from './src/manual.mjs';
+import { languageLinks, staleTranslations, writeManual } from './src/manual.mjs';
 import { home } from './src/home.mjs';
 import { faq } from './src/faq.mjs';
 import { groups } from './src/guide.mjs';
@@ -516,6 +516,8 @@ async function build() {
   write('/faq/', faqPage());
   docPages.forEach((p, i) => write(p.path, guidePage(p, i)));
   const manualPages = writeManual({ docs: path.join(root, 'docs'), translations: path.join(here, 'src/manual'), repo: REPO, url, esc, write });
+  const stale = staleTranslations().filter(p => !p.endsWith('not translated'));
+  if (stale.length) console.warn(`Translations to bring up to date (node manual-tool.mjs check):\n  ${stale.join('\n  ')}`);
   write('/404.html', notFound());
   fs.writeFileSync(path.join(out, '.nojekyll'), '');
   console.log(`Built ${docPages.length + 5 + rels.length + manualPages} pages into site/dist in ${Date.now() - t0} ms${latest ? ` (latest release ${latest.version})` : ''}.`);

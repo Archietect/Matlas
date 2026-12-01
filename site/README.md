@@ -36,7 +36,17 @@ Geist and Geist Mono are bundled under the SIL Open Font License
 
 The guide links to English, French, Spanish, German and Russian editions
 under `/guide/{language}/{document}/`. English is built from the Markdown
-files in `docs/`. The four translated editions are stored as HTML article
-fragments in `src/manual/{language}/`. They share the original heading
-IDs, code examples and image files. Update the matching articles when
-changing the English source. No translation service runs on GitHub Pages.
+files in `docs/`. A translation is `src/manual/{language}/{document}.md`,
+the same Markdown translated: its first line names the English text it was
+made from, and its headings keep the English heading IDs as `{#id}`, so links,
+anchors, code and pictures stay the same in every language. A language is
+listed once every chapter of it is there.
+
+- `node manual-tool.mjs skeleton <document>` prints the English chapter with
+  its heading IDs, the text to translate.
+- `node manual-tool.mjs check` lists the translations whose English chapter
+  changed since they were made (with the `git diff` that shows what changed),
+  and those whose headings differ; `--strict` exits with 1 when there is one.
+  The build prints the same list.
+- `node manual-tool.mjs stamp <language> <document>` marks a translation as
+  made from the current English chapter, once it has been brought up to date.
