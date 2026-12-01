@@ -41,10 +41,10 @@ pub static PALETTES: &[Palette] = &[
     },
     Palette {
         name: "ochre",
-        ground: &[(0.0, "#765d34"), (0.35, "#9c804b"), (0.75, "#b0925c"), (1.0, "#bea36f")],
-        rock: &[(0.0, "#4b3d2f"), (0.5, "#5b4b38"), (1.0, "#73624c")],
-        sediment: "#b49a68",
-        gully: "#271f17",
+        ground: &[(0.0, "#6f6146"), (0.35, "#8b7a58"), (0.75, "#9e8c66"), (1.0, "#ad9c78")],
+        rock: &[(0.0, "#4e4033"), (0.5, "#604e3c"), (1.0, "#76644e")],
+        sediment: "#a99a76",
+        gully: "#29241f",
     },
     Palette {
         name: "desert",
@@ -116,13 +116,15 @@ pub static SATMAP: NodeSpec = NodeSpec {
     label: "SatMap",
     family: Family::Color,
     summary: "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette.",
-    help: "Connect the relief to Height; connect an Erosion node's Flow, Wear and Deposition masks too for colours that follow its gullies and fans. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear) and deposits take the sediment's colour (Deposition). Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. Feed the Map Output's Albedo with it: the blocks nearest to the colours are chosen when Terrain is left empty. The Rock output is a mask of where rock shows, for Terrain layers.",
+    help: "Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. Feed the Map Output's Albedo with it: the blocks nearest to the colours are chosen when Terrain is left empty. The Rock output is a mask of where rock shows, for Terrain layers.",
     keywords: &["satmap", "satellite", "colour", "color", "albedo", "palette", "texture", "lut", "gradient", "colorize", "colourize"],
     inputs: &[
         PortSpec::new("height", "Height", PortKind::Height, "The relief to colour."),
         PortSpec::new("flow", "Flow", PortKind::Mask, "Where water runs (an Erosion node's Flow): darkened toward the gully colour.").optional(),
         PortSpec::new("wear", "Wear", PortKind::Mask, "Where the ground was worn away (an Erosion node's Wear): rock shows.").optional(),
         PortSpec::new("deposition", "Deposition", PortKind::Mask, "Where sediment settled (an Erosion node's Deposition): the sediment colour.").optional(),
+        PortSpec::new("scree", "Scree", PortKind::Mask, "Where scree lies (a Rock slide's Scree): broken rock, paler than the faces.").optional(),
+        PortSpec::new("cliffs", "Cliffs", PortKind::Mask, "Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope.").optional(),
     ],
     outputs: &[PortSpec::new("color", "Colour", PortKind::Color, "The colours."), PortSpec::new("rock", "Rock", PortKind::Mask, "1 where the rock's colours show.")],
     params: &[
@@ -135,11 +137,14 @@ pub static SATMAP: NodeSpec = NodeSpec {
         ParamSpec::float("rock_to", "Rock at", Unit::Degrees, 48.0, 0.0, 90.0, "The slope where only rock shows.").section(Section::Shape),
         ParamSpec::float("cavity", "Cavity", Unit::Ratio, 0.8, 0.0, 2.0, "How much hollows darken and crests lighten.").section(Section::Shape),
         ParamSpec::float("cavity_size", "Cavity size", Unit::Blocks, 10.0, 1.0, 64.0, "The size of the hollows and crests measured.").section(Section::Shape),
+        ParamSpec::float("detail", "Detail", Unit::Ratio, 0.6, 0.0, 2.0, "How much the finest hollows and crests, a block or two across, darken and lighten: every rill and rib.").section(Section::Shape),
         ParamSpec::float("flow_strength", "Flow", Unit::Ratio, 0.6, 0.0, 1.0, "How dark the water's paths are, from the Flow input.").section(Section::Shape),
         ParamSpec::float("wear_strength", "Wear", Unit::Ratio, 0.5, 0.0, 1.0, "How much worn ground shows rock, from the Wear input.").section(Section::Shape),
         ParamSpec::float("deposition_strength", "Deposition", Unit::Ratio, 0.7, 0.0, 1.0, "How much deposits take the sediment colour, from the Deposition input.").section(Section::Shape),
+        ParamSpec::float("scree_strength", "Scree", Unit::Ratio, 0.7, 0.0, 1.0, "How much scree takes its paler colour, from the Scree input.").section(Section::Shape),
         ParamSpec::float("variation", "Variation", Unit::Ratio, 0.4, 0.0, 1.0, "How much the colours and the rock's edge vary from place to place.").section(Section::Detail),
         ParamSpec::float("variation_size", "Variation size", Unit::Blocks, 96.0, 8.0, 1024.0, "The size of the patches the colours vary in.").section(Section::Detail),
+        ParamSpec::float("tones", "Tones", Unit::Ratio, 0.5, 0.0, 1.0, "How many tones the rock and the ground take: beds across the faces, a fine grain, warmer and cooler patches.").section(Section::Detail),
         ParamSpec::seed(),
         ParamSpec::gradient("ground", "Ground", &[(0.0, "#4a5a2c"), (0.3, "#66693a"), (0.55, "#7a7158"), (0.74, "#8b8780"), (0.82, "#dfe3e7"), (1.0, "#f4f6f8")], "The ground's colours over the height, when Palette is Custom.").section(Section::Advanced),
         ParamSpec::gradient("rock", "Rock", &[(0.0, "#5c5850"), (0.5, "#74716a"), (0.8, "#8a8883"), (1.0, "#b4b7bb")], "The rock's colours over the height, when Palette is Custom.").section(Section::Advanced),
@@ -163,7 +168,7 @@ fn satmap_footprint(params: &Params, lod: u8, input: usize) -> Footprint {
 }
 
 /// Samples around a mask's sample it is averaged over.
-const MASK_RADIUS: i32 = 2;
+const MASK_RADIUS: i32 = 1;
 
 /// Entries of a gradient's table.
 const LUT: usize = 256;
@@ -282,10 +287,15 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
     // edge; finer ones vary the brightness.
     let patches = Fbm::new(vsize, 3, 0.5, ctx.seed);
     let grain = Fbm::new(vsize * 0.15, 2, 0.5, ctx.seed ^ 0x5a7e_11a5);
+    // The rock's beds and the finest grain, in blocks.
+    let beds = Fbm::new(40.0, 2, 0.5, ctx.seed ^ 0x0bed_5eed);
+    let fine = Fbm::new(3.0, 2, 0.5, ctx.seed ^ 0x00f1_4e55);
+    let (detail, tones, scree_k) = (p.f("detail"), p.f("tones"), p.f("scree_strength"));
     let spacing = ctx.spacing() as f32;
+    let fine_depth = spacing * 0.75;
     let r = cavity_radius(p, ctx.lod) as i32;
     let heights = Boxed::new(h);
-    let masks: Vec<Option<Boxed>> = inputs[1..4].iter().map(|m| m.map(Boxed::new)).collect();
+    let masks: Vec<Option<Boxed>> = inputs[1..6].iter().map(|m| m.map(Boxed::new)).collect();
     let mask = |m: usize, x: i32, z: i32| masks[m].as_ref().map(|b| b.mean(x, z, MASK_RADIUS).clamp(0.0, 1.0));
     // Hollows reach their darkest a quarter of the cavity's size deep.
     let depth = (p.f("cavity_size") * 0.25).max(spacing * 0.5);
@@ -309,7 +319,27 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
         if let Some(wear) = mask(1, x, z) {
             rock = rock.max(wear * wear_k);
         }
-        let mut c = mix(Lut::at(&lut.ground, t), Lut::at(&lut.rock, t), rock);
+        if let Some(cl) = mask(4, x, z) {
+            rock = rock.max(cl);
+        }
+        let mut stone = Lut::at(&lut.rock, t);
+        let fv = if tones > 0.0 { fine.at(wx, wz) } else { 0.0 };
+        if tones > 0.0 {
+            // Beds across the faces, wavering; a fine grain on them.
+            let b = ((v + 6.0 * beds.at(wx, wz)) * (std::f32::consts::TAU / 7.0)).sin();
+            let lit = 1.0 + tones * (0.14 * b + 0.12 * fv);
+            stone = stone.map(|q| q * lit);
+        }
+        let mut ground = Lut::at(&lut.ground, t);
+        if tones > 0.0 {
+            let lit = 1.0 + tones * 0.07 * fv;
+            ground = ground.map(|q| q * lit);
+        }
+        let mut c = mix(ground, stone, rock);
+        if let Some(sc) = mask(3, x, z) {
+            let broken = mix(stone, lut.sediment, 0.45).map(|q| q * 1.08);
+            c = mix(c, broken, (sc * scree_k).min(1.0));
+        }
         if let Some(dep) = mask(2, x, z) {
             c = mix(c, lut.sediment, (dep * dep_k * (1.0 - 0.6 * rock)).min(1.0));
         }
@@ -324,14 +354,27 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
                 c = c.map(|q| q * lift);
             }
         }
+        if detail > 0.0 {
+            // The finest hollows and ribs: every rill and crest.
+            let d = ((v - heights.mean(x, z, 1)) / fine_depth).clamp(-1.0, 1.0);
+            if d < 0.0 {
+                c = mix(c, lut.gully, (-d * 0.4 * detail).min(1.0));
+            } else {
+                let lift = 1.0 + 0.2 * detail * d;
+                c = c.map(|q| q * lift);
+            }
+        }
         if let Some(f) = mask(0, x, z) {
             // Gullies on slopes; on the flats, rivers only faintly.
             let on_slope = 0.3 + 0.7 * smoothstep(4.0, 20.0, slope);
             c = mix(c, lut.gully, (f * flow_k * on_slope).min(1.0));
         }
         let shade = 1.0 + var * 0.12 * gv;
+        // Warmer and cooler patches.
+        let warm = tones * 0.06 * pv;
+        let tint = [shade * (1.0 + warm), shade, shade * (1.0 - warm)];
         for q in 0..3 {
-            col[q * n + k] = (c[q] * shade).max(0.0);
+            col[q * n + k] = (c[q] * tint[q]).max(0.0);
         }
         rock_out[k] = rock;
     }

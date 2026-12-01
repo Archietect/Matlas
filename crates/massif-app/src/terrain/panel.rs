@@ -1558,7 +1558,10 @@ impl TerrainPanel {
             revision: self.asks,
             graph: doc.clone(),
             space: self.space,
-            sim_res: self.sim_res,
+            // A viewer asked for more samples than the simulations make
+            // gets simulations that fine: an erosion made coarser and
+            // stretched would blur the relief it shows.
+            sim_res: self.sim_res.max(look.resolution.min(self.space.size)),
             env: self.env.clone(),
             thumbs,
             thumb_px,

@@ -177,7 +177,13 @@ edge frayed by **Variation** so that grass holds on some ledges and rock
 shows through some meadows. Hollows darken toward the gully colour and
 crests lighten (**Cavity**, over **Cavity size**), the water's paths darken
 on slopes and only faintly on the flats (**Flow**), worn ground shows rock
-(**Wear**) and deposits take the sediment's colour (**Deposition**).
+(**Wear**), deposits take the sediment's colour (**Deposition**), a Rock
+slide's **Scree** a paler broken rock and its bare faces (**Cliffs**) the
+rock's colours. **Detail** darkens and lightens the finest rills and ribs,
+a block or two across; **Tones** gives the rock beds and a fine grain, and
+the colours warmer and cooler patches. Fed by Micro erosion and Rock
+slide, whose masks are made at the simulation's full resolution, the
+colours follow every gully.
 **Auto** spreads the palette from the relief's lowest to its highest
 ground; turn it off to give **Low** and **High** in blocks. **Shift** moves
 every colour up or down the slopes: snow lower, grass higher.
@@ -194,7 +200,12 @@ it lit, and Apply paints each column with the block nearest to its colour
 (from the Map Output's **Albedo blocks** palette) when Terrain is left
 empty. Its **Rock** output is a mask of where the rock's colours show, to
 lay Stone or Gravel through **Terrain layers** instead. Colouring a map of
-2048 × 2048 blocks takes about 150 ms.
+2048 × 2048 blocks takes about 140 ms.
+
+When the Generator Viewer's Resolution is finer than the graph's
+Simulation resolution, its simulations run at the viewer's (up to the
+terrain's size): an erosion made at half the samples and stretched would
+blur the relief it shows.
 
 ### The relief bench
 

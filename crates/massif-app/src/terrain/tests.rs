@@ -1578,7 +1578,7 @@ fn apply_speed() {
 /// lit as the app shows it, saved as a picture: MASSIF_VIEW_SCRIPT (the
 /// script), MASSIF_VIEW_OUT (the picture), MASSIF_VIEW_CAM ("yaw, pitch,
 /// distance, target x, y, z"), MASSIF_VIEW_SUN ("azimuth, elevation"),
-/// MASSIF_VIEW_RES (samples a side). For comparing colourings with the
+/// MASSIF_VIEW_RES (samples a side), MASSIF_VIEW_SIM (the simulations'). For comparing colourings with the
 /// pictures they aim at.
 #[test]
 fn a_script_seen_in_3d() {
@@ -1601,6 +1601,7 @@ fn a_script_seen_in_3d() {
     panel.look.sky = std::env::var_os("MASSIF_VIEW_DARK").is_none();
     panel.look.surface = Surface::Colour;
     panel.look.resolution = res;
+    panel.sim_res = nums("MASSIF_VIEW_SIM", &[panel.sim_res as f32])[0] as u32;
     panel.split = 0.3;
     panel.view3d.render.sun_azimuth = sun[0];
     panel.view3d.render.sun_elevation = sun[1];

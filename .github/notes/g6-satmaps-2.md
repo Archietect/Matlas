@@ -1,0 +1,3 @@
+**SatMap follows every gully, and the Generator Viewer is sharp at its resolution**
+
+SatMap takes a Rock slide's Scree and Rock (pale scree, bare faces), marks the finest rills and ribs a block or two across (Detail), and gives the rock beds and a fine grain and the colours warmer and cooler patches (Tones); its Ochre palette is the khaki ground and brown rock of dry ranges. When the Generator Viewer's Resolution is finer than the graph's Simulation resolution, erosion and the other simulations now run at the viewer's, up to the terrain's size, instead of being made coarser and stretched: the relief no longer looks smeared.

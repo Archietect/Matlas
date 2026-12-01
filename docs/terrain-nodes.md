@@ -2574,7 +2574,7 @@ Outputs:
 
 ### SatMap — `color.satmap`
 
-Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion node's Flow, Wear and Deposition masks too for colours that follow its gullies and fans. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear) and deposits take the sediment's colour (Deposition). Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. Feed the Map Output's Albedo with it: the blocks nearest to the colours are chosen when Terrain is left empty. The Rock output is a mask of where rock shows, for Terrain layers.
+Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. Feed the Map Output's Albedo with it: the blocks nearest to the colours are chosen when Terrain is left empty. The Rock output is a mask of where rock shows, for Terrain layers.
 
 Inputs:
 
@@ -2582,6 +2582,8 @@ Inputs:
 - `flow` (mask, optional) — Where water runs (an Erosion node's Flow): darkened toward the gully colour.
 - `wear` (mask, optional) — Where the ground was worn away (an Erosion node's Wear): rock shows.
 - `deposition` (mask, optional) — Where sediment settled (an Erosion node's Deposition): the sediment colour.
+- `scree` (mask, optional) — Where scree lies (a Rock slide's Scree): broken rock, paler than the faces.
+- `cliffs` (mask, optional) — Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope.
 
 Outputs:
 
@@ -2599,11 +2601,14 @@ Outputs:
 | `rock_to` | number | 48 | 0 to 90 degrees | The slope where only rock shows. In degrees. |
 | `cavity` | number | 0.8 | 0 to 2 | How much hollows darken and crests lighten. |
 | `cavity_size` | number | 10 | 1 to 64 blocks | The size of the hollows and crests measured. In blocks. |
+| `detail` | number | 0.6 | 0 to 2 | How much the finest hollows and crests, a block or two across, darken and lighten: every rill and rib. |
 | `flow_strength` | number | 0.6 | 0 to 1 | How dark the water's paths are, from the Flow input. |
 | `wear_strength` | number | 0.5 | 0 to 1 | How much worn ground shows rock, from the Wear input. |
 | `deposition_strength` | number | 0.7 | 0 to 1 | How much deposits take the sediment colour, from the Deposition input. |
+| `scree_strength` | number | 0.7 | 0 to 1 | How much scree takes its paler colour, from the Scree input. |
 | `variation` | number | 0.4 | 0 to 1 | How much the colours and the rock's edge vary from place to place. |
 | `variation_size` | number | 96 | 8 to 1024 blocks | The size of the patches the colours vary in. In blocks. |
+| `tones` | number | 0.5 | 0 to 1 | How many tones the rock and the ground take: beds across the faces, a fine grain, warmer and cooler patches. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 | `ground` | gradient | `[{"at":0.0,"color":"#4a5a2c"},{"at":0.3,"color":"#66693a"},{"at":0.55,"color":"#7a7158"},{"at":0.74,"color":"#8b8780"},{"at":0.82,"color":"#dfe3e7"},{"at":1.0,"color":"#f4f6f8"}]` |  | The ground's colours over the height, when Palette is Custom. |
 | `rock` | gradient | `[{"at":0.0,"color":"#5c5850"},{"at":0.5,"color":"#74716a"},{"at":0.8,"color":"#8a8883"},{"at":1.0,"color":"#b4b7bb"}]` |  | The rock's colours over the height, when Palette is Custom. |
