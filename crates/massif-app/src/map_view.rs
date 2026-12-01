@@ -2135,7 +2135,7 @@ impl MapView {
             }
             let hovered = world_pointer.filter(|_| response.hovered()).map(|(x, z)| (x as f32, z as f32));
             if let Some(c) = crate::travel::centre(&tools.travel, hovered) {
-                crate::travel::draw_map(ui, &painter, &|x, z| self.to_screen(canvas, x, z), c, &tools.travel);
+                crate::travel::draw_map(ui, &painter, &|x, z| self.to_screen(canvas, x, z), doc, c, &tools.travel);
             }
         }
         // The spawn point, where it is or where it is held.

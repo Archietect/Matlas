@@ -811,14 +811,30 @@ The **Travel range** tool (in the Navigate group) draws rings around the
 pointer on the map, and on the land in the 3D views: how far players get
 in a time, to lay out a map for them (how far apart villages, a base and
 its resources can be). Each ring is labelled with its time, its way of
-going and its radius. Distances are straight and flat, as the crow flies:
-slopes, water and trees are not counted, so a ring is the farthest one gets.
+going and its radius. Distances are straight and flat, as the crow flies,
+so a ring is the farthest one gets, unless it follows the land.
 Click to pin the rings there; Esc, a right-click or **Unpin** lets them go.
 
 Tool Settings lists the rings (two at first: one and two Minecraft days on
 foot), each a time in **minutes** or **MC days** (a Minecraft day is 20
-minutes) and a way of going; **Add a ring** adds one, up to eight. The
-speeds, from the Minecraft Wiki (Java Edition), in blocks a second:
+minutes), a way of going and how far it reaches; **Add** adds one, up to
+eight. **Distances** shows the distances in metres and kilometres (a block is a
+metre) or in feet and miles, and the speeds of the ways of going in km/h or
+mph.
+
+**Follow the land**, for walking, sprinting, sprint-jumping, a horse and a
+boat, bends a ring to the land: it is the edge of what is reached in its
+time from the centre, along the quickest way. On foot or on a horse the way
+is slower uphill (a slope of one in two takes twice the time), slower down
+very steep ground, stopped by cliffs (a rise of more than a block for a
+block across, a drop of more than three) and swum across water at 2.2
+blocks a second; a boat keeps to the water. The land is read on a grid of
+at most about 512 cells a side around the centre (a cell a block wide for a
+ring of 256 blocks, 32 blocks wide for a day's walk), away from the
+interface: the ring follows the pointer a moment later, and the last one
+stays shown until the next is ready. Elytra, minecarts and boats on ice go
+round in circles. The speeds, from the Minecraft Wiki (Java Edition), in
+blocks a second:
 
 | Way of going | Speed |
 |---|---|
@@ -911,7 +927,10 @@ brush (and its options) or over the whole map at once:
   get it.
 - **Auto paint** goes the other way: every biome has a terrain for its
   ground, one for its cliffs and one for what lies under its water. Where
-  no biome is set, the ground is painted as the land it is. Its **Style**,
+  no biome is set, the ground is painted as the land it is: over the
+  peaks' height (140 blocks over the sea) grass, forest floor and rock are
+  frozen peaks, snow with the game's stone where it is too steep for snow
+  (55° and more); below it steep rock on the mountains is stone. Its **Style**,
   at the top of Tool Settings, is **Follow biome** by default; the other
   styles paint by the shape of the land alone, whatever the biomes, so that
   a desert can be painted as a jungle: **Temperate forest**, **Jungle**,

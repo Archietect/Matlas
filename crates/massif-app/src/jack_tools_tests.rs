@@ -903,14 +903,24 @@ fn travel_times_and_the_travel_range_tool() {
         save(&mut h, "measure-travel-label", ppp);
         // The rings, round the pointer.
         h.state_mut().tools.select(Tool::TravelRange);
-        h.state_mut().tools.travel.rings.insert(0, crate::travel::Ring { amount: 5.0, unit: crate::travel::Unit::Minutes, mode: crate::travel::Mode::Walk });
-        h.state_mut().tools.travel.rings.push(crate::travel::Ring { amount: 3.0, unit: crate::travel::Unit::Minutes, mode: crate::travel::Mode::Elytra });
+        h.state_mut().tools.travel.rings.insert(0, crate::travel::Ring { amount: 5.0, unit: crate::travel::Unit::Minutes, mode: crate::travel::Mode::Walk, terrain: false });
+        h.state_mut().tools.travel.rings.push(crate::travel::Ring { amount: 3.0, unit: crate::travel::Unit::Minutes, mode: crate::travel::Mode::Elytra, terrain: false });
         look(&mut h, 1000.0, 1000.0, 0.03);
         let p = map(&h).screen_of(1000.5, 1000.5);
         h.event(egui::Event::PointerMoved(p));
         h.run_steps(4);
         assert!(h.state().tools.travel.pin.is_none());
         save(&mut h, "travel-range", ppp);
+        // The five minutes' walk follows the land, worked out away from the
+        // interface; imperial units.
+        h.state_mut().tools.travel.rings[0].terrain = true;
+        h.state_mut().tools.travel.imperial = true;
+        for _ in 0..100 {
+            h.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(h.query_all_by_label("Follow the land").next().is_some());
+        save(&mut h, "travel-range-land", ppp);
         // A click pins them; they stay as the pointer goes; Esc unpins.
         press(&mut h, p, true, Modifiers::NONE);
         press(&mut h, p, false, Modifiers::NONE);

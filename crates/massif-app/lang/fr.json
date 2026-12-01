@@ -4251,5 +4251,19 @@
  "One bar at the top and narrower gaps between the panels, for small screens. Also in View ▸ Compact mode.": "Une seule barre en haut et des espaces plus étroits entre les panneaux, pour les petits écrans. Aussi dans Affichage ▸ Mode compact.",
  "Saved as": "Enregistrée sous",
  "{fluid}: {percent} of the map, not in the chart": "{fluid} : {percent} de la carte, hors du graphique",
- "{tiles} tiles, {hot_tiles} hot": "{tiles} tuiles, {hot_tiles} actives"
+ "{tiles} tiles, {hot_tiles} hot": "{tiles} tuiles, {hot_tiles} actives",
+ "Metric": "Métrique",
+ "Imperial": "Impérial",
+ "Way": "Moyen",
+ "Follow the land": "Suivre le relief",
+ "Slower uphill, swimming across water, stopped by cliffs on foot; a boat stays on water": "Plus lent en montée, à la nage sur l'eau, arrêté par les falaises à pied ; un bateau reste sur l'eau",
+ "At most {distance}": "Au plus {distance}",
+ "{value:.0} ft": "{value:.0} ft",
+ "{value:.2} mi": "{value:.2} mi",
+ "{value:.1} mph": "{value:.1} mph",
+ "{value:.1} km/h": "{value:.1} km/h",
+ "{mode} · {speed}": "{mode} · {speed}",
+ "Duration": "Durée",
+ "Distances": "Distances",
+ "Unit": "Unité"
 }

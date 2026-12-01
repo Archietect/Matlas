@@ -332,9 +332,9 @@ impl Default for PaintRules {
             p("snowy_taiga", "Snow", "Stone", "Gravel"),
             p("grove", "Snow", "Stone", "Gravel"),
             p("snowy_slopes", "Snow", "Stone", "Gravel"),
-            p("frozen_peaks", "Snow", "Ice", "Gravel"),
+            p("frozen_peaks", "Snow", "Stone", "Gravel"),
             p("jagged_peaks", "Snow", "Stone", "Gravel"),
-            p("stony_peaks", "Stone", "Calcite", "Gravel"),
+            p("stony_peaks", "Stone", "Stone", "Gravel"),
             p("windswept_hills", "Grass", "Stone", "Gravel"),
             p("savanna", "Grass", "Coarse Dirt", "Dirt"),
             p("desert", "Sand", "Sandstone", "Sand"),
@@ -639,6 +639,8 @@ pub struct Survey {
     moments: Vec<[f64; 6]>,
 }
 
+/// Slopes (degrees) snow holds on: steeper, a snowy biome shows its cliffs.
+const SNOW_HOLDS: f32 = 55.0;
 /// Blocks from the water within which ground can be its shore.
 const SHORE_REACH: i32 = 16;
 /// Sand is a desert when this share of the dry ground within this many
@@ -728,9 +730,12 @@ impl<'a> Reader<'a> {
             }
         }
         let over = c.height - self.sea;
-        let rocky = || if over >= r.mountains { Land::StonyPeaks } else { Land::RockyHills };
+        // Over the peaks' height the land is cold whatever its ground: snow,
+        // with the game's stone where it is too steep for snow (the frozen
+        // peaks' cliffs), as the game's own peaks.
+        let rocky = || if over >= r.peaks { Land::FrozenPeaks } else if over >= r.mountains { Land::StonyPeaks } else { Land::RockyHills };
         let grassland = || {
-            if steep {
+            if steep || over >= r.peaks {
                 rocky()
             } else if over >= r.mountains {
                 Land::Highlands
@@ -749,6 +754,7 @@ impl<'a> Reader<'a> {
             Ground::Mycelium => Land::Mushroom,
             Ground::Mud => Land::Swamp,
             Ground::Moss => Land::Jungle,
+            Ground::ForestFloor if over >= r.peaks => rocky(),
             Ground::ForestFloor => Land::Woodland,
             Ground::Snow => {
                 if over >= r.peaks {
@@ -836,7 +842,11 @@ impl<'a> Reader<'a> {
             return underwater;
         }
         let slope = s.slope(x, z);
-        if slope >= self.rules.paint.steep { cliffs.or(ground) } else { ground }
+        // Snow holds on steeper slopes than soil: the high peaks are white
+        // down their flanks, stone only where they are sheer.
+        let snowy = ground.is_some_and(|g| self.grounds.get(g.0 as usize) == Some(&Ground::Snow));
+        let steep = if snowy { self.rules.paint.steep.max(SNOW_HOLDS) } else { self.rules.paint.steep };
+        if slope >= steep { cliffs.or(ground) } else { ground }
     }
 }
 
@@ -1677,6 +1687,24 @@ mod tests {
         assert_eq!(land(42, 20), Land::StonyShore, "its rock by the water is a stony shore");
         // A map of grass has no fill to see through.
         assert_eq!(base_terrain(&sample().dims[0], &reg), None);
+    }
+
+    /// Over the peaks' height the land is snow, grass or rock alike, and
+    /// where it is too steep for snow the game's stone: never calcite,
+    /// which reads as diorite among the snow (Reference Ridge, 2026-11-30).
+    #[test]
+    fn high_peaks_are_snow_and_their_cliffs_stone() {
+        let world = sample_with("Grass", "");
+        let rules = AutoRules::default();
+        assert_eq!(rules.land.peaks, 140.0);
+        // The plateau's east, 150 over the sea, level grass.
+        assert_eq!(read(&world, &rules, 86, 114), ("minecraft:frozen_peaks".to_owned(), Some("Snow".to_owned())));
+        // The mountain of stone, too steep for snow: over the peaks' height,
+        // and below it.
+        assert_eq!(read(&world, &rules, 126, 114), ("minecraft:frozen_peaks".to_owned(), Some("Stone".to_owned())));
+        assert_eq!(read(&world, &rules, 110, 20), ("minecraft:stony_peaks".to_owned(), Some("Stone".to_owned())));
+        // The plateau's west, 100 over the sea, stays grass.
+        assert_ne!(read(&world, &rules, 60, 114).1.as_deref(), Some("Snow"));
     }
 
     #[test]
