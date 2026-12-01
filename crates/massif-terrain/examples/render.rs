@@ -98,7 +98,8 @@ fn view(grid: &massif_terrain::kernel::Grid, rgb: &[[u8; 3]], w: u32, h: u32) ->
         let (tx, tz) = (x - x0 as f32, z - z0 as f32);
         let k = z0 * n + x0;
         let v = (hs[k] * (1.0 - tx) + hs[k + 1] * tx) * (1.0 - tz) + (hs[k + n] * (1.0 - tx) + hs[k + n + 1] * tx) * tz;
-        Some((v, rgb[k]))
+        let mix = |q: usize| ((rgb[k][q] as f32 * (1.0 - tx) + rgb[k + 1][q] as f32 * tx) * (1.0 - tz) + (rgb[k + n][q] as f32 * (1.0 - tx) + rgb[k + n + 1][q] as f32 * tx) * tz) as u8;
+        Some((v, [mix(0), mix(1), mix(2)]))
     };
     for px in 0..w {
         let a = ((px as f32 + 0.5) / w as f32 - 0.5) * 2.0 * 26f32.to_radians();
@@ -124,7 +125,7 @@ fn view(grid: &massif_terrain::kernel::Grid, rgb: &[[u8; 3]], w: u32, h: u32) ->
                 }
                 ybuf = y;
             }
-            t += (0.0015 * t).max(0.25);
+            t += if std::env::var_os("MASSIF_VIEW_COARSE").is_some() { (0.0015 * t).max(0.25) } else { (0.0004 * t).clamp(0.1, 0.5) };
         }
     }
     out

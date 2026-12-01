@@ -641,11 +641,37 @@ pub(super) fn valleys_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn(
     // rounded over a fifth of the trough's depth or so. Smoothing the
     // trough rather than the cut keeps the V the river cut out of its
     // floor.
-    let soft: Vec<f32> = (0..cells).into_par_iter().map(|k| if best[k] == NONE { 0.0 } else { (0.15 + 0.1 * rand01((k % n) as u32, (k / n) as u32, seed)) * deep[best[k] as usize] }).collect();
+    let soft: Vec<f32> = (0..cells).into_par_iter().map(|k| if best[k] == NONE { 0.0 } else { (0.35 + 0.15 * rand01((k % n) as u32, (k / n) as u32, seed)) * deep[best[k] as usize] }).collect();
     let t: Vec<f32> = (0..cells).into_par_iter().map(|k| trough(k % n, k / n, best[k]).min(h[k] + depth.max(1.0))).collect();
     let r = (0.08 * width / sp).ceil().clamp(2.0, 64.0) as usize;
     let t = box_blur(&box_blur(&t, n, r), n, r);
-    let height: Vec<f32> = (0..cells).into_par_iter().map(|k| smin(h[k], t[k], soft[k]).min(h[k])).collect();
+    // A glacier leaves its floor uneven, not planed: the relief's own
+    // detail (what lies above its smoothing over a trough's quarter width)
+    // is kept on the floor at half its height, its hollows at a tenth (the
+    // river's V is what the ice planed away), and hummocks of moraine a
+    // twentieth of the trough's depth high are strewn over it, so that
+    // Micro erosion and Rock slide find slopes to work on.
+    let rd = (0.25 * width / sp).ceil().clamp(2.0, 64.0) as usize;
+    let smooth = box_blur(&box_blur(h, n, rd), n, rd);
+    let hummock = |k: usize| {
+        let (x, z) = ((k % n) as f32 * sp, (k / n) as f32 * sp);
+        let w = 0.25 * width.max(8.0);
+        0.5 + 0.5 * (0.65 * wnoise(x / w, z / w, seed ^ 0x6d6f) + 0.35 * wnoise(2.1 * x / w, 2.1 * z / w, seed ^ 0x7261))
+    };
+    let height: Vec<f32> = (0..cells)
+        .into_par_iter()
+        .map(|k| {
+            let v = smin(h[k], t[k], soft[k]).min(h[k]);
+            let cut = h[k] - v;
+            if cut <= 0.0 {
+                return v;
+            }
+            let on = ease(cut / (0.25 * depth.max(1.0)));
+            let b = best[k];
+            let d = if b == NONE { 0.0 } else { deep[b as usize] };
+            (v + on * (0.5 * (h[k] - smooth[k]).max(0.0) + 0.1 * (h[k] - smooth[k]).min(0.0) + 0.05 * d * hummock(k))).min(h[k])
+        })
+        .collect();
     let ice = height.par_iter().zip(h).map(|(a, b)| ease((b - a) / (0.15 * depth.max(1.0)))).collect();
     let wear = height.par_iter().zip(h).map(|(a, b)| soft_mask(b - a, 0.1 * depth.max(1.0))).collect();
     Some(vec![height, ice, wear])
