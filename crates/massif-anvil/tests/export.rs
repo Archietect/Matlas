@@ -2474,6 +2474,68 @@ fn plants_sit_on_the_layers_under_them() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Jack: trees turned the layered ground around them into whole blocks.
+/// A tree whose lowest blocks are leaves lying on the ground, on land
+/// smoothed with layers: the layers win under its leaves, and the ground
+/// stays whole under its trunk, which stands on it.
+#[test]
+fn layers_win_over_objects_lying_on_the_ground() {
+    use massif_core::registry::{Mix, Stratum, TerrainDef};
+    use massif_core::shapes::{Shape, ShapeSet};
+    let mut w = generate(&GenParams { tiles_x: 1, tiles_z: 1, seed: 5, ..GenParams::default() });
+    w.meta.ores.on = false;
+    let snow = w.registry.intern_block("minecraft:snow_block", [240, 240, 240]);
+    w.registry.terrains.push(TerrainDef { name: "Snowfield".into(), group: "Test".into(), color: [240, 240, 240], strata: vec![Stratum { blocks: vec![(snow, 1)], depth: (3, 3), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+    let terrain = (w.registry.terrains.len() - 1) as u16;
+    w.meta.smooth.on = true;
+    w.meta.smooth.terrains.insert("Snowfield".into(), ShapeSet::of(&[Shape::Layers]));
+    // A trunk of two logs in leaves lying on the ground around it.
+    let k = w.registry.objects.len() as u32;
+    let palette = ["minecraft:air", "minecraft:oak_log[axis=y]", "minecraft:oak_leaves[distance=1,persistent=true,waterlogged=false]"].map(str::to_owned).to_vec();
+    let mut blocks = vec![2u16; 9];
+    blocks[4] = 1;
+    blocks.extend([0, 0, 0, 0, 1, 0, 0, 0, 0]);
+    w.registry.objects.push(ObjectDef::new("Low tree", [3, 2, 3], palette, blocks));
+    let mut layer = ObjectLayerDef::new("Low trees", &[k], &w.registry);
+    (layer.spacing, layer.density, layer.soil_only) = (8, 1.0, false);
+    let n = w.registry.add_object_layer(layer);
+    let pos = w.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    {
+        let tile = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            // Five eighths over the top block at 63.
+            tile.top.set(i, 63.625);
+            tile.fluid.set(i, massif_core::NO_FLUID);
+            tile.terrain.set(i, terrain);
+            tile.cover.set(i, 0);
+            tile.objects.set(i, n);
+        }
+    }
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), ..ExportOptions::default() };
+    let dir = temp_dir("layers-over-objects");
+    export(&w.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    let (mut leaves, mut trunks) = (0, 0);
+    for z in oz + 4..oz + 124 {
+        for x in ox + 4..ox + 124 {
+            match r.block(x, 64, z).as_str() {
+                "minecraft:oak_leaves" => {
+                    leaves += 1;
+                    assert_eq!(r.state(x, 63, z), "minecraft:snow|layers=5", "layers under leaves lying on the ground at ({x}, {z})");
+                }
+                "minecraft:oak_log" => {
+                    trunks += 1;
+                    assert_eq!(r.block(x, 63, z), "minecraft:snow_block", "the ground whole under a trunk at ({x}, {z})");
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(leaves > 100 && trunks > 20, "{leaves} leaves, {trunks} trunks");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A smooth ground cover of WorldPainter's (Jack's Conquest Reforged
 /// "Forest Floor": a mix of layers and small stones, one block thick) on a
 /// slope is laid as WorldPainter lays it: from the top block, the precise

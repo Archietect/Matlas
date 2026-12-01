@@ -103,6 +103,10 @@ pub struct ExportContext<'a> {
     /// Every state a smooth cover lays: the ground under it stays whole,
     /// its height in the cover's eighths.
     smooth_covers: std::collections::HashSet<u16>,
+    /// The objects' states that lie on the ground rather than stand on it
+    /// (leaves, fallen leaves, carpets, plants, layers, branches): Smooth
+    /// terrain's layers win over them.
+    lying: std::collections::HashSet<u16>,
     /// How many eighths high each state is when it is a block of layers or
     /// a bottom slab (snow's, a mod's `*_layer[layers=3]`); 0 for a whole
     /// block or anything else.
@@ -333,6 +337,11 @@ impl<'a> ExportContext<'a> {
         let used: std::collections::HashSet<u32> = reg.object_layers.iter().filter(|l| !l.removed).flat_map(|l| l.objects.iter().map(|o| o.0)).collect();
         let mut known: std::collections::HashMap<String, u16> = std::collections::HashMap::new();
         let mut waterlogged: Vec<(u16, u16)> = Vec::new();
+        let mut lying: std::collections::HashSet<u16> = std::collections::HashSet::new();
+        let lies = |state: &str| {
+            let name = state.split('[').next().unwrap_or(state);
+            massif_core::registry::plant_color(state).is_some() || ["leaves", "carpet", "_layer", "fallen", "branch", "twig", "moss_clump", "pebble", "small_stones"].iter().any(|w| name.contains(w))
+        };
         let mut objects = Vec::with_capacity(reg.objects.len());
         // Objects whose own rules change their blocks, as placed.
         let shaped: Vec<Option<massif_core::objects::ObjectDef>> = reg.objects.iter().enumerate().map(|(k, def)| if used.contains(&(k as u32)) { def.shaped() } else { None }).collect();
@@ -381,12 +390,19 @@ impl<'a> ExportContext<'a> {
                                     numbered.push(number);
                                 }
                                 let id = (states.len() - 1).min(SKIP as usize - 1) as u16;
+                                let lie = lies(&state);
+                                if lie {
+                                    lying.insert(id);
+                                }
                                 // The same in water, for where it stands in it.
                                 if dry && era != Era::Numbered {
                                     let wet = props.into_iter().map(|(k, v)| if k == "waterlogged" { (k, "true".to_owned()) } else { (k, v) }).collect();
                                     states.push((name.to_owned(), wet));
                                     let wet = (states.len() - 1).min(SKIP as usize - 1) as u16;
                                     waterlogged.push((id, wet));
+                                    if lie {
+                                        lying.insert(wet);
+                                    }
                                 }
                                 id
                             }
@@ -699,6 +715,7 @@ impl<'a> ExportContext<'a> {
             plant_layers,
             cover_layers,
             smooth_covers,
+            lying,
             objects,
             shaped,
             first_extra: reg.blocks.len() as u16,
@@ -1724,14 +1741,21 @@ fn fill_chunk(
             let over = blocks[at(piece.y + 1)];
             let here = blocks[at(piece.y)];
             let free = |b: u16| b == 0 || (b == ctx.water && !ctx.lava);
+            // An object's block lying on the ground (fallen leaves, a
+            // tree's lowest leaves) gives way to the layers: they win over
+            // objects, but for a full block of one sunk into the ground (the
+            // top is then not the ground's) or standing on it (a trunk).
+            let lies = |b: u16| ctx.lying.contains(&b);
             let ok = if piece.replaces {
-                here == top_block && (free(over) || grown(over))
+                here == top_block && (free(over) || grown(over) || lies(over))
+            } else if lies(here) {
+                true
             } else if plants {
                 let mut t = c.y1;
                 while t < max_y && grown(blocks[at(t)]) {
                     t += 1;
                 }
-                if t + 1 >= max_y || blocks[at(t)] != 0 {
+                if t + 1 >= max_y || !(blocks[at(t)] == 0 || lies(blocks[at(t)])) {
                     continue;
                 }
                 for y in (c.y1..t).rev() {
