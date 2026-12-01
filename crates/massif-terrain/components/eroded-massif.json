@@ -1,7 +1,7 @@
 {
   "label": "Eroded Massif",
   "category": "Shapes",
-  "summary": "A mountain massif worn the way a terrain tool's erosion wears it: ranges of sharp crests, valleys branching up every flank, glacial troughs, dense gullies and scree.",
+  "summary": "A mountain massif worn the way a terrain tool's erosion wears it: a main summit and its ridges, large valleys winding between them, spurs, glacial troughs, dense gullies and scree.",
   "outputs": [
     { "name": "height", "label": "Height", "from": "slide.height" },
     { "name": "flow", "label": "Flow", "from": "erode.flow" },
@@ -12,25 +12,26 @@
     { "name": "rock", "label": "Rock", "from": "slide.rock" }
   ],
   "exposed": [
-    { "name": "seed", "label": "Seed", "help": "Another seed gives another massif of the same kind.", "targets": ["main.seed", "roughness.seed", "erode.seed", "glacial.seed", "micro.seed", "slide.seed"] },
+    { "name": "seed", "label": "Seed", "help": "Another seed gives another massif of the same kind.", "targets": ["main.seed", "roughness.seed", "carve.seed", "erode.seed", "glacial.seed", "micro.seed", "slide.seed"] },
     { "name": "base", "label": "Foot", "help": "The height of the ground at the massif's foot, in blocks.", "targets": ["levels.out_low"], "default": 40, "min": -64, "max": 320, "unit": "blocks", "category": "Shape" },
     { "name": "height", "label": "Summit", "help": "The height of the highest summits, in blocks.", "targets": ["levels.out_high"], "default": 300, "min": -64, "max": 2000, "soft": [80, 320], "unit": "blocks", "category": "Shape" },
-    { "name": "erosion", "label": "Erosion", "help": "How long the rivers have cut their valleys: longer, deeper valleys reaching higher.", "targets": ["erode.duration"], "default": 3, "min": 0, "max": 20, "soft": [0, 6], "category": "Erosion" },
+    { "name": "erosion", "label": "Erosion", "help": "How long the large rivers have cut the main valleys: longer, deeper valleys between sharper main ridges.", "targets": ["carve.duration"], "default": 2.5, "min": 0, "max": 20, "soft": [0, 6], "category": "Erosion" },
     { "name": "glaciers", "label": "Glaciers", "help": "How deep the ice scoured the largest valleys into troughs, in blocks: 0, none.", "targets": ["glacial.depth"], "default": 20, "min": 0, "max": 400, "soft": [0, 80], "unit": "blocks", "category": "Erosion" },
     { "name": "gullies", "label": "Gullies", "help": "How deep the fine gullies cut every slope.", "targets": ["micro.strength"], "default": 1, "min": 0, "max": 10, "soft": [0, 3], "category": "Erosion" },
     { "name": "scree", "label": "Scree", "help": "How much rock the steep faces shed into scree at their feet, in blocks of retreat.", "targets": ["slide.amount"], "default": 6, "min": 0, "max": 200, "soft": [0, 32], "unit": "blocks", "category": "Erosion" }
   ],
   "nodes": {
-    "main": { "type": "mountain.single", "params": { "scale": 2400, "height": 250, "style": "alpine", "bulk": "high" } },
-    "second": { "type": "mountain.single", "params": { "scale": 1500, "height": 190, "style": "eroded", "seed": 2 } },
-    "third": { "type": "mountain.single", "params": { "scale": 1300, "height": 170, "style": "alpine", "seed": 3 } },
+    "main": { "type": "mountain.single", "params": { "scale": 2600, "height": 260, "style": "alpine", "bulk": "high" } },
+    "second": { "type": "mountain.single", "params": { "scale": 1500, "height": 143, "style": "eroded", "seed": 2 } },
+    "third": { "type": "mountain.single", "params": { "scale": 1300, "height": 132, "style": "alpine", "seed": 3 } },
     "place2": { "type": "adjust.transform@2", "params": { "offset_x": 0.3, "offset_z": 0.25, "rotate": 40 }, "inputs": { "in": "second.height" } },
     "place3": { "type": "adjust.transform@2", "params": { "offset_x": -0.28, "offset_z": -0.22, "rotate": -30 }, "inputs": { "in": "third.height" } },
     "massif": { "type": "combine.layers", "inputs": { "in.1": "main.height", "in.2": "place2", "in.3": "place3" } },
-    "roughness": { "type": "noise.fbm", "params": { "style": "ridged", "scale": 350, "height": 45 } },
+    "roughness": { "type": "noise.fbm", "params": { "style": "ridged", "scale": 700, "height": 70 } },
     "rough": { "type": "combine.blend", "inputs": { "a": "massif", "b": "roughness" }, "params": { "mode": "add" } },
-    "levels": { "type": "adjust.levels", "inputs": { "in": "rough" }, "params": { "in_low": 0, "in_high": 300, "out_low": 40, "out_high": 300 } },
-    "erode": { "type": "erosion.stream@2", "inputs": { "height": "levels" }, "params": { "duration": 3, "scale": 12, "downcutting": 0.5 } },
+    "levels": { "type": "adjust.levels", "inputs": { "in": "rough" }, "params": { "in_low": 0, "in_high": 340, "out_low": 40, "out_high": 300 } },
+    "carve": { "type": "erosion.stream@3", "inputs": { "height": "levels" }, "params": { "duration": 2.5, "scale": 40, "downcutting": 0.9, "removal": 0.6 } },
+    "erode": { "type": "erosion.stream@3", "inputs": { "height": "carve.height" }, "params": { "duration": 2, "scale": 12, "downcutting": 0.5 } },
     "glacial": { "type": "ice.valleys", "inputs": { "height": "erode.height" }, "params": { "depth": 20, "width": 100, "smallest": 220 } },
     "micro": { "type": "erosion.micro", "inputs": { "height": "glacial.height" } },
     "slide": { "type": "erosion.rockslide", "inputs": { "height": "micro.height" } }
@@ -45,9 +46,10 @@
     "roughness": { "pos": [480, 300] },
     "rough": { "pos": [720, 120] },
     "levels": { "pos": [960, 120] },
-    "erode": { "pos": [1200, 120] },
-    "glacial": { "pos": [1440, 120] },
-    "micro": { "pos": [1680, 120] },
-    "slide": { "pos": [1920, 120] }
+    "erode": { "pos": [1440, 120] },
+    "glacial": { "pos": [1680, 120] },
+    "micro": { "pos": [1920, 120] },
+    "slide": { "pos": [2160, 120] },
+    "carve": { "pos": [1200, 120] }
   }
 }

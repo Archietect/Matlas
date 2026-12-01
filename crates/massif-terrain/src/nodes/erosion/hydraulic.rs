@@ -23,7 +23,7 @@
 //! in a hollow. Everything is in sequence or in deterministic parallel
 //! passes: the same input gives the same output, on any machine.
 
-use super::common::{DIST, NONE, coarser, down_avg, rand01, up_add};
+use super::common::{DIST, NONE, coarser, down_avg, rand01, up_add, wnoise};
 use super::flow::{self, receivers};
 use super::stream::{refs, sediment_of, soft_mask};
 use super::{Strata, thermal_pass};
@@ -60,6 +60,10 @@ pub(super) struct P {
     pub seed: u32,
     /// Below this the water has left: the sea or the base level.
     pub base: f32,
+    /// How far each finer level takes its change from, in samples of the
+    /// coarser level (0: from where it lies; version 3 warps it so that
+    /// the large valleys wind rather than follow the coarse grid).
+    pub warp: f32,
 }
 
 impl P {
@@ -80,8 +84,37 @@ impl P {
             steps: ctx.params.int("steps").max(1) as usize,
             seed: ctx.seed,
             base: ctx.params.f("base").max(ctx.space.sea_level),
+            warp: 0.0,
         }
     }
+}
+
+/// `base` (`n` a side) plus the coarse grid `c` brought to it as
+/// [`up_add`] does, each fine sample reading `c` a little away from where
+/// it lies: up to `amp` coarse samples along a smooth noise of `seed`
+/// about four coarse samples wide. A change made on the coarse grid comes
+/// out winding: its valleys, drawn from sample to sample in eight
+/// directions, bend as rivers do, and the bends of every level add up.
+fn up_warp(c: &[f32], base: Option<&[f32]>, n: usize, amp: f32, seed: u32) -> Vec<f32> {
+    if amp <= 0.0 {
+        return up_add(c, base, n);
+    }
+    let m = coarser(n);
+    let at = |x: usize, z: usize| c[z.min(m - 1) * m + x.min(m - 1)];
+    (0..n * n)
+        .into_par_iter()
+        .map(|k| {
+            let (fx, fz) = ((k % n) as f32 * 0.5, (k / n) as f32 * 0.5);
+            let wave = |s: u32| wnoise(fx * 0.25, fz * 0.25, s) + 0.5 * wnoise(fx * 0.5 + 7.1, fz * 0.5 - 3.3, s ^ 0x9e37);
+            let x = (fx + amp * wave(seed)).clamp(0.0, (m - 1) as f32);
+            let z = (fz + amp * wave(seed ^ 0x5bd1_e995)).clamp(0.0, (m - 1) as f32);
+            let (x0, z0) = (x.floor() as usize, z.floor() as usize);
+            let (tx, tz) = (x - x0 as f32, z - z0 as f32);
+            let a = at(x0, z0) + (at(x0 + 1, z0) - at(x0, z0)) * tx;
+            let b = at(x0, z0 + 1) + (at(x0 + 1, z0 + 1) - at(x0, z0 + 1)) * tx;
+            a + (b - a) * tz + base.map_or(0.0, |b| b[k])
+        })
+        .collect()
 }
 
 /// The levels: samples a side of each, finest first.
@@ -330,8 +363,9 @@ pub(super) fn run(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, r
             (worn, laid) = (vec![0.0; n * n], vec![0.0; n * n]);
         } else {
             let change: Vec<f32> = h.par_iter().zip(&hin[l + 1]).map(|(a, b)| a - b).collect();
-            h = up_add(&change, Some(&hin[l]), n);
-            (worn, laid) = (up_add(&worn, None, n), up_add(&laid, None, n));
+            let up = |c: &[f32], b: Option<&[f32]>| up_warp(c, b, n, p.warp, p.seed ^ (l as u32).wrapping_mul(0x2545_f491));
+            h = up(&change, Some(&hin[l]));
+            (worn, laid) = (up(&worn, None), up(&laid, None));
         }
         let rain = rain_of(rains[l].as_deref(), n, p.seed ^ l as u32);
         last = level(p, &mut h, &mut worn, &mut laid, n, sp, dt, l, hards[l].as_deref(), &rain, cancel)?;
@@ -339,10 +373,11 @@ pub(super) fn run(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, r
     for l in (0..finest).rev() {
         let n = sizes[l];
         let change: Vec<f32> = h.par_iter().zip(&hin[l + 1]).map(|(a, b)| a - b).collect();
-        h = up_add(&change, Some(&hin[l]), n);
-        (worn, laid) = (up_add(&worn, None, n), up_add(&laid, None, n));
+        let up = |c: &[f32], b: Option<&[f32]>| up_warp(c, b, n, p.warp, p.seed ^ (l as u32).wrapping_mul(0x2545_f491));
+        h = up(&change, Some(&hin[l]));
+        (worn, laid) = (up(&worn, None), up(&laid, None));
         // A coarse sample drains four fine ones.
-        last = (up_add(&last.0, None, n).into_iter().map(|a| 4.0 * a).collect(), up_add(&last.1, None, n));
+        last = (up(&last.0, None).into_iter().map(|a| 4.0 * a).collect(), up(&last.1, None));
     }
     Some(Run { h, area: last.0, qs: last.1, worn, laid })
 }
@@ -358,10 +393,23 @@ fn outputs(r: Run, n: usize) -> Vec<Vec<f32>> {
 }
 
 pub(super) fn erosion_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    erode(ctx, inputs, cancel, P::of(ctx))
+}
+
+/// Version 3: the same, each level's change warped as it is brought to
+/// the finer one ([`up_warp`]).
+pub(super) fn erosion3_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    erode(ctx, inputs, cancel, P { warp: WARP, ..P::of(ctx) })
+}
+
+/// How far version 3 warps each level's change, in coarse samples.
+const WARP: f32 = 0.8;
+
+fn erode(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync), p: P) -> Option<Vec<Vec<f32>>> {
     let src = inputs[0].expect("erosion has its input");
     let n = src.rect.w as usize;
     let plane = |i: usize| inputs.get(i).copied().flatten().map(|g| g.plane(0));
-    let r = run(&P::of(ctx), src.plane(0), n, ctx.spacing() as f32, plane(1), plane(2), cancel)?;
+    let r = run(&p, src.plane(0), n, ctx.spacing() as f32, plane(1), plane(2), cancel)?;
     Some(outputs(r, n))
 }
 

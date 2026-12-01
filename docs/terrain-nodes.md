@@ -1395,9 +1395,9 @@ Outputs:
 
 ## Simulate
 
-### Erosion — `erosion.stream@2`
+### Erosion — `erosion.stream@3`
 
-Rivers cut valleys that branch up into every slope, leaving sharp ridges between them; the slopes creep and slide, and what the water carries settles on valley floors and in fans at their feet. The erosion that makes mountains look like mountains, worked out coarse to fine over the whole terrain: water gathers into rivers that cut their beds by stream power (the more water and the steeper, the deeper), carry what they cut and lay it down where they slow, while the slopes between them creep and slide back to the talus angle. Use it after shapes and noise: Duration is how long the land has eroded, Downcutting how much the rivers cut down rather than wear the land broad, Erosion scale the size of the smallest valleys, Sediment removal how much of what is cut leaves the terrain rather than filling the valleys, Rock softness how easily the rock gives. Hardness keeps some rock standing; Rainfall gives more water where it falls. The Flow, Wear and Deposition masks colour rivers, gullies and alluvium.
+Rivers cut valleys that branch up into every slope, leaving sharp ridges between them; the slopes creep and slide, and what the water carries settles on valley floors and in fans at their feet. The erosion that makes mountains look like mountains, worked out coarse to fine over the whole terrain, the large valleys winding as rivers do: water gathers into rivers that cut their beds by stream power (the more water and the steeper, the deeper), carry what they cut and lay it down where they slow, while the slopes between them creep and slide back to the talus angle. Use it after shapes and noise: Duration is how long the land has eroded, Downcutting how much the rivers cut down rather than wear the land broad, Erosion scale the size of the smallest valleys, Sediment removal how much of what is cut leaves the terrain rather than filling the valleys, Rock softness how easily the rock gives. Hardness keeps some rock standing; Rainfall gives more water where it falls. The Flow, Wear and Deposition masks colour rivers, gullies and alluvium.
 
 A simulation: it works over the whole terrain at the simulations' resolution.
 
@@ -1433,7 +1433,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "stream" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "stream": { "type": "erosion.stream@2", "inputs": { "height": "relief" } }
+    "stream": { "type": "erosion.stream@3", "inputs": { "height": "relief" } }
   }
 }
 ```

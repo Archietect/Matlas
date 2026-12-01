@@ -559,7 +559,26 @@ pub(super) fn valleys_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn(
             let rel = area[k] / amax;
             *d = depth_at(k);
             *f = (w[k] - *d).max(lo);
-            *hw = 0.5 * (width * rel.powf(0.4)).max(3.0 * sp);
+            *hw = 0.5 * (width * rel.powf(0.25)).max(3.0 * sp);
+        }
+    });
+    // The floors eased down the valleys: each axis sample's floor drawn
+    // towards the next one down, over about half a trough's width, so
+    // that a valley does not step down where a larger one meets it and
+    // its floor runs as evenly as a glacier leaves it.
+    let passes = (0.5 * width / sp).ceil().clamp(1.0, 64.0) as usize;
+    for _ in 0..passes {
+        let prev = floor.clone();
+        floor.par_iter_mut().enumerate().for_each(|(k, f)| {
+            let r = rcv[k];
+            if seeds[k] != NONE && r != NONE && seeds[r as usize] != NONE {
+                *f = 0.5 * (prev[k] + prev[r as usize]).min(2.0 * prev[k]);
+            }
+        });
+    }
+    deep.par_iter_mut().enumerate().for_each(|(k, d)| {
+        if seeds[k] != NONE {
+            *d = (w[k] - floor[k]).max(0.0);
         }
     });
     let trough = |x: usize, z: usize, s: u32| -> f32 {
@@ -615,29 +634,19 @@ pub(super) fn valleys_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn(
             s /= 2;
         }
     }
-    let out: Vec<(f32, f32)> = (0..cells)
-        .into_par_iter()
-        .map(|k| {
-            let (x, z) = (k % n, k / n);
-            let b = best[k];
-            if b == NONE {
-                return (h[k], 0.0);
-            }
-            let t = trough(x, z, b);
-            // The trough's lip rounded over a tenth of its depth, varied a
-            // little so that its shoulders are not drawn with a rule.
-            let soft = (0.15 + 0.1 * rand01(x as u32, z as u32, seed)) * deep[b as usize] + sp;
-            let v = smin(h[k], t, soft);
-            (v, ease((h[k] - v) / (0.15 * depth.max(1.0))))
-        })
-        .collect();
-    // The cut smoothed over a few samples: where troughs of different
-    // widths meet, their walls run into one another without steps.
-    let cut: Vec<f32> = out.par_iter().zip(h).map(|(o, h)| h - o.0).collect();
-    let r = (2.0 * sp.recip()).ceil().max(1.0) as usize + 1;
-    let cut = box_blur(&box_blur(&cut, n, r), n, r);
-    let height: Vec<f32> = h.par_iter().zip(&cut).map(|(h, c)| h - c.max(0.0)).collect();
-    let ice = cut.par_iter().map(|&c| ease(c / (0.15 * depth.max(1.0)))).collect();
+    // The lowest trough over each sample (as high as the ground, at most a
+    // little more, where none reaches), smoothed over a few samples so
+    // that where troughs of different widths meet their walls run into one
+    // another without creases; then the ground cut down to it, the lip
+    // rounded over a fifth of the trough's depth or so. Smoothing the
+    // trough rather than the cut keeps the V the river cut out of its
+    // floor.
+    let soft: Vec<f32> = (0..cells).into_par_iter().map(|k| if best[k] == NONE { 0.0 } else { (0.15 + 0.1 * rand01((k % n) as u32, (k / n) as u32, seed)) * deep[best[k] as usize] }).collect();
+    let t: Vec<f32> = (0..cells).into_par_iter().map(|k| trough(k % n, k / n, best[k]).min(h[k] + depth.max(1.0))).collect();
+    let r = (0.08 * width / sp).ceil().clamp(2.0, 64.0) as usize;
+    let t = box_blur(&box_blur(&t, n, r), n, r);
+    let height: Vec<f32> = (0..cells).into_par_iter().map(|k| smin(h[k], t[k], soft[k]).min(h[k])).collect();
+    let ice = height.par_iter().zip(h).map(|(a, b)| ease((b - a) / (0.15 * depth.max(1.0)))).collect();
     let wear = height.par_iter().zip(h).map(|(a, b)| soft_mask(b - a, 0.1 * depth.max(1.0))).collect();
     Some(vec![height, ice, wear])
 }

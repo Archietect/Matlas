@@ -118,6 +118,14 @@ on any machine. Graphs made with Stream erosion keep it (`Erosion@1` in
 MassifScript), and the **Alpine Range** composite now uses Erosion (its
 version 2: Erosion and Downcutting exposed, a Deposition output).
 
+Erosion's version 3 makes the large valleys wind as rivers do. The
+drainage is still worked out coarse to fine, but each level's change is
+brought to the finer one through a smooth warp of about a coarse sample,
+so the valleys no longer run in straight lines along the coarse grid's
+eight directions; the warps of every level add up into bends at every
+scale. It costs about a fifth more (0.69 s instead of 0.47 s on a
+2048² relief). Graphs made before keep version 2 (`Erosion@2`).
+
 ### Fine erosion: Micro erosion, Rock slide, Glacial valleys
 
 Three nodes of the Simulate family finish a relief Erosion has shaped,
@@ -147,11 +155,12 @@ the way Gaea's erosion leaves it, at the simulation's full resolution:
   **Snow line** keeps the ice to the high valleys.
 
 Use them in that order after Erosion: Glacial valleys, Micro erosion, Rock
-slide. The **Eroded Massif** composite chains them after three mountains,
-ridged noise and Erosion: a massif of sharp crests, branching valleys,
-troughs, gullies and scree, made whole at 2048 × 2048 blocks, a sample a
-block, in 5.3 s on an M4 (Erosion about 0.8 s, Glacial valleys 1.6 s,
-Micro erosion 2.6 s, Rock slide 1.3 s). The **Alpine Range** composite's
+slide. The **Eroded Massif** composite chains them into a massif read as
+a whole: a main summit with its ridges (three mountains and broad ridged
+noise), a first Erosion at a large scale that cuts a few large winding
+valleys between them, a second at a fine scale for the spurs and side
+valleys, then the three nodes. It is made whole at 2048 × 2048 blocks, a
+sample a block, in 6.2 s on an M4 (the best of three). The **Alpine Range** composite's
 version 3 adds them too, with Glaciers and Gullies exposed; maps made
 before keep version 2.
 
