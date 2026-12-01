@@ -2815,7 +2815,6 @@
  "No block yet: pick one below": "Aucun bloc encore : choisissez-en un plus bas",
  "Other terrains": "Autres terrains",
  "Painted by the generator": "Peints par le générateur",
- "Remove the block": "Retirer le bloc",
  "Remove the layer": "Retirer la couche",
  "Rock under the terrains": "Roche sous les terrains",
  "The game's blocks are not read: type an id, or choose the game in the Blocks panel.": "Les blocs du jeu ne sont pas lus : tapez un id, ou choisissez le jeu dans le panneau Blocs.",
@@ -3469,7 +3468,6 @@
  "The least distance between two trunks, in blocks: very narrow trees never stand closer": "La distance minimale entre deux troncs, en blocs : les arbres très étroits ne sont jamais plus proches",
  "Density of each size": "Densité de chaque taille",
  "A share of the layer's density for its trees of this size: where it is painted, and among the others where no size is": "Une part de la densité du calque pour ses arbres de cette taille : là où elle est peinte, et parmi les autres là où aucune taille ne l'est",
- "Remove this size": "Supprimer cette taille",
  "How far apart trees stand, by their canopies or on a grid, and the density of each size are set in each object layer's settings.": "L'écart entre les arbres, par canopée ou sur une grille, et la densité de chaque taille se règlent dans les réglages de chaque calque d'objets.",
  "Overlays": "Images superposées",
  "{n} overlay images, now reference images of the map": {

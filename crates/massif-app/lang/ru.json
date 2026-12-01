@@ -2853,7 +2853,6 @@
  "No block yet: pick one below": "Блоков пока нет: выберите один ниже",
  "Other terrains": "Другие местности",
  "Painted by the generator": "Раскрашено генератором",
- "Remove the block": "Удалить блок",
  "Remove the layer": "Удалить слой",
  "Rock under the terrains": "Порода под местностями",
  "The game's blocks are not read: type an id, or choose the game in the Blocks panel.": "Блоки игры не прочитаны: введите ID или выберите игру в панели «Блоки».",
@@ -3570,7 +3569,6 @@
  "The least distance between two trunks, in blocks: very narrow trees never stand closer": "Наименьшее расстояние между двумя стволами, в блоках: очень узкие деревья не встают ближе",
  "Density of each size": "Плотность каждого размера",
  "A share of the layer's density for its trees of this size: where it is painted, and among the others where no size is": "Доля плотности слоя для его деревьев этого размера: там, где он нарисован, и среди остальных, где размер не задан",
- "Remove this size": "Удалить размер",
  "How far apart trees stand, by their canopies or on a grid, and the density of each size are set in each object layer's settings.": "Расстояние между деревьями, по кронам или по сетке, и плотность каждого размера задаются в настройках каждого слоя объектов.",
  "Overlays": "Наложения",
  "{n} overlay images, now reference images of the map": {
