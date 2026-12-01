@@ -96,6 +96,11 @@ fn view(grid: &massif_terrain::kernel::Grid, rgb: &[[u8; 3]], w: u32, h: u32) ->
     let dist = 1.05 * size / zoom;
     let (fx, fz) = (-yaw.sin(), -yaw.cos());
     let (cx, cz) = (0.5 * size - fx * dist * pitch.cos(), 0.5 * size - fz * dist * pitch.cos());
+    // MASSIF_VIEW_EXAGGERATION: heights drawn this many times taller.
+    let ex: f32 = std::env::var("MASSIF_VIEW_EXAGGERATION").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+    let hs: Vec<f32> = hs.iter().map(|&v| lo + (v - lo) * ex).collect();
+    let hs = &hs[..];
+    let hi = lo + (hi - lo) * ex;
     let cy = lo + 0.3 * (hi - lo) + dist * pitch.sin() * sp;
     let focal = 0.5 * w as f32 / 26f32.to_radians().tan();
     let horizon = 0.5 * h as f32 - focal * pitch.tan();
