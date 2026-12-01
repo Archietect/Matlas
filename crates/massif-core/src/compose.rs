@@ -1026,7 +1026,7 @@ pub fn blob_block(blocks: &[(BlockId, u16)], x: i32, y: i32, z: i32, seed: u64, 
         left = left.saturating_sub(w).max(1);
         let salt = seed ^ 0x626c_6f62_0000 ^ ((k as u64 + 1) << 20);
         let v = blob_noise(fx, fy, fz, salt, roughness);
-        if quantile(&cdf, v) >= 1.0 - share {
+        if quantile(cdf, v) >= 1.0 - share {
             return blocks[k as usize].0;
         }
     }
