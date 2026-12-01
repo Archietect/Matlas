@@ -1147,8 +1147,13 @@ impl MapView {
     /// around the centre of the view: the zoom buttons and keys.
     pub fn zoom_smoothly(&mut self, factor: f32) {
         let from = self.goal.filter(|g| g.center.is_none()).map_or(self.zoom, |g| g.zoom);
+        let zoom = (from * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        // Already at its limit (a key held there): nothing to glide to.
+        if zoom == from {
+            return;
+        }
         self.goal = Some(Goal {
-            zoom: (from * factor).clamp(MIN_ZOOM, MAX_ZOOM),
+            zoom,
             center: None,
             anchor: self.canvas.center(),
         });

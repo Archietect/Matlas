@@ -1089,6 +1089,13 @@ fn the_canvas_zooms_and_its_minimap_moves_it() {
         h.run_steps(1);
     }
     assert!((h.state().view.zoom - super::canvas::ZOOM_MIN).abs() < 1e-4, "as far out as it goes: {}", h.state().view.zoom);
+    // − held there (the key repeating): the zoom stays at its limit, frame
+    // after frame, never past it.
+    for _ in 0..6 {
+        h.input_mut().events.push(Event::Key { key: egui::Key::Minus, physical_key: None, pressed: true, repeat: true, modifiers: Modifiers::NONE });
+        h.run_steps(1);
+        assert_eq!(h.state().view.zoom, super::canvas::ZOOM_MIN);
+    }
     let ground = pos2(canvas.right() - 30.0, canvas.top() + 30.0);
     for _ in 0..2 {
         h.input_mut().events.push(Event::PointerButton { pos: ground, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
@@ -1096,6 +1103,13 @@ fn the_canvas_zooms_and_its_minimap_moves_it() {
     }
     h.run_steps(2);
     assert!(h.state().view.zoom > super::canvas::ZOOM_MIN * 2.0, "framed: {}", h.state().view.zoom);
+    // + held: in to the limit and no further.
+    for _ in 0..30 {
+        h.input_mut().events.push(Event::Key { key: egui::Key::Equals, physical_key: None, pressed: true, repeat: true, modifiers: Modifiers::NONE });
+        h.run_steps(1);
+        assert!(h.state().view.zoom <= super::canvas::ZOOM_MAX, "{}", h.state().view.zoom);
+    }
+    assert_eq!(h.state().view.zoom, super::canvas::ZOOM_MAX);
 }
 
 /// The 3D viewer's camera keeps its distance as it turns: turning never

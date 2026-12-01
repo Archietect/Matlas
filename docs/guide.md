@@ -144,8 +144,10 @@ whole interface smaller or larger, text and controls alike: 90, 100, 110,
 125 or 150 %. **⌘+** (⌘= on a QWERTY keyboard, or the keypad's +) and **⌘−**
 (Ctrl on Windows and Linux) change it from anywhere, the Generator Graph too,
 and **⌘0** puts it back to 100 %; on a Mac **⌃** does it as well, which is the
-Windows key of a PC keyboard whose Ctrl acts as ⌘. The size is kept for the
-next time Massif opens.
+Windows key of a PC keyboard whose Ctrl acts as ⌘. While the keys change it,
+the size shows for a moment at the window's top right (100 % is the default);
+held down, they stop at 50 % and 300 %. The size is kept for the next time
+Massif opens.
 
 **Settings ▸ Appearance ▸ Compact mode**, the first setting of the page,
 or **View ▸ Compact mode** puts the top of the window on one row, for small screens: New, Open, Save and Export, the sides, the workspaces (scrolled sideways when the window is narrow), then the map's title as a menu (World Information, Save Point, Versions, Save As) and Versions. The favourite tools leave the bar for the Tools panel, Undo and Redo for the Edit menu and ⌘Z, and the hint about maximising and moving areas goes into the workspaces' tooltip. The gaps between the panels narrow too.

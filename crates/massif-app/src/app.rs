@@ -214,6 +214,13 @@ const AUTOSAVE_MINUTES: [u32; 5] = [1, 2, 5, 10, 15];
 
 /// The sizes of the interface offered in the settings.
 const UI_SCALES: [f32; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
+/// The sizes the interface's keys go between.
+const UI_SCALE_MIN: f32 = 0.5;
+const UI_SCALE_MAX: f32 = 3.0;
+/// How long the size set with the keys stays shown, and how long of that
+/// it fades out, in seconds.
+const UI_SIZE_SHOWN: f64 = 1.5;
+const UI_SIZE_FADE: f64 = 0.35;
 
 /// A section of the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -765,6 +772,9 @@ pub struct MassifApp {
     applied_theme: Option<ThemeChoice>,
     /// The accessibility settings, as applied.
     access: AccessState,
+    /// The interface's size set by its keys and when: shown at the
+    /// window's top right for a moment (`ui_size_tag`).
+    ui_size_shown: Option<(f32, f64)>,
     /// The window has no native title bar: the top bar hosts the traffic
     /// lights and moves the window.
     unified_titlebar: bool,
@@ -1408,6 +1418,7 @@ impl MassifApp {
             title: String::new(),
             applied_theme: None,
             access: AccessState::default(),
+            ui_size_shown: None,
             unified_titlebar: false,
             menus_in_menu_bar: false,
             tour: None,
@@ -1476,7 +1487,7 @@ impl MassifApp {
             self.settings.ui_scale = zoom;
             self.access.zoom = Some(zoom);
         }
-        let scale = self.settings.ui_scale.clamp(0.5, 3.0);
+        let scale = self.settings.ui_scale.clamp(UI_SCALE_MIN, UI_SCALE_MAX);
         if self.access.zoom != Some(scale) {
             ctx.set_zoom_factor(scale);
             self.access.zoom = Some(scale);
@@ -3701,6 +3712,43 @@ impl MassifApp {
         });
     }
 
+    /// The interface's size, at the window's top right for a moment after
+    /// its keys set it (100 % marked as the default): faded out, or gone at
+    /// once with motion reduced.
+    fn ui_size_tag(&mut self, ctx: &egui::Context) {
+        let Some((size, at)) = self.ui_size_shown else { return };
+        let age = ctx.input(|i| i.time) - at;
+        if age >= UI_SIZE_SHOWN {
+            self.ui_size_shown = None;
+            return;
+        }
+        let still = theme::reduce_motion(ctx);
+        let opacity = if still { 1.0 } else { ((UI_SIZE_SHOWN - age) / UI_SIZE_FADE).clamp(0.0, 1.0) as f32 };
+        if still || age < UI_SIZE_SHOWN - UI_SIZE_FADE {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64((UI_SIZE_SHOWN - UI_SIZE_FADE * f64::from(!still) - age).max(0.0)));
+        } else {
+            ctx.request_repaint();
+        }
+        egui::Area::new(Id::unique("interface size"))
+            .order(egui::Order::Tooltip)
+            .anchor(egui::Align2::RIGHT_TOP, vec2(-20.0, 56.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                ui.set_opacity(opacity);
+                let pal = Palette::of(ui);
+                egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(theme::FLOAT_PAD_X as i8, theme::FLOAT_PAD_Y as i8)).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tr!("Interface size")).size(12.5).color(pal.weak));
+                        let percent = (size * 100.0).round() as u32;
+                        ui.label(RichText::new(format!("{percent} %")).size(12.5).strong().color(pal.text));
+                        if percent == 100 {
+                            ui.label(RichText::new(tr!("Default")).size(12.5).color(pal.weak));
+                        }
+                    });
+                });
+            });
+    }
+
     fn blocking_job(&self) -> Option<&Job> {
         self.jobs.iter().find(|j| j.kind.blocks_editing())
     }
@@ -4495,14 +4543,21 @@ impl MassifApp {
         }
         // Everywhere, the terrain generator's graph too (+ and − alone zoom
         // it, see `terrain::canvas`); kept in Settings ▸ Appearance.
+        // A tenth at a time, within what `apply_access` keeps; the size
+        // set is shown for a moment at the window's top right.
+        let mut size = None;
         if pressed(Action::UiZoomReset) {
-            ctx.set_zoom_factor(1.0);
+            size = Some(1.0);
         }
-        if pressed(Action::UiZoomIn) {
-            egui::gui_zoom::zoom_in(ctx);
+        for (action, step) in [(Action::UiZoomIn, 0.1), (Action::UiZoomOut, -0.1)] {
+            if pressed(action) {
+                let z: f32 = size.unwrap_or_else(|| ctx.zoom_factor()) + step;
+                size = Some(((z * 10.0).round() / 10.0).clamp(UI_SCALE_MIN, UI_SCALE_MAX));
+            }
         }
-        if pressed(Action::UiZoomOut) {
-            egui::gui_zoom::zoom_out(ctx);
+        if let Some(z) = size {
+            ctx.set_zoom_factor(z);
+            self.ui_size_shown = Some((z, ctx.input(|i| i.time)));
         }
         // Full screen and Quit, whatever is open (Quit asks first, as the
         // menu's does). On a Mac the app menu's ⌘Q quits.
@@ -8361,6 +8416,7 @@ impl MassifApp {
         self.filter_pick_ui(&ctx);
         self.eyedrop_ui(&ctx);
         self.region_pick_ui(&ctx);
+        self.ui_size_tag(&ctx);
         // A flood beyond a hollow to ask about.
         if self.dialog.is_none()
             && let Some(ask) = self.tools.flood_ask.take()
@@ -10504,7 +10560,7 @@ mod tests {
                 h.get_by_label(label).click();
                 h.run_steps(3);
                 assert_eq!(h.state().tools.water_height(tool), mode, "{label}");
-                assert_eq!(h.query_by_label("Level").is_some(), mode == WaterHeight::Fixed, "{label}");
+                assert_eq!(h.query_all_by_label("Level").next().is_some(), mode == WaterHeight::Fixed, "{label}");
                 let hint = h.get_by_label_contains(words);
                 // Nothing past the sidebar's edge.
                 let areas: Vec<(AreaId, Rect)> = h.ctx.data(|d| d.get_temp(Id::unique("massif areas"))).unwrap();
@@ -10526,7 +10582,7 @@ mod tests {
         }
         // The limit, folded and off: its title says so; unfolded, turned on.
         assert!(!h.state().tools.water_limit_on);
-        assert!(h.query_by_label("Limit the water's height").is_none());
+        assert!(h.query_all_by_label("Limit the water's height").next().is_none());
         h.get_by_label("Height limit").scroll_to_me();
         h.run_steps(2);
         h.get_by_label("Height limit").click();
@@ -10536,7 +10592,7 @@ mod tests {
         h.get_by_label("Limit the water's height").click();
         h.run_steps(3);
         assert!(h.state().tools.water_limit_on);
-        assert!(h.query_by_label("y 63").is_some(), "the limit in the title");
+        assert!(h.query_all_by_label("y 63").next().is_some(), "the limit in the title");
         if let Some(dir) = &dir {
             let image = h.render().unwrap();
             let areas: Vec<(AreaId, Rect)> = h.ctx.data(|d| d.get_temp(Id::unique("massif areas"))).unwrap();
@@ -10695,7 +10751,7 @@ mod tests {
         for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
             let mut h = harness(theme);
             h.run_steps(3);
-            assert!(h.query_by_label("Theme").is_none(), "no theme button in the bar");
+            assert!(h.query_all_by_label("Theme").next().is_none(), "no theme button in the bar");
             h.get_by_role_and_label(egui::accesskit::Role::Button, "View").click();
             h.run_steps(3);
             for choice in ["Follow the system", "Light", "Dark"] {
@@ -11464,7 +11520,7 @@ mod tests {
         h.run_steps(3);
         assert_eq!(h.state().layout.side(), Side::Render);
         h.get_by_label("Sun");
-        assert!(h.query_by_label("Layout").is_none(), "the Render side's workspaces, not the World side's");
+        assert!(h.query_all_by_label("Layout").next().is_none(), "the Render side's workspaces, not the World side's");
         h.get_by_label("Still");
         h.get_by_label("Animation");
         // The map's chunks built and path-traced, the image settling.
@@ -13126,7 +13182,7 @@ mod tests {
         h.run_steps(3);
         {
             use egui_kittest::kittest::Queryable;
-            assert!(h.query_by_label("Draw every frame").is_some());
+            assert!(h.query_all_by_label("Draw every frame").next().is_some());
         }
         h.state_mut().settings.frame_limit = crate::devtools::FrameLimit::Unlimited;
         h.state_mut().settings.draw_always = true;
@@ -13183,14 +13239,14 @@ mod tests {
             h.get_by_label("Node Properties").click();
             h.run_steps(3);
             assert_eq!(h.state().layout.current().root.editor_of(map), Some(EditorKind::GenProps));
-            assert!(h.query_by_label("Generator Viewer").is_none(), "the page closes once an editor is chosen");
+            assert!(h.query_all_by_label("Generator Viewer").next().is_none(), "the page closes once an editor is chosen");
 
             h.state_mut().layout.current_mut().root.set_editor(map, EditorKind::Empty);
             h.run_steps(3);
             if let Some(dir) = &dir {
                 h.render().unwrap().save(dir.join(format!("empty-area-{name}.png"))).unwrap();
             }
-            assert!(h.query_by_label("Classic generator").is_none(), "nor in an empty area");
+            assert!(h.query_all_by_label("Classic generator").next().is_none(), "nor in an empty area");
             h.get_by_label("Generator Viewer").click();
             h.run_steps(3);
             assert_eq!(h.state().layout.current().root.editor_of(map), Some(EditorKind::GenViewer));
@@ -13569,7 +13625,7 @@ mod tests {
         h.get_by_label(&theme::glyph(Icon::X).to_string()).click();
         h.run_steps(3);
         assert!(h.state().slow_note.is_none() && h.state().settings.no_slow_note, "dismissed for good");
-        assert!(h.query_by_label("Use Low").is_none());
+        assert!(h.query_all_by_label("Use Low").next().is_none());
     }
 
     /// The 3D view opened on a huge map (MASSIF_MOVE_WORLD, a .massif;
@@ -14235,7 +14291,7 @@ mod tests {
         if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
             h.render().unwrap().save(dir.join("cover-block-state-row-picked.png")).unwrap();
         }
-        assert!(h.query_by_label("waterlogged").is_some(), "each property, by name");
+        assert!(h.query_all_by_label("waterlogged").next().is_some(), "each property, by name");
         click(&mut h, &|h| { let n = h.get_by_label("true"); n.scroll_to_me(); n.rect() });
         h.run_steps(3);
         assert_eq!(plants(&h)[0].0, "conquest:muddy_autumnal_forest_floor_layer[layers=8,waterlogged=true]");
@@ -14311,7 +14367,7 @@ mod tests {
             // The search keeps what it finds.
             h.ctx.data_mut(|d| d.insert_temp(Id::unique(("object window query", n - 1)), "spruce".to_owned()));
             h.run_steps(3);
-            assert!(h.query_by_label("Oak 1").is_none() && h.query_by_label("Spruce 1").is_some());
+            assert!(h.query_all_by_label("Oak 1").next().is_none() && h.query_all_by_label("Spruce 1").next().is_some());
             if size.x > 1000.0 && ppp == 1.0 {
                 // New size… gives the objects picked a size of their own.
                 h.get_by_label("Spruce 1").click();
@@ -17075,13 +17131,13 @@ mod tests {
         h.state_mut().tools.select(Tool::PaintTerrain);
         h.run_steps(5);
         assert_eq!(h.state().doc.map_terrain(), None, "a generated map: its height chose its terrains");
-        assert!(h.query_by_label("By height, for now").is_some());
+        assert!(h.query_all_by_label("By height, for now").next().is_some());
         if let Some(dir) = &dir {
             h.render().unwrap().save(dir.join("unpaint-by-height.png")).unwrap();
         }
         h.state_mut().doc.world.meta.fill = Some(massif_core::TerrainId::ROCK);
         h.run_steps(3);
-        assert!(h.query_by_label("Right button: back to Rock, the map's own terrain.").is_some());
+        assert!(h.query_all_by_label("Right button: back to Rock, the map's own terrain.").next().is_some());
         // The panel scrolled down to it.
         let areas: Vec<(AreaId, Rect)> = h.ctx.data(|d| d.get_temp(Id::unique("massif areas"))).unwrap();
         let panel = areas.into_iter().find(|(id, _)| h.state().layout.current().root.editor_of(*id) == Some(EditorKind::ToolSettings)).map(|(_, r)| r).unwrap();
@@ -17121,7 +17177,7 @@ mod tests {
         h.query_all_by_label("Grass").find(|n| (n.rect().height() - 30.0).abs() < 0.5).expect("the chip").click();
         h.run_steps(3);
         assert!(egui::Popup::is_any_open(&h.ctx), "the picker opens");
-        assert!(h.query_by_label("RECENT").is_some());
+        assert!(h.query_all_by_label("RECENT").next().is_some());
         if let Some(dir) = &dir {
             h.render().unwrap().save(dir.join("paint-terrain-picker.png")).unwrap();
         }
@@ -17177,7 +17233,7 @@ mod tests {
         if let Some(dir) = &dir {
             h.render().unwrap().save(dir.join("paint-terrain-zones-custom.png")).unwrap();
         }
-        assert!(h.query_by_label("Slope from").is_some(), "the zone's editor");
+        assert!(h.query_all_by_label("Slope from").next().is_some(), "the zone's editor");
     }
 
     /// A first-time user finds the Gradient brush: in the Paint row, its
@@ -17199,7 +17255,7 @@ mod tests {
         if let Some(dir) = &dir {
             h.render().unwrap().save(dir.join("gradient-find-tools.png")).unwrap();
         }
-        assert!(h.query_by_label("New").is_some(), "its card says it is new");
+        assert!(h.query_all_by_label("New").next().is_some(), "its card says it is new");
         // Paint terrain's third way to paint.
         h.get_by_label("Gradient").click();
         h.run_steps(3);
@@ -20935,7 +20991,7 @@ mod tests {
         assert_eq!(h.state().settings.backdrop.style, Style::Ridges, "the ridges by default");
         h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Appearance));
         h.run_steps(4);
-        assert!(h.query_by_label("Melt").is_none(), "the waves' settings are not shown under the ridges");
+        assert!(h.query_all_by_label("Melt").next().is_none(), "the waves' settings are not shown under the ridges");
         // The background's settings, at the bottom of the page.
         h.event(egui::Event::PointerMoved(pos2(880.0, 560.0)));
         for _ in 0..12 {
@@ -21520,6 +21576,21 @@ mod tests {
         assert_eq!(scale(&h), 110.0, "⌘−");
         key(&mut h, egui::Key::Num0, Modifiers::COMMAND);
         assert_eq!(scale(&h), 100.0, "⌘0");
+        // ⌘= then ⌘− held (the key repeating, a press a frame): the size
+        // stops at its limits, never past them for a frame.
+        for (k, limit) in [(egui::Key::Equals, UI_SCALE_MAX), (egui::Key::Minus, UI_SCALE_MIN)] {
+            for _ in 0..40 {
+                h.event(egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: true, modifiers: Modifiers::COMMAND });
+                h.run_steps(1);
+                let (z, s) = (h.ctx.zoom_factor(), h.state().settings.ui_scale);
+                assert!((UI_SCALE_MIN..=UI_SCALE_MAX).contains(&z) && (UI_SCALE_MIN..=UI_SCALE_MAX).contains(&s), "{k:?}: zoom {z}, setting {s}");
+            }
+            h.run_steps(2);
+            assert_eq!(h.ctx.zoom_factor(), limit);
+            assert_eq!(h.state().settings.ui_scale, limit);
+        }
+        key(&mut h, egui::Key::Num0, Modifiers::COMMAND);
+        assert_eq!(scale(&h), 100.0, "⌘0");
         // WorldPainter's keys: ⌘ zooms the map, ⌃ (a Mac's) the interface.
         h.state_mut().settings.keys = crate::keymap::Saved { preset: crate::keymap::Preset::WorldPainter, ..Default::default() };
         h.state_mut().settings.reduce_motion = Follow::On;
@@ -21560,6 +21631,63 @@ mod tests {
         assert_eq!(h.state().tools.brush.radius, crate::tools::LARGE_MAX_RADIUS);
         key(&mut h, egui::Key::Minus, Modifiers::SHIFT);
         assert_eq!(h.state().tools.brush.radius, crate::tools::LARGE_MAX_RADIUS - 1.0);
+        // − held at a block: it stays a block.
+        h.state_mut().tools.brush.radius = 3.0;
+        for _ in 0..6 {
+            h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed: true, repeat: true, modifiers: Modifiers::NONE });
+            h.run_steps(1);
+            assert!(h.state().tools.brush.radius >= 1.0);
+        }
+        assert_eq!(h.state().tools.brush.radius, 1.0);
+    }
+
+    /// The size set with the keys shows at the window's top right for a
+    /// moment, 100 % marked as the default, then goes; with motion reduced
+    /// it goes without fading. With MASSIF_SNAPSHOT_DIR, the window with it
+    /// is saved, light and dark.
+    #[test]
+    fn interface_size_tag() {
+        use egui_kittest::kittest::Queryable;
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        // Frames until `secs` have gone by on egui's clock.
+        let wait = |h: &mut egui_kittest::Harness<'static, MassifApp>, secs: f64| {
+            let t0 = h.ctx.input(|i| i.time);
+            while h.ctx.input(|i| i.time) - t0 < secs {
+                h.run_steps(1);
+            }
+        };
+        for theme_choice in [ThemeChoice::Light, ThemeChoice::Dark] {
+            let mut h = harness(theme_choice);
+            h.run_steps(4);
+            assert!(h.query_all_by_label("110 %").next().is_none());
+            h.event(egui::Event::Key { key: egui::Key::Equals, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+            h.run_steps(3);
+            assert!(h.query_all_by_label("110 %").next().is_some(), "shown after ⌘=");
+            assert!(h.query_all_by_label("Default").next().is_none());
+            if let Some(dir) = &dir {
+                let name = if theme_choice == ThemeChoice::Dark { "interface-size-tag-dark.png" } else { "interface-size-tag-light.png" };
+                h.render().unwrap().save(dir.join(name)).unwrap();
+            }
+            h.event(egui::Event::Key { key: egui::Key::Num0, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+            h.run_steps(3);
+            assert!(h.query_all_by_label("100 %").next().is_some() && h.query_all_by_label("Default").next().is_some(), "100 % is the default");
+            // Gone 1.5 s after the last press.
+            wait(&mut h, UI_SIZE_SHOWN + 0.1);
+            h.run_steps(1);
+            assert!(h.query_all_by_label("100 %").next().is_none(), "gone");
+            assert!(h.state().ui_size_shown.is_none());
+            // Motion reduced: shown whole until it goes.
+            h.state_mut().settings.reduce_motion = Follow::On;
+            h.run_steps(2);
+            h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+            h.run_steps(1);
+            // (A test's frame is a quarter of a second.)
+            wait(&mut h, UI_SIZE_SHOWN - 0.6);
+            assert!(h.query_all_by_label("90 %").next().is_some(), "still shown, whole, near the end");
+            wait(&mut h, 0.5);
+            h.run_steps(1);
+            assert!(h.query_all_by_label("90 %").next().is_none(), "gone");
+        }
     }
 
     /// Settings ▸ Accessibility: high contrast and reduced motion as the
@@ -21738,7 +21866,7 @@ mod tests {
             h.get_by_label("Creative / Frozen").click();
             h.run_steps(3);
             assert_eq!(form(&mut h).rules, Preset::Frozen.rules());
-            assert!(h.query_by_label("Save as preset…").is_none(), "a preset is not saved again");
+            assert!(h.query_all_by_label("Save as preset…").next().is_none(), "a preset is not saved again");
             // A rule changed: one's own, saved under a name.
             form(&mut h).rules.keep_inventory = true;
             h.run_steps(3);
@@ -22871,7 +22999,7 @@ mod tests {
             state.query = "beaches".into();
         }
         h.run_steps(4);
-        assert!(h.query_by_label("Terrain graphs").is_none(), "topics without it are hidden");
+        assert!(h.query_all_by_label("Terrain graphs").next().is_none(), "topics without it are hidden");
         h.get_by_label("WorldPainter worlds");
         if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
             h.render().unwrap().save(dir.join("help-search.png")).unwrap();
@@ -23964,7 +24092,7 @@ mod tests {
         if let Some(dir) = &dir {
             h.render().unwrap().save(dir.join("biomes-mod-search.png")).unwrap();
         }
-        assert!(h.query_by_label("Plains").is_none());
+        assert!(h.query_all_by_label("Plains").next().is_none());
         h.get_by_label("Bayou").click();
         h.run_steps(3);
         let reg = &h.state().doc.world.registry;
@@ -23997,7 +24125,7 @@ mod tests {
         h.state_mut().biome_search = "mystic".into();
         h.run_steps(3);
         h.get_by_label("Mystic Grove");
-        assert!(h.query_by_label("Bayou").is_none(), "searched");
+        assert!(h.query_all_by_label("Bayou").next().is_none(), "searched");
 
         // Auto biome's lands choose among them too.
         let groups = crate::panels::biome_choices(&h.state().doc.world.registry, h.state().blocks.catalogue.as_deref());

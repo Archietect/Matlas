@@ -1,0 +1,3 @@
+**The interface's size shows as its keys change it, and held keys stop cleanly at their limits**
+
+⌘+, ⌘− and ⌘0 (⌃ too on a Mac) now show the size they set at the window's top right, "Interface size 110 %", with 100 % marked as the default; it fades out a moment and a half after the last press, or simply goes with Reduce motion on. Holding ⌘− or ⌘+ used to show the interface a step past its smallest or largest size for a frame before it jumped back: it now stops at 50 % and 300 % without a flicker. The graph's zoom, the map's zoom and the brush's size stay at their limits the same way while their keys are held.
