@@ -8,7 +8,7 @@ Every chunk format Massif exports is read: 1.18 to 26.x (including the `dimensio
 
 - **Dimension**: the Overworld, the Nether or the End, those the world has.
 - **Area**: **The whole world**, or **Drawn on the map**: the map shows every chunk the world's region files hold; drag over it to draw the area, or click to pick one region (512 × 512 blocks). The line under it says how many chunks and which blocks.
-- **Heights**: the lowest and highest block kept (the dimension's own heights at first).
+- **Heights**: the lowest and highest block kept (the dimension's own heights at first). A world built taller or deeper than the game's −64 to 320 says so in a data pack's `dimension_type` (as Massif's exports and most tall-world packs do, as a folder or a `.zip` in its `datapacks` folder) or in its `level.dat`: Massif reads it, the packs the world has enabled in their order and not those it has disabled, and keeps the world's build limits, up to −2032 and 2032, so its mountains above 320 and its depths below −64 come in.
 - **Above the ground**: what becomes of what stands on the land.
   - **Keep it**: buildings, trees, overhangs and everything else above the ground are kept block for block, with their states, as sculpted chunks (as 3D Sculpt makes): exported again, they come back unchanged. Each block gets a terrain of its own in the **Imported blocks** group.
   - **Trees as layers**: each kind of tree (oak, spruce, a mod's trees…) becomes an object layer made of up to twelve of the world's own trees, cut out of it, painted where that kind grew at the density it grew; buildings are left out.

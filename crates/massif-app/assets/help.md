@@ -32,7 +32,7 @@ Behind the home screen is the background chosen in **Settings ▸ Appearance ▸
 
 ## A Minecraft world
 **File ▸ Import Minecraft World…** (or **Import a Minecraft world…** on the home screen) makes a map of a Minecraft Java world: pick its folder, or drop it, its `level.dat` or a region file on the window. Worlds of every version Massif exports are read, 1.12 and older to 26.x, and mods' blocks and biomes keep their ids. The dialog asks:
-- **Dimension**, and the **Area**: the whole world, or drawn on the map of its chunks (drag; a click picks a region of 512 × 512 blocks); the **Heights** kept.
+- **Dimension**, and the **Area**: the whole world, or drawn on the map of its chunks (drag; a click picks a region of 512 × 512 blocks); the **Heights** kept, the world's own at first: a world taller or deeper than the game's (a data pack's `dimension_type`, zipped or not, or its `level.dat`) keeps its build limits, up to −2032 and 2032.
 - **Above the ground**: **Keep it** keeps buildings, trees and overhangs block for block as sculpted chunks, so they come back unchanged on export; **Trees as layers** makes each kind of tree an object layer of the world's own trees, painted where they grew; **Drop it** brings the land alone.
 - Plants, snow and carpets as ground covers; ground of mixed blocks as terrains mixing them; biomes; caves and the underground as sculpted chunks (much memory).
 Each column gets the height of its ground, its top block as terrain (a terrain of the map with that block on top, or a new one in the **Imported** group), its water or lava, and its biome. The import report lists what came in, the terrains made and the blocks left out.

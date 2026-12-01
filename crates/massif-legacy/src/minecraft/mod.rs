@@ -91,11 +91,18 @@ pub struct McWorld {
     pub seed: i64,
     pub spawn: Option<[i32; 3]>,
     pub dimensions: Vec<McDimension>,
+    /// Build limits a dimension's type gives, `min_y..max_y`, where the
+    /// world says them (its data packs, or its level.dat): a world taller
+    /// or deeper than the game's own.
+    pub limits: Vec<(DimensionKind, (i32, i32))>,
 }
 
 impl McWorld {
     /// The heights of a dimension of this world.
     pub fn heights(&self, kind: DimensionKind) -> (i32, i32) {
+        if let Some(&(_, limits)) = self.limits.iter().find(|(k, _)| *k == kind) {
+            return limits;
+        }
         match kind {
             DimensionKind::Overworld if self.data_version >= 2825 || self.data_version == 0 => (-64, 320),
             _ => (0, 256),
@@ -202,8 +209,108 @@ fn world_at(root: &Path) -> McWorld {
         {
             world.spawn = Some([p[0], p[1], p[2]]);
         }
+        // A dimension type written into level.dat itself (1.18's custom
+        // worlds).
+        for kind in [DimensionKind::Overworld, DimensionKind::Nether, DimensionKind::End] {
+            if let Some(t) = data(&["WorldGenSettings", "dimensions", dimension_id(kind), "type"])
+                && let (Some(min_y), Some(height)) = (field(&t, &["min_y"]).and_then(as_i64), field(&t, &["height"]).and_then(as_i64))
+                && let Some(limits) = limits_of(min_y, height)
+            {
+                world.limits.push((kind, limits));
+            }
+        }
+        let packs = |key: &str| match data(&["DataPacks", key]) {
+            Some(fastnbt::Value::List(l)) => Some(l.into_iter().filter_map(|v| if let fastnbt::Value::String(s) = v { Some(s) } else { None }).collect::<Vec<_>>()),
+            _ => None,
+        };
+        let (enabled, disabled) = (packs("Enabled"), packs("Disabled").unwrap_or_default());
+        for (kind, limits) in pack_limits(&root.join("datapacks"), enabled.as_deref(), &disabled) {
+            world.limits.retain(|(k, _)| *k != kind);
+            world.limits.push((kind, limits));
+        }
+    } else {
+        world.limits = pack_limits(&root.join("datapacks"), None, &[]);
     }
     world
+}
+
+/// The id of a dimension, as level.dat and data packs name it.
+fn dimension_id(kind: DimensionKind) -> &'static str {
+    match kind {
+        DimensionKind::Overworld => "minecraft:overworld",
+        DimensionKind::Nether => "minecraft:the_nether",
+        DimensionKind::End => "minecraft:the_end",
+    }
+}
+
+/// Build limits `min_y..min_y + height`, when the game would take them:
+/// multiples of 16, within its bounds.
+fn limits_of(min_y: i64, height: i64) -> Option<(i32, i32)> {
+    let max_y = min_y + height;
+    (height >= 16 && min_y % 16 == 0 && height % 16 == 0 && min_y >= -2032 && max_y <= 2032).then_some((min_y as i32, max_y as i32))
+}
+
+/// The build limits the data packs in `dir` give the game's dimensions:
+/// those of `enabled` in its order (`file/<name>`), the last one winning
+/// as in the game, else every pack in the folder by name; those
+/// `disabled` left out. Folders and zipped packs alike.
+pub fn pack_limits(dir: &Path, enabled: Option<&[String]>, disabled: &[String]) -> Vec<(DimensionKind, (i32, i32))> {
+    let names: Vec<String> = match enabled {
+        Some(list) => list.iter().filter_map(|n| n.strip_prefix("file/")).map(str::to_owned).collect(),
+        None => {
+            let mut all: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            all.sort();
+            all
+        }
+    };
+    let mut out: Vec<(DimensionKind, (i32, i32))> = Vec::new();
+    for name in names.iter().filter(|n| !disabled.iter().any(|d| d.strip_prefix("file/") == Some(n.as_str()))) {
+        let path = dir.join(name);
+        for kind in [DimensionKind::Overworld, DimensionKind::Nether, DimensionKind::End] {
+            let inner = format!("data/minecraft/dimension_type/{}.json", dimension_id(kind).trim_start_matches("minecraft:"));
+            let text = if path.is_dir() { std::fs::read(path.join(&inner)).ok() } else { std::fs::read(&path).ok().and_then(|zip| zip_entry(&zip, &inner)) };
+            let Some(json) = text.and_then(|t| serde_json::from_slice::<serde_json::Value>(&t).ok()) else { continue };
+            if let (Some(min_y), Some(height)) = (json.get("min_y").and_then(|v| v.as_i64()), json.get("height").and_then(|v| v.as_i64()))
+                && let Some(limits) = limits_of(min_y, height)
+            {
+                out.retain(|(k, _)| *k != kind);
+                out.push((kind, limits));
+            }
+        }
+    }
+    out
+}
+
+/// The file `name` of a zip archive, stored or deflated; `None` when it is
+/// not there or cannot be read.
+fn zip_entry(zip: &[u8], name: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let u16_at = |o: usize| zip.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize);
+    let u32_at = |o: usize| zip.get(o..o + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+    // The end of the central directory: its signature, from the end.
+    let end = (0..zip.len().saturating_sub(21)).rev().take(65_557).find(|&o| u32_at(o) == Some(0x0605_4b50))?;
+    let (count, mut at) = (u16_at(end + 10)?, u32_at(end + 16)?);
+    for _ in 0..count {
+        if u32_at(at)? != 0x0201_4b50 {
+            return None;
+        }
+        let (method, size, name_len, extra, comment, local) = (u16_at(at + 10)?, u32_at(at + 20)?, u16_at(at + 28)?, u16_at(at + 30)?, u16_at(at + 32)?, u32_at(at + 42)?);
+        if zip.get(at + 46..at + 46 + name_len)? == name.as_bytes() {
+            let start = local + 30 + u16_at(local + 26)? + u16_at(local + 28)?;
+            let data = zip.get(start..start + size)?;
+            return match method {
+                0 => Some(data.to_vec()),
+                8 => {
+                    let mut out = Vec::new();
+                    flate2::read::DeflateDecoder::new(data).read_to_end(&mut out).ok()?;
+                    Some(out)
+                }
+                _ => None,
+            };
+        }
+        at += 46 + name_len + extra + comment;
+    }
+    None
 }
 
 /// The chunks each region file holds (by `z * 32 + x`), read from their

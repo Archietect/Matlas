@@ -152,3 +152,76 @@ fn trees_become_object_layers() {
     assert!(imported.registry.object_layers.iter().any(|l| l.name.contains("Oak")), "{:?}", imported.registry.object_layers.iter().map(|l| &l.name).collect::<Vec<_>>());
     assert!(imported.dims[0].voxels.is_empty(), "nothing sculpted");
 }
+
+/// A world taller and deeper than the game's (its data pack's dimension
+/// type, as the export writes it): imported within its own build limits,
+/// its ground above 320 kept rather than cut at the game's.
+#[test]
+fn a_world_of_custom_height_keeps_its_limits() {
+    let mut w = map();
+    let dim = &mut w.dims[0];
+    (dim.min_y, dim.max_y) = (-256, 1024);
+    let p = dim.ground().positions().next().unwrap();
+    let t = dim.ground_mut().tile_mut(p).unwrap();
+    for i in 0..massif_core::TILE_AREA {
+        t.top.set(i, 900.0);
+        t.objects.set(i, 0);
+    }
+    let a = tmp("tall");
+    let options = ExportOptions { target: Target::release("1.21.11").unwrap(), ..ExportOptions::default() };
+    export(&w.snapshot(), &a, &options, &Progress::default()).unwrap();
+    let world = scan(std::slice::from_ref(&a)).unwrap();
+    assert_eq!(world.heights(DimensionKind::Overworld), (-256, 1024), "the data pack's limits");
+    let opts = Options::new(&world, DimensionKind::Overworld);
+    assert_eq!((opts.min_y, opts.max_y), (-256, 1024));
+    let (imported, _) = massif_legacy::minecraft::import(&world, &opts, None).unwrap();
+    let dim = &imported.dims[0];
+    assert_eq!((dim.min_y, dim.max_y), (-256, 1024));
+    let (ox, oz) = p.origin();
+    let top = massif_core::ops::height_at(dim, 0, ox + 5, oz + 5, massif_core::ops::Surface::Top).unwrap();
+    assert!((898.0..=901.0).contains(&top), "the ground above 320 comes back: {top}");
+    std::fs::remove_dir_all(&a).ok();
+}
+
+/// A zipped data pack's dimension types, the level.dat's list deciding
+/// which packs count.
+#[test]
+fn a_zipped_data_pack_gives_the_limits() {
+    let dir = tmp("zipped");
+    let packs = dir.join("datapacks");
+    std::fs::create_dir_all(&packs).unwrap();
+    let json = br#"{"min_y": -2032, "height": 4064, "logical_height": 4064}"#;
+    let name = b"data/minecraft/dimension_type/overworld.json";
+    let mut zip = Vec::new();
+    let u16le = |v: usize| (v as u16).to_le_bytes();
+    let u32le = |v: usize| (v as u32).to_le_bytes();
+    zip.extend(u32le(0x0403_4b50));
+    zip.extend([20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    zip.extend(u32le(json.len()));
+    zip.extend(u32le(json.len()));
+    zip.extend(u16le(name.len()));
+    zip.extend(u16le(0));
+    zip.extend(name);
+    zip.extend(json);
+    let central = zip.len();
+    zip.extend(u32le(0x0201_4b50));
+    zip.extend([20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    zip.extend(u32le(json.len()));
+    zip.extend(u32le(json.len()));
+    zip.extend(u16le(name.len()));
+    zip.extend([0; 12]);
+    zip.extend(u32le(0));
+    zip.extend(name);
+    let size = zip.len() - central;
+    zip.extend(u32le(0x0605_4b50));
+    zip.extend([0, 0, 0, 0, 1, 0, 1, 0]);
+    zip.extend(u32le(size));
+    zip.extend(u32le(central));
+    zip.extend(u16le(0));
+    std::fs::write(packs.join("tall.zip"), &zip).unwrap();
+    use massif_legacy::minecraft::pack_limits;
+    assert_eq!(pack_limits(&packs, None, &[]), vec![(DimensionKind::Overworld, (-2032, 2032))]);
+    assert_eq!(pack_limits(&packs, Some(&["vanilla".into(), "file/tall.zip".into()]), &[]), vec![(DimensionKind::Overworld, (-2032, 2032))]);
+    assert!(pack_limits(&packs, None, &["file/tall.zip".into()]).is_empty(), "a disabled pack counts for nothing");
+    std::fs::remove_dir_all(&dir).ok();
+}
