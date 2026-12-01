@@ -64,6 +64,9 @@ pub(super) struct P {
     /// coarser level (0: from where it lies; version 3 warps it so that
     /// the large valleys wind rather than follow the coarse grid).
     pub warp: f32,
+    /// Whether what settles under the base level stops at it (version 3):
+    /// without, a river's whole load could pile on one sample of the sea.
+    pub cap: bool,
 }
 
 impl P {
@@ -85,6 +88,7 @@ impl P {
             seed: ctx.seed,
             base: ctx.params.f("base").max(ctx.space.sea_level),
             warp: 0.0,
+            cap: false,
         }
     }
 }
@@ -297,6 +301,7 @@ fn level(p: &P, h: &mut [f32], worn: &mut [f32], laid: &mut [f32], n: usize, sp:
                 let top = if lowest[k] == f32::MAX { before[k] } else { lowest[k].max(before[k]) };
                 (top - h[k]).max(0.0)
             };
+            let room = if p.cap && h[k] < p.base { room.min(p.base - h[k]) } else { room };
             let dep = (q * frac).min(room);
             h[k] += dep;
             laid[k] += dep;
@@ -397,9 +402,10 @@ pub(super) fn erosion_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn(
 }
 
 /// Version 3: the same, each level's change warped as it is brought to
-/// the finer one ([`up_warp`]).
+/// the finer one ([`up_warp`]), and nothing laid above the base level
+/// where the water has left.
 pub(super) fn erosion3_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
-    erode(ctx, inputs, cancel, P { warp: WARP, ..P::of(ctx) })
+    erode(ctx, inputs, cancel, P { warp: WARP, cap: true, ..P::of(ctx) })
 }
 
 /// How far version 3 warps each level's change, in coarse samples.
