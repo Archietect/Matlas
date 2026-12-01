@@ -2098,7 +2098,9 @@ to the shared one.)
   shortcut, still melts sculpted matter in 3D, Taubin's smoothing.)
 - **Paint terrain** paints the terrain chosen in Terrain or Blocks, or a
   noise of several, on the columns under the brush and on the matter
-  sculpted there; the right button puts back the map's own terrain.
+  sculpted there; the right button puts back the map's own terrain. On the
+  map too, Paint terrain, the Gradient brush and Auto paint repaint the
+  matter sculpted over the columns they paint.
 - The map's other brushes — Flatten, Set height, Roughen, the Gradient
   brush, Paint biome, Auto paint and Auto biome, ground covers, objects,
   tree sizes, pockets, combined layers, the Water brush, the slabs — act on

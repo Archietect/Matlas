@@ -34,7 +34,9 @@ Each sculpted block can keep a terrain of its own: matter pushed out (an
 extruded ledge, an overhang, a bump) takes the terrain of the blocks it was
 pushed from, so a sand wall gives a sand ledge, while the ground left under
 it keeps its own — nothing is stretched from the ground up. 3D **Paint**
-repaints sculpted matter too. Matter that keeps no terrain of its own
+repaints sculpted matter too, and so does painting the terrain on the map
+(Paint terrain, the Gradient brush, Auto paint): the matter sculpted over
+the columns painted follows them again, so the paint shows on it. Matter that keeps no terrain of its own
 follows the column: the terrain of its surface where it is open to the sky,
 rock under something else.
 

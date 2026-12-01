@@ -1922,17 +1922,22 @@ pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Strok
                 let amp = tools.roughness * brush.strength * dt * 4.0 * share;
                 ops::roughen(&mut edit, brush, x, z, if invert { -amp } else { amp }, stroke.salt >> 7, surface);
             }
-            Tool::PaintTerrain => match (stroke.back.filter(|_| invert), &zones, &pattern) {
-                // The inverse puts back the map's own terrain, or the one
-                // the zones call for.
-                (Some(back), _, _) => ops::paint_terrain(&mut edit, brush, x, z, back, stroke.salt),
-                (None, Some(zones), _) => ops::paint_by_zones(&mut edit, brush, x, z, stroke.salt, zones, (sea, lava)),
-                (None, None, Some(pattern)) => ops::paint_pattern(&mut edit, brush, x, z, stroke.salt, pattern),
-                (None, None, None) => ops::paint_terrain(&mut edit, brush, x, z, TerrainId(tools.terrain), stroke.salt),
-            },
+            Tool::PaintTerrain => {
+                match (stroke.back.filter(|_| invert), &zones, &pattern) {
+                    // The inverse puts back the map's own terrain, or the one
+                    // the zones call for.
+                    (Some(back), _, _) => ops::paint_terrain(&mut edit, brush, x, z, back, stroke.salt),
+                    (None, Some(zones), _) => ops::paint_by_zones(&mut edit, brush, x, z, stroke.salt, zones, (sea, lava)),
+                    (None, None, Some(pattern)) => ops::paint_pattern(&mut edit, brush, x, z, stroke.salt, pattern),
+                    (None, None, None) => ops::paint_terrain(&mut edit, brush, x, z, TerrainId(tools.terrain), stroke.salt),
+                }
+                // What was sculpted over the columns takes their new terrain.
+                ops::paint_sculpted(&mut edit, brush, x, z, |_, _| None);
+            }
             Tool::Gradient => {
                 if let Some(g) = &gradient {
                     ops::paint_gradient(&mut edit, brush, x, z, stroke.salt, g, tools.gradient.layout, &mut stroke.sides);
+                    ops::paint_sculpted(&mut edit, brush, x, z, |_, _| None);
                 }
             }
             Tool::PaintBiome => {
@@ -1982,6 +1987,7 @@ pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Strok
                         (None, Some(zones)) => ops::paint_by_zones(&mut edit, brush, x, z, stroke.salt, zones, (sea, lava)),
                         (None, None) => {}
                     }
+                    ops::paint_sculpted(&mut edit, brush, x, z, |_, _| None);
                 }
                 if !below.is_empty() {
                     dabs.push((x, z, stroke.salt));
@@ -1999,16 +2005,17 @@ pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Strok
                 }
                 _ => ops::paint_biome(&mut edit, brush, x, z, BiomeId(0), stroke.salt),
             },
-            Tool::AutoPaint => match (&theme, &reader) {
-                (Some((theme, sea)), _) => ops::paint_terrain_with(&mut edit, brush, x, z, stroke.salt, |h| {
-                    theme.terrain(h - 1.0, 0.0, *sea, 0.0)
-                }),
-                (None, Some(reader)) => {
-                    let classes = stroke.classes.get_or_insert_with(|| massif_core::auto::Classes::new(false));
-                    stroke.changed += ops::auto_paint(&mut edit, brush, x, z, stroke.salt, reader, classes)
+            Tool::AutoPaint => {
+                match (&theme, &reader) {
+                    (Some((theme, sea)), _) => ops::paint_terrain_with(&mut edit, brush, x, z, stroke.salt, |h| theme.terrain(h - 1.0, 0.0, *sea, 0.0)),
+                    (None, Some(reader)) => {
+                        let classes = stroke.classes.get_or_insert_with(|| massif_core::auto::Classes::new(false));
+                        stroke.changed += ops::auto_paint(&mut edit, brush, x, z, stroke.salt, reader, classes)
+                    }
+                    (None, None) => {}
                 }
-                (None, None) => {}
-            },
+                ops::paint_sculpted(&mut edit, brush, x, z, |_, _| None);
+            }
             Tool::Water => {
                 let level = if invert { NO_FLUID } else { stroke.water_to.unwrap_or(tools.water_level) };
                 ops::set_fluid(&mut edit, brush, x, z, level);
@@ -2207,11 +2214,12 @@ pub fn sculpt_dab(doc: &mut Document, tools: &ToolState, stroke: &mut SculptStro
             }
             // The matter sculpting moved keeps its own terrain: it is
             // painted too (back to the column's with the inverse).
+            // The zones' terrain is the column's, as the inverse's.
             let painted = TerrainId(tools.terrain);
-            match (inverse, &pattern) {
-                (true, _) => voxel::paint_sculpted(&mut edit, &brush, x, z, |_, _| None),
-                (false, Some(pattern)) => voxel::paint_sculpted(&mut edit, &brush, x, z, |px, pz| pattern.terrain(px, pz)),
-                (false, None) => voxel::paint_sculpted(&mut edit, &brush, x, z, |_, _| Some(painted)),
+            match (inverse || zones.is_some(), &pattern) {
+                (true, _) => ops::paint_sculpted(&mut edit, &brush, x, z, |_, _| None),
+                (false, Some(pattern)) => ops::paint_sculpted(&mut edit, &brush, x, z, |px, pz| pattern.terrain(px, pz)),
+                (false, None) => ops::paint_sculpted(&mut edit, &brush, x, z, |_, _| Some(painted)),
             };
             1
         }
@@ -4162,6 +4170,67 @@ mod tests {
                 assert_eq!((terrain(20, 40), terrain(40, 40)), (ground, sand.0), "{mode:?}: no paint without the theme");
             }
         }
+    }
+
+    /// Paint terrain on the map reaches what was sculpted in 3D: a shore
+    /// raised out of sand keeps the sand it was made of, and grass painted
+    /// over it on the map used to leave it sand (Deveris's patches of sand
+    /// round a lake). A stroke elsewhere leaves the sculpted chunks alone.
+    #[test]
+    fn paint_on_the_map_reaches_sculpted_matter() {
+        use massif_core::voxel::ChunkPos;
+        let mut d = doc();
+        let mut tools = ToolState::default();
+        let reg = d.world.registry.clone();
+        let (sand, grass) = (reg.terrain_by_name("Sand").unwrap(), reg.terrain_by_name("Grass").unwrap());
+        let block_top_at = |d: &Document, x, z| massif_core::compose::block_top(height(d, x, z));
+        let ground = block_top_at(&d, 40, 40);
+        // A mound of sand sculpted over (36..44, 36..44), four blocks high.
+        d.history.begin("Sculpt", 0);
+        {
+            let mut e = d.history.edit(&mut d.world, 0);
+            for x in 36..44 {
+                for z in 36..44 {
+                    for y in ground..ground + 4 {
+                        let pos = ChunkPos::containing(x, y, z);
+                        let (x0, y0, z0) = pos.origin();
+                        let c = e.voxel_chunk_mut(pos);
+                        c.set(x - x0, y - y0, z - z0, 255);
+                        c.set_terrain(x - x0, y - y0, z - z0, Some(sand));
+                    }
+                }
+            }
+        }
+        d.commit();
+        assert_eq!(probe(&d, 40, 40).unwrap().terrain, sand.0, "the mound is sand");
+        let chunks = d.dimension().voxels.len();
+        tools.select(Tool::PaintTerrain);
+        tools.terrain = grass.0;
+        tools.brush.strength = 1.0;
+        tools.brush.radius = 12.0;
+        tools.brush.profile = massif_core::Profile::Constant;
+        let paint = |d: &mut Document, tools: &ToolState, at: (f32, f32)| {
+            let (stroke, _) = begin_stroke(d, tools, at, false, false);
+            let mut stroke = stroke.unwrap();
+            continue_stroke(d, tools, &mut stroke, at, 0.1);
+            end_stroke(d, stroke);
+        };
+        // Far from the mound: its chunks untouched, none made.
+        let before = d.dimension().voxels.iter().map(|(p, c)| (p, c.clone())).collect::<Vec<_>>();
+        paint(&mut d, &tools, (100.5, 100.5));
+        assert_eq!(d.dimension().voxels.len(), chunks);
+        for (p, c) in &before {
+            assert!(std::sync::Arc::ptr_eq(c, d.dimension().voxels.get_shared(*p).as_ref().unwrap()), "{p:?} was taken for the step");
+        }
+        // Over the mound: grass, on top of it as on the ground around.
+        paint(&mut d, &tools, (40.5, 40.5));
+        for (x, z) in [(40, 40), (36, 36), (43, 43), (46, 40)] {
+            assert_eq!(probe(&d, x, z).unwrap().terrain, grass.0, "({x}, {z})");
+        }
+        assert!(block_top_at(&d, 40, 40) >= ground + 4, "the mound stays");
+        // One step undoes both.
+        d.undo();
+        assert_eq!(probe(&d, 40, 40).unwrap().terrain, sand.0);
     }
 
     #[test]

@@ -692,6 +692,24 @@ pub fn paint_terrain(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, terrain: 
     paint_plane(edit, brush, cx, cz, salt, terrain.0, None, None, |t| &mut t.terrain);
 }
 
+/// Paint the matter sculpting moved in the columns under the brush, its
+/// filter and the selection heeded as the ground's paint heeds them (see
+/// [`crate::voxel::paint_sculpted`]): `terrain(x, z)` gives what each
+/// column's matter is painted with, `None` its column's terrain again. Paint
+/// laid on the ground's columns reaches what was sculpted over them this way,
+/// which otherwise keeps the terrain it was made of.
+pub fn paint_sculpted(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, terrain: impl Fn(i32, i32) -> Option<TerrainId> + Sync) -> usize {
+    if edit.dim().voxels.is_empty() {
+        return 0;
+    }
+    let dab = Dab::new(edit, brush, cx, cz);
+    if dab.idle {
+        return 0;
+    }
+    let footprint = BlockRect::around(cx, cz, brush.reach());
+    crate::voxel::paint_sculpted_where(edit, footprint, |x, z| dab.weight(x, z) >= 0.5, terrain)
+}
+
 /// Paint a biome. `salt` should change from dab to dab.
 pub fn paint_biome(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, biome: BiomeId, salt: u64) {
     paint_plane(edit, brush, cx, cz, salt, biome.0, None, None, |t| &mut t.biome);

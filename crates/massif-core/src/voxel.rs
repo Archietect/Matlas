@@ -1194,31 +1194,64 @@ impl Terrains {
 /// column's own, again). The levels are painted apart; this reaches the
 /// matter sculpting moved, which keeps its own terrain.
 pub fn paint_sculpted(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, terrain: impl Fn(i32, i32) -> Option<crate::registry::TerrainId> + Sync) -> usize {
-    let footprint = BlockRect::around(cx, cz, brush.reach().max(brush.radius));
-    let positions: Vec<ChunkPos> = footprint.tiles().flat_map(|t| edit.dim().voxels.in_tile(t).map(|(p, _)| p).collect::<Vec<_>>()).collect();
-    if positions.is_empty() {
-        return 0;
-    }
-    let changed = std::sync::atomic::AtomicUsize::new(0);
     let selection = edit.dim().selection.clone();
-    edit.par_voxels(&positions, |pos, chunk| {
-        let (x0, y0, z0) = pos.origin();
+    let painted = |x: i32, z: i32| brush.weight(x as f32 + 0.5 - cx, z as f32 + 0.5 - cz) >= 0.5 && !selection.as_ref().is_some_and(|s| s.get(x, z) < crate::selection::HALF);
+    paint_sculpted_where(edit, BlockRect::around(cx, cz, brush.reach().max(brush.radius)), painted, terrain)
+}
+
+/// [`paint_sculpted`] in the columns of `footprint` that `painted` takes.
+pub fn paint_sculpted_where(edit: &mut Edit, footprint: BlockRect, painted: impl Fn(i32, i32) -> bool + Sync, terrain: impl Fn(i32, i32) -> Option<crate::registry::TerrainId> + Sync) -> usize {
+    // The voxels of `chunk` the brush paints, through `f`.
+    let reached = |pos: ChunkPos, chunk: &VoxelChunk, f: &mut dyn FnMut(i32, i32, i32, Option<crate::registry::TerrainId>) -> bool| {
+        let (x0, _, z0) = pos.origin();
         for lz in 0..SIZE {
             for lx in 0..SIZE {
                 let (x, z) = (x0 + lx, z0 + lz);
-                if brush.weight(x as f32 + 0.5 - cx, z as f32 + 0.5 - cz) < 0.5 || selection.as_ref().is_some_and(|s| s.get(x, z) < crate::selection::HALF) {
+                if !painted(x, z) {
                     continue;
                 }
                 let t = terrain(x, z);
                 for ly in 0..SIZE {
-                    if chunk.solid(lx, ly, lz) && chunk.terrain(lx, ly, lz) != t {
-                        chunk.set_terrain(lx, ly, lz, t);
-                        changed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if chunk.solid(lx, ly, lz) && chunk.terrain(lx, ly, lz) != t && !f(lx, ly, lz, t) {
+                        return;
                     }
                 }
             }
         }
-        let _ = y0;
+    };
+    // Only the chunks the brush changes are taken for the step: a stroke
+    // on the map goes over sculpted chunks without waking them.
+    let positions: Vec<ChunkPos> = footprint
+        .tiles()
+        .flat_map(|t| edit.dim().voxels.in_tile(t).map(|(p, _)| p).collect::<Vec<_>>())
+        .filter(|&p| {
+            let (x0, _, z0) = p.origin();
+            if x0 + SIZE <= footprint.x0 || x0 >= footprint.x1 || z0 + SIZE <= footprint.z0 || z0 >= footprint.z1 {
+                return false;
+            }
+            let chunk = edit.dim().voxels.get(p).expect("a chunk of the tile");
+            let mut any = false;
+            reached(p, chunk, &mut |_, _, _, _| {
+                any = true;
+                false
+            });
+            any
+        })
+        .collect();
+    if positions.is_empty() {
+        return 0;
+    }
+    let changed = std::sync::atomic::AtomicUsize::new(0);
+    edit.par_voxels(&positions, |pos, chunk| {
+        let mut set = Vec::new();
+        reached(pos, chunk, &mut |lx, ly, lz, t| {
+            set.push((lx, ly, lz, t));
+            true
+        });
+        changed.fetch_add(set.len(), std::sync::atomic::Ordering::Relaxed);
+        for (lx, ly, lz, t) in set {
+            chunk.set_terrain(lx, ly, lz, t);
+        }
     });
     changed.into_inner()
 }
