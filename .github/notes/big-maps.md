@@ -1,0 +1,2 @@
+**Larger maps, as an experiment**
+New maps may now be wider than 65,536 blocks: turn on **Settings ▸ Experimental ▸ Larger maps** and the home screen takes sizes up to 262,144 blocks a side. Under the size, it says how much memory the map will take (about 12 KB for every 128 × 128 blocks, so about 12 GB at 131,072 a side), in red when that is more than the computer can spare. Such maps open, save and export as any other, but take minutes to make and the editor is slower over them: making them fast comes later. Without the setting nothing changes.

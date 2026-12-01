@@ -49,6 +49,8 @@ pub struct NewMap {
     pub template: Option<Template>,
     /// The block palettes to make it of (those of Massif, the player's).
     pub palettes: Vec<BlockPalette>,
+    /// It may be wider than 65,536 blocks (Settings ▸ Experimental).
+    pub large_maps: bool,
     preview: Option<(String, TextureHandle)>,
     /// The preview being drawn on a thread of its own, for these settings.
     previewing: Option<(String, Receiver<egui::ColorImage>)>,
@@ -80,6 +82,7 @@ impl NewMap {
             template_preview: None,
             drawing: None,
             rows: 6.0 * (ROW_H + 14.0) - 14.0,
+            large_maps: false,
         }
     }
 
@@ -523,8 +526,19 @@ impl Home {
                 rows = Some(rows.map_or(r, |all| all.union(r)));
             };
             row(ui, tr!("Size"), &mut |ui| {
-                crate::widgets::size_pair(ui, "home size", &mut nm.width, &mut nm.depth, MAP_SIDES, whole_tiles, tr!("whole tiles of 128 blocks"));
+                let sides = if nm.large_maps { LARGE_MAP_SIDES } else { MAP_SIDES };
+                // The larger maps turned off again: back within the limit.
+                (nm.width, nm.depth) = (nm.width.clamp(*sides.start(), *sides.end()), nm.depth.clamp(*sides.start(), *sides.end()));
+                crate::widgets::size_pair(ui, "home size", &mut nm.width, &mut nm.depth, sides, whole_tiles, tr!("whole tiles of 128 blocks"));
             });
+            if let Some((warning, too_much)) = size_warning(nm.width, nm.depth, crate::report::ram_bytes()) {
+                let ink = if too_much { pal.danger } else { art_weak(&pal) };
+                let g = ui.painter().layout(warning.clone(), FontId::proportional(11.5), ink, left - 76.0);
+                let (rect, response) = ui.allocate_exact_size(vec2(left, g.size().y), Sense::hover());
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &warning));
+                paint_on_art(ui.painter(), pos2(rect.left() + 76.0, rect.top()), g, &pal, too_much.then_some(pal.danger));
+                ui.add_space(8.0);
+            }
             row(ui, tr!("Height"), &mut |ui| limits(ui, &mut nm.params.min_y, &mut nm.params.max_y));
             row(ui, tr!("Land"), &mut |ui| {
                 let shown = nm.template.map_or(crate::i18n::tr_name(nm.params.landform.label()), |t| crate::i18n::tr_name(t.label()));
@@ -1191,10 +1205,46 @@ fn ago(t: std::time::SystemTime) -> String {
 
 /// The sides a new map may have, in blocks.
 const MAP_SIDES: std::ops::RangeInclusive<i32> = 128..=65536;
+/// The sides it may have with Settings ▸ Experimental ▸ Larger maps on.
+pub(crate) const LARGE_MAP_SIDES: std::ops::RangeInclusive<i32> = 128..=262_144;
 
-/// A side of a map made whole tiles: the nearest multiple of 128 blocks.
+/// A side of a map made whole tiles: the nearest multiple of 128 blocks
+/// (the field keeps it within the sides allowed).
 fn whole_tiles(v: i32) -> i32 {
-    ((v as f64 / 128.0).round() as i32 * 128).clamp(*MAP_SIDES.start(), *MAP_SIDES.end())
+    ((v as f64 / 128.0).round() as i32 * 128).clamp(*LARGE_MAP_SIDES.start(), *LARGE_MAP_SIDES.end())
+}
+
+/// What a tile of a new map takes in memory, compressed (measured on
+/// generated maps: a 44,544 × 33,536 one saved is 1 GB for 91,176 tiles).
+const TILE_BYTES: u64 = 12_000;
+
+/// A number with its thousands apart: 131,072.
+pub(crate) fn thousands(n: i32) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (k, c) in digits.chars().enumerate() {
+        if k > 0 && (digits.len() - k).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// What to say under the size of a new map wider than 65,536 blocks a
+/// side: that it is experimental, and the memory it takes against the
+/// computer's (`ram`); true when it is more than the computer can spare.
+fn size_warning(width: i32, depth: i32, ram: Option<u64>) -> Option<(String, bool)> {
+    if width.max(depth) <= *MAP_SIDES.end() {
+        return None;
+    }
+    let tiles = (width / 128) as u64 * (depth / 128) as u64;
+    let needs = tiles * TILE_BYTES;
+    let size = crate::panels::human(needs);
+    Some(match ram {
+        Some(ram) if needs > ram / 2 => (tr!("Experimental: a map this large takes about {size} of memory, more than this computer's {ram} can spare. Massif may slow to a crawl or close.", size, ram = crate::panels::human(ram)), true),
+        _ => (tr!("Experimental: a map this large takes about {size} of memory, minutes to make, and the editor is slower over it.", size), false),
+    })
 }
 
 /// A setting of the new map: its name on the left (written on the
@@ -1753,5 +1803,27 @@ mod backdrop_tests {
                 h.render().unwrap().save(dir.join("new-map-size-snapped.png")).unwrap();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    /// No word under a map within the old limit; past it, the memory it
+    /// takes (12 KB a tile), plainly too much for a computer that cannot
+    /// spare it.
+    #[test]
+    fn a_larger_map_says_what_it_takes() {
+        assert_eq!(size_warning(65_536, 65_536, Some(8 << 30)), None);
+        let (text, too_much) = size_warning(131_072, 131_072, Some(64 << 30)).unwrap();
+        assert!(!too_much && text.contains("11.7 GiB"), "{text}");
+        let (text, too_much) = size_warning(131_072, 65_536, Some(8 << 30)).unwrap();
+        assert!(too_much && text.contains("5.9 GiB") && text.contains("8.0 GiB"), "{text}");
+        assert!(size_warning(262_144, 262_144, None).is_some_and(|(_, too_much)| !too_much), "unknown memory: no alarm");
+        assert_eq!(whole_tiles(300_000), *LARGE_MAP_SIDES.end());
+        assert_eq!(thousands(262_144), "262,144");
+        assert_eq!(thousands(-1_000), "-1,000");
+        assert_eq!(thousands(512), "512");
     }
 }

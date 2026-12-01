@@ -77,6 +77,8 @@ mod settings_backup;
 mod share;
 #[cfg(test)]
 mod memory_tests;
+#[cfg(test)]
+mod big_map_tests;
 mod sounds;
 mod textures;
 mod tiles;

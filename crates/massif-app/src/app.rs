@@ -74,6 +74,8 @@ struct DepotLink {
 #[serde(default)]
 struct Settings {
     theme: ThemeChoice,
+    /// New maps may be wider than 65,536 blocks (Settings ▸ Experimental).
+    large_maps: bool,
     recent: Vec<PathBuf>,
     solo: bool,
     /// Where the light of the map comes from (R and L turn it).
@@ -225,12 +227,14 @@ enum PrefsSection {
     Graphics,
     Export,
     Developer,
+    Experimental,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: ThemeChoice::System,
+            large_maps: false,
             recent: Vec::new(),
             solo: false,
             light: crate::map_render::DEFAULT_LIGHT,
@@ -1117,12 +1121,14 @@ impl MassifApp {
         let mut action = None;
         let animate = self.settings.animate_backdrop;
         let background = self.settings.backdrop;
+        let large_maps = self.settings.large_maps;
         let update = self.update_offer().map(|r| r.tag_name.trim_start_matches('v').to_owned());
         let palettes = self.all_palettes();
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
             if let Some(home) = &mut self.home {
                 home.animate = animate;
                 home.background = background;
+                home.new_map.large_maps = large_maps;
                 if home.new_map.palettes != palettes {
                     home.new_map.palettes = palettes;
                 }
@@ -2042,6 +2048,19 @@ impl MassifApp {
             line(ui, tr!("Map view"), mb(columns), tr!("{grids} tiles of columns, {chunks} images of {mb} on the graphics card (up to {max_grids} and {max_chunks})", mb = mb(textures), max_grids = self.map_cache.max_grids, max_chunks = self.map_cache.max_chunks, grids, chunks));
             line(ui, tr!("Sculpted in 3D"), mb(voxels * 4096), tr!("{voxels} chunks of 16³", voxels));
         });
+    }
+
+    fn prefs_experimental(&mut self, ui: &mut Ui) {
+        let pal = Palette::of(ui);
+        Self::prefs_header(ui, tr!("Experimental"), tr!("Features still finding their way: they work, but have not been made fast or tried on every computer yet."));
+        crate::widgets::well(ui, |ui| {
+            crate::widgets::row(ui, tr!("Larger maps"), |ui| {
+                crate::widgets::switch(ui, &mut self.settings.large_maps);
+            });
+        });
+        ui.add_space(6.0);
+        let most = *crate::home::LARGE_MAP_SIDES.end();
+        ui.add(egui::Label::new(RichText::new(tr!("New maps may be up to {most} blocks a side rather than 65,536. A map takes about 12 KB of memory for every 128 × 128 blocks, so one of 131,072 blocks a side takes about 12 GB, and the editor, the 3D view and the export are slower over it.", most = crate::home::thousands(most))).size(11.5).color(pal.weak)).wrap());
     }
 
     fn prefs_keyboard(&mut self, ui: &mut Ui) {
@@ -6387,6 +6406,7 @@ impl MassifApp {
                                 (PrefsSection::Graphics, Icon::Gauge, tr!("Graphics")),
                                 (PrefsSection::Export, Icon::Package, tr!("Export")),
                                 (PrefsSection::Developer, Icon::Activity, tr!("Developer")),
+                                (PrefsSection::Experimental, Icon::FlaskConical, tr!("Experimental")),
                             ] {
                                 let on = section == s;
                                 let text = RichText::new(theme::with_icon(icon, label)).size(13.0).color(if on { pal.text } else { pal.weak });
@@ -6426,6 +6446,7 @@ impl MassifApp {
                                     PrefsSection::Graphics => self.prefs_graphics(ui),
                                     PrefsSection::Export => self.prefs_export(ui),
                                     PrefsSection::Developer => self.prefs_developer(ui),
+                                    PrefsSection::Experimental => self.prefs_experimental(ui),
                                 }
                             });
                         });
@@ -20780,6 +20801,47 @@ mod tests {
         // Settings from before the backgrounds read as the ridges.
         let old: Settings = serde_json::from_str(r#"{"theme":"Dark","animate_backdrop":true,"recent":[]}"#).unwrap();
         assert_eq!(old.backdrop, crate::backdrop::Background::default());
+    }
+
+    /// A new map is at most 65,536 blocks a side, and up to
+    /// `LARGE_MAP_SIDES` with Settings ▸ Experimental ▸ Larger maps on,
+    /// which says plainly under the size what it takes in memory; turned
+    /// off again, the size comes back within the limit. With
+    /// MASSIF_SNAPSHOT_DIR, the warning is saved.
+    #[test]
+    fn larger_maps_are_an_experimental_setting() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness(ThemeChoice::Dark);
+        {
+            let app = h.state_mut();
+            app.has_map = false;
+            app.settings.recent.clear();
+            app.open_home(Page::NewMap);
+            let nm = &mut app.home.as_mut().unwrap().new_map;
+            (nm.width, nm.depth) = (200_000, 200_000);
+        }
+        h.run_steps(3);
+        let nm = &h.state().home.as_ref().unwrap().new_map;
+        assert_eq!((nm.width, nm.depth), (65_536, 65_536), "within the limit without the setting");
+        assert!(h.query_by_label_contains("Experimental: a map this large").is_none());
+        {
+            let app = h.state_mut();
+            app.settings.large_maps = true;
+            let nm = &mut app.home.as_mut().unwrap().new_map;
+            (nm.width, nm.depth) = (131_072, 131_072);
+        }
+        h.run_steps(3);
+        let nm = &h.state().home.as_ref().unwrap().new_map;
+        assert_eq!((nm.width, nm.depth), (131_072, 131_072));
+        assert_eq!(nm.params().tiles_x, 1024);
+        h.get_by_label_contains("Experimental: a map this large takes about");
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            h.render().unwrap().save(dir.join("home-larger-map.png")).unwrap();
+        }
+        h.state_mut().settings.large_maps = false;
+        h.run_steps(3);
+        let nm = &h.state().home.as_ref().unwrap().new_map;
+        assert_eq!((nm.width, nm.depth), (65_536, 65_536), "back within the limit");
     }
 
     /// Massif opens on the home screen: no map, the ways in, the settings of

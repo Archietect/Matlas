@@ -81,7 +81,7 @@ A `.massif`, a `.world` or a height map dropped on the window opens too.
 The settings of a new map sit beside a preview of the whole map, as tall as it is (the cross marks its centre), redrawn as you change them:
 
 - **Name your map**.
-- **Size**: width × depth in blocks, in whole tiles of 128 blocks, up to 65,536. Type any number: on Enter or leaving the field, it becomes the nearest multiple and a note says so (5000 becomes 4,992). The chain between the two links them for a square map; click it to set them apart. The line under it says how long the map takes to cross on foot.
+- **Size**: width × depth in blocks, in whole tiles of 128 blocks, up to 65,536 (262,144 with **Settings ▸ Experimental ▸ Larger maps**, see [Settings](#settings)). Type any number: on Enter or leaving the field, it becomes the nearest multiple and a note says so (5000 becomes 4,992). The chain between the two links them for a square map; click it to set them apart. The line under it says how long the map takes to cross on foot.
 - **Height**: Minecraft's own (Y −64 to 320) or taller, in whole sections of 16 blocks, up to Y 2,032 and down to −2,032 (taller worlds come with a data pack the export writes).
 - **Land**: a landform (**Flat**, **Plains**, **Hills**, **Mountains**, **Islands**) with its **Relief** height, **Features** size and **Ground** level, or a template **From the terrain generator** (alpine range, continents, archipelago…), whose map then opens on the Terrain side with its nodes.
 - **Automatic surface** (grass, sand, rock and snow by height and slope) or one terrain for the whole ground.
@@ -3778,6 +3778,15 @@ their own:
   screen still sets the pace). **Draw every frame** keeps the window
   drawing when nothing changes, so the charts show how many frames the
   computer makes. Both apply at once, and only in developer mode.
+- **Experimental**: features that work but are not yet fast or tried on
+  every computer. **Larger maps** lets a new map be up to 262,144 blocks a
+  side rather than 65,536. A map takes about 12 KB of memory for every tile
+  of 128 × 128 blocks, compressed: 131,072 blocks a side is about 12 GB,
+  262,144 about 47 GB. Under the size, the home screen says what the map
+  will take, in red when it is more than half the computer's memory. Making
+  it takes minutes, and the map view, the 3D view and the export are slower
+  over it; maps saved this way open, save and export as any other. Turned
+  off again, a size past 65,536 comes back to it.
 
 ![Settings ▸ Graphics: the Low · Medium · High presets above the 3D views' settings](images/settings-graphics.png)
 

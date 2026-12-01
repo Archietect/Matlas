@@ -3,7 +3,7 @@ Massif makes Minecraft maps. Shape the land, paint it, decorate it, then write i
 
 ## The home screen
 The home screen opens with Massif. On the left are the ways in: **New map**, **From a height map**, **From a real place**, **Open a map…** (a `.massif` file), **Import from WorldPainter…** (a `.world` file), **Import a Minecraft world…** (a world's folder), and the maps opened lately. In the middle are the settings of a new map, with a preview of the whole map.
-- **Size**: width × depth in blocks, in steps of 128. Type any number: when you press Enter or leave the field, it becomes the nearest step (5000 becomes 4992), and a note under it says so. The chain between them links the two sides: linked (at first), typing one sets the other to it, for a square map; click it to set them apart.
+- **Size**: width × depth in blocks, in steps of 128. Type any number: when you press Enter or leave the field, it becomes the nearest step (5000 becomes 4992), and a note under it says so. The chain between them links the two sides: linked (at first), typing one sets the other to it, for a square map; click it to set them apart. Up to 65,536 blocks a side; **Settings ▸ Experimental ▸ Larger maps** allows up to 262,144, and a line under the size then says how much memory the map takes (about 12 KB a tile of 128 × 128 blocks, so 12 GB at 131,072 a side), in red when the computer cannot spare it. Such maps take minutes to make and the editor is slower over them.
 - **Height**: Minecraft's own (−64 to 320) or taller, up to 2032 blocks.
 - **Land**: a landform (flat, plains, hills, mountains, islands) or a template of the terrain generator, and how the ground is painted.
 - **Water**: its level, water or lava, and beaches along the shores.
