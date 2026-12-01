@@ -306,34 +306,6 @@ struct Scene {
     /// Built with blades of grass over the grass blocks.
     blades: bool,
     dim: usize,
-    /// The land beyond it, coarser, sent to its renderer (see [`Far`]).
-    far_set: bool,
-}
-
-/// Loading around the view, the land beyond the scene at a coarser level of
-/// detail (see `crate::lod`), for the rays that leave it: the columns of
-/// every tile, kept between scenes (one made as the camera moves takes them
-/// at once) and built again only where the map changes.
-#[derive(Default)]
-struct Far {
-    /// What the tiles are for: the map's generation, its dimension, and
-    /// columns a tile's side.
-    key: Option<(u64, usize, usize)>,
-    tiles: std::collections::HashMap<TilePos, Arc<crate::lod::FarTile>>,
-    job: Option<crate::lod::FarJob>,
-    /// Some tiles are not built yet (or built again).
-    due: bool,
-}
-
-/// Columns a side of each tile beyond the scene: as many as keep the whole
-/// map within 4,096 columns a side, 2 to 16 (a column every 64 to 8 blocks).
-fn far_columns(map: &Extent) -> usize {
-    let tiles = (map.width.max(map.depth) as usize).div_ceil(massif_render::map_source::TILE_CHUNKS as usize).max(1);
-    let mut n = 16;
-    while n > 2 && tiles * n > 4096 {
-        n /= 2;
-    }
-    n
 }
 
 /// Where the Timeline panel is: its playhead, whether it plays, the
@@ -368,7 +340,6 @@ pub struct RenderSide {
     texture: Option<egui::TextureId>,
     /// Tiles edited since they were built.
     dirty: HashSet<TilePos>,
-    far: Far,
     /// When the builder last started again on edits: during a stroke, at
     /// most every [`crate::diorama::RESTART_EVERY`].
     restarted: Option<Instant>,
@@ -446,7 +417,6 @@ impl Default for RenderSide {
         Self {
             scene: None,
             next_scene: None,
-            far: Far::default(),
             scenes_made: 0,
             orbit: None,
             light,
@@ -787,12 +757,10 @@ impl RenderSide {
         self.pose()
     }
 
-    /// Tiles the map changed in: built again when the side is shown.
-    /// Tiles of the land beyond the scene built, and whether some are
-    /// being built.
+    /// The sea around the map drawn or not (tests).
     #[cfg(test)]
-    pub fn far_tiles(&self) -> (usize, bool) {
-        (self.far.tiles.len(), self.far.job.is_some() || self.far.due)
+    pub fn sea_around(&mut self, on: bool) {
+        self.light.sea = on;
     }
 
     /// The camera of the view put there (tests).
@@ -801,6 +769,7 @@ impl RenderSide {
         self.orbit = Some(Orbit { target, yaw, pitch, distance });
     }
 
+    /// Tiles the map changed in: built again when the side is shown.
     pub fn invalidate(&mut self, tiles: &[TilePos]) {
         if self.scene.is_some() {
             self.dirty.extend(tiles.iter().copied());
@@ -973,11 +942,6 @@ impl RenderSide {
             profiling::scope!("Render: edits");
             self.restarted = Some(Instant::now());
             let mut first: Vec<TilePos> = self.dirty.drain().collect();
-            for p in &first {
-                if self.far.tiles.remove(p).is_some() {
-                    self.far.due = true;
-                }
-            }
             let near = |p: &TilePos| {
                 let (x, z) = ((p.x as f64 + 0.5) * 128.0 - orbit.target[0], (p.z as f64 + 0.5) * 128.0 - orbit.target[2]);
                 x * x + z * z
@@ -1018,55 +982,6 @@ impl RenderSide {
             ui.ctx().request_repaint();
         }
         scene.renderer.sync_materials(&scene.materials);
-
-        // The land beyond the scene, loading around the view: the columns
-        // of the tiles kept, then those still to build, nearest first.
-        if scene.renderer.extent() != scene.map {
-            let cols = far_columns(&scene.map);
-            let key = (doc.generation, doc.dim, cols);
-            if self.far.key != Some(key) {
-                self.far = Far { key: Some(key), due: true, ..Far::default() };
-                scene.far_set = false;
-            }
-            let tile0 = (scene.map.x0.div_euclid(massif_render::map_source::TILE_CHUNKS), scene.map.z0.div_euclid(massif_render::map_source::TILE_CHUNKS));
-            let put = |renderer: &mut Renderer, t: TilePos, f: &crate::lod::FarTile| {
-                let (i, j) = ((t.x - tile0.0) as u32 * cols as u32, (t.z - tile0.1) as u32 * cols as u32);
-                renderer.put_far(i, j, cols as u32, &f.heights, &f.colours);
-            };
-            if !scene.far_set {
-                scene.far_set = true;
-                let span = |chunks: u32| chunks.div_ceil(massif_render::map_source::TILE_CHUNKS as u32) * cols as u32;
-                scene.renderer.set_far(tile0.0 * 128, tile0.1 * 128, (128 / cols) as u32, span(scene.map.width), span(scene.map.depth));
-                for (t, f) in &self.far.tiles {
-                    put(&mut scene.renderer, *t, f);
-                }
-                scene.renderer.far_changed();
-            }
-            if self.far.job.is_none() && self.far.due {
-                self.far.due = false;
-                let rest: Vec<TilePos> = tiles_by_distance(&doc.world, doc.dim, orbit.target[0], orbit.target[2]).into_iter().filter(|t| !self.far.tiles.contains_key(t)).collect();
-                if !rest.is_empty() {
-                    self.far.job = crate::lod::FarJob::start(doc, rest, cols, ui.ctx());
-                }
-            }
-            if let Some(job) = &mut self.far.job {
-                let mut any = false;
-                let (tiles, renderer) = (&mut self.far.tiles, &mut scene.renderer);
-                let done = job.take(UPLOAD_BUDGET / 2, |t, f| {
-                    put(renderer, t, &f);
-                    tiles.insert(t, Arc::new(f));
-                    any = true;
-                });
-                if any {
-                    scene.renderer.far_changed();
-                }
-                if done {
-                    self.far.job = None;
-                }
-            }
-        } else {
-            self.far.job = None;
-        }
 
         // The camera: a drag grabs the land, the point under the pointer
         // where it began staying under it, as a map dragged; the middle
@@ -2507,7 +2422,6 @@ fn new_scene(doc: &Document, catalogue: Option<&Arc<massif_assets::Catalogue>>, 
         catalogue: cat_key,
         blades,
         dim: doc.dim,
-        far_set: false,
     }
 }
 

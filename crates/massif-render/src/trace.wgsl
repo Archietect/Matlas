@@ -33,10 +33,6 @@
 // A resource pack's LabPBR maps, layer for layer with the atlas.
 @group(0) @binding(16) var normal_maps: texture_2d_array<f32>;
 @group(0) @binding(17) var specular_maps: texture_2d_array<f32>;
-// The land beyond the scene, coarser: a column every P.far.z blocks from
-// (P.far.x, P.far.y), each its top (scene blocks; 0: none) and colour
-// (sRGB, packed). See `Renderer::set_far`.
-@group(0) @binding(18) var far_map: texture_2d<u32>;
 
 const UNIFORM: u32 = 0x80000000u;
 const CLASS_CUTOUT: u32 = 2u;
@@ -636,105 +632,6 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, tmax: f32, mode: u32) -> Hit {
     return h;
 }
 
-// ---- the land beyond the scene ------------------------------------------------
-
-struct FarHit {
-    // How far along the ray (-1: nothing met), the face's normal, its colour.
-    t: f32,
-    n: vec3<f32>,
-    colour: vec3<f32>,
-}
-
-// The ray from `ro` along `rd` against the columns beyond the scene, from
-// t0 to t1: walked a column at a time over the land it can meet (under the
-// highest top).
-fn far_trace(ro: vec3<f32>, rd: vec3<f32>, t0: f32, t1: f32) -> FarHit {
-    var r: FarHit;
-    r.t = -1.0;
-    let top = P.far.w;
-    if (top <= 0.0 || P.far.z <= 0.0) {
-        return r;
-    }
-    let dims = vec2<i32>(textureDimensions(far_map));
-    let step = P.far.z;
-    // In columns.
-    let o = (ro.xz - P.far.xy) / step;
-    let d = rd.xz / step;
-    let safe = select(d, select(vec2<f32>(-1e-12), vec2<f32>(1e-12), d >= vec2<f32>(0.0)), abs(d) < vec2<f32>(1e-12));
-    let inv = 1.0 / safe;
-    let a = -o * inv;
-    let b = (vec2<f32>(dims) - o) * inv;
-    var ta = max(max(min(a.x, b.x), min(a.y, b.y)), t0);
-    var tb = min(min(max(a.x, b.x), max(a.y, b.y)), t1);
-    // Within the height of the land: under its highest top.
-    if (rd.y < 0.0) {
-        ta = max(ta, (top - ro.y) / rd.y);
-    } else if (rd.y > 0.0) {
-        tb = min(tb, (top - ro.y) / rd.y);
-        if (ro.y > top) {
-            return r;
-        }
-    } else if (ro.y > top) {
-        return r;
-    }
-    if (ta >= tb) {
-        return r;
-    }
-    var cell = clamp(vec2<i32>(floor(o + d * ta)), vec2<i32>(0), dims - 1);
-    let dir = vec2<i32>(sign(safe));
-    let next = vec2<f32>(cell + max(dir, vec2<i32>(0)));
-    var tn = (next - o) * inv;
-    let dt = abs(inv);
-    var t = ta;
-    var axis = -1;
-    for (var i = 0; i < 4096; i++) {
-        let texel = textureLoad(far_map, cell, 0);
-        let t_exit = min(min(tn.x, tn.y), tb);
-        if (texel.x != 0u) {
-            let h = f32(texel.x);
-            let y_in = ro.y + rd.y * t;
-            let y_out = ro.y + rd.y * t_exit;
-            if (min(y_in, y_out) <= h) {
-                r.colour = unpack_rgb(texel.y);
-                if (y_in <= h) {
-                    // Its side, toward the ray.
-                    r.t = t;
-                    if (axis == 0) {
-                        r.n = vec3<f32>(-f32(dir.x), 0.0, 0.0);
-                    } else if (axis == 1) {
-                        r.n = vec3<f32>(0.0, 0.0, -f32(dir.y));
-                    } else {
-                        r.n = vec3<f32>(0.0, 1.0, 0.0);
-                    }
-                } else {
-                    // Its top.
-                    r.t = (h - ro.y) / rd.y;
-                    r.n = vec3<f32>(0.0, 1.0, 0.0);
-                }
-                return r;
-            }
-        }
-        if (t_exit >= tb) {
-            break;
-        }
-        if (tn.x < tn.y) {
-            cell.x += dir.x;
-            t = tn.x;
-            tn.x += dt.x;
-            axis = 0;
-        } else {
-            cell.y += dir.y;
-            t = tn.y;
-            tn.y += dt.y;
-            axis = 1;
-        }
-        if (any(cell < vec2<i32>(0)) || any(cell >= dims)) {
-            break;
-        }
-    }
-    return r;
-}
-
 // Random numbers (PCG).
 fn pcg(v: u32) -> u32 {
     let state = v * 747796405u + 2891336453u;
@@ -1298,30 +1195,19 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
     let realistic = P.water.w > 0.0;
     for (var step = 0u; step < 16u; step++) {
         let hit = trace(ro, rd, 1e30, SEE);
-        // Out of the scene: the land beyond it, coarser.
-        var far_hit: FarHit;
-        far_hit.t = -1.0;
-        if (!hit.found && !in_water) {
-            far_hit = far_trace(ro, rd, 0.0, 1e6);
-        }
         // Out of the scene, down to the sea around the map.
         var sea_t = -1.0;
         if (!hit.found && !in_water && P.lens.y > 0.5 && rd.y < -1e-4) {
             let ts = (P.media.y - ro.y) / rd.y;
-            if (ts > 0.0 && (far_hit.t < 0.0 || ts < far_hit.t)) {
+            if (ts > 0.0) {
                 sea_t = ts;
             }
-        }
-        if (sea_t > 0.0) {
-            far_hit.t = -1.0;
         }
         if (first) {
             first = false;
             var t_end = hit.t;
             if (sea_t > 0.0) {
                 t_end = sea_t;
-            } else if (far_hit.t >= 0.0) {
-                t_end = far_hit.t;
             } else if (!hit.found) {
                 t_end = FAR;
             }
@@ -1333,7 +1219,7 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
                 return m.light + m.transmittance * cloud.light;
             }
             // The air, the haze and the fog between the eyes and what they see.
-            let m = through_media(ro, rd, t_end, hit.found || sea_t > 0.0 || far_hit.t >= 0.0, seed);
+            let m = through_media(ro, rd, t_end, hit.found || sea_t > 0.0, seed);
             sum += m.light;
             throughput *= m.transmittance;
         }
@@ -1345,21 +1231,6 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
             }
             sum += capped(throughput * water_glow(d), bounce);
             throughput *= water_through(d);
-        }
-        if (far_hit.t >= 0.0) {
-            // The land beyond: its colour lit by the sun (its own shadows,
-            // the eyes' rays only) and the sky over it; no bounce more.
-            let p = ro + rd * far_hit.t;
-            let n = far_hit.n;
-            let pos = p + n * max(EPS, max(abs(p.x), max(abs(p.y), abs(p.z))) * 3e-7);
-            var light = sky(vec3<f32>(0.0, 1.0, 0.0)) * (0.6 + 0.4 * n.y) * PI;
-            let c = dot(n, P.sun.xyz);
-            if (c > 0.0 && P.sun.y > -0.05 && (bounce > 0u || far_trace(pos, P.sun.xyz, 0.0, 1e6).t < 0.0)) {
-                light += SUN_LIGHT * sun_through_media(pos.y) * c;
-            }
-            guide(far_hit.colour, n, far_hit.t);
-            sum += capped(throughput * far_hit.colour * light / PI, bounce);
-            break;
         }
         if (sea_t > 0.0) {
             // The sea: the sky mirrored as much as Fresnel says, under the

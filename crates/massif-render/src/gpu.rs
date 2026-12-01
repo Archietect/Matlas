@@ -46,10 +46,6 @@ struct Params {
     tone: [f32; 4],
     level_off: [u32; LEVELS],
     level_w: [u32; LEVELS],
-    /// The land beyond the scene (see [`Renderer::set_far`]): where its
-    /// first column lies (x, z, scene blocks), blocks a column, the top of
-    /// its highest (0: none).
-    far: [f32; 4],
 }
 
 /// For every chunk, one above its highest block a ray can reach; then for
@@ -318,13 +314,6 @@ pub struct Renderer {
     pub denoise: bool,
     frame: u32,
     max_binding: u64,
-    /// The land beyond the scene, coarser: a column every few blocks, its
-    /// top (scene blocks) and colour (see [`Self::set_far`]); and where it
-    /// lies.
-    far: wgpu::Texture,
-    far_view: wgpu::TextureView,
-    far_params: [f32; 4],
-    far_origin: Option<(i32, i32, u32)>,
 }
 
 fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
@@ -397,12 +386,6 @@ impl Renderer {
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 18,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Uint, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
-                    count: None,
-                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("massif render"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
@@ -433,7 +416,6 @@ impl Renderer {
         let stride = 4 + extent.sections as u64;
         let max_binding = device.limits().max_storage_buffer_binding_size.min(device.limits().max_buffer_size);
         let (atlas, atlas_view) = Self::make_atlas(device, 1);
-        let (far, far_view) = Self::make_far(device, 1, 1);
         let r = Self {
             device: device.clone(),
             queue: queue.clone(),
@@ -481,106 +463,9 @@ impl Renderer {
             round: 0,
             frame: 0,
             max_binding,
-            far,
-            far_view,
-            far_params: [0.0; 4],
-            far_origin: None,
         };
         r.write_layer(0, &[255; LAYER_BYTES]);
         r
-    }
-
-    fn make_far(device: &wgpu::Device, width: u32, depth: u32) -> (wgpu::Texture, wgpu::TextureView) {
-        let far = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("massif render far"),
-            size: wgpu::Extent3d { width: width.max(1), height: depth.max(1), depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rg32Uint,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let view = far.create_view(&Default::default());
-        (far, view)
-    }
-
-    /// The land beyond the scene, coarser (a level of detail): `width` ×
-    /// `depth` columns from block `(x0, z0)` of the world, one every `step`
-    /// blocks, none yet (see [`Self::put_far`]). The rays leaving the scene
-    /// meet it, lit by the sun and the sky; the scene's own land is left out
-    /// of it. Of no size, or too large for the card: none.
-    pub fn set_far(&mut self, x0: i32, z0: i32, step: u32, width: u32, depth: u32) {
-        let limit = self.device.limits().max_texture_dimension_2d;
-        if width == 0 || depth == 0 || width > limit || depth > limit || step == 0 {
-            self.far_params = [0.0; 4];
-            self.far_origin = None;
-            self.start_over();
-            return;
-        }
-        let (far, view) = Self::make_far(&self.device, width, depth);
-        // Made empty: wgpu clears a new texture (zeros: no column).
-        self.far = far;
-        self.far_view = view;
-        let e = self.extent;
-        self.far_origin = Some((x0, z0, step));
-        self.far_params = [(x0 - e.x0 * 16) as f32, (z0 - e.z0 * 16) as f32, step as f32, 0.0];
-        self.bind_group = None;
-        self.start_over();
-    }
-
-    /// Columns of the land beyond the scene (see [`Self::set_far`]): `side`
-    /// × `side` of them from column `(cx, cz)`, row-major, each its top (the
-    /// world's height; NaN: none) and colour (sRGB). Those within the scene
-    /// are left out (it draws them itself).
-    pub fn put_far(&mut self, cx: u32, cz: u32, side: u32, tops: &[f32], colours: &[[u8; 3]]) {
-        let Some((x0, z0, step)) = self.far_origin else { return };
-        let n = (side * side) as usize;
-        let size = self.far.size();
-        if tops.len() < n || colours.len() < n || cx + side > size.width || cz + side > size.height {
-            return;
-        }
-        let e = self.extent;
-        let (ox, oz) = (e.x0 * 16, e.z0 * 16);
-        let (sx, sz) = (e.width as i32 * 16, e.depth as i32 * 16);
-        let mut texels = vec![0u32; n * 2];
-        let mut highest = self.far_params[3] as u32;
-        for k in 0..n {
-            let t = tops[k];
-            if t.is_nan() {
-                continue;
-            }
-            let (i, j) = (cx + k as u32 % side, cz + k as u32 / side);
-            // Its middle within the scene: the scene draws it.
-            let (x, z) = (x0 + (i * step + step / 2) as i32 - ox, z0 + (j * step + step / 2) as i32 - oz);
-            if (0..sx).contains(&x) && (0..sz).contains(&z) {
-                continue;
-            }
-            let h = ((t as f64 - e.min_y as f64).round() as i64).clamp(1, 1 << 20) as u32;
-            let c = colours[k];
-            texels[2 * k] = h;
-            texels[2 * k + 1] = c[0] as u32 | (c[1] as u32) << 8 | (c[2] as u32) << 16;
-            highest = highest.max(h + 1);
-        }
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo { texture: &self.far, mip_level: 0, origin: wgpu::Origin3d { x: cx, y: cz, z: 0 }, aspect: wgpu::TextureAspect::All },
-            bytemuck::cast_slice(&texels),
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(side * 8), rows_per_image: Some(side) },
-            wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
-        );
-        self.far_params[3] = highest as f32;
-    }
-
-    /// The land beyond the scene changed (see [`Self::put_far`]): the
-    /// samples start over.
-    pub fn far_changed(&mut self) {
-        self.start_over();
-    }
-
-    /// Bytes of the graphics card's memory the land beyond the scene takes.
-    pub fn far_bytes(&self) -> u64 {
-        let s = self.far.size();
-        s.width as u64 * s.height as u64 * 8
     }
 
     pub fn extent(&self) -> Extent {
@@ -1091,7 +976,6 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 14, resource: wgpu::BindingResource::Sampler(self.sky.sampler()) },
                     wgpu::BindGroupEntry { binding: 16, resource: wgpu::BindingResource::TextureView(&self.normals.1) },
                     wgpu::BindGroupEntry { binding: 17, resource: wgpu::BindingResource::TextureView(&self.speculars.1) },
-                    wgpu::BindGroupEntry { binding: 18, resource: wgpu::BindingResource::TextureView(&self.far_view) },
                 ],
             }));
         }
@@ -1143,7 +1027,6 @@ impl Renderer {
             tone: light.tone().params(),
             level_off,
             level_w,
-            far: self.far_params,
         };
         self.queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&params));
         self.tone = light.tone();

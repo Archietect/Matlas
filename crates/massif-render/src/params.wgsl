@@ -23,7 +23,6 @@ struct Params {
     tone: vec4<f32>,     // the display's gamma, the look's contrast, its saturation, greyscale (1)
     level_off: array<vec4<u32>, 4>,
     level_w: array<vec4<u32>, 4>,
-    far: vec4<f32>,      // the land beyond the scene: its first column (x, z), blocks a column, its highest top (0: none)
 }
 
 // Light to the display's values, as Blender's Color Management does it:

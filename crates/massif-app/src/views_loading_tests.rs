@@ -392,10 +392,52 @@ fn level_of_detail_on_a_real_world() {
     h.state_mut().layout.current_mut().root.set_editor(id, EditorKind::RenderView);
     let y = ground(&h, cx, cz);
     h.state_mut().render_side.look_from([cx, y, cz], 0.6, -0.12, 700.0);
-    let (t, cpu, n) = until(&mut h, cap, &|app| !app.render_side.building() && !app.render_side.far_tiles().1);
-    eprintln!("Render: complete in {t:.2} s, CPU {cpu:.1} s, {n} frames; {} tiles far off; tiles {:?}", h.state().render_side.far_tiles().0, h.state().render_side.tiles_built());
+    let (t, cpu, n) = until(&mut h, cap, &|app| !app.render_side.building());
+    eprintln!("Render: complete in {t:.2} s, CPU {cpu:.1} s, {n} frames; tiles {:?}", h.state().render_side.tiles_built());
     h.run_steps(60);
     if let Some(dir) = &dir {
         h.render().unwrap().save(dir.join(format!("lod-{distance}-render.png"))).unwrap();
+    }
+}
+
+/// The Render of a real map (MASSIF_RENDER_HIGH_WORLD, a .massif, with sea
+/// around the map), loading around the view, from a camera kilometres up
+/// looking down at the map at an angle: the time and the processor's time
+/// until its scene is built, then the image (MASSIF_SNAPSHOT_DIR). What is
+/// near the camera shows as the map is, never as something coarser.
+#[test]
+fn the_render_from_high_over_a_real_world() {
+    let Some(path) = std::env::var_os("MASSIF_RENDER_HIGH_WORLD").map(PathBuf::from) else {
+        return;
+    };
+    let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+    let mut h = harness(generate(&GenParams { tiles_x: 2, tiles_z: 2, ..GenParams::default() }));
+    set_whole(&mut h, false);
+    let (_, alone) = workspaces(&h);
+    h.state_mut().layout.active = alone;
+    let ctx = h.ctx.clone();
+    h.state_mut().jobs.push(Job::open(&ctx, path.clone()));
+    while !h.state().jobs.is_empty() {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.state_mut().dialog = None;
+    let (lo, hi) = h.state().doc.dimension().bounds().expect("a map");
+    let (cx, cz) = (((lo.x + hi.x + 1) * 64) as f64, ((lo.z + hi.z + 1) * 64) as f64);
+    let sea = h.state().doc.world.meta.sea_level as f64;
+    eprintln!("== {} tiles", h.state().doc.dimension().ground().len());
+    let id = *h.state().maps.keys().next().expect("a map area");
+    h.state_mut().layout.current_mut().root.set_editor(id, EditorKind::RenderView);
+    h.state_mut().render_side.sea_around(true);
+    h.run_steps(2);
+    for (k, (distance, pitch)) in [(25_000.0, -0.45f32), (12_000.0, -0.6)].into_iter().enumerate() {
+        h.state_mut().render_side.look_from([cx, sea, cz], 0.7, pitch, distance);
+        let (t, cpu, n) = until(&mut h, 240.0, &|app| !app.render_side.building());
+        eprintln!("camera {:.0} blocks up: scene built in {t:.2} s, CPU {cpu:.1} s, {n} frames; tiles {:?}", distance * (-pitch as f64).sin(), h.state().render_side.tiles_built());
+        h.run_steps(40);
+        if let Some(dir) = &dir {
+            std::fs::create_dir_all(dir).unwrap();
+            h.render().unwrap().save(dir.join(format!("render-high-{k}.png"))).unwrap();
+        }
     }
 }

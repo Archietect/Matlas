@@ -4884,7 +4884,8 @@ fn build_rough(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, cell: TileP
 enum Pass {
     /// From the 2D map's summaries of the tiles.
     Glimpse,
-    /// A column every [`ROUGH`] places, decoded.
+    /// The rings beyond the view distance, each cell at its level of
+    /// detail (see [`crate::lod`]), decoded.
     Rough,
     /// Every column.
     Fine,
@@ -5123,10 +5124,6 @@ pub fn far_columns(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, lava: b
     }
     Some((heights, colours))
 }
-
-/// The level of first looks (see [`build_rough`]): a column every
-/// [`ROUGH`] places.
-const ROUGH_LEVEL: u8 = ROUGH.trailing_zeros() as u8;
 
 /// The level of a cell that shows only a first look.
 const FIRST_LOOK: u8 = u8::MAX;
@@ -6570,34 +6567,22 @@ impl View3d {
             let mut dim = copy.snapshot();
             let pool = builders();
             pool.install(|| {
-                // Many cells: a first look at those showing nothing yet, the
-                // nearest first, then each at its level. The first look is
-                // the 2D map's summaries of the tiles where it read them all
-                // (nothing decoded: the whole map within a second), else a
-                // column every `ROUGH` places (see `build_rough`): the whole
-                // map stands at once rather than black or missing. A cell
-                // whose ring is that coarse or coarser is built at its own
-                // level then, for good.
+                // Every block within the view distance first, the nearest
+                // first, with nothing in its place before: near the camera
+                // the land shows only as it is. Then the rings beyond, each
+                // cell at its level, nearest first. Far cells showing
+                // nothing yet first take, many at once, what the 2D map
+                // read of their tiles (nothing decoded: the far land is
+                // there within a second, as coarse as its ring or coarser).
                 let first = rough_first && order.len() >= ROUGH_FROM;
-                let fresh: Vec<TilePos> = if first { order.iter().filter(|o| o.2).map(|o| o.0).collect() } else { Vec::new() };
-                let seen: HashSet<TilePos> = match glimpse.as_deref() {
-                    Some(g) => fresh.iter().copied().filter(|&c| glimpsed(&dim, g, c, stride)).collect(),
+                let seen: HashSet<TilePos> = match glimpse.as_deref().filter(|_| first) {
+                    Some(g) => order.iter().filter(|o| o.2 && o.1 > 0 && glimpsed(&dim, g, o.0, stride)).map(|o| o.0).collect(),
                     None => HashSet::new(),
                 };
-                let glimpses: Vec<(TilePos, Option<u8>)> = fresh.iter().filter(|c| seen.contains(c)).map(|&c| (c, None)).collect();
-                let mut rough: Vec<(TilePos, Option<u8>)> = Vec::new();
-                let mut fine: Vec<(TilePos, Option<u8>)> = Vec::new();
-                for &(c, level, new) in &order {
-                    if first && level >= ROUGH_LEVEL {
-                        rough.push((c, Some(level)));
-                    } else {
-                        if first && new && !seen.contains(&c) {
-                            rough.push((c, None));
-                        }
-                        fine.push((c, Some(level)));
-                    }
-                }
-                let passes = [(Pass::Glimpse, glimpses), (Pass::Rough, rough), (Pass::Fine, fine)];
+                let glimpses: Vec<(TilePos, Option<u8>)> = order.iter().filter(|o| seen.contains(&o.0)).map(|o| (o.0, None)).collect();
+                let fine: Vec<(TilePos, Option<u8>)> = order.iter().filter(|o| o.1 == 0).map(|o| (o.0, Some(0))).collect();
+                let far: Vec<(TilePos, Option<u8>)> = order.iter().filter(|o| o.1 > 0).map(|o| (o.0, Some(o.1))).collect();
+                let passes = [(Pass::Glimpse, glimpses), (Pass::Fine, fine), (Pass::Rough, far)];
                 for (pass, cells) in &passes {
                     let pass = *pass;
                     // As many at a time as there are threads (twice: they do

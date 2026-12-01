@@ -3734,7 +3734,9 @@ their own:
   to four times, then 8, 16, 32 and 64. Each ring costs about what the one
   inside it does, so the whole map stands on the horizon for little more
   than the land around the camera (on a map of 108,000 tiles, in some
-  12 seconds). What is built stays: a tile is built again only when it
+  12 seconds). Every block within the view distance is built first, the
+  nearest first, with nothing coarser in its place before; the rings come
+  after. What is built stays: a tile is built again only when it
   changes, or finer when the camera comes near, never coarser as it goes
   away, so the land does not pop back and forth as you fly. With **Fog**
   on, the land past the view distance fades a little into the haze (in the
@@ -3745,11 +3747,8 @@ their own:
   only the part of the map within the view distance of the point its
   camera looks at, and makes it again around the new place once the camera
   has gone half the distance away (for a camera path that flies far, choose
-  the whole map); beyond it, the rest of the map stands as a column every
-  8 to 64 blocks, lit by the sun and the sky, and the Render's rays that
-  leave the built land meet it rather than the empty sky. Those columns
-  are kept as the camera moves, built again only where the map changes.
-  Once what they show is built they rest, and moving builds the new place.
+  the whole map); it draws no coarser land beyond: what it renders is the
+  map as it is. Once what they show is built they rest, and moving builds the new place.
   On a huge map
   they are ready far sooner, and the processor rests. The whole map builds
   every tile, as before 1.2, for flying over all of it at length.
