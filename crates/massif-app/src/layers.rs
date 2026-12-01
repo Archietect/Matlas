@@ -433,10 +433,10 @@ pub fn layers_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
 
     // Annotation layers: named colours of the map's, each a layer of its
     // own that overlaps the others.
-    let notes: Vec<Entry> = reg
+    let mut notes: Vec<(u32, Entry)> = reg
         .annotations
         .layers()
-        .map(|(n, c)| Entry {
+        .map(|(n, c)| (c.order, Entry {
             kind: Kind::Note,
             id: n as usize,
             name: c.name.clone(),
@@ -450,8 +450,10 @@ pub fn layers_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
             palette: c.palette.clone(),
             solo: false,
             under: false,
-        })
+        }))
         .collect();
+    notes.sort_by_key(|(order, e)| (*order, e.id));
+    let notes: Vec<Entry> = notes.into_iter().map(|n| n.1).collect();
 
     // Each section's list, and what of it each palette holds, in the order
     // of the sections: a layer moves up and down among its neighbours of
@@ -1031,19 +1033,17 @@ fn row(ui: &mut Ui, e: &Entry, state: &mut LayersUi, names: &[String], actions: 
             if changed {
                 actions.push(Action::NoteLook(e.id as u16, rgb, opacity));
             }
-        } else {
-            if crate::widgets::button(ui, theme::with_icon(Icon::Copy, tr!("Duplicate"))).clicked() {
-                actions.push(Action::Duplicate(e.kind, e.id));
-                ui.close();
-            }
-            if crate::widgets::button(ui, theme::with_icon(Icon::ArrowUp, tr!("Move up"))).clicked() {
-                actions.push(Action::Move(e.kind, e.id, true));
-                ui.close();
-            }
-            if crate::widgets::button(ui, theme::with_icon(Icon::ArrowDown, tr!("Move down"))).clicked() {
-                actions.push(Action::Move(e.kind, e.id, false));
-                ui.close();
-            }
+        } else if crate::widgets::button(ui, theme::with_icon(Icon::Copy, tr!("Duplicate"))).clicked() {
+            actions.push(Action::Duplicate(e.kind, e.id));
+            ui.close();
+        }
+        if crate::widgets::button(ui, theme::with_icon(Icon::ArrowUp, tr!("Move up"))).clicked() {
+            actions.push(Action::Move(e.kind, e.id, true));
+            ui.close();
+        }
+        if crate::widgets::button(ui, theme::with_icon(Icon::ArrowDown, tr!("Move down"))).clicked() {
+            actions.push(Action::Move(e.kind, e.id, false));
+            ui.close();
         }
         if let Some(on) = e.shown
             && crate::widgets::button(ui, theme::with_icon(if on { Icon::EyeOff } else { Icon::Eye }, if on { tr!("Hide on the map") } else { tr!("Show on the map") })).clicked()
@@ -1106,10 +1106,9 @@ fn row(ui: &mut Ui, e: &Entry, state: &mut LayersUi, names: &[String], actions: 
 /// Another layer of the same list held over row `rect` of `e`: a line in
 /// the accent where it would go, above or below the row by the pointer's
 /// half; let go, it is put there (into the row's palette, if another).
-/// Annotation layers keep their place: their marks are numbered by it.
 fn insert_here(ui: &Ui, rect: Rect, e: &Entry, actions: &mut Vec<Action>) {
     let Some(held) = egui::DragAndDrop::payload::<Dragged>(ui.ctx()) else { return };
-    if (held.0, held.2) != (e.kind, e.under) || held.1 == e.id || e.kind == Kind::Note {
+    if (held.0, held.2) != (e.kind, e.under) || held.1 == e.id {
         return;
     }
     let Some(at) = ui.ctx().pointer_hover_pos().or_else(|| ui.ctx().pointer_latest_pos()).filter(|p| rect.contains(*p)) else { return };
@@ -1149,18 +1148,20 @@ fn reorder(reg: &mut massif_core::registry::Registry, kind: Kind, id: usize, tar
             Kind::Objects => reg.object_layers.get_mut(n.wrapping_sub(1)).map(|l| &mut l.order),
             Kind::Pockets => reg.pockets.get_mut(n.wrapping_sub(1)).map(|p| &mut p.order),
             Kind::Combined => reg.combined.get_mut(n.wrapping_sub(1)).map(|c| &mut c.order),
-            Kind::Mix | Kind::Note => None,
+            Kind::Note => reg.annotations.custom.get_mut(n.wrapping_sub(massif_core::annotations::PRESETS as usize + 1)).map(|c| &mut c.order),
+            Kind::Mix => None,
         }
     }
-    let count = match kind {
-        Kind::Cover => reg.covers.len(),
-        Kind::Objects => reg.object_layers.len(),
-        Kind::Pockets => reg.pockets.len(),
-        Kind::Combined => reg.combined.len(),
-        Kind::Mix | Kind::Note => return false,
+    // Every layer of the kind as the panel sorts them, removed ones too
+    // (an annotation layer by its number among the map's colours).
+    let mut ids: Vec<usize> = match kind {
+        Kind::Cover => (1..=reg.covers.len()).collect(),
+        Kind::Objects => (1..=reg.object_layers.len()).collect(),
+        Kind::Pockets => (1..=reg.pockets.len()).collect(),
+        Kind::Combined => (1..=reg.combined.len()).collect(),
+        Kind::Note => reg.annotations.custom.iter().enumerate().filter(|(_, c)| !c.name.is_empty()).map(|(k, _)| k + massif_core::annotations::PRESETS as usize + 1).collect(),
+        Kind::Mix => return false,
     };
-    // Every layer of the kind as the panel sorts them, removed ones too.
-    let mut ids: Vec<usize> = (1..=count).collect();
     ids.sort_by_key(|&n| (order_mut(reg, kind, n).map_or(0, |o| *o), n));
     let Some(from) = ids.iter().position(|&n| n == id) else { return false };
     ids.remove(from);
@@ -1273,7 +1274,6 @@ fn apply(action: Action, tools: &mut ToolState, doc: &mut Document, state: &mut 
             list_palette(reg, &names, &name);
             set_palette(reg, &mut tools.pattern.saved, kind, id, name);
         }
-        Action::Place(Kind::Note, ..) => {}
         Action::Place(Kind::Mix, k, target, after) => {
             // A saved mix: the settings', not the map's.
             let saved = &mut tools.pattern.saved;
@@ -1943,6 +1943,46 @@ mod tests {
         h.state_mut().doc.undo();
         h.run_steps(2);
         assert_eq!(shown(&h), ["Misties Biome 3", "Misties Biome 1", "Misties Biome 2"]);
+    }
+
+    /// Jack's custom annotation layers sorted in their palette by dragging,
+    /// as the other layers: the order kept when saved, and undone.
+    #[test]
+    fn annotation_layers_are_dragged_into_their_place() {
+        let mut s = state();
+        let reg = &mut s.doc.world.registry;
+        reg.palettes = vec!["Placeholders".into()];
+        for name in ["Village site", "Castle site", "Road"] {
+            let n = reg.annotations.add_layer(name, [220, 60, 160]).unwrap();
+            reg.annotations.layer_mut(n).unwrap().palette = "Placeholders".into();
+        }
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 1400.0)).build_ui_state(draw, s);
+        h.run_steps(2);
+        let shown = |h: &egui_kittest::Harness<'_, State>| -> Vec<String> {
+            let end = h.get_by_label_contains("COMBINED LAYERS").rect().top();
+            let mut rows: Vec<(f32, String)> = ["Village site", "Castle site", "Road"].iter().flat_map(|name| h.query_all_by_label(name).map(|n| (n.rect().top(), name.to_string())).collect::<Vec<_>>()).filter(|r| r.0 < end).collect();
+            rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+            rows.into_iter().map(|r| r.1).collect()
+        };
+        assert_eq!(shown(&h), ["Village site", "Castle site", "Road"]);
+        let from = h.get_by_label("Road").rect().center();
+        let to = h.get_by_label("Village site").rect();
+        let to = to.center() + vec2(0.0, 3.0 - to.height() / 2.0);
+        h.drag_at(from);
+        h.run_steps(1);
+        h.hover_at(from + vec2(0.0, -6.0));
+        h.run_steps(1);
+        h.hover_at(to);
+        h.run_steps(2);
+        h.drop_at(to);
+        h.run_steps(3);
+        assert_eq!(shown(&h), ["Road", "Village site", "Castle site"]);
+        let json = serde_json::to_string(&h.state().doc.world.registry).unwrap();
+        let back: massif_core::registry::Registry = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, h.state().doc.world.registry);
+        assert_eq!(h.state_mut().doc.undo().as_deref(), Some("Move a layer"));
+        h.run_steps(2);
+        assert_eq!(shown(&h), ["Village site", "Castle site", "Road"]);
     }
 
     /// Jack's annotation layers: one sorted into a palette is listed only

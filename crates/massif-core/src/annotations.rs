@@ -42,11 +42,19 @@ pub struct CustomColor {
     /// come back with an undo).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removed: bool,
+    /// Its place among the annotation layers in the Layers panel (0: by
+    /// its number); never read by the map or the export.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub order: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl CustomColor {
     pub fn new(rgb: [u8; 3]) -> Self {
-        Self { rgb, opacity: DEFAULT_OPACITY, name: String::new(), hidden: false, palette: String::new(), removed: false }
+        Self { rgb, opacity: DEFAULT_OPACITY, name: String::new(), hidden: false, palette: String::new(), removed: false, order: 0 }
     }
 }
 
