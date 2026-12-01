@@ -357,7 +357,7 @@ The **Tools** panel holds every tool of the World side, a row for each theme. Ho
 | | **River** | Click a source: the water finds its way down. See [Rivers](#rivers). |
 | **Underground** | **Layer** | Edit the map layer by layer, cut at a height (Page Up, Page Down). See [Caves](#caves). |
 | | **Caves** | Paint where a cave layer carves its caves. |
-| | **Cave biome** | Paint lush caves, dripstone caves or the deep dark between two heights. |
+| | **Biome by height** | Paint any biome between two heights (lush caves, dripstone caves, the deep dark), or above the ground, following it. |
 | **Levels** | **Stamp slab**, **Erase slab** | Add rock to the active level, or erase it. See [Levels](#levels). |
 | **Navigate** | **Pan** | Move the map (also: middle button, Space). |
 | | **Eyedropper** (⌥Y) | Pick what is under the cursor to paint with it. See [The eyedropper](#the-eyedropper). |
@@ -1846,14 +1846,35 @@ entrance, wall off a lake or dig a mine.
   when the graph is applied again: the blocks the graph carved before
   follow its new settings, the blocks edited by hand stay as they are.
 
-### Cave biomes
+### Biomes by height and cave biomes
 
-The **Cave biome** tool (Underground group) paints **Lush caves**,
-**Dripstone caves** or the **Deep dark** between two heights (**Highest**,
-**Lowest**): the game keeps a biome for every cell of 4 × 4 × 4 blocks, and
-so does the painting, so a biome can lie under another or under the
-surface's. The export writes them as the game's cave biomes, and decorates
-their caves as the game does:
+The **Biome by height** tool (Underground group) paints a biome at some
+heights only. Its buttons hold the game's cave biomes, **Lush caves**,
+**Dripstone caves** and the **Deep dark**; any other biome, a mod's
+included, is picked in the **Biomes** panel while the tool is in hand. It
+paints either:
+
+- **Between heights**: from **Lowest** to **Highest**, whatever the ground
+  does: a cave biome under the land, say.
+- **Above the ground**: from **From over the ground** blocks over the
+  ground under the brush to **Up to over the ground** blocks over it,
+  following the terrain over hills and valleys: a forest biome in the tree
+  tops over a desert, so that their leaves are green while the sand stays
+  a desert's.
+
+The game keeps a biome for every cell of 4 × 4 × 4 blocks, and so does the
+painting (above the ground, from the first whole cell over the height
+asked), so a biome can lie under another or over the surface's. What the
+player sees follows the game's rules: grass, leaves, water and vines take
+the colour of the biome they stand in, block by block; the sky, the fog,
+the rain or snow and the music follow the biome where the player is, so
+flying through a forest painted over a desert turns the sky and the fog to
+the forest's. A biome above the ground costs memory for every cell
+painted: paint it as high as it needs (40 blocks by default), not up to the
+top of the world.
+
+The export writes the cave biomes, and decorates their caves as the game
+does:
 
 - **Lush caves**: moss over the floor and the ceiling, carpets of moss,
   grass, azaleas and flowering azaleas, cave vines hanging with glow

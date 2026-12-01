@@ -15219,6 +15219,64 @@ mod tests {
         }
     }
 
+    /// Biome by height above the ground: any biome (a forest, here), from
+    /// blocks over the ground up, following it, one step to undo; its
+    /// settings rendered with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn a_biome_painted_above_the_ground() {
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").unwrap_or_else(|_| "1".into());
+        let mut h = harness(ThemeChoice::Dark);
+        h.run_steps(5);
+        let forest = h.state_mut().doc.world.registry.intern_biome(massif_core::registry::BiomeDef::of_id("minecraft:forest")).0;
+        h.state_mut().tools.select(Tool::CaveBiome);
+        h.state_mut().tools.cave_biome = forest;
+        h.state_mut().tools.cave_above = true;
+        h.state_mut().tools.brush.radius = 12.0;
+        let id = h.state().active_map.or_else(|| h.state().maps.keys().next().copied()).expect("a map view");
+        let (x, z) = {
+            let p = h.state().doc.dimension().ground().positions().next().expect("a tile").origin();
+            (p.0 as f32 + 64.5, p.1 as f32 + 64.5)
+        };
+        {
+            let view = h.state_mut().maps.get_mut(&id).unwrap();
+            view.center = [x as f64, z as f64];
+            view.zoom = 6.0;
+        }
+        h.run_steps(3);
+        let (a, b) = (h.state().maps[&id].screen_of(x as f64 - 10.0, z as f64), h.state().maps[&id].screen_of(x as f64 + 10.0, z as f64));
+        h.event(egui::Event::PointerMoved(a));
+        h.run_steps(1);
+        h.event(egui::Event::PointerButton { pos: a, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        h.run_steps(1);
+        for k in 1..=8 {
+            h.event(egui::Event::PointerMoved(a + (b - a) * (k as f32 / 8.0)));
+            h.run_steps(1);
+        }
+        h.event(egui::Event::PointerButton { pos: b, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+        h.run_steps(3);
+        if let Some(dir) = &dir {
+            h.render().unwrap().save(dir.join(format!("biome-by-height-{ppp}x.png"))).unwrap();
+        }
+        assert_eq!(h.state().doc.history.undo_label(), Some(Tool::CaveBiome.label()));
+        let (bx, bz) = (x as i32, z as i32);
+        let dim = h.state().doc.dimension();
+        let tile = dim.ground().view(massif_core::TilePos::containing(bx, bz)).unwrap();
+        let (lx, lz) = (bx.rem_euclid(128), bz.rem_euclid(128));
+        let ground = massif_core::compose::block_top(tile.top.get(massif_core::coords::local_index(bx, bz)));
+        assert_eq!(tile.cave_biomes.get(lx, ground - 1, lz), 0, "not in the ground");
+        assert_eq!(tile.cave_biomes.get(lx, ground + 12, lz), forest, "a forest over the ground");
+        if let Some(dir) = &dir {
+            h.state_mut().tools.cave_above = false;
+            h.run_steps(3);
+            h.render().unwrap().save(dir.join(format!("biome-by-height-between-{ppp}x.png"))).unwrap();
+        }
+        let ctx = h.ctx.clone();
+        h.state_mut().undo(&ctx);
+        let dim = h.state().doc.dimension();
+        assert_eq!(dim.ground().view(massif_core::TilePos::containing(bx, bz)).unwrap().cave_biomes.get(lx, ground + 12, lz), 0, "undone");
+    }
+
     /// The Layer tool cuts the map at a height, PageDown takes it a layer
     /// lower, and a stroke digs the blocks of that layer (a ball over the
     /// layers around), one step to undo; water poured shows as water.

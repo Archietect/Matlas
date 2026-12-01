@@ -260,7 +260,7 @@ pub fn tool_card(tool: Tool) -> Card<'static> {
             Some(Demo::Caves),
         ),
         Tool::CaveBiome => card(
-            tr!("Paints a cave biome between two heights: lush caves, dripstone caves, the deep dark. The export decorates their caves as the game does."),
+            tr!("Paints a biome at some heights only: between two heights (lush caves, dripstone caves, the deep dark, their caves decorated as the game does), or above the ground, following it (a forest in the tree tops over a desert). Any biome of the Biomes panel."),
             vec![(tr!("Drag"), tr!("Paint the biome")), (tr!("Right-drag"), tr!("Rub it out"))],
             Some(tr!("The game keeps a biome every 4 blocks in each direction: so does the painting.")),
             Some(Demo::CaveBiome),

@@ -749,7 +749,7 @@ impl Samples {
             let near = at(k.near.0, k.near.1);
             return near.is_finite().then_some(near);
         }
-        match k.sum(|i, j| at(i, j)) {
+        match k.sum(at) {
             // Never past the four samples it is read between: a cubic
             // overshoots a sharp step (a cliff or a coast).
             Some(m) => Some(m.clamp(a.min(b).min(c).min(d), a.max(b).max(c).max(d))),

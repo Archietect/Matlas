@@ -1033,6 +1033,43 @@ pub fn paint_cave_biome(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, biome:
     });
 }
 
+/// Paint biome `biome` (0: none) above the ground under the brush: in the
+/// cells of 4 × 4 × 4 blocks from `over` blocks over the highest ground of
+/// each cell's columns to `up` blocks over it, and no higher than `top`
+/// (exclusive), so that it follows the terrain: tree tops in a forest over
+/// a desert, say.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_biome_above(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, biome: u16, (over, up): (i32, i32), top: i32, salt: u64) {
+    let dab = Dab::new(edit, brush, cx, cz);
+    if dab.idle {
+        return;
+    }
+    let footprint = BlockRect::around(cx, cz, brush.reach());
+    edit.par_tiles(footprint.tiles(), footprint, false, |pos, clip, tile| {
+        let (ox, oz) = pos.origin();
+        let cells = crate::caves::CELLS;
+        for cz in 0..cells {
+            for cx in 0..cells {
+                let (x, z) = (ox + cx as i32 * 4 + 2, oz + cz as i32 * 4 + 2);
+                if x < clip.x0 || x >= clip.x1 || z < clip.z0 || z >= clip.z1 {
+                    continue;
+                }
+                let w = dab.weight(x, z);
+                if w <= 0.0 || !paint_hit(w, brush.strength, x, z, salt) {
+                    continue;
+                }
+                // The highest ground of the cell's columns: the block over
+                // its top is the first of the air.
+                let ground = (0..16).map(|k| crate::compose::block_top(tile.top.get(local_index(ox + cx as i32 * 4 + k % 4, oz + cz as i32 * 4 + k / 4)))).max().unwrap_or(0);
+                let (cy0, cy1) = ((ground + over.max(0) + 3).div_euclid(4), ((ground + up).min(top) + 3).div_euclid(4));
+                if cy1 > cy0 {
+                    tile.cave_biomes.paint((cx, cx + 1), (cy0, cy1), (cz, cz + 1), biome, |_, _, _| true);
+                }
+            }
+        }
+    });
+}
+
 /// Paint cave biome `biome` (0: none) in the cells of 4 × 4 × 4 blocks whose
 /// middle lies within `radius` of `center` (block coordinates): a volume
 /// painted from the 3D views. Returns the cells changed.
@@ -3320,5 +3357,35 @@ mod tests {
         assert_eq!(t.stacked.layers_of(j, Kind::Objects, 1), vec![(1, 128), (4, 40)], "the trees are another slot");
         let k = local_index(ox + 100, oz + 100);
         assert_eq!((t.cover.get(k), t.stacked.covers_under(k)), (3, vec![2]), "untouched");
+    }
+
+    /// A biome painted above the ground follows it: from its blocks over the
+    /// ground up, on a hill as on a plain, never in the ground, the cells
+    /// under it left as they were.
+    #[test]
+    fn a_biome_above_the_ground_follows_it() {
+        let mut w = crate::generate::generate(&crate::generate::GenParams { tiles_x: 1, tiles_z: 1, ..Default::default() });
+        let pos = w.dims[0].ground().positions().next().unwrap();
+        let (ox, oz) = pos.origin();
+        {
+            let tile = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..crate::TILE_AREA {
+                tile.top.set(i, if i % 128 < 64 { 70.0 } else { 120.0 });
+            }
+        }
+        let mut history = History::new(2);
+        history.begin("Biome above", 0);
+        paint_biome_above(&mut history.edit(&mut w, 0), &hard_brush(200.0), ox as f32 + 64.0, oz as f32 + 64.0, 9, (4, 40), 320, 1);
+        history.commit();
+        let t = w.dims[0].ground().view(pos).unwrap();
+        // The first block of air over the ground, then the cells of 4 whole
+        // from 4 blocks over it.
+        for (x, ground) in [(10, 70), (100, 120)] {
+            let at = |y: i32| t.cave_biomes.get(x, y, 10);
+            assert_eq!(at(ground - 1), 0, "not in the ground");
+            assert_eq!(at(ground + 3), 0, "not under the blocks over the ground");
+            assert_eq!((at(ground + 6), at(ground + 39)), (9, 9), "from the first whole cell 4 blocks over the ground to 40");
+            assert_eq!(at(ground + 44), 0, "no higher");
+        }
     }
 }

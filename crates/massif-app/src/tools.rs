@@ -42,8 +42,8 @@ pub enum Tool {
     Slabs,
     /// Where a cave layer carves its caves (see `massif_core::caves`).
     Caves,
-    /// Cave biomes: lush caves, dripstone caves, the deep dark… painted
-    /// between two heights.
+    /// Biome by height: any biome painted between two heights (lush caves,
+    /// dripstone caves, the deep dark…) or above the ground, following it.
     CaveBiome,
     /// The map cut at a height, edited block by block: dig, fill, pour
     /// water or lava, paint a cave biome on that layer (and the layers
@@ -143,7 +143,7 @@ impl Tool {
             Tool::Pockets => tr!("Underground pockets"),
             Tool::Slabs => tr!("Smoothing"),
             Tool::Caves => tr!("Caves"),
-            Tool::CaveBiome => tr!("Cave biome"),
+            Tool::CaveBiome => tr!("Biome by height"),
             Tool::Layer => tr!("Layer"),
             Tool::Combined => tr!("Combined layer"),
             Tool::Structure => tr!("Structures"),
@@ -264,7 +264,7 @@ impl Tool {
             Tool::Pockets => tr!("Paint pockets of other blocks into the rock under the ground: gravel, clay, a mod's stone. Right button: rub them out."),
             Tool::Slabs => tr!("Paint where Smooth terrain builds the top of the land in partial blocks, or where it does not, whatever the map's setting. Right button: back to the map's setting."),
             Tool::Caves => tr!("Paint where a cave layer carves its caves: chambers, tunnels, ravines and lakes of water and lava, as the game's. Right button: no caves there."),
-            Tool::CaveBiome => tr!("Paint a cave biome between two heights: lush caves, dripstone caves, the deep dark, each decorated as in the game. Right button: rub it out."),
+            Tool::CaveBiome => tr!("Paint a biome at some heights only: between two heights, or above the ground, following it (a forest in the tree tops over a desert). Right button: rub it out."),
             Tool::Layer => tr!("Edit the map layer by layer: the map shows the blocks cut at a height (PageUp, PageDown), and the brush digs, fills with a block, pours water or lava, or paints a cave biome on that layer, or on the layers around it. Right button: fill back with the column's rock."),
             Tool::Combined => tr!("Paint several layers at once: a terrain, a biome, a ground cover, trees, pockets, each over its share. Right button: rub out what it paints."),
             Tool::Structure => tr!("Villages and the game's structures: pick one in Tool Settings, click on the map to place it or drag a rectangle for a village. Click one placed to select it: drag it to move it, its corners to resize it. Right button: take it away."),
@@ -563,6 +563,12 @@ pub struct ToolState {
     pub cave_biome: u16,
     pub cave_low: i32,
     pub cave_high: i32,
+    /// The Biome by height tool paints above the ground, from `cave_over`
+    /// blocks over it to `cave_up`, rather than between `cave_low` and
+    /// `cave_high`.
+    pub cave_above: bool,
+    pub cave_over: i32,
+    pub cave_up: i32,
     /// The Layer tool: what it puts in the blocks, whether it fills with
     /// the Terrain panel's terrain (else the column's own rock), how many
     /// layers under and over the cut it reaches, and whether a dab is a
@@ -1292,6 +1298,9 @@ impl Default for ToolState {
             cave_biome: 0,
             cave_low: -64,
             cave_high: 0,
+            cave_above: false,
+            cave_over: 4,
+            cave_up: 40,
             layer_fill: LayerFill::Dig,
             layer_block: false,
             layer_below: 0,
@@ -1941,6 +1950,10 @@ pub fn continue_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Strok
             Tool::Pockets => ops::paint_pockets(&mut edit, brush, x, z, tools.pocket_layer, stroke.salt),
             Tool::Slabs => ops::paint_slabs(&mut edit, brush, x, z, if invert { 0 } else { slabs }, stroke.salt),
             Tool::Caves => ops::paint_caves(&mut edit, brush, x, z, if invert { 0 } else { tools.cave_layer }, stroke.salt),
+            Tool::CaveBiome if tools.cave_above => {
+                let top = edit.dim().max_y;
+                ops::paint_biome_above(&mut edit, brush, x, z, if invert { 0 } else { tools.cave_biome }, (tools.cave_over.min(tools.cave_up), tools.cave_over.max(tools.cave_up)), top, stroke.salt)
+            }
             Tool::CaveBiome => ops::paint_cave_biome(&mut edit, brush, x, z, if invert { 0 } else { tools.cave_biome }, (tools.cave_low.min(tools.cave_high), tools.cave_low.max(tools.cave_high) + 1), stroke.salt),
             Tool::Layer => {
                 let (y, reach) = (tools.layer_y, (tools.layer_below.max(0), tools.layer_above.max(0)));

@@ -4658,7 +4658,7 @@ fn auto_paint_style(ui: &mut Ui, tools: &mut ToolState, doc: &Document) {
     }
 }
 
-fn swatch(ui: &mut Ui, color: Color32) {
+pub(crate) fn swatch(ui: &mut Ui, color: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
     ui.painter().rect(r, 3, color, Stroke::new(1.0, Color32::from_black_alpha(60)), StrokeKind::Inside);
 }
@@ -5362,7 +5362,8 @@ pub fn biome_panel(ui: &mut Ui, tools: &mut ToolState, reg: &mut Registry, cat: 
         for c in shown {
             ui.horizontal(|ui| {
                 swatch(ui, theme::rgb(c.def.color));
-                let selected = c.known.is_some_and(|k| k == tools.biome);
+                let painted = if tools.tool == Tool::CaveBiome { tools.cave_biome } else { tools.biome };
+                let selected = c.known.is_some_and(|k| k == painted);
                 let response = ui.add(egui::Button::selectable(selected, &c.def.name).truncate()).on_hover_text(&c.def.id);
                 if response.clicked() {
                     chosen = Some(c.clone());
@@ -5394,8 +5395,13 @@ pub fn biome_panel(ui: &mut Ui, tools: &mut ToolState, reg: &mut Registry, cat: 
         picked = Some(c.intern(reg));
     }
     if let Some(i) = picked {
-        tools.biome = i;
-        tools.select(Tool::PaintBiome);
+        // Biome by height in hand: the biome it paints (any but automatic).
+        if tools.tool == Tool::CaveBiome && i != 0 {
+            tools.cave_biome = i;
+        } else {
+            tools.biome = i;
+            tools.select(Tool::PaintBiome);
+        }
     }
 }
 

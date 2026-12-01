@@ -1,4 +1,4 @@
-//! Caves in the app: the settings of the Caves and Cave biome tools, and
+//! Caves in the app: the settings of the Caves and Biome by height tools, and
 //! Edit ▸ Caves… — a cave layer painted over the whole map or its selection
 //! in one step to undo, with a picture of its caves (a plan at a height
 //! picked, and a cut through the land) made on another thread before
@@ -223,12 +223,14 @@ pub fn cave_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
     }
 }
 
-/// Tool Settings of the Cave biome tool: the biome, and the heights it is
-/// painted between.
+/// Tool Settings of the Biome by height tool: the biome (the game's cave
+/// biomes at hand, any other picked in the Biomes panel), and where it is
+/// painted: between two heights, or above the ground.
 pub fn cave_biome_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
+    let pal = Palette::of(ui);
     let reg = &doc.world.registry;
     let ids: Vec<Option<u16>> = CAVE_BIOMES.iter().map(|(id, _)| reg.biome_by_id(id).map(|b| b.0)).collect();
-    if tools.cave_biome == 0 || !ids.contains(&Some(tools.cave_biome)) && reg.biomes.get(tools.cave_biome as usize).is_none() {
+    if tools.cave_biome == 0 || reg.biomes.get(tools.cave_biome as usize).is_none() {
         tools.cave_biome = ids[0].unwrap_or(0);
     }
     let labels: Vec<&str> = CAVE_BIOMES.iter().map(|(_, name)| crate::i18n::tr_name(name)).collect();
@@ -238,17 +240,41 @@ pub fn cave_biome_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Documen
     {
         tools.cave_biome = id;
     }
+    let def = reg.biome(massif_core::BiomeId(tools.cave_biome));
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        crate::panels::swatch(ui, theme::rgb(def.color));
+        ui.label(RichText::new(crate::i18n::tr_name(&def.name)).strong());
+        ui.label(RichText::new(tr!("· any other in Biomes")).size(11.0).color(pal.weak));
+    });
+    ui.add_space(6.0);
+    if let Some(k) = button_group(ui, "biome where", &[tr!("Between heights"), tr!("Above the ground")], &[!tools.cave_above, tools.cave_above]) {
+        tools.cave_above = k == 1;
+    }
     let (lo, hi) = (doc.dimension().min_y, doc.dimension().max_y - 1);
     ui.add_space(6.0);
     well(ui, |ui| {
-        row(ui, tr!("Highest"), |ui| {
-            ui.add(Field::new(&mut tools.cave_high, lo..=hi).suffix(" y"));
-        });
-        row(ui, tr!("Lowest"), |ui| {
-            ui.add(Field::new(&mut tools.cave_low, lo..=hi).suffix(" y"));
-        });
+        if tools.cave_above {
+            row(ui, tr!("From over the ground"), |ui| {
+                ui.add(Field::new(&mut tools.cave_over, 0..=hi - lo).suffix(tr!(" blocks")));
+            });
+            row(ui, tr!("Up to over the ground"), |ui| {
+                ui.add(Field::new(&mut tools.cave_up, 1..=hi - lo).suffix(tr!(" blocks")));
+            });
+        } else {
+            row(ui, tr!("Highest"), |ui| {
+                ui.add(Field::new(&mut tools.cave_high, lo..=hi).suffix(" y"));
+            });
+            row(ui, tr!("Lowest"), |ui| {
+                ui.add(Field::new(&mut tools.cave_low, lo..=hi).suffix(" y"));
+            });
+        }
     });
-    crate::panels::hint(ui, tr!("The game keeps a biome every 4 blocks each way: so does the painting. The export decorates the caves of each: moss and vines, dripstone, sculk."));
+    if tools.cave_above {
+        crate::panels::hint(ui, tr!("Follows the ground under the brush: a forest biome in the tree tops over a desert, say. Leaves and grass take the colour of the biome they stand in; the sky, fog, rain and music follow the biome where the player is."));
+    } else {
+        crate::panels::hint(ui, tr!("The game keeps a biome every 4 blocks each way: so does the painting. The export decorates the caves of each: moss and vines, dripstone, sculk."));
+    }
 }
 
 /// Tool Settings of the Layer tool: what it puts in the blocks of the
