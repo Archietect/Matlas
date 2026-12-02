@@ -1,3 +1,0 @@
-**Snow on the high peaks, and travel rings that follow the land**
-
-Auto paint with Follow biome paints the land over the peaks' height as the game's own peaks: snow, with stone only where it is too steep for snow, where it left stone and calcite stripes that read as diorite. Steep rock on the mountains is stone. The Travel range tool's rings can follow the land: turn on Follow the land on a ring on foot, on a horse or in a boat, and it shows how far one really gets in its time, slower uphill, stopped by cliffs, swimming across water, a boat keeping to the water. Each ring is laid out in its own box that fits the panel, and Distances shows distances in feet and miles and speeds in mph as well as in metres and km/h.

@@ -1,6 +1,195 @@
 Massif is a map editor for Minecraft Java worlds in the spirit of WorldPainter, with a node-based terrain generator in the spirit of Gaea, written in Rust.
 
-## New in 1.2.6
+## New in 1.3.0
+
+1.3 is the Terrain Generator's big step towards Gaea and World Machine: rivers and erosion that cut real valleys, Micro erosion, Rock slide, Glacial valleys, Canyon Lands and Eroded Massif, SatMap colours whose palettes lay real blocks, erosion by regions and Bake for large maps, and a Generator Viewer that stays smooth at 8K, with as many independent viewers as you like. On the World side, Edit ▸ Populate whole map… grows vegetation, ores and villages by biome, Auto paint asks which style to paint the whole map in, real places look natural up close, and larger maps and brushes are an experimental option. The interface is calmer and more precise throughout, and the manual is online in English, French, Spanish, German and Russian.
+
+**Ores of a mod's blocks, a 512-block view distance with a soft edge, a lighter Mac app**
+
+Edit ▸ Ores lays ores of any block, a mod's tin or silver ore as well as the game's: **+ ▸ Ore of any block…** searches the blocks of the game and of the mods and packs Game & mods… has read, finds its deepslate block as the game names its own (or keeps the same block), and lays it in veins like the game's ores, with its own bands, sizes and biomes; the cut, the amounts and the survival check count it, and it is saved with the map (maps without one export exactly as before). Settings ▸ Graphics offers a **View distance** of 512 blocks for slower computers, and with Fog on the land now fades into the haze toward the view distance instead of ending at an edge, in the 3D View and the player's view alike. The macOS download is about 48 MB lighter: Open Image Denoise, the Render side's denoiser, now ships for Apple silicon only; Macs with an Intel chip denoise with the Render side's own filter on the graphics card (or Blender's copy of Open Image Denoise, when Blender is installed).
+
+
+**A tidier interface, and a survival check that sees the caves' lava**
+
+The Survival check counts the lava (and water) of Caves layers, so a map with lava caves no longer says "No lava for a Nether portal"; its Relief chart shows the heights of dry land only, the share under water said under it instead of one spike at the sea; while it reads, its loader sits level with the title, and its button says Close. Compact mode is the first setting of Settings ▸ Appearance, with a line saying what it does, and View ▸ Compact mode turns it on and off. Every Settings page now has the same height, so the window no longer jumps or cuts a page short; Memory's values line up in a column; World Information shows the map, memory and file in aligned rows; the export dialog's Game and World border boxes are level, with their options at the start; the settings of the generator's nodes and of Edit ▸ Whole map have their names aligned left; buttons on one line share one height (Game & mods, the seed's dice); About closes from the bottom right like every dialog; and buttons read in sentence case (Start recording, Test export…, Copy summary).
+
+
+**Snow on the high peaks, and travel rings that follow the land**
+
+Auto paint with Follow biome paints the land over the peaks' height as the game's own peaks: snow, with stone only where it is too steep for snow, where it left stone and calcite stripes that read as diorite. Steep rock on the mountains is stone. The Travel range tool's rings can follow the land: turn on Follow the land on a ring on foot, on a horse or in a boat, and it shows how far one really gets in its time, slower uphill, stopped by cliffs, swimming across water, a boat keeping to the water. Each ring is laid out in its own box that fits the panel, and Distances shows distances in feet and miles and speeds in mph as well as in metres and km/h.
+
+
+**A node editor easier to handle**
+
+Frames fit their nodes as Blender's do: they follow them, grow and shrink as nodes are dragged in and out, move by their title or any empty place inside them, and resize by their edges, which keeps the size given until Shrink is turned on again. Blend takes A, B, C and as many inputs as are connected, each with its own mask and mode, so that one Blend stands for a chain of them; Mix colours, Terrain layers (no longer six layers at most), Merge cave layers and Combine volumes grow the same way, and graphs made before load and compute as they did. The Generator Viewer keeps Relief, the mask's opacity, the resolution and the contour lines at hand on its picture, and opens where it was looking when the map was saved. ⌘+ and ⌘− (Ctrl on Windows and Linux) size the whole interface from anywhere, the graph included, and ⌘0 puts it back; the size is set and kept in Settings ▸ Appearance.
+
+
+**Smooth coasts from real places, tall worlds imported whole, biomes above the ground**
+Relief of a real place no longer draws coasts, lake shores and beaches in square steps: the heights are read between the data's samples with a smooth curve and the coastline is rounded, by a new **Smooth coast** setting (50 % by default, 0 % for the data as it is). Import Minecraft World keeps the build limits of a world taller or deeper than the game's, read from its data packs (folders or zips) or its level.dat, so a world 2032 blocks high comes in whole rather than cut at −64 and 320. The Cave biome tool becomes **Biome by height**: it paints any biome of the Biomes panel, between two heights or **above the ground**, following it, for a forest in the tree tops over a desert; the guide says what follows which biome in the game (leaves and grass where they stand, the sky, fog and rain where the player is).
+
+
+**WorldPainter import: one terrain a cover, blobs as blobs, and terrain settings**
+
+Making a WorldPainter map's covers of layers the ground's own makes one terrain for each cover, never one for each cover and terrain it lies on: on Jack's Middle-earth map, 58 terrains for 59 covers where it made 807 named "… on …". Where two covers of layers were laid on the same blocks, the last laid makes the ground and neither is left beside it ("Mixed Upland Layers" no longer stays next to the terrain it made). Leaves, branches and wood laid as slabs or layers (an undergrowth's fallen cypress leaves) stay a cover rather than becoming full blocks sticking out of the ground. The ground made from covers is smoothed with half slabs on blocks that have no layers, so steep slopes of such blocks are far less stepped (on Jack's map, whole blocks on steep slopes went from 14 % to 3 %). WorldPainter's blob terrains import as blobs of WorldPainter's size, not as noise. Right-click any terrain in the Terrain panel ▸ Settings… (or double-click it) to edit it as WorldPainter's Custom Material dialog: name, map colour, Noise, Blobs (size, variation, roughness) or Layers (repeat, X and Z angles), its blocks with their counts, and a live preview. Custom annotation layers can be sorted by dragging them in their palette, or with Move up and Move down. A WorldPainter file cut short, as a download that stopped, now opens with what could be read, the import report saying what is missing.
+
+
+**The whole map on the horizon: levels of detail in the 3D views**
+
+Loading around the view (Settings ▸ Graphics ▸ Load), the 3D View and the player's view no longer stop at the view distance: they build every block within it and the rest of the map in rings of coarser detail out to its edge, a column every 2, 4, 8 up to 64 blocks as the distance doubles, as the Distant Horizons mod does in the game. Each ring costs about what the one inside it does, so a map of 108,000 tiles stands whole in some 12 seconds where it took a minute and more to load whole. What is built stays as you fly: a tile is made finer when the camera comes near and is never made coarser again, so nothing pops back, and it is built again only when the map changes there. With Fog on, the land past the view distance fades a little into the haze instead of ending. Every block near the camera is built first, nearest first, with nothing coarser shown in its place before; the rings come after. The Diorama shows every tile of the map beyond what it builds as a small image of its columns. The Render is unchanged: it renders the map as it is, within the view distance, and nothing coarser.
+
+
+**Paint on the map reaches what was sculpted in 3D**
+
+Matter you raised or pushed out in 3D Sculpt keeps the terrain it was made of, and painting the terrain on the 2D map used to leave it so: a shore raised out of sand stayed sand under the grass painted over it, in patches the brush seemed unable to reach. Paint terrain, the Gradient brush and Auto paint on the map now repaint the sculpted matter of the columns they paint, heeding the brush's filter and the selection, one step to undo, as painting in 3D already did. Patches left by an earlier stroke take the paint when painted again.
+
+
+**Larger maps and brushes, as an experiment**
+New maps may now be wider than 65,536 blocks: turn on **Settings ▸ Experimental ▸ Larger maps** and the home screen takes sizes up to 262,144 blocks a side. Under the size, it says how much memory the map will take (about 12 KB for every 128 × 128 blocks, so about 12 GB at 131,072 a side), in red when that is more than the computer can spare. Such maps open, save and export as any other, but take minutes to make and the editor is slower over them: making them fast comes later. Without the setting nothing changes. **Settings ▸ Experimental ▸ Larger brushes** does the same for brushes: up to 10,000 blocks in radius rather than 4,096, and Raise / Lower up to 2,000 blocks a second rather than 120. A brush that large changes hundreds of millions of blocks at each move, about a third of a second each and 1.7 GB of memory over a stroke, so it follows the pointer slowly.
+
+
+**⌘+ and ⌘− size the interface on every keyboard, and − and + size the brush evenly**
+
+⌘= works as ⌘+ (on a QWERTY keyboard + is Shift and =), with or without Shift, as do the keypad's + and −. On a Mac, ⌃ with +, − and 0 sizes the interface too, with Massif's keys and with WorldPainter's, where ⌘ keeps zooming the map: on a PC keyboard whose Ctrl acts as ⌘, that is its Windows key. − and + now size the brush by the same steps either way, a tenth at a time, and a block at a time with Shift for both (Shift + = used to grow it by a tenth while Shift + − took off a block); a step down undoes a step up at every size, up to Larger brushes' limit too, and the wheel takes the same steps.
+
+
+**Gullies, scree and glacial troughs in the Terrain Generator**
+
+Three new nodes finish an eroded relief the way Gaea's erosion does. Micro erosion cuts dense rills and gullies down every slope, joining as they go, their debris at the slopes' feet. Rock slide leaves steep faces bare and sharp, wears them back down their chutes and piles the rock below into aprons and cones of scree, with Scree and Rock masks to colour them. Glacial valleys turns the V valleys rivers cut into U troughs with broad floors, cut-off spurs and hanging side valleys, in a second or two instead of simulating the ice. The new Eroded Massif composite chains them after three mountains and Erosion into a worn massif of sharp crests and branching valleys, made whole at 2048 × 2048 blocks in about five seconds; the Alpine Range composite uses them too (maps made before keep the earlier version).
+
+
+**SatMap: Gaea-like colours for the Terrain Generator**
+
+The new SatMap node colours a relief as satellite pictures of mountains do, in one node: grass or soil on gentle slopes, rock on steep ones, snow on the summits, darker in hollows and along the gullies an Erosion node's Flow carves, sediment colours on its deposits, lighter on the crests. Ten palettes after real ranges (Alpine, Olive ridge, Ochre, Desert, Badlands, Highlands, Tundra, Volcanic, Stone, Tropical), or Custom with gradients of your own. Connect it to the Map Output's Albedo: the Generator Viewer shows it lit, and Apply paints the blocks nearest to its colours; its Rock mask feeds Terrain layers. It colours a 2048 × 2048 map in about 150 ms. The Generator Viewer's 3D view keeps the colour a graph gives its cliffs, so brown or red rock stays brown or red.
+
+
+**Auto paint over the whole map asks the style**
+
+Edit ▸ Auto paint: whole map… opens a small dialog that asks which style to paint the whole map in: Follow biome, Massif's styles from Temperate forest to Swamp, your own presets and Custom, set to the one the Auto paint tool has, with a line on what the style chosen paints. Paint paints the whole map in it as before, in the background and in one step to undo, and the Auto paint tool takes that style too, so that the brush goes on in it.
+
+
+**The interface's size shows as its keys change it, and held keys stop cleanly at their limits**
+
+⌘+, ⌘− and ⌘0 (⌃ too on a Mac) now show the size they set at the window's top right, "Interface size 110 %", with 100 % marked as the default; it fades out a moment and a half after the last press, or simply goes with Reduce motion on. Holding ⌘− or ⌘+ used to show the interface a step past its smallest or largest size for a frame before it jumped back: it now stops at 50 % and 300 % without a flicker. The graph's zoom, the map's zoom and the brush's size stay at their limits the same way while their keys are held.
+
+
+**Progress bars of dots**
+
+Progress bars look like the loader now: two rows of small dots that fill from the left in the accent colour, the few at the edge twinkling, with the share done written beside them rather than inside. When the end is not known, as a script starting, a soft wave runs along the dots. Every bar of the app has the new look: work over the whole map, Apply in the Terrain Generator, the survival check, renders, schematic export, scripts and the share pictures. With Reduce motion on they are a plain still fill.
+
+
+**Winding valleys and a clearer massif**
+
+Erosion has a version 3 whose large valleys wind and branch as rivers do, rather than running in straight lines along the simulation's coarse grid, for about a fifth more time; graphs made before keep the version they had. The Eroded Massif composite now reads as one massif: a main summit with its ridges, a few large valleys cut between them, then spurs, side valleys, glacial troughs, gullies and scree. Glacial valleys keep their floors broad and even instead of leaving the river's V at the bottom of each trough.
+
+
+**SatMap follows every gully, and the Generator Viewer is sharp at its resolution**
+
+SatMap takes a Rock slide's Scree and Rock (pale scree, bare faces), marks the finest rills and ribs a block or two across (Detail), and gives the rock beds and a fine grain and the colours warmer and cooler patches (Tones); its Ochre palette is the khaki ground and brown rock of dry ranges. When the Generator Viewer's Resolution is finer than the graph's Simulation resolution, erosion and the other simulations now run at the viewer's, up to the terrain's size, instead of being made coarser and stretched: the relief no longer looks smeared.
+
+
+**Glacial troughs with uneven floors**
+
+Glacial valleys no longer leave troughs as smooth as plastic: their floors keep the relief's bumps, carry low hummocks of moraine and give way to their walls over a broad, rounded shoulder, so Micro erosion and Rock slide texture them like the rest of the mountain.
+
+
+**Canyon Lands: canyons cut by water**
+
+A new Canyon Lands composite cuts a high plateau into canyons the way rivers do: winding gorges with side canyons reaching into flat tables, walls stepped by hard beds of rock over softer benches, and scree at the cliffs' feet, along a course you draw or as a network. Its Canyons, Talus, Scree and Rock masks are ready to colour. Next to a real landform (the Grand Canyon) it measures four times closer than the Canyon node alone.
+
+
+**Large brushes keep the map fluid and lose none of their strength**
+A brush whose work takes longer than a frame, as the larger brushes of Settings ▸ Experimental do, is now applied every few frames rather than at each, for all the time held since: the map stays fluid in between and the stroke raises, smooths, flattens or paints as much in a second as a small brush would. Before, a frame slower than a tenth of a second counted for a tenth only, so a 10,000-block Raise on a 20,480-block map gave half its height; it now gives it all, with nine frames in ten free. The same holds at any frame rate: a stroke does as much at 5 frames a second as at 60. Thanks to Deveris for the idea.
+
+
+**The map's crosshair marks the middle of the map.** The crosshair chosen in Settings ▸ Appearance is drawn on the 2D map at the middle of the map itself (the middle of its extent, the origin on a map made around it), fixed to the map: it moves with the map when you pan or zoom, rather than staying at the middle of the window, and it is hidden while the middle of the map is out of the view.
+
+
+**Faster covers to ground, and blobs as fine as WorldPainter's**
+
+Making a WorldPainter map's covers of layers the ground's own works on all your processor's cores: on Jack's whole Middle-earth map (108,784 tiles, 410 million columns) it takes 21 seconds instead of 5 minutes. WorldPainter's blob terrains come in at the size WorldPainter really lays them, measured against WorldPainter's own code, a little finer than before.
+
+
+**Canyon Lands with one main canyon**
+
+Canyon Lands now cuts one main canyon along a course you can redraw, deep and wide in a broad basin, its side canyons narrowing and shallowing up into the plateau on either side, instead of a maze of equal channels. Every slope carries the erosion's rills, and Erosion no longer piles sediment into spikes where its rivers leave under the base level.
+
+
+**Populate whole map, in the editor**
+
+**Edit ▸ Populate whole map…** decorates the map as the game would — trees of each biome's species, grass, flowers, ferns, mushrooms, cacti, snow, seagrass, kelp, coral, sugar cane on the banks, the game's ores and, if you tick them, villages — but laid by Massif rather than left to Minecraft at export: everything it adds is an ordinary layer or structure you can see, repaint, erase, move or draw again. Each family has a switch and a density, it follows each column's biome, height, slope and water, works over the whole map or the selection, keeps what you painted unless Replace is on, takes a seed with its dice, shows a preview of what each family will add, and runs in the background as one step to undo. It is the answer to WorldPainter's Populate.
+
+
+**Real places look natural up close**
+
+Maps made from a real place no longer show the elevation data's grid up close. The heights were read straight-lined between the data's pixels, which left lattices of lone blocks a pixel apart over curved ground; they are now read with a smooth cubic. A slight grain, a third of a block at most and none near the water, makes the steps of even slopes wander as real ground does instead of climbing in even diagonal squares. And the automatic paint of a real place dithers its slope and height thresholds column by column, so the border between two terrains (coarse dirt and terracotta, grass and stone) is ragged patches rather than a line along the block steps.
+
+
+**Erosion at full detail on large maps, and Bake**
+
+On maps larger than the simulation resolution, Erosion, Micro erosion and Rock slide now refine their result where the map is made at full detail, region by region, blended so that no seam shows: a 16k map's valleys, gullies and scree keep their finest detail instead of being enlarged from a coarser run. Right-click a node ▸ Bake to make its result once and keep it in a file beside the map: a Baked node then stands in for it, giving the very same relief on every machine without computing it again.
+
+
+**A tidier Generator Viewer**
+
+The viewer's settings are each in one place: Relief, Mask and the resolution on the picture, the sun's height on its badge (click it), and the background (dark or sky) in the bar at the picture's foot, whose commands are now icons named on hover. The View popover, which repeated them, is gone, and Clay is one button, pressed to see the relief alone in one colour.
+
+
+**Number fields and lists that are easier to edit**
+
+The value of a slider now has a column of its own, and the track stops well short of it, so the thumb never touches the number, shown or being typed, at any panel width or interface size. Typing a number is freer: nothing is checked until Enter, Tab or a click elsewhere, when it is kept within range; Escape drops it; a comma works as the decimal point (12,5) and little sums are worked out (2*64). ⌘A or a double-click selects the whole number. On a Mac, Ctrl A, C, V, X and Z now select, copy, paste, cut and undo in any text field and in the MassifScript editor, as ⌘ does, and Edit ▸ Undo, Redo and Select All act on the text while you type instead of on the map. Entries of lists (points of a node, ores' bands, blocks, plants, rings, tree sizes…) are removed with a clear bin button that lights up red under the pointer, instead of a small ×.
+
+
+**The Terrain Generator's messages at the bottom right**
+
+What the Generator's commands say, such as the Script's Copy for AI, the graph made from a script, a height map saved or a node baked, now shows at the window's bottom right like the app's other messages, instead of over the middle of the graph; errors stay there until they are closed.
+
+
+**Apply keeps the shape of maps longer than wide, and a showcase graph**: a terrain graph left at the map's own size covers a square as wide as the map's longer side; Apply now makes and writes only the part over the map, so a map of 2048 × 12288 blocks stays that size instead of growing into a square of 12288, its 24 windows made rather than 144. A new example graph, Showcase A–Z (in the examples beside the other graphs), makes such a strip as a journey through every kind of landscape: a sand sea, buttes and canyon country, a coast and an open sea with islands, green hills with rivers, an alpine range with glacial valleys, then taiga and a volcano, each blending into the next, its nodes gathered in a frame per zone.
+
+
+**Colour palettes lay real blocks, in areas rather than a speckle**
+
+SatMap's palettes now carry Minecraft blocks for each zone, and its new Terrain output lays them: Badlands gives red sand on the gentle ground and thin beds of orange, red, yellow, white and brown terracotta across the faces, Alpine grass, stone, gravel scree and snow, Desert sand and sandstone, and so on; the palettes and their colours are as they were. A graph that only connects SatMap's Colour to the Map Output's Albedo gets these blocks on Apply, no longer the block nearest to each column's colour, which scattered terracotta, sand and dark blocks one by one; terracotta and red sand also suggest the Badlands biome where the biome is left automatic. Other colourings still become the nearest blocks, but in patches with organic edges, without lone blocks. The Generator Viewer's Map view shows the blocks Apply will lay, colour nodes say in a line that their colours are the preview's, and Terrain layers find the world's terrains in a graph without a Map node (they all became the first terrain before).
+
+
+**Progress bars that keep moving**
+
+Progress bars no longer sit still and then jump. Apply in the Terrain Generator says how far it is all along, its heavy first part (erosion and the other simulations) included, where it used to stay at 0 % and then leap by quarters. Replace terrain counts the reading of the map, and a relief change no longer jumps to three quarters at once. Between two figures the bar glides on slowly and glints, never going back, and once a tenth is done the dialog says about how long is left. With Reduce motion on, the bar shows the figures themselves, without gliding.
+
+
+**A smooth Generator Viewer at high resolutions**
+
+The Generator Viewer turns smoothly at 8K: a new relief appears in a fifth of a second instead of five seconds with the interface frozen, and each frame takes about 30 ms instead of 140 ms, while the light keeps every sample's detail. Moving nodes, framing them, renaming them or anything else that only changes the graph's layout no longer makes the viewer and the thumbnails compute again, and the viewer's resolution stays as it was set.
+
+
+**Cleaner corners, padding and buttons**
+
+Corners inside corners now follow each other: a card in a dialog, a well in a popover, the buttons in a card and the Generator Viewer's picture in its card are rounded less than what holds them, by the gap between them. The buttons on one line are all the same height, the segmented controls (2D | 3D, the sizes of a new map) included, and the copy in "Restore unsaved changes?" has room around its name. Clay, in the Generator Viewer, looks like a button not pressed while it is off and clearly chosen while it is on, and the viewer's bar keeps the same gap between its commands and from the panel's edge. The node search (drag a wire into the graph, or Shift+A) is as tall as a dozen rows, opens above the pointer where there is more room there and keeps the row chosen with the arrow keys in view. Node Properties has a **Reset to defaults** icon that puts every setting of the node back as it was, in one step you can undo.
+
+
+**Saving zones works again**
+
+Paint terrain's save button for your own zones opened a small menu that closed as soon as you clicked into its name field, so zones could not be saved. The menu now stays open while you type, its field is ready to type into as it opens, Enter saves and Escape leaves. The same goes for the noise pattern's save menu and for the menus holding a search or a setting (adding a block, picking a slab or a band's terrain, the contour lines' settings): clicking into their field no longer closes them.
+
+
+**Independent Generator Viewers**
+
+Two Generator Viewers open side by side no longer show the same thing. Each has its own camera, 2D or 3D, Clay, relief, mask, resolution, sun, clouds and sea, kept in the map for each panel, and a new viewer starts as a copy of the one shown. The pin before **Viewing** keeps a viewer on its node whatever is selected, for example the Map Output in one and an erosion in the other, and the link icon makes two viewers turn and zoom together for comparisons. The nodes are computed once for all viewers, and a map saved before opens with its one viewer as it was.
+
+
+**Clearer seas in the Render, no Nether blocks in the canyon**
+
+The Render side's realistic water no longer shows as a pale veil over a map's sea, ending in a straight line where the sea around the map begins: the light under the surface now goes through the water's whole depth, deep water turns blue-green and shallows show their floor as they should, and the sea around the map takes the same colour as the map's own deep water, so the two meet without a seam. Applying a graph whose colours become blocks no longer lays Netherrack, Soul Sand or End Stone when the game's blocks are not installed: the blocks nearest to the colours are taken from the chosen block set, as they are with the game installed.
+
+
+**No more water hanging in the air at lakes**
+
+Rivers and lakes from the Terrain Generator no longer leave water standing in the air when a map is written: at a lake's rim or where the finer ground dips below it, the water now settles down to the ground instead of hanging over it in a wall.
+
+
+**No more blue veil when zooming out**
+
+The Generator Viewer's 3D view keeps the terrain clear as you zoom out: the haze now belongs to the land itself, so a relief seen from afar no longer turns flat and bluish.
 
 ## New in 1.2.5
 

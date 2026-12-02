@@ -1,3 +1,0 @@
-**Real places look natural up close**
-
-Maps made from a real place no longer show the elevation data's grid up close. The heights were read straight-lined between the data's pixels, which left lattices of lone blocks a pixel apart over curved ground; they are now read with a smooth cubic. A slight grain, a third of a block at most and none near the water, makes the steps of even slopes wander as real ground does instead of climbing in even diagonal squares. And the automatic paint of a real place dithers its slope and height thresholds column by column, so the border between two terrains (coarse dirt and terracotta, grass and stone) is ragged patches rather than a line along the block steps.
