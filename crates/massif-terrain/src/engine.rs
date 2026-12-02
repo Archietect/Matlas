@@ -1186,25 +1186,6 @@ fn ctx_of<'a>(c: &'a Compiled, geos: &'a [Option<Arc<Geo>>], n: usize, lod: u8, 
     ctx
 }
 
-#[cfg(test)]
-mod cache_tests {
-    use super::*;
-
-    /// A full cache lets tiles go, then refinement windows, before any
-    /// simulation's whole result.
-    #[test]
-    fn windows_go_before_whole_simulations() {
-        let mut c = Cache { budget: 3 * 1024 * 4, ..Default::default() };
-        let grid = || Entry::Whole(Arc::new(Grid::new(0, Rect::new(0, 0, 32, 32), vec![0.0; 1024])));
-        c.put(Key::Whole { hash: 1, port: 0, lod: 2 }, grid());
-        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 0, z: 0 }, grid());
-        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 1, z: 0 }, grid());
-        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 2, z: 0 }, grid());
-        assert!(c.get(&Key::Whole { hash: 1, port: 0, lod: 2 }).is_some(), "the simulation stays");
-        assert!(c.get(&Key::Window { hash: 2, port: 0, lod: 0, x: 0, z: 0 }).is_none(), "the oldest window went");
-        assert!(c.get(&Key::Window { hash: 2, port: 0, lod: 0, x: 2, z: 0 }).is_some());
-    }
-}
 
 /// The core of a refinement window, in samples a side: each sample of the
 /// level lies in one window's core, and is blended with the next window's
@@ -1308,4 +1289,24 @@ fn resolve(c: &Compiled, out: (usize, u8)) -> (usize, u8) {
         return resolve(c, src);
     }
     out
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    /// A full cache lets tiles go, then refinement windows, before any
+    /// simulation's whole result.
+    #[test]
+    fn windows_go_before_whole_simulations() {
+        let mut c = Cache { budget: 3 * 1024 * 4, ..Default::default() };
+        let grid = || Entry::Whole(Arc::new(Grid::new(0, Rect::new(0, 0, 32, 32), vec![0.0; 1024])));
+        c.put(Key::Whole { hash: 1, port: 0, lod: 2 }, grid());
+        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 0, z: 0 }, grid());
+        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 1, z: 0 }, grid());
+        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 2, z: 0 }, grid());
+        assert!(c.get(&Key::Whole { hash: 1, port: 0, lod: 2 }).is_some(), "the simulation stays");
+        assert!(c.get(&Key::Window { hash: 2, port: 0, lod: 0, x: 0, z: 0 }).is_none(), "the oldest window went");
+        assert!(c.get(&Key::Window { hash: 2, port: 0, lod: 0, x: 2, z: 0 }).is_some());
+    }
 }
