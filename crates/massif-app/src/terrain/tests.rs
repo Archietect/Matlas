@@ -2051,3 +2051,41 @@ fn memory_over_a_session() {
         println!("change {k}: {:.0} MB after {s:.1} s, cache {:.0} MB", rss_mb(), h.state().panel.engine().map_or(0.0, |e| e.cache_bytes() as f64 / 1048576.0));
     }
 }
+
+/// The Library at its full height, its quick starts at the bottom, in both
+/// themes (MASSIF_SNAPSHOT_DIR).
+#[test]
+fn the_library_shows_its_examples() {
+    let Some(dir) = snapshot_dir() else { return };
+    for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
+        let panel = super::TerrainPanel::new(Arc::new(Engine::new(Default::default())));
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(230.0, 3000.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+            move |ui, p: &mut super::TerrainPanel| {
+                if ui.ctx().cumulative_pass_nr() == 0 {
+                    crate::theme::install(ui.ctx());
+                }
+                ui.ctx().set_theme(theme);
+                p.docked = true;
+                let fill = crate::theme::Palette::of(ui).panel;
+                ui.painter().rect_filled(ui.max_rect(), 0, fill);
+                super::library::ui(p, ui);
+            },
+            panel,
+        );
+        h.run_steps(4);
+        h.render().unwrap().save(dir.join(format!("library-examples-{tag}-2x.png"))).unwrap();
+    }
+}
+
+/// Every example to start from reads, builds without an error, makes the
+/// map's ground and its colours, and has a picture.
+#[test]
+fn every_example_builds() {
+    for e in super::library::quick_starts() {
+        let g = Graph::from_json(e.json).unwrap_or_else(|err| panic!("{}: {err}", e.id));
+        let (c, diags) = massif_terrain::compile::compile(&g, massif_terrain::space::Space::new(g.terrain.size.unwrap_or(2048)), 256);
+        assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{}: {diags:?}", e.id);
+        assert!(c.output("height").is_some() && c.output("albedo").is_some(), "{}: Height and Albedo", e.id);
+        assert!(image::load_from_memory(e.thumb).is_ok(), "{}: its picture", e.id);
+    }
+}

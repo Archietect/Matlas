@@ -1,0 +1,254 @@
+{
+ "format": "massif.terrain-graph",
+ "version": 3,
+ "terrain": {
+  "seed": 12,
+  "size": 2048
+ },
+ "nodes": {
+  "hills": {
+   "type": "noise.eroded",
+   "params": {
+    "scale": 900,
+    "height": 90,
+    "base": 70,
+    "erosion": 2,
+    "roughness": 0.5
+   }
+  },
+  "tilt": {
+   "type": "pattern.gradient",
+   "params": {
+    "ends": [
+     {
+      "x": 0.1,
+      "z": 0.1
+     },
+     {
+      "x": 0.9,
+      "z": 0.9
+     }
+    ],
+    "height": -30,
+    "base": 0
+   }
+  },
+  "tilted": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "hills",
+    "in.2": "tilt"
+   },
+   "params": {
+    "mode": "add"
+   }
+  },
+  "erode": {
+   "type": "erosion.stream@3",
+   "inputs": {
+    "height": "tilted"
+   },
+   "params": {
+    "duration": 2.0,
+    "downcutting": 0.25,
+    "scale": 36,
+    "removal": 0.25
+   }
+  },
+  "rivers": {
+   "type": "water.rivers",
+   "inputs": {
+    "height": "erode.height"
+   },
+   "params": {
+    "threshold": 0.45,
+    "width": 18,
+    "depth": 5,
+    "banks": 1.4,
+    "meander": 0.8,
+    "lakes": 0.8
+   },
+   "note": "Wire Water to the Map Output, not only Height, or the beds stay dry."
+  },
+  "satmap": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height",
+    "flow": "erode.flow",
+    "deposition": "erode.deposition"
+   },
+   "params": {
+    "palette": "olive",
+    "auto": false,
+    "low": 50,
+    "high": 180
+   }
+  },
+  "temperature": {
+   "type": "climate.temperature",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "toward": 90,
+    "warm": 18,
+    "cold": 12,
+    "lapse": 6,
+    "variation": 2
+   }
+  },
+  "humidity": {
+   "type": "climate.humidity",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "inland": 2500,
+    "variation": 0.12,
+    "irregularity": 0.6
+   }
+  },
+  "biomes": {
+   "type": "climate.biomes",
+   "inputs": {
+    "temperature": "temperature",
+    "humidity": "humidity",
+    "height": "rivers.height",
+    "water": "rivers.water"
+   },
+   "params": {
+    "peaks": 170,
+    "wiggle": 0.5,
+    "wiggle_scale": 220
+   }
+  },
+  "out": {
+   "type": "output.map",
+   "inputs": {
+    "height": "rivers.height",
+    "water": "rivers.water",
+    "albedo": "satmap",
+    "biome": "biomes.biome",
+    "temperature": "temperature.temperature",
+    "humidity": "humidity",
+    "mask.rivers": "rivers.rivers"
+   }
+  }
+ },
+ "frames": {
+  "f_hills": {
+   "title": "1 \u00b7 Hills",
+   "color": "#4e8a3e",
+   "description": "Eroded noise for rolling hills, tilted down toward the south-east so that the rivers all leave one way.",
+   "members": [
+    "hills",
+    "tilt",
+    "tilted"
+   ]
+  },
+  "f_erode": {
+   "title": "2 \u00b7 Erosion",
+   "color": "#5b6f7c",
+   "description": "Erosion cuts the valleys the rivers will follow, broad and gentle (low downcutting).",
+   "members": [
+    "erode"
+   ]
+  },
+  "f_water": {
+   "title": "3 \u00b7 Rivers and lakes",
+   "color": "#2f6fa6",
+   "description": "Rivers lays a river wherever enough land drains, widening downstream, and keeps lakes in the deeper hollows. Its Water output goes to the Map Output's Water.",
+   "members": [
+    "rivers"
+   ]
+  },
+  "f_colour": {
+   "title": "4 \u00b7 Colours",
+   "color": "#b08d57",
+   "description": "Olive grass, darker in the gullies, sediment on the valley floors.",
+   "members": [
+    "satmap"
+   ]
+  },
+  "f_climate": {
+   "title": "Climate and biomes",
+   "color": "#a35d9b",
+   "description": "Temperature falls toward the cold side and with height; humidity comes from the sea; the game's biomes follow both.",
+   "members": [
+    "temperature",
+    "humidity",
+    "biomes"
+   ]
+  },
+  "f_out": {
+   "title": "Map Output",
+   "color": "#4b5563",
+   "description": "What the map takes: the ground, the water, the colours its blocks are chosen from, and the climate and biomes.",
+   "members": [
+    "out"
+   ]
+  }
+ },
+ "ui": {
+  "hills": {
+   "pos": [
+    0.0,
+    60.0
+   ]
+  },
+  "tilt": {
+   "pos": [
+    0.0,
+    210.0
+   ]
+  },
+  "tilted": {
+   "pos": [
+    250.0,
+    60.0
+   ]
+  },
+  "erode": {
+   "pos": [
+    500.0,
+    520.0
+   ]
+  },
+  "rivers": {
+   "pos": [
+    750.0,
+    830.0
+   ]
+  },
+  "satmap": {
+   "pos": [
+    1000.0,
+    1140.0
+   ]
+  },
+  "temperature": {
+   "pos": [
+    1000.0,
+    1450.0
+   ]
+  },
+  "humidity": {
+   "pos": [
+    1000.0,
+    1600.0
+   ]
+  },
+  "biomes": {
+   "pos": [
+    1250.0,
+    1450.0
+   ]
+  },
+  "out": {
+   "pos": [
+    1500.0,
+    1910.0
+   ]
+  }
+ }
+}

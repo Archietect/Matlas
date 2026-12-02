@@ -1,0 +1,356 @@
+{
+ "format": "massif.terrain-graph",
+ "version": 3,
+ "terrain": {
+  "seed": 41,
+  "size": 2048
+ },
+ "nodes": {
+  "coast": {
+   "type": "coast.coastline",
+   "params": {
+    "outline": [
+     {
+      "x": 0.05,
+      "z": 0.08
+     },
+     {
+      "x": 0.45,
+      "z": 0.04
+     },
+     {
+      "x": 0.95,
+      "z": 0.1
+     },
+     {
+      "x": 0.97,
+      "z": 0.5
+     },
+     {
+      "x": 0.8,
+      "z": 0.62
+     },
+     {
+      "x": 0.62,
+      "z": 0.55
+     },
+     {
+      "x": 0.5,
+      "z": 0.75
+     },
+     {
+      "x": 0.3,
+      "z": 0.68
+     },
+     {
+      "x": 0.12,
+      "z": 0.8
+     },
+     {
+      "x": 0.03,
+      "z": 0.45
+     }
+    ],
+    "height": 40,
+    "inland": 500,
+    "beach": 50,
+    "shelf": 300,
+    "depth": 40,
+    "roughness": 0.65,
+    "hills": 0.45
+   }
+  },
+  "range": {
+   "type": "mountain.range",
+   "params": {
+    "spine": [
+     {
+      "x": 0.12,
+      "z": 0.3
+     },
+     {
+      "x": 0.4,
+      "z": 0.25
+     },
+     {
+      "x": 0.62,
+      "z": 0.32
+     },
+     {
+      "x": 0.88,
+      "z": 0.25
+     }
+    ],
+    "height": 190,
+    "base": 0,
+    "width": 900,
+    "peak_spacing": 300,
+    "sharpness": 0.55
+   }
+  },
+  "land_levels": {
+   "type": "adjust.levels",
+   "inputs": {
+    "in": "coast.land"
+   },
+   "params": {
+    "in_low": 0.5,
+    "in_high": 0.9,
+    "out_low": 0,
+    "out_high": 1
+   },
+   "note": "Levels firms up the soft edge of the land mask (raise In low to pull it further from the shore)."
+  },
+  "inland": {
+   "type": "adjust.blur",
+   "inputs": {
+    "in": "land_levels"
+   },
+   "params": {
+    "radius": 220
+   },
+   "note": "Blur softens it, so that the mountains fade out before the coast instead of standing on the beach."
+  },
+  "ranged": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "coast.height",
+    "in.2": "range",
+    "mask.2": "inland"
+   },
+   "params": {
+    "mode": "add"
+   },
+   "name": "Mountains on the land"
+  },
+  "erode": {
+   "type": "erosion.stream@3",
+   "inputs": {
+    "height": "ranged"
+   },
+   "params": {
+    "duration": 1.6,
+    "scale": 40,
+    "removal": 0.3,
+    "base": 62
+   }
+  },
+  "micro": {
+   "type": "erosion.micro",
+   "inputs": {
+    "height": "erode.height"
+   },
+   "params": {
+    "strength": 0.8,
+    "scale": 12
+   }
+  },
+  "rivers": {
+   "type": "water.rivers",
+   "inputs": {
+    "height": "micro.height"
+   },
+   "params": {
+    "threshold": 0.5,
+    "width": 12,
+    "depth": 4,
+    "lakes": 0.4
+   }
+  },
+  "satmap": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height",
+    "flow": "erode.flow",
+    "wear": "erode.wear",
+    "deposition": "erode.deposition"
+   },
+   "params": {
+    "palette": "highlands",
+    "auto": false,
+    "low": 60,
+    "high": 240
+   }
+  },
+  "temperature": {
+   "type": "climate.temperature",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "toward": 90,
+    "warm": 24,
+    "cold": 4,
+    "lapse": 6,
+    "variation": 2
+   }
+  },
+  "humidity": {
+   "type": "climate.humidity",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "inland": 900,
+    "variation": 0.12,
+    "irregularity": 0.6
+   }
+  },
+  "biomes": {
+   "type": "climate.biomes",
+   "inputs": {
+    "temperature": "temperature",
+    "humidity": "humidity",
+    "height": "rivers.height",
+    "water": "rivers.water"
+   },
+   "params": {
+    "peaks": 170,
+    "wiggle": 0.5,
+    "wiggle_scale": 220
+   }
+  },
+  "out": {
+   "type": "output.map",
+   "inputs": {
+    "height": "rivers.height",
+    "water": "rivers.water",
+    "albedo": "satmap",
+    "biome": "biomes.biome",
+    "temperature": "temperature.temperature",
+    "humidity": "humidity",
+    "mask.flow": "erode.flow"
+   }
+  }
+ },
+ "frames": {
+  "f_land": {
+   "title": "1 \u00b7 Land and sea",
+   "color": "#3f7fb5",
+   "description": "Coastline makes the shore, the shelf and the rolling land; its Land mask, through Levels and Blur, says where the mountains may rise: fully inland, fading toward the coast. Blend adds the range only there.",
+   "members": [
+    "coast",
+    "range",
+    "land_levels",
+    "inland",
+    "ranged"
+   ]
+  },
+  "f_erode": {
+   "title": "2 \u00b7 Erosion and rivers",
+   "color": "#4e8a3e",
+   "description": "One Erosion over the whole land: valleys down to the sea, deltas at the mouths; Rivers then lays water in them.",
+   "members": [
+    "erode",
+    "micro",
+    "rivers"
+   ]
+  },
+  "f_colour": {
+   "title": "3 \u00b7 Colours",
+   "color": "#b08d57",
+   "description": "Highlands: green lowlands, olive moors, grey crags, the gullies and deposits from the erosion.",
+   "members": [
+    "satmap"
+   ]
+  },
+  "f_climate": {
+   "title": "Climate and biomes",
+   "color": "#a35d9b",
+   "description": "Temperature falls toward the cold side and with height; humidity comes from the sea; the game's biomes follow both.",
+   "members": [
+    "temperature",
+    "humidity",
+    "biomes"
+   ]
+  },
+  "f_out": {
+   "title": "Map Output",
+   "color": "#4b5563",
+   "description": "What the map takes: the ground, the water, the colours its blocks are chosen from, and the climate and biomes.",
+   "members": [
+    "out"
+   ]
+  }
+ },
+ "ui": {
+  "coast": {
+   "pos": [
+    0.0,
+    60.0
+   ]
+  },
+  "range": {
+   "pos": [
+    0.0,
+    210.0
+   ]
+  },
+  "land_levels": {
+   "pos": [
+    250.0,
+    60.0
+   ]
+  },
+  "inland": {
+   "pos": [
+    500.0,
+    60.0
+   ]
+  },
+  "ranged": {
+   "pos": [
+    750.0,
+    60.0
+   ]
+  },
+  "erode": {
+   "pos": [
+    1000.0,
+    520.0
+   ]
+  },
+  "micro": {
+   "pos": [
+    1250.0,
+    520.0
+   ]
+  },
+  "rivers": {
+   "pos": [
+    1500.0,
+    520.0
+   ]
+  },
+  "satmap": {
+   "pos": [
+    1750.0,
+    830.0
+   ]
+  },
+  "temperature": {
+   "pos": [
+    1750.0,
+    1140.0
+   ]
+  },
+  "humidity": {
+   "pos": [
+    1750.0,
+    1290.0
+   ]
+  },
+  "biomes": {
+   "pos": [
+    2000.0,
+    1140.0
+   ]
+  },
+  "out": {
+   "pos": [
+    2250.0,
+    1600.0
+   ]
+  }
+ }
+}

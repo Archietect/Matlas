@@ -11,18 +11,100 @@ use massif_terrain::model::Graph;
 use super::canvas::Entry;
 use massif_terrain::registry::Family;
 
-/// Example graphs to start from: their name, and the graph.
-pub fn quick_starts() -> Vec<(&'static str, &'static str)> {
+/// An example graph to start from: what it is called, the kind of
+/// landscape it makes, what it shows in a line, the graph and its picture.
+pub struct Example {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub category: &'static str,
+    pub summary: &'static str,
+    pub json: &'static str,
+    pub thumb: &'static [u8],
+}
+
+macro_rules! example {
+    ($id:literal, $name:expr, $category:expr, $summary:expr) => {
+        Example { id: $id, name: $name, category: $category, summary: $summary, json: include_str!(concat!("../../../massif-terrain/examples/graphs/", $id, ".terrain.json")), thumb: include_bytes!(concat!("../../assets/examples/", $id, ".jpg")) }
+    };
+}
+
+/// The example graphs to start from, each showing a way of working, by
+/// the kind of landscape they make.
+pub fn quick_starts() -> Vec<Example> {
     vec![
-        (tn!("Alps"), include_str!("../../../massif-terrain/examples/graphs/m4-alpine-colors.json")),
-        (tn!("Continent"), include_str!("../../../massif-terrain/examples/graphs/m4-climate.json")),
-        (tn!("Archipelago"), include_str!("../../../massif-terrain/examples/graphs/m2-archipelago.json")),
-        (tn!("Desert mesas"), include_str!("../../../massif-terrain/examples/graphs/m2-mesas.json")),
-        (tn!("Canyon"), include_str!("../../../massif-terrain/examples/graphs/m2-canyon.json")),
-        (tn!("Coastline"), include_str!("../../../massif-terrain/examples/graphs/m2-coastline.json")),
-        (tn!("Volcano"), include_str!("../../../massif-terrain/examples/graphs/m2-volcano.json")),
-        (tn!("Mountain range"), include_str!("../../../massif-terrain/examples/graphs/m2-range.json")),
+        example!("alpine-massif", tn!("Alpine massif"), tn!("Mountains"), tn!("A range cut by Erosion, its valleys scoured by Glacial valleys, gullies and scree, coloured by SatMap.")),
+        example!("canyon-country", tn!("Canyon country"), tn!("Deserts"), tn!("Canyon Lands: a plateau cut by one great canyon, walls stepped by hard beds, buttes left standing.")),
+        example!("dunes-and-mesas", tn!("Dunes and mesas"), tn!("Deserts"), tn!("Two Dunes nodes for a sand sea, Mesas through their own mask, two SatMaps mixed.")),
+        example!("coastal-continent", tn!("Coastal continent"), tn!("Coasts and seas"), tn!("Coastline, a range added where Levels and Blur soften the land mask, then Erosion and Rivers.")),
+        example!("volcanic-island", tn!("Volcanic island"), tn!("Coasts and seas"), tn!("An Island with a Volcano on it, its gullies deepened, ash above and green below.")),
+        example!("tropical-archipelago", tn!("Tropical archipelago"), tn!("Coasts and seas"), tn!("Archipelago along a drawn arc, islands placed by hand, a warm climate for jungles and beaches.")),
+        example!("river-valley", tn!("River valley"), tn!("Rivers"), tn!("Hills tilted one way, worn by Erosion, then Rivers and lakes wired to the map's Water.")),
+        example!("showcase-a-z", tn!("Showcase A–Z"), tn!("Journeys"), tn!("A map of 2048 × 12288 from sand to snow: every zone blended into the next through frayed seams.")),
     ]
+}
+
+/// The example's picture, made into a texture once.
+fn thumbnail(ui: &Ui, e: &Example) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("terrain example thumbnail", e.id));
+    if let Some(t) = ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(t);
+    }
+    let img = image::load_from_memory(e.thumb).ok()?.to_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    let t = ui.ctx().load_texture(format!("example {}", e.id), egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR);
+    ui.ctx().data_mut(|d| d.insert_temp(id, t.clone()));
+    Some(t)
+}
+
+/// The examples, by kind: each a card with its picture, its name and what
+/// it shows; a click starts from it.
+fn quick_start_list(p: &mut TerrainPanel, ui: &mut Ui, pal: &Palette) {
+    const PAD: f32 = 5.0;
+    let starts = quick_starts();
+    let mut last = "";
+    for e in &starts {
+        if e.category != last {
+            last = e.category;
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(super::text::name(e.category).to_uppercase()).size(10.0).color(pal.weak));
+            ui.add_space(2.0);
+        }
+        let w = ui.available_width();
+        // The picture 16:7, cut from the middle of the 16:9 thumbnail.
+        let pic_h = ((w - 2.0 * PAD) * 7.0 / 16.0).round();
+        let mut job = egui::text::LayoutJob::simple(super::text::name(e.summary).to_owned(), FontId::proportional(11.0), pal.weak, w - 2.0 * PAD - 4.0);
+        job.wrap.max_rows = 3;
+        let summary = ui.painter().layout_job(job);
+        let h = PAD + pic_h + 8.0 + 16.0 + summary.size().y + 8.0;
+        let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+        if resp.hovered() {
+            ui.painter().rect_filled(r, theme::TILE_RADIUS, pal.accent_soft);
+        }
+        // Inside the card's padding, the picture's corners are the card's
+        // less the padding.
+        let pic = Rect::from_min_size(r.min + vec2(PAD, PAD), vec2(w - 2.0 * PAD, pic_h));
+        let inner = (theme::TILE_RADIUS as f32 - PAD).max(2.0);
+        match thumbnail(ui, e) {
+            Some(t) => {
+                let cut = (1.0 - 7.0 / 9.0) / 2.0;
+                egui::Image::new(&t).uv(Rect::from_min_max(egui::pos2(0.0, cut), egui::pos2(1.0, 1.0 - cut))).corner_radius(inner).paint_at(ui, pic);
+            }
+            None => {
+                ui.painter().rect_filled(pic, inner, pal.well());
+            }
+        }
+        ui.painter().rect_stroke(pic, inner, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+        let x = r.min.x + PAD + 2.0;
+        let clip = ui.painter().with_clip_rect(r);
+        clip.text(egui::pos2(x, pic.max.y + 8.0), Align2::LEFT_TOP, super::text::name(e.name), FontId::proportional(12.5), pal.text);
+        clip.galley(egui::pos2(x, pic.max.y + 8.0 + 18.0), summary, pal.weak);
+        if resp.on_hover_text(t!("Start from this example: it replaces the graph (undo brings it back)")).clicked()
+            && let Ok(g) = Graph::from_json(e.json)
+        {
+            load_example(p, g);
+        }
+        ui.add_space(4.0);
+    }
 }
 
 pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
@@ -96,26 +178,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
         ui.add_space(12.0);
         ui.label(egui::RichText::new(t!("Quick start").to_uppercase()).size(10.5).color(pal.weak));
         ui.add_space(4.0);
-        let w = (ui.available_width() - 6.0) / 2.0;
-        let starts = quick_starts();
-        for pair in starts.chunks(2) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for (name, json) in pair {
-                    let (r, resp) = ui.allocate_exact_size(vec2(w, 44.0), Sense::click());
-                    let fill = if resp.hovered() { pal.accent_soft } else { pal.well() };
-                    ui.painter().rect(r, theme::TILE_RADIUS, fill, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
-                    ui.painter().text(r.left_top() + vec2(9.0, 9.0), Align2::LEFT_TOP, theme::glyph(Icon::MountainSnow).to_string(), FontId::proportional(12.0), sockets::family(Family::Shape));
-                    ui.painter().text(r.left_bottom() + vec2(9.0, -8.0), Align2::LEFT_BOTTOM, super::text::name(name), FontId::proportional(11.5), pal.text);
-                    if resp.on_hover_text(t!("Start from this example: it replaces the graph (undo brings it back)")).clicked()
-                        && let Ok(g) = Graph::from_json(json)
-                    {
-                        load_example(p, g);
-                    }
-                }
-            });
-            ui.add_space(6.0);
-        }
+        quick_start_list(p, ui, &pal);
     });
 }
 

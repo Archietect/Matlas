@@ -334,9 +334,36 @@ blocks, where only the volume reaches.
 
 ### Examples
 
-Five graphs to start from: an alpine chain with a glacial
-valley, chalk cliffs over coves, desert mesas over dunes, a volcanic
-archipelago, a canyon in a high plateau.
+The bottom of the Library, **Quick start**, holds eight graphs to start
+from, by kind of landscape, each with its picture and what it shows; a
+click replaces the graph (Undo brings it back). Each is laid out in frames,
+one a step, with a note on what the step does, and wires the Map Output's
+Height, Water, Albedo, Biome, Temperature and Humidity:
+
+- **Alpine massif**: a Mountain range cut by Erosion, Glacial valleys,
+  Micro erosion and Rock slide, Rivers in the valleys, SatMap fed by the
+  erosion's masks, snow above 195 blocks.
+- **Canyon country**: the Canyon Lands composite (open it to see the
+  plateau, the drawn course, the erosion and the beds), the badlands
+  palette.
+- **Dunes and mesas**: two Dunes nodes (crests and star dunes), Mesas
+  through their own mask, a desert and a badlands SatMap mixed.
+- **Coastal continent**: a Coastline whose Land mask goes through Levels and
+  Blur so that the mountains added by Blend fade out before the coast, then
+  Erosion, Micro erosion and Rivers.
+- **Volcanic island**: an Island with a Volcano on it, Micro erosion and Rock
+  slide, ash above and green below through a Height mask.
+- **Tropical archipelago**: Archipelago along a drawn arc with two islands
+  placed by hand, a warm climate for beaches and jungles.
+- **River valley**: eroded hills tilted one way, Erosion, then Rivers and
+  lakes wired to the Map Output's Water.
+- **Showcase A–Z**: a strip of 2048 × 12288 blocks from a sand sea to a
+  volcano through canyons, a sea with islands, hills and an alpine range,
+  each zone blended into the next. Apply it to a map of that shape; Bake its
+  node *The whole journey* first, or Apply refines its eleven erosions
+  window by window (minutes rather than seconds).
+
+All but the last make a map of 2048 blocks in a few seconds.
 
 ### Graphs of earlier versions
 

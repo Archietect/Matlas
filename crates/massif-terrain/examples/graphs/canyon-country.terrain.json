@@ -1,0 +1,207 @@
+{
+ "format": "massif.terrain-graph",
+ "version": 3,
+ "terrain": {
+  "seed": 5,
+  "size": 2048
+ },
+ "nodes": {
+  "canyons": {
+   "type": "massif:canyon-lands",
+   "params": {
+    "path": [
+     {
+      "x": 0,
+      "z": 0.4,
+      "depth": 0.6,
+      "width": 0.7
+     },
+     {
+      "x": 0.25,
+      "z": 0.55
+     },
+     {
+      "x": 0.45,
+      "z": 0.42
+     },
+     {
+      "x": 0.65,
+      "z": 0.6,
+      "depth": 1.1,
+      "width": 1.2
+     },
+     {
+      "x": 1,
+      "z": 0.66,
+      "depth": 1.2,
+      "width": 1.5
+     }
+    ],
+    "plateau": 150,
+    "fall": -50,
+    "erosion": 8,
+    "strata": 18,
+    "scree": 8
+   },
+   "note": "Draw the main canyon's course: side canyons branch from it."
+  },
+  "rivers": {
+   "type": "water.rivers",
+   "inputs": {
+    "height": "canyons.height"
+   },
+   "params": {
+    "threshold": 0.7,
+    "width": 12,
+    "depth": 3,
+    "lakes": 0.3
+   }
+  },
+  "satmap": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height",
+    "flow": "canyons.flow",
+    "scree": "canyons.scree",
+    "cliffs": "canyons.rock"
+   },
+   "params": {
+    "palette": "badlands",
+    "auto": false,
+    "low": 60,
+    "high": 175,
+    "tones": 0.8
+   }
+  },
+  "temperature": {
+   "type": "climate.temperature",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "toward": 90,
+    "warm": 36,
+    "cold": 28,
+    "lapse": 6,
+    "variation": 2
+   }
+  },
+  "humidity": {
+   "type": "climate.humidity",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "inland": 500,
+    "variation": 0.12,
+    "irregularity": 0.6
+   }
+  },
+  "biomes": {
+   "type": "climate.biomes",
+   "inputs": {
+    "temperature": "temperature",
+    "humidity": "humidity",
+    "height": "rivers.height",
+    "water": "rivers.water"
+   },
+   "params": {
+    "peaks": 170,
+    "wiggle": 0.5,
+    "wiggle_scale": 220
+   }
+  },
+  "out": {
+   "type": "output.map",
+   "inputs": {
+    "height": "rivers.height",
+    "water": "rivers.water",
+    "albedo": "satmap",
+    "biome": "biomes.biome",
+    "temperature": "temperature.temperature",
+    "humidity": "humidity"
+   }
+  }
+ },
+ "frames": {
+  "f_shape": {
+   "title": "1 \u00b7 Canyon Lands",
+   "color": "#c0643c",
+   "description": "A composite: open it (double-click) to see the plateau, the drawn course, the long erosion and the beds of rock that make the steps.",
+   "members": [
+    "canyons",
+    "rivers"
+   ]
+  },
+  "f_colour": {
+   "title": "2 \u00b7 Colours",
+   "color": "#b08d57",
+   "description": "The badlands palette lays bands of red, orange and cream rock by height; the scree and bare faces from the composite's masks.",
+   "members": [
+    "satmap"
+   ]
+  },
+  "f_climate": {
+   "title": "Climate and biomes",
+   "color": "#a35d9b",
+   "description": "Temperature falls toward the cold side and with height; humidity comes from the sea; the game's biomes follow both.",
+   "members": [
+    "temperature",
+    "humidity",
+    "biomes"
+   ]
+  },
+  "f_out": {
+   "title": "Map Output",
+   "color": "#4b5563",
+   "description": "What the map takes: the ground, the water, the colours its blocks are chosen from, and the climate and biomes.",
+   "members": [
+    "out"
+   ]
+  }
+ },
+ "ui": {
+  "canyons": {
+   "pos": [
+    0.0,
+    60.0
+   ]
+  },
+  "rivers": {
+   "pos": [
+    250.0,
+    60.0
+   ]
+  },
+  "satmap": {
+   "pos": [
+    500.0,
+    370.0
+   ]
+  },
+  "temperature": {
+   "pos": [
+    500.0,
+    680.0
+   ]
+  },
+  "humidity": {
+   "pos": [
+    500.0,
+    830.0
+   ]
+  },
+  "biomes": {
+   "pos": [
+    750.0,
+    680.0
+   ]
+  },
+  "out": {
+   "pos": [
+    1000.0,
+    1140.0
+   ]
+  }
+ }
+}

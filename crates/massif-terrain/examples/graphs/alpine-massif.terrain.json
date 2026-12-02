@@ -1,0 +1,317 @@
+{
+ "format": "massif.terrain-graph",
+ "version": 3,
+ "terrain": {
+  "seed": 7,
+  "size": 2048
+ },
+ "nodes": {
+  "range": {
+   "type": "mountain.range",
+   "params": {
+    "spine": [
+     {
+      "x": 0.08,
+      "z": 0.62
+     },
+     {
+      "x": 0.32,
+      "z": 0.42
+     },
+     {
+      "x": 0.55,
+      "z": 0.5
+     },
+     {
+      "x": 0.78,
+      "z": 0.36
+     },
+     {
+      "x": 0.95,
+      "z": 0.44
+     }
+    ],
+    "height": 270,
+    "base": 66,
+    "width": 1700,
+    "peak_spacing": 360,
+    "spurs": 0.7,
+    "sharpness": 0.6,
+    "roughness": 0.45,
+    "warp": 0.4
+   },
+   "note": "Draw the crest on the viewer: the chain follows it."
+  },
+  "erode": {
+   "type": "erosion.stream@3",
+   "inputs": {
+    "height": "range"
+   },
+   "params": {
+    "duration": 2.2,
+    "downcutting": 0.4,
+    "scale": 40,
+    "removal": 0.25
+   },
+   "note": "The erosion that makes mountains look like mountains: longer Duration, deeper valleys."
+  },
+  "glacial": {
+   "type": "ice.valleys",
+   "inputs": {
+    "height": "erode.height"
+   },
+   "params": {
+    "depth": 26,
+    "width": 150,
+    "smallest": 350,
+    "shape": 0.55,
+    "ela": 120
+   }
+  },
+  "micro": {
+   "type": "erosion.micro",
+   "inputs": {
+    "height": "glacial.height"
+   },
+   "params": {
+    "strength": 1.1,
+    "scale": 12
+   }
+  },
+  "slide": {
+   "type": "erosion.rockslide",
+   "inputs": {
+    "height": "micro.height"
+   },
+   "params": {
+    "amount": 6,
+    "angle": 42
+   }
+  },
+  "rivers": {
+   "type": "water.rivers",
+   "inputs": {
+    "height": "slide.height"
+   },
+   "params": {
+    "threshold": 0.78,
+    "width": 9,
+    "depth": 2,
+    "lakes": 0.5
+   },
+   "note": "Water in the largest valley floors, lakes behind the moraines."
+  },
+  "snow": {
+   "type": "mask.snow",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "line": 195,
+    "softness": 22,
+    "max_slope": 40,
+    "north_bias": 25,
+    "drift": 0.6,
+    "breakup": 0.4
+   }
+  },
+  "satmap": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height",
+    "flow": "erode.flow",
+    "wear": "erode.wear",
+    "deposition": "erode.deposition",
+    "scree": "slide.scree",
+    "cliffs": "slide.rock"
+   },
+   "params": {
+    "palette": "alpine",
+    "auto": false,
+    "low": 66,
+    "high": 265
+   }
+  },
+  "temperature": {
+   "type": "climate.temperature",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "toward": 90,
+    "warm": 22,
+    "cold": 6,
+    "lapse": 6,
+    "variation": 2
+   }
+  },
+  "humidity": {
+   "type": "climate.humidity",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "inland": 1500,
+    "variation": 0.12,
+    "irregularity": 0.6
+   }
+  },
+  "biomes": {
+   "type": "climate.biomes",
+   "inputs": {
+    "temperature": "temperature",
+    "humidity": "humidity",
+    "height": "rivers.height",
+    "water": "rivers.water"
+   },
+   "params": {
+    "peaks": 165,
+    "wiggle": 0.5,
+    "wiggle_scale": 220
+   }
+  },
+  "out": {
+   "type": "output.map",
+   "inputs": {
+    "height": "rivers.height",
+    "water": "rivers.water",
+    "albedo": "satmap",
+    "biome": "biomes.biome",
+    "temperature": "temperature.temperature",
+    "humidity": "humidity",
+    "mask.snow": "snow",
+    "mask.flow": "erode.flow"
+   }
+  }
+ },
+ "frames": {
+  "f_shape": {
+   "title": "1 \u00b7 Shape",
+   "color": "#8d96a3",
+   "description": "A chain along a drawn crest, with spurs down its flanks: the raw relief, smooth and young.",
+   "members": [
+    "range"
+   ]
+  },
+  "f_erode": {
+   "title": "2 \u00b7 Rivers, then ice",
+   "color": "#5b6f7c",
+   "description": "Erosion cuts branching valleys and leaves sharp ridges; Glacial valleys turns the large valleys into U-shaped troughs.",
+   "members": [
+    "erode",
+    "glacial"
+   ]
+  },
+  "f_detail": {
+   "title": "3 \u00b7 Gullies and scree",
+   "color": "#6b7280",
+   "description": "Micro erosion carves the fine gullies on every slope; Rock slide sheds the steep faces into scree at their feet.",
+   "members": [
+    "micro",
+    "slide",
+    "rivers"
+   ]
+  },
+  "f_colour": {
+   "title": "4 \u00b7 Colours",
+   "color": "#b08d57",
+   "description": "SatMap colours the ground as satellite pictures of the Alps: meadows low, rock on the steep faces, snow high, every gully and fan taken from the erosion's masks.",
+   "members": [
+    "snow",
+    "satmap"
+   ]
+  },
+  "f_climate": {
+   "title": "Climate and biomes",
+   "color": "#a35d9b",
+   "description": "Temperature falls toward the cold side and with height; humidity comes from the sea; the game's biomes follow both.",
+   "members": [
+    "temperature",
+    "humidity",
+    "biomes"
+   ]
+  },
+  "f_out": {
+   "title": "Map Output",
+   "color": "#4b5563",
+   "description": "What the map takes: the ground, the water, the colours its blocks are chosen from, and the climate and biomes.",
+   "members": [
+    "out"
+   ]
+  }
+ },
+ "ui": {
+  "range": {
+   "pos": [
+    0.0,
+    60.0
+   ]
+  },
+  "erode": {
+   "pos": [
+    250.0,
+    370.0
+   ]
+  },
+  "glacial": {
+   "pos": [
+    500.0,
+    370.0
+   ]
+  },
+  "micro": {
+   "pos": [
+    750.0,
+    680.0
+   ]
+  },
+  "slide": {
+   "pos": [
+    1000.0,
+    680.0
+   ]
+  },
+  "rivers": {
+   "pos": [
+    1250.0,
+    680.0
+   ]
+  },
+  "snow": {
+   "pos": [
+    1500.0,
+    990.0
+   ]
+  },
+  "satmap": {
+   "pos": [
+    1500.0,
+    1140.0
+   ]
+  },
+  "temperature": {
+   "pos": [
+    1500.0,
+    1450.0
+   ]
+  },
+  "humidity": {
+   "pos": [
+    1500.0,
+    1600.0
+   ]
+  },
+  "biomes": {
+   "pos": [
+    1750.0,
+    1450.0
+   ]
+  },
+  "out": {
+   "pos": [
+    2000.0,
+    1910.0
+   ]
+  }
+ }
+}

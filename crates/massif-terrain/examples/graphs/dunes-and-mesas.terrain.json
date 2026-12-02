@@ -1,0 +1,361 @@
+{
+ "format": "massif.terrain-graph",
+ "version": 3,
+ "terrain": {
+  "seed": 23,
+  "size": 2048
+ },
+ "nodes": {
+  "swell": {
+   "type": "noise.fbm",
+   "params": {
+    "scale": 1400,
+    "height": 12,
+    "base": 66,
+    "octaves": 5
+   }
+  },
+  "dunes": {
+   "type": "land.dunes",
+   "params": {
+    "kind": "transverse",
+    "direction": 60,
+    "wavelength": 110,
+    "height": 12,
+    "base": 0,
+    "irregularity": 0.8,
+    "ripples": 0.4
+   }
+  },
+  "stars": {
+   "type": "land.dunes",
+   "params": {
+    "kind": "star",
+    "direction": 60,
+    "wavelength": 380,
+    "height": 24,
+    "base": 0,
+    "irregularity": 0.5
+   }
+  },
+  "patches": {
+   "type": "noise.fbm",
+   "params": {
+    "scale": 900,
+    "height": 1,
+    "base": 0,
+    "octaves": 3,
+    "seed": 31
+   }
+  },
+  "star_mask": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "patches"
+   },
+   "params": {
+    "at": 0.6,
+    "softness": 0.12
+   }
+  },
+  "sand": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "swell",
+    "in.2": "dunes",
+    "in.3": "stars",
+    "mask.3": "star_mask"
+   },
+   "params": {
+    "mode": "add"
+   },
+   "name": "Sand sea"
+  },
+  "mesas": {
+   "type": "plateau.mesa",
+   "params": {
+    "height": 70,
+    "base": 70,
+    "scale": 480,
+    "coverage": 0.3,
+    "cliff": 0.78,
+    "layers": 5,
+    "talus": 0.5,
+    "dissection": 0.45
+   }
+  },
+  "land": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "sand",
+    "in.2": "mesas",
+    "mask.2": "mesas.mask"
+   },
+   "params": {
+    "mode": "max"
+   },
+   "name": "Mesas in the sand"
+  },
+  "slide": {
+   "type": "erosion.rockslide",
+   "inputs": {
+    "height": "land"
+   },
+   "params": {
+    "amount": 4,
+    "angle": 50,
+    "talus": 34
+   }
+  },
+  "c_sand": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "slide.height"
+   },
+   "params": {
+    "palette": "desert",
+    "auto": false,
+    "low": 60,
+    "high": 140
+   }
+  },
+  "c_rock": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "slide.height",
+    "scree": "slide.scree",
+    "cliffs": "slide.rock"
+   },
+   "params": {
+    "palette": "badlands",
+    "auto": false,
+    "low": 70,
+    "high": 150,
+    "tones": 0.8
+   }
+  },
+  "rock_mask": {
+   "type": "mask.expand",
+   "inputs": {
+    "mask": "mesas.mask"
+   },
+   "params": {
+    "radius": 12
+   }
+  },
+  "satmap": {
+   "type": "color.mix@2",
+   "inputs": {
+    "in.1": "c_sand",
+    "in.2": "c_rock",
+    "mask.2": "rock_mask"
+   },
+   "name": "Sand, rock on the mesas"
+  },
+  "temperature": {
+   "type": "climate.temperature",
+   "inputs": {
+    "height": "slide.height"
+   },
+   "params": {
+    "toward": 90,
+    "warm": 38,
+    "cold": 34,
+    "lapse": 6,
+    "variation": 2
+   }
+  },
+  "humidity": {
+   "type": "climate.humidity",
+   "inputs": {
+    "height": "slide.height"
+   },
+   "params": {
+    "inland": 300,
+    "variation": 0.12,
+    "irregularity": 0.6
+   }
+  },
+  "biomes": {
+   "type": "climate.biomes",
+   "inputs": {
+    "temperature": "temperature",
+    "humidity": "humidity",
+    "height": "slide.height"
+   },
+   "params": {
+    "peaks": 170,
+    "wiggle": 0.5,
+    "wiggle_scale": 220
+   }
+  },
+  "out": {
+   "type": "output.map",
+   "inputs": {
+    "height": "slide.height",
+    "albedo": "satmap",
+    "biome": "biomes.biome",
+    "temperature": "temperature.temperature",
+    "humidity": "humidity"
+   }
+  }
+ },
+ "frames": {
+  "f_sand": {
+   "title": "1 \u00b7 Sand sea",
+   "color": "#d9b26a",
+   "description": "Two Dunes nodes: long crests across the wind, and a few great star dunes where patches of noise say.",
+   "members": [
+    "swell",
+    "dunes",
+    "stars",
+    "patches",
+    "star_mask",
+    "sand"
+   ]
+  },
+  "f_mesas": {
+   "title": "2 \u00b7 Mesas",
+   "color": "#c0643c",
+   "description": "Mesas replace the sand where their own mask says; Rock slide gives their walls talus aprons.",
+   "members": [
+    "mesas",
+    "land",
+    "slide"
+   ]
+  },
+  "f_colour": {
+   "title": "3 \u00b7 Colours",
+   "color": "#b08d57",
+   "description": "Pale sand on the flats from the desert palette, banded rock on the mesas from the badlands palette.",
+   "members": [
+    "c_sand",
+    "c_rock",
+    "rock_mask",
+    "satmap"
+   ]
+  },
+  "f_climate": {
+   "title": "Climate and biomes",
+   "color": "#a35d9b",
+   "description": "Temperature falls toward the cold side and with height; humidity comes from the sea; the game's biomes follow both.",
+   "members": [
+    "temperature",
+    "humidity",
+    "biomes"
+   ]
+  },
+  "f_out": {
+   "title": "Map Output",
+   "color": "#4b5563",
+   "description": "What the map takes: the ground, the water, the colours its blocks are chosen from, and the climate and biomes.",
+   "members": [
+    "out"
+   ]
+  }
+ },
+ "ui": {
+  "swell": {
+   "pos": [
+    0.0,
+    60.0
+   ]
+  },
+  "dunes": {
+   "pos": [
+    0.0,
+    210.0
+   ]
+  },
+  "stars": {
+   "pos": [
+    0.0,
+    360.0
+   ]
+  },
+  "patches": {
+   "pos": [
+    0.0,
+    510.0
+   ]
+  },
+  "star_mask": {
+   "pos": [
+    250.0,
+    60.0
+   ]
+  },
+  "sand": {
+   "pos": [
+    500.0,
+    60.0
+   ]
+  },
+  "mesas": {
+   "pos": [
+    0.0,
+    820.0
+   ]
+  },
+  "land": {
+   "pos": [
+    750.0,
+    820.0
+   ]
+  },
+  "slide": {
+   "pos": [
+    1000.0,
+    820.0
+   ]
+  },
+  "c_sand": {
+   "pos": [
+    1250.0,
+    1130.0
+   ]
+  },
+  "c_rock": {
+   "pos": [
+    1250.0,
+    1280.0
+   ]
+  },
+  "rock_mask": {
+   "pos": [
+    250.0,
+    1130.0
+   ]
+  },
+  "satmap": {
+   "pos": [
+    1500.0,
+    1130.0
+   ]
+  },
+  "temperature": {
+   "pos": [
+    1250.0,
+    1590.0
+   ]
+  },
+  "humidity": {
+   "pos": [
+    1250.0,
+    1740.0
+   ]
+  },
+  "biomes": {
+   "pos": [
+    1500.0,
+    1590.0
+   ]
+  },
+  "out": {
+   "pos": [
+    1750.0,
+    2050.0
+   ]
+  }
+ }
+}
