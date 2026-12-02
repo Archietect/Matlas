@@ -1,0 +1,1595 @@
+{
+ "format": "massif.terrain-graph",
+ "version": 3,
+ "terrain": {
+  "seed": 2026
+ },
+ "nodes": {
+  "wobble": {
+   "type": "noise.fbm",
+   "params": {
+    "scale": 1100,
+    "height": 2.4,
+    "base": -1.2,
+    "octaves": 6,
+    "roughness": 0.55,
+    "seed": 11
+   },
+   "note": "Frays every seam: added to each ramp before its threshold."
+  },
+  "into_badlands_g": {
+   "type": "pattern.gradient",
+   "params": {
+    "ends": [
+     {
+      "x": 0.08333,
+      "z": 0.085
+     },
+     {
+      "x": 0.08333,
+      "z": 0.14
+     }
+    ],
+    "profile": [
+     [
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.1
+     ],
+     [
+      0.75,
+      0.9
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "name": "Into the buttes (ramp)"
+  },
+  "into_badlands_w": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "into_badlands_g",
+    "in.2": "wobble"
+   },
+   "params": {
+    "mode": "add"
+   }
+  },
+  "into_badlands": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "into_badlands_w"
+   },
+   "params": {
+    "at": 0.5,
+    "softness": 0.28
+   },
+   "name": "Into the buttes"
+  },
+  "into_canyon_g": {
+   "type": "pattern.gradient",
+   "params": {
+    "ends": [
+     {
+      "x": 0.08333,
+      "z": 0.125
+     },
+     {
+      "x": 0.08333,
+      "z": 0.18
+     }
+    ],
+    "profile": [
+     [
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.1
+     ],
+     [
+      0.75,
+      0.9
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "name": "Into the canyons (ramp)"
+  },
+  "into_canyon_w": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "into_canyon_g",
+    "in.2": "wobble"
+   },
+   "params": {
+    "mode": "add"
+   }
+  },
+  "into_canyon": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "into_canyon_w"
+   },
+   "params": {
+    "at": 0.5,
+    "softness": 0.28
+   },
+   "name": "Into the canyons"
+  },
+  "into_sea_g": {
+   "type": "pattern.gradient",
+   "params": {
+    "ends": [
+     {
+      "x": 0.08333,
+      "z": 0.27
+     },
+     {
+      "x": 0.08333,
+      "z": 0.335
+     }
+    ],
+    "profile": [
+     [
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.1
+     ],
+     [
+      0.75,
+      0.9
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "name": "Into the sea (ramp)"
+  },
+  "into_sea_w": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "into_sea_g",
+    "in.2": "wobble"
+   },
+   "params": {
+    "mode": "add"
+   }
+  },
+  "into_sea": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "into_sea_w"
+   },
+   "params": {
+    "at": 0.5,
+    "softness": 0.28
+   },
+   "name": "Into the sea"
+  },
+  "into_land_g": {
+   "type": "pattern.gradient",
+   "params": {
+    "ends": [
+     {
+      "x": 0.08333,
+      "z": 0.5
+     },
+     {
+      "x": 0.08333,
+      "z": 0.565
+     }
+    ],
+    "profile": [
+     [
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.1
+     ],
+     [
+      0.75,
+      0.9
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "name": "Back on land (ramp)"
+  },
+  "into_land_w": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "into_land_g",
+    "in.2": "wobble"
+   },
+   "params": {
+    "mode": "add"
+   }
+  },
+  "into_land": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "into_land_w"
+   },
+   "params": {
+    "at": 0.5,
+    "softness": 0.28
+   },
+   "name": "Back on land"
+  },
+  "into_alps_g": {
+   "type": "pattern.gradient",
+   "params": {
+    "ends": [
+     {
+      "x": 0.08333,
+      "z": 0.655
+     },
+     {
+      "x": 0.08333,
+      "z": 0.705
+     }
+    ],
+    "profile": [
+     [
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.1
+     ],
+     [
+      0.75,
+      0.9
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "name": "Into the mountains (ramp)"
+  },
+  "into_alps_w": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "into_alps_g",
+    "in.2": "wobble"
+   },
+   "params": {
+    "mode": "add"
+   }
+  },
+  "into_alps": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "into_alps_w"
+   },
+   "params": {
+    "at": 0.5,
+    "softness": 0.28
+   },
+   "name": "Into the mountains"
+  },
+  "into_north_g": {
+   "type": "pattern.gradient",
+   "params": {
+    "ends": [
+     {
+      "x": 0.08333,
+      "z": 0.875
+     },
+     {
+      "x": 0.08333,
+      "z": 0.935
+     }
+    ],
+    "profile": [
+     [
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.1
+     ],
+     [
+      0.75,
+      0.9
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "name": "Into the far north (ramp)"
+  },
+  "into_north_w": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "into_north_g",
+    "in.2": "wobble"
+   },
+   "params": {
+    "mode": "add"
+   }
+  },
+  "into_north": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "into_north_w"
+   },
+   "params": {
+    "at": 0.5,
+    "softness": 0.28
+   },
+   "name": "Into the far north"
+  },
+  "swell": {
+   "type": "noise.fbm",
+   "params": {
+    "scale": 1600,
+    "height": 14,
+    "base": 66,
+    "octaves": 5
+   }
+  },
+  "dunes": {
+   "type": "land.dunes",
+   "params": {
+    "kind": "transverse",
+    "direction": 70,
+    "wavelength": 130,
+    "height": 13,
+    "base": 0,
+    "irregularity": 0.85,
+    "ripples": 0.35
+   }
+  },
+  "stars": {
+   "type": "land.dunes",
+   "params": {
+    "kind": "star",
+    "direction": 70,
+    "wavelength": 420,
+    "height": 26,
+    "base": 0,
+    "irregularity": 0.5,
+    "ripples": 0.2
+   },
+   "note": "A few great star dunes over the crests."
+  },
+  "star_patches": {
+   "type": "noise.fbm",
+   "params": {
+    "scale": 1400,
+    "height": 1,
+    "base": 0,
+    "octaves": 3,
+    "seed": 31
+   }
+  },
+  "star_mask": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "star_patches"
+   },
+   "params": {
+    "at": 0.62,
+    "softness": 0.12
+   }
+  },
+  "desert": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "swell",
+    "in.2": "dunes",
+    "in.3": "stars",
+    "mask.3": "star_mask"
+   },
+   "params": {
+    "mode": "add"
+   },
+   "name": "Sand sea"
+  },
+  "mesas": {
+   "type": "plateau.mesa",
+   "params": {
+    "height": 70,
+    "base": 72,
+    "scale": 420,
+    "coverage": 0.3,
+    "cliff": 0.9,
+    "layers": 4,
+    "talus": 0.55,
+    "dissection": 0.45,
+    "roughness": 0.4
+   }
+  },
+  "mesa_tops": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "mesas.mask",
+    "in.2": "into_badlands"
+   },
+   "params": {
+    "mode": "multiply"
+   },
+   "name": "Buttes, only near the canyons"
+  },
+  "buttes": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "desert",
+    "in.2": "mesas",
+    "mask.2": "mesa_tops"
+   },
+   "params": {
+    "mode": "replace"
+   },
+   "name": "Buttes in the sand"
+  },
+  "canyons": {
+   "type": "massif:canyon-lands",
+   "params": {
+    "path": [
+     {
+      "x": 0.07,
+      "z": 0.14,
+      "depth": 0.6,
+      "width": 0.7
+     },
+     {
+      "x": 0.10333,
+      "z": 0.18
+     },
+     {
+      "x": 0.06333,
+      "z": 0.215,
+      "depth": 0.9
+     },
+     {
+      "x": 0.1,
+      "z": 0.25,
+      "depth": 1.1,
+      "width": 1.2
+     },
+     {
+      "x": 0.075,
+      "z": 0.28,
+      "depth": 1.2,
+      "width": 1.4
+     },
+     {
+      "x": 0.09167,
+      "z": 0.315,
+      "depth": 1.2,
+      "width": 1.6
+     }
+    ],
+    "plateau": 150,
+    "fall": -60,
+    "width": 170,
+    "depth": 25,
+    "erosion": 8,
+    "strata": 18,
+    "scree": 8,
+    "seed": 4
+   },
+   "note": "The canyon's course is drawn down the strip, from the buttes to the coast."
+  },
+  "badlands": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "buttes",
+    "in.2": "canyons.height",
+    "mask.2": "into_canyon"
+   },
+   "params": {
+    "mode": "replace"
+   },
+   "name": "Canyon country"
+  },
+  "north_land": {
+   "type": "mask.invert",
+   "inputs": {
+    "mask": "into_sea"
+   }
+  },
+  "land_shape": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "north_land",
+    "in.2": "into_land"
+   },
+   "params": {
+    "mode": "max"
+   },
+   "name": "Where the land is"
+  },
+  "coast": {
+   "type": "coast.coastline",
+   "inputs": {
+    "shape": "land_shape"
+   },
+   "params": {
+    "height": 20,
+    "inland": 900,
+    "beach": 70,
+    "shelf": 600,
+    "depth": 48,
+    "roughness": 0.7,
+    "hills": 0.45
+   },
+   "note": "Both shores of the sea, and the rolling land south of it."
+  },
+  "islands": {
+   "type": "coast.archipelago",
+   "params": {
+    "count": 9,
+    "smallest": 45,
+    "largest": 240,
+    "height": 46,
+    "spread": 320,
+    "beach": 30,
+    "shelf": 260,
+    "depth": 40,
+    "roughness": 0.6,
+    "hills": 0.5,
+    "chain": [
+     {
+      "x": 0.04167,
+      "z": 0.355
+     },
+     {
+      "x": 0.11667,
+      "z": 0.4
+     },
+     {
+      "x": 0.05833,
+      "z": 0.45
+     },
+     {
+      "x": 0.1,
+      "z": 0.495
+     }
+    ],
+    "islands": [
+     {
+      "x": 0.08333,
+      "z": 0.425,
+      "radius": 330,
+      "height": 58
+     }
+    ]
+   },
+   "note": "An arc of islands down the middle of the sea, one large one in it."
+  },
+  "sea_floor": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "coast",
+    "in.2": "islands"
+   },
+   "params": {
+    "mode": "max"
+   },
+   "name": "Sea and islands"
+  },
+  "to_sea": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "badlands",
+    "in.2": "sea_floor",
+    "mask.2": "into_sea"
+   },
+   "params": {
+    "mode": "replace"
+   },
+   "name": "Down to the sea"
+  },
+  "rolling": {
+   "type": "noise.eroded",
+   "params": {
+    "scale": 900,
+    "height": 80,
+    "base": -30,
+    "erosion": 2,
+    "roughness": 0.5
+   }
+  },
+  "hills_raw": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "coast",
+    "in.2": "rolling",
+    "mask.2": "into_land"
+   },
+   "params": {
+    "mode": "add"
+   },
+   "name": "Hills over the shore"
+  },
+  "hills_eroded": {
+   "type": "erosion.stream@3",
+   "inputs": {
+    "height": "hills_raw"
+   },
+   "params": {
+    "duration": 2.4,
+    "downcutting": 0.35,
+    "scale": 48,
+    "removal": 0.25,
+    "base": 62
+   },
+   "name": "Erosion"
+  },
+  "hills_micro": {
+   "type": "erosion.micro",
+   "inputs": {
+    "height": "hills_eroded.height"
+   },
+   "params": {
+    "strength": 0.7,
+    "scale": 14
+   }
+  },
+  "to_hills": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "to_sea",
+    "in.2": "hills_micro",
+    "mask.2": "into_land"
+   },
+   "params": {
+    "mode": "replace"
+   },
+   "name": "Up into the hills"
+  },
+  "range": {
+   "type": "massif:alpine-range@3",
+   "params": {
+    "spine": [
+     {
+      "x": -0.03,
+      "z": 0.8
+     },
+     {
+      "x": 0.05,
+      "z": 0.775
+     },
+     {
+      "x": 0.10833,
+      "z": 0.81
+     },
+     {
+      "x": 0.22,
+      "z": 0.79
+     }
+    ],
+    "height": 300,
+    "base": 70,
+    "width": 2800,
+    "erosion": 2.2,
+    "downcutting": 0.4,
+    "glaciers": 28,
+    "gullies": 1.1,
+    "snowline": 215,
+    "seed": 8
+   }
+  },
+  "to_alps": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "to_hills",
+    "in.2": "range.height",
+    "mask.2": "into_alps"
+   },
+   "params": {
+    "mode": "max"
+   },
+   "name": "Mountains over the hills"
+  },
+  "tundra_land": {
+   "type": "noise.eroded",
+   "params": {
+    "scale": 1000,
+    "height": 45,
+    "base": 82,
+    "erosion": 2.5,
+    "roughness": 0.45
+   }
+  },
+  "volcano": {
+   "type": "mountain.volcano",
+   "params": {
+    "volcanoes": [
+     {
+      "x": 0.08333,
+      "z": 0.962,
+      "height": 190,
+      "radius": 620
+     }
+    ],
+    "kind": "strato",
+    "base": 0,
+    "crater": 0.12,
+    "crater_depth": 40,
+    "gullies": 0.7,
+    "gully_count": 22,
+    "cones": 3
+   }
+  },
+  "north_raw": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "tundra_land",
+    "in.2": "volcano.height"
+   },
+   "params": {
+    "mode": "add"
+   }
+  },
+  "north_worn": {
+   "type": "erosion.micro",
+   "inputs": {
+    "height": "north_raw"
+   },
+   "params": {
+    "strength": 1.0,
+    "scale": 16
+   }
+  },
+  "north_slide": {
+   "type": "erosion.rockslide",
+   "inputs": {
+    "height": "north_worn.height"
+   },
+   "params": {
+    "amount": 5
+   }
+  },
+  "relief": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "to_alps",
+    "in.2": "north_slide.height",
+    "mask.2": "into_north"
+   },
+   "params": {
+    "mode": "replace"
+   },
+   "name": "The whole journey"
+  },
+  "rivers": {
+   "type": "water.rivers",
+   "inputs": {
+    "height": "relief"
+   },
+   "params": {
+    "threshold": 0.5,
+    "width": 16,
+    "depth": 5,
+    "banks": 1.2,
+    "meander": 0.6,
+    "lakes": 0.45
+   }
+  },
+  "no_water": {
+   "type": "pattern.constant",
+   "params": {
+    "value": -64
+   }
+  },
+  "dry_desert": {
+   "type": "mask.invert",
+   "inputs": {
+    "mask": "into_badlands"
+   }
+  },
+  "water": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "rivers.water",
+    "in.2": "no_water",
+    "mask.2": "dry_desert"
+   },
+   "params": {
+    "mode": "replace"
+   },
+   "name": "Water, none in the dunes"
+  },
+  "temperature": {
+   "type": "climate.temperature",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "toward": -90,
+    "warm": 36,
+    "cold": -14,
+    "lapse": 6,
+    "sea_moderation": 0.25,
+    "variation": 2
+   }
+  },
+  "humidity": {
+   "type": "climate.humidity",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "inland": 2200,
+    "variation": 0.15,
+    "irregularity": 0.6
+   }
+  },
+  "dry_north": {
+   "type": "mask.invert",
+   "inputs": {
+    "mask": "into_sea"
+   }
+  },
+  "humid": {
+   "type": "combine.blend@2",
+   "inputs": {
+    "in.1": "humidity",
+    "in.2": "dry_north"
+   },
+   "params": {
+    "mode": "multiply"
+   },
+   "name": "Humidity, dry before the sea"
+  },
+  "biomes": {
+   "type": "climate.biomes",
+   "inputs": {
+    "temperature": "temperature",
+    "humidity": "humid",
+    "height": "rivers.height",
+    "water": "water"
+   },
+   "params": {
+    "peaks": 175,
+    "beach": 3,
+    "wiggle": 0.55,
+    "wiggle_scale": 260
+   }
+  },
+  "c_desert": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "palette": "desert",
+    "auto": false,
+    "low": 60,
+    "high": 140,
+    "tones": 0.6
+   }
+  },
+  "c_badlands": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height",
+    "flow": "canyons.flow",
+    "scree": "canyons.scree",
+    "cliffs": "canyons.rock"
+   },
+   "params": {
+    "palette": "badlands",
+    "auto": false,
+    "low": 60,
+    "high": 180,
+    "tones": 0.8
+   }
+  },
+  "c_coast": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "palette": "tropical",
+    "auto": false,
+    "low": 58,
+    "high": 120
+   }
+  },
+  "c_hills": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height",
+    "flow": "hills_eroded.flow",
+    "wear": "hills_eroded.wear",
+    "deposition": "hills_eroded.deposition"
+   },
+   "params": {
+    "palette": "highlands",
+    "auto": false,
+    "low": 60,
+    "high": 170
+   }
+  },
+  "c_alps": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height",
+    "flow": "range.flow",
+    "wear": "range.wear",
+    "deposition": "range.deposition",
+    "scree": "range.scree"
+   },
+   "params": {
+    "palette": "alpine",
+    "auto": false,
+    "low": 66,
+    "high": 300
+   }
+  },
+  "c_north": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height",
+    "scree": "north_slide.scree",
+    "cliffs": "north_slide.rock"
+   },
+   "params": {
+    "palette": "tundra",
+    "auto": false,
+    "low": 62,
+    "high": 200
+   }
+  },
+  "c_volcano": {
+   "type": "color.satmap",
+   "inputs": {
+    "height": "rivers.height"
+   },
+   "params": {
+    "palette": "volcanic",
+    "auto": false,
+    "low": 70,
+    "high": 260
+   }
+  },
+  "volcano_flanks": {
+   "type": "mask.threshold",
+   "inputs": {
+    "mask": "volcano.mask"
+   },
+   "params": {
+    "at": 0.35,
+    "softness": 0.25
+   }
+  },
+  "colours": {
+   "type": "color.mix@2",
+   "inputs": {
+    "in.1": "c_desert",
+    "in.2": "c_badlands",
+    "mask.2": "into_badlands",
+    "in.3": "c_coast",
+    "mask.3": "into_sea",
+    "in.4": "c_hills",
+    "mask.4": "into_land",
+    "in.5": "c_alps",
+    "mask.5": "into_alps",
+    "in.6": "c_north",
+    "mask.6": "into_north",
+    "in.7": "c_volcano",
+    "mask.7": "volcano_flanks"
+   },
+   "name": "Ground colours"
+  },
+  "caves": {
+   "type": "massif:cave-system",
+   "inputs": {
+    "height": "rivers.height"
+   }
+  },
+  "out": {
+   "type": "output.map",
+   "inputs": {
+    "height": "rivers.height",
+    "water": "water",
+    "albedo": "colours",
+    "biome": "biomes.biome",
+    "temperature": "temperature.temperature",
+    "humidity": "humid",
+    "caves": "caves.caves",
+    "cave_biomes": "caves.biomes",
+    "mask.flow": "hills_eroded.flow",
+    "mask.snow": "range.snow",
+    "mask.rivers": "rivers.rivers"
+   }
+  }
+ },
+ "frames": {
+  "f_seams": {
+   "title": "0 \u00b7 Zone seams",
+   "color": "#6b7280",
+   "description": "Masks rising along the strip, from one zone into the next, frayed by a shared noise so that no border runs straight across.",
+   "members": [
+    "wobble",
+    "into_badlands_g",
+    "into_badlands_w",
+    "into_badlands",
+    "into_canyon_g",
+    "into_canyon_w",
+    "into_canyon",
+    "into_sea_g",
+    "into_sea_w",
+    "into_sea",
+    "into_land_g",
+    "into_land_w",
+    "into_land",
+    "into_alps_g",
+    "into_alps_w",
+    "into_alps",
+    "into_north_g",
+    "into_north_w",
+    "into_north"
+   ]
+  },
+  "f_desert": {
+   "title": "1 \u00b7 Sand sea",
+   "color": "#d9b26a",
+   "description": "Transverse dunes over a slow swell, the wind blowing south-east. The first 1,700 blocks of the journey.",
+   "members": [
+    "swell",
+    "dunes",
+    "stars",
+    "star_patches",
+    "star_mask",
+    "desert"
+   ]
+  },
+  "f_canyon": {
+   "title": "2 \u00b7 Buttes and canyon country",
+   "color": "#c0643c",
+   "description": "Mesas and buttes rise out of the sand, then a high plateau cut by one great canyon (Canyon Lands) whose river runs south to the sea.",
+   "members": [
+    "mesas",
+    "mesa_tops",
+    "buttes",
+    "canyons",
+    "badlands"
+   ]
+  },
+  "f_sea": {
+   "title": "3 \u00b7 Coast, open sea and islands",
+   "color": "#3f7fb5",
+   "description": "The land ends in bluffs and beaches; an open sea with an arc of islands; then a second shore where the green land begins.",
+   "members": [
+    "north_land",
+    "land_shape",
+    "coast",
+    "islands",
+    "sea_floor",
+    "to_sea"
+   ]
+  },
+  "f_hills": {
+   "title": "4 \u00b7 Green hills, forests and rivers",
+   "color": "#4e8a3e",
+   "description": "Rolling hills worn by Erosion into branching valleys, the climate wet enough for forests and plains; rivers run from here to the sea.",
+   "members": [
+    "rolling",
+    "hills_raw",
+    "hills_eroded",
+    "hills_micro",
+    "to_hills"
+   ]
+  },
+  "f_alps": {
+   "title": "5 \u00b7 Alpine range and glacial valleys",
+   "color": "#8d96a3",
+   "description": "A chain across the strip (Alpine Range: river erosion, glacial troughs, gullies, scree, snow) rising out of the hills.",
+   "members": [
+    "range",
+    "to_alps"
+   ]
+  },
+  "f_north": {
+   "title": "6 \u00b7 Taiga, tundra and a volcano",
+   "color": "#5b6f7c",
+   "description": "Cold rolling land after the passes, ending at a lone stratovolcano.",
+   "members": [
+    "tundra_land",
+    "volcano",
+    "north_raw",
+    "north_worn",
+    "north_slide",
+    "relief"
+   ]
+  },
+  "f_water": {
+   "title": "7 \u00b7 Rivers and lakes",
+   "color": "#2f6fa6",
+   "description": "Rivers wherever enough land drains, lakes in the hollows; none in the sand sea.",
+   "members": [
+    "rivers",
+    "no_water",
+    "dry_desert",
+    "water"
+   ]
+  },
+  "f_climate": {
+   "title": "8 \u00b7 Climate and biomes",
+   "color": "#a35d9b",
+   "description": "Hot in the north, cold in the south, colder with height; damp by the sea. The game's biomes follow: desert, badlands, beaches, ocean, plains and forests, meadows and peaks, taiga and snowy plains.",
+   "members": [
+    "temperature",
+    "humidity",
+    "dry_north",
+    "humid",
+    "biomes"
+   ]
+  },
+  "f_colour": {
+   "title": "9 \u00b7 Ground colours",
+   "color": "#b08d57",
+   "description": "A SatMap for each zone, fed by its erosion's masks, laid over each other through the same seams; the blocks are chosen from the colours.",
+   "members": [
+    "c_desert",
+    "c_badlands",
+    "c_coast",
+    "c_hills",
+    "c_alps",
+    "c_north",
+    "c_volcano",
+    "volcano_flanks",
+    "colours"
+   ]
+  },
+  "f_out": {
+   "title": "10 \u00b7 Caves and the Map Output",
+   "color": "#4b5563",
+   "description": "The game's caves under the whole strip (lush under the wet hills, deep dark under the mountains), and what the map takes.",
+   "members": [
+    "caves",
+    "out"
+   ]
+  }
+ },
+ "ui": {
+  "wobble": {
+   "pos": [
+    0.0,
+    60.0
+   ]
+  },
+  "into_badlands_g": {
+   "pos": [
+    0.0,
+    210.0
+   ]
+  },
+  "into_canyon_g": {
+   "pos": [
+    0.0,
+    360.0
+   ]
+  },
+  "into_sea_g": {
+   "pos": [
+    0.0,
+    510.0
+   ]
+  },
+  "into_land_g": {
+   "pos": [
+    0.0,
+    660.0
+   ]
+  },
+  "into_alps_g": {
+   "pos": [
+    0.0,
+    810.0
+   ]
+  },
+  "into_north_g": {
+   "pos": [
+    0.0,
+    960.0
+   ]
+  },
+  "into_badlands_w": {
+   "pos": [
+    250.0,
+    60.0
+   ]
+  },
+  "into_canyon_w": {
+   "pos": [
+    250.0,
+    210.0
+   ]
+  },
+  "into_sea_w": {
+   "pos": [
+    250.0,
+    360.0
+   ]
+  },
+  "into_land_w": {
+   "pos": [
+    250.0,
+    510.0
+   ]
+  },
+  "into_alps_w": {
+   "pos": [
+    250.0,
+    660.0
+   ]
+  },
+  "into_north_w": {
+   "pos": [
+    250.0,
+    810.0
+   ]
+  },
+  "into_badlands": {
+   "pos": [
+    500.0,
+    60.0
+   ]
+  },
+  "into_canyon": {
+   "pos": [
+    500.0,
+    210.0
+   ]
+  },
+  "into_sea": {
+   "pos": [
+    500.0,
+    360.0
+   ]
+  },
+  "into_land": {
+   "pos": [
+    500.0,
+    510.0
+   ]
+  },
+  "into_alps": {
+   "pos": [
+    500.0,
+    660.0
+   ]
+  },
+  "into_north": {
+   "pos": [
+    500.0,
+    810.0
+   ]
+  },
+  "swell": {
+   "pos": [
+    0.0,
+    1270.0
+   ]
+  },
+  "dunes": {
+   "pos": [
+    0.0,
+    1420.0
+   ]
+  },
+  "stars": {
+   "pos": [
+    0.0,
+    1570.0
+   ]
+  },
+  "star_patches": {
+   "pos": [
+    0.0,
+    1720.0
+   ]
+  },
+  "star_mask": {
+   "pos": [
+    250.0,
+    1270.0
+   ]
+  },
+  "desert": {
+   "pos": [
+    500.0,
+    1270.0
+   ]
+  },
+  "mesas": {
+   "pos": [
+    0.0,
+    2030.0
+   ]
+  },
+  "canyons": {
+   "pos": [
+    0.0,
+    2180.0
+   ]
+  },
+  "mesa_tops": {
+   "pos": [
+    750.0,
+    2030.0
+   ]
+  },
+  "buttes": {
+   "pos": [
+    1000.0,
+    2030.0
+   ]
+  },
+  "badlands": {
+   "pos": [
+    1250.0,
+    2030.0
+   ]
+  },
+  "north_land": {
+   "pos": [
+    750.0,
+    2490.0
+   ]
+  },
+  "land_shape": {
+   "pos": [
+    1000.0,
+    2490.0
+   ]
+  },
+  "coast": {
+   "pos": [
+    1250.0,
+    2490.0
+   ]
+  },
+  "islands": {
+   "pos": [
+    0.0,
+    2490.0
+   ]
+  },
+  "sea_floor": {
+   "pos": [
+    1500.0,
+    2490.0
+   ]
+  },
+  "to_sea": {
+   "pos": [
+    1750.0,
+    2490.0
+   ]
+  },
+  "rolling": {
+   "pos": [
+    0.0,
+    2800.0
+   ]
+  },
+  "hills_raw": {
+   "pos": [
+    1500.0,
+    2800.0
+   ]
+  },
+  "hills_eroded": {
+   "pos": [
+    1750.0,
+    2800.0
+   ]
+  },
+  "hills_micro": {
+   "pos": [
+    2000.0,
+    2800.0
+   ]
+  },
+  "to_hills": {
+   "pos": [
+    2250.0,
+    2800.0
+   ]
+  },
+  "range": {
+   "pos": [
+    0.0,
+    3110.0
+   ]
+  },
+  "to_alps": {
+   "pos": [
+    2500.0,
+    3110.0
+   ]
+  },
+  "tundra_land": {
+   "pos": [
+    0.0,
+    3420.0
+   ]
+  },
+  "volcano": {
+   "pos": [
+    0.0,
+    3570.0
+   ]
+  },
+  "north_raw": {
+   "pos": [
+    250.0,
+    3420.0
+   ]
+  },
+  "north_worn": {
+   "pos": [
+    500.0,
+    3420.0
+   ]
+  },
+  "north_slide": {
+   "pos": [
+    750.0,
+    3420.0
+   ]
+  },
+  "relief": {
+   "pos": [
+    2750.0,
+    3420.0
+   ]
+  },
+  "rivers": {
+   "pos": [
+    3000.0,
+    3880.0
+   ]
+  },
+  "no_water": {
+   "pos": [
+    0.0,
+    3880.0
+   ]
+  },
+  "dry_desert": {
+   "pos": [
+    750.0,
+    3880.0
+   ]
+  },
+  "water": {
+   "pos": [
+    3250.0,
+    3880.0
+   ]
+  },
+  "temperature": {
+   "pos": [
+    3250.0,
+    4190.0
+   ]
+  },
+  "humidity": {
+   "pos": [
+    3250.0,
+    4340.0
+   ]
+  },
+  "dry_north": {
+   "pos": [
+    750.0,
+    4190.0
+   ]
+  },
+  "humid": {
+   "pos": [
+    3500.0,
+    4190.0
+   ]
+  },
+  "biomes": {
+   "pos": [
+    3750.0,
+    4190.0
+   ]
+  },
+  "c_desert": {
+   "pos": [
+    3250.0,
+    4650.0
+   ]
+  },
+  "c_badlands": {
+   "pos": [
+    3250.0,
+    4800.0
+   ]
+  },
+  "c_coast": {
+   "pos": [
+    3250.0,
+    4950.0
+   ]
+  },
+  "c_hills": {
+   "pos": [
+    3250.0,
+    5100.0
+   ]
+  },
+  "c_alps": {
+   "pos": [
+    3250.0,
+    5250.0
+   ]
+  },
+  "c_north": {
+   "pos": [
+    3250.0,
+    5400.0
+   ]
+  },
+  "c_volcano": {
+   "pos": [
+    3250.0,
+    5550.0
+   ]
+  },
+  "volcano_flanks": {
+   "pos": [
+    250.0,
+    4650.0
+   ]
+  },
+  "colours": {
+   "pos": [
+    3500.0,
+    4650.0
+   ]
+  },
+  "caves": {
+   "pos": [
+    3250.0,
+    5860.0
+   ]
+  },
+  "out": {
+   "pos": [
+    4000.0,
+    5860.0
+   ]
+  }
+ }
+}

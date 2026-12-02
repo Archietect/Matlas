@@ -156,7 +156,19 @@ impl Applying {
         let aligned = compiled.space.x0.rem_euclid(TILE_SIZE) == 0 && compiled.space.z0.rem_euclid(TILE_SIZE) == 0;
         let side = if aligned { WINDOW.min(n) } else { n };
         let per_row = n.div_ceil(side);
-        let windows = (per_row * per_row) as usize;
+        // A graph the map's own size covers a square as wide as the map's
+        // longer side: on a map longer than wide, only the windows over the
+        // map are made and only its tiles written, so that the map keeps
+        // its shape. A graph given a size of its own fills its square.
+        let only = match (graph.terrain.size, doc.dimension().bounds()) {
+            (None, Some(_)) => Some(massif_terrain::world::map_rect(doc.dimension())),
+            _ => None,
+        };
+        let cells: Vec<(u32, u32)> = (0..per_row)
+            .flat_map(|wz| (0..per_row).map(move |wx| (wx, wz)))
+            .filter(|&(wx, wz)| only.is_none_or(|m| !own_rect(&compiled.space, side, wx, wz).intersect(&m).is_empty()))
+            .collect();
+        let windows = cells.len();
         // Two windows waiting at most: memory stays at a few windows.
         let (tx, rx) = sync_channel::<Msg>(2);
         let kept = Some(massif_terrain::underground::HandEdits::capture(&compiled, doc.dimension()));
@@ -165,7 +177,7 @@ impl Applying {
         let (e, c, stop, count, took) = (engine.clone(), compiled.clone(), cancel.clone(), made.clone(), making.clone());
         std::thread::Builder::new()
             .name("terrain apply".into())
-            .spawn(move || work(e, c, side, per_row, tx, stop, count, took))
+            .spawn(move || work(e, c, side, cells, only, tx, stop, count, took))
             .map_err(|e| e.to_string())?;
         Ok(Applying { rx, cancel, made, making, timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept })
     }
@@ -395,38 +407,43 @@ impl Applying {
 
 /// The thread: each window's terrain, then the geometry.
 #[allow(clippy::too_many_arguments)]
-fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, per_row: u32, tx: SyncSender<Msg>, stop: Arc<AtomicBool>, made: Arc<AtomicUsize>, took: Arc<std::sync::atomic::AtomicU64>) {
+/// The blocks window `(wx, wz)` of `side` samples writes: its own tiles.
+fn own_rect(space: &massif_terrain::space::Space, side: u32, wx: u32, wz: u32) -> BlockRect {
+    let n = space.samples(0);
+    BlockRect::new(space.x0 + (wx * side) as i32, space.z0 + (wz * side) as i32, space.x0 + ((wx + 1) * side).min(n) as i32, space.z0 + ((wz + 1) * side).min(n) as i32)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, cells: Vec<(u32, u32)>, only: Option<BlockRect>, tx: SyncSender<Msg>, stop: Arc<AtomicBool>, made: Arc<AtomicUsize>, took: Arc<std::sync::atomic::AtomicU64>) {
     let cancel = || stop.load(Ordering::Relaxed);
     let n = c.space.samples(0);
-    for wz in 0..per_row {
-        for wx in 0..per_row {
-            if cancel() {
+    for (wx, wz) in cells {
+        if cancel() {
+            return;
+        }
+        // The last windows are moved back inside the terrain (square
+        // windows, overlapping their neighbours rather than past the
+        // edge); each tile is written by the window it starts in.
+        let x = (wx * side).min(n - side);
+        let z = (wz * side).min(n - side);
+        let rect = Rect::new(x as i32, z as i32, side, side);
+        let t = Instant::now();
+        let out = match massif_terrain::world::outputs_in(&engine, &c, 0, rect, &cancel) {
+            Ok((extent, out)) => (extent, out),
+            Err(e) => {
+                let _ = tx.send(Msg::Failed(e.to_string()));
                 return;
             }
-            // The last windows are moved back inside the terrain (square
-            // windows, overlapping their neighbours rather than past the
-            // edge); each tile is written by the window it starts in.
-            let x = (wx * side).min(n - side);
-            let z = (wz * side).min(n - side);
-            let rect = Rect::new(x as i32, z as i32, side, side);
-            let t = Instant::now();
-            let out = match massif_terrain::world::outputs_in(&engine, &c, 0, rect, &cancel) {
-                Ok((extent, out)) => (extent, out),
-                Err(e) => {
-                    let _ = tx.send(Msg::Failed(e.to_string()));
-                    return;
-                }
-            };
-            let own = BlockRect::new(c.space.x0 + (wx * side) as i32, c.space.z0 + (wz * side) as i32, c.space.x0 + ((wx + 1) * side).min(n) as i32, c.space.z0 + ((wz + 1) * side).min(n) as i32);
-            let tiles: Vec<TilePos> = own.tiles().filter(|t| {
-                let (bx, bz) = (t.x * TILE_SIZE, t.z * TILE_SIZE);
-                bx >= own.x0 && bz >= own.z0 && bx < own.x1 && bz < own.z1
-            }).collect();
-            took.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
-            made.fetch_add(1, Ordering::Relaxed);
-            if tx.send(Msg::Window(out.0, Box::new(out.1), tiles)).is_err() {
-                return;
-            }
+        };
+        let own = own_rect(&c.space, side, wx, wz);
+        let tiles: Vec<TilePos> = own.tiles().filter(|t| {
+            let (bx, bz) = (t.x * TILE_SIZE, t.z * TILE_SIZE);
+            bx >= own.x0 && bz >= own.z0 && bx < own.x1 && bz < own.z1 && only.is_none_or(|m| bx >= m.x0 && bz >= m.z0 && bx < m.x1 && bz < m.z1)
+        }).collect();
+        took.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        made.fetch_add(1, Ordering::Relaxed);
+        if tx.send(Msg::Window(out.0, Box::new(out.1), tiles)).is_err() {
+            return;
         }
     }
     // The Map Output's geometry, made whole.

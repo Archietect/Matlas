@@ -933,6 +933,44 @@ fn apply_goes_window_by_window_without_seams() {
     assert!(worst <= 1.0, "the windows meet {worst} blocks apart from the whole");
 }
 
+/// On a map longer than wide, a graph at the map's own size makes only the
+/// windows over the map and writes only its tiles: the map keeps its shape.
+/// A graph given a size of its own fills its square.
+#[test]
+fn apply_keeps_a_long_map_long() {
+    let blocks = crate::blocks::BlockLibrary::default();
+    let engine = Arc::new(Engine::new(Default::default()));
+    let tiles_of = |graph: &Graph| {
+        let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 8, tiles_z: 24, landform: massif_core::generate::Landform::Flat, ..Default::default() });
+        let mut doc = crate::doc::Document::new(world, None, 1);
+        let before = doc.dimension().bounds();
+        let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
+        let mut a = super::apply::Applying::start(engine.clone(), graph, &mut doc, env, 1, false).unwrap();
+        let windows = a.windows;
+        loop {
+            if let Some(r) = a.step(&mut doc, &blocks, None) {
+                r.unwrap();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        (windows, doc.dimension().ground().positions().count(), before, doc.dimension().bounds())
+    };
+    let mut graph = Graph::from_json(r#"{ "nodes": {
+        "land": { "type": "noise.fbm", "params": { "scale": 500, "height": 60, "base": 70 } },
+        "out": { "type": "output.map", "inputs": { "height": "land" } } } }"#).unwrap();
+    // 1024 × 3072 blocks: a square of 3072, three windows of 1024 over the map.
+    let (windows, tiles, before, after) = tiles_of(&graph);
+    assert_eq!(windows, 3);
+    assert_eq!(tiles, 8 * 24, "only the map's tiles");
+    assert_eq!(before, after, "the map keeps its shape");
+    // A size of its own: the whole square.
+    graph.terrain.size = Some(3072);
+    let (windows, tiles, _, _) = tiles_of(&graph);
+    assert_eq!(windows, 9);
+    assert_eq!(tiles, 24 * 24);
+}
+
 /// Each node shows what it last cost to make, a composite what all it
 /// holds cost; a node only read from the cache keeps its cost.
 #[test]
