@@ -828,8 +828,8 @@
    },
    "params": {
     "toward": -90,
-    "warm": 36,
-    "cold": -14,
+    "warm": 38,
+    "cold": 4,
     "lapse": 6,
     "sea_moderation": 0.25,
     "variation": 2
@@ -947,7 +947,7 @@
     "palette": "alpine",
     "auto": false,
     "low": 66,
-    "high": 300
+    "high": 235
    }
   },
   "c_north": {
