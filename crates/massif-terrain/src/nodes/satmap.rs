@@ -96,9 +96,93 @@ pub static PALETTES: &[Palette] = &[
         sediment: "#8a7b55",
         gully: "#1f3319",
     },
+    Palette {
+        name: "ice",
+        ground: &[(0.0, "#dfe8ef"), (0.4, "#cfdde8"), (0.7, "#e6eef4"), (1.0, "#f6f9fb")],
+        rock: &[(0.0, "#7e8a96"), (0.5, "#93a8ba"), (1.0, "#b4cadc")],
+        sediment: "#eef3f7",
+        gully: "#7fa6c8",
+    },
+    Palette {
+        name: "ultra_ice",
+        ground: &[(0.0, "#a9c9ea"), (0.35, "#bcd6f0"), (0.7, "#dce9f6"), (1.0, "#f8fbfd")],
+        rock: &[(0.0, "#6f9fd8"), (0.5, "#86b0e2"), (1.0, "#a6c6ec")],
+        sediment: "#eaf2f9",
+        gully: "#4f86cc",
+    },
+    Palette {
+        name: "martian",
+        ground: &[(0.0, "#9a4a2a"), (0.4, "#b8643a"), (0.8, "#c98a5a"), (1.0, "#d6a27a")],
+        rock: &[(0.0, "#6e3020"), (0.5, "#843c26"), (1.0, "#9a5a40")],
+        sediment: "#c27a4a",
+        gully: "#4a2418",
+    },
+    Palette {
+        name: "moon",
+        ground: &[(0.0, "#6e6f71"), (0.4, "#808183"), (0.8, "#949597"), (1.0, "#a8a9ab")],
+        rock: &[(0.0, "#3e3f42"), (0.6, "#525357"), (1.0, "#68696c")],
+        sediment: "#c9cacc",
+        gully: "#2c2d2f",
+    },
+    Palette {
+        name: "canyon",
+        ground: &[(0.0, "#c46a3a"), (0.5, "#b85c30"), (1.0, "#9a6a48")],
+        rock: &[(0.0, "#a3482a"), (0.45, "#b8582e"), (1.0, "#8a4a32")],
+        sediment: "#d9b48a",
+        gully: "#5c2a1c",
+    },
+    Palette {
+        name: "iceland",
+        ground: &[(0.0, "#5e6b38"), (0.45, "#6f7a44"), (0.8, "#7a7564"), (1.0, "#8a8780")],
+        rock: &[(0.0, "#2e3034"), (0.6, "#3c3e42"), (1.0, "#4c4e52")],
+        sediment: "#4a4a48",
+        gully: "#1c1c1e",
+    },
+    Palette {
+        name: "autumn",
+        ground: &[(0.0, "#8a6a2a"), (0.35, "#a8742e"), (0.7, "#8e5a2a"), (1.0, "#6e6a5a")],
+        rock: &[(0.0, "#6e6a64"), (0.6, "#86827c"), (1.0, "#9a968f")],
+        sediment: "#7a6448",
+        gully: "#3a2a1c",
+    },
+    Palette {
+        name: "savanna",
+        ground: &[(0.0, "#9a9a4a"), (0.45, "#a89a54"), (0.8, "#b08a58"), (1.0, "#a87a50")],
+        rock: &[(0.0, "#8a6a54"), (0.6, "#7a6a5e"), (1.0, "#94806e")],
+        sediment: "#b8a070",
+        gully: "#4a3a28",
+    },
+    Palette {
+        name: "rainforest",
+        ground: &[(0.0, "#2e5a24"), (0.4, "#3a6a2c"), (0.8, "#4a5a30"), (1.0, "#56604a")],
+        rock: &[(0.0, "#4e5a48"), (0.6, "#626a5c"), (1.0, "#76786e")],
+        sediment: "#4a4030",
+        gully: "#1a2414",
+    },
+    Palette {
+        name: "chalk",
+        ground: &[(0.0, "#5e8a3a"), (0.5, "#6e9440"), (1.0, "#86a050")],
+        rock: &[(0.0, "#e8e8e0"), (0.6, "#d8d8cc"), (1.0, "#f0efe8")],
+        sediment: "#cfcfc4",
+        gully: "#4a5a34",
+    },
+    Palette {
+        name: "salt_flats",
+        ground: &[(0.0, "#ecebe4"), (0.35, "#e2dccc"), (0.75, "#d8c8a8"), (1.0, "#c8b090")],
+        rock: &[(0.0, "#a87a5a"), (0.6, "#c8a888"), (1.0, "#d8c0a4")],
+        sediment: "#f4f2ec",
+        gully: "#9c8e84",
+    },
+    Palette {
+        name: "dolomites",
+        ground: &[(0.0, "#4e7a34"), (0.4, "#6e8048"), (0.62, "#9a9484"), (0.8, "#e8eaec"), (1.0, "#f4f6f8")],
+        rock: &[(0.0, "#c8c0b0"), (0.5, "#dcd6ca"), (1.0, "#ece8e0")],
+        sediment: "#bab4a8",
+        gully: "#6a665e",
+    },
 ];
 
-const PALETTE_CHOICES: &[Choice] = &[
+pub const PALETTE_CHOICES: &[Choice] = &[
     Choice { value: "alpine", label: "Alpine", help: "Green valleys, olive and brown meadows, grey rock, snow on the summits." },
     Choice { value: "olive", label: "Olive ridge", help: "Olive grass on gentle slopes, grey rock on steep ones." },
     Choice { value: "ochre", label: "Ochre", help: "Dry ochre ground, dark brown rock in the gullies and on the cliffs." },
@@ -109,6 +193,18 @@ const PALETTE_CHOICES: &[Choice] = &[
     Choice { value: "volcanic", label: "Volcanic", help: "Black basalt and ash, rusty slopes." },
     Choice { value: "stone", label: "Stone", help: "Bare grey stone, darker in the gullies." },
     Choice { value: "tropical", label: "Tropical", help: "White sand, deep greens, dark rock." },
+    Choice { value: "ice", label: "Ice", help: "Frozen land: snow over packed ice, grey-blue rock, frozen streams." },
+    Choice { value: "ultra_ice", label: "Ultra ice", help: "Ice everywhere: blue ice, packed ice and snow, even on the faces." },
+    Choice { value: "martian", label: "Martian", help: "Rusty dust, red rock, dark gullies." },
+    Choice { value: "moon", label: "Moon", help: "Grey regolith, dark rock, bright ejecta around the craters." },
+    Choice { value: "canyon", label: "Red rock canyon", help: "Red sand flats, walls of red sandstone and orange rock, pale sandy beds." },
+    Choice { value: "iceland", label: "Icelandic moss", help: "Green moss over black basalt, dark sand in the valleys." },
+    Choice { value: "autumn", label: "Autumn forest", help: "Russet and gold forest floor, grey rock." },
+    Choice { value: "savanna", label: "Savanna", help: "Dry yellow grass, ochre plateaus, warm rock." },
+    Choice { value: "rainforest", label: "Mossy rainforest", help: "Deep green moss, wet dark ground, mossy rock." },
+    Choice { value: "chalk", label: "Chalk cliffs", help: "Green downs over white chalk faces." },
+    Choice { value: "salt_flats", label: "Salt flats", help: "White salt on the flats, pale clay and rock around." },
+    Choice { value: "dolomites", label: "Dolomites", help: "Green alps under pale limestone towers, grey scree, snow." },
     Choice { value: "custom", label: "Custom", help: "The gradients and colours under Custom palette." },
 ];
 
@@ -152,6 +248,18 @@ pub static PALETTE_BLOCKS: &[(&str, Blocks)] = &[
     ("volcanic", b(&[(0.0, "minecraft:smooth_basalt"), (0.4, "minecraft:tuff")], &[(0.0, "minecraft:blackstone"), (0.6, "minecraft:basalt")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:blackstone")),
     ("stone", b(&[(0.0, "minecraft:stone"), (0.6, "minecraft:andesite")], &[(0.0, "minecraft:stone"), (0.6, "minecraft:andesite")], &[], "minecraft:gravel", "minecraft:gravel", "minecraft:tuff")),
     ("tropical", b(&[(0.0, "minecraft:sand"), (0.05, "minecraft:grass_block"), (0.45, "minecraft:moss_block"), (0.8, "minecraft:coarse_dirt")], &[(0.0, "minecraft:stone"), (0.6, "minecraft:andesite")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:mud")),
+    ("ice", b(&[(0.0, "minecraft:snow_block"), (0.45, "minecraft:packed_ice"), (0.75, "minecraft:snow_block")], &[(0.0, "minecraft:stone"), (0.5, "minecraft:packed_ice")], &[], "minecraft:packed_ice", "minecraft:snow_block", "minecraft:ice")),
+    ("ultra_ice", b(&[(0.0, "minecraft:packed_ice"), (0.35, "minecraft:blue_ice"), (0.7, "minecraft:snow_block")], &[(0.0, "minecraft:blue_ice"), (0.6, "minecraft:packed_ice")], &[], "minecraft:packed_ice", "minecraft:snow_block", "minecraft:blue_ice")),
+    ("martian", b(&[(0.0, "minecraft:red_sand"), (0.75, "minecraft:orange_terracotta")], &[(0.0, "minecraft:red_terracotta"), (0.5, "minecraft:granite"), (0.85, "minecraft:terracotta")], &[], "minecraft:granite", "minecraft:red_sand", "minecraft:brown_terracotta")),
+    ("moon", b(&[(0.0, "minecraft:andesite"), (0.6, "minecraft:stone")], &[(0.0, "minecraft:deepslate"), (0.6, "minecraft:tuff")], &[], "minecraft:calcite", "minecraft:diorite", "minecraft:deepslate")),
+    ("canyon", b(&[(0.0, "minecraft:red_sand"), (0.8, "minecraft:coarse_dirt")], &[(0.0, "minecraft:red_sandstone"), (0.4, "minecraft:orange_terracotta"), (0.75, "minecraft:terracotta")], &[], "minecraft:red_sand", "minecraft:sand", "minecraft:red_terracotta")),
+    ("iceland", b(&[(0.0, "minecraft:moss_block"), (0.55, "minecraft:coarse_dirt"), (0.8, "minecraft:tuff")], &[(0.0, "minecraft:basalt"), (0.5, "minecraft:smooth_basalt")], &[], "minecraft:gravel", "minecraft:tuff", "minecraft:blackstone")),
+    ("autumn", b(&[(0.0, "minecraft:podzol"), (0.45, "minecraft:coarse_dirt"), (0.75, "minecraft:podzol")], &[(0.0, "minecraft:stone"), (0.6, "minecraft:andesite")], &[], "minecraft:gravel", "minecraft:dirt", "minecraft:mud")),
+    ("savanna", b(&[(0.0, "minecraft:grass_block"), (0.4, "minecraft:coarse_dirt"), (0.8, "minecraft:red_sand")], &[(0.0, "minecraft:granite"), (0.5, "minecraft:terracotta")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:dirt")),
+    ("rainforest", b(&[(0.0, "minecraft:moss_block"), (0.4, "minecraft:grass_block"), (0.8, "minecraft:podzol")], &[(0.0, "minecraft:mossy_cobblestone"), (0.5, "minecraft:stone")], &[], "minecraft:gravel", "minecraft:mud", "minecraft:mud")),
+    ("chalk", b(&[(0.0, "minecraft:grass_block")], &[(0.0, "minecraft:calcite"), (0.6, "minecraft:diorite")], &[], "minecraft:calcite", "minecraft:gravel", "minecraft:dirt")),
+    ("salt_flats", b(&[(0.0, "minecraft:calcite"), (0.35, "minecraft:white_terracotta"), (0.75, "minecraft:sand")], &[(0.0, "minecraft:terracotta"), (0.5, "minecraft:white_terracotta")], &[], "minecraft:sand", "minecraft:calcite", "minecraft:light_gray_terracotta")),
+    ("dolomites", b(&[(0.0, "minecraft:grass_block"), (0.5, "minecraft:gravel"), (0.8, "minecraft:snow_block")], &[(0.0, "minecraft:diorite"), (0.5, "minecraft:calcite")], &[], "minecraft:gravel", "minecraft:gravel", "minecraft:andesite")),
 ];
 
 /// The blocks of the palette named `name`.
@@ -437,6 +545,66 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
     }
 }
 
+/// sRGB, 0 to 255, of a linear colour.
+fn srgb(c: [f32; 3]) -> [u8; 3] {
+    c.map(|v| {
+        let v = v.clamp(0.0, 1.0);
+        let e = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+        (e * 255.0).round() as u8
+    })
+}
+
+/// The five main colours of palette `name` (sRGB), as its list shows
+/// them: its low, middle and high ground, its rock, its sediment.
+pub fn swatches(name: &str) -> Option<[[u8; 3]; 5]> {
+    let lut = Lut::from_palette(PALETTES.iter().find(|p| p.name == name)?);
+    Some([Lut::at(&lut.ground, 0.1), Lut::at(&lut.ground, 0.5), Lut::at(&lut.ground, 0.95), Lut::at(&lut.rock, 0.5), lut.sediment].map(srgb))
+}
+
+/// A patch of mountains `n` samples a side coloured by palette `name` as
+/// SatMap colours them (ground and rock by height and slope, hollows
+/// darker, crests lighter), lit from the north-west: sRGB, row by row.
+/// The same relief for every palette, to compare them.
+pub fn preview(name: &str, n: usize) -> Option<Vec<[u8; 3]>> {
+    let lut = Lut::from_palette(PALETTES.iter().find(|p| p.name == name)?);
+    // Four blocks a sample: a ridge of a few hundred blocks.
+    let spacing = 4.0f32;
+    let ridges = Fbm::new(260.0, 5, 0.5, 0x5a7_3a9);
+    let fine = Fbm::new(40.0, 3, 0.5, 0x0f1_4e55);
+    let h: Vec<f32> = (0..n * n)
+        .map(|k| {
+            let (x, z) = ((k % n) as f64 * spacing as f64, (k / n) as f64 * spacing as f64);
+            let (u, v) = ((k % n) as f32 / n as f32 - 0.5, (k / n) as f32 / n as f32 - 0.5);
+            let dome = (1.0 - (u * u + v * v).sqrt() * 1.6).max(0.0);
+            let r = 1.0 - ridges.at(x, z).abs();
+            70.0 + 150.0 * dome * (0.55 + 0.45 * r) + 18.0 * r + 5.0 * fine.at(x, z)
+        })
+        .collect();
+    let at = |i: i32, j: i32| h[(j.clamp(0, n as i32 - 1) as usize) * n + i.clamp(0, n as i32 - 1) as usize];
+    let (lo, hi) = h.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    let span = (hi - lo).max(1.0);
+    let sun = [-0.55f32, 0.62, -0.55];
+    let mut out = Vec::with_capacity(n * n);
+    for j in 0..n as i32 {
+        for i in 0..n as i32 {
+            let v = at(i, j);
+            let dx = (at(i + 1, j) - at(i - 1, j)) / (2.0 * spacing);
+            let dz = (at(i, j + 1) - at(i, j - 1)) / (2.0 * spacing);
+            let slope = (dx * dx + dz * dz).sqrt().atan().to_degrees();
+            let t = (v - lo) / span;
+            let rock = smoothstep(32.0, 48.0, slope);
+            let mut c = mix(Lut::at(&lut.ground, t), Lut::at(&lut.rock, t), rock);
+            let mean = (at(i - 2, j) + at(i + 2, j) + at(i, j - 2) + at(i, j + 2)) / 4.0;
+            let d = ((v - mean) / 4.0).clamp(-1.0, 1.0);
+            c = if d < 0.0 { mix(c, lut.gully, -d * 0.5) } else { c.map(|q| q * (1.0 + 0.2 * d)) };
+            let len = (dx * dx + 1.0 + dz * dz).sqrt();
+            let light = ((-dx * sun[0] + sun[1] - dz * sun[2]) / len).max(0.0);
+            out.push(srgb(c.map(|q| q * (0.35 + 0.9 * light))));
+        }
+    }
+    Some(out)
+}
+
 /// A palette's blocks as terrain ids: the world's terrain of each block,
 /// or its pending id ([`materials::PENDING`]) for Apply to make.
 struct Ids {
@@ -613,6 +781,22 @@ mod tests {
             let l = Lut::from_palette(pal);
             assert!(l.ground.iter().chain(&l.rock).all(|c| c.iter().all(|v| (0.0..=1.0).contains(v))));
         }
+    }
+
+    #[test]
+    fn every_palette_has_blocks_swatches_and_a_preview() {
+        for pal in PALETTES {
+            let b = blocks_of(pal.name).unwrap_or_else(|| panic!("{} has blocks", pal.name));
+            for n in b.ground.iter().map(|g| g.1).chain(b.rock.iter().map(|r| r.1)).chain(b.strata.iter().copied()).chain([b.scree, b.sediment, b.gully]) {
+                assert!(materials::pending(n).is_some(), "{}: {n} is a material", pal.name);
+            }
+            assert!(swatches(pal.name).is_some());
+            let img = preview(pal.name, 48).unwrap();
+            assert_eq!(img.len(), 48 * 48);
+            let spread = img.iter().map(|c| c[0] as i32 + c[1] as i32 + c[2] as i32).fold((i32::MAX, 0), |(a, b), v| (a.min(v), b.max(v)));
+            assert!(spread.1 - spread.0 > 60, "{}: a lit relief, not flat: {spread:?}", pal.name);
+        }
+        assert!(swatches("custom").is_none());
     }
 
     #[test]

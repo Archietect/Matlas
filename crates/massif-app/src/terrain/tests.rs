@@ -2087,6 +2087,66 @@ fn every_example_builds() {
         assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{}: {diags:?}", e.id);
         assert!(c.output("height").is_some() && c.output("albedo").is_some(), "{}: Height and Albedo", e.id);
         assert!(image::load_from_memory(e.thumb).is_ok(), "{}: its picture", e.id);
+/// SatMap's palettes on the Eroded Massif, each in the Generator Viewer
+/// (3D), and the Palette list open with a palette's preview on hover
+/// (MASSIF_SNAPSHOT_DIR; MASSIF_PALETTES: only those, apart with commas).
+#[test]
+fn satmap_palettes_render() {
+    use egui_kittest::kittest::Queryable;
+    let Some(dir) = snapshot_dir() else { return };
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let only: Option<Vec<String>> = std::env::var("MASSIF_PALETTES").ok().map(|v| v.split(',').map(str::to_owned).collect());
+    let graph = |palette: &str| {
+        Graph::from_json(&format!(
+            r#"{{ "nodes": {{
+  "massif": {{ "type": "massif:eroded-massif" }},
+  "sat": {{ "type": "color.satmap", "inputs": {{ "height": "massif.height", "flow": "massif.flow", "deposition": "massif.deposition", "scree": "massif.scree", "cliffs": "massif.rock" }}, "params": {{ "palette": "{palette}" }} }},
+  "out": {{ "type": "output.map", "inputs": {{ "height": "massif.height", "albedo": "sat.color" }} }} }} }}"#
+        ))
+        .expect("the graph reads")
+    };
+    let palettes: Vec<&str> = massif_terrain::satmap::PALETTES.iter().map(|p| p.name).filter(|n| only.as_ref().is_none_or(|o| o.iter().any(|x| x == n))).collect();
+    let open_list = only.is_none() || only.as_ref().is_some_and(|o| o.iter().any(|x| x == "list"));
+    for (k, name) in palettes.iter().enumerate() {
+        let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph(name));
+        panel.selected = vec!["sat".to_owned()];
+        panel.look.three_d = true;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        h.run_steps(3);
+        let t0 = std::time::Instant::now();
+        loop {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if (h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp) && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 120 {
+                break;
+            }
+        }
+        h.run_steps(3);
+        // The blocks Apply lays (the map as a whole), then the colours.
+        h.render().unwrap().save(dir.join(format!("satmap-blocks-{name}.png"))).unwrap();
+        h.state_mut().panel.viewed = Some((Vec::new(), super::eval::Shown { node: "sat".to_owned(), port: None }));
+        let t0 = std::time::Instant::now();
+        loop {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if (h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp) && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 120 {
+                break;
+            }
+        }
+        h.run_steps(3);
+        h.render().unwrap().save(dir.join(format!("satmap-{name}.png"))).unwrap();
+        // Once: the list open, the pointer on Ice.
+        if k == 0 && open_list {
+            // The list beside the Palette row's name.
+            let y = h.get_by_label("Palette").rect().center().y;
+            let list = h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox)).find(|n| (n.rect().center().y - y).abs() < 8.0).expect("the Palette list");
+            list.click();
+            h.run_steps(3);
+            h.get_by_label("Ice").hover();
+            h.run_steps(12);
+            h.render().unwrap().save(dir.join("satmap-palette-list.png")).unwrap();
+        }
     }
 }
 

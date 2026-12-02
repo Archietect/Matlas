@@ -1056,6 +1056,13 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                     if let Some(k) = widgets::button_group(ui, &format!("{id}.{}", q.name), &labels, &on) {
                         set(p, id, q, &Value::Choice(k));
                     }
+                } else if massif_terrain::satmap::swatches(options[0].value).is_some() {
+                    // SatMap's palettes: each with its colours, a preview on hover.
+                    let mut k = *i;
+                    palette_combo(ui, &format!("terrain {id}.{}", q.name), &labels, options, &mut k, width);
+                    if k != *i {
+                        set(p, id, q, &Value::Choice(k));
+                    }
                 } else {
                     let mut k = *i;
                     widgets::combo(format!("terrain {id}.{}", q.name)).width(width).selected_text(labels.get(*i).copied().unwrap_or("")).show_ui(ui, |ui| {
@@ -1447,4 +1454,102 @@ pub(super) fn points_table(ui: &mut Ui, id: &str, fields: &'static [massif_terra
     }
     let _ = id;
     changed
+}
+
+/// Side of a palette's swatch squares, and the gap between them.
+const SWATCH: f32 = 9.0;
+const SWATCH_GAP: f32 = 2.0;
+
+/// The five colours of SatMap's palette `value` in a row from `at` (its
+/// left middle); nothing for Custom. Their right edge.
+fn swatches(ui: &Ui, value: &str, at: egui::Pos2) -> f32 {
+    let Some(colors) = massif_terrain::satmap::swatches(value) else { return at.x };
+    let pal = Palette::of(ui);
+    let mut x = at.x;
+    for c in colors {
+        let r = egui::Rect::from_min_size(egui::pos2(x, at.y - SWATCH / 2.0), vec2(SWATCH, SWATCH));
+        ui.painter().rect(r, 2, egui::Color32::from_rgb(c[0], c[1], c[2]), egui::Stroke::new(0.5, pal.border), egui::StrokeKind::Inside);
+        x += SWATCH + SWATCH_GAP;
+    }
+    x - SWATCH_GAP
+}
+
+/// Side of a palette's preview, in points.
+const PREVIEW: f32 = 168.0;
+
+/// The picture of SatMap's palette `value` on its relief, made once and
+/// kept for the session.
+fn palette_preview(ctx: &egui::Context, value: &str) -> Option<egui::TextureHandle> {
+    let key = egui::Id::unique(("satmap palette preview", value));
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        return Some(t);
+    }
+    let n = 112;
+    let pixels = massif_terrain::satmap::preview(value, n)?;
+    let rgb: Vec<u8> = pixels.into_iter().flatten().collect();
+    let tex = ctx.load_texture(format!("satmap {value}"), egui::ColorImage::from_rgb([n, n], &rgb), egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
+    Some(tex)
+}
+
+/// SatMap's Palette: a list of the palettes, each name after its five main
+/// colours, the one pointed at shown on a patch of relief beside it.
+fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terrain::registry::Choice], k: &mut usize, width: f32) {
+    let pal = Palette::of(ui);
+    // The choice shown with its colours too.
+    let current = options.get(*k).map_or("", |o| o.value);
+    let shown = labels.get(*k).copied().unwrap_or("");
+    let pointed_key = egui::Id::unique(("satmap palette pointed", id));
+    let inner = widgets::combo(id).width(width).height(640.0).selected_text(egui::RichText::new(format!("{}{shown}", if massif_terrain::satmap::swatches(current).is_some() { "\u{2007}".repeat(9) } else { String::new() }))).show_ui(ui, |ui| {
+        // Rows inside the menu's margin: their corners follow its own.
+        let radius = theme::POPUP_RADIUS.saturating_sub(ui.spacing().menu_margin.left as u8);
+        let row_w = width.max(170.0);
+        let mut pointed = None;
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(row_w);
+                for (j, l) in labels.iter().enumerate() {
+                    let (rect, r) = ui.allocate_exact_size(vec2(row_w, 24.0), egui::Sense::click());
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, j == *k, *l));
+                    let fill = if j == *k { pal.accent_soft } else if r.hovered() { ui.visuals().widgets.hovered.weak_bg_fill } else { egui::Color32::TRANSPARENT };
+                    ui.painter().rect_filled(rect, radius, fill);
+                    let after = swatches(ui, options[j].value, egui::pos2(rect.left() + 6.0, rect.center().y));
+                    let x = if after > rect.left() + 6.0 { after + 8.0 } else { rect.left() + 6.0 };
+                    ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, *l, egui::FontId::proportional(13.0), pal.text);
+                    if r.hovered() {
+                        pointed = Some(j);
+                    }
+                    if r.clicked() {
+                        *k = j;
+                        ui.close();
+                    }
+                }
+            });
+            // The palette pointed at (or the one chosen) on a patch of
+            // mountains, and what it is, beside the list.
+            let last = ui.ctx().data(|d| d.get_temp::<usize>(pointed_key));
+            let j = pointed.or(last).unwrap_or(*k).min(options.len() - 1);
+            ui.ctx().data_mut(|d| d.insert_temp(pointed_key, j));
+            ui.add_space(4.0);
+            ui.vertical(|ui| {
+                ui.set_width(PREVIEW);
+                match palette_preview(ui.ctx(), options[j].value) {
+                    Some(tex) => {
+                        ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(PREVIEW, PREVIEW)).corner_radius(radius));
+                    }
+                    None => {
+                        let (rect, _) = ui.allocate_exact_size(vec2(PREVIEW, PREVIEW), egui::Sense::hover());
+                        ui.painter().rect_stroke(rect, radius, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, t!("Your own colours"), egui::FontId::proportional(12.0), pal.weak);
+                    }
+                }
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(labels[j]).size(12.5).color(pal.text));
+                ui.label(egui::RichText::new(super::text::name(options[j].help)).size(11.5).color(pal.weak));
+            });
+        });
+    });
+    // The current palette's colours over the closed list's left.
+    let r = inner.response.rect;
+    swatches(ui, current, egui::pos2(r.left() + 8.0, r.center().y));
 }

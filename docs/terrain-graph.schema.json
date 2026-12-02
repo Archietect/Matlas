@@ -4439,6 +4439,18 @@
                 "volcanic",
                 "stone",
                 "tropical",
+                "ice",
+                "ultra_ice",
+                "martian",
+                "moon",
+                "canyon",
+                "iceland",
+                "autumn",
+                "savanna",
+                "rainforest",
+                "chalk",
+                "salt_flats",
+                "dolomites",
                 "custom"
               ],
               "title": "Palette",
@@ -4492,6 +4504,66 @@
                   "help": "White sand, deep greens, dark rock.",
                   "label": "Tropical",
                   "value": "tropical"
+                },
+                {
+                  "help": "Frozen land: snow over packed ice, grey-blue rock, frozen streams.",
+                  "label": "Ice",
+                  "value": "ice"
+                },
+                {
+                  "help": "Ice everywhere: blue ice, packed ice and snow, even on the faces.",
+                  "label": "Ultra ice",
+                  "value": "ultra_ice"
+                },
+                {
+                  "help": "Rusty dust, red rock, dark gullies.",
+                  "label": "Martian",
+                  "value": "martian"
+                },
+                {
+                  "help": "Grey regolith, dark rock, bright ejecta around the craters.",
+                  "label": "Moon",
+                  "value": "moon"
+                },
+                {
+                  "help": "Red sand flats, walls of red sandstone and orange rock, pale sandy beds.",
+                  "label": "Red rock canyon",
+                  "value": "canyon"
+                },
+                {
+                  "help": "Green moss over black basalt, dark sand in the valleys.",
+                  "label": "Icelandic moss",
+                  "value": "iceland"
+                },
+                {
+                  "help": "Russet and gold forest floor, grey rock.",
+                  "label": "Autumn forest",
+                  "value": "autumn"
+                },
+                {
+                  "help": "Dry yellow grass, ochre plateaus, warm rock.",
+                  "label": "Savanna",
+                  "value": "savanna"
+                },
+                {
+                  "help": "Deep green moss, wet dark ground, mossy rock.",
+                  "label": "Mossy rainforest",
+                  "value": "rainforest"
+                },
+                {
+                  "help": "Green downs over white chalk faces.",
+                  "label": "Chalk cliffs",
+                  "value": "chalk"
+                },
+                {
+                  "help": "White salt on the flats, pale clay and rock around.",
+                  "label": "Salt flats",
+                  "value": "salt_flats"
+                },
+                {
+                  "help": "Green alps under pale limestone towers, grey scree, snow.",
+                  "label": "Dolomites",
+                  "value": "dolomites"
                 },
                 {
                   "help": "The gradients and colours under Custom palette.",

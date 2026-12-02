@@ -370,5 +370,20 @@
   "An Island with a Volcano on it, its gullies deepened, ash above and green below.": "Una Isla con un Volcán encima, sus cárcavas ahondadas, ceniza arriba y verde abajo.",
   "Archipelago along a drawn arc, islands placed by hand, a warm climate for jungles and beaches.": "Un archipiélago a lo largo de un arco dibujado, islas colocadas a mano, un clima cálido para selvas y playas.",
   "Hills tilted one way, worn by Erosion, then Rivers and lakes wired to the map's Water.": "Colinas inclinadas hacia un lado, desgastadas por Erosión, luego Ríos y lagos conectados al Agua del mapa.",
-  "A map of 2048 × 12288 from sand to snow: every zone blended into the next through frayed seams.": "Un mapa de 2048 × 12288 de la arena a la nieve: cada zona se funde con la siguiente por costuras deshilachadas."
+  "A map of 2048 × 12288 from sand to snow: every zone blended into the next through frayed seams.": "Un mapa de 2048 × 12288 de la arena a la nieve: cada zona se funde con la siguiente por costuras deshilachadas.",
+  "Ice": "Hielo",
+  "Ultra ice": "Ultra hielo",
+  "Martian": "Marciano",
+  "Moon": "Luna",
+  "Red rock canyon": "Cañón de roca roja",
+  "Icelandic moss": "Musgo islandés",
+  "Autumn forest": "Bosque otoñal",
+  "Savanna": "Sabana",
+  "Mossy rainforest": "Selva musgosa",
+  "Chalk cliffs": "Acantilados de creta",
+  "Salt flats": "Salares",
+  "Dolomites": "Dolomitas",
+  "Your own colours": "Tus propios colores",
+  "Colours the preview; blocks follow the palette (Terrain output)": "Colorea la vista previa; los bloques siguen la paleta (salida Terrain)",
+  "Colours the preview; Apply lays the blocks nearest to them": "Colorea la vista previa; Aplicar pone los bloques más cercanos"
 }

@@ -67,6 +67,10 @@ pub static MATERIALS: &[Material] = &[
     m("minecraft:dripstone_block", "Dripstone Block", [134, 107, 92], None),
     m("minecraft:cobblestone", "Cobblestone", [127, 127, 127], None),
     m("minecraft:deepslate", "Deepslate", [80, 80, 82], None),
+    m("minecraft:ice", "Ice", [145, 183, 253], None),
+    m("minecraft:packed_ice", "Packed Ice", [141, 180, 250], None),
+    m("minecraft:blue_ice", "Blue Ice", [116, 167, 253], None),
+    m("minecraft:mossy_cobblestone", "Mossy Cobblestone", [110, 118, 94], None),
 ];
 
 /// The pending id of `block` (a Minecraft id), if palettes lay it.

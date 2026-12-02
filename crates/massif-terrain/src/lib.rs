@@ -48,3 +48,5 @@ pub mod util;
 pub mod world;
 
 pub use space::TILE;
+/// SatMap's palettes: their colours, blocks, swatches and previews.
+pub use nodes::satmap;

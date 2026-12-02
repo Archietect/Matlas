@@ -1,0 +1,3 @@
+**Twelve more SatMap palettes, shown in colour in their list**
+
+SatMap gets twelve palettes, each with its own colours and its own blocks for Apply: Ice, Ultra ice (blue ice, packed ice and snow even on the faces), Martian, Moon (grey regolith, dark rock, bright ejecta), Red rock canyon, Icelandic moss over basalt, Autumn forest, Savanna, Mossy rainforest, Chalk cliffs, Salt flats and Dolomites. In the Palette list each name follows five small squares of its main colours, the closed list shows the chosen palette's too, and pointing at a palette shows the same patch of mountains coloured by it, so that they can be compared before picking one. The palettes that were there look as they did.

@@ -191,7 +191,15 @@ every colour up or down the slopes: snow lower, grass higher.
 The palettes are Alpine (green valleys, olive and brown meadows, grey rock,
 snow), Olive ridge (olive grass on gentle slopes, grey rock on steep ones),
 Ochre (dry ochre ground, dark brown rock), Desert, Badlands (bands of red,
-orange and cream rock), Highlands, Tundra, Volcanic, Stone and Tropical.
+orange and cream rock), Highlands, Tundra, Volcanic, Stone, Tropical, Ice
+(snow over packed ice), Ultra ice (blue ice, packed ice and snow even on the
+faces), Martian (rusty dust, red rock), Moon (grey regolith, dark rock,
+bright ejecta), Red rock canyon, Icelandic moss (green moss over black
+basalt), Autumn forest, Savanna, Mossy rainforest, Chalk cliffs (green downs
+over white chalk), Salt flats and Dolomites (green alps under pale limestone
+towers). In the Palette list, each name follows its five main colours (low,
+middle and high ground, rock, sediment); pointing at one shows the same patch
+of mountains coloured by it, to compare them.
 **Custom** uses the **Ground** and **Rock** gradients and the **Sediment**
 and **Gully** colours under Advanced, to make a palette of your own.
 
@@ -215,6 +223,18 @@ Albedo is enough.
 | Volcanic | smooth basalt, tuff | blackstone, basalt | gravel · coarse dirt · blackstone |
 | Stone | stone, andesite | stone, andesite | gravel · gravel · tuff |
 | Tropical | sand, grass, moss, coarse dirt | stone, andesite | gravel · coarse dirt · mud |
+| Ice | snow, packed ice, snow | stone, packed ice | packed ice · snow · ice |
+| Ultra ice | packed ice, blue ice, snow | blue ice, packed ice | packed ice · snow · blue ice |
+| Martian | red sand, orange terracotta | red terracotta, granite, terracotta | granite · red sand · brown terracotta |
+| Moon | andesite, stone | deepslate, tuff | calcite · diorite · deepslate |
+| Red rock canyon | red sand, coarse dirt | red sandstone, orange terracotta, terracotta | red sand · sand · red terracotta |
+| Icelandic moss | moss, coarse dirt, tuff | basalt, smooth basalt | gravel · tuff · blackstone |
+| Autumn forest | podzol, coarse dirt, podzol | stone, andesite | gravel · dirt · mud |
+| Savanna | grass, coarse dirt, red sand | granite, terracotta | gravel · coarse dirt · dirt |
+| Mossy rainforest | moss, grass, podzol | mossy cobblestone, stone | gravel · mud · mud |
+| Chalk cliffs | grass | calcite, diorite | calcite · gravel · dirt |
+| Salt flats | calcite, white terracotta, sand | terracotta, white terracotta | sand · calcite · light grey terracotta |
+| Dolomites | grass, gravel, snow | diorite, calcite | gravel · gravel · andesite |
 
 Rock takes the slopes past **Rock from** (and worn ground, bare faces);
 scree, deposits and the water's paths take theirs where their masks are
