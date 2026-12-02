@@ -20,7 +20,7 @@ const BAR_H: f32 = 2.0 * INSET + theme::CONTROL_H;
 const INSET: f32 = 8.0;
 /// The width the viewer's bar keeps on its right for Apply, Live and the
 /// options.
-const RIGHT_W: f32 = 250.0;
+const RIGHT_W: f32 = 276.0;
 
 /// Where the picture goes in the viewer's card.
 pub fn picture_rect(card: Rect) -> Rect {
@@ -388,10 +388,14 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
     if room > 90.0 {
         ui.allocate_ui_with_layout(egui::vec2(room, ui.available_height()), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.set_max_width(room);
-            // What is viewed: a node, and which of its outputs.
+            // What is viewed: a node, and which of its outputs; the node
+            // pinned in this viewer, whatever is selected.
             let crumbs = p.crumbs();
-            let viewed_here = p.viewed.clone().filter(|v| v.0 == crumbs).map(|v| v.1);
-            let shown = viewed_here.clone().or_else(|| if p.viewed.is_none() && crumbs.is_empty() { p.active_output().map(|node| Shown { node, port: None }) } else { None });
+            let pinned = p.pin.is_some();
+            let chosen = if pinned { p.pin.clone() } else { p.viewed.clone() };
+            let viewed_here = chosen.clone().filter(|v| v.0 == crumbs).map(|v| v.1);
+            let shown = viewed_here.clone().or_else(|| if chosen.is_none() && crumbs.is_empty() { p.active_output().map(|node| Shown { node, port: None }) } else { None });
+            pin_button(p, ui, &crumbs, shown.clone(), &pal);
             if let Some(shown) = shown.filter(|s| p.graph.nodes.contains_key(&s.node)) {
                 let shape = p.shape(&shown.node);
                 let mut options: Vec<(Option<String>, String)> = Vec::new();
@@ -413,7 +417,7 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
                 ui.label(egui::RichText::new(t!("Viewing")).size(12.0).color(pal.weak));
                 // The title gives way to the output's list and the X after it.
                 let combo_w = if options.len() > 1 { ui.painter().layout_no_wrap(current.clone(), egui::FontId::proportional(13.0), pal.text).size().x + 40.0 } else { 0.0 };
-                let after = combo_w + if p.viewed.is_some() { 28.0 } else { 0.0 };
+                let after = combo_w + if chosen.is_some() { 28.0 } else { 0.0 };
                 let title_w = (ui.available_width() - after - ui.spacing().item_spacing.x * 2.0).max(0.0);
                 ui.scope(|ui| {
                     ui.set_max_width(title_w);
@@ -427,14 +431,23 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
                         }
                     });
                     if port != shown.port {
-                        p.viewed = Some((crumbs.clone(), Shown { node: shown.node.clone(), port }));
+                        let v = Some((crumbs.clone(), Shown { node: shown.node.clone(), port }));
+                        if pinned {
+                            p.pin = v;
+                        } else {
+                            p.viewed = v;
+                        }
                     }
                 }
-            } else if let Some((_, v)) = &p.viewed {
+            } else if let Some((_, v)) = &chosen {
                 ui.label(egui::RichText::new(t!("Viewing")).size(12.0).color(pal.weak));
                 ui.add(egui::Label::new(egui::RichText::new(&v.node).size(12.0)).truncate());
             }
-            if p.viewed.is_some() && ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false)).on_hover_text(t!("Back to the map output")).clicked() {
+            if pinned {
+                if ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false)).on_hover_text(t!("Unpin: follow the selected node again")).clicked() {
+                    p.pin = None;
+                }
+            } else if p.viewed.is_some() && ui.add(egui::Button::new(theme::glyph(Icon::X).to_string()).frame(false)).on_hover_text(t!("Back to the map output")).clicked() {
                 p.viewed = None;
             }
         });
@@ -464,7 +477,56 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
         ui.add_space(6.0);
         let (line, _) = ui.allocate_exact_size(vec2(1.0, 18.0), Sense::hover());
         ui.painter().vline(line.center().x, line.y_range(), Stroke::new(1.0, pal.border));
+        sync_button(p, ui, &pal);
     });
+}
+
+/// Pins what the viewer shows, so that it stays on that node whatever is
+/// selected (another viewer beside it following the selection).
+fn pin_button(p: &mut TerrainPanel, ui: &mut Ui, crumbs: &[super::shape::Crumb], shown: Option<Shown>, pal: &Palette) {
+    let pinned = p.pin.is_some();
+    let ink = if pinned { pal.accent } else { pal.weak };
+    let tip = if pinned { t!("Pinned: this viewer keeps showing this node whatever is selected. Click to follow the selection again") } else { t!("Pin: keep this viewer on this node whatever is selected") };
+    let r = ui.add_enabled(pinned || shown.is_some(), egui::Button::new(egui::RichText::new(theme::glyph(Icon::Pin).to_string()).size(13.0).color(ink)).frame(false).min_size(vec2(20.0, 22.0)));
+    if r.on_hover_text(tip).clicked() {
+        p.pin = if pinned { None } else { shown.map(|s| (crumbs.to_vec(), s)) };
+    }
+}
+
+/// Links this viewer's camera with another viewer's, so that both turn and
+/// zoom together (for side-by-side comparisons). Shown when there is
+/// another viewer.
+fn sync_button(p: &mut TerrainPanel, ui: &mut Ui, pal: &Palette) {
+    let me = p.slot.unwrap_or(0);
+    let others: Vec<u64> = p.viewer_slots().into_iter().filter(|k| *k != me).collect();
+    if others.is_empty() {
+        return;
+    }
+    let all = p.viewer_slots();
+    let name = |k: u64| t!("Viewer {n}", n = all.iter().position(|o| *o == k).map_or(0, |n| n + 1)).to_owned();
+    let linked = p.sync.filter(|o| others.contains(o));
+    let ink = if linked.is_some() { pal.accent } else { pal.weak };
+    let tip = match linked {
+        Some(o) => t!("Camera linked with {viewer}: they turn and zoom together. Click to unlink", viewer = name(o)).to_owned(),
+        None => t!("Link this viewer's camera with another viewer's").to_owned(),
+    };
+    let r = ui.add(egui::Button::new(egui::RichText::new(theme::glyph(if linked.is_some() { Icon::Link } else { Icon::Unlink }).to_string()).size(13.0).color(ink)).frame(false).min_size(vec2(20.0, 22.0))).on_hover_text(tip);
+    if r.clicked() {
+        if linked.is_some() {
+            p.sync = None;
+        } else if others.len() == 1 {
+            p.sync = Some(others[0]);
+        }
+    }
+    if linked.is_none() && others.len() > 1 {
+        egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
+            for o in &others {
+                if ui.button(t!("Link with {viewer}", viewer = name(*o))).clicked() {
+                    p.sync = Some(*o);
+                }
+            }
+        });
+    }
 }
 
 /// The other ways to write the terrain: what Apply does to the map's

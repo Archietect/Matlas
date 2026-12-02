@@ -6210,7 +6210,7 @@ impl MassifApp {
                     EditorKind::GenGraph => Part::Graph,
                     _ => Part::Properties,
                 };
-                self.terrain_panel.get_or_insert_with(|| crate::terrain::TerrainPanel::for_app(frame, &self.doc.world.registry)).part_in(&mut cui, &mut self.doc, part);
+                self.terrain_panel.get_or_insert_with(|| crate::terrain::TerrainPanel::for_app(frame, &self.doc.world.registry)).part_in(&mut cui, &mut self.doc, part, id);
             }
             EditorKind::Developer => {
                 if self.settings.developer {

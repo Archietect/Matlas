@@ -26,7 +26,7 @@ use std::sync::Arc;
 /// viewed, the viewer's look, the thumbnails' surface, the number of
 /// nodes, the terrain's square, the thumbnails' size, the environment's
 /// revision (the map read by Map nodes), the scope shown.
-type Asked = (u64, Option<Shown>, ViewerLook, Surface, usize, Space, usize, u64, u64);
+type Asked = (u64, Vec<(u64, Shown, ViewerLook)>, Surface, usize, Space, usize, u64, u64);
 
 /// What the editor keeps of a graph beside its nodes and frames: reroute
 /// points on wires, settings shown as sockets, folded groups, the view.
@@ -53,6 +53,86 @@ pub struct Layout {
     /// The Generator Viewer's camera when last saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewer: Option<ViewerCamera>,
+    /// Each Generator Viewer panel's own view, by its area of the app's
+    /// layout: camera, look, the node pinned, the viewer it moves with.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub viewers: BTreeMap<String, ViewerSaved>,
+}
+
+/// One Generator Viewer panel as the map keeps it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViewerSaved {
+    pub camera: ViewerCamera,
+    #[serde(default)]
+    pub clay: bool,
+    #[serde(default = "one")]
+    pub relief: f32,
+    #[serde(default = "mask_default")]
+    pub mask: f32,
+    #[serde(default)]
+    pub resolution: u32,
+    #[serde(default = "yes")]
+    pub sky: bool,
+    #[serde(default)]
+    pub contours: bool,
+    #[serde(default)]
+    pub sun: Option<[f32; 2]>,
+    #[serde(default)]
+    pub clouds: bool,
+    #[serde(default = "yes")]
+    pub sea: bool,
+    /// The node shown whatever is selected: the composites opened to reach
+    /// it (`node/kind`), the node, its output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<(Vec<String>, String, Option<String>)>,
+    /// The viewer whose camera this one shares.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync: Option<u64>,
+}
+
+fn one() -> f32 {
+    1.0
+}
+fn mask_default() -> f32 {
+    0.85
+}
+fn yes() -> bool {
+    true
+}
+
+/// A viewer as the map keeps it.
+fn saved_of(look: &ViewerLook, view3d: &crate::terrain_view::TerrainView, pin: &Option<(Vec<Crumb>, Shown)>, sync: Option<u64>) -> ViewerSaved {
+    ViewerSaved {
+        camera: ViewerCamera::of(look, &view3d.camera),
+        clay: look.surface == Surface::Clay,
+        relief: look.relief,
+        mask: look.overlay,
+        resolution: look.resolution,
+        sky: look.sky,
+        contours: look.contours,
+        sun: Some(look.sun),
+        clouds: view3d.render.clouds,
+        sea: view3d.render.sea,
+        pin: pin.as_ref().map(|(crumbs, s)| (crumbs.iter().map(|c| format!("{}/{}", c.node, c.kind)).collect(), s.node.clone(), s.port.clone())),
+        sync,
+    }
+}
+
+/// A Generator Viewer panel's own state, kept aside while another
+/// panel's is in the [`TerrainPanel`]'s fields (see `use_slot`).
+#[derive(Default)]
+pub struct ViewerSlot {
+    pub look: ViewerLook,
+    pub view3d: crate::terrain_view::TerrainView,
+    pub viewer: Option<(TextureHandle, Picture)>,
+    pub viewer3d: Option<Picture>,
+    pub viewer_px: [usize; 2],
+    pub render_open: bool,
+    pub saved: Option<Result<String, String>>,
+    pub pin: Option<(Vec<Crumb>, Shown)>,
+    pub sync: Option<u64>,
+    /// The pass it was last drawn in.
+    pub drawn: Option<u64>,
 }
 
 /// Where the Generator Viewer looks from, kept in the map: 2D or 3D, the
@@ -326,6 +406,21 @@ pub struct TerrainPanel {
     /// The 3D view's render settings shown; the last image saved.
     pub render_open: bool,
     pub saved: Option<Result<String, String>>,
+    /// The node this viewer shows whatever is selected, in the scope it
+    /// was pinned in.
+    pub pin: Option<(Vec<Crumb>, Shown)>,
+    /// The viewer whose camera this one shares.
+    pub sync: Option<u64>,
+    /// The pass this viewer was last drawn in.
+    drawn: Option<u64>,
+    /// Which viewer panel's state the fields above hold (its area of the
+    /// app's layout; 0 for the panel drawn whole); `None` until one is
+    /// drawn.
+    pub slot: Option<u64>,
+    /// The other viewer panels' states.
+    pub slots: BTreeMap<u64, ViewerSlot>,
+    /// The area of the app's layout the panel drawn now is in.
+    pub area: u64,
 }
 
 /// One of the generator's panels, each an area of the app's layout.
@@ -415,6 +510,12 @@ impl TerrainPanel {
             gpu_view: None,
             render_open: false,
             saved: None,
+            pin: None,
+            sync: None,
+            drawn: None,
+            slot: None,
+            slots: BTreeMap::new(),
+            area: 0,
             pass: None,
             viewer_px: [640, 360],
             env_key: None,
@@ -502,13 +603,21 @@ impl TerrainPanel {
         self.viewer = None;
         self.viewer3d = None;
         self.revision += 1;
-        match self.layout.viewer {
-            Some(cam) => cam.apply(&mut self.look, &mut self.view3d.camera),
-            None => {
-                let d = ViewerLook::default();
-                (self.look.three_d, self.look.center, self.look.span) = (d.three_d, d.center, d.span);
-                self.view3d.camera = Default::default();
-            }
+        // Each viewer panel takes its view from the map again (the others
+        // when next drawn).
+        self.slots.clear();
+        self.pin = None;
+        self.sync = None;
+        match self.slot.and_then(|id| self.layout.viewers.get(&id.to_string()).cloned()) {
+            Some(saved) => self.restore_view(&saved),
+            None => match self.layout.viewer {
+                Some(cam) => cam.apply(&mut self.look, &mut self.view3d.camera),
+                None => {
+                    let d = ViewerLook::default();
+                    (self.look.three_d, self.look.center, self.look.span) = (d.three_d, d.center, d.span);
+                    self.view3d.camera = Default::default();
+                }
+            },
         }
         match self.layout.view {
             Some([x, y, z]) => {
@@ -654,8 +763,150 @@ impl TerrainPanel {
         let v = self.outer.first().map_or(self.view, |o| o.view);
         l.view = Some([v.offset.x, v.offset.y, v.zoom]);
         l.viewer = Some(ViewerCamera::of(&self.look, &self.view3d.camera));
+        // Each viewer panel's own view, when there is more than the one
+        // panel drawn whole (whose view is `viewer`).
+        l.viewers.clear();
+        if let Some(id) = self.slot {
+            l.viewers.insert(id.to_string(), self.saved_view());
+            for (k, slot) in &self.slots {
+                l.viewers.insert(k.to_string(), saved_of(&slot.look, &slot.view3d, &slot.pin, slot.sync));
+            }
+        }
         g.editor = l.value();
         g
+    }
+
+    /// The viewer shown now, as the map keeps it.
+    fn saved_view(&self) -> ViewerSaved {
+        saved_of(&self.look, &self.view3d, &self.pin, self.sync)
+    }
+
+    /// Puts a viewer as the map kept it in place.
+    fn restore_view(&mut self, s: &ViewerSaved) {
+        s.camera.apply(&mut self.look, &mut self.view3d.camera);
+        self.look.surface = if s.clay { Surface::Clay } else { Surface::Colour };
+        self.look.relief = s.relief.clamp(0.25, 4.0);
+        self.look.overlay = s.mask.clamp(0.0, 1.0);
+        self.look.resolution = if super::viewer::RESOLUTIONS.contains(&s.resolution) { s.resolution } else { 0 };
+        self.look.sky = s.sky;
+        self.look.contours = s.contours;
+        if let Some([a, e]) = s.sun.filter(|v| v.iter().all(|x| x.is_finite())) {
+            self.look.sun = [a.rem_euclid(360.0), e.clamp(4.0, 85.0)];
+            (self.view3d.render.sun_azimuth, self.view3d.render.sun_elevation) = (self.look.sun[0], self.look.sun[1]);
+        }
+        self.view3d.render.clouds = s.clouds;
+        self.view3d.render.sea = s.sea;
+        self.pin = s.pin.as_ref().map(|(crumbs, node, port)| {
+            let crumbs = crumbs.iter().filter_map(|c| c.split_once('/')).map(|(n, k)| Crumb { node: n.to_owned(), kind: k.to_owned() }).collect();
+            (crumbs, Shown { node: node.clone(), port: port.clone() })
+        });
+        self.sync = s.sync;
+    }
+
+    /// Swaps the viewer state in the fields with `s`.
+    fn exchange(&mut self, s: &mut ViewerSlot) {
+        std::mem::swap(&mut self.look, &mut s.look);
+        std::mem::swap(&mut self.view3d, &mut s.view3d);
+        std::mem::swap(&mut self.viewer, &mut s.viewer);
+        std::mem::swap(&mut self.viewer3d, &mut s.viewer3d);
+        std::mem::swap(&mut self.viewer_px, &mut s.viewer_px);
+        std::mem::swap(&mut self.render_open, &mut s.render_open);
+        std::mem::swap(&mut self.saved, &mut s.saved);
+        std::mem::swap(&mut self.pin, &mut s.pin);
+        std::mem::swap(&mut self.sync, &mut s.sync);
+        std::mem::swap(&mut self.drawn, &mut s.drawn);
+    }
+
+    /// Makes viewer panel `id`'s state the one in the fields: the first
+    /// panel drawn takes what is there; a panel new to the map starts as a
+    /// copy of the one shown (its camera and look, following the
+    /// selection), or as the map kept it.
+    pub fn use_slot(&mut self, id: u64) {
+        let Some(cur) = self.slot else {
+            self.slot = Some(id);
+            if let Some(saved) = self.layout.viewers.get(&id.to_string()).cloned() {
+                self.restore_view(&saved);
+            }
+            return;
+        };
+        if cur == id {
+            return;
+        }
+        let mut next = match self.slots.remove(&id) {
+            Some(s) => s,
+            None => {
+                let mut s = ViewerSlot { look: self.look, viewer_px: self.viewer_px, ..Default::default() };
+                s.view3d.camera = self.view3d.camera;
+                s.view3d.render = self.view3d.render;
+                s
+            }
+        };
+        self.exchange(&mut next);
+        self.slots.insert(cur, next);
+        self.slot = Some(id);
+        if let Some(saved) = self.layout.viewers.remove(&id.to_string()) {
+            self.restore_view(&saved);
+        }
+    }
+
+    /// The viewers drawn lately, by slot: their names in order (Viewer 1,
+    /// 2…).
+    pub fn viewer_slots(&self) -> Vec<u64> {
+        let recent = |d: Option<u64>| d.is_some_and(|d| self.pass.is_some_and(|p| p <= d + 2));
+        let mut ids: Vec<u64> = self.slots.iter().filter(|(_, s)| recent(s.drawn)).map(|(k, _)| *k).collect();
+        // The viewer in the fields: when drawn lately, or when no other is
+        // (the panel drawn whole, or a viewer closed and none else open).
+        if recent(self.drawn) || ids.is_empty() {
+            ids.push(self.slot.unwrap_or(0));
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    /// The camera of viewer `id` (2D window and 3D orbit).
+    fn camera_of(&self, id: u64) -> Option<ViewerCamera> {
+        if self.slot == Some(id) {
+            return Some(ViewerCamera::of(&self.look, &self.view3d.camera));
+        }
+        self.slots.get(&id).map(|s| ViewerCamera::of(&s.look, &s.view3d.camera))
+    }
+
+    /// Viewer `id` moved to `cam` (its 2D or 3D mode left as it is).
+    fn set_camera(&mut self, id: u64, cam: ViewerCamera) {
+        let put = |look: &mut ViewerLook, orbit: &mut crate::terrain_view::OrbitCamera| {
+            let three_d = look.three_d;
+            cam.apply(look, orbit);
+            look.three_d = three_d;
+        };
+        if self.slot == Some(id) {
+            put(&mut self.look, &mut self.view3d.camera);
+        } else if let Some(s) = self.slots.get_mut(&id) {
+            put(&mut s.look, &mut s.view3d.camera);
+        }
+    }
+
+    /// One viewer panel drawn: its state taken, its camera shared with the
+    /// viewer it moves with before and after.
+    fn viewer_part(&mut self, ui: &mut Ui, id: u64, rect: Rect) {
+        self.use_slot(id);
+        self.drawn = self.pass.or(Some(ui.ctx().cumulative_pass_nr()));
+        let partner = self.sync.filter(|o| *o != id && self.slots.contains_key(o));
+        if let Some(o) = partner
+            && let Some(cam) = self.camera_of(o)
+        {
+            self.set_camera(id, cam);
+        }
+        self.viewer_px = Self::viewer_pixels(rect, ui.ctx().pixels_per_point());
+        // Its widgets' ids its own, so that two viewers keep their menus
+        // and drags apart.
+        let mut own = ui.new_child(egui::UiBuilder::new().id_salt(("generator viewer", id)).max_rect(ui.max_rect()).layout(egui::Layout::top_down(egui::Align::Min)));
+        own.set_clip_rect(ui.clip_rect());
+        super::viewer::ui(self, &mut own);
+        if let Some(o) = partner {
+            let cam = ViewerCamera::of(&self.look, &self.view3d.camera);
+            self.set_camera(o, cam);
+        }
     }
 
     /// Before the map is saved: the canvas's view and the viewer's camera
@@ -683,15 +934,25 @@ impl TerrainPanel {
 
     /// One panel of the generator in the app (`part` in `ui`'s room): the
     /// document's graph taken once a frame, edited, written back.
-    pub fn part_in(&mut self, ui: &mut Ui, doc: &mut crate::doc::Document, part: Part) {
+    pub fn part_in(&mut self, ui: &mut Ui, doc: &mut crate::doc::Document, part: Part, area: u64) {
         self.own_undo_keys = false;
         self.docked = true;
         if self.begin_pass(ui.ctx()) {
             self.script.title = doc.world.meta.name.clone();
             self.sync(doc);
         }
+        self.area = area;
         self.part(ui, part);
         self.commit(doc);
+    }
+
+    /// One panel in area `area` of a layout, without a document (tests).
+    #[cfg(test)]
+    pub fn part_alone(&mut self, ui: &mut Ui, part: Part, area: u64) {
+        self.docked = true;
+        self.begin_pass(ui.ctx());
+        self.area = area;
+        self.part(ui, part);
     }
 
     /// At the first panel drawn in a frame: the previous frame's previews
@@ -743,10 +1004,7 @@ impl TerrainPanel {
         let ui = &mut child;
         match part {
             Part::Library => super::library::ui(self, ui),
-            Part::Viewer => {
-                self.viewer_px = Self::viewer_pixels(full, ui.ctx().pixels_per_point());
-                super::viewer::ui(self, ui);
-            }
+            Part::Viewer => self.viewer_part(ui, self.area, full),
             Part::Graph => {
                 // The status line at the foot; the Script pane beside the
                 // graph, or in its place when narrow.
@@ -1444,6 +1702,18 @@ impl TerrainPanel {
     /// What the viewer shows, as the compiled graph names it: the node
     /// viewed, or the active Map Output.
     pub fn shown(&self) -> Option<Shown> {
+        self.shown_with(&self.pin)
+    }
+
+    /// What a viewer shows: the node pinned in it, else the node viewed,
+    /// else the active Map Output.
+    pub fn shown_with(&self, pin: &Option<(Vec<Crumb>, Shown)>) -> Option<Shown> {
+        if let Some((crumbs, v)) = pin {
+            let doc = self.document();
+            if let Some(s) = lowered(&doc, crumbs, v) {
+                return Some(s);
+            }
+        }
         if let Some((crumbs, v)) = &self.viewed {
             let doc = self.document();
             if let Some(s) = lowered(&doc, crumbs, v) {
@@ -1497,24 +1767,38 @@ impl TerrainPanel {
             return;
         }
         self.track_costs();
+        let active = self.slot.unwrap_or(0);
         for mut p in self.previews.as_ref().map(|p| p.take()).unwrap_or_default() {
-            if let Some(relief) = p.relief.take() {
-                if p.viewer {
-                    self.view3d.set(relief);
-                    self.viewer3d = Some(p);
+            if let Some(slot) = p.viewer {
+                // The viewer's state, in the fields or kept aside.
+                let (view3d, viewer3d, viewer) = if slot == active {
+                    (&mut self.view3d, &mut self.viewer3d, &mut self.viewer)
+                } else {
+                    match self.slots.get_mut(&slot) {
+                        Some(s) => (&mut s.view3d, &mut s.viewer3d, &mut s.viewer),
+                        None => continue,
+                    }
+                };
+                if let Some(relief) = p.relief.take() {
+                    view3d.set(relief);
+                    *viewer3d = Some(p);
+                    continue;
                 }
-                continue;
-            }
-            let image = egui::ColorImage::from_rgba_unmultiplied(p.size, &p.rgba);
-            if p.viewer {
-                match &mut self.viewer {
+                let image = egui::ColorImage::from_rgba_unmultiplied(p.size, &p.rgba);
+                match viewer {
                     Some((tex, old)) => {
                         tex.set(image, egui::TextureOptions::LINEAR);
                         *old = Picture { rgba: Vec::new(), ..p };
                     }
-                    None => self.viewer = Some((ctx.load_texture("terrain viewer", image, egui::TextureOptions::LINEAR), Picture { rgba: Vec::new(), ..p })),
+                    None => *viewer = Some((ctx.load_texture(format!("terrain viewer {slot}"), image, egui::TextureOptions::LINEAR), Picture { rgba: Vec::new(), ..p })),
                 }
-            } else {
+                continue;
+            }
+            if p.relief.is_some() {
+                continue;
+            }
+            let image = egui::ColorImage::from_rgba_unmultiplied(p.size, &p.rgba);
+            {
                 let key = p.what.clone();
                 match self.thumbs.get_mut(&key) {
                     Some((tex, old)) => {
@@ -1558,21 +1842,36 @@ impl TerrainPanel {
         let mut all: BTreeSet<String> = doc.nodes.keys().cloned().collect();
         all.extend(self.thumb_keys.values().map(|s| s.node.clone()));
         self.thumbs.retain(|k, _| wanted.contains(k) || all.contains(&k.node) || k.node.contains(massif_terrain::lower::SEP));
-        let mut look = self.look;
-        look.size = viewer_px;
-        if look.three_d {
-            // The 3D view lights and frames the relief itself: only what
-            // makes the relief asks for it again.
-            look = ViewerLook { three_d: true, surface: look.surface, relief: look.relief, overlay: look.overlay, size: look.size, resolution: look.resolution, ..ViewerLook::default() };
+        // Each viewer drawn lately: what it shows, how.
+        let looked = |look: ViewerLook, px: [usize; 2]| {
+            let mut look = ViewerLook { size: px, ..look };
+            if look.three_d {
+                // The 3D view lights and frames the relief itself: only
+                // what makes the relief asks for it again.
+                look = ViewerLook { three_d: true, surface: look.surface, relief: look.relief, overlay: look.overlay, size: look.size, resolution: look.resolution, ..ViewerLook::default() };
+            }
+            look
+        };
+        let _ = viewer_px;
+        let mut viewers = Vec::new();
+        for id in self.viewer_slots() {
+            let (look, px, pin) = if Some(id) == self.slot || self.slot.is_none() {
+                (self.look, self.viewer_px, &self.pin)
+            } else {
+                let s = &self.slots[&id];
+                (s.look, s.viewer_px, &s.pin)
+            };
+            if let Some(shown) = self.shown_with(pin) {
+                viewers.push((id, shown, looked(look, px)));
+            }
         }
-        let shown = self.shown();
         let nodes = self.graph.nodes.len();
-        let key = (revision, shown.clone(), look, self.thumb_surface, nodes, self.space, thumb_px, self.env_revision, self.scope_revision);
+        let key = (revision, viewers.clone(), self.thumb_surface, nodes, self.space, thumb_px, self.env_revision, self.scope_revision);
         if self.asked.as_ref() == Some(&key) {
             return;
         }
-        let graph_changed = self.asked.as_ref().is_none_or(|a| a.0 != revision || a.3 != self.thumb_surface || a.4 != nodes || a.5 != self.space || a.6 != thumb_px || a.7 != self.env_revision || a.8 != self.scope_revision);
-        let doc_changed = self.asked.as_ref().is_none_or(|a| a.0 != revision || a.5 != self.space || a.7 != self.env_revision);
+        let graph_changed = self.asked.as_ref().is_none_or(|a| a.0 != revision || a.2 != self.thumb_surface || a.3 != nodes || a.4 != self.space || a.5 != thumb_px || a.6 != self.env_revision || a.7 != self.scope_revision);
+        let doc_changed = self.asked.as_ref().is_none_or(|a| a.0 != revision || a.4 != self.space || a.6 != self.env_revision);
         self.asked = Some(key);
         if graph_changed {
             // What is made from now on is this version's cost.
@@ -1609,13 +1908,13 @@ impl TerrainPanel {
             // A viewer asked for more samples than the simulations make
             // gets simulations that fine: an erosion made coarser and
             // stretched would blur the relief it shows.
-            sim_res: self.sim_res.max(look.resolution.min(self.space.size)),
+            sim_res: self.sim_res.max(viewers.iter().map(|v| v.2.resolution).max().unwrap_or(0).min(self.space.size)),
             env: self.env.clone(),
             thumbs,
             thumb_px,
             compiled,
             thumb_surface: self.thumb_surface,
-            viewer: shown.map(|s| (s, look)),
+            viewers,
             categories: self.categories.clone(),
         };
         if let Some(previews) = &self.previews {
@@ -1680,6 +1979,9 @@ impl TerrainPanel {
         if lib_w > 0.0 {
             card(ui, lib, |ui| super::library::ui(self, ui));
         }
+        self.use_slot(0);
+        self.drawn = Some(ui.ctx().cumulative_pass_nr());
+        self.viewer_px = viewer_px;
         card(ui, viewer, |ui| super::viewer::ui(self, ui));
         if graph.is_positive() {
             card(ui, graph, |ui| super::canvas::ui(self, ui));

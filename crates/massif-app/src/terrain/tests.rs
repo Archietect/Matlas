@@ -1835,3 +1835,160 @@ fn the_node_search_shows_a_dozen_rows() {
     assert!(rect.height() >= 12.0 * 26.0, "a dozen rows: {rect:?}");
     assert!(rect.width() >= 380.0, "wide enough for a name and its family: {rect:?}");
 }
+
+/// Two Generator Viewer panels, top and bottom of a harness's room.
+fn two_viewers(panel: super::TerrainPanel, ppp: f32) -> egui_kittest::Harness<'static, super::TerrainPanel> {
+    egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 900.0)).with_pixels_per_point(ppp).with_accessibility_check(false).build_ui_state(
+        |ui, p: &mut super::TerrainPanel| {
+            if ui.ctx().cumulative_pass_nr() == 0 {
+                crate::theme::install(ui.ctx());
+            }
+            let full = ui.max_rect();
+            let (top, bottom) = full.split_top_bottom_at_fraction(0.5);
+            for (area, rect) in [(11, top.shrink(4.0)), (12, bottom.shrink(4.0))] {
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
+                p.part_alone(&mut child, super::panel::Part::Viewer, area);
+            }
+        },
+        panel,
+    )
+}
+
+/// Steps until the previews are made (at most 60 s).
+fn settle(h: &mut egui_kittest::Harness<'static, super::TerrainPanel>) {
+    let t0 = std::time::Instant::now();
+    loop {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        if (h.state().previews_idle() && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 60 {
+            break;
+        }
+    }
+    h.run_steps(2);
+}
+
+/// Two viewer panels each keep their own camera, look and source: one
+/// changed, the other is not; a node pinned in one stays there while the
+/// other follows the node viewed; a picture each.
+#[test]
+fn two_viewers_are_independent() {
+    use super::eval::Shown;
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    let mut h = two_viewers(p, 1.0);
+    h.run_steps(3);
+    assert_eq!(h.state().viewer_slots(), vec![11, 12], "both viewers drawn");
+    {
+        let p = h.state_mut();
+        p.use_slot(11);
+        p.look.three_d = false;
+        p.look.span = 0.3;
+        p.look.relief = 2.0;
+        p.look.surface = super::shade::Surface::Clay;
+        p.pin = Some((Vec::new(), Shown { node: "worn".into(), port: None }));
+        p.viewed = Some((Vec::new(), Shown { node: "alps".into(), port: None }));
+    }
+    settle(&mut h);
+    let p = h.state_mut();
+    p.use_slot(12);
+    assert!(p.look.three_d && p.look.span == 1.0 && p.look.relief == 1.0 && p.look.surface == super::shade::Surface::Colour, "the bottom viewer kept its own look: {:?}", p.look);
+    assert!(p.pin.is_none());
+    let bottom = p.viewer3d.as_ref().map(|v| v.what.node.clone()).or_else(|| p.viewer.as_ref().map(|v| v.1.what.node.clone()));
+    p.use_slot(11);
+    assert!(!p.look.three_d && p.look.span == 0.3 && p.look.relief == 2.0);
+    let top = p.viewer.as_ref().map(|v| v.1.what.node.clone());
+    assert_eq!(top.as_deref(), Some("worn"), "the top viewer shows the node pinned");
+    assert_eq!(bottom.as_deref(), Some("alps"), "the bottom viewer follows the node viewed");
+}
+
+/// Each viewer's view, its pin and its link are kept in the map and come
+/// back with it; a map of before keeps one viewer as it was.
+#[test]
+fn viewers_live_in_the_map() {
+    use super::eval::Shown;
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    p.use_slot(11);
+    p.look.three_d = false;
+    p.look.span = 0.4;
+    p.use_slot(12);
+    assert!(!p.look.three_d && p.look.span == 0.4, "a new viewer starts as a copy of the one shown");
+    p.look.three_d = true;
+    p.view3d.camera.yaw = 1.1;
+    p.look.resolution = 2048;
+    p.view3d.render.clouds = true;
+    p.pin = Some((Vec::new(), Shown { node: "snow".into(), port: None }));
+    p.sync = Some(11);
+    let saved = p.saved();
+    let mut q = cpu_panel();
+    q.set_graph(Graph::from_json(&saved.to_json()).unwrap());
+    q.use_slot(11);
+    assert!(!q.look.three_d && q.look.span == 0.4 && q.pin.is_none() && q.sync.is_none());
+    q.use_slot(12);
+    assert!(q.look.three_d && q.view3d.camera.yaw == 1.1 && q.look.resolution == 2048 && q.view3d.render.clouds, "{:?} {:?} {} {}", q.look, q.view3d.camera, q.view3d.render.clouds, saved.editor);
+    assert_eq!(q.pin.as_ref().map(|p| p.1.node.as_str()), Some("snow"));
+    assert_eq!(q.sync, Some(11));
+    // The map saved again is the same.
+    assert_eq!(q.saved().editor, saved.editor);
+    // A map of before: the first viewer drawn takes its camera, a second
+    // starts as a copy of it.
+    let mut old = example("m4-alpine-colors");
+    let mut l = super::panel::Layout::of(&old);
+    l.viewer = Some(super::panel::ViewerCamera { three_d: false, center: [0.2, 0.2], span: 0.5, yaw: 0.0, pitch: 0.5, distance: 1.0, target: [0.0; 3] });
+    old.editor = l.value();
+    let mut r = cpu_panel();
+    r.set_graph(old);
+    r.use_slot(7);
+    assert!(!r.look.three_d && r.look.span == 0.5);
+    r.use_slot(8);
+    assert!(!r.look.three_d && r.look.span == 0.5 && r.pin.is_none());
+}
+
+/// Linked viewers turn together; unlinked, each its own way.
+#[test]
+fn linked_viewers_share_their_camera() {
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    let mut h = two_viewers(p, 1.0);
+    h.run_steps(3);
+    {
+        let p = h.state_mut();
+        p.use_slot(12);
+        p.sync = Some(11);
+        p.use_slot(11);
+        p.view3d.camera.yaw = 2.0;
+    }
+    h.run_steps(2);
+    let p = h.state_mut();
+    p.use_slot(12);
+    assert_eq!(p.view3d.camera.yaw, 2.0, "the linked viewer follows");
+    p.sync = None;
+    p.view3d.camera.yaw = 0.5;
+    h.run_steps(2);
+    let p = h.state_mut();
+    p.use_slot(11);
+    assert_eq!(p.view3d.camera.yaw, 2.0, "unlinked, the other stays");
+}
+
+/// Two viewers side by side as the app docks them, for a look: the Map
+/// Output in colour above, the erosion pinned in clay below.
+#[test]
+fn two_viewers_render() {
+    let Some(dir) = snapshot_dir() else { return };
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+    let mut p = super::TerrainPanel::with_graph(engine, example("m4-alpine-colors"));
+    p.look.three_d = false;
+    let mut h = two_viewers(p, ppp);
+    h.run_steps(3);
+    {
+        let p = h.state_mut();
+        p.use_slot(12);
+        p.look.surface = super::shade::Surface::Clay;
+        p.look.span = 0.5;
+        p.pin = Some((Vec::new(), super::eval::Shown { node: "worn".into(), port: None }));
+    }
+    settle(&mut h);
+    h.render().unwrap().save(dir.join(format!("two-viewers-{ppp}x.png"))).unwrap();
+}

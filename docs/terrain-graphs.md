@@ -596,6 +596,16 @@ A picture comes coarse first, then sharp.
   mask over its relief), the **Resolution**, and in 2D the contour lines.
 - Where the viewer looks from, in 2D and in 3D, is kept in the map: it opens
   where it was when the map was saved.
+- Several viewers: split an area or add one with the panel chooser and pick
+  **Generator Viewer** again. Each has its own camera, 2D or 3D, Clay,
+  relief, mask, resolution, sun, clouds and sea, all kept in the map; a new
+  one starts as a copy of the one shown. The pin before **Viewing** keeps a
+  viewer on the node it shows whatever is selected (the Map Output in one,
+  an erosion pinned in the other, say); click it again, or the X, to
+  follow the selection again. With another viewer open, the link icon on
+  the right shares this viewer's camera with the other's, so that both
+  turn and zoom together. The nodes are computed once for all viewers;
+  each draws its own picture.
 - **View** options, the sliders beside 2D/3D and Clay/Colours: they
   change only what the viewer shows, never the map. How much the relief is
   exaggerated, contour lines, the mask's opacity, the sun's height, the 3D

@@ -96,7 +96,8 @@ pub struct Request {
     /// is, its tiles are Live's.
     pub compiled: Option<Arc<Compiled>>,
     pub thumb_surface: Surface,
-    pub viewer: Option<(Shown, ViewerLook)>,
+    /// The viewers' pictures wanted, by viewer (its panel's slot).
+    pub viewers: Vec<(u64, Shown, ViewerLook)>,
     pub categories: Arc<Categories>,
 }
 
@@ -104,8 +105,8 @@ pub struct Request {
 pub struct Picture {
     pub revision: u64,
     pub what: Shown,
-    /// The viewer's (rather than a thumbnail).
-    pub viewer: bool,
+    /// The viewer's, by its slot (rather than a thumbnail).
+    pub viewer: Option<u64>,
     /// Sharp (rather than the coarse first one).
     pub sharp: bool,
     pub size: [usize; 2],
@@ -224,7 +225,7 @@ fn run(shared: Arc<Shared>, engine: Arc<Engine>) {
 
 /// What a step of the work makes.
 enum Step {
-    Viewer { sharp: bool },
+    Viewer { k: usize, sharp: bool },
     Thumb(usize),
 }
 
@@ -251,15 +252,11 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
         s.error = None;
     }
     let mut steps = Vec::new();
-    if req.viewer.is_some() {
-        steps.push(Step::Viewer { sharp: false });
-    }
+    steps.extend((0..req.viewers.len()).map(|k| Step::Viewer { k, sharp: false }));
     if !req.thumbs.is_empty() {
         steps.push(Step::Thumb(0));
     }
-    if req.viewer.is_some() {
-        steps.push(Step::Viewer { sharp: true });
-    }
+    steps.extend((0..req.viewers.len()).map(|k| Step::Viewer { k, sharp: true }));
     steps.extend((1..req.thumbs.len()).map(Step::Thumb));
     let push = |p: Picture| {
         shared.done.lock().expect("lock").push_back(p);
@@ -268,21 +265,38 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
         }
     };
     let mut seen = HashSet::new();
+    // Two viewers that want the same picture (the same output, look and
+    // samples) get it made once.
+    let mut made_for: Vec<(Shown, ViewerLook, u32, Picture)> = Vec::new();
     for step in steps {
         if cancel() {
             return;
         }
         let t0 = Instant::now();
+        let mut relief_x = 1.0;
         let (what, viewer, sharp, made) = match step {
-            Step::Viewer { sharp } => {
-                let (what, look) = req.viewer.clone().expect("a viewer");
+            Step::Viewer { k, sharp } => {
+                let (slot, what, look) = req.viewers[k].clone();
+                relief_x = look.relief;
                 let samples = match (sharp, look.resolution) {
                     (false, _) => 160,
                     (true, 0) => (look.size[0].max(look.size[1]) as u32).clamp(256, 1024),
                     (true, r) => r.clamp(256, 8192),
                 };
+                if let Some((.., p)) = made_for.iter().find(|m| m.0 == what && m.1 == look && m.2 == samples) {
+                    push(Picture { viewer: Some(slot), rgba: p.rgba.clone(), relief: p.relief.clone(), what: p.what.clone(), ..*p });
+                    continue;
+                }
                 shared.status.lock().expect("lock").doing = format!("{}{}", what.node, if sharp { "" } else { " (coarse)" });
-                (what.clone(), true, sharp, picture(engine, c, &what, samples, Some(&look), &req, &cancel))
+                let made = picture(engine, c, &what, samples, Some(&look), &req, &cancel);
+                if let Ok(Some((size, rgba, range, kind, relief))) = &made
+                    && req.viewers.iter().skip(k + 1).any(|v| v.1 == what && v.2 == look)
+                {
+                    let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / look.relief);
+                    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                    made_for.push((what.clone(), look, samples, Picture { revision, what: what.clone(), viewer: None, sharp, size: *size, rgba: rgba.clone(), range: *range, kind: *kind, ms, relief: relief.clone(), auto }));
+                }
+                (what.clone(), Some(slot), sharp, made)
             }
             Step::Thumb(k) => {
                 let what = req.thumbs[k].clone();
@@ -290,14 +304,14 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                     continue;
                 }
                 shared.status.lock().expect("lock").doing = what.node.clone();
-                (what.clone(), false, true, picture(engine, c, &what, req.thumb_px as u32, None, &req, &cancel))
+                (what.clone(), None, true, picture(engine, c, &what, req.thumb_px as u32, None, &req, &cancel))
             }
         };
         match made {
             Ok(Some((size, rgba, range, kind, relief))) => {
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 shared.status.lock().expect("lock").last_ms = ms;
-                let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / req.viewer.as_ref().map_or(1.0, |v| v.1.relief));
+                let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / relief_x);
                 push(Picture { revision, what, viewer, sharp, size, rgba, range, kind, ms, relief, auto });
             }
             Ok(None) => {}

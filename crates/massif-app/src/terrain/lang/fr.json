@@ -617,5 +617,12 @@
   "Render: sun, clouds, haze, sea and exposure of the view": "Rendu : soleil, nuages, brume, mer et exposition de la vue",
   "Sea: water at the world's sea level ({sea_level})": "Mer : l'eau au niveau de la mer du monde ({sea_level})",
   "Background: sky. Click for a plain dark background": "Fond : ciel. Cliquez pour un fond sombre uni",
-  "Background: plain dark. Click for the sky": "Fond : sombre uni. Cliquez pour le ciel"
+  "Background: plain dark. Click for the sky": "Fond : sombre uni. Cliquez pour le ciel",
+  "Camera linked with {viewer}: they turn and zoom together. Click to unlink": "Caméra liée à {viewer} : elles tournent et zooment ensemble. Cliquez pour délier",
+  "Link this viewer's camera with another viewer's": "Lier la caméra de cette visionneuse à celle d'une autre",
+  "Link with {viewer}": "Lier à {viewer}",
+  "Pin: keep this viewer on this node whatever is selected": "Épingler : garder cette visionneuse sur ce nœud quelle que soit la sélection",
+  "Pinned: this viewer keeps showing this node whatever is selected. Click to follow the selection again": "Épinglé : cette visionneuse reste sur ce nœud quelle que soit la sélection. Cliquez pour suivre à nouveau la sélection",
+  "Unpin: follow the selected node again": "Désépingler : suivre à nouveau le nœud sélectionné",
+  "Viewer {n}": "Visionneuse {n}"
 }

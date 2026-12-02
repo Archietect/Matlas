@@ -342,5 +342,12 @@
   "Render: sun, clouds, haze, sea and exposure of the view": "Render: sol, nubes, bruma, mar y exposición de la vista",
   "Sea: water at the world's sea level ({sea_level})": "Mar: agua al nivel del mar del mundo ({sea_level})",
   "Background: sky. Click for a plain dark background": "Fondo: cielo. Clic para un fondo oscuro liso",
-  "Background: plain dark. Click for the sky": "Fondo: oscuro liso. Clic para el cielo"
+  "Background: plain dark. Click for the sky": "Fondo: oscuro liso. Clic para el cielo",
+  "Camera linked with {viewer}: they turn and zoom together. Click to unlink": "Cámara vinculada a {viewer}: giran y hacen zoom juntas. Haz clic para desvincular",
+  "Link this viewer's camera with another viewer's": "Vincular la cámara de este visor con la de otro",
+  "Link with {viewer}": "Vincular con {viewer}",
+  "Pin: keep this viewer on this node whatever is selected": "Fijar: mantener este visor en este nodo sea cual sea la selección",
+  "Pinned: this viewer keeps showing this node whatever is selected. Click to follow the selection again": "Fijado: este visor sigue mostrando este nodo sea cual sea la selección. Haz clic para seguir la selección de nuevo",
+  "Unpin: follow the selected node again": "Desfijar: seguir de nuevo el nodo seleccionado",
+  "Viewer {n}": "Visor {n}"
 }

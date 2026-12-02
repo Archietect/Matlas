@@ -342,5 +342,12 @@
   "Render: sun, clouds, haze, sea and exposure of the view": "Rendern: Sonne, Wolken, Dunst, Meer und Belichtung der Ansicht",
   "Sea: water at the world's sea level ({sea_level})": "Meer: Wasser auf Meereshöhe der Welt ({sea_level})",
   "Background: sky. Click for a plain dark background": "Hintergrund: Himmel. Klicken für einen schlichten dunklen Hintergrund",
-  "Background: plain dark. Click for the sky": "Hintergrund: schlicht dunkel. Klicken für den Himmel"
+  "Background: plain dark. Click for the sky": "Hintergrund: schlicht dunkel. Klicken für den Himmel",
+  "Camera linked with {viewer}: they turn and zoom together. Click to unlink": "Kamera mit {viewer} verknüpft: Beide drehen und zoomen gemeinsam. Klicken zum Trennen",
+  "Link this viewer's camera with another viewer's": "Die Kamera dieser Ansicht mit einer anderen verknüpfen",
+  "Link with {viewer}": "Mit {viewer} verknüpfen",
+  "Pin: keep this viewer on this node whatever is selected": "Anheften: Diese Ansicht bleibt auf diesem Knoten, egal was ausgewählt ist",
+  "Pinned: this viewer keeps showing this node whatever is selected. Click to follow the selection again": "Angeheftet: Diese Ansicht zeigt diesen Knoten, egal was ausgewählt ist. Klicken, um wieder der Auswahl zu folgen",
+  "Unpin: follow the selected node again": "Lösen: wieder dem ausgewählten Knoten folgen",
+  "Viewer {n}": "Ansicht {n}"
 }
