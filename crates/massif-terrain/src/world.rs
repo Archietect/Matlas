@@ -457,6 +457,24 @@ pub fn outputs(engine: &Engine, c: &Compiled, lod: u8, cancel: Cancel) -> Result
     outputs_in(engine, c, lod, c.space.whole(lod), cancel)
 }
 
+/// The ground under each sample's water as Apply writes it at full
+/// detail: the mean of the sample and those before it on both axes, the
+/// first row and column clamped.
+fn written_ground(h: &[f32], n: usize) -> Vec<f32> {
+    use rayon::prelude::*;
+    let mut g = vec![0.0f32; n * n];
+    g.par_chunks_mut(n).enumerate().for_each(|(z, row)| {
+        let (a, b) = (&h[z.saturating_sub(1) * n..][..n], &h[z * n..][..n]);
+        for (x, o) in row.iter_mut().enumerate() {
+            let p = x.saturating_sub(1);
+            let top = a[p] + (a[x] - a[p]) * 0.5;
+            let bottom = b[p] + (b[x] - b[p]) * 0.5;
+            *o = top + (bottom - top) * 0.5;
+        }
+    });
+    g
+}
+
 /// [`outputs`] over a square window of the terrain only (`window`: samples
 /// at `lod`, its side `w`): what a map too large to hold whole is written
 /// with, window after window, each holding only its own samples (and the
@@ -497,11 +515,17 @@ pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: u8, window: Rect, 
         // The water as the map's own ground holds it: whatever made it (a
         // simulation coarser than the blocks, a blend of two waters under a
         // soft mask), none is written standing over a lower dry column.
+        // Held against the ground the map is given under each sample's
+        // water: at full detail, the block that takes sample (i, j)'s water
+        // (the nearest) takes its ground between samples i − 1 and i, j − 1
+        // and j (see `Extent::grid`); on a steep bank that is blocks lower
+        // than the sample's own.
+        let ground = heights.as_ref().map(|h| if lod == 0 { written_ground(&h.data, n) } else { h.data.clone() });
         let mut held = water.data.clone();
-        if let Some(h) = &heights {
-            crate::nodes::hold_water(&mut held, &h.data, n);
+        if let Some(g) = &ground {
+            crate::nodes::hold_water(&mut held, g, n);
         }
-        let data = held.iter().enumerate().map(|(k, &w)| if heights.as_ref().is_none_or(|h| w > h.data[k] + 0.01) { w } else { NO_WATER }).collect();
+        let data = held.iter().enumerate().map(|(k, &w)| if ground.as_ref().is_none_or(|g| w > g[k] + 0.01) { w } else { NO_WATER }).collect();
         out.water = Some(Arc::new(Field { n, data }));
     }
     out.heights = heights.as_ref().map(|h| Arc::new(field(h)));

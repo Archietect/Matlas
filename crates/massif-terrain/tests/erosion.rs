@@ -759,25 +759,34 @@ fn written_water_never_stands_over_a_lower_dry_column() {
     );
     let c = compiled(&g, 2048, 256);
     let e = engine(false);
-    let (_, out) = massif_terrain::world::outputs_in(&e, &c, 0, massif_terrain::space::Rect::new(256, 256, 1024, 1024), &never).unwrap();
+    let (extent, out) = massif_terrain::world::outputs_in(&e, &c, 0, massif_terrain::space::Rect::new(256, 256, 1024, 1024), &never).unwrap();
     let (h, w) = (out.heights.unwrap(), out.water.unwrap());
+    // The columns as Apply writes them, block x at the middle of its cell
+    // half a block past the first sample: the ground sampled between the
+    // samples, the water the nearest sample's.
     let n = w.n;
+    let column = |x: usize, z: usize| {
+        let (u, v) = extent.grid(extent.x0 + x as f64 + 1.0, extent.z0 + z as f64 + 1.0);
+        (h.sample(u, v), w.at(u.round().max(0.0) as usize, v.round().max(0.0) as usize))
+    };
     let (mut wet, mut worst) = (0, 0.0f32);
     for z in 1..n - 1 {
         for x in 1..n - 1 {
-            let k = z * n + x;
-            if w.data[k] <= h.data[k] {
+            let (g, l) = column(x, z);
+            if l <= g + 0.3 {
                 continue;
             }
             wet += 1;
             for (dx, dz) in [(-1i32, -1i32), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
-                let j = (z as i32 + dz) as usize * n + (x as i32 + dx) as usize;
-                if w.data[j] <= h.data[j] {
-                    worst = worst.max(w.data[k] - h.data[j]);
+                let (gn, ln) = column((x as i32 + dx) as usize, (z as i32 + dz) as usize);
+                if ln <= gn + 0.3 {
+                    worst = worst.max(l - gn);
                 }
             }
         }
     }
     assert!(wet > 100, "some water: {wet}");
-    assert!(worst <= 0.01, "water stands {worst} blocks over a dry column beside it");
+    // Water is written 0.3 over the ground or not at all: a column just
+    // under that is dry beside the same flat water.
+    assert!(worst <= 0.35, "water stands {worst} blocks over a dry column beside it");
 }
