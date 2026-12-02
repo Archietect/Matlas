@@ -276,28 +276,18 @@ fn saved_zones(ui: &mut Ui, tools: &mut ToolState, rules: &mut ZoneRules) {
             }
         });
         if custom {
-            let name_id = egui::Id::unique("zones save name");
-            ui.menu_button(theme::glyph(Icon::Save).to_string(), |ui| {
-                ui.set_min_width(220.0);
-                ui.label(RichText::new(tr!("Save these zones as")).size(12.0));
-                let mut name: String = ui.ctx().data(|d| d.get_temp(name_id)).unwrap_or_else(|| current.clone().unwrap_or_default());
-                let edit = ui.add(egui::TextEdit::singleline(&mut name).hint_text(tr!("Its name")).desired_width(200.0));
-                let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let taken = tools.saved_zones.iter().position(|s| s.name.eq_ignore_ascii_case(name.trim()));
-                let label = if taken.is_some() { tr!("Replace it") } else { tr!("Save") };
-                if (ui.add_enabled(!name.trim().is_empty(), egui::Button::new(label)).clicked() || enter) && !name.trim().is_empty() {
-                    let saved = SavedZones { name: name.trim().to_owned(), rules: rules.clone() };
-                    match taken {
-                        Some(k) => tools.saved_zones[k] = saved,
-                        None => tools.saved_zones.push(saved),
-                    }
-                    ui.ctx().data_mut(|d| d.remove::<String>(name_id));
-                    ui.close();
-                } else {
-                    ui.ctx().data_mut(|d| d.insert_temp(name_id, name));
+            let names: Vec<String> = tools.saved_zones.iter().map(|s| s.name.clone()).collect();
+            let save = crate::widgets::form_menu_button(ui, theme::glyph(Icon::Save).to_string(), |ui| {
+                crate::widgets::name_prompt(ui, egui::Id::unique("zones save name"), tr!("Save these zones as"), current.as_deref().unwrap_or_default(), |n| names.iter().any(|s| s.eq_ignore_ascii_case(n)))
+            });
+            if let Some(name) = save.inner.flatten() {
+                let saved = SavedZones { name, rules: rules.clone() };
+                match tools.saved_zones.iter().position(|s| s.name.eq_ignore_ascii_case(&saved.name)) {
+                    Some(k) => tools.saved_zones[k] = saved,
+                    None => tools.saved_zones.push(saved),
                 }
-            })
-            .response
+            }
+            save.response
             .on_hover_text(tr!("Save these zones in the settings, to paint other maps with them"));
         }
     });

@@ -776,6 +776,54 @@ pub fn menu_button(ui: &mut Ui, text: impl Into<egui::WidgetText>, add: impl FnO
     egui::containers::menu::MenuButton::from_button(egui::Button::new(text).truncate()).ui(ui, add).0
 }
 
+/// A [`menu_button`] for a menu that holds a text or number field (a name
+/// to save under, a search, a setting): it closes when clicked outside or
+/// by its own commands (`ui.close()`), never when its field is clicked
+/// into, as egui's menus do on any click inside them.
+pub fn form_menu_button<R>(ui: &mut Ui, text: impl Into<egui::WidgetText>, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
+    let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let (response, inner) = egui::containers::menu::MenuButton::from_button(egui::Button::new(text).truncate()).config(config).ui(ui, add);
+    egui::InnerResponse::new(inner.map(|i| i.inner), response)
+}
+
+/// The body of a "save as" menu ([`form_menu_button`]): `title`, a name
+/// field typed into as soon as the menu opens, `start` in it selected so
+/// that typing replaces it, and Save, or Replace it when `taken` says the
+/// name is in use. Enter saves as Save does; Escape closes the menu. The
+/// name to save under, trimmed, the frame it is chosen (the menu closed).
+pub fn name_prompt(ui: &mut Ui, id: egui::Id, title: &str, start: &str, taken: impl Fn(&str) -> bool) -> Option<String> {
+    ui.set_min_width(220.0);
+    ui.label(egui::RichText::new(title).size(12.0));
+    // Opened this frame when it was not drawn the frame before: the name
+    // offered again, focused and selected.
+    let pass = ui.ctx().cumulative_pass_nr();
+    let last = ui.ctx().data(|d| d.get_temp::<u64>(id.with("drawn")));
+    let opened = last.is_none_or(|l| l + 1 < pass);
+    ui.ctx().data_mut(|d| d.insert_temp(id.with("drawn"), pass));
+    let mut name: String = if opened { start.to_owned() } else { ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default() };
+    let mut output = TextEdit::singleline(&mut name).hint_text(tr!("Its name")).desired_width(200.0).show(ui);
+    let edit = output.response.clone();
+    if opened {
+        edit.request_focus();
+        let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(name.chars().count()));
+        output.state.cursor.set_char_range(Some(all));
+        output.state.store(ui.ctx(), edit.id);
+    }
+    let ok = !name.trim().is_empty();
+    let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let label = if taken(name.trim()) { tr!("Replace it") } else { tr!("Save") };
+    let save = ui.add_enabled(ok, egui::Button::new(label)).clicked() || (enter && ok);
+    ui.ctx().data_mut(|d| d.insert_temp(id, name.clone()));
+    if save {
+        ui.close();
+        return Some(name.trim().to_owned());
+    }
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        ui.close();
+    }
+    None
+}
+
 /// A search field: a pill with a magnifier at its left, the text after it,
 /// `hint` in it while empty, centred top to bottom. `width` at most (as
 /// wide as the room with `f32::INFINITY`). The text is laid inside the

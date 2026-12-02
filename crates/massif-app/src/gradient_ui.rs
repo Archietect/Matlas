@@ -721,7 +721,7 @@ fn segment_ui(ui: &mut Ui, ed: &mut Editor, reg: &Registry, blocks: &mut BlockLi
             crate::widgets::row(ui, tr!("Terrain"), |ui| {
                 let current = g.bands[k].terrain.clone();
                 let id = reg.terrain_by_name(&current);
-                ui.menu_button(format!("{current}  {}", theme::glyph(Icon::ChevronDown)), |ui| {
+                crate::widgets::form_menu_button(ui, format!("{current}  {}", theme::glyph(Icon::ChevronDown)), |ui| {
                     if let Some(pick) = crate::panels::ground_picker(ui, egui::Id::unique(("gradient band pick", k)), reg, blocks, Some(&current)) {
                         out.picked = Some((k, pick));
                     }

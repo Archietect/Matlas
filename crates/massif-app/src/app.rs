@@ -9756,6 +9756,9 @@ mod doc_captures_tests;
 #[cfg(test)]
 #[path = "ui_audit_tests.rs"]
 mod ui_audit_tests;
+#[cfg(test)]
+#[path = "zones_save_tests.rs"]
+mod zones_save_tests;
 
 #[cfg(test)]
 mod tests {

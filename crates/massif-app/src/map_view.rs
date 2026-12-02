@@ -532,7 +532,8 @@ impl MapView {
         ui.toggle_value(&mut self.contours, theme::glyph(Icon::Spline).to_string())
             .on_hover_text(tr!("Contour lines"))
             .context_menu(|ui| overlays.contour_settings(ui));
-        crate::widgets::menu_button(ui, theme::glyph(Icon::ChevronDown).to_string(), |ui| overlays.contour_settings(ui))
+        crate::widgets::form_menu_button(ui, theme::glyph(Icon::ChevronDown).to_string(), |ui| overlays.contour_settings(ui))
+            .response
             .on_hover_text(tr!("Contour lines: interval, strength, colour"));
         let mut steps = !self.smooth;
         if ui

@@ -1996,7 +1996,7 @@ pub fn slab_settings(ui: &mut Ui, tools: &mut ToolState, blocks: &mut BlockLibra
             crate::widgets::row(ui, tr!("Block"), |ui| {
                 let search_id = egui::Id::unique(id).with("slab block search");
                 let mut picked = None;
-                crate::widgets::menu_button(ui, plant_name(&state), |ui| {
+                crate::widgets::form_menu_button(ui, plant_name(&state), |ui| {
                     ui.set_max_width(300.0);
                     let mut search: String = ui.ctx().data(|d| d.get_temp(search_id)).unwrap_or_default();
                     crate::widgets::search(ui, &mut search, tr!("Search, or type a block id"), 280.0).request_focus();
@@ -2035,6 +2035,7 @@ pub fn slab_settings(ui: &mut Ui, tools: &mut ToolState, blocks: &mut BlockLibra
                         ui.close();
                     }
                 })
+                .response
                 .on_hover_text(state.as_str());
                 if picked.is_some() {
                     tools.slab_block = picked;
@@ -2125,7 +2126,7 @@ pub fn pocket_editor(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
     }
     let search_id = egui::Id::unique("pocket block search");
     let mut added = None;
-    crate::widgets::menu_button(ui, theme::with_icon(Icon::Plus, tr!("Add a block")), |ui| {
+    crate::widgets::form_menu_button(ui, theme::with_icon(Icon::Plus, tr!("Add a block")), |ui| {
         ui.set_max_width(300.0);
         let mut search: String = ui.ctx().data(|d| d.get_temp(search_id)).unwrap_or_default();
         crate::widgets::search(ui, &mut search, tr!("Search, or type a block id"), 280.0).request_focus();
@@ -2554,7 +2555,7 @@ pub fn cover_editor(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
     // Add a plant: one of the game's blocks, or typed.
     let search_id = egui::Id::unique("cover plant search");
     let mut added = None;
-    crate::widgets::menu_button(ui, theme::with_icon(Icon::Plus, tr!("Add a block")), |ui| {
+    crate::widgets::form_menu_button(ui, theme::with_icon(Icon::Plus, tr!("Add a block")), |ui| {
         ui.set_max_width(300.0);
         let mut search: String = ui.ctx().data(|d| d.get_temp(search_id)).unwrap_or_default();
         let edit = crate::widgets::search(ui, &mut search, tr!("Search, or type a block id"), 280.0);
@@ -2851,41 +2852,11 @@ pub fn pattern_presets(ui: &mut Ui, ps: &mut crate::tools::PatternSettings) {
                 }
             }
         });
-        let name_id = egui::Id::unique("noise preset name");
-        let save = ui.menu_button(theme::glyph(Icon::Save).to_string(), |ui| {
-            ui.set_min_width(220.0);
-            ui.label(RichText::new(tr!("Save this pattern as")).size(12.0));
-            let mut name: String = ui.ctx().data(|d| d.get_temp(name_id)).unwrap_or_else(|| current.clone().unwrap_or_default());
-            let mut output = egui::TextEdit::singleline(&mut name).hint_text(tr!("Its name")).desired_width(200.0).show(ui);
-            let edit = output.response.clone();
-            // Typed into as soon as the menu opens, wherever the pointer is,
-            // the name it offers selected so that typing replaces it.
-            let opened_id = name_id.with("opened");
-            if !ui.ctx().data(|d| d.get_temp::<bool>(opened_id).unwrap_or(false)) {
-                edit.request_focus();
-                let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(name.chars().count()));
-                output.state.cursor.set_char_range(Some(all));
-                output.state.store(ui.ctx(), edit.id);
-                ui.ctx().data_mut(|d| d.insert_temp(opened_id, true));
-            }
-            let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                ui.ctx().data_mut(|d| d.remove::<String>(name_id));
-                ui.close();
-            }
-            let taken = ps.saved.iter().any(|p| p.name.eq_ignore_ascii_case(name.trim()));
-            let label = if taken { tr!("Replace it") } else { tr!("Save") };
-            if (ui.add_enabled(!name.trim().is_empty(), egui::Button::new(label)).clicked() || enter) && !name.trim().is_empty() {
-                ps.save(&name);
-                ui.ctx().data_mut(|d| d.remove::<String>(name_id));
-                ui.close();
-            } else {
-                ui.ctx().data_mut(|d| d.insert_temp(name_id, name));
-            }
+        let save = crate::widgets::form_menu_button(ui, theme::glyph(Icon::Save).to_string(), |ui| {
+            crate::widgets::name_prompt(ui, egui::Id::unique("noise preset name"), tr!("Save this pattern as"), current.as_deref().unwrap_or_default(), |n| ps.saved.iter().any(|p| p.name.eq_ignore_ascii_case(n)))
         });
-        if save.inner.is_none() {
-            // Closed: focused again the next time it opens.
-            ui.ctx().data_mut(|d| d.remove::<bool>(name_id.with("opened")));
+        if let Some(name) = save.inner.flatten() {
+            ps.save(&name);
         }
         save.response.on_hover_text(tr!("Save this pattern, to paint with it again"));
     });
@@ -2944,7 +2915,7 @@ fn pattern_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
                         .inner
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                         .on_hover_text(if terrain.is_some() { tr!("Change it") } else { tr!("Not a terrain of this map: change it") });
-                    egui::Popup::menu(&label).show(|ui| {
+                    egui::Popup::menu(&label).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                         if let Some(pick) = ground_picker(ui, egui::Id::unique(("noise block search", k)), reg, blocks, Some(&name)) {
                             replace = Some((k, pick));
                         }
@@ -2994,7 +2965,7 @@ fn pattern_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
     }
     let mut added = None;
     ui.horizontal(|ui| {
-        crate::widgets::menu_button(ui, theme::with_icon(Icon::Plus, tr!("Add a block")), |ui| {
+        crate::widgets::form_menu_button(ui, theme::with_icon(Icon::Plus, tr!("Add a block")), |ui| {
             if let Some(pick) = ground_picker(ui, egui::Id::unique("noise block add"), &doc.world.registry, blocks, None) {
                 added = Some(pick);
             }
@@ -3920,7 +3891,7 @@ fn match_list(ui: &mut Ui, label: &str, list: &mut Option<Vec<massif_core::filte
         if let Some(i) = remove {
             items.remove(i);
         }
-        let response = crate::widgets::menu_button(ui, theme::with_icon(Icon::Plus, tr!("Add")), |ui| {
+        let response = crate::widgets::form_menu_button(ui, theme::with_icon(Icon::Plus, tr!("Add")), |ui| {
             *lists.open = true;
             ui.set_width(250.0);
             let key = egui::Id::unique("filter search").with(id);
