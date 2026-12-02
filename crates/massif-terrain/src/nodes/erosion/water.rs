@@ -418,3 +418,97 @@ fn uniform(n: usize, sp: f32) -> Block {
     u.f32(rain_scale(n));
     Block { bytes: u.finish() }
 }
+
+/// Passes of [`hold_water`]: water can be lowered this many samples away
+/// from where it leaks.
+const HOLD_PASSES: usize = 48;
+
+/// Water as the ground at full detail holds it: a surface worked out
+/// coarser, then brought to finer samples, may stand over a sample whose
+/// finer ground is lower, at a lake's rim or a notch in it, and hang there
+/// in the air. Each pass lowers a wet sample's surface to at most a block
+/// per block of distance above its lowest neighbour's water or ground, so
+/// that near a leak the water slopes down to the ground (as water in the
+/// game flows) and a lake whose rim holds stays as it was. `water` and
+/// `ground` are `n` a side, `sp` blocks between samples; dry samples keep
+/// their value (well under the ground).
+pub(super) fn hold_water(water: &mut [f32], ground: &[f32], n: usize, sp: f32) {
+    let mut next = water.to_vec();
+    for _ in 0..HOLD_PASSES {
+        let w: &[f32] = water;
+        let mut moved = std::sync::atomic::AtomicBool::new(false);
+        next.par_chunks_mut(n).enumerate().for_each(|(z, row)| {
+            for (x, o) in row.iter_mut().enumerate() {
+                let k = z * n + x;
+                let mut v = w[k];
+                if v > ground[k] {
+                    for (d, dist) in super::common::DIST.iter().enumerate() {
+                        if let Some(j) = super::common::neighbour(x, z, n, d) {
+                            let level = w[j].max(ground[j]) + sp * dist;
+                            if level < v {
+                                v = level;
+                            }
+                        }
+                    }
+                    if v < w[k] {
+                        moved.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+                *o = v;
+            }
+        });
+        water.copy_from_slice(&next);
+        if !*moved.get_mut() {
+            break;
+        }
+    }
+}
+
+/// Rivers and Lakes at a level finer than the simulations', over a window:
+/// the whole run's outputs brought there, the water then held by the
+/// finer ground ([`hold_water`]).
+pub(super) fn water_refine(ctx: &Ctx, _: &[Option<&Grid>], coarse: &[Grid], _: u8, _: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    let n = ctx.rect.w as usize;
+    let ground = coarse[0].plane(0);
+    let mut out: Vec<Vec<f32>> = coarse.iter().map(|g| g.data.clone()).collect();
+    let last = out.len() - 1;
+    hold_water(&mut out[last], ground, n, ctx.spacing() as f32);
+    Some(out)
+}
+
+#[cfg(test)]
+mod hold_tests {
+    use super::*;
+
+    /// A lake at 94 in a basin whose rim stands at 100, but for a notch
+    /// down to 80 on one side: the water near the notch slopes down to it,
+    /// a block a block, and none hangs over the lower ground; far from the
+    /// notch the lake keeps its level.
+    #[test]
+    fn water_is_held_by_the_finer_ground() {
+        let n = 64;
+        let ground: Vec<f32> = (0..n * n)
+            .map(|k| {
+                let (x, z) = ((k % n) as i32, (k / n) as i32);
+                let inside = (8..56).contains(&x) && (8..56).contains(&z);
+                if (x == 7 || x == 56 || z == 7 || z == 56) && !(z == 7 && (30..34).contains(&x)) { 100.0 } else if inside { 70.0 } else { 80.0 }
+            })
+            .collect();
+        let mut water: Vec<f32> = (0..n * n).map(|k| { let (x, z) = ((k % n) as i32, (k / n) as i32); if (8..56).contains(&x) && (8..56).contains(&z) || (z == 7 && (30..34).contains(&x)) { 94.0 } else { ground[k] - DRY } }).collect();
+        hold_water(&mut water, &ground, n, 1.0);
+        for z in 1..n - 1 {
+            for x in 1..n - 1 {
+                let k = z * n + x;
+                if water[k] <= ground[k] {
+                    continue;
+                }
+                for (d, dist) in super::super::common::DIST.iter().enumerate() {
+                    let j = super::super::common::neighbour(x, z, n, d).unwrap();
+                    assert!(water[k] <= water[j].max(ground[j]) + dist + 1e-3, "water at ({x}, {z}) {} over ({}, {}) {}", water[k], j % n, j / n, water[j].max(ground[j]));
+                }
+            }
+        }
+        assert_eq!(water[50 * n + 32], 94.0, "the lake far from the notch keeps its level");
+        assert!(water[7 * n + 32] <= 81.5, "the notch's water drained: {}", water[7 * n + 32]);
+    }
+}

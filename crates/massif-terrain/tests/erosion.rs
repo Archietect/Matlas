@@ -708,3 +708,35 @@ fn a_baked_result_reads_back_the_same() {
     assert_eq!(made.data, read.data);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Rivers' and lakes' water read at the blocks, finer than the simulation
+/// that made it: no water stands more than a block above the ground or
+/// water of a neighbour (it hung in the air at lakes' rims, the surface
+/// worked out coarser than the ground it lay on).
+#[test]
+fn water_does_not_hang_above_finer_ground() {
+    let g = peaks(r#", "riv": { "type": "water.rivers", "inputs": { "height": "land" }, "params": { "lakes": 1.0, "threshold": 0.4 } }"#);
+    let c = compiled(&g, 2048, 256);
+    let e = engine(false);
+    let rect = massif_terrain::space::Rect::new(512, 512, 512, 512);
+    let ground = e.region(&c, c.source("riv", None).unwrap(), 0, rect, &never).unwrap();
+    let water = e.region(&c, c.source("riv", Some("water")).unwrap(), 0, rect, &never).unwrap();
+    let n = 512usize;
+    let (mut wet, mut worst) = (0, 0.0f32);
+    for z in 1..n - 1 {
+        for x in 1..n - 1 {
+            let k = z * n + x;
+            let w = water.data[k];
+            if w <= ground.data[k] {
+                continue;
+            }
+            wet += 1;
+            for (dx, dz) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                let j = (z as i32 + dz) as usize * n + (x as i32 + dx) as usize;
+                worst = worst.max(w - water.data[j].max(ground.data[j]));
+            }
+        }
+    }
+    assert!(wet > 100, "some water: {wet}");
+    assert!(worst <= 1.01, "water hangs {worst} blocks over a neighbour");
+}

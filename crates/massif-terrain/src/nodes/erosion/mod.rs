@@ -548,6 +548,7 @@ pub static RIVERS: NodeSpec = NodeSpec {
         ParamSpec::seed(),
     ],
     kernel: Kernel::Global { cpu: water::rivers_cpu, gpu: Some(water::rivers_gpu), carry: &[Some(0), None, None] },
+    refine: Some(water::water_refine),
     ..NodeSpec::BASE
 };
 
@@ -565,6 +566,7 @@ pub static LAKES: NodeSpec = NodeSpec {
         ParamSpec::float("sea", "Sea level", Unit::Blocks, 62.0, -64.0, 320.0, "Under it the hollows are the sea's: hollows spill into it."),
     ],
     kernel: Kernel::Global { cpu: water::lakes_cpu, gpu: Some(water::lakes_gpu), carry: &[Some(0), None, None] },
+    refine: Some(water::water_refine),
     ..NodeSpec::BASE
 };
 
