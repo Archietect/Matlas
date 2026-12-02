@@ -2087,6 +2087,9 @@ fn every_example_builds() {
         assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{}: {diags:?}", e.id);
         assert!(c.output("height").is_some() && c.output("albedo").is_some(), "{}: Height and Albedo", e.id);
         assert!(image::load_from_memory(e.thumb).is_ok(), "{}: its picture", e.id);
+    }
+}
+
 /// SatMap's palettes on the Eroded Massif, each in the Generator Viewer
 /// (3D), and the Palette list open with a palette's preview on hover
 /// (MASSIF_SNAPSHOT_DIR; MASSIF_PALETTES: only those, apart with commas).
