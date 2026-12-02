@@ -789,7 +789,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     rename_frame_ui(p, ui, origin);
     minimap(p, ui, canvas, &pal);
     notice_ui(p, ui, canvas, now, &pal);
-    search_ui(p, ui, canvas, &pal);
+    search_ui(p, ui, &pal);
 }
 
 /// Tab over the canvas, no text typed in: the canvas's (opening and
@@ -2348,14 +2348,33 @@ fn fuzzy(q: &str, s: &str) -> bool {
     q.chars().filter(|c| !c.is_whitespace()).all(|c| it.any(|d| d == c))
 }
 
-fn search_ui(p: &mut TerrainPanel, ui: &mut Ui, canvas: Rect, pal: &Palette) {
+/// A row of the node search's list.
+const SEARCH_ROW_H: f32 = 26.0;
+
+fn search_ui(p: &mut TerrainPanel, ui: &mut Ui, pal: &Palette) {
     let Some(mut s) = p.search.take() else { return };
-    let width = 320.0;
-    let pos = pos2(s.screen.x.min(canvas.right() - width - 8.0).max(canvas.left() + 8.0), s.screen.y.min(canvas.bottom() - 340.0).max(canvas.top() + 8.0));
     let hits = find_in(&p.graph, &s.query, s.takes);
+    // As wide as a name and its family need; as tall as its list (a dozen
+    // rows at most, the rest scrolled), below the pointer, or above it
+    // where the window has more room there. In the window, not the canvas:
+    // a short graph still shows the list whole.
+    let window = ui.ctx().content_rect().shrink(8.0);
+    let width = 380.0_f32.min(window.width());
+    let families = if s.query.is_empty() { hits.iter().take(80).map(|e| e.family).collect::<std::collections::BTreeSet<_>>().len() } else { 0 };
+    let list_h = (hits.len().min(80) as f32 * SEARCH_ROW_H + families as f32 * 22.0).clamp(SEARCH_ROW_H, 12.0 * SEARCH_ROW_H + 2.0 * 22.0);
+    let head_h = 16.0 + 28.0 + 4.0 + if s.takes.is_some() { 20.0 } else { 0.0 };
+    let (below, above) = (window.bottom() - s.screen.y, s.screen.y - window.top());
+    let room = below.max(above);
+    let list_h = list_h.min(room - head_h).max(SEARCH_ROW_H * 2.0);
+    // As tall as it was drawn the last time (its margins and spacing
+    // counted), else as estimated.
+    let area_id = ui.scope_id().with("terrain search");
+    let total = ui.ctx().memory(|m| m.area_rect(area_id)).map_or(head_h + list_h + 2.0 * 8.0 + 12.0, |r| r.height());
+    let y = if below >= total || below >= above { s.screen.y.min(window.bottom() - total) } else { (s.screen.y - total).max(window.top()) };
+    let pos = pos2(s.screen.x.min(window.right() - width).max(window.left()), y.max(window.top()));
     let mut chosen: Option<Entry> = None;
     let mut close = false;
-    let area = egui::Area::new(ui.scope_id().with("terrain search")).order(egui::Order::Foreground).fixed_pos(pos).show(ui.ctx(), |ui| {
+    let area = egui::Area::new(area_id).order(egui::Order::Foreground).fixed_pos(pos).show(ui.ctx(), |ui| {
         egui::Frame::popup(ui.style()).corner_radius(theme::POPUP_RADIUS).inner_margin(8).show(ui, |ui| {
             ui.set_width(width);
             let r = crate::widgets::search(ui, &mut s.query, t!("Search nodes…"), width);
@@ -2383,7 +2402,7 @@ fn search_ui(p: &mut TerrainPanel, ui: &mut Ui, canvas: Rect, pal: &Palette) {
                 ui.label(egui::RichText::new(t!("Nodes that take a {kind}", kind = sockets::kind_label(k).to_lowercase())).size(11.0).color(pal.weak));
             }
             ui.add_space(4.0);
-            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(list_h).show(ui, |ui| {
                 let mut last_family = None;
                 for (k, e) in hits.iter().enumerate().take(80) {
                     if s.query.is_empty() && last_family != Some(e.family) {
@@ -2392,7 +2411,7 @@ fn search_ui(p: &mut TerrainPanel, ui: &mut Ui, canvas: Rect, pal: &Palette) {
                         ui.label(egui::RichText::new(super::text::name(e.family.label()).to_uppercase()).size(10.0).color(pal.weak));
                     }
                     let hot = k == s.hot;
-                    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+                    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), SEARCH_ROW_H), Sense::click());
                     if hot || r.hovered() {
                         ui.painter().rect_filled(rect, theme::TILE_RADIUS, pal.accent_soft);
                     }
@@ -2405,7 +2424,7 @@ fn search_ui(p: &mut TerrainPanel, ui: &mut Ui, canvas: Rect, pal: &Palette) {
                     let tag = if e.is_composite() { t!("Composite").to_owned() } else { super::text::name(e.family.label()).to_owned() };
                     ui.painter().with_clip_rect(rect).text(rect.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, tag, FontId::proportional(10.5), pal.weak);
                     if hot && down | up {
-                        r.scroll_to_me(None);
+                        r.scroll_to_me(Some(egui::Align::Center));
                     }
                     let r = if e.summary.is_empty() { r } else { r.on_hover_text(&e.summary) };
                     if r.clicked() {
