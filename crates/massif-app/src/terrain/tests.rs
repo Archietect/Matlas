@@ -2430,12 +2430,6 @@ fn an_eroded_border_carries_valleys_into_the_map() {
     };
     let mut smooth = make(false);
     let mut eroded = make(true);
-    if let Ok(dir) = std::env::var("MASSIF_SNAPSHOT_DIR") {
-        let dir = std::path::PathBuf::from(dir);
-        massif_core::thumbnail::render(&crate::doc::Document::new(world.clone(), None, 1).world, 1024).unwrap().save(dir.join("graph-area-border-before.png")).unwrap();
-        massif_core::thumbnail::render(&smooth.world, 1024).unwrap().save(dir.join("graph-area-border-smooth.png")).unwrap();
-        massif_core::thumbnail::render(&eroded.world, 1024).unwrap().save(dir.join("graph-area-border-eroded.png")).unwrap();
-    }
     let w = super::apply::area_weights(&eroded, 1).unwrap();
     // Outside the outline: both as the map was.
     let start = all_tiles(&mut crate::doc::Document::new(world.clone(), None, 1));
@@ -2446,25 +2440,72 @@ fn an_eroded_border_carries_valleys_into_the_map() {
             }
         }
     }
-    // Across the border, the eroded one is cut: valleys a smooth blend
-    // does not have; at the outline, no step.
-    let (mut cut, mut border, mut at_outline) = (0, 0, 0.0f32);
+    // Carved drainage: a column of the border band lying 1.5 blocks or more
+    // under the mean of the ground 6 blocks around it, a valley's floor.
+    let valley = |doc: &crate::doc::Document, x: i32, z: i32| {
+        let around = [(6, 0), (-6, 0), (0, 6), (0, -6), (4, 4), (-4, 4), (4, -4), (-4, -4)];
+        let mean = around.iter().map(|(dx, dz)| ground_at(doc, x + dx, z + dz)).sum::<f32>() / around.len() as f32;
+        mean - ground_at(doc, x, z) >= 1.5
+    };
+    let band = |x: i32, z: i32| massif_core::areas::border_band(w.get(x, z)) >= 0.3;
+    const SECTORS: usize = 72;
+    let (mut hit_smooth, mut hit_eroded) = ([false; SECTORS], [false; SECTORS]);
+    let (mut cols, mut low_smooth, mut low_eroded) = (0, 0, 0);
+    for z in (cz - 400..cz + 400).step_by(2) {
+        for x in (cx - 460..cx + 460).step_by(2) {
+            if !band(x, z) {
+                continue;
+            }
+            cols += 1;
+            let sector = (((z - cz) as f32).atan2((x - cx) as f32).to_degrees().rem_euclid(360.0) / (360.0 / SECTORS as f32)) as usize % SECTORS;
+            if valley(&smooth, x, z) {
+                low_smooth += 1;
+                hit_smooth[sector] = true;
+            }
+            if valley(&eroded, x, z) {
+                low_eroded += 1;
+                hit_eroded[sector] = true;
+            }
+        }
+    }
+    let share = |h: &[bool; SECTORS]| h.iter().filter(|&&b| b).count() as f32 / SECTORS as f32;
+    let (s_smooth, s_eroded) = (share(&hit_smooth), share(&hit_eroded));
+    // No step at the outline.
+    let mut at_outline = 0.0f32;
     for z in (cz - 400..cz + 400).step_by(2) {
         for x in cx - 460..cx + 460 {
-            let v = w.get(x, z);
-            if v > 0.0 && v < 1.0 {
-                border += 1;
-                if ground_at(&smooth, x, z) - ground_at(&eroded, x, z) >= 2.0 {
-                    cut += 1;
-                }
-            }
-            if (v == 0.0) != (w.get(x + 1, z) == 0.0) {
+            if (w.get(x, z) == 0.0) != (w.get(x + 1, z) == 0.0) {
                 at_outline = at_outline.max((ground_at(&eroded, x + 1, z) - ground_at(&eroded, x, z)).abs());
             }
         }
     }
-    eprintln!("eroded border: {cut} of {border} columns cut 2 blocks or more under the smooth blend; highest step at the outline {at_outline}");
-    assert!(cut * 50 > border, "the border is hardly carved: {cut} of {border}");
+    eprintln!(
+        "border band: valley floors on {:.1} % of its columns eroded against {:.1} % smooth; carved valleys cross {:.0} % of the border's 5° sectors eroded against {:.0} % smooth; highest step at the outline {at_outline}",
+        100.0 * low_eroded as f32 / cols as f32,
+        100.0 * low_smooth as f32 / cols as f32,
+        100.0 * s_eroded,
+        100.0 * s_smooth
+    );
+    if let Ok(dir) = std::env::var("MASSIF_SNAPSHOT_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        let picture = |doc: &crate::doc::Document| {
+            let img = massif_core::thumbnail::render(&doc.world, 1536).unwrap();
+            let k = img.width() as f32 / map.width() as f32;
+            let (x0, z0) = (((cx - 520 - map.x0) as f32 * k) as u32, ((cz - 460 - map.z0) as f32 * k) as u32);
+            image::imageops::crop_imm(&img, x0, z0, (1040.0 * k) as u32, (920.0 * k) as u32).to_image()
+        };
+        let before = picture(&crate::doc::Document::new(world.clone(), None, 1));
+        let (a, b) = (picture(&smooth), picture(&eroded));
+        before.save(dir.join("graph-area-border-before.png")).unwrap();
+        a.save(dir.join("graph-area-border-smooth.png")).unwrap();
+        b.save(dir.join("graph-area-border-eroded.png")).unwrap();
+        let mut both = image::RgbImage::new(a.width() * 2 + 8, a.height());
+        image::imageops::replace(&mut both, &a, 0, 0);
+        image::imageops::replace(&mut both, &b, (a.width() + 8) as i64, 0);
+        both.save(dir.join("graph-area-border-smooth-vs-eroded.png")).unwrap();
+    }
+    assert!(s_eroded >= 0.6, "carved valleys cross only {:.0} % of the border", 100.0 * s_eroded);
+    assert!(s_eroded >= s_smooth + 0.25, "the eroded border is hardly more carved than the smooth one");
     assert!(at_outline <= 1.0, "a step of {at_outline} at the outline");
 }
 

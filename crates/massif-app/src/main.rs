@@ -52,6 +52,7 @@ mod ores;
 mod pack_share;
 mod packs;
 mod palettes;
+mod keep_away_ui;
 mod panels;
 mod perf;
 mod picker;

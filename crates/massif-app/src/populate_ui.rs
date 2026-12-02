@@ -162,6 +162,21 @@ impl PopulateForm {
                 ui.add(Field::new(&mut s.seed, 0..=999_999));
             });
         });
+        head(ui, tr!("Keep away"));
+        let map = &self.map;
+        well(ui, |ui| {
+            row(ui, tr!("Keep away from blocks"), |ui| {
+                let mut on = s.keep_away.is_some();
+                if switch(ui, &mut on).on_hover_text(tr!("Lay no trees or plants near a village's fences and paths, near water, a terrain or a layer")).changed() {
+                    s.keep_away = on.then(|| massif_core::keep_away::KeepAway { near: vec![massif_core::keep_away::Near::Structures], ..Default::default() });
+                }
+            });
+            if s.keep_away.is_some() {
+                ui.add_space(4.0);
+                crate::keep_away_ui::keep_away_editor(ui, &mut s.keep_away, &self.registry, &|| crate::keep_away_ui::structure_blocks(&map.structures), "populate keep away", false);
+                ui.add_space(4.0);
+            }
+        });
     }
 
     /// What each family would lay, from a sample of the map, made again

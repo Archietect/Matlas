@@ -1094,7 +1094,7 @@ pub fn custom_brushes_panel(ui: &mut Ui, tools: &mut ToolState, library: &mut Br
 /// Size, intensity and rotation of the brush, with a preview, then the
 /// options that limit where it acts (WorldPainter's brush options).
 #[allow(clippy::too_many_arguments)]
-pub fn brush_settings(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLibrary, reg: &Registry, min_y: i32, max_y: i32, light: f32, heights: Option<&crate::doc::Heights>, sea: i32, sculpt_3d: bool) {
+pub fn brush_settings(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLibrary, reg: &Registry, min_y: i32, max_y: i32, light: f32, heights: Option<&crate::doc::Heights>, sea: i32, sculpt_3d: bool, structures: &[std::sync::Arc<massif_core::structures::Structure>]) {
     let pal = Palette::of(ui);
     let dark = ui.visuals().dark_mode;
     ui.spacing_mut().slider_width = (ui.available_width() - label_width(ui) - 4.0 - 84.0).clamp(30.0, 260.0);
@@ -1254,6 +1254,9 @@ pub fn brush_settings(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLib
         crate::widgets::drag_enabled(ui, on, egui::DragValue::new(&mut f.radius).range(1..=64));
         ui.label(tr!("blocks around"));
     });
+
+    section(ui, Icon::Ruler, tr!("Keep away"));
+    crate::keep_away_ui::keep_away_editor(ui, &mut f.keep_away, reg, &|| crate::keep_away_ui::structure_blocks(structures), "brush keep away", true);
 }
 
 /// The pattern of the Paint tool: its shape, its terrains and their
@@ -6372,3 +6375,4 @@ mod tests {
         h.get_by_label("Pockets");
     }
 }
+

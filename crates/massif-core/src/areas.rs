@@ -387,10 +387,14 @@ impl Weights {
         r
     }
 
-    /// Each weight times `k`, at most 1: the graph's result reaching
+    /// Each weight raised to reach 1 at `2 / k`, `k` times as steep at 0 and
+    /// level where it reaches 1 (no crease): the graph's result reaching
     /// further out (an eroded border's, which meets the map itself).
     pub fn boosted(&self, k: f32) -> Weights {
-        let up = |v: f32| (v * k).min(1.0);
+        let up = |v: f32| {
+            let t = (v * k / 2.0).min(1.0);
+            if v <= 0.0 { 0.0 } else { 1.0 - (1.0 - t) * (1.0 - t) }
+        };
         let tiles = self
             .tiles
             .iter()
@@ -492,6 +496,18 @@ pub fn patches(x: i32, z: i32, salt: u64) -> f32 {
     };
     let v = (octave(7.0, salt) * 0.7 + octave(2.7, salt ^ 0x9e37_79b9) * 0.3 - 0.5) * 1.9 + 0.5;
     v.clamp(0.0, 1.0)
+}
+
+/// The share of a graph area's border a column of weight `w` lies in: 0 at
+/// the outline (and outside), rising over the first steps of the border,
+/// 1 across it, back to 0 where the area is whole.
+#[inline]
+pub fn border_band(w: f32) -> f32 {
+    let step = |a: f32, b: f32, x: f32| {
+        let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    if w <= 0.0 || w >= 1.0 { 0.0 } else { step(0.0, 0.3, w) * (1.0 - step(0.7, 1.0, w)) }
 }
 
 /// Whether a column of weight `w` takes the graph's terrain (or biome,

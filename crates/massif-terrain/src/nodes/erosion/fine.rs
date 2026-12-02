@@ -115,7 +115,8 @@ fn fbm(x: f32, z: f32, size: f32, seed: u32) -> f32 {
     v
 }
 
-/// `v` averaged over squares `2r + 1` samples a side, rows then columns.
+/// `v` averaged over squares `2r + 1` samples a side: rows, then columns
+/// as running sums down the grid, a whole row at a time.
 fn box_blur(v: &[f32], n: usize, r: usize) -> Vec<f32> {
     let w = (2 * r + 1) as f32;
     let mut rows = vec![0.0f32; n * n];
@@ -128,25 +129,19 @@ fn box_blur(v: &[f32], n: usize, r: usize) -> Vec<f32> {
         }
     });
     let mut out = vec![0.0f32; n * n];
-    // Columns, a band of them at a time.
-    let cols: Vec<Vec<f32>> = (0..n)
-        .into_par_iter()
-        .map(|x| {
-            let at = |z: usize| rows[z.min(n - 1) * n + x];
-            let mut col = vec![0.0f32; n];
-            let mut acc: f32 = (0..=r).map(at).sum::<f32>() + r as f32 * at(0);
-            for (z, o) in col.iter_mut().enumerate() {
-                *o = acc / w;
-                acc += at(z + r + 1) - at(z.saturating_sub(r));
-            }
-            col
-        })
-        .collect();
-    out.par_chunks_mut(n).enumerate().for_each(|(z, row)| {
-        for (x, o) in row.iter_mut().enumerate() {
-            *o = cols[x][z];
-        }
-    });
+    let row = |z: usize| &rows[z.min(n - 1) * n..(z.min(n - 1) + 1) * n];
+    // Summed in the order the columns were, one by one, so the result
+    // stays the same to the last bit.
+    let mut acc = vec![0.0f32; n];
+    for k in 0..=r {
+        acc.iter_mut().zip(row(k)).for_each(|(a, &b)| *a += b);
+    }
+    acc.iter_mut().zip(row(0)).for_each(|(a, &b)| *a += r as f32 * b);
+    for z in 0..n {
+        out[z * n..(z + 1) * n].iter_mut().zip(&acc).for_each(|(o, &a)| *o = a / w);
+        let (add, sub) = (row(z + r + 1), row(z.saturating_sub(r)));
+        acc.iter_mut().zip(add.iter().zip(sub)).for_each(|(a, (&p, &m))| *a += p - m);
+    }
     out
 }
 
@@ -192,6 +187,9 @@ pub(super) fn micro_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() 
     let steps = ctx.params.int("steps").max(1) as usize;
     let talus = ctx.params.f("talus").clamp(10.0, 85.0).to_radians().tan();
     let seed = ctx.seed;
+    // Micro erosion 2 spreads each step's debris rather than leaving it
+    // in beads down the gullies' beds.
+    let spread_debris = ctx.params.spec().version >= 2;
     // Gullies begin where a few samples' worth of slope drains together,
     // and stop growing at sixteen times that: larger valleys are the
     // relief's own.
@@ -254,6 +252,7 @@ pub(super) fn micro_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() 
         qin.iter_mut().for_each(|v| *v = 0.0);
         lowest.iter_mut().for_each(|v| *v = f32::MAX);
         inflow.iter_mut().for_each(|v| *v = 0.0);
+        let laid_before = spread_debris.then(|| laid.clone());
         for &k in order.iter().rev() {
             let k = k as usize;
             let e = (before[k] - h[k]).max(0.0);
@@ -286,6 +285,15 @@ pub(super) fn micro_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() 
                 qin[r] += q - dep;
                 lowest[r] = lowest[r].min(h[k]);
             }
+        }
+        // What settled this step spread over the samples around: laid
+        // sample by sample down a gully's bed, it stood in beads.
+        // (Micro erosion 2 on.)
+        if let Some(laid_before) = &laid_before {
+            let dep: Vec<f32> = laid.par_iter().zip(laid_before).map(|(a, b)| a - b).collect();
+            let spread = box_blur(&box_blur(&dep, n, 1), n, 1);
+            h.par_iter_mut().zip(dep.par_iter().zip(&spread)).for_each(|(h, (d, s))| *h += s - d);
+            laid.par_iter_mut().zip(laid_before.par_iter().zip(&spread)).for_each(|(l, (b, s))| *l = b + s);
         }
         // The gullies' walls fall back to the talus angle.
         thermal_pass(&h, &mut next, &mut shed, &mut total, n, drop, 0.5, hard, &Strata::default());
@@ -487,7 +495,9 @@ pub(super) fn rockslide_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn F
     }
     // The scree's last settling, its little cones along the gullies run
     // together into fills.
-    let loose = box_blur(&box_blur(&loose, n, 1), n, 1);
+    // Rock slide 2 on, over five samples a side rather than three.
+    let r = if ctx.params.spec().version >= 2 { 2 } else { 1 };
+    let loose = box_blur(&box_blur(&loose, n, r), n, r);
     h.par_iter_mut().zip(&rock).zip(&loose).for_each(|((h, r), l)| *h = r + l);
     let scree = loose.par_iter().map(|&l| soft_mask(l, 1.5)).collect();
     let bare: Vec<f32> = (0..cells).into_par_iter().map(|k| if loose[k] > 0.25 { 0.0 } else { ease((steep(&h, k).atan().to_degrees() - face + 8.0) / 16.0) }).collect();

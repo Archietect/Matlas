@@ -95,6 +95,9 @@ pub struct Filter {
     pub facing_on: bool,
     pub facing: f32,
     pub facing_spread: f32,
+    /// Do nothing near these blocks, layers or structures (see
+    /// [`crate::keep_away`]).
+    pub keep_away: Option<crate::keep_away::KeepAway>,
 }
 
 /// Sharp height limits, as a height tool keeps to them.
@@ -164,6 +167,7 @@ impl Default for Filter {
             facing_on: false,
             facing: 180.0,
             facing_spread: 60.0,
+            keep_away: None,
         }
     }
 }
@@ -205,6 +209,12 @@ impl Filter {
             || self.hollows
             || self.bumps
             || self.facing_on
+            || self.keeps_away()
+    }
+
+    /// The "Keep away from…" test, when it is on.
+    pub fn keeps_away(&self) -> bool {
+        self.keep_away.as_ref().is_some_and(|k| k.is_active())
     }
 
     /// Whether a test asks for the layers painted on the columns.
@@ -273,7 +283,7 @@ impl Filter {
         })
     }
 
-    fn matches(c: &Column, m: &Match) -> bool {
+    pub(crate) fn matches(c: &Column, m: &Match) -> bool {
         match *m {
             Match::Terrain(t) => c.terrain == t,
             Match::Biome(b) => c.biome == b,
@@ -396,6 +406,12 @@ impl Filter {
                         *v = (self.weight(&c) * 255.0).round() as u8;
                     }
                 });
+                if let Some(keep) = self.keep_away.as_ref().filter(|k| k.is_active()) {
+                    let far = keep.weights(dim, part);
+                    for (v, f) in out.iter_mut().zip(far) {
+                        *v = ((*v as u32 * f as u32 + 127) / 255) as u8;
+                    }
+                }
                 (part, out)
             })
             .collect();
@@ -557,13 +573,13 @@ impl Mask {
 }
 
 /// The composed surface of a rectangle of columns.
-struct Surface {
-    rect: BlockRect,
+pub(crate) struct Surface {
+    pub(crate) rect: BlockRect,
     columns: Vec<Option<Column>>,
 }
 
 impl Surface {
-    fn gather(dim: &Dimension, rect: BlockRect, layers: bool) -> Self {
+    pub(crate) fn gather(dim: &Dimension, rect: BlockRect, layers: bool) -> Self {
         let width = rect.width() as usize;
         let mut columns: Vec<Option<Column>> = vec![None; width * rect.depth() as usize];
         // In bands, one per row of tiles, filled in parallel; the ground
@@ -648,7 +664,7 @@ impl Surface {
         (z - self.rect.z0) as usize * self.rect.width() as usize + (x - self.rect.x0) as usize
     }
 
-    fn column(&self, x: i32, z: i32) -> Option<Column> {
+    pub(crate) fn column(&self, x: i32, z: i32) -> Option<Column> {
         let r = &self.rect;
         if x < r.x0 || z < r.z0 || x >= r.x1 || z >= r.z1 {
             return None;

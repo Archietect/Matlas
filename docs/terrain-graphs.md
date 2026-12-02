@@ -165,11 +165,20 @@ the way Gaea's erosion leaves it, at the simulation's full resolution:
 
 Use them in that order after Erosion: Glacial valleys, Micro erosion, Rock
 slide. The **Eroded Massif** composite chains them into a massif read as
-a whole: a main summit with its ridges (three mountains and broad ridged
-noise), a first Erosion at a large scale that cuts a few large winding
-valleys between them, a second at a fine scale for the spurs and side
-valleys, then the three nodes. It is made whole at 2048 × 2048 blocks, a
-sample a block, in 6.2 s on an M4 (the best of three). The **Alpine Range** composite's
+a whole. Its version 2, which the library adds, raises one main summit on
+a ridge over lower mountains and broad ridged noise; a first Erosion at a
+large scale cuts a few large valleys with flat floors, a second at a fine
+scale the spurs and side valleys; then come Glacial valleys, Micro
+erosion, Rock slide, and Rivers, whose water and river mask it gives as
+outputs (its **Rivers** setting says how much land drains to a valley
+before a river runs in it). It is made whole at 2048 × 2048 blocks, a
+sample a block, in 6.9 s on an M4 (the best of three). Maps made before
+keep version 1.
+
+Version 2 of **Micro erosion** spreads what each step lays down over the
+samples around it rather than leaving it, sample by sample, in beads down
+the gullies' beds; version 2 of **Rock slide** lets its scree run together
+over a wider patch. Graphs made before keep version 1 of both. The **Alpine Range** composite's
 version 3 adds them too, with Glaciers and Gullies exposed; maps made
 before keep version 2.
 
@@ -489,7 +498,7 @@ mask) when the graph is zoomed in.
 A composite is a node that holds a graph of its own, with inputs, outputs
 and settings it exposes. Massif ships **Alpine Range** (a chain along a drawn crest, its rivers
 cutting valleys up every flank, snow above a line), **Eroded Massif** (a
-worn massif of crests, troughs, gullies and scree), **Canyon Lands** (a
+worn massif of crests, troughs, gullies, scree and rivers), **Canyon Lands** (a
 plateau cut by its rivers into stepped canyons), **Cave System** and
 **Village Generator**; any nodes can be made into one of the world's own.
 
@@ -743,13 +752,15 @@ of an existing island. The arrow beside **Apply to map** opens the
   border, inside the outline. **Smooth** starts and ends gently (no crease
   where the land meets the map), **Linear** fades evenly, **Wide** lets the
   graph's result reach far out, **Narrow** holds the map far in.
-- **Erode the border** (on for a new area) does more than blend: across
-  the border, the graph's relief set into the map around it (which the
-  Map node reads outside the outline) is carved by running water, so that
-  the map's valleys go on into the area and the area's rivers run out
-  into the map's low ground, instead of a mountain looking cut off by a
-  soft ramp. The carving fades to nothing at the outline and to the
-  graph's own relief inside the border. Off, the border is a smooth blend.
+- **Erode the border** (on for a new area) does more than blend: the
+  graph's relief is set into the map around it (which the Map node reads
+  outside the outline) and carved by running water over the area's whole
+  square, the map outside included, so that the area's slopes drain out
+  through the border towards the map's low ground. The valleys the water
+  cut (not the broad wearing down around them, which would leave a moat)
+  are kept across the whole border band, deepened so that they read in
+  blocks, fading to nothing at the outline and where the area is whole.
+  Off, the border is a smooth blend.
 - With an area picked, the graph's square is the area's (its outline's
   bounds, on whole tiles): the viewer and Live show the area, at full
   detail, and **Apply to area** computes it only. A mountain of 2000 blocks
@@ -771,7 +782,8 @@ of an existing island. The arrow beside **Apply to map** opens the
   it once, however often it is applied). Its **Area** output is the area's
   own mask, 1 inside and fading to 0 across its border; its **Layer**
   output is the layer its setting names (a ground cover or an object
-  layer) as a mask.
+  layer) as a mask, and its **Border** output 1 across the area's border,
+  0 at the outline and where the area is whole.
 - **Protect** makes a protected area of the selection's shape: every Apply,
   the whole map's and the areas', leaves it as it is, fading into it across
   its border. The protected areas are listed in the Map menu, to delete.
