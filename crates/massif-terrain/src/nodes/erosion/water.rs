@@ -431,16 +431,33 @@ fn uniform(n: usize, sp: f32) -> Block {
 /// `ground` are `n` a side; dry samples keep their value (well under the
 /// ground). Water no dry sample reaches (a lake wider than the window) is
 /// left as it is.
-pub(super) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
+pub(crate) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
     use std::cmp::Reverse;
-    let wet = |k: usize, w: &[f32]| w[k] > ground[k];
+    // Wet as the map is written: water a hundredth of a block over its
+    // ground or more.
+    let wet = |k: usize, w: &[f32]| w[k] > ground[k] + 0.01;
+    if n < 2 || !(0..n * n).into_par_iter().any(|k| wet(k, water)) {
+        return;
+    }
     let mut spill = vec![f32::MAX; n * n];
-    let mut heap = std::collections::BinaryHeap::new();
-    for k in 0..n * n {
-        if !wet(k, water) {
-            spill[k] = ground[k];
-            heap.push(Reverse((ord(ground[k]), k as u32)));
-        }
+    // The ways out start at the dry samples beside water, and at the wet
+    // samples on the edge, which are taken to hold (the water beyond the
+    // window is not known).
+    let seeds: Vec<(u32, f32)> = (0..n * n)
+        .into_par_iter()
+        .filter_map(|k| {
+            let (x, z) = (k % n, k / n);
+            if wet(k, water) {
+                let edge = x == 0 || z == 0 || x == n - 1 || z == n - 1;
+                return edge.then_some((k as u32, water[k]));
+            }
+            (0..8).any(|d| super::common::neighbour(x, z, n, d).is_some_and(|j| wet(j, water))).then_some((k as u32, ground[k]))
+        })
+        .collect();
+    let mut heap = std::collections::BinaryHeap::with_capacity(seeds.len());
+    for (k, level) in seeds {
+        spill[k as usize] = level;
+        heap.push(Reverse((ord(level), k)));
     }
     while let Some(Reverse((level, k))) = heap.pop() {
         let k = k as usize;
@@ -462,7 +479,7 @@ pub(super) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
         }
     }
     water.par_iter_mut().zip(&spill).zip(ground).for_each(|((w, &s), &g)| {
-        if *w > g && s < *w {
+        if *w > g + 0.01 && s < *w {
             // At its spill level the water stands level with the ground
             // it would leave by: none left there.
             *w = if s <= g { g - DRY } else { s };

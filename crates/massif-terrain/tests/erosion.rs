@@ -726,7 +726,8 @@ fn water_does_not_hang_above_finer_ground() {
         for x in 1..n - 1 {
             let k = z * n + x;
             let w = water.data[k];
-            if w <= ground.data[k] {
+            // Wet as the map is written: a hundredth of a block over its ground.
+            if w <= ground.data[k] + 0.01 {
                 continue;
             }
             wet += 1;
@@ -734,7 +735,7 @@ fn water_does_not_hang_above_finer_ground() {
                 let j = (z as i32 + dz) as usize * n + (x as i32 + dx) as usize;
                 // Over a dry neighbour: no water above its ground at all (a
                 // river's water may fall from one wet sample to the next).
-                if water.data[j] <= ground.data[j] {
+                if water.data[j] <= ground.data[j] + 0.01 {
                     worst = worst.max(w - ground.data[j]);
                 }
             }
@@ -742,4 +743,41 @@ fn water_does_not_hang_above_finer_ground() {
     }
     assert!(wet > 100, "some water: {wet}");
     assert!(worst <= 0.01, "water hangs {worst} blocks over a dry neighbour");
+}
+
+/// The map's water as written holds on the map's own ground, whatever made
+/// it: Rivers' water blended with none under a soft mask (a desert going
+/// dry) stood at heights between the two, over lower dry columns.
+#[test]
+fn written_water_never_stands_over_a_lower_dry_column() {
+    let g = peaks(
+        r#", "riv": { "type": "water.rivers", "inputs": { "height": "land" }, "params": { "lakes": 1.0, "threshold": 0.4 } },
+            "none": { "type": "pattern.constant", "params": { "value": -64 } },
+            "dry": { "type": "pattern.gradient", "params": { "height": 1 } },
+            "water": { "type": "combine.blend", "inputs": { "a": "riv.water", "b": "none", "mask": "dry" } },
+            "out": { "type": "output.map", "inputs": { "height": "riv.height", "water": "water" } }"#,
+    );
+    let c = compiled(&g, 2048, 256);
+    let e = engine(false);
+    let (_, out) = massif_terrain::world::outputs_in(&e, &c, 0, massif_terrain::space::Rect::new(256, 256, 1024, 1024), &never).unwrap();
+    let (h, w) = (out.heights.unwrap(), out.water.unwrap());
+    let n = w.n;
+    let (mut wet, mut worst) = (0, 0.0f32);
+    for z in 1..n - 1 {
+        for x in 1..n - 1 {
+            let k = z * n + x;
+            if w.data[k] <= h.data[k] {
+                continue;
+            }
+            wet += 1;
+            for (dx, dz) in [(-1i32, -1i32), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                let j = (z as i32 + dz) as usize * n + (x as i32 + dx) as usize;
+                if w.data[j] <= h.data[j] {
+                    worst = worst.max(w.data[k] - h.data[j]);
+                }
+            }
+        }
+    }
+    assert!(wet > 100, "some water: {wet}");
+    assert!(worst <= 0.01, "water stands {worst} blocks over a dry column beside it");
 }

@@ -436,7 +436,14 @@ pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: u8, window: Rect, 
     let mut out = Outputs::default();
     let heights = grid("height")?;
     if let Some(water) = grid("water")? {
-        let data = water.data.iter().enumerate().map(|(k, &w)| if heights.as_ref().is_none_or(|h| w > h.data[k] + 0.01) { w } else { NO_WATER }).collect();
+        // The water as the map's own ground holds it: whatever made it (a
+        // simulation coarser than the blocks, a blend of two waters under a
+        // soft mask), none is written standing over a lower dry column.
+        let mut held = water.data.clone();
+        if let Some(h) = &heights {
+            crate::nodes::hold_water(&mut held, &h.data, n);
+        }
+        let data = held.iter().enumerate().map(|(k, &w)| if heights.as_ref().is_none_or(|h| w > h.data[k] + 0.01) { w } else { NO_WATER }).collect();
         out.water = Some(Arc::new(Field { n, data }));
     }
     out.heights = heights.as_ref().map(|h| Arc::new(field(h)));

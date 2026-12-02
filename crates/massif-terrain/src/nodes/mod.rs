@@ -10,6 +10,7 @@ mod color;
 mod combine;
 mod convert;
 mod erosion;
+pub(crate) use erosion::hold_water;
 mod geometry;
 mod inputs;
 mod legacy;

@@ -4,6 +4,7 @@
 //! ([`crate::kernel::GlobalGpuFn`]); its WGSL lives in this folder.
 
 mod common;
+pub(crate) use water::hold_water;
 mod fine;
 mod flow;
 mod glacier;
