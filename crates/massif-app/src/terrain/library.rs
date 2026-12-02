@@ -235,6 +235,12 @@ fn entry(p: &mut TerrainPanel, ui: &mut Ui, e: &Entry, graph_rect: Rect, pal: &P
     {
         let origin = graph_rect.min;
         let g = (q - origin - p.view.offset) / p.view.zoom;
-        p.add_node(&e.id, [g.x - 80.0, g.y - 40.0]);
+        if e.id.starts_with("workshop:") {
+            if let Err(err) = p.add_installed(&e.id, [g.x - 80.0, g.y - 40.0]) {
+                p.notice = Some((err, 0.0));
+            }
+        } else {
+            p.add_node(&e.id, [g.x - 80.0, g.y - 40.0]);
+        }
     }
 }

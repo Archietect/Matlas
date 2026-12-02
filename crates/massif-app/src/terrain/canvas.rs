@@ -2296,6 +2296,15 @@ pub fn entries(doc: &massif_terrain::model::Graph) -> Vec<Entry> {
     kinds.dedup();
     kinds.extend(doc.components.keys().cloned());
     out.extend(kinds.iter().filter_map(|k| Entry::composite(doc, k)));
+    // The composites of the node graphs installed from the Workshop: a pick
+    // copies one into the document (see `TerrainPanel::add_installed`).
+    for c in crate::workshop::composites() {
+        let comp = &c.component;
+        let family = Family::ALL.into_iter().find(|f| f.label().eq_ignore_ascii_case(&comp.category)).unwrap_or(Family::Shape);
+        let takes = comp.inputs.iter().map(|i| PortKind::from_id(&i.kind).unwrap_or(PortKind::Height)).collect();
+        let summary = if comp.summary.is_empty() { c.package.clone() } else { format!("{} ({})", comp.summary, c.package) };
+        out.push(Entry { id: c.key.clone(), label: comp.label.clone(), summary, family, keywords: vec![comp.label.to_lowercase(), c.package.to_lowercase(), t!("composite").to_owned()], spec: None, takes });
+    }
     out
 }
 

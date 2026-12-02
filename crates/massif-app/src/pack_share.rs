@@ -76,9 +76,10 @@ impl PackLibrary {
         }
         self.loaded = true;
         let Some(dir) = &self.dir else { return };
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        let mut files: Vec<PathBuf> = entries.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file() && is_pack_file(p)).collect();
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir).map(|entries| entries.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file() && is_pack_file(p)).collect()).unwrap_or_default();
         files.sort();
+        // The layer packs installed from the Workshop.
+        files.extend(crate::workshop::layer_pack_files());
         for file in files {
             match read_file(&file) {
                 Ok(pack) => self.packs.push(Shared { file, pack, preview: None }),
@@ -123,6 +124,9 @@ impl PackLibrary {
     /// have from it stay in them.
     pub fn remove(&mut self, i: usize) -> Result<Pack, String> {
         let s = self.packs.get(i).ok_or("no such pack")?;
+        if crate::workshop::is_installed_file(&s.file) {
+            return Err(tr!("It came from the Workshop: remove it there").to_owned());
+        }
         std::fs::remove_file(&s.file).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }).map_err(|e| format!("{}: {e}", s.file.display()))?;
         Ok(self.packs.remove(i).pack)
     }

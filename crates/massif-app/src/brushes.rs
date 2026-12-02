@@ -124,7 +124,9 @@ impl BrushLibrary {
     /// of WorldPainter.
     pub fn installed() -> Self {
         let own = eframe::storage_dir("massif").map(|d| d.join("brushes"));
-        Self::new(own, worldpainter_dirs())
+        let mut foreign = crate::workshop::brush_dirs();
+        foreign.extend(worldpainter_dirs());
+        Self::new(own, foreign)
     }
 
     pub fn is_loaded(&self) -> bool {

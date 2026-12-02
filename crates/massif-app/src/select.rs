@@ -538,27 +538,6 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blocks: 
         let shape = Selection::by_filter(doc.dimension(), &filter);
         apply(doc, tr!("Select by"), shape, tools.select_mode);
     }
-
-    section(ui, Icon::Ruler, tr!("Around blocks"));
-    let structures = doc.dimension().structures.clone();
-    crate::keep_away_ui::keep_away_editor(ui, &mut tools.select_near, &doc.world.registry, &|| crate::keep_away_ui::structure_blocks(&structures), "select around", false);
-    let near = tools.select_near.clone().filter(|k| k.is_active());
-    ui.add_space(4.0);
-    let grow = ui
-        .add_enabled(near.is_some(), egui::Button::new(theme::with_icon(Icon::Plus, tr!("Grow around"))))
-        .on_hover_text(tr!("Add the columns within the distance of these to the selection"));
-    let exclude = ui
-        .add_enabled(near.is_some() && any, egui::Button::new(theme::with_icon(Icon::Minus, tr!("Exclude around"))))
-        .on_hover_text(tr!("Take the columns within the distance of these out of the selection"));
-    if let Some(keep) = &near {
-        if grow.clicked() {
-            let shape = Selection::near(doc.dimension(), keep);
-            apply(doc, tr!("Grow around blocks"), shape, Combine::Add);
-        } else if exclude.clicked() {
-            let shape = Selection::near(doc.dimension(), keep);
-            apply(doc, tr!("Exclude around blocks"), shape, Combine::Subtract);
-        }
-    }
 }
 
 #[cfg(test)]

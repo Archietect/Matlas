@@ -1,0 +1,1093 @@
+//! The Workshop: the top bar's Workshop button and File ▸ Workshop…, the
+//! window where the community's content is discovered and installed (village
+//! packs, structures, brushes, trees, materials, node graphs, maps…), updated
+//! and removed (see `docs/packages.md` and `docs/workshop-design.md`). What is
+//! installed is used through the tools (and, later, the shared Asset
+//! Library), not from here: Installed only lists it, to update or remove.
+//!
+//! The index and the downloads come on threads of their own; the window
+//! only shows what has arrived. The tools find what is installed through
+//! [`installed`], a list kept in memory and read again after each change.
+
+use crate::theme::{self, Icon, Palette, RichTextExt};
+use egui::{Color32, ColorImage, Rect, RichText, Sense, TextureHandle, Ui, vec2};
+use massif_core::package::{Id, Kind, Permission};
+use massif_packages::{Index, IndexPackage, IndexVersion, Plan, Store, fetch};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::Arc;
+#[cfg(not(test))]
+use std::sync::RwLock;
+
+/// How long the index read is fresh, in seconds.
+const FRESH: u64 = 60 * 60;
+/// The largest picture read for a card or a page.
+const MAX_PICTURE_BYTES: u64 = 8 << 20;
+const CACHE: &str = "index-cache.json";
+
+/// The packages folder of this installation (none in tests).
+pub fn root() -> Option<PathBuf> {
+    if cfg!(test) { None } else { eframe::storage_dir("massif").map(|d| d.join("packages")) }
+}
+
+// ------------------------------------------------------------ for the tools
+
+/// A package installed, as the tools see it.
+#[derive(Debug, Clone)]
+pub struct Installed {
+    pub id: Id,
+    pub kind: Kind,
+    pub name: String,
+    pub dir: PathBuf,
+}
+
+/// A composite node of an installed node-graph package, for the Node
+/// Library.
+#[derive(Debug, Clone)]
+pub struct InstalledComposite {
+    /// `workshop:<package id>/<file stem>`: how the library names it.
+    pub key: String,
+    /// The package's name, shown in its summary.
+    pub package: String,
+    pub component: massif_terrain::model::Component,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Snapshot {
+    items: Vec<Installed>,
+    composites: Vec<InstalledComposite>,
+}
+
+#[cfg(not(test))]
+static INSTALLED: RwLock<Option<Snapshot>> = RwLock::new(None);
+
+// Tests run side by side in one process: each keeps its own list.
+#[cfg(test)]
+thread_local! {
+    static INSTALLED: std::cell::RefCell<Option<Snapshot>> = const { std::cell::RefCell::new(None) };
+}
+
+fn snapshot() -> Snapshot {
+    #[cfg(not(test))]
+    let s = INSTALLED.read().unwrap_or_else(|e| e.into_inner()).clone();
+    #[cfg(test)]
+    let s = INSTALLED.with(|i| i.borrow().clone());
+    s.unwrap_or_default()
+}
+
+/// The composites of the node-graph packages in `items`.
+fn read_composites(items: &[Installed]) -> Vec<InstalledComposite> {
+    let mut out = Vec::new();
+    for i in items.iter().filter(|i| i.kind == Kind::GraphTemplate) {
+        let Ok(read) = std::fs::read_dir(i.dir.join("composites")) else { continue };
+        let mut files: Vec<PathBuf> = read.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
+        files.sort();
+        for f in files {
+            let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("composite").to_owned();
+            match std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<massif_terrain::model::Component>(&b).map_err(|e| e.to_string())) {
+                Ok(component) => out.push(InstalledComposite { key: format!("workshop:{}/{stem}", i.id), package: i.name.clone(), component }),
+                Err(e) => log::warn!("{}: {e}", f.display()),
+            }
+        }
+    }
+    out
+}
+
+/// Read again what is installed, for [`installed`].
+pub fn refresh_installed(store: &Store) {
+    let items: Vec<Installed> = store.entries().map(|e| Installed { id: e.manifest.id.clone(), kind: e.manifest.kind, name: e.manifest.name.clone(), dir: e.dir.clone() }).collect();
+    let snap = Snapshot { composites: read_composites(&items), items };
+    #[cfg(not(test))]
+    {
+        *INSTALLED.write().unwrap_or_else(|e| e.into_inner()) = Some(snap);
+    }
+    #[cfg(test)]
+    INSTALLED.with(|i| *i.borrow_mut() = Some(snap));
+}
+
+/// The packages of `kind` installed.
+pub fn installed(kind: Kind) -> Vec<Installed> {
+    snapshot().items.into_iter().filter(|i| i.kind == kind).collect()
+}
+
+/// The composite nodes of the node graphs installed.
+pub fn composites() -> Vec<InstalledComposite> {
+    snapshot().composites
+}
+
+/// The brush packs' folders of brushes, named after their package.
+pub fn brush_dirs() -> Vec<(String, PathBuf)> {
+    installed(Kind::BrushPack).into_iter().map(|i| (i.name, i.dir.join("brushes"))).filter(|(_, d)| d.is_dir()).collect()
+}
+
+/// The village packs' themes, each read as a pack of its own (its folder's
+/// name names it in the maps that use it).
+pub fn village_dirs() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for i in installed(Kind::VillagePack) {
+        let Ok(read) = std::fs::read_dir(i.dir.join("village")) else { continue };
+        let mut themes: Vec<PathBuf> = read.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        themes.sort();
+        out.extend(themes);
+    }
+    out
+}
+
+/// The trees' and materials' `.massifpack` files, for the Packs panel.
+pub fn layer_pack_files() -> Vec<PathBuf> {
+    let mut all = installed(Kind::TreePack);
+    all.extend(installed(Kind::MaterialPack));
+    all.into_iter().map(|i| i.dir.join("pack.massifpack")).filter(|p| p.is_file()).collect()
+}
+
+/// Whether `path` lies in the packages folder (the Workshop's to remove).
+pub fn is_installed_file(path: &std::path::Path) -> bool {
+    root().is_some_and(|r| path.starts_with(r))
+}
+
+// ------------------------------------------------------------------- state
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Section {
+    #[default]
+    Browse,
+    Installed,
+    Updates,
+}
+
+/// A download and install running.
+struct Job {
+    id: Id,
+    progress: Arc<AtomicU32>,
+    rx: Receiver<Result<String, String>>,
+}
+
+enum Picture {
+    Loading(Receiver<Option<ColorImage>>),
+    Ready(TextureHandle),
+    Failed,
+}
+
+enum Readme {
+    Loading(Receiver<Option<String>>),
+    Ready(Vec<crate::help::Block>),
+    Failed,
+}
+
+/// What waits for the user's yes.
+enum Confirm {
+    Install(Id, Plan),
+    Remove(Id),
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Cached {
+    location: String,
+    read_at: u64,
+    index: Index,
+}
+
+#[derive(Default)]
+pub struct Workshop {
+    root: Option<PathBuf>,
+    store: Option<Store>,
+    store_error: Option<String>,
+    /// Where the index is read (a URL or a file).
+    pub location: String,
+    index: Option<Index>,
+    read_at: Option<u64>,
+    /// Why the index could not be read now (the cached one shown).
+    offline: Option<String>,
+    refreshing: Option<Receiver<Result<Index, String>>>,
+    job: Option<Job>,
+    pictures: HashMap<String, Picture>,
+    readmes: HashMap<String, Readme>,
+    confirm: Option<Confirm>,
+    pub section: Section,
+    pub kind: Option<Kind>,
+    pub query: String,
+    /// The package whose page is shown.
+    pub page: Option<Id>,
+    preview: usize,
+    /// Something was installed or removed: the tools read their lists again.
+    changed: bool,
+    /// What to tell the user: the text, whether it is an error.
+    messages: Vec<(String, bool)>,
+}
+
+impl Workshop {
+    /// The Workshop of this installation, its index read in the background
+    /// when it is older than a day.
+    pub fn start(&mut self, ctx: &egui::Context, setting: &str) {
+        self.open_at(root(), setting);
+        if self.read_at.is_none_or(|t| massif_packages::now_secs().saturating_sub(t) > 24 * 60 * 60) {
+            self.refresh(ctx);
+        }
+    }
+
+    /// The Workshop of the packages folder `root` (tests give their own).
+    pub fn open_at(&mut self, root: Option<PathBuf>, setting: &str) {
+        self.root = root;
+        self.location = massif_packages::index_location(setting);
+        self.reload_store();
+        if let Some(cached) = self.root.as_ref().and_then(|r| std::fs::read(r.join(CACHE)).ok()).and_then(|b| serde_json::from_slice::<Cached>(&b).ok()).filter(|c| c.location == self.location) {
+            self.index = Some(cached.index);
+            self.read_at = Some(cached.read_at);
+        }
+    }
+
+    fn reload_store(&mut self) {
+        let Some(root) = &self.root else { return };
+        match Store::open(root.clone()) {
+            Ok(store) => {
+                for p in &store.problems {
+                    log::warn!("package: {p}");
+                }
+                refresh_installed(&store);
+                self.store = Some(store);
+                self.store_error = None;
+            }
+            Err(e) => self.store_error = Some(e),
+        }
+    }
+
+    /// The window was opened: read the index again if it is not fresh.
+    pub fn opened(&mut self, ctx: &egui::Context) {
+        if self.read_at.is_none_or(|t| massif_packages::now_secs().saturating_sub(t) > FRESH) {
+            self.refresh(ctx);
+        }
+    }
+
+    /// Read the index again, on a thread.
+    pub fn refresh(&mut self, ctx: &egui::Context) {
+        if self.refreshing.is_some() {
+            return;
+        }
+        let (tx, rx) = channel();
+        let (location, ctx) = (self.location.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let r = fetch::fetch(&location, massif_packages::index::MAX_INDEX_BYTES, &mut |_| {}).and_then(|b| Index::parse(&b));
+            let _ = tx.send(r);
+            ctx.request_repaint();
+        });
+        self.refreshing = Some(rx);
+    }
+
+    /// Take what the threads brought. Call every frame.
+    pub fn poll(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.refreshing {
+            match rx.try_recv() {
+                Ok(Ok(index)) => {
+                    let now = massif_packages::now_secs();
+                    if let Some(root) = &self.root {
+                        let cached = Cached { location: self.location.clone(), read_at: now, index: index.clone() };
+                        let _ = std::fs::create_dir_all(root);
+                        let _ = massif_core::atomic::write(&root.join(CACHE), &serde_json::to_vec(&cached).expect("JSON"), false);
+                    }
+                    self.index = Some(index);
+                    self.read_at = Some(now);
+                    self.offline = None;
+                    self.refreshing = None;
+                }
+                Ok(Err(e)) => {
+                    log::warn!("the extensions' index: {e}");
+                    self.offline = Some(e);
+                    self.refreshing = None;
+                }
+                Err(TryRecvError::Disconnected) => self.refreshing = None,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(job) = &self.job {
+            match job.rx.try_recv() {
+                Ok(result) => {
+                    self.job = None;
+                    match result {
+                        Ok(text) => self.messages.push((text, false)),
+                        Err(e) => self.messages.push((e, true)),
+                    }
+                    self.reload_store();
+                    self.changed = true;
+                }
+                Err(TryRecvError::Disconnected) => self.job = None,
+                Err(TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+            }
+        }
+    }
+
+    /// Whether an index was read (now or before).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn has_index(&self) -> bool {
+        self.index.is_some()
+    }
+
+    /// Whether the index could not be read the last time it was asked.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn is_offline(&self) -> bool {
+        self.offline.is_some() && self.refreshing.is_none()
+    }
+
+    /// Remove `id` without asking (tests).
+    #[cfg(test)]
+    pub fn remove_now(&mut self, id: &Id) {
+        self.remove(id);
+    }
+
+    /// Whether installed packages changed since asked last.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    pub fn take_messages(&mut self) -> Vec<(String, bool)> {
+        std::mem::take(&mut self.messages)
+    }
+
+    /// How many installed packages have an update.
+    pub fn update_count(&self) -> usize {
+        match (&self.store, &self.index) {
+            (Some(s), Some(i)) => s.updates(i, &massif_packages::running()).len(),
+            _ => 0,
+        }
+    }
+
+    fn installed_version(&self, id: &Id) -> Option<String> {
+        self.store.as_ref()?.get(id).map(|e| e.record.version.clone())
+    }
+
+    fn busy_with(&self, id: &Id) -> Option<f32> {
+        self.job.as_ref().filter(|j| &j.id == id).map(|j| f32::from_bits(j.progress.load(Ordering::Relaxed)))
+    }
+
+    /// Ask to install `id` (its best version): straight away, or once the
+    /// user agrees to what its code may do.
+    fn ask_install(&mut self, id: &Id) {
+        let (Some(store), Some(index)) = (&self.store, &self.index) else { return };
+        match store.plan(index, id, None, &massif_packages::running()) {
+            Ok(plan) if plan.permissions().is_empty() => self.install(id.clone(), plan),
+            Ok(plan) => self.confirm = Some(Confirm::Install(id.clone(), plan)),
+            Err(e) => self.messages.push((e, true)),
+        }
+    }
+
+    fn install(&mut self, id: Id, plan: Plan) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(root) = self.root.clone() else { return };
+        let (tx, rx) = channel();
+        let progress = Arc::new(AtomicU32::new(0f32.to_bits()));
+        let (p, location) = (progress.clone(), self.location.clone());
+        let name = plan.steps.last().map_or_else(|| id.to_string(), |(_, v)| v.name.clone());
+        std::thread::spawn(move || {
+            let r = Store::open(root).and_then(|mut s| s.install(&plan, &location, &mut |f| p.store(f.to_bits(), Ordering::Relaxed)));
+            let _ = tx.send(r.map(|()| crate::i18n::fill(tr!("{name} is installed."), &[("name", &name)])).map_err(|e| crate::i18n::fill(tr!("{name} could not be installed: {e}"), &[("name", &name), ("e", &e)])));
+        });
+        self.job = Some(Job { id, progress, rx });
+    }
+
+    fn remove(&mut self, id: &Id) {
+        let Some(store) = &mut self.store else { return };
+        let name = store.get(id).map_or_else(|| id.to_string(), |e| e.manifest.name.clone());
+        let data = self.root.as_ref().and_then(|r| r.parent()).map(|d| d.join("package-data"));
+        match store.remove(id, data.as_deref()) {
+            Ok(()) => self.messages.push((crate::i18n::fill(tr!("{name} is removed."), &[("name", &name)]), false)),
+            Err(e) => self.messages.push((crate::i18n::fill(tr!("{name} could not be removed: {e}"), &[("name", &name), ("e", &e)]), true)),
+        }
+        self.reload_store();
+        self.changed = true;
+    }
+
+    fn picture(&mut self, ctx: &egui::Context, url: &str) -> Option<TextureHandle> {
+        let location = fetch::resolve(url, &self.location);
+        let entry = self.pictures.entry(location.clone()).or_insert_with(|| {
+            let (tx, rx) = channel();
+            let ctx = ctx.clone();
+            let at = location.clone();
+            std::thread::spawn(move || {
+                let image = fetch::fetch(&at, MAX_PICTURE_BYTES, &mut |_| {}).ok().and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
+                    let img = if img.width().max(img.height()) > 1024 { img.thumbnail(1024, 1024) } else { img };
+                    let rgba = img.to_rgba8();
+                    ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw())
+                });
+                let _ = tx.send(image);
+                ctx.request_repaint();
+            });
+            Picture::Loading(rx)
+        });
+        if let Picture::Loading(rx) = entry {
+            match rx.try_recv() {
+                Ok(Some(img)) => *entry = Picture::Ready(ctx.load_texture(format!("package {location}"), img, egui::TextureOptions::LINEAR)),
+                Ok(None) | Err(TryRecvError::Disconnected) => *entry = Picture::Failed,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        match entry {
+            Picture::Ready(t) => Some(t.clone()),
+            _ => None,
+        }
+    }
+
+    fn readme(&mut self, ctx: &egui::Context, url: &str) -> Option<Result<&[crate::help::Block], ()>> {
+        let location = fetch::resolve(url, &self.location);
+        let entry = self.readmes.entry(location.clone()).or_insert_with(|| {
+            let (tx, rx) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let text = fetch::fetch(&location, 256 << 10, &mut |_| {}).ok().and_then(|b| String::from_utf8(b).ok());
+                let _ = tx.send(text);
+                ctx.request_repaint();
+            });
+            Readme::Loading(rx)
+        });
+        if let Readme::Loading(rx) = entry {
+            match rx.try_recv() {
+                Ok(Some(text)) => *entry = Readme::Ready(readme_blocks(&text)),
+                Ok(None) | Err(TryRecvError::Disconnected) => *entry = Readme::Failed,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        match entry {
+            Readme::Ready(b) => Some(Ok(b)),
+            Readme::Failed => Some(Err(())),
+            Readme::Loading(_) => None,
+        }
+    }
+}
+
+/// A README as the help's blocks: its first title left out (the page shows
+/// the name), deeper titles as headings.
+fn readme_blocks(text: &str) -> Vec<crate::help::Block> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut first = true;
+    for line in text.lines() {
+        if let Some(t) = line.strip_prefix("# ") {
+            if !first {
+                lines.push(format!("## {t}"));
+            }
+            first = false;
+        } else if let Some(t) = line.strip_prefix("### ") {
+            lines.push(format!("## {t}"));
+        } else {
+            lines.push(line.to_owned());
+        }
+    }
+    crate::help::blocks(&lines.join("\n"))
+}
+
+// ---------------------------------------------------------------------- ui
+
+/// The Workshop window's content. Returns whether it is to be closed.
+pub fn ui(ui: &mut Ui, w: &mut Workshop) -> bool {
+    let pal = Palette::of(ui);
+    let mut close = false;
+    let screen = ui.ctx().content_rect();
+    let size = vec2((screen.width() - 80.0).clamp(600.0, 1040.0), (screen.height() - 80.0).clamp(380.0, 720.0));
+    ui.set_width(size.x);
+    if let Some(c) = w.confirm.take() {
+        return confirm_ui(ui, w, c);
+    }
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(theme::glyph(Icon::Hammer).to_string()).size(17.0).color(pal.accent));
+        ui.label(RichText::new(tr!("Workshop")).size(17.0).medium());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let x = egui::Button::new(RichText::new(theme::glyph(Icon::X).to_string()).color(pal.weak)).fill(Color32::TRANSPARENT).stroke(egui::Stroke::NONE);
+            if ui.add(x).on_hover_text(tr!("Close (Esc)")).clicked() {
+                close = true;
+            }
+            if w.page.is_none() && w.section == Section::Browse {
+                crate::widgets::search(ui, &mut w.query, tr!("Search the Workshop"), 240.0);
+            }
+        });
+    });
+    ui.add_space(10.0);
+    let body = size.y - 60.0;
+    ui.horizontal_top(|ui| {
+        sections_ui(ui, w, body);
+        ui.add_space(8.0);
+        let x = ui.cursor().min.x;
+        ui.painter().vline(x, ui.cursor().min.y..=ui.cursor().min.y + body, egui::Stroke::new(1.0, pal.border));
+        ui.add_space(20.0);
+        ui.vertical(|ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(body);
+            if let Some(id) = w.page.clone() {
+                page_ui(ui, w, &id, body);
+            } else {
+                match w.section {
+                    Section::Browse => browse_ui(ui, w, body),
+                    Section::Installed => installed_ui(ui, w, body),
+                    Section::Updates => updates_ui(ui, w, body),
+                }
+            }
+        });
+    });
+    close
+}
+
+fn nav_button(ui: &mut Ui, label: &str, count: Option<usize>, on: bool) -> bool {
+    let pal = Palette::of(ui);
+    let text = match count {
+        Some(n) if n > 0 => format!("{label}  {n}"),
+        _ => label.to_owned(),
+    };
+    let text = RichText::new(text).size(13.0).color(if on { pal.text } else { pal.weak });
+    let button = egui::Button::new(if on { text.medium() } else { text }).fill(if on { pal.accent_soft } else { Color32::TRANSPARENT }).stroke(egui::Stroke::NONE).corner_radius(theme::PILL).min_size(vec2(190.0, 28.0));
+    ui.add(button).clicked()
+}
+
+fn sections_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
+    let pal = Palette::of(ui);
+    ui.vertical(|ui| {
+        ui.set_width(190.0);
+        ui.set_min_height(body);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let installed = w.store.as_ref().map_or(0, |s| s.entries().count());
+        let updates = w.update_count();
+        for (section, label, count) in [(Section::Browse, tr!("Browse"), None), (Section::Installed, tr!("Installed"), Some(installed)), (Section::Updates, tr!("Updates"), Some(updates))] {
+            if section == Section::Updates && updates == 0 && w.section != Section::Updates {
+                continue;
+            }
+            if nav_button(ui, label, count, w.page.is_none() && w.section == section && (section != Section::Browse || w.kind.is_none())) {
+                w.section = section;
+                w.kind = None;
+                w.page = None;
+            }
+        }
+        ui.add_space(10.0);
+        ui.label(RichText::new(tr!("Categories")).size(11.0).color(pal.weak));
+        ui.add_space(2.0);
+        for kind in Kind::ALL {
+            if nav_button(ui, crate::i18n::tr_name(kind.plural()), None, w.page.is_none() && w.section == Section::Browse && w.kind == Some(kind)) {
+                w.section = Section::Browse;
+                w.kind = Some(kind);
+                w.page = None;
+            }
+        }
+        ui.add_space(12.0);
+        // When the list was read, and a way to read it again.
+        ui.horizontal(|ui| {
+            let text = if w.refreshing.is_some() {
+                tr!("Reading the list…").to_owned()
+            } else if w.offline.is_some() && w.index.is_some() {
+                crate::i18n::fill(tr!("Offline: the list is from {when}"), &[("when", &ago(w.read_at))])
+            } else if w.offline.is_some() {
+                tr!("The list could not be read").to_owned()
+            } else {
+                crate::i18n::fill(tr!("Updated {when}"), &[("when", &ago(w.read_at))])
+            };
+            ui.label(RichText::new(text).size(11.0).color(pal.weak));
+            let refresh = egui::Button::new(RichText::new(theme::glyph(Icon::RefreshCw).to_string()).size(11.0).color(pal.weak)).fill(Color32::TRANSPARENT).stroke(egui::Stroke::NONE);
+            if ui.add_enabled(w.refreshing.is_none(), refresh).on_hover_text(tr!("Read the list again")).clicked() {
+                w.refresh(ui.ctx());
+            }
+        });
+    });
+}
+
+fn ago(at: Option<u64>) -> String {
+    let Some(at) = at else { return tr!("never").to_owned() };
+    let s = massif_packages::now_secs().saturating_sub(at);
+    if s < 90 {
+        tr!("just now").to_owned()
+    } else if s < 90 * 60 {
+        crate::i18n::fill(tr!("{n} min ago"), &[("n", &(s / 60))])
+    } else if s < 36 * 3600 {
+        crate::i18n::fill(tr!("{n} h ago"), &[("n", &(s / 3600))])
+    } else {
+        crate::i18n::fill(tr!("{n} days ago"), &[("n", &(s / 86400))])
+    }
+}
+
+/// A message in the middle of the content: nothing to show, an error.
+fn empty(ui: &mut Ui, body: f32, text: &str, retry: bool, w: &mut Workshop) {
+    let pal = Palette::of(ui);
+    ui.add_space(body * 0.3);
+    ui.vertical_centered(|ui| {
+        ui.label(RichText::new(text).size(13.0).color(pal.weak));
+        if retry {
+            ui.add_space(8.0);
+            if ui.add_enabled(w.refreshing.is_none(), egui::Button::new(tr!("Try again")).truncate()).clicked() {
+                w.refresh(ui.ctx());
+            }
+        }
+    });
+}
+
+fn browse_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
+    let Some(index) = w.index.clone() else {
+        if w.refreshing.is_some() {
+            empty(ui, body, tr!("Reading the Workshop\u{2019}s list…"), false, w);
+        } else {
+            let text = crate::i18n::fill(tr!("The Workshop\u{2019}s list could not be read: {e}"), &[("e", &w.offline.clone().unwrap_or_default())]);
+            empty(ui, body, &text, true, w);
+        }
+        return;
+    };
+    let shown = index.search(&w.query, w.kind);
+    if shown.is_empty() {
+        let text = match w.kind {
+            Some(k) if !k.supported() && w.query.trim().is_empty() => tr!("This category comes with a later version of Massif."),
+            _ if w.query.trim().is_empty() => tr!("Nothing in this category yet."),
+            _ => tr!("Nothing matches."),
+        };
+        empty(ui, body, text, false, w);
+        return;
+    }
+    let gap = 12.0;
+    let width = ui.available_width() - 12.0;
+    let cols = (((width + gap) / (230.0 + gap)).floor() as usize).clamp(1, 4);
+    let card_w = (width - gap * (cols - 1) as f32) / cols as f32;
+    let card_h = card_w * 9.0 / 16.0 + 136.0;
+    egui::ScrollArea::vertical().id_salt("extensions browse").max_height(body).show(ui, |ui| {
+        for row in shown.chunks(cols) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for p in row {
+                    card_ui(ui, w, p, vec2(card_w, card_h));
+                }
+            });
+            ui.add_space(gap);
+        }
+    });
+}
+
+/// Small pills before the kind: Official, Certified, Needs mods.
+fn marks(p: &IndexPackage, v: Option<&IndexVersion>) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if p.official {
+        out.push(tr!("Official"));
+    }
+    if v.is_some_and(|v| v.certified) {
+        out.push(tr!("Certified"));
+    }
+    if v.is_some_and(|v| v.mods.iter().any(|m| m.required)) {
+        out.push(tr!("Needs mods"));
+    }
+    out
+}
+
+fn pill(ui: &Ui, pos: egui::Pos2, text: &str) -> f32 {
+    let pal = Palette::of(ui);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(10.5), pal.text);
+    let rect = Rect::from_min_size(pos, galley.size() + vec2(12.0, 4.0));
+    ui.painter().rect_filled(rect, theme::PILL, pal.header);
+    ui.painter().galley(rect.min + vec2(6.0, 2.0), galley, pal.text);
+    rect.width()
+}
+
+fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, size: egui::Vec2) {
+    let pal = Palette::of(ui);
+    let running = massif_packages::running();
+    let best = p.best_for(&running);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &p.name));
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let hovered = response.hovered();
+    ui.painter().rect(rect, theme::CARD_RADIUS, if hovered { pal.header } else { pal.panel }, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+    // The picture, inset, its corners the card's less the inset.
+    let pic = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(size.x - 8.0, (size.x - 8.0) * 9.0 / 16.0));
+    let url = best.or(p.newest()).and_then(|v| v.previews.first().or(v.icon.as_ref())).cloned();
+    match url.and_then(|u| w.picture(ui.ctx(), &u)) {
+        Some(tex) => {
+            let t = tex.size_vec2();
+            // Cover the box, cut to its shape.
+            let scale = (pic.width() / t.x).max(pic.height() / t.y);
+            let shown = vec2(pic.width() / (t.x * scale), pic.height() / (t.y * scale));
+            let uv = Rect::from_center_size(egui::pos2(0.5, 0.5), shown);
+            egui::Image::new((tex.id(), pic.size())).uv(uv).corner_radius(theme::TILE_RADIUS).paint_at(ui, pic);
+        }
+        None => {
+            ui.painter().rect_filled(pic, theme::TILE_RADIUS, pal.header);
+            ui.painter().text(pic.center(), egui::Align2::CENTER_CENTER, theme::glyph(kind_icon(p.kind)), egui::FontId::proportional(28.0), pal.weak);
+        }
+    }
+    // Name, author and kind, summary.
+    let left = rect.left() + 12.0;
+    let mut y = pic.bottom() + 8.0;
+    let name = ui.painter().layout(p.name.clone(), egui::FontId::proportional(14.0), pal.text, size.x - 24.0);
+    ui.painter().galley(egui::pos2(left, y), name.clone(), pal.text);
+    y += name.size().y + 2.0;
+    let mut x = left;
+    for m in marks(p, best) {
+        x += pill(ui, egui::pos2(x, y), m) + 4.0;
+    }
+    let by = format!("{} · {}", p.authors.first().map_or("", |a| a.name.as_str()), crate::i18n::tr_name(p.kind.label()));
+    let by = ui.painter().layout(by, egui::FontId::proportional(11.5), pal.weak, rect.right() - 12.0 - x);
+    ui.painter().galley(egui::pos2(x, y + 1.0), by, pal.weak);
+    y += 20.0;
+    let mut job = egui::text::LayoutJob::simple(p.summary.clone(), egui::FontId::proportional(12.0), pal.weak, size.x - 24.0);
+    job.wrap.max_rows = 2;
+    let summary = ui.painter().layout_job(job);
+    ui.painter().galley(egui::pos2(left, y), summary, pal.weak);
+    // The action, bottom right.
+    let action = Rect::from_min_max(egui::pos2(rect.left() + 10.0, rect.bottom() - 38.0), rect.max - vec2(10.0, 10.0));
+    let clicked_action = action_ui(ui, w, p, action);
+    if response.clicked() && !clicked_action {
+        w.page = Some(p.id.clone());
+        w.preview = 0;
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand);
+}
+
+fn kind_icon(kind: Kind) -> Icon {
+    match kind {
+        Kind::VillagePack | Kind::ArchitecturePack => Icon::House,
+        Kind::Structure => Icon::Castle,
+        Kind::BrushPack => Icon::Brush,
+        Kind::TreePack => Icon::TreePine,
+        Kind::MaterialPack => Icon::Layers,
+        Kind::Preset => Icon::SlidersHorizontal,
+        Kind::GraphTemplate => Icon::Workflow,
+        Kind::Shader => Icon::Sun,
+        Kind::Extension => Icon::Puzzle,
+        Kind::Map => Icon::Map,
+    }
+}
+
+/// The package's one action in `rect` (right-aligned): Install, the
+/// progress, Installed, Update, or why it cannot be. Returns whether it was
+/// clicked.
+fn action_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, rect: Rect) -> bool {
+    let pal = Palette::of(ui);
+    let running = massif_packages::running();
+    let best = p.best_for(&running);
+    let installed = w.installed_version(&p.id);
+    let mut clicked = false;
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    if let Some(f) = w.busy_with(&p.id) {
+        crate::widgets::progress(&mut child, Some(f), 110.0);
+    } else if !p.kind.supported() {
+        child.label(RichText::new(tr!("Coming later")).size(12.0).color(pal.weak));
+    } else if let Some(v) = installed {
+        let newer = best.is_some_and(|b| b.semver() > massif_core::package::parse_version(&v));
+        if newer {
+            if child.add_enabled(w.job.is_none(), theme::primary_button(&child, tr!("Update"))).clicked() {
+                clicked = true;
+                w.ask_install(&p.id);
+            }
+        } else {
+            child.label(RichText::new(format!("{} {}", theme::glyph(Icon::Check), tr!("Installed"))).size(12.0).color(pal.weak));
+        }
+    } else if best.is_none() {
+        let needs = p.newest().map_or(String::new(), |v| v.massif.trim_start_matches(">=").to_owned());
+        child.label(RichText::new(crate::i18n::fill(tr!("Needs Massif {v}"), &[("v", &needs)])).size(12.0).color(pal.weak));
+    } else if child.add_enabled(w.job.is_none(), theme::primary_button(&child, tr!("Install"))).clicked() {
+        clicked = true;
+        w.ask_install(&p.id);
+    }
+    clicked
+}
+
+fn back(ui: &mut Ui, w: &mut Workshop) {
+    let pal = Palette::of(ui);
+    let b = egui::Button::new(RichText::new(theme::glyph(Icon::ArrowLeft).to_string()).size(15.0).color(pal.text)).fill(Color32::TRANSPARENT).stroke(egui::Stroke::NONE);
+    if ui.add(b).on_hover_text(tr!("Back to the list")).clicked() {
+        w.page = None;
+    }
+}
+
+fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
+    let pal = Palette::of(ui);
+    let from_index = w.index.as_ref().and_then(|i| i.find(id)).cloned();
+    let entry = w.store.as_ref().and_then(|s| s.get(id)).cloned();
+    let Some(p) = from_index.clone().or_else(|| entry.as_ref().map(index_like)) else {
+        w.page = None;
+        return;
+    };
+    let running = massif_packages::running();
+    let shown = p.best_for(&running).or(p.newest()).cloned();
+    egui::ScrollArea::vertical().id_salt(("extension page", id.as_str())).max_height(body).show(ui, |ui| {
+        ui.set_width(ui.available_width() - 12.0);
+        ui.horizontal(|ui| {
+            back(ui, w);
+            ui.label(RichText::new(&p.name).size(20.0).medium());
+            let rect = Rect::from_min_size(egui::pos2(ui.max_rect().right() - 260.0, ui.min_rect().top()), vec2(260.0, 32.0));
+            if from_index.is_some() {
+                action_ui(ui, w, &p, rect);
+            }
+        });
+        // Who, what, which licence and version, how large.
+        let mut facts = vec![p.authors.iter().map(|a| a.name.clone()).collect::<Vec<_>>().join(", "), crate::i18n::tr_name(p.kind.label()).to_owned(), p.licence.clone()];
+        if let Some(v) = &shown {
+            facts.push(v.version.clone());
+            facts.push(format!("{} KB", v.size.div_ceil(1024)));
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(34.0);
+            ui.label(RichText::new(facts.join(" · ")).size(12.0).color(pal.weak));
+            for m in marks(&p, shown.as_ref()) {
+                let r = ui.allocate_exact_size(vec2(ui.fonts_mut(|f| f.layout_no_wrap(m.to_owned(), egui::FontId::proportional(10.5), pal.text).size().x) + 16.0, 18.0), Sense::hover()).0;
+                pill(ui, r.min, m);
+            }
+        });
+        if p.kind.has_code() && !shown.as_ref().is_some_and(|v| v.certified) {
+            ui.horizontal(|ui| {
+                ui.add_space(34.0);
+                ui.label(RichText::new(tr!("Not reviewed by Massif: it was checked automatically only.")).size(12.0).color(pal.weak));
+            });
+        }
+        ui.add_space(12.0);
+        // The pictures, one at a time.
+        if let Some(v) = &shown
+            && !v.previews.is_empty()
+        {
+            let n = v.previews.len();
+            w.preview = w.preview.min(n - 1);
+            let width = ui.available_width().min(720.0);
+            let tex = w.picture(ui.ctx(), &v.previews[w.preview]);
+            // As tall as the picture is for its width, within 16:9.
+            let aspect = tex.as_ref().map_or(9.0 / 16.0, |t| (t.size_vec2().y / t.size_vec2().x).clamp(0.2, 9.0 / 16.0));
+            let (rect, _) = ui.allocate_exact_size(vec2(width, width * aspect), Sense::hover());
+            ui.painter().rect_filled(rect, theme::CARD_RADIUS, pal.header);
+            if let Some(tex) = tex {
+                let t = tex.size_vec2();
+                let inner = rect.shrink(4.0);
+                let scale = (inner.width() / t.x).min(inner.height() / t.y);
+                let r = Rect::from_center_size(inner.center(), t * scale);
+                egui::Image::new((tex.id(), r.size())).corner_radius(theme::TILE_RADIUS).paint_at(ui, r);
+            }
+            if n > 1 {
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(w.preview > 0, egui::Button::new(theme::glyph(Icon::ChevronLeft).to_string()).truncate()).clicked() {
+                        w.preview -= 1;
+                    }
+                    ui.label(RichText::new(format!("{} / {n}", w.preview + 1)).size(12.0).color(pal.weak));
+                    if ui.add_enabled(w.preview + 1 < n, egui::Button::new(theme::glyph(Icon::ChevronRight).to_string()).truncate()).clicked() {
+                        w.preview += 1;
+                    }
+                });
+            }
+            ui.add_space(12.0);
+        }
+        // What it says of itself.
+        let readme = shown.as_ref().and_then(|v| v.readme.clone());
+        let description = shown.as_ref().and_then(|v| v.description.clone()).or_else(|| entry.as_ref().and_then(|e| e.manifest.description.clone()));
+        if let Some(text) = description {
+            crate::help::blocks_ui(ui, &readme_blocks(&text));
+        } else if let Some(url) = readme {
+            match w.readme(ui.ctx(), &url) {
+                Some(Ok(blocks)) => {
+                    let blocks = blocks.to_vec();
+                    crate::help::blocks_ui(ui, &blocks);
+                }
+                Some(Err(())) => {
+                    ui.label(RichText::new(&p.summary).size(13.0));
+                }
+                None => {
+                    ui.label(RichText::new(tr!("Reading…")).size(12.0).color(pal.weak));
+                }
+            }
+        } else if let Some(text) = entry.as_ref().and_then(|e| std::fs::read_to_string(e.dir.join("README.md")).ok()) {
+            crate::help::blocks_ui(ui, &readme_blocks(&text));
+        } else {
+            ui.label(RichText::new(&p.summary).size(13.0));
+        }
+        ui.add_space(14.0);
+        details_ui(ui, &p, shown.as_ref(), entry.as_ref());
+        // Remove, once installed.
+        if let Some(e) = &entry {
+            ui.add_space(12.0);
+            if e.is_local() {
+                ui.label(RichText::new(tr!("Put here by hand (developer mode): remove its dev folder to take it away.")).size(12.0).color(pal.weak));
+            } else if ui.add(egui::Button::new(theme::with_icon(Icon::Trash2, tr!("Remove…"))).truncate()).clicked() {
+                w.confirm = Some(Confirm::Remove(id.clone()));
+            }
+        }
+    });
+}
+
+/// An installed package not (or no longer) in the index, as one of it.
+fn index_like(e: &massif_packages::Entry) -> IndexPackage {
+    let m = &e.manifest;
+    IndexPackage {
+        id: m.id.clone(),
+        name: m.name.clone(),
+        summary: m.summary.clone(),
+        kind: m.kind,
+        authors: m.authors.clone(),
+        licence: m.licence.clone(),
+        tags: m.tags.clone(),
+        homepage: m.homepage.clone(),
+        source: m.source.clone(),
+        latest: m.version.clone(),
+        official: m.id.is_official(),
+        versions: Vec::new(),
+    }
+}
+
+fn details_ui(ui: &mut Ui, p: &IndexPackage, v: Option<&IndexVersion>, entry: Option<&massif_packages::Entry>) {
+    use crate::widgets::{row, well};
+    let pal = Palette::of(ui);
+    let weak = |ui: &mut Ui, t: String| {
+        ui.label(RichText::new(t).color(pal.text));
+    };
+    well(ui, |ui| {
+        if let Some(v) = v {
+            row(ui, tr!("Works with"), |ui| weak(ui, crate::i18n::fill(tr!("Massif {range}"), &[("range", &v.massif)])));
+            if let Some(mc) = &v.minecraft {
+                row(ui, tr!("Minecraft"), |ui| weak(ui, mc.clone()));
+            }
+            if !v.dependencies.is_empty() {
+                let deps = v.dependencies.iter().map(|(id, r)| format!("{id} {r}")).collect::<Vec<_>>().join(", ");
+                row(ui, tr!("Needs"), |ui| weak(ui, deps));
+            }
+            if !v.mods.is_empty() {
+                row(ui, tr!("Mods"), |ui| {
+                    for m in &v.mods {
+                        match &m.url {
+                            Some(url) => {
+                                ui.hyperlink_to(&m.name, url);
+                            }
+                            None => weak(ui, m.name.clone()),
+                        }
+                    }
+                });
+            }
+            if p.kind.has_code() {
+                let may = if v.permissions.is_empty() { tr!("Nothing beyond its own folder").to_owned() } else { v.permissions.iter().map(|x| crate::i18n::tr_name(x.describe())).collect::<Vec<_>>().join(" · ") };
+                row(ui, tr!("May"), |ui| weak(ui, may));
+            }
+        }
+        if let Some(e) = entry {
+            row(ui, tr!("Installed"), |ui| weak(ui, e.record.version.clone()));
+        }
+        if !p.tags.is_empty() {
+            row(ui, tr!("Tags"), |ui| weak(ui, p.tags.join(", ")));
+        }
+        for (label, link) in [(tr!("Source"), &p.source), (tr!("Homepage"), &p.homepage)] {
+            if let Some(url) = link {
+                row(ui, label, |ui| {
+                    ui.hyperlink_to(url.trim_start_matches("https://"), url);
+                });
+            }
+        }
+    });
+}
+
+fn list_row(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, version: &str, local: bool) {
+    let pal = Palette::of(ui);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width() - 12.0, 52.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &p.name));
+    if response.hovered() {
+        ui.painter().rect_filled(rect, theme::GROUP_RADIUS, pal.header);
+    }
+    let icon = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(36.0, 36.0));
+    match w.index.as_ref().and_then(|i| i.find(&p.id)).and_then(|x| x.newest()).and_then(|v| v.icon.clone()).and_then(|u| w.picture(ui.ctx(), &u)) {
+        Some(tex) => {
+            egui::Image::new((tex.id(), icon.size())).corner_radius(theme::TILE_RADIUS).paint_at(ui, icon);
+        }
+        None => {
+            ui.painter().rect_filled(icon, theme::TILE_RADIUS, pal.header);
+            ui.painter().text(icon.center(), egui::Align2::CENTER_CENTER, theme::glyph(kind_icon(p.kind)), egui::FontId::proportional(16.0), pal.weak);
+        }
+    }
+    let x = icon.right() + 12.0;
+    ui.painter().text(egui::pos2(x, rect.top() + 9.0), egui::Align2::LEFT_TOP, &p.name, egui::FontId::proportional(14.0), pal.text);
+    let mut sub = format!("{version} · {}", crate::i18n::tr_name(p.kind.label()));
+    if local {
+        sub.push_str(&format!(" · {}", tr!("Local")));
+    }
+    ui.painter().text(egui::pos2(x, rect.top() + 29.0), egui::Align2::LEFT_TOP, sub, egui::FontId::proportional(11.5), pal.weak);
+    let action = Rect::from_min_max(egui::pos2(rect.right() - 160.0, rect.top() + 10.0), rect.max - vec2(8.0, 10.0));
+    let clicked = if local { false } else { action_ui(ui, w, p, action) };
+    if response.clicked() && !clicked {
+        w.page = Some(p.id.clone());
+        w.preview = 0;
+    }
+}
+
+fn installed_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
+    if let Some(e) = &w.store_error {
+        let e = e.clone();
+        empty(ui, body, &e, false, w);
+        return;
+    }
+    let entries: Vec<massif_packages::Entry> = w.store.as_ref().map(|s| s.entries().cloned().collect()).unwrap_or_default();
+    if entries.is_empty() {
+        empty(ui, body, tr!("Nothing installed yet. What you install is used from the tools: brushes in the brushes panel, village packs in the village brush, trees and materials in the Packs panel, composite nodes in the Node Library."), false, w);
+        return;
+    }
+    egui::ScrollArea::vertical().id_salt("extensions installed").max_height(body).show(ui, |ui| {
+        for e in &entries {
+            let p = w.index.as_ref().and_then(|i| i.find(&e.manifest.id)).cloned().unwrap_or_else(|| index_like(e));
+            list_row(ui, w, &p, &e.record.version, e.is_local());
+        }
+    });
+}
+
+fn updates_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
+    let pal = Palette::of(ui);
+    let (Some(store), Some(index)) = (&w.store, &w.index) else {
+        empty(ui, body, tr!("Everything is up to date."), false, w);
+        return;
+    };
+    let ups: Vec<(IndexPackage, String, String)> = store.updates(index, &massif_packages::running()).into_iter().filter_map(|(e, v)| Some((index.find(&e.manifest.id)?.clone(), e.record.version.clone(), v.version.clone()))).collect();
+    if ups.is_empty() {
+        empty(ui, body, tr!("Everything is up to date."), false, w);
+        return;
+    }
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(crate::i18n::fill(tr!("{n} updates"), &[("n", &ups.len())])).size(13.0).color(pal.weak));
+    });
+    ui.add_space(6.0);
+    egui::ScrollArea::vertical().id_salt("extensions updates").max_height(body - 30.0).show(ui, |ui| {
+        for (p, from, to) in &ups {
+            list_row(ui, w, p, &format!("{from} → {to}"), false);
+        }
+    });
+}
+
+/// Ask before installing code or removing a package.
+fn confirm_ui(ui: &mut Ui, w: &mut Workshop, c: Confirm) -> bool {
+    let pal = Palette::of(ui);
+    let mut keep = Some(c);
+    match keep.as_ref().expect("asked") {
+        Confirm::Install(id, plan) => {
+            let name = plan.steps.last().map_or_else(|| id.to_string(), |(_, v)| v.name.clone());
+            ui.label(RichText::new(crate::i18n::fill(tr!("Install {name}?"), &[("name", &name)])).size(17.0).medium());
+            ui.add_space(8.0);
+            ui.label(RichText::new(tr!("It holds code that will be allowed to:")).color(pal.weak));
+            ui.add_space(4.0);
+            for perm in plan.permissions() {
+                ui.label(format!("•  {}", crate::i18n::tr_name(perm.describe())));
+            }
+            ui.add_space(6.0);
+            ui.label(RichText::new(tr!("It never reaches the network, other programs or your other files.")).size(12.0).color(pal.weak));
+        }
+        Confirm::Remove(id) => {
+            let name = w.store.as_ref().and_then(|s| s.get(id)).map_or_else(|| id.to_string(), |e| e.manifest.name.clone());
+            ui.label(RichText::new(crate::i18n::fill(tr!("Remove {name}?"), &[("name", &name)])).size(17.0).medium());
+            ui.add_space(8.0);
+            ui.label(RichText::new(tr!("Maps that use it keep what they hold.")).color(pal.weak));
+        }
+    }
+    ui.add_space(16.0);
+    ui.horizontal(|ui| {
+        let yes = match keep.as_ref().expect("asked") {
+            Confirm::Install(..) => tr!("Install"),
+            Confirm::Remove(_) => tr!("Remove"),
+        };
+        if ui.add(theme::primary_button(ui, yes)).clicked() {
+            match keep.take().expect("asked") {
+                Confirm::Install(id, plan) => w.install(id, plan),
+                Confirm::Remove(id) => {
+                    w.remove(&id);
+                    w.page = None;
+                }
+            }
+        }
+        if ui.add(egui::Button::new(tr!("Cancel")).truncate()).clicked() {
+            keep = None;
+        }
+    });
+    w.confirm = keep;
+    false
+}
+
+/// Every permission, for the language files.
+#[allow(dead_code)]
+const PERMISSIONS: [Permission; 7] = [Permission::MapRead, Permission::MapWrite, Permission::TerrainNodes, Permission::WorldTools, Permission::ExportHooks, Permission::FilesPick, Permission::FilesSaves];

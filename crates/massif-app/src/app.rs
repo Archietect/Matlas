@@ -514,6 +514,8 @@ enum Dialog {
     McImport(Box<crate::mc_import::McImportForm>),
     /// The help, at a topic.
     Help(crate::help::HelpState),
+    /// File ▸ Workshop…: the Workshop (its state is the app's).
+    Workshop,
     /// A filter over the whole map: its settings, the map before and after.
     Reshape(Box<crate::reshape::ReshapeForm>),
     /// Snowfall over the whole map: its settings and a picture of the snow.
@@ -760,6 +762,8 @@ pub struct MassifApp {
     biome_search: String,
     /// The built-in, generated and custom brushes.
     brushes: BrushLibrary,
+    /// The Workshop: the community's packages, installed and to install.
+    workshop: crate::workshop::Workshop,
     /// Name of the brush group being made, while its field is shown.
     new_group: Option<String>,
     /// When the brush of 3D Sculpt's header was clicked: the Brushes panel
@@ -901,6 +905,9 @@ impl MassifApp {
         app.settings_backup = backup;
         app.unified_titlebar = cfg!(target_os = "macos");
         app.menus_in_menu_bar = crate::menubar::NATIVE;
+        // The packages installed, for the tools that show them, and the
+        // index read again if it is older than a day.
+        timed("the packages installed", || app.workshop.start(&cc.egui_ctx, ""));
         timed("the brushes, loading in the background", || {
             app.brushes = BrushLibrary::installed();
             app.brushes.load_in_background(&cc.egui_ctx);
@@ -1417,6 +1424,7 @@ impl MassifApp {
             terrain_search: String::new(),
             biome_search: String::new(),
             brushes: BrushLibrary::default(),
+            workshop: Default::default(),
             new_group: None,
             brushes_called: None,
             template_apply: None,
@@ -4889,6 +4897,12 @@ impl MassifApp {
                     self.show_editor(EditorKind::Versions);
                 }
             }
+            // The Workshop, beside Versions: a dot when an update waits.
+            let updates = self.workshop.update_count();
+            let tip = if updates > 0 { trn!("{n} installed item has an update", "{n} installed items have an update", n = updates) } else { tr!("Village packs, structures, brushes, trees and more, made by the community").to_owned() };
+            if bar_pill(ui, Icon::Hammer, tr!("Workshop"), (updates > 0).then_some(pal.accent)).on_hover_text(tip).clicked() {
+                self.command(ctx, Command::Workshop);
+            }
             if let Some(version) = self.update_offer().map(|r| r.tag_name.trim_start_matches('v').to_owned())
                 && update_pill(ui, &version).clicked()
             {
@@ -5000,6 +5014,10 @@ impl MassifApp {
             Command::ImportWorld => self.home_action(ctx, HomeAction::Import),
             Command::ImportMinecraft => self.home_action(ctx, HomeAction::ImportMinecraft),
             Command::ImportPack => self.pick_pack(),
+            Command::Workshop => {
+                self.workshop.opened(ctx);
+                self.dialog = Some(Dialog::Workshop);
+            }
             Command::MergeMap => self.merge_map(ctx),
             Command::ExportPack => {
                 let name = self.doc.world.meta.name.clone();
@@ -6066,10 +6084,9 @@ impl MassifApp {
                 let heights = self.doc.heights(&cui.ctx().clone());
                 let sea = self.doc.world.meta.sea_level;
                 let sculpt_3d = shown.contains(&EditorKind::Sculpt3d);
-                let structures = self.doc.dimension().structures.clone();
                 scrolled(&mut cui, &mut |ui| {
                     let light = self.settings.light as f32 * 22.5;
-                    panels::brush_settings(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, min_y, max_y, light, heights.as_deref(), sea, sculpt_3d, &structures)
+                    panels::brush_settings(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, min_y, max_y, light, heights.as_deref(), sea, sculpt_3d)
                 })
             }
             EditorKind::Brushes => {
@@ -6576,6 +6593,19 @@ impl MassifApp {
                     _ => {}
                 }
             }
+            Dialog::Workshop => {
+                let response = modal(ctx, "workshop").show(ctx, |ui| {
+                    if crate::workshop::ui(ui, &mut self.workshop) {
+                        keep = false;
+                    }
+                });
+                if response.should_close() {
+                    keep = false;
+                }
+                if keep {
+                    self.dialog = Some(Dialog::Workshop);
+                }
+            }
             Dialog::Help(mut state) => {
                 let response = modal(ctx, "help").show(ctx, |ui| {
                     if crate::help::ui(ui, &mut state) {
@@ -6804,7 +6834,7 @@ impl MassifApp {
                         self.populate = Some(settings.clone());
                         let snapshot = self.doc.world.snapshot();
                         let lib = if settings.villages.on { self.tools.structure.rt.library() } else { None };
-                        let themes = if settings.villages.on { self.tools.village.rt.themes(&self.tools.village.packs) } else { Vec::new() };
+                        let themes = if settings.villages.on { self.tools.village.rt.themes(&self.tools.village.all_packs()) } else { Vec::new() };
                         self.jobs.push(Job::populate(ctx, snapshot, self.doc.dim, settings, self.tools.auto.clone(), lib, themes, self.blocks.catalogue.clone(), self.doc.revision).on(self.doc.generation));
                     }
                 }
@@ -8416,6 +8446,17 @@ impl MassifApp {
             crate::sounds::play(if open { Cue::Open } else { Cue::Close });
             self.dialog_was_open = open;
         }
+        step("the packages being installed");
+        self.workshop.poll(&ctx);
+        for (text, error) in self.workshop.take_messages() {
+            self.say(&ctx, text, error, None);
+        }
+        if self.workshop.take_changed() && !cfg!(test) {
+            // The tools show what is installed now.
+            self.brushes = BrushLibrary::installed();
+            self.brushes.load_in_background(&ctx);
+            self.layers_ui.library = crate::pack_share::PackLibrary::installed();
+        }
         step("the brushes and the game's blocks, if loaded");
         if self.brushes.poll() {
             // The brush picked last time is an image: find it again.
@@ -8775,8 +8816,14 @@ fn bar_button(ui: &mut Ui, tip: &str, enabled: bool, selected: bool, paint: impl
 /// The top bar's Versions button: a glyph (a branch on a branch), the
 /// version the map stands on, cut short, and a dot in `dot`'s colour.
 fn versions_pill(ui: &mut Ui, label: &str, branch: bool, dot: Option<Color32>) -> egui::Response {
+    bar_pill(ui, if branch { Icon::GitBranch } else { Icon::History }, label, dot)
+}
+
+/// A pill of the top bar's right end: an icon, a label, and a dot when
+/// something waits there.
+fn bar_pill(ui: &mut Ui, icon: Icon, label: &str, dot: Option<Color32>) -> egui::Response {
     let pal = Palette::of(ui);
-    let glyph = theme::glyph(if branch { Icon::GitBranch } else { Icon::History });
+    let glyph = theme::glyph(icon);
     let short: String = if label.chars().count() > 24 { format!("{}…", label.chars().take(23).collect::<String>()) } else { label.to_owned() };
     let text = ui.painter().layout_no_wrap(format!("{glyph}  {short}"), FontId::proportional(12.0), pal.text);
     let extra = if dot.is_some() { 12.0 } else { 0.0 };
@@ -9715,10 +9762,6 @@ mod water_ux_tests;
 mod brush_edge_tests;
 
 #[cfg(test)]
-#[path = "keep_away_tests.rs"]
-mod keep_away_tests;
-
-#[cfg(test)]
 #[path = "reference_tests.rs"]
 mod reference_tests;
 #[cfg(test)]
@@ -9752,6 +9795,9 @@ mod perf_tests;
 #[cfg(test)]
 #[path = "views_loading_tests.rs"]
 mod views_loading_tests;
+#[cfg(test)]
+#[path = "workshop_tests.rs"]
+mod workshop_tests;
 #[cfg(test)]
 #[path = "palette_blocks_tests.rs"]
 mod palette_blocks_tests;

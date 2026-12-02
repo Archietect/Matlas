@@ -8,6 +8,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 mod mscript;
+mod package;
 mod terrain;
 
 const USAGE: &str = "\
@@ -48,6 +49,8 @@ USAGE
       [--houses N] [--size-bias -1..1] [--road theme|dirt|premium|stone|planks] [--density 0.2..1] [--spread 0..1]
       [--props 0..1] [--fields 0..1] [--mill auto|wind|water|none]
   massif-cli village-test-pack <dir>      write a Plains pack of boxes at the sizes of the Plains list
+  massif-cli check-package <folder>…      check a Workshop package as the community repository does
+  massif-cli package list|available [words]|install <id> [--version V]|updates|remove <id>|verify <id> --store <packages folder> [--index URL|FILE]
   massif-cli village-check <pack>         what Massif reads of a village pack, and what is wrong in it
   massif-cli village-pack-from-game <theme|all> <dir> [--jar PATH]   a pack of the game's own village buildings (never share it)
   massif-cli village-pack-from-world <world> <dir> [--name NAME]     a pack cut from a world where builds stand side by side
@@ -1472,6 +1475,8 @@ fn main() -> ExitCode {
         "analyse" | "analyze" => cmd_analyse(args),
         "terrain" => terrain::cmd(args),
         "mscript" => mscript::cmd(args),
+        "check-package" => package::cmd_check(args),
+        "package" => package::cmd(args),
         other => Err(format!("unknown command \"{other}\"\n\n{USAGE}")),
     };
     match result {

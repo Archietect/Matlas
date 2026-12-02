@@ -1577,6 +1577,38 @@ impl TerrainPanel {
     /// Adds a node of type `kind` (of the registry, or a composite) at
     /// `at`, selected; gives its id. A type of the registry named without
     /// its version gets its latest one.
+    /// A composite of a node graph installed from the Workshop (`key`, as
+    /// `workshop::composites` names it): copied into the document as one of
+    /// its own (`project:`), the same copy taken again if it is there
+    /// already, and a node of it added at `at`; one step to undo. The graph
+    /// then works where the package is not installed.
+    pub fn add_installed(&mut self, key: &str, at: [f32; 2]) -> Result<String, String> {
+        if self.read_only() {
+            return Err(t!("Massif's composites are read only: edit a copy").to_owned());
+        }
+        let Some(c) = crate::workshop::composites().into_iter().find(|c| c.key == key) else { return Err(t!("That composite is no longer installed").to_owned()) };
+        let mut g = self.graph.clone();
+        let stem: String = c.component.label.chars().map(|ch| if ch.is_ascii_alphanumeric() || ch == '-' { ch.to_ascii_lowercase() } else { '_' }).collect();
+        let stem = stem.trim_matches('_').replace("__", "_");
+        let stem = if stem.is_empty() { "composite".to_owned() } else { stem };
+        let mut component = c.component.clone();
+        component.version = 1;
+        // The copy taken before, if the same; else a free name.
+        let mut kind = format!("project:{stem}");
+        let mut k = 2;
+        while g.components.get(&kind).is_some_and(|have| have != &component) {
+            kind = format!("project:{stem}_{k}");
+            k += 1;
+        }
+        g.components.insert(kind.clone(), component);
+        let id = massif_terrain::format::apply(&mut g, &massif_terrain::format::Op::Add { id: None, kind, params: BTreeMap::new(), inputs: BTreeMap::new() })?;
+        self.edit();
+        self.graph = g;
+        self.graph.ui.insert(id.clone(), NodeUi { pos: at, collapsed: false });
+        self.selected = vec![id.clone()];
+        Ok(id)
+    }
+
     pub fn add_node(&mut self, kind: &str, at: [f32; 2]) -> String {
         let kind = if kind.contains('@') || massif_terrain::model::is_component_type(kind) { kind.to_owned() } else { registry::latest(kind).map_or_else(|| kind.to_owned(), |s| s.type_name()) };
         match self.op(massif_terrain::format::Op::Add { id: None, kind, params: BTreeMap::new(), inputs: BTreeMap::new() }) {

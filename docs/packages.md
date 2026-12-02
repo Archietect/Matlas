@@ -1,15 +1,16 @@
 # Packages
 
 A **package** is anything made for Massif that can be shared, installed,
-updated and removed as one: a set of brushes, SatMap palettes, a village
-pack, an architecture pack, a terrain graph to start from, a script or an
-extension. Every package is a folder with a manifest, `massif-package.json`,
+updated and removed as one: a village pack, structures, brushes, trees,
+materials, a node graph to start from, a complete map (and later
+architecture packs, presets, shaders and extensions). Every package is a folder with a manifest, `massif-package.json`,
 that says what it is, who made it, which version it is and what it needs.
 
-The **Workshop** (the Extensions page in Massif) lists the packages of the
-community repository, installs them and keeps them up to date. Packages
-installed, and the ones you made yourself, are what the **Asset Library**
-shows to the tools that use them. This page is the format, for the people who
+The **Workshop** (its button at the top right of Massif, beside Versions)
+is where packages are discovered and installed, from the community
+repository, and kept up to date. What is installed is consulted and used
+elsewhere: through the tools today, through the shared **Asset Library**
+(filtered by the tool that opens it) once it comes. This page is the format, for the people who
 make packages; [Massif-extensions](#the-community-repository) says how to
 publish one.
 
@@ -74,7 +75,7 @@ package and version, and never runs or reads anything outside it.
 | `icon` | no | A square PNG, 64 to 512 pixels. |
 | `previews` | no | Up to 8 PNG or JPEG pictures, at most 2048 pixels on a side. |
 | `homepage`, `source` | no | `https://` links: the creator's page, the package's sources. |
-| `dependencies` | no | Other packages it needs, by id, with a range: `{ "massif.winter-palettes": "^1.0.0" }`. |
+| `dependencies` | no | Other packages it needs, by id, with a range: `{ "massif.christmas-structures": "^1.0.0" }`. |
 | `mods` | no | Minecraft mods whose blocks it uses (see [Mods](#mods)). |
 | `entry` | for code | The script Massif runs: `main.luau`. |
 | `permissions` | for code | What the code may do (see [Permissions](#permissions)). |
@@ -96,19 +97,48 @@ cannot agree if none does.
 
 ## Kinds
 
-| Kind | What it holds | Code | Where it shows |
-|---|---|---|---|
-| `brush-pack` | Greyscale images to paint with | no | World ▸ brushes, a group per package |
-| `palette-pack` | SatMap palettes (colours and their blocks) | no | Terrain ▸ SatMap's palette list |
-| `layer-pack` | A `.massifpack` (ground covers, object layers, terrain mixes) | no | World ▸ Packs panel |
-| `village-pack` | Village themes: schematics by type, `village.json` | no¹ | World ▸ Village brush ▸ packs |
-| `architecture-pack` | Rules for procedural buildings, in Luau | yes | World ▸ Building tool (1.5) |
-| `graph-template` | Terrain graphs to start from (`*.terrain.json`) | no | Terrain ▸ New from template |
-| `script` | A Lua script with a descriptor, run from Tools ▸ Run Script | yes | Tools ▸ Run Script |
-| `extension` | Luau code that adds nodes, tools or export steps | yes | Where it registers them |
+The Workshop's categories. Those marked *later* are reserved: their
+manifests are refused until the version of Massif that brings them.
 
-¹ A village pack may later name an architecture pack as a dependency for its
-procedural buildings; it holds no code of its own.
+| Kind | Category | What it holds | Where it is used |
+|---|---|---|---|
+| `village-pack` | Village Packs | Village themes: schematics by type, `village.json` | World ▸ Village brush |
+| `architecture-pack` | Architecture Packs (*later*) | Rules for procedural buildings, in Luau | World ▸ Building tool |
+| `structure` | Structures | Schematics to place as they are | World ▸ Structures |
+| `brush-pack` | Brushes | Greyscale images to paint and sculpt with | World ▸ brushes, a group per package |
+| `tree-pack` | Trees | Object layers of trees, as a `.massifpack` | World ▸ Packs panel |
+| `material-pack` | Materials | Terrains, mixes and ground covers, as a `.massifpack` | World ▸ Packs panel |
+| `preset` | Presets (*later*) | A tool's settings to start from | The tool |
+| `graph-template` | Node graphs | Terrain graphs to start from, composite nodes | Terrain ▸ Node Library ▸ Composites |
+| `shader` | Shaders (*later*) | Shaders of the Render side | Render |
+| `extension` | Extensions (*later*) | Luau code that adds nodes, tools or export steps | Where it registers them |
+| `map` | Maps | A complete `.massif` map | File ▸ Open |
+
+In 1.4, brushes, village packs, trees, materials and composite nodes are read
+by their tools as soon as they are installed; structures, whole graphs and
+maps are installed and kept, and the shared Asset Library will offer them.
+
+Packages may depend on others (`dependencies`): a village pack on a
+structures package, later on an architecture pack.
+
+### village-pack
+
+The folder of a [village pack](village-packs.md), as it is today, under
+`village/`: one folder per theme, holding its type folders of schematics and
+its `village.json`. Each theme joins the village brush's themes, named after
+its folder.
+
+### structure
+
+```
+structures/
+  watchtower.schem
+  ruins/
+    ruin_1.nbt
+```
+
+Schematics (`.schem`, `.schematic`, `.nbt`, `.litematic`, `.bp`) under
+`structures/`, in folders if you like.
 
 ### brush-pack
 
@@ -124,85 +154,42 @@ paints, black does not, as WorldPainter's brushes. Up to 4096 pixels on a
 side (Massif keeps them at 1024 at most), 200 images. Massif shows the
 package as a group of the brushes panel named after it.
 
-### palette-pack
+### tree-pack and material-pack
 
-```
-palettes/
-  snowfield.json
-  frozen-coast.json
-```
-
-A palette is SatMap's: the ground's and the rock's gradients over the height
-(0 the lowest ground, 1 the highest), the colour of sediment and of gullies,
-and, optionally, the blocks Apply lays for each zone. Without `blocks`, the
-colours become the nearest blocks, as for SatMap's Custom palette.
-
-```json
-{
-  "name": "Snowfield",
-  "ground": [[0.0, "#5b6650"], [0.35, "#8f9488"], [0.55, "#e6ebef"], [1.0, "#fbfdff"]],
-  "rock": [[0.0, "#55565a"], [0.6, "#6f7177"], [1.0, "#a9adb3"]],
-  "sediment": "#c9d0d6",
-  "gully": "#3a3d42",
-  "blocks": {
-    "ground": [[0.0, "minecraft:grass_block"], [0.3, "minecraft:snow_block"]],
-    "rock": [[0.0, "minecraft:stone"], [0.7, "minecraft:packed_ice"]],
-    "strata": [],
-    "scree": "minecraft:gravel",
-    "sediment": "minecraft:snow_block",
-    "gully": "minecraft:ice"
-  }
-}
-```
-
-Stops are sorted by height, from 0 to 1, colours `#rrggbb`. Blocks are
-namespaced ids; a modded block needs its mod in the manifest's `mods`. In the
-SatMap node, a package's palettes are listed after Massif's, as
-`Snowfield (Winter Palettes)`, and a graph saves them by id
-(`massif.winter-palettes/snowfield`) with the version it was made with.
-
-### layer-pack
-
-One `.massifpack` file, as Packs ▸ Share makes it, at `pack.massifpack`. It
-is read with the same checks as a pack imported by hand.
-
-### village-pack
-
-The folder of a [village pack](village-packs.md), as it is today, under
-`village/`: themes, type folders of schematics, `village.json`. Massif adds
-it to the village brush's packs as if added with *Add a pack…*.
-
-### architecture-pack
-
-Reserved for 1.5: the rules of procedural buildings (cells, walls, roofs,
-parameters shown in the Building tool) in Luau, under `entry`. The format of
-its API is written with the Building tool; a manifest of this kind is refused
-until then.
+One `.massifpack` file, as Packs ▸ Share makes it, at `pack.massifpack`: its
+object layers of trees for a tree pack, its terrains, mixes and ground covers
+for a material pack. It is read with the same checks as a pack imported by
+hand, and shows in the Packs panel.
 
 ### graph-template
 
 ```
 graphs/
   winter-range.terrain.json
-  winter-range.png       its picture in the template list (optional)
+composites/
+  snowfield.json
 ```
 
-Graphs as the Terrain Generator saves them. A graph's nodes that use a
-package's palette or another package name it in `dependencies`.
+Graphs as the Terrain Generator saves them, and composite nodes written as
+Massif's own are (`crates/massif-terrain/components/*.json`: a label, a
+category, inputs, outputs, exposed settings and the nodes inside). Installed,
+each composite is in the Node Library's Composites; picking one copies it into
+the graph as one of its own (`project:`), so that the graph works on a
+computer without the package. Winter Colours, for example, is three SatMap
+nodes set to Custom with their own colour ramps.
 
-### script
+### map
 
-A Lua script as [Scripting](scripting.md) describes it, its descriptor in its
-first lines (`-- script.name=…`), at `entry`. It runs in the same sandbox as
-a script opened by hand, with what its `permissions` grant.
+One map, `map.massif`, as Massif saves it, with pictures of it in
+`previews`.
 
-### extension
+### architecture-pack, preset, shader, extension
 
-Luau code that registers things in Massif: terrain nodes, World tools, export
-steps (for example Jack's Water Levels export). Its API is the Extension API,
-written alongside its first official extensions; until then, an extension is
-checked and listed but only installed by Massif versions that know its
-`massif` range.
+Reserved. An architecture pack will hold the rules of procedural buildings
+(cells, walls, roofs, the parameters the Building tool shows) in Luau, under
+`entry`; an extension, Luau code that registers terrain nodes, World tools or
+export steps (for example Jack's Water Levels export). Both run in the
+sandbox below, with the permissions their manifest asks.
 
 ## Permissions
 
@@ -251,7 +238,7 @@ SPDX identifier the [Open Source Initiative](https://opensource.org/licenses)
 or [Creative Commons](https://creativecommons.org/licenses/) publishes that
 lets others share the package again: the NoDerivatives licences and
 licences forbidding redistribution are refused, so that every package may be
-mirrored, fixed and remixed. Content (brushes, palettes, schematics) is usually `CC-BY-4.0`,
+mirrored, fixed and remixed. Content (brushes, schematics, maps) is usually `CC-BY-4.0`,
 `CC-BY-SA-4.0` or `CC0-1.0`; code `MIT`, `Apache-2.0` or `MPL-2.0`.
 
 Builds from someone else's work may be published only with their licence's
@@ -308,5 +295,6 @@ the repository builds the zip, publishes it as a release asset and adds it to
 
 Code is reviewed by hand on request: a reviewed version is marked
 **Certified**, and an update loses the mark until it is reviewed again.
-Packages without code (brushes, palettes, layer packs, village packs, graph
-templates) need no review.
+Packages without code (village packs, structures, brushes, trees, materials,
+node graphs, maps) need no code review; every submission is still looked at
+by a maintainer before it is merged, at launch.

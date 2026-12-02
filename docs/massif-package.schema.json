@@ -17,7 +17,7 @@
     "name": { "type": "string", "minLength": 1, "maxLength": 64 },
     "version": { "$ref": "#/$defs/semver" },
     "kind": {
-      "enum": ["brush-pack", "palette-pack", "layer-pack", "village-pack", "architecture-pack", "graph-template", "script", "extension"]
+      "enum": ["village-pack", "architecture-pack", "structure", "brush-pack", "tree-pack", "material-pack", "preset", "graph-template", "shader", "extension", "map"]
     },
     "summary": { "type": "string", "minLength": 1, "maxLength": 140 },
     "description": { "description": "Markdown. Left out, README.md is shown.", "type": "string", "maxLength": 8000 },
@@ -84,7 +84,7 @@
   },
   "allOf": [
     {
-      "if": { "properties": { "kind": { "enum": ["script", "extension", "architecture-pack"] } } },
+      "if": { "properties": { "kind": { "enum": ["extension", "architecture-pack"] } } },
       "then": { "required": ["entry", "permissions"] },
       "else": { "not": { "anyOf": [{ "required": ["entry"] }, { "required": ["permissions"] }] } }
     }

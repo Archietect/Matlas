@@ -2204,6 +2204,7 @@ dependencies = [
  "massif-format",
  "massif-legacy",
  "massif-objects",
+ "massif-packages",
  "massif-render",
  "massif-script",
  "massif-structures",
@@ -2250,6 +2251,7 @@ dependencies = [
  "massif-core",
  "massif-format",
  "massif-legacy",
+ "massif-packages",
  "massif-script",
  "massif-structures",
  "massif-terrain",
@@ -2270,6 +2272,7 @@ dependencies = [
  "png",
  "profiling",
  "rayon",
+ "semver",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2315,6 +2318,19 @@ dependencies = [
  "flate2",
  "massif-core",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "massif-packages"
+version = "1.4.0"
+dependencies = [
+ "blake3",
+ "massif-core",
+ "ring",
+ "semver",
+ "serde",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

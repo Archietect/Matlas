@@ -41,7 +41,6 @@ pub mod geometry;
 pub mod gradient;
 pub mod graph;
 pub mod heightmap;
-pub mod keep_away;
 pub mod history;
 pub mod level;
 pub mod mask;
@@ -82,6 +81,8 @@ pub mod versions;
 pub mod voxel;
 pub mod water;
 pub mod world;
+pub mod package;
+pub mod zip;
 
 pub use brush::{Brush, BrushMask, BrushShape, MAX_RADIUS, Profile};
 pub use compose::{Span, TileStack};

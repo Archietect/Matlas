@@ -24,7 +24,7 @@
 use crate::objects::ObjectDef;
 use crate::registry::{BiomeId, CoverDef, Mix, Registry, Stratum, TerrainDef, TerrainId};
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
+use crate::zip::{Limits, Reader, Writer, ZipError};
 
 /// The extension of pack files.
 pub const EXTENSION: &str = "massifpack";
@@ -74,13 +74,24 @@ pub enum PackError {
     Invalid(String),
 }
 
-fn damaged(what: impl Into<String>) -> PackError {
-    PackError::Damaged(what.into())
-}
-
 fn invalid(what: impl Into<String>) -> PackError {
     PackError::Invalid(what.into())
 }
+
+impl From<ZipError> for PackError {
+    fn from(e: ZipError) -> Self {
+        match e {
+            ZipError::NotZip => PackError::NotZip,
+            ZipError::Damaged(s) => PackError::Damaged(s),
+            ZipError::UnsafeName(s) => PackError::UnsafeName(s),
+            ZipError::Unsupported(s) => PackError::Unsupported(s),
+            ZipError::Invalid(s) => PackError::Invalid(s),
+        }
+    }
+}
+
+/// What a pack's zip may hold.
+const ZIP_LIMITS: Limits = Limits { max_entries: MAX_ENTRIES, max_entry_bytes: MAX_ENTRY_BYTES, max_total_bytes: MAX_TOTAL_BYTES };
 
 /// `manifest.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -411,7 +422,7 @@ impl Pack {
             description: self.description.clone(),
             massif: self.made_with.clone(),
         };
-        let mut zip = ZipWriter::default();
+        let mut zip = Writer::default();
         zip.add("manifest.json", &serde_json::to_vec_pretty(&manifest).expect("a manifest is JSON"));
         zip.add("content.json", &serde_json::to_vec_pretty(&self.content).expect("a pack is JSON"));
         for (i, o) in self.content.objects.iter().enumerate() {
@@ -429,7 +440,7 @@ impl Pack {
         if bytes.len() as u64 > MAX_FILE_BYTES {
             return Err(PackError::TooLarge);
         }
-        let zip = ZipReader::new(bytes)?;
+        let zip = Reader::new(bytes, ZIP_LIMITS)?;
         let manifest = zip.read("manifest.json")?.ok_or_else(|| PackError::NotPack("it has no manifest.json".into()))?;
         let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| PackError::NotPack(format!("its manifest.json cannot be read: {e}")))?;
         if manifest.format != FORMAT {
@@ -1074,204 +1085,6 @@ pub fn file_stem(name: &str) -> String {
     if stem.is_empty() || reserved.contains(&stem.to_lowercase().as_str()) { format!("pack {stem}").trim().to_owned() } else { stem }
 }
 
-// The zip format, just what packs need. Writing: entries deflated, with
-// their CRC, dated 1980 so that a pack written twice is the same file.
-// Reading: entries stored or deflated, nothing else, every size checked.
-
-#[derive(Default)]
-struct ZipWriter {
-    out: Vec<u8>,
-    central: Vec<u8>,
-    count: u16,
-}
-
-impl ZipWriter {
-    fn add(&mut self, name: &str, data: &[u8]) {
-        let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-        enc.write_all(data).expect("deflating in memory");
-        let body = enc.finish().expect("deflating in memory");
-        let mut crc = flate2::Crc::new();
-        crc.update(data);
-        let crc = crc.sum();
-        let header = self.out.len() as u32;
-        // Version 2.0, UTF-8 names, deflated, 1980-01-01 00:00.
-        let common = |v: &mut Vec<u8>| {
-            v.extend_from_slice(&0x0800u16.to_le_bytes());
-            v.extend_from_slice(&8u16.to_le_bytes());
-            v.extend_from_slice(&0u16.to_le_bytes());
-            v.extend_from_slice(&0x0021u16.to_le_bytes());
-            v.extend_from_slice(&crc.to_le_bytes());
-            v.extend_from_slice(&(body.len() as u32).to_le_bytes());
-            v.extend_from_slice(&(data.len() as u32).to_le_bytes());
-            v.extend_from_slice(&(name.len() as u16).to_le_bytes());
-            v.extend_from_slice(&0u16.to_le_bytes());
-        };
-        self.out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
-        self.out.extend_from_slice(&20u16.to_le_bytes());
-        common(&mut self.out);
-        self.out.extend_from_slice(name.as_bytes());
-        self.out.extend_from_slice(&body);
-        self.central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
-        self.central.extend_from_slice(&20u16.to_le_bytes());
-        self.central.extend_from_slice(&20u16.to_le_bytes());
-        common(&mut self.central);
-        self.central.extend_from_slice(&[0; 6]); // comment, disk, internal attributes
-        self.central.extend_from_slice(&0u32.to_le_bytes()); // external attributes
-        self.central.extend_from_slice(&header.to_le_bytes());
-        self.central.extend_from_slice(name.as_bytes());
-        self.count += 1;
-    }
-
-    fn finish(mut self) -> Vec<u8> {
-        let offset = self.out.len() as u32;
-        self.out.extend_from_slice(&self.central);
-        self.out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
-        self.out.extend_from_slice(&[0; 4]);
-        self.out.extend_from_slice(&self.count.to_le_bytes());
-        self.out.extend_from_slice(&self.count.to_le_bytes());
-        self.out.extend_from_slice(&(self.central.len() as u32).to_le_bytes());
-        self.out.extend_from_slice(&offset.to_le_bytes());
-        self.out.extend_from_slice(&0u16.to_le_bytes());
-        self.out
-    }
-}
-
-struct ZipEntry {
-    name: String,
-    flags: u16,
-    method: u16,
-    crc: u32,
-    compressed: u64,
-    size: u64,
-    header: u64,
-}
-
-struct ZipReader<'a> {
-    bytes: &'a [u8],
-    entries: Vec<ZipEntry>,
-    /// What the entries read so far inflated to.
-    total: std::cell::Cell<u64>,
-}
-
-fn u16_at(b: &[u8], at: usize) -> Result<u16, PackError> {
-    b.get(at..at.checked_add(2).ok_or_else(|| damaged("an offset"))?).map(|s| u16::from_le_bytes([s[0], s[1]])).ok_or_else(|| damaged("it is cut short"))
-}
-
-fn u32_at(b: &[u8], at: usize) -> Result<u32, PackError> {
-    b.get(at..at.checked_add(4).ok_or_else(|| damaged("an offset"))?).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]])).ok_or_else(|| damaged("it is cut short"))
-}
-
-/// Whether an entry's name is a plain relative path: no folder above, no
-/// root, no drive, no backslash, nothing hidden in it.
-fn safe_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 255
-        && !name.starts_with('/')
-        && !name.contains('\\')
-        && !name.contains(':')
-        && !name.chars().any(|c| c.is_control())
-        && name.split('/').all(|part| part != ".." && part != ".")
-}
-
-impl<'a> ZipReader<'a> {
-    fn new(bytes: &'a [u8]) -> Result<Self, PackError> {
-        // The end of central directory record, in the last 64 KiB.
-        let min = bytes.len().saturating_sub(22 + 0xffff);
-        let eocd = (min..=bytes.len().saturating_sub(22)).rev().find(|&i| bytes.len() >= 22 && u32_at(bytes, i).ok() == Some(0x0605_4b50)).ok_or(PackError::NotZip)?;
-        let disk = u16_at(bytes, eocd + 4)?;
-        let count = u16_at(bytes, eocd + 10)? as usize;
-        let dir_size = u32_at(bytes, eocd + 12)? as usize;
-        let offset = u32_at(bytes, eocd + 16)? as usize;
-        if disk != 0 || u16_at(bytes, eocd + 8)? as usize != count {
-            return Err(PackError::Unsupported("a zip in several parts".into()));
-        }
-        if count == 0xffff || offset == 0xffff_ffff {
-            return Err(PackError::Unsupported("a zip64 archive".into()));
-        }
-        if count > MAX_ENTRIES {
-            return Err(invalid(format!("{count} entries, more than {MAX_ENTRIES}")));
-        }
-        if offset.checked_add(dir_size).is_none_or(|end| end > eocd) {
-            return Err(damaged("its directory lies outside it"));
-        }
-        let mut entries: Vec<ZipEntry> = Vec::with_capacity(count);
-        let mut at = offset;
-        for _ in 0..count {
-            if at >= offset + dir_size || u32_at(bytes, at)? != 0x0201_4b50 {
-                return Err(damaged("its directory"));
-            }
-            let flags = u16_at(bytes, at + 8)?;
-            let method = u16_at(bytes, at + 10)?;
-            let crc = u32_at(bytes, at + 16)?;
-            let compressed = u32_at(bytes, at + 20)? as u64;
-            let size = u32_at(bytes, at + 24)? as u64;
-            let name_len = u16_at(bytes, at + 28)? as usize;
-            let extra_len = u16_at(bytes, at + 30)? as usize;
-            let comment_len = u16_at(bytes, at + 32)? as usize;
-            let header = u32_at(bytes, at + 42)? as u64;
-            let raw = bytes.get(at + 46..at + 46 + name_len).ok_or_else(|| damaged("an entry's name"))?;
-            let name = std::str::from_utf8(raw).map_err(|_| PackError::UnsafeName(String::from_utf8_lossy(raw).into_owned()))?.to_owned();
-            if !safe_name(&name) {
-                return Err(PackError::UnsafeName(name));
-            }
-            if entries.iter().any(|e| e.name == name) {
-                return Err(damaged(format!("{name:?} is in it twice")));
-            }
-            if compressed == 0xffff_ffff || size == 0xffff_ffff || header == 0xffff_ffff {
-                return Err(PackError::Unsupported("a zip64 archive".into()));
-            }
-            entries.push(ZipEntry { name, flags, method, crc, compressed, size, header });
-            at += 46 + name_len + extra_len + comment_len;
-        }
-        Ok(Self { bytes, entries, total: std::cell::Cell::new(0) })
-    }
-
-    /// The bytes of entry `name`, inflated; `None` when there is none.
-    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, PackError> {
-        let Some(e) = self.entries.iter().find(|e| e.name == name) else { return Ok(None) };
-        if e.flags & 1 != 0 {
-            return Err(PackError::Unsupported(format!("{name} is encrypted")));
-        }
-        if e.size > MAX_ENTRY_BYTES {
-            return Err(invalid(format!("{name} is larger than {} MB", MAX_ENTRY_BYTES >> 20)));
-        }
-        if self.total.get() + e.size > MAX_TOTAL_BYTES {
-            return Err(invalid(format!("it inflates to more than {} MB", MAX_TOTAL_BYTES >> 20)));
-        }
-        let h = e.header as usize;
-        if u32_at(self.bytes, h)? != 0x0403_4b50 {
-            return Err(damaged(format!("the header of {name}")));
-        }
-        let name_len = u16_at(self.bytes, h + 26)? as usize;
-        let extra_len = u16_at(self.bytes, h + 28)? as usize;
-        if self.bytes.get(h + 30..h + 30 + name_len) != Some(name.as_bytes()) {
-            return Err(damaged(format!("the header of {name} names another entry")));
-        }
-        let start = h + 30 + name_len + extra_len;
-        let raw = start.checked_add(e.compressed as usize).and_then(|end| self.bytes.get(start..end)).ok_or_else(|| damaged(format!("{name} is cut short")))?;
-        let data = match e.method {
-            0 => raw.to_vec(),
-            8 => {
-                // Never more than it says, however much it would give.
-                let mut out = Vec::with_capacity(e.size as usize);
-                flate2::read::DeflateDecoder::new(raw).take(e.size + 1).read_to_end(&mut out).map_err(|_| damaged(format!("{name} cannot be inflated")))?;
-                out
-            }
-            m => return Err(PackError::Unsupported(format!("{name} is compressed with method {m}"))),
-        };
-        if data.len() as u64 != e.size {
-            return Err(damaged(format!("{name} is not the size it says")));
-        }
-        let mut crc = flate2::Crc::new();
-        crc.update(&data);
-        if crc.sum() != e.crc {
-            return Err(damaged(format!("{name} fails its check (CRC)")));
-        }
-        self.total.set(self.total.get() + e.size);
-        Ok(Some(data))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1382,7 +1195,7 @@ mod tests {
     }
 
     fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut z = ZipWriter::default();
+        let mut z = Writer::default();
         for (name, data) in entries {
             z.add(name, data);
         }

@@ -18,6 +18,7 @@ massif-terrain = { path = "../massif-terrain" }
 massif-anvil.workspace = true
 massif-legacy.workspace = true
 massif-script.workspace = true
+massif-packages = { path = "../massif-packages" }
 massif-assets.workspace = true
 massif-objects.workspace = true
 massif-structures.workspace = true

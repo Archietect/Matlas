@@ -341,22 +341,6 @@ impl Selection {
     /// The columns of the map where `filter` lets a brush act, weighed as
     /// it weighs them: "select by" a terrain, a height, a slope…
     pub fn by_filter(dim: &Dimension, filter: &Filter) -> Self {
-        Self::by_mask(dim, |rect| filter.mask(dim, rect))
-    }
-
-    /// The columns of the map within `keep.distance` blocks of what `keep`
-    /// names (a fence, a path, a structure, water…), fading out over
-    /// `keep.soft` blocks beyond: what Select ▸ Around blocks adds to the
-    /// selection or takes out of it.
-    pub fn near(dim: &Dimension, keep: &crate::keep_away::KeepAway) -> Self {
-        Self::by_mask(dim, |rect| {
-            let away = keep.weights(dim, rect);
-            crate::filter::Mask::from_weights(rect, away.into_iter().map(|w| 255 - w).collect())
-        })
-    }
-
-    /// The columns of the map weighed by `mask`, square by square.
-    fn by_mask(dim: &Dimension, mask: impl Fn(BlockRect) -> crate::filter::Mask + Sync) -> Self {
         let tiles: HashSet<TilePos> = dim.levels.iter().flat_map(|l| l.positions()).collect();
         // Squares of 4 × 4 tiles, as the filter works them out.
         let side = 4 * TILE_SIZE;
@@ -365,7 +349,7 @@ impl Selection {
             .into_par_iter()
             .map(|(sx, sz)| {
                 let rect = BlockRect::new(sx * side, sz * side, (sx + 1) * side, (sz + 1) * side);
-                let mask = mask(rect);
+                let mask = filter.mask(dim, rect);
                 rect.tiles()
                     .filter(|p| tiles.contains(p))
                     .filter_map(|pos| {

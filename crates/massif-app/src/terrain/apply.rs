@@ -141,26 +141,18 @@ pub fn area_weights(doc: &Document, id: u32) -> Option<massif_core::areas::Weigh
 }
 
 /// How much further out an eroded border's result reaches before it is
-/// blended (see [`border_graph`]): the graph blends itself into the map,
-/// so the writer takes it almost whole, past the first blocks of the
-/// border.
-pub const ERODED_REACH: f32 = 20.0;
-
-/// How much deeper than the water cut them the border's valleys are made.
-const INCISION: f32 = 2.5;
+/// blended (see [`border_graph`]).
+pub const ERODED_REACH: f32 = 3.0;
 
 /// The prefix of the nodes [`border_graph`] adds.
 const BORDER: &str = "area_border_";
 
 /// `graph` as an area with an eroded border applies it: its Map Outputs'
-/// height set in the map around it by the area's falloff (the Map node's
-/// map, as it was under the area), then carved by running water over the
-/// area's whole square, the map outside it included, so that the area's
-/// slopes drain out through the border into the map's valleys. The cut is
-/// taken whole across the border band (the Map node's Border), fading to
-/// nothing at the outline and where the area is whole: the graph's own
-/// relief in the middle, valleys going on from it across the border. The
-/// graph unchanged when it makes no height.
+/// height set in the map around it (the Map node's, as it was under the
+/// area), the two carved together by running water, and that carving
+/// taken across the border only — the graph's own relief in the middle,
+/// the map's valleys going on into the area's and the area's into the
+/// map's at the outline. The graph unchanged when it makes no height.
 pub fn border_graph(graph: &massif_terrain::model::Graph) -> massif_terrain::model::Graph {
     use massif_terrain::model::Node;
     let mut g = graph.clone();
@@ -176,22 +168,14 @@ pub fn border_graph(graph: &massif_terrain::model::Graph) -> massif_terrain::mod
         };
         let map = id("map");
         g.nodes.insert(map.clone(), node("input.map", &[], &[]));
-        // The graph's relief set in the map's, by the area's falloff.
+        // The graph's relief set in the map's, by the area's mask.
         g.nodes.insert(id("set"), node("combine.blend", &[("a", format!("{map}.height")), ("b", src.clone()), ("mask", format!("{map}.area"))], &[("mode", "replace".into())]));
         // Carved by rivers, down from the relief as it is (nothing rebuilt).
-        g.nodes.insert(id("carved"), node("erosion.stream", &[("height", id("set"))], &[("rebuild", 0.0.into()), ("strength", 6.0.into()), ("iterations", 400.into()), ("channel", 8.0.into()), ("talus", 40.0.into())]));
-        // What the water cut, less the broad lowering around (its blur):
-        // the valleys alone, never a rise.
-        g.nodes.insert(id("cut"), node("combine.blend", &[("a", id("carved")), ("b", id("set"))], &[("mode", "subtract".into())]));
-        g.nodes.insert(id("broad"), node("adjust.blur", &[("in", id("cut"))], &[("radius", 24.0.into())]));
-        g.nodes.insert(id("valleys"), node("combine.blend", &[("a", id("cut")), ("b", id("broad"))], &[("mode", "subtract".into())]));
-        g.nodes.insert(id("zero"), node("pattern.constant", &[], &[("value", 0.0.into())]));
-        g.nodes.insert(id("below"), node("combine.blend", &[("a", id("valleys")), ("b", id("zero"))], &[("mode", "min".into())]));
-        // Deepened, so that the valleys read in blocks.
-        g.nodes.insert(id("deeper"), node("pattern.constant", &[], &[("value", INCISION.into())]));
-        g.nodes.insert(id("incised"), node("combine.blend", &[("a", id("below")), ("b", id("deeper"))], &[("mode", "multiply".into())]));
-        // Taken whole across the border band.
-        g.nodes.insert(id("height"), node("combine.blend", &[("a", id("set")), ("b", id("incised")), ("mask", format!("{map}.border"))], &[("mode", "add".into())]));
+        g.nodes.insert(id("carved"), node("erosion.stream", &[("height", id("set"))], &[("rebuild", 0.0.into()), ("strength", 3.0.into()), ("iterations", 240.into()), ("channel", 16.0.into())]));
+        // The carving across the border only: the graph's relief where the
+        // area is whole.
+        g.nodes.insert(id("outside"), node("mask.invert", &[("mask", format!("{map}.area"))], &[]));
+        g.nodes.insert(id("height"), node("combine.blend", &[("a", src), ("b", id("carved")), ("mask", id("outside"))], &[("mode", "replace".into())]));
         g.nodes.get_mut(out).expect("listed").inputs.insert("height".into(), id("height"));
     }
     g

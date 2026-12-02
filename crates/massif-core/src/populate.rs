@@ -74,9 +74,6 @@ pub struct Settings {
     /// map.
     pub selection_only: bool,
     pub seed: u64,
-    /// Lay nothing near these blocks, layers or structures (a village's
-    /// fences and paths): see [`crate::keep_away`].
-    pub keep_away: Option<crate::keep_away::KeepAway>,
 }
 
 impl Default for Settings {
@@ -90,32 +87,11 @@ impl Default for Settings {
             replace: false,
             selection_only: false,
             seed: 1,
-            keep_away: None,
         }
     }
 }
 
-/// Whether column `(x, z)`, at weight `w` (0 to 255) of "Keep away
-/// from…", is left as it is: always at 0, never at 255, in between as
-/// often as the weight is low, the same columns each time.
-fn kept_away(w: u8, x: i32, z: i32, seed: u64) -> bool {
-    if w == 255 {
-        return false;
-    }
-    let mut h = (x as u32 as u64) << 32 ^ z as u32 as u64 ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    h ^= h >> 33;
-    h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
-    h ^= h >> 33;
-    (h & 255) as u8 >= w
-}
-
 impl Settings {
-    /// The weights of "Keep away from…" over the columns of `rect`
-    /// (row-major), when it is on.
-    fn kept(&self, dim: &Dimension, rect: BlockRect) -> Option<Vec<u8>> {
-        self.keep_away.as_ref().filter(|k| k.is_active()).map(|k| k.weights(dim, rect))
-    }
-
     /// Whether it lays anything on the land's columns.
     pub fn lays_layers(&self) -> bool {
         self.trees.on || self.plants.on || self.water.on
@@ -629,9 +605,7 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
             .flat_map_iter(|((sx, sz), tiles)| {
                 let (x0, z0) = (sx * BLOCK * TILE_SIZE, sz * BLOCK * TILE_SIZE);
                 let side = BLOCK * TILE_SIZE;
-                let square = BlockRect::new(x0, z0, x0 + side, z0 + side);
-                let survey = reader.survey(edit.dim(), square);
-                let kept = settings.kept(edit.dim(), square);
+                let survey = reader.survey(edit.dim(), BlockRect::new(x0, z0, x0 + side, z0 + side));
                 let out: Vec<(TilePos, Vec<[u16; PLANES]>)> = tiles
                     .iter()
                     .map(|&pos| {
@@ -639,11 +613,6 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
                         let mut out = vec![[LEAVE; PLANES]; TILE_AREA];
                         for z in rect.z0..rect.z1 {
                             for x in rect.x0..rect.x1 {
-                                if let Some(k) = &kept
-                                    && kept_away(k[((z - z0) * side + x - x0) as usize], x, z, settings.seed)
-                                {
-                                    continue;
-                                }
                                 out[local_index(x, z)] = chooser.choose(&survey, x, z);
                             }
                         }
@@ -826,14 +795,10 @@ pub fn preview(dim: &Dimension, reg: &Registry, rules: &crate::auto::AutoRules, 
             let rect = pos.rect();
             let survey = reader.survey(dim, rect);
             let cells = area.and_then(|s| s.tile(pos));
-            let kept = settings.kept(dim, rect);
             for z in (rect.z0..rect.z1).step_by(4) {
                 for x in (rect.x0..rect.x1).step_by(4) {
                     let i = local_index(x, z);
                     if cells.is_some_and(|c| !crate::selection::lets(c.get(i), x, z)) {
-                        continue;
-                    }
-                    if kept.as_ref().is_some_and(|k| kept_away(k[i], x, z, settings.seed)) {
                         continue;
                     }
                     n[0] += 1;

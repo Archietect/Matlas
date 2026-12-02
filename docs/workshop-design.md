@@ -1,146 +1,89 @@
-# Workshop v0: design (1.4)
+# Workshop v1.4: design
 
-The free marketplace of 1.4: the **Extensions** page in Massif, the
-packages it installs, the community repository that publishes them. The
-package format is in [packages.md](packages.md); this page is how Massif
-implements it, for the sessions that build it after the 1.3 tag.
+The Workshop of 1.4, free: where the community's content is discovered and
+installed from Massif, the packages it installs, the community repository
+that publishes them (`M-U-C-K-A/Massif-extensions`). The package format is in
+[packages.md](packages.md); this page is how Massif implements it. The
+direction note (sections 24 *Workshop* and 25 *Asset Library*) is the
+authority.
 
 What it is not: payment, accounts, ratings, comments, uploads from the app.
-Those come with the paid phase (an API on a server, storage, Stripe Connect)
-and are left out on purpose; nothing below closes the door to them.
+Those come with the paid phase and are left out on purpose.
 
 ## Fixed points (from the direction note)
 
-- Three workspaces, no fourth. The Workshop is a **window**, as Settings is:
-  opened from the menu bar (*Window ▸ Extensions…*, also *Help ▸ Get more
-  content…*), from the home screen (a link under the recent maps), and from
-  each tool's library (*Get more…* at the end of the brushes panel, SatMap's
-  palette list, the village brush's packs).
-- The **Workshop** finds and installs; the **Asset Library** is what is
-  installed, shown by each tool filtered to its kind. v0 needs no new Asset
-  Library window: each tool's existing list gets the installed packages'
-  items, under the package's name.
-- Publishing is never a button in the app: it is a pull request, checked and
-  looked at by a maintainer.
-- A package update never changes a map silently: maps record the package
-  versions they use.
+- Three workspaces, no fourth. The Workshop is a window over them, opened
+  by the **Workshop** button at the top right, beside Versions, and by
+  *File ▸ Workshop…*.
+- Its categories: Village Packs, Architecture Packs, Structures, Brushes,
+  Trees, Materials, Presets, Node graphs, Shaders, Extensions, Maps. In 1.4
+  the ones Massif can use are published; Architecture Packs, Presets, Shaders
+  and Extensions are listed as coming later.
+- The **Workshop discovers and installs**; the **Asset Library** consults and
+  uses what is installed. Its *Installed* tab only lists packages to update
+  or remove them.
+- Packs declare their dependencies; installing one installs them.
+- Publishing is never a button in the app: a pull request, with metadata,
+  description, previews, an automatic check and a maintainer's review.
+- A package update never changes a map silently.
 
-## The window
+## The window (built)
 
-A floating window of the app's kind (`app::modal` is for dialogs; this is a
-panel window like the Object window), 880 × 600 by default, resizable, its
-size and place remembered. Two columns: a narrow list of sections on the left,
-the content on the right, as Settings has it.
-
-```
-┌ Extensions ────────────────────────────────────────────────────────────── ✕ ┐
-│                     │  [ Search packages…            ]   (All kinds ▾)       │
-│  Browse             │                                                        │
-│  Installed      3   │  ╭──────────────────────╮ ╭──────────────────────╮     │
-│  Updates        1   │  │ [ preview 16:9     ] │ │ [ preview 16:9     ] │     │
-│                     │  │ Christmas Brushes    │ │ Winter Palettes      │     │
-│  ─────────────      │  │ Massif · Brush pack  │ │ Massif · Palettes    │     │
-│  Brush packs        │  │ A snowflake, a star… │ │ Three SatMap palet…  │     │
-│  Palettes           │  │            [Install] │ │          ✓ Installed │     │
-│  Layer packs        │  ╰──────────────────────╯ ╰──────────────────────╯     │
-│  Village packs      │  ╭──────────────────────╮ ╭──────────────────────╮     │
-│  Graph templates    │  │ …                    │ │ …                    │     │
-│  Scripts            │                                                        │
-│  Extensions         │                                                        │
-│                     │                                                        │
-│  ─────────────      │                                                        │
-│  Updated 2 min ago ⟳│                                                        │
-└─────────────────────┴────────────────────────────────────────────────────────┘
-```
-
-- **Left column**: `Browse`, `Installed` (count), `Updates` (count, hidden
-  at 0), then the kinds as filters. Selected row: the accent's soft fill, as
-  the Settings pages. At the bottom, when the index was read and a refresh
-  button (frameless, an icon).
-- **Search**: `widgets::search`, matches name, summary, tags and authors,
-  case and accents ignored. The kind filter is a `widgets::combo`; the left
-  column's kinds set it too.
-- **Cards**: a grid of cards two to four wide as the window allows, each the
-  package's first preview (or its icon on a neutral fill), name, author and
-  kind on one muted line, the summary on two lines at most, and one action
-  at the bottom right. Card radius `theme::CARD_RADIUS` (12); the preview inset
-  4 points with `theme::TILE_RADIUS` (8), the nested-radius rule (outer −
-  padding); a hairline border, no shadow. Marks as `theme::PILL` pills before the kind: **Official** (namespace
-  `massif`), **Certified**, **Needs mods** (a mod listed). Neutral greys,
-  the accent only for the primary action.
-- **Action**: `Install`; while installing, `widgets::progress` in its place
-  with the percentage; `Installed` (muted, with a check) or `Update` (accent)
-  once installed; `Needs Massif 1.5` (disabled) when the `massif` range
-  excludes this version.
-
-### A package's page
-
-Clicking a card opens its page in the right column (a back arrow returns to
-the list, the list's scroll kept):
+A dialog of the app's kind (`app::modal`), sized to the window (600 to 1040
+points wide). Two columns, as the help has them: the sections on the left
+(*Browse*, *Installed*, *Updates* when there are any, then the categories),
+the content on the right.
 
 ```
-│  ←  Christmas Brushes                                     [ Install ]        │
-│     Massif · Brush pack · CC0-1.0 · 1.0.0 · 42 KB        Official            │
-│  ┌──────────────────────────────────────────────────────┐                    │
-│  │                 preview (‹ 1 / 2 ›)                    │                    │
-│  └──────────────────────────────────────────────────────┘                    │
-│  README, rendered (headings, lists, links, code)                             │
-│                                                                              │
-│  ╭ Details ───────────────────────────────────────────╮                      │
-│  │ Works with        Massif 1.4 and later              │  (widgets::well,    │
-│  │ Minecraft         1.17 and later                    │   widgets::row)     │
-│  │ Needs             Winter Palettes 1.x (installs it) │                      │
-│  │ Mods              Conquest Reforged — open its page │                      │
-│  │ May               Read the open map · Change it     │  ← code only        │
-│  │ Versions          1.0.0 (installed) · 0.9.0         │                      │
-│  │ Source            github.com/…                       │                      │
-│  ╰─────────────────────────────────────────────────────╯                     │
+┌ Workshop ───────────────────────────────────── [ Search the Workshop ] ✕ ┐
+│  Browse            │  ╭──────────────────╮ ╭──────────────────╮           │
+│  Installed     2   │  │ [ preview 16:9 ] │ │ [ preview 16:9 ] │           │
+│  Categories        │  │ Christmas Brushes│ │ Christmas Market │           │
+│  Village Packs     │  │ Official Massif ·│ │ Official Massif ·│           │
+│  Structures        │  │ A snowflake, a … │ │ Striped market … │           │
+│  Brushes           │  │        [Install] │ │      ✓ Installed │           │
+│  Trees · Materials │  ╰──────────────────╯ ╰──────────────────╯           │
+│  Node graphs · …   │                                                       │
+│  Updated 2 min ago ⟳                                                       │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Install / Update / Remove at the top right; Remove is a frameless command
-  that asks through `app::modal` (*Remove Christmas Brushes? Maps that use it
-  keep what they hold.*).
-- For code, the permissions in plain words in the well, and on Install a
-  dialog that lists them again with *Install* and *Cancel*; an update that
-  asks for more lists only the new ones.
-- An uncertified code package says so in one muted line under the title
-  (*Not reviewed by Massif: it was checked automatically only.*), not in a
-  warning colour.
-- The README is rendered by the help's small Markdown renderer (`help.rs`:
-  headings, lists, tables, bold, code), extended with links that open in the
-  browser; images in a README are not fetched (v0).
+- **Cards**: the first preview (or the category's icon), the name, pills
+  (*Official*, *Certified*, *Needs mods*), author and category, two lines of
+  summary, and one action under them: *Install*, a progress bar, *Installed*,
+  *Update*, *Coming later* or *Needs Massif X*. Card radius
+  `theme::CARD_RADIUS`, the preview inset 4 points with `theme::TILE_RADIUS`.
+- **A package's page**: back arrow, name, facts (authors, category, licence,
+  version, size), the previews one at a time, the README rendered by the
+  help's Markdown, a well of details (works with, Minecraft, needs, mods,
+  installed version, tags, source), *Remove…* once installed.
+- **Installed** and **Updates**: rows (icon, name, version, category, action).
+- **States**: offline (the list read last, "Offline: the list is from…"),
+  first read (a message), errors on install as the app's notices.
+- **Updates outside the window**: the index is read at start when older than
+  a day; a dot on the Workshop button when an installed package has an update.
 
-### Installed and Updates
+## The Asset Library (to do, 1.4 or 1.5)
 
-The same list as rows instead of cards (icon, name, version, kind, size,
-action), with `Update all` at the top of Updates. A package installed by hand
-(a folder dropped into `packages/`, see *Developer mode* below) shows with a
-*Local* pill and no update.
+One shared component that shows what is available locally — installed
+packages, Massif's own content, the user's own creations and favourites —
+filtered by the context that opens it, instead of a library per tool:
 
-### States
+- the village brush opens it on Village Packs (and, later, the Building tool
+  on Architecture Packs, Structures and building models);
+- the Structures tool on Structures;
+- the brushes panel on Brushes; the Packs panel on Trees and Materials;
+- the Terrain Generator's *New from template* on Node graphs (whose
+  composites the Node Library already offers);
+- *File ▸ Open* or the home screen on Maps.
 
-- **Offline or GitHub unreachable**: the last index read is shown (cached),
-  with *Offline: the list is from <date>* above it; Installed works fully.
-- **First open without a cache**: a spinner in the content, no skeletons;
-  after 10 s, the error and a *Try again* button.
-- **Errors** on install go to the app's toasts at the bottom right
-  (*Christmas Brushes could not be installed: the file is not what the index
-  says. Nothing was changed.*), never a modal.
-- **Reduce motion**: no spinner animation (a static icon and the text), the
-  progress bar shows the figures.
-
-### Accessibility and size
-
-High contrast from `theme::Palette::of(ui)`; every control reachable by Tab;
-the text sizes of Settings ▸ Accessibility; cards keep their text legible at
-the smallest width (two columns at 600 px, then one).
-
-### Updates outside the window
-
-At start, once a day (as the app's own update check, `update.rs`, in the same
-background thread and cache style), the index is read; when an installed
-package has an update, a dot on *Window ▸ Extensions…* and a count on the
-Updates row. Never an automatic update.
+It reuses the Workshop's card and row widgets (`workshop::card_ui`,
+`list_row`, moved to a shared module), reads `massif_packages::Store` and
+Massif's built-in content through one trait (`AssetSource`: name, category,
+picture, folder), and returns the item picked to the tool. Until it comes,
+the tools read installed packages directly (brushes, village packs, trees,
+materials); structures, node graphs and maps are installed and kept for it.
+Estimate: 6 h for the component and the four first contexts.
 
 ## The Rust side
 
@@ -152,8 +95,8 @@ Updates row. Never an automatic update.
 | `massif-core::zip` (moved out of `pack_file.rs`) | The hand-written, checked zip reader and writer of `.massifpack`, made public for packages: entry count, sizes, inflate ratio, names. `pack_file` uses it from there. |
 | `massif-packages` (new crate) | The store on disk and the registry: `Store` (install, update, remove, list, verify), `Index` (parse, search, resolve dependencies), the download with `ureq` (already a dependency of the app), SHA-256 with `ring` (already in the tree through rustls). No egui. Tested without a network with a local index and zips. |
 | `massif-cli` | `check-package <folder>` (prints what `massif_pkg.py check` prints; the CI may switch to it once a release ships it), `package pack <folder>`, `package install <id> [--version V]`, `package list`. |
-| `massif-app::workshop` (new module) | The window above; each tool's *Get more…* link; the background refresh. |
-| `massif-app` tools | Brushes, SatMap palettes, Packs panel, village brush read installed packages of their kind through `Store::items(kind)`. |
+| `massif-app::workshop` | The Workshop window, the top bar's button, the background refresh, and the list of what is installed that the tools read. |
+| `massif-app` tools | The brushes panel (brush packs), the village brush (village packs), the Packs panel (trees, materials) read what is installed through `workshop::installed(kind)`, until the Asset Library serves them. |
 | `massif-script` | Permissions applied to package code (below). |
 
 ### The store
@@ -222,15 +165,13 @@ Dependencies are resolved by taking, for each id, the newest non-yanked
 version that every range accepts and whose `massif` range accepts the running
 version; when none does, the plan fails naming the packages that disagree.
 
-### Maps and packages
+### Maps and packages (to do)
 
 `World` gets `packages: BTreeMap<Id, Version>` (saved in the `.massif`, empty
 for old maps, ignored by old versions of Massif): what the map's content came
-from (a palette in a graph, a village theme, an object layer from a layer
-pack). On opening, a missing package shows a bar *This map uses Winter
-Palettes 1.0.0. Install it?*; the map opens and works without it, with what
-it already holds. The terrain graph names palettes `<id>/<palette>` and
-keeps the version beside it.
+from (a village theme, a structure, an object layer from a tree pack). On
+opening, a missing package shows a bar *This map uses Christmas Market 0.1.0.
+Install it?*; the map opens and works without it, with what it already holds.
 
 ### Code: sandbox and permissions
 
@@ -262,33 +203,20 @@ folder* and *Reload packages*: a folder dropped into `packages/<id>/dev/`
 loads as a *Local* package, checked the same way, so creators test before
 they open a pull request.
 
-## The 1.4 work, after the 1.3 tag
+## Status (2026-12-02)
 
-Estimates are in focused sessions' hours, building included.
+Built: `massif-core::zip`, `massif-core::package`, the `massif-packages`
+crate (index, store, install, update, remove, verify), `massif-cli
+check-package` and `package`, the Workshop window and button, the tools
+reading brushes, village packs, trees and materials, and the Node Library
+offering the composites of installed node graphs (copied into the graph when
+picked). Tested end to end against
+the published index.
 
-| # | Work | Estimate | Depends on |
-|---|---|---|---|
-| 1 | `massif-core::package`: manifest, kinds, permissions, ranges, `check`, tests against the example packages | 3 h | — |
-| 2 | `massif-core::zip` out of `pack_file.rs`, made public, `pack_file` on it, tests unchanged | 1.5 h | — |
-| 3 | `massif-packages`: store, index, resolve, install/update/remove/verify, with a local index in tests (no network) | 5 h | 1, 2 |
-| 4 | `massif-cli check-package`, `package pack/install/list` | 1.5 h | 1, 3 |
-| 5 | Tools read installed packages: brushes (a group per package), SatMap palettes (with ids saved in graphs), Packs panel (layer packs), village brush, graph templates | 4 h | 3 |
-| 6 | The Extensions window: browse, search, cards, package page, Installed, Updates, states, offscreen renders at 1× and 2× | 6 h | 3 |
-| 7 | Map ↔ packages: `World.packages`, the missing-package bar | 2 h | 3, 5 |
-| 8 | Script packages through Run Script with the manifest's permissions and limits | 3 h | 1, 3 |
-| 9 | Docs: `docs/packages.md` updated with what shipped, help.md, guide; release note | 1.5 h | all |
-| 10 | Repository online: create `Massif-extensions`, push, enable Pages from `gh-pages`, first publish run, branch protection | 0.5 h (user's go) | user |
-| 11 | Christmas content: the Christmas Market's houses, chapel and tavern (1.0.0), a winter graph template, a Christmas brush or two more | 3 h | 10 |
-| 12 | End-to-end test on the real index: install, update, remove on macOS, Windows (CI) and Linux (CI) | 1.5 h | all |
-
-About 32 hours of work. With three or four sessions in parallel (1–2, then
-3–4 and 11, then 5, 6, 7, 8 side by side), it fits from the 1.3 tag to
-Saturday 5 December if the tag lands on 3 December. If it slips, the cut
-line is: 8 (script packages) and the Updates page wait for 1.4.1; browsing,
-installing and the Christmas content ship.
-
-Extensions with an API of their own (nodes, tools, export steps such as
-Water Levels) are after 1.4: the format and the check already reserve them.
+Left, in order: the Asset Library (above), maps recording the packages they
+use, *Get more…* links from the tools into the Workshop on their category,
+architecture packs with the Building tool (1.5), extensions with the
+Extension API, presets and shaders.
 
 ## Decisions taken (2026-12-02)
 
@@ -304,4 +232,9 @@ Water Levels) are after 1.4: the format and the check already reserve them.
 5. **Namespaces**: first come, first served, except names reserved for known
    creators and mods (`reserved.json`).
 6. **Certified**: reviews done by Claude sessions, approved by the user.
-7. **Official content**: CC0 for brushes and palettes, CC-BY-4.0 for builds.
+7. **Official content**: CC0 for brushes, CC-BY-4.0 for builds.
+8. **Name and categories** (the direction note, sections 24 and 25): the
+   *Workshop*, whose categories are Village Packs, Architecture Packs,
+   Structures, Brushes, Trees, Materials, Presets, Node graphs, Shaders,
+   Extensions and Maps. SatMap palettes are not Workshop content. The
+   Workshop discovers and installs; the Asset Library consults and uses.

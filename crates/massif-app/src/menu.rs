@@ -21,6 +21,7 @@ pub enum Command {
     /// it) merged into the map, reviewed first (see `collab`).
     MergeMap,
     ImportPack,
+    Workshop,
     ExportPack,
     FromHeightMap,
     /// A new world from the relief of a real place.
@@ -307,6 +308,7 @@ pub fn menus(state: &State) -> Vec<Menu> {
         Entry::Separator,
         tipped(Command::RunScript, Icon::FileCode, tr!("Run Script…"), map, tr!("A script run on the map: one of Massif's, in Lua, or one of WorldPainter's, as it is")),
         Entry::Separator,
+        tipped(Command::Workshop, Icon::Hammer, tr!("Workshop…"), free, tr!("Village packs, structures, brushes, trees and more, made by the community: discover and install them")),
         tipped(Command::ImportPack, Icon::Import, tr!("Import Pack…"), free, tr!("Add a .massifpack file someone shared to your packs")),
         tipped(Command::ExportPack, Icon::FileDown, tr!("Export Pack…"), map, tr!("Make a .massifpack file of the map's layers, to share")),
     ];
@@ -616,6 +618,7 @@ mod tests {
                 "Export Selection as Schematic…",
                 "Export to Minecraft…",
                 "Run Script…",
+                "Workshop…",
                 "Import Pack…",
                 "Export Pack…",
             ]

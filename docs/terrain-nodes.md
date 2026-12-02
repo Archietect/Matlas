@@ -41,7 +41,7 @@ Every type of node a terrain graph of Massif can use, with its inputs, outputs, 
 
 ### Map — `input.map`
 
-The map as it is: its ground, its water, its terrains, biomes and painted layers, read again whenever the map changes. Start from the map you painted or imported: run erosion over it, put rivers in its valleys, colour it from its relief, keep its terrains where a mask says. Water is 1 where water lies over the ground, Level the water's surface. The levels the graph writes itself are left out. Applied to a graph area, it reads the map under the area as it was before the area's first Apply, and Area is the area's own mask: 1 inside, fading to 0 across its border. Layer is the layer named in its setting (a ground cover or an object layer) as a mask. Border is 1 across the area's border, 0 at its outline and where the area is whole: where to carve or roughen the land the area meets.
+The map as it is: its ground, its water, its terrains, biomes and painted layers, read again whenever the map changes. Start from the map you painted or imported: run erosion over it, put rivers in its valleys, colour it from its relief, keep its terrains where a mask says. Water is 1 where water lies over the ground, Level the water's surface. The levels the graph writes itself are left out. Applied to a graph area, it reads the map under the area as it was before the area's first Apply, and Area is the area's own mask: 1 inside, fading to 0 across its border. Layer is the layer named in its setting (a ground cover or an object layer) as a mask.
 
 It reads the map as it is, and follows it when it changes.
 
@@ -55,7 +55,6 @@ Outputs:
 - `color` (color) — The terrains' colours.
 - `area` (mask) — 1 inside the graph area applied, fading to 0 across its border; 1 everywhere for the whole map.
 - `layer` (mask) — Where the layer the setting names is painted, 0 to 1.
-- `border` (mask) — 1 across the graph area's border, fading to 0 at its outline and where the area is whole; 0 for the whole map.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -1499,7 +1498,7 @@ Outputs:
 }
 ```
 
-### Micro erosion — `erosion.micro@2`
+### Micro erosion — `erosion.micro`
 
 Fine rills and gullies cut down every slope, side by side and branching, their debris laid at the slopes' feet: the last texture of an eroded relief. Gives an eroded relief its fine texture: on every slope the rain gathers into rills a few blocks apart that run straight down, join and cut gullies, while what they wear away settles where the slope eases. It leaves the large valleys as they are, so use it after Erosion (or on any relief already shaped). Scale is how far apart the gullies are; Strength how deep they cut; Debris how much of what they cut stays at the slopes' feet rather than going down the rivers. Hardness keeps some rock smooth; Mask says where it acts.
 
@@ -1531,14 +1530,14 @@ Outputs:
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "micro": { "type": "erosion.micro@2", "inputs": { "height": "relief" } },
+    "micro": { "type": "erosion.micro", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "micro" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
   }
 }
 ```
 
-### Rock slide — `erosion.rockslide@2`
+### Rock slide — `erosion.rockslide`
 
 Steep faces shed rock down their chutes, left bare and sharp above aprons and cones of scree at the angle of repose. What frost and gravity do to mountains: slopes steeper than Cliff angle are bare rock that sheds, more down the hollows of the faces (chutes) than off their ribs. The rock falls while the ground is steeper than the talus angle, then gathers at the faces' feet into aprons and cones standing at that angle, burying the foot of the cliffs. Amount is how much rock the faces shed, in blocks of retreat; Reach how far the scree may spread. Use it after Erosion and Micro erosion; colour the Scree and Rock masks as gravel and stone.
 
@@ -1572,7 +1571,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "rockslide" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "rockslide": { "type": "erosion.rockslide@2", "inputs": { "height": "relief" } }
+    "rockslide": { "type": "erosion.rockslide", "inputs": { "height": "relief" } }
   }
 }
 ```

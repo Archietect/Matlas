@@ -447,25 +447,11 @@ what the map shows:
   slopes, moss in the shade, bleached rock in the sun: one stroke each.
 - **Curvature**: hollows or bumps, deeper than a number of blocks compared
   with the columns around.
-- **Keep away**: nothing within a distance of what you list — no tree on or
-  beside a village's fences, no grass on its paths, nothing at the water's
-  edge. **Add** offers **Any structure** (any block a structure sets over
-  the ground, not its halls under it), families of blocks (**Any fence**,
-  wall, path, door, bed, torch; type another word for any block whose name
-  holds it), each block the map's structures set (an oak fence alone, not
-  its gate), and water, terrains, biomes and layers. The **distance** is in
-  blocks, straight-line: next to a fence is 1 away, so 5 leaves the five
-  columns on either side bare. A **soft edge** brings the brush back over
-  that many blocks beyond, rather than at once. The brush outline hatches
-  the columns it leaves alone, denser the less it acts there.
 
 The options are read by squares of 4 × 4 tiles in parallel, each with the
 ring of columns around it its tests need, so that a brush of any size takes
 little memory; slopes are fitted from sums along the rows, then down the
-columns, a few additions a column rather than the 81 of the square. Keep
-away measures the exact distance to the nearest block it names (two passes
-over the square and its reach around it), and finds the blocks of each
-structure once, then reads them from memory dab after dab.
+columns, a few additions a column rather than the 81 of the square.
 
 ### Pencil
 
@@ -523,12 +509,6 @@ them: a terrain (the one picked in Terrain or Blocks), a band of heights, or
 slopes steeper or gentler than an angle. It combines with the selection as the
 mode buttons say, so "the grass between 70 and 90" is a Terrain selection,
 then a Height one with Intersect.
-
-**Around blocks** lists blocks, structures, water, terrains or layers as the
-brushes' Keep away does, with a distance and a soft edge: **Grow around**
-adds every column within that distance of them to the selection, **Exclude
-around** takes them out of it — select a field, exclude around its fences,
-and paint crops right up to them without touching them.
 
 **All**, **Invert** and **Deselect** are in Tool Settings and in the Edit menu
 (⌘A, ⇧⌘I, ⌘D; Ctrl on Windows and Linux). Every change of the selection is a
@@ -2074,9 +2054,6 @@ has a switch and a density, 100 % being as the game has it, up to 200 %.
   painted keeps them; on, the families ticked are laid again from scratch
   over them. Locked layers are never touched.
 - **Seed**, with its dice: the same seed lays the same map.
-- **Keep away from blocks**: nothing laid within a distance of what is
-  listed, as a brush's Keep away (Any structure at first: the villages
-  laid in the same run count, so their fences and paths stay clear).
 
 The preview reads a sample of the map and says how much of the land each
 family covers, the layers it paints and how many village sites it found.

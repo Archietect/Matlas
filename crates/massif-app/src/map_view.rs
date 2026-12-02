@@ -160,22 +160,6 @@ enum RiverHit {
     Course(usize),
 }
 
-/// The widest brush (in blocks) whose "Keep away from…" is hatched column
-/// by column: a wider one every few columns.
-const KEEP_PREVIEW_MAX: i32 = 512;
-
-/// The hatching of "Keep away from…" under the brush: for the block, the
-/// reach and the revision it was drawn for, and its corners.
-type KeepHatch = ((i32, i32, i32, u64), egui::TextureHandle, [i32; 4]);
-
-/// The weights of "Keep away from…" around the pointer, for the filter,
-/// map and revision of `key`.
-struct KeepWeights {
-    key: (String, u64, usize, u64),
-    rect: massif_core::coords::BlockRect,
-    weights: Vec<u8>,
-}
-
 /// What the automatic tools would change under the brush: the new terrain
 /// (or biome) of each column, drawn over the map before painting.
 struct AutoPreview {
@@ -309,12 +293,6 @@ pub struct MapView {
     spring_rest: Option<((i32, i32, u64), f64)>,
     auto_preview: Option<AutoPreview>,
     auto_classes: Option<AutoClasses>,
-    /// "Keep away from…" under the brush: the weights over a square
-    /// around the pointer, kept while the pointer stays inside it and the
-    /// map and the filter are as they were, and the hatching drawn from
-    /// them for the block it was last drawn at.
-    keep_weights: Option<KeepWeights>,
-    keep_hatch: Option<KeepHatch>,
     /// Where the view is gliding to: a zoom (around a point of the screen)
     /// or a framing, reached over a few frames.
     goal: Option<Goal>,
@@ -396,8 +374,6 @@ impl Default for MapView {
             spring: None,
             spring_rest: None,
             auto_preview: None,
-            keep_weights: None,
-            keep_hatch: None,
             auto_classes: None,
             goal: None,
             velocity: Vec2::ZERO,
@@ -890,77 +866,6 @@ impl MapView {
         }
         if let Some(summary) = self.auto_preview.as_ref().and_then(|a| a.summary.as_ref()) {
             Self::auto_legend(painter, canvas, doc, biomes, summary);
-        }
-    }
-
-    /// Whether the brush hatches columns "Keep away from…" leaves alone.
-    #[cfg(test)]
-    pub fn keep_hatched(&self) -> bool {
-        self.keep_hatch.is_some()
-    }
-
-    /// Hatch the columns under the brush where "Keep away from…" stops it,
-    /// the more densely the less it lets through. The weights are worked
-    /// out for a square around the pointer and kept while the pointer stays
-    /// in it, the map and the filter unchanged; a brush wider than
-    /// [`KEEP_PREVIEW_MAX`] blocks is hatched every few columns.
-    #[allow(clippy::too_many_arguments)]
-    fn show_keep_away(&mut self, ctx: &egui::Context, land: &[egui::Painter], canvas: Rect, doc: &Document, keep: &massif_core::keep_away::KeepAway, reach: f32, at: (f64, f64)) {
-        let (bx, bz) = (at.0.floor() as i32, at.1.floor() as i32);
-        let r = reach.ceil().max(1.0) as i32;
-        let step = ((2 * r + 1) / KEEP_PREVIEW_MAX + 1).max(1);
-        let want = massif_core::coords::BlockRect::new(bx - r, bz - r, bx + r + 1, bz + r + 1);
-        let key = (format!("{keep:?}"), doc.generation, doc.dim, doc.revision);
-        let fresh = self.keep_weights.as_ref().is_some_and(|k| k.key == key && k.rect.intersect(&want) == want);
-        if !fresh {
-            // Room around the brush, so that moving it reads nothing again.
-            let margin = (r / 2).clamp(32, 256);
-            let rect = want.expand(margin);
-            let weights = keep.weights(doc.dimension(), rect);
-            self.keep_weights = Some(KeepWeights { key, rect, weights });
-            self.keep_hatch = None;
-        }
-        let cache = self.keep_weights.as_ref().expect("just set");
-        let hkey = (bx, bz, r, doc.revision);
-        if self.keep_hatch.as_ref().is_none_or(|h| h.0 != hkey) {
-            let n = ((2 * r + 1 + step - 1) / step) as usize;
-            let mut pixels = vec![Color32::TRANSPARENT; n * n];
-            let mut any = false;
-            let w = cache.rect.width() as usize;
-            for j in 0..n {
-                for i in 0..n {
-                    let (x, z) = (want.x0 + i as i32 * step, want.z0 + j as i32 * step);
-                    let (dx, dz) = ((x - bx) as f32, (z - bz) as f32);
-                    if dx * dx + dz * dz > reach * reach + 1.0 {
-                        continue;
-                    }
-                    let v = cache.weights[(z - cache.rect.z0) as usize * w + (x - cache.rect.x0) as usize];
-                    if v == 255 {
-                        continue;
-                    }
-                    any = true;
-                    let shut = 1.0 - v as f32 / 255.0;
-                    // Diagonal stripes, dark over light ground and light over dark.
-                    let stripe = (i + j) % 4 < 2;
-                    pixels[j * n + i] = if stripe { Color32::from_black_alpha((150.0 * shut) as u8) } else { Color32::from_white_alpha((60.0 * shut) as u8) };
-                }
-            }
-            let rect = [want.x0, want.z0, want.x0 + n as i32 * step, want.z0 + n as i32 * step];
-            if any {
-                let texture = ctx.load_texture("keep away", egui::ColorImage::new([n, n], pixels), egui::TextureOptions::NEAREST);
-                self.keep_hatch = Some((hkey, texture, rect));
-            } else {
-                self.keep_hatch = None;
-                return;
-            }
-        }
-        if let Some((_, texture, rect)) = &self.keep_hatch {
-            let min = self.to_screen(canvas, rect[0] as f64, rect[1] as f64);
-            let max = self.to_screen(canvas, rect[2] as f64, rect[3] as f64);
-            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-            for p in land {
-                p.image(texture.id(), Rect::from_min_max(min, max), uv, Color32::WHITE);
-            }
         }
     }
 
@@ -2424,13 +2329,6 @@ impl MapView {
                     } else if noise {
                         self.show_pattern_preview(ui.ctx(), &land, canvas, doc, tools, (x, z));
                     }
-                }
-                // Where "Keep away from…" stops the brush, hatched.
-                if let Some((x, z)) = world_pointer
-                    && !tools.tool.is_select()
-                    && let Some(keep) = tools.filter.keep_away.as_ref().filter(|k| k.is_active())
-                {
-                    self.show_keep_away(ui.ctx(), &land, canvas, doc, keep, brush.reach(), (x, z));
                 }
                 // How hard the brush presses: lighter where it presses
                 // more, with a line at a quarter, a half and three quarters

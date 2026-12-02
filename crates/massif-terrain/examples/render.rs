@@ -57,30 +57,6 @@ fn main() {
     let grid = engine.region(&c, out, lod, rect, &never).expect("the graph evaluates");
     let ms = started.elapsed().as_secs_f64() * 1000.0;
     let (lo, hi) = grid.range();
-    if std::env::var_os("MASSIF_RENDER_PITS").is_some() {
-        // Pits: samples lower than all eight neighbours by a quarter block.
-        let n = grid.rect.w as usize;
-        let h = grid.plane(0);
-        let mut pits = 0;
-        for z in 1..n - 1 {
-            for x in 1..n - 1 {
-                let c = h[z * n + x];
-                if (-1i32..=1).all(|dz| (-1i32..=1).all(|dx| (dx == 0 && dz == 0) || h[(z as i32 + dz) as usize * n + (x as i32 + dx) as usize] > c + 0.25)) {
-                    pits += 1;
-                }
-            }
-        }
-        let mut bumps = 0;
-        for z in 1..n - 1 {
-            for x in 1..n - 1 {
-                let c = h[z * n + x];
-                if (-1i32..=1).all(|dz| (-1i32..=1).all(|dx| (dx == 0 && dz == 0) || h[(z as i32 + dz) as usize * n + (x as i32 + dx) as usize] < c - 0.25)) {
-                    bumps += 1;
-                }
-            }
-        }
-        eprintln!("pits: {pits}, bumps: {bumps} ({:.3} and {:.3} per 1000 samples)", pits as f64 * 1000.0 / (n * n) as f64, bumps as f64 * 1000.0 / (n * n) as f64);
-    }
     eprintln!("{}² at level {lod} on {} in {ms:.0} ms; heights {lo:.0} to {hi:.0}", grid.rect.w, engine.gpu_name().unwrap_or("the CPU"));
     let mut nodes: Vec<(String, (u64, f64))> = engine.counters.by_node.lock().unwrap().iter().map(|(k, v)| (k.clone(), *v)).collect();
     nodes.sort_by(|a, b| b.1.1.total_cmp(&a.1.1));
