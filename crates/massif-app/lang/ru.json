@@ -4241,5 +4241,8 @@
   "many": "{n} мест",
   "other": "{n} мест"
  },
- "{share} of the map": "{share} карты"
+ "{share} of the map": "{share} карты",
+ "a few seconds left": "осталось несколько секунд",
+ "about {s} s left": "осталось около {s} с",
+ "about {m} min left": "осталось около {m} мин"
 }

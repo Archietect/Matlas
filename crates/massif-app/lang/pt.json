@@ -4261,5 +4261,8 @@
   "one": "{n} local",
   "other": "{n} locais"
  },
- "{share} of the map": "{share} do mapa"
+ "{share} of the map": "{share} do mapa",
+ "a few seconds left": "faltam alguns segundos",
+ "about {s} s left": "faltam cerca de {s} s",
+ "about {m} min left": "faltam cerca de {m} min"
 }

@@ -1557,24 +1557,48 @@ fn apply_speed() {
         graph.terrain.size = Some(size as _);
         let tiles = size / massif_core::TILE_SIZE;
         let mut best: Option<(f64, f64, super::apply::Timings)> = None;
+        let mut kept: Option<Arc<Engine>> = None;
         for _ in 0..runs {
             let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: tiles, tiles_z: tiles, landform: massif_core::generate::Landform::Flat, ..Default::default() });
             let mut doc = crate::doc::Document::new(world, None, 1);
             // On the graphics card, as the app's (MASSIF_APPLY_CPU: without).
-            let gpu = if std::env::var_os("MASSIF_APPLY_CPU").is_some() { None } else { Gpu::headless() };
-            let engine = Arc::new(match gpu {
-                Some(gpu) => Engine::with_gpu(gpu, Default::default()),
-                None => Engine::new(Default::default()),
-            });
+            // With MASSIF_APPLY_TIMELINE one engine for the runs, its cache
+            // emptied before each: what it measured stays, as in the app.
+            let engine = match (&kept, std::env::var_os("MASSIF_APPLY_TIMELINE")) {
+                (Some(e), Some(_)) => {
+                    e.clear();
+                    Arc::clone(e)
+                }
+                _ => {
+                    let gpu = if std::env::var_os("MASSIF_APPLY_CPU").is_some() { None } else { Gpu::headless() };
+                    let e = Arc::new(match gpu {
+                        Some(gpu) => Engine::with_gpu(gpu, Default::default()),
+                        None => Engine::new(Default::default()),
+                    });
+                    kept = Some(e.clone());
+                    e
+                }
+            };
             let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
             let (t0, c0) = (std::time::Instant::now(), cpu());
             let mut a = super::apply::Applying::start(engine.clone(), &graph, &mut doc, env, 1, false).unwrap();
+            // What the dialog's bar shows, over time (MASSIF_APPLY_TIMELINE).
+            let mut line = Vec::new();
+            let mut next = 0.0;
             let done = loop {
                 if let Some(r) = a.step(&mut doc, &blocks, None) {
                     break r.unwrap();
                 }
+                let t = t0.elapsed().as_secs_f32();
+                if t >= next {
+                    line.push(format!("{t:.1}s {:.0}%", a.progress() * 100.0));
+                    next += 0.5;
+                }
                 std::thread::sleep(std::time::Duration::from_millis(1));
             };
+            if std::env::var_os("MASSIF_APPLY_TIMELINE").is_some() {
+                eprintln!("TIMELINE apply {size}²: {}", line.join(" · "));
+            }
             if std::env::var_os("MASSIF_APPLY_NODES").is_some() {
                 let mut nodes: Vec<(String, (u64, f64))> = engine.counters.by_node.lock().unwrap().iter().map(|(k, v)| (k.clone(), *v)).collect();
                 nodes.sort_by(|a, b| b.1.1.total_cmp(&a.1.1));

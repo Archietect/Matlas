@@ -404,6 +404,11 @@ pub fn outputs(engine: &Engine, c: &Compiled, lod: u8, cancel: Cancel) -> Result
 /// with, window after window, each holding only its own samples (and the
 /// engine's cache, under its budget).
 pub fn outputs_in(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
+    outputs_in_metered(engine, c, lod, window, cancel, None)
+}
+
+/// [`outputs_in`], saying how far it is on `meter`.
+pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: Cancel, meter: Option<&Arc<crate::engine::Meter>>) -> Result<(Extent, Outputs), EvalError> {
     let whole = window;
     debug_assert_eq!(whole.w, whole.h, "a square window");
     let n = whole.w as usize;
@@ -426,7 +431,7 @@ pub fn outputs_in(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: 
         names.push("terrain".to_owned());
         srcs.push(src);
     }
-    let made: std::collections::HashMap<&str, Grid> = names.iter().map(String::as_str).zip(engine.regions(c, &srcs, lod, whole, cancel)?).collect();
+    let made: std::collections::HashMap<&str, Grid> = names.iter().map(String::as_str).zip(engine.regions_metered(c, &srcs, lod, whole, cancel, meter)?).collect();
     let grid = |name: &str| -> Result<Option<Grid>, EvalError> { Ok(made.get(name).cloned()) };
     let mut out = Outputs::default();
     let heights = grid("height")?;

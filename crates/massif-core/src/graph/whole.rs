@@ -213,13 +213,15 @@ pub fn reshape_ground(edit: &mut Edit, op: &Reshape, sea: i32, bed: Option<Terra
     // Only the tiles of the selection, when there is one.
     let selection = edit.dim().selection.clone();
     let positions: Vec<TilePos> = edit.level().positions().filter(|p| selection.as_ref().is_none_or(|s| s.tile(*p).is_some())).collect();
-    // Steps: three a tile for working out the change, one a tile for
-    // writing it.
+    // Steps: three a tile for working out the change when a node of the
+    // graph runs over the whole map, none for a change of the relief, which
+    // is worked out at once (as measured); one a tile for writing it.
     let count = positions.len().max(1);
-    steps.total.store(4 * count, Ordering::Relaxed);
+    let work = if matches!(op, Reshape::Filter(_)) { 3 } else { 0 };
+    steps.total.store((work + 1) * count, Ordering::Relaxed);
     steps.done.store(0, Ordering::Relaxed);
     let Some(rect) = map_rect(edit) else { return Changes::default() };
-    let worked = |f: f32| steps.done.store((f.clamp(0.0, 1.0) * 3.0 * count as f32) as usize, Ordering::Relaxed);
+    let worked = |f: f32| steps.done.store((f.clamp(0.0, 1.0) * (work * count) as f32) as usize, Ordering::Relaxed);
     let Some(change) = change_of(edit.dim(), rect, op, sea, WHOLE_MAX, &steps.cancel, &worked) else {
         return Changes {
             cancelled: true,
@@ -227,7 +229,7 @@ pub fn reshape_ground(edit: &mut Edit, op: &Reshape, sea: i32, bed: Option<Terra
         };
     };
     let beds_painted = bed.is_some() && matches!(&change, Change::Samples { beds: Some(_), .. });
-    steps.done.store(3 * count, Ordering::Relaxed);
+    steps.done.store(work * count, Ordering::Relaxed);
     let (min_y, max_y) = (edit.dim().min_y as f32, (edit.dim().max_y - 1) as f32);
     let everywhere = BlockRect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX);
     let changed = AtomicUsize::new(0);

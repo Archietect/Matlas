@@ -4264,5 +4264,8 @@
   "one": "{n} Ort",
   "other": "{n} Orte"
  },
- "{share} of the map": "{share} der Karte"
+ "{share} of the map": "{share} der Karte",
+ "a few seconds left": "noch wenige Sekunden",
+ "about {s} s left": "noch etwa {s} s",
+ "about {m} min left": "noch etwa {m} min"
 }

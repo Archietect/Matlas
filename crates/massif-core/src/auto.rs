@@ -1268,23 +1268,39 @@ fn over_the_map(
 /// are written, so that the step to undo holds them alone.
 pub fn replace_terrain(edit: &mut Edit, from: u16, to: u16, steps: &Steps) -> Changes {
     let selection = edit.dim().selection.clone();
+    steps.done.store(0, Ordering::Relaxed);
+    if from == to {
+        return Changes::default();
+    }
+    // The tiles that have `from`, found in parallel, a few thousand at a
+    // time. Steps: one a tile read, two a tile written (as measured); the
+    // tiles to write are guessed from those found so far until all are read.
     let positions: Vec<TilePos> = {
         let ground = edit.dim().ground();
-        ground
-            .positions()
-            .filter(|p| selection.as_ref().is_none_or(|s| s.tile(*p).is_some()))
-            .filter(|&p| ground.view(p).is_some_and(|t| t.terrain.dense().contains(&from)))
-            .collect()
+        let all: Vec<TilePos> = ground.positions().filter(|p| selection.as_ref().is_none_or(|s| s.tile(*p).is_some())).collect();
+        let n = all.len();
+        steps.total.store(3 * n.max(1), Ordering::Relaxed);
+        let mut found = Vec::new();
+        let mut read = 0;
+        for chunk in all.chunks(4096) {
+            if steps.cancel.load(Ordering::Relaxed) {
+                return Changes { cancelled: true, ..Changes::default() };
+            }
+            found.extend(chunk.par_iter().copied().filter(|&p| ground.view(p).is_some_and(|t| t.terrain.dense().contains(&from))).collect::<Vec<_>>());
+            read += chunk.len();
+            steps.total.store(n + 2 * found.len() * n / read, Ordering::Relaxed);
+            steps.done.store(read, Ordering::Relaxed);
+        }
+        steps.total.store(n + 2 * found.len(), Ordering::Relaxed);
+        found
     };
-    steps.total.store(positions.len(), Ordering::Relaxed);
-    steps.done.store(0, Ordering::Relaxed);
     let everywhere = BlockRect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX);
     let changed = AtomicUsize::new(0);
     let mut touched = Vec::new();
     let mut cancelled = false;
     for batch in positions.chunks(BATCH * 4) {
-        if steps.cancel.load(Ordering::Relaxed) || from == to {
-            cancelled = from != to;
+        if steps.cancel.load(Ordering::Relaxed) {
+            cancelled = true;
             break;
         }
         edit.warm(batch);
@@ -1310,8 +1326,8 @@ pub fn replace_terrain(edit: &mut Edit, from: u16, to: u16, steps: &Steps) -> Ch
                 changed.fetch_add(n, Ordering::Relaxed);
                 edited.lock().expect("no panic while held").push(pos);
             }
+            steps.done.fetch_add(2, Ordering::Relaxed);
         });
-        steps.done.fetch_add(batch.len(), Ordering::Relaxed);
         touched.extend(edited.into_inner().expect("no panic while held"));
         edit.cool(KEEP_HOT);
     }

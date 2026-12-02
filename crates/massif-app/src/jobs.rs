@@ -1342,4 +1342,74 @@ mod tests {
         assert!(target.join("level.dat").is_file());
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// How far each whole-map command says it is, over time, on a map of
+    /// MASSIF_PROGRESS_TILES² tiles (a .massif with MASSIF_PROGRESS_WORLD):
+    /// what the bar shows, sampled every 100 ms, printed as a timeline.
+    #[test]
+    fn whole_map_progress_timelines() {
+        let mut world = match (std::env::var_os("MASSIF_PROGRESS_WORLD"), std::env::var("MASSIF_PROGRESS_TILES").ok().and_then(|v| v.parse::<i32>().ok())) {
+            (Some(path), _) => massif_format::load(std::path::Path::new(&path)).expect("the map opens"),
+            (None, Some(tiles)) => massif_core::generate::generate(&GenParams { tiles_x: tiles, tiles_z: tiles, landform: massif_core::generate::Landform::Islands, ..GenParams::default() }),
+            _ => return,
+        };
+        let ctx = egui::Context::default();
+        let reg = world.registry.clone();
+        let reg = &reg;
+        let grass = reg.terrain_by_name("Grass").map_or(0, |t| t.0);
+        let sand = reg.terrain_by_name("Sand").map_or(1, |t| t.0);
+        let snow = reg.terrain_by_name("Snow").unwrap_or(massif_core::registry::TerrainId(sand));
+        // The terrain of the map's first tile, to replace one found widely.
+        let ground = world.dims[0].ground();
+        let common = ground.positions().min_by_key(|p| (p.z, p.x)).and_then(|p| ground.view(p)).map_or(grass, |t| t.terrain.get(0));
+        let only = std::env::var("MASSIF_PROGRESS_ONLY").ok();
+        type Run<'a> = Box<dyn Fn(&mut World) -> Job + 'a>;
+        let runs: Vec<(&str, Run)> = vec![
+            ("auto-biomes", Box::new(|w: &mut World| Job::auto(&ctx, w.snapshot(), 0, Default::default(), true, 1))),
+            ("auto-paint", Box::new(|w: &mut World| Job::auto(&ctx, w.snapshot(), 0, Default::default(), false, 1))),
+            ("populate", Box::new(|w: &mut World| Job::populate(&ctx, w.snapshot(), 0, Default::default(), Default::default(), None, Vec::new(), None, 1))),
+            ("snowfall", Box::new(|w: &mut World| Job::snowfall(&ctx, w.snapshot(), 0, Default::default(), snow, 1))),
+            ("relief", Box::new(|w: &mut World| Job::reshape(&ctx, w.snapshot(), 0, massif_core::graph::Reshape::Relief { scale: 1.2, shift: 0.0 }, None, 1))),
+            ("replace", Box::new(|w: &mut World| Job::replace_terrain(&ctx, w.snapshot(), 0, common, if common == sand { grass } else { sand }, 1))),
+            ("noise-paint", Box::new(|w: &mut World| Job::pattern(&ctx, w.snapshot(), 0, 0, Default::default(), Default::default(), 1))),
+        ];
+        for (name, run) in runs {
+            if only.as_deref().is_some_and(|o| !o.split(',').any(|n| n == name)) {
+                continue;
+            }
+            let started = Instant::now();
+            let job = run(&mut world);
+            let mut samples: Vec<(f32, f32)> = Vec::new();
+            loop {
+                let f = job.progress.as_ref().map_or(0.0, |p| p.fraction());
+                samples.push((started.elapsed().as_secs_f32(), f));
+                if job.poll().is_some() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let total = started.elapsed().as_secs_f32();
+            // The longest time the figure stood still, and its largest leap.
+            let (mut still, mut since, mut leap, mut last) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+            for &(t, f) in &samples {
+                if f > last + 0.002 {
+                    leap = leap.max(f - last);
+                    last = f;
+                    since = t;
+                }
+                still = still.max(t - since);
+            }
+            still = still.max(total - since);
+            let first = samples.iter().find(|s| s.1 > 0.0).map_or(total, |s| s.0);
+            let mut line = Vec::new();
+            let mut next = 0.0;
+            for &(t, f) in &samples {
+                if t >= next {
+                    line.push(format!("{:.0}s {:.0}%", t, f * 100.0));
+                    next += (total / 12.0).max(0.5);
+                }
+            }
+            eprintln!("TIMELINE {name}: {total:.1} s, first figure at {first:.1} s, longest still {still:.1} s, largest leap {:.0}% | {}", leap * 100.0, line.join(" · "));
+        }
+    }
 }

@@ -598,12 +598,28 @@ pub fn progress(ui: &mut Ui, fraction: Option<f32>, width: f32) -> Response {
         info
     });
     let bar = Rect::from_min_max(pos2(rect.left(), rect.center().y - crate::loader::BAR_H / 2.0), pos2(rect.right() - label_w, rect.center().y + crate::loader::BAR_H / 2.0));
-    crate::loader::paint_bar(ui, bar, fraction);
-    if let Some(f) = fraction {
+    // What the work reports, eased and kept moving between its figures.
+    let now = ui.input(|i| i.time);
+    let shown = fraction.map(|f| {
+        let still = theme::reduce_motion(ui.ctx());
+        let mut s = ui.ctx().data(|d| d.get_temp::<crate::loader::Smooth>(response.id)).unwrap_or_else(|| crate::loader::Smooth::new(f, now));
+        let v = s.show(f, now, still);
+        ui.ctx().data_mut(|d| d.insert_temp(response.id, s));
+        (v, s.waiting(now))
+    });
+    crate::loader::paint_bar_waiting(ui, bar, shown.map(|s| s.0), shown.is_some_and(|s| s.1));
+    if let Some((f, _)) = shown {
         let text = format!("{}%", (f.clamp(0.0, 1.0) * 100.0).floor() as u32);
         ui.painter().text(pos2(rect.right(), rect.center().y), Align2::RIGHT_CENTER, text, font, pal.weak);
     }
     response
+}
+
+/// The time left of the work [`progress`] showed as `bar` (its response),
+/// in words, once it can be told: "about 40 s left".
+pub fn progress_left(ui: &Ui, bar: &Response) -> Option<String> {
+    let now = ui.input(|i| i.time);
+    ui.ctx().data(|d| d.get_temp::<crate::loader::Smooth>(bar.id)).and_then(|s| s.left(now)).map(crate::loader::time_left)
 }
 
 /// A progress bar of dots drawn over `rect`, without its share: see [`progress`].

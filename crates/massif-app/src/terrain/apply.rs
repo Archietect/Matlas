@@ -44,11 +44,23 @@ pub enum Phase {
     Villages,
 }
 
+/// How far the making of the windows is: the engine's work on the window
+/// under way, and the work the first window planned (all of it, and the
+/// part simulations over the whole terrain weigh, found in the cache by
+/// the next windows).
+#[derive(Default)]
+struct Gauge {
+    meter: Arc<massif_terrain::engine::Meter>,
+    first: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+}
+
 /// An Apply under way.
 pub struct Applying {
     rx: Receiver<Msg>,
     cancel: Arc<AtomicBool>,
     made: Arc<AtomicUsize>,
+    /// How far the window being made is, and what the first one weighed.
+    gauge: Arc<Gauge>,
     /// Nanoseconds the thread took making the windows.
     making: Arc<std::sync::atomic::AtomicU64>,
     timings: Timings,
@@ -174,12 +186,13 @@ impl Applying {
         let kept = Some(massif_terrain::underground::HandEdits::capture(&compiled, doc.dimension()));
         doc.history.begin(t!("Apply the terrain graph"), doc.dim);
         let making = Arc::new(std::sync::atomic::AtomicU64::new(0));
-        let (e, c, stop, count, took) = (engine.clone(), compiled.clone(), cancel.clone(), made.clone(), making.clone());
+        let gauge = Arc::new(Gauge::default());
+        let (e, c, stop, count, took, g) = (engine.clone(), compiled.clone(), cancel.clone(), made.clone(), making.clone(), gauge.clone());
         std::thread::Builder::new()
             .name("terrain apply".into())
-            .spawn(move || work(e, c, side, cells, only, tx, stop, count, took))
+            .spawn(move || work(e, c, side, cells, only, tx, stop, count, took, g))
             .map_err(|e| e.to_string())?;
-        Ok(Applying { rx, cancel, made, making, timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept })
+        Ok(Applying { rx, cancel, made, gauge, making, timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept })
     }
 
     /// Stops it: what was written is taken back.
@@ -190,7 +203,26 @@ impl Applying {
 
     /// How far it is, from 0 to 1.
     pub fn progress(&self) -> f32 {
-        let terrain = (self.written as f32 + 0.5 * self.made.load(Ordering::Relaxed).saturating_sub(self.written) as f32) / self.windows.max(1) as f32;
+        let windows = self.windows.max(1) as f64;
+        let made = self.made.load(Ordering::Relaxed);
+        let meter = &self.gauge.meter;
+        // The first window makes the simulations over the whole terrain as
+        // well: it weighs its work, the next ones its work without them.
+        let (w1, g1) = match made {
+            0 => (meter.total.load(Ordering::Relaxed), meter.whole.load(Ordering::Relaxed)),
+            _ => (self.gauge.first.0.load(Ordering::Relaxed), self.gauge.first.1.load(Ordering::Relaxed)),
+        };
+        let first = if windows <= 1.0 || w1 == 0 { 1.0 / windows } else { w1 as f64 / (w1 as f64 + (windows - 1.0) * w1.saturating_sub(g1).max(w1 / 20) as f64) };
+        let rest = if windows > 1.0 { (1.0 - first) / (windows - 1.0) } else { 0.0 };
+        let within = if (made as f64) < windows { meter.fraction() as f64 } else { 0.0 };
+        let making = match made {
+            0 => first * within,
+            m => (first + rest * (m - 1) as f64 + rest * within).min(1.0),
+        };
+        // Making takes most of the time, writing on the interface's thread
+        // the rest (as measured: 5.1 s and 0.6 s at 4096², 9.4 s and 3.1 s
+        // at 8192², side by side).
+        let terrain = (0.8 * making + 0.2 * self.written as f64 / windows) as f32;
         match self.phase {
             Phase::Terrain => 0.85 * terrain.min(1.0),
             Phase::Underground => 0.88,
@@ -415,10 +447,10 @@ fn own_rect(space: &massif_terrain::space::Space, side: u32, wx: u32, wz: u32) -
 }
 
 #[allow(clippy::too_many_arguments)]
-fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, cells: Vec<(u32, u32)>, only: Option<BlockRect>, tx: SyncSender<Msg>, stop: Arc<AtomicBool>, made: Arc<AtomicUsize>, took: Arc<std::sync::atomic::AtomicU64>) {
+fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, cells: Vec<(u32, u32)>, only: Option<BlockRect>, tx: SyncSender<Msg>, stop: Arc<AtomicBool>, made: Arc<AtomicUsize>, took: Arc<std::sync::atomic::AtomicU64>, gauge: Arc<Gauge>) {
     let cancel = || stop.load(Ordering::Relaxed);
     let n = c.space.samples(0);
-    for (wx, wz) in cells {
+    for (k, (wx, wz)) in cells.into_iter().enumerate() {
         if cancel() {
             return;
         }
@@ -429,7 +461,8 @@ fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, cells: Vec<(u32, u32)>
         let z = (wz * side).min(n - side);
         let rect = Rect::new(x as i32, z as i32, side, side);
         let t = Instant::now();
-        let out = match massif_terrain::world::outputs_in(&engine, &c, 0, rect, &cancel) {
+        gauge.meter.reset();
+        let out = match massif_terrain::world::outputs_in_metered(&engine, &c, 0, rect, &cancel, Some(&gauge.meter)) {
             Ok((extent, out)) => (extent, out),
             Err(e) => {
                 let _ = tx.send(Msg::Failed(e.to_string()));
@@ -442,6 +475,10 @@ fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, cells: Vec<(u32, u32)>
             bx >= own.x0 && bz >= own.z0 && bx < own.x1 && bz < own.z1 && only.is_none_or(|m| bx >= m.x0 && bz >= m.z0 && bx < m.x1 && bz < m.z1)
         }).collect();
         took.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        if k == 0 {
+            gauge.first.0.store(gauge.meter.total.load(Ordering::Relaxed), Ordering::Relaxed);
+            gauge.first.1.store(gauge.meter.whole.load(Ordering::Relaxed), Ordering::Relaxed);
+        }
         made.fetch_add(1, Ordering::Relaxed);
         if tx.send(Msg::Window(out.0, Box::new(out.1), tiles)).is_err() {
             return;
@@ -488,9 +525,13 @@ pub fn dialog(a: &Applying, ctx: &egui::Context) -> bool {
         };
         ui.label(egui::RichText::new(what).size(12.0).color(pal.weak));
         ui.add_space(10.0);
-        widgets::progress(ui, Some(a.progress()), ui.available_width());
+        let bar = widgets::progress(ui, Some(a.progress()), ui.available_width());
         ui.add_space(8.0);
-        ui.label(egui::RichText::new(t!("{s} s · one step you can undo", s = format!("{:.0}", a.started.elapsed().as_secs_f64()))).size(11.0).color(pal.weak));
+        let mut line = t!("{s} s · one step you can undo", s = format!("{:.0}", a.started.elapsed().as_secs_f64()));
+        if let Some(left) = widgets::progress_left(ui, &bar) {
+            line = format!("{line} · {left}");
+        }
+        ui.label(egui::RichText::new(line).size(11.0).color(pal.weak));
         ui.add_space(12.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if widgets::button(ui, t!("Cancel")).clicked() {

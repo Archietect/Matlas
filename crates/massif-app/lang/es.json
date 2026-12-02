@@ -4261,5 +4261,8 @@
   "one": "{n} sitio",
   "other": "{n} sitios"
  },
- "{share} of the map": "{share} del mapa"
+ "{share} of the map": "{share} del mapa",
+ "a few seconds left": "quedan unos segundos",
+ "about {s} s left": "quedan unos {s} s",
+ "about {m} min left": "quedan unos {m} min"
 }

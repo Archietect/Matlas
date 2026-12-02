@@ -3693,7 +3693,10 @@ their own:
   Twinkle — each alive in its tile, still with Reduce motion; progress bars
   are two rows of the same dots, filling in the accent colour with the share
   done beside them, a few twinkling at the edge, or a wave running along
-  them while the end is not known, a plain fill with Reduce motion), the **Tool
+  them while the end is not known, a plain fill with Reduce motion; a bar
+  glides to each new figure and, between two, creeps on slowly and glints so
+  that it never looks stopped, and once a tenth is done the time left shows
+  beside the time spent), the **Tool
   icons** (**Line**, the default, in the style of the interface's other
   icons, or **Classic**, Massif's first drawings), the **Crosshair** of the player's view: a **Dot**, a
   **Cross** (the default: four short strokes around an open middle), a

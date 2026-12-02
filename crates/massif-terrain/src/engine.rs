@@ -115,6 +115,10 @@ pub struct Counters {
     /// Time spent by each node, by node name: tiles made and milliseconds
     /// (a simulation's time counts the inputs it evaluated).
     pub by_node: Mutex<HashMap<String, (u64, f64)>>,
+    /// How many times each simulation (by node name and level) asked
+    /// whether to stop the last time it ran,
+    /// and how many microseconds it took.
+    polls: Mutex<HashMap<(String, u8), (u64, u64)>>,
 }
 
 impl Counters {
@@ -127,11 +131,53 @@ impl Counters {
         self.by_node.lock().expect("lock").get(node).map_or(0, |v| v.0)
     }
 
+    /// What a tile of `node` costs, in microseconds, as measured so far: a
+    /// millisecond for a node never made.
+    fn tile_cost(&self, node: &str) -> u64 {
+        match self.by_node.lock().expect("lock").get(node) {
+            Some(&(tiles, ms)) if tiles > 0 => ((ms * 1000.0 / tiles as f64) as u64).max(1),
+            _ => 1000,
+        }
+    }
+
     fn add(&self, node: &str, tiles: usize, ms: f64) {
         let mut m = self.by_node.lock().expect("lock");
         let e = m.entry(node.to_owned()).or_default();
         e.0 += tiles as u64;
         e.1 += ms;
+    }
+}
+
+/// How far an evaluation is, for a progress bar: the work it planned and
+/// the work done, in microseconds as the engine measured each node's tiles
+/// before ([`Engine::regions_metered`]).
+#[derive(Debug, Default)]
+pub struct Meter {
+    pub total: AtomicU64,
+    pub done: AtomicU64,
+    /// The part of `total` that simulations over the whole terrain weigh:
+    /// made once, then found in the cache.
+    pub whole: AtomicU64,
+    /// The work of the node being made, and how much of it a simulation it
+    /// runs has done.
+    current: AtomicU64,
+    partial: AtomicU64,
+    /// Simulations running.
+    sims: AtomicU64,
+}
+
+impl Meter {
+    /// Done, from 0 to 1: 0 while nothing is planned.
+    pub fn fraction(&self) -> f32 {
+        let total = self.total.load(Ordering::Relaxed);
+        if total == 0 { 0.0 } else { ((self.done.load(Ordering::Relaxed) + self.partial.load(Ordering::Relaxed)) as f64 / total as f64).min(1.0) as f32 }
+    }
+
+    /// Back to nothing planned, for another evaluation.
+    pub fn reset(&self) {
+        for a in [&self.total, &self.done, &self.whole, &self.current, &self.partial, &self.sims] {
+            a.store(0, Ordering::Relaxed);
+        }
     }
 }
 
@@ -248,6 +294,9 @@ pub struct Engine {
     cache: Mutex<Cache>,
     gpu: Option<Arc<Gpu>>,
     pub counters: Counters,
+    /// The meter of the evaluation under way that asked for one: its
+    /// simulations say how far they are on it.
+    meter: Mutex<Option<Arc<Meter>>>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -259,7 +308,7 @@ impl std::fmt::Debug for Engine {
 impl Engine {
     /// An engine on the CPU only.
     pub fn new(settings: Settings) -> Self {
-        Self { cache: Mutex::new(Cache { budget: settings.cache_mb << 20, ..Default::default() }), gpu: None, counters: Counters::default() }
+        Self { cache: Mutex::new(Cache { budget: settings.cache_mb << 20, ..Default::default() }), gpu: None, counters: Counters::default(), meter: Mutex::new(None) }
     }
 
     /// An engine running what it can on `gpu`.
@@ -348,14 +397,22 @@ impl Engine {
 
     /// Plans and makes tiles `keys` of `out` at `lod`, wherever they are made.
     fn evaluate(&self, c: &Compiled, out: (usize, u8), lod: u8, keys: &[(i32, i32)], cancel: Cancel) -> Result<Vec<Arc<TileData>>, EvalError> {
-        Ok(self.evaluate_many(c, &[out], lod, keys, cancel)?.pop().expect("one output asked"))
+        Ok(self.evaluate_many(c, &[out], lod, keys, cancel, None)?.pop().expect("one output asked"))
     }
 
     /// Tiles `keys` at `lod` of several outputs, planned together: what
     /// they share upstream is made once, whatever the cache keeps.
     pub fn regions(&self, c: &Compiled, outs: &[(usize, u8)], lod: u8, rect: Rect, cancel: Cancel) -> Result<Vec<Grid>, EvalError> {
+        self.regions_metered(c, outs, lod, rect, cancel, None)
+    }
+
+    /// [`Engine::regions`], saying how far it is on `meter`.
+    pub fn regions_metered(&self, c: &Compiled, outs: &[(usize, u8)], lod: u8, rect: Rect, cancel: Cancel, meter: Option<&Arc<Meter>>) -> Result<Vec<Grid>, EvalError> {
         let keys = rect.tiles();
-        let all = self.evaluate_many(c, outs, lod, &keys, cancel)?;
+        *self.meter.lock().expect("lock") = meter.cloned();
+        let all = self.evaluate_many(c, outs, lod, &keys, cancel, meter.map(|m| &**m));
+        *self.meter.lock().expect("lock") = None;
+        let all = all?;
         let mut grids = Vec::with_capacity(outs.len());
         for (&out, tiles) in outs.iter().zip(all) {
             self.to_cpu(&tiles.iter().map(|t| &**t).collect::<Vec<_>>());
@@ -370,7 +427,7 @@ impl Engine {
 
     /// Plans and makes tiles `keys` at `lod` of each of `outs`, wherever
     /// they are made.
-    fn evaluate_many(&self, c: &Compiled, outs: &[(usize, u8)], lod: u8, keys: &[(i32, i32)], cancel: Cancel) -> Result<Vec<Vec<Arc<TileData>>>, EvalError> {
+    fn evaluate_many(&self, c: &Compiled, outs: &[(usize, u8)], lod: u8, keys: &[(i32, i32)], cancel: Cancel, meter: Option<&Meter>) -> Result<Vec<Vec<Arc<TileData>>>, EvalError> {
         // What each output really is: an output node gives what feeds it.
         let mut roots = Vec::with_capacity(outs.len());
         for &out in outs {
@@ -420,6 +477,41 @@ impl Engine {
             }
         }
 
+        // The work planned, each node's tiles weighed by the time a tile of
+        // it took before.
+        let weights: Vec<u64> = match meter {
+            Some(m) => {
+                // A simulation weighs the time it took when it last ran, unless
+                // the cache has it; its tiles, cut from it, little.
+                let mut whole = 0;
+                let w: Vec<u64> = todo
+                    .iter()
+                    .enumerate()
+                    .map(|(n, t)| {
+                        if t.is_empty() {
+                            return 0;
+                        }
+                        let node = &c.nodes[n];
+                        if !matches!(node.spec.kernel, Kernel::Global { .. }) {
+                            return t.len() as u64 * self.counters.tile_cost(&node.id);
+                        }
+                        let runs: BTreeSet<u8> = t.iter().map(|k| k.0.max(c.sim_lod())).collect();
+                        let sims: u64 = runs
+                            .into_iter()
+                            .filter(|&run| self.get(&Key::Whole { hash: node.hash, port: 0, lod: run }).is_none())
+                            .map(|run| self.counters.polls.lock().expect("lock").get(&(node.id.clone(), run)).map_or(c.space.whole(run).tiles().len() as u64 * 1000, |p| p.1))
+                            .sum();
+                        whole += sims;
+                        sims + t.len() as u64 * 100
+                    })
+                    .collect();
+                m.total.fetch_add(w.iter().sum(), Ordering::Relaxed);
+                m.whole.fetch_add(whole, Ordering::Relaxed);
+                w
+            }
+            None => Vec::new(),
+        };
+
         // Make: node after node.
         for (n, todo) in todo.iter().enumerate() {
             if todo.is_empty() {
@@ -429,7 +521,28 @@ impl Engine {
                 return Err(EvalError::Cancelled);
             }
             let started = std::time::Instant::now();
-            let made = self.make(c, n, todo, &have, cancel)?;
+            if let Some(m) = meter {
+                m.current.store(weights[n], Ordering::Relaxed);
+            }
+            // A kernel made tile by tile asks whether to stop once a tile:
+            // counted, they say how far the node is (unless a simulation it
+            // runs says it more finely).
+            let asked = std::sync::atomic::AtomicU64::new(0);
+            let per_tile = || {
+                let k = asked.fetch_add(1, Ordering::Relaxed) + 1;
+                if let Some(m) = meter
+                    && m.sims.load(Ordering::Relaxed) == 0
+                {
+                    let f = (k as f64 / todo.len() as f64).min(0.98);
+                    m.partial.store((f * weights[n] as f64) as u64, Ordering::Relaxed);
+                }
+                cancel()
+            };
+            let made = self.make(c, n, todo, &have, if meter.is_some() { &per_tile } else { cancel })?;
+            if let Some(m) = meter {
+                m.partial.store(0, Ordering::Relaxed);
+                m.done.fetch_add(weights[n], Ordering::Relaxed);
+            }
             self.counters.add(&c.nodes[n].id, todo.len(), started.elapsed().as_secs_f64() * 1000.0);
             self.counters.tiles.fetch_add(todo.len() as u64, Ordering::Relaxed);
             let hash = c.nodes[n].hash;
@@ -804,6 +917,29 @@ impl Engine {
         if let Some(found) = found {
             return Ok(found);
         }
+        // How far the simulation is, when a meter asks: a simulation asks
+        // whether to stop all along its work (its inputs over the whole
+        // terrain, then its own), about as often each time it runs, so its
+        // asks counted against those of its last run say it.
+        let meter = self.meter.lock().expect("lock").clone();
+        let key = (node.id.clone(), run);
+        let expected = self.counters.polls.lock().expect("lock").get(&key).map_or(0, |p| p.0);
+        let started = std::time::Instant::now();
+        let asked = std::sync::atomic::AtomicU64::new(0);
+        let counted = || {
+            let k = asked.fetch_add(1, Ordering::Relaxed) + 1;
+            if let Some(m) = &meter
+                && expected > 0
+            {
+                let f = (k as f64 / expected as f64).min(0.98);
+                m.partial.store((f * m.current.load(Ordering::Relaxed) as f64) as u64, Ordering::Relaxed);
+            }
+            cancel()
+        };
+        let cancel: Cancel = &counted;
+        if let Some(m) = &meter {
+            m.sims.fetch_add(1, Ordering::Relaxed);
+        }
         let whole = c.space.whole(run);
         let geos = self.geos(c, n, cancel)?;
         let inputs: Vec<Option<Grid>> = node.inputs.iter().map(|i| i.filter(|&src| c.kind(src).is_raster()).map(|src| self.region(c, src, run, whole, cancel)).transpose()).collect::<Result<_, _>>()?;
@@ -832,7 +968,11 @@ impl Engine {
                 cpu(&ctx, &ins, cancel).ok_or(EvalError::Cancelled)?
             }
         };
+        if let Some(m) = &meter {
+            m.sims.fetch_sub(1, Ordering::Relaxed);
+        }
         self.counters.globals.fetch_add(1, Ordering::Relaxed);
+        self.counters.polls.lock().expect("lock").insert(key, (asked.into_inner(), (started.elapsed().as_micros() as u64).max(1)));
         let grids: Vec<Arc<Grid>> = outs
             .into_iter()
             .enumerate()

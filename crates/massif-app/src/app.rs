@@ -6293,13 +6293,17 @@ impl MassifApp {
                     crate::loader::loader(ui, 16.0);
                     ui.label(RichText::new(label).bold());
                 });
+                let mut left = None;
                 if let Some(f) = progress {
                     ui.add_space(6.0);
-                    crate::widgets::progress(ui, Some(f), ui.available_width());
+                    let bar = crate::widgets::progress(ui, Some(f), ui.available_width());
+                    left = crate::widgets::progress_left(ui, &bar);
                     ui.add_space(6.0);
                 }
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr!("{secs:.0} s", secs)).color(Palette::of(ui).weak));
+                    let spent = tr!("{secs:.0} s", secs);
+                    let line = left.map_or_else(|| spent.clone(), |l| format!("{spent} · {l}"));
+                    ui.label(RichText::new(line).color(Palette::of(ui).weak));
                     if progress.is_some() {
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                             cancel = ui.button(tr!("Cancel")).clicked();

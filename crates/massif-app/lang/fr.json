@@ -4336,5 +4336,8 @@
   "one": "{n} site",
   "other": "{n} sites"
  },
- "{share} of the map": "{share} de la carte"
+ "{share} of the map": "{share} de la carte",
+ "a few seconds left": "encore quelques secondes",
+ "about {s} s left": "encore environ {s} s",
+ "about {m} min left": "encore environ {m} min"
 }
