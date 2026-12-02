@@ -321,6 +321,8 @@ pub struct MapView {
     /// writing it: each picture, its blocks (west, north, east, south) and
     /// the part of it to show, coarsest first (see `terrain_live`).
     pub live: Vec<(egui::TextureId, [i32; 4], Rect)>,
+    /// The graph areas' outlines and handles.
+    areas: crate::graph_areas::AreaHandles,
     /// What the preview says it is, on a badge in the corner.
     pub live_note: Option<String>,
 }
@@ -385,6 +387,7 @@ impl Default for MapView {
             menu_at: None,
             view3d_grab: false,
             live: Vec::new(),
+            areas: Default::default(),
             live_note: None,
         }
     }
@@ -1373,7 +1376,14 @@ impl MapView {
         // tool, and before the Pan tool's drag.
         references.pan = tools.tool == Tool::Pan;
         let mut placed = false;
-        let on_reference = self.stroke.is_none()
+        // The handles of the graph area the Terrain Generator works on.
+        let on_area = self.stroke.is_none() && !self.view3d_grab && tools.filter_pick.is_none() && tools.region_pick.is_none() && {
+            let mut areas = std::mem::take(&mut self.areas);
+            let on = areas.interact(doc, pointer.filter(|_| response.hovered() || down[0]), pressed[0] && response.is_pointer_button_down_on(), down[0], &|x, z| self.to_screen(canvas, x, z), &|p| self.to_world(canvas, p));
+            self.areas = areas;
+            on
+        };
+        let on_reference = on_area || self.stroke.is_none()
             && !self.view3d_grab
             && tools.filter_pick.is_none()
             && tools.region_pick.is_none()
@@ -2132,6 +2142,9 @@ impl MapView {
             let mut select = std::mem::take(&mut self.select);
             select.draw(ui, &painter, &land, canvas, &|x, z| self.to_screen(canvas, x, z), view, self.zoom, doc.dimension().selection.as_ref());
             self.select = select;
+            let mut areas = std::mem::take(&mut self.areas);
+            areas.draw(ui, &painter, doc, self.zoom, &|x, z| self.to_screen(canvas, x, z));
+            self.areas = areas;
         }
         // The measure, over the map.
         crate::measure::draw_map(ui, &painter, &|x, z| self.to_screen(canvas, x, z), doc, tools);

@@ -98,6 +98,9 @@ const KIND_POINT_THUMBNAIL: [u8; 4] = *b"VTHM";
 /// those of a save point's.
 const KIND_STRUCTURES: [u8; 4] = *b"STRC";
 const KIND_POINT_STRUCTURES: [u8; 4] = *b"VSTR";
+/// A dimension's graph areas (see `massif_core::areas`), and a save point's.
+const KIND_AREAS: [u8; 4] = *b"AREA";
+const KIND_POINT_AREAS: [u8; 4] = *b"VARE";
 const FLAG_ZSTD: u32 = 1;
 /// In the header's flags: the file is a contribution (`.massifpatch`, see
 /// [`patch`]), not a map.
@@ -160,6 +163,9 @@ struct DimDoc {
     /// Id of the `STRC` section holding the structures placed, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     structures: Option<u32>,
+    /// Id of the `AREA` section holding the graph areas, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    areas: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -239,6 +245,8 @@ struct Layout {
     /// The sections of structures written, by what they hold: a save
     /// point's, mostly the map's own, are not written again.
     structures: HashMap<Vec<u8>, u32>,
+    /// The sections of graph areas written, by what they hold.
+    areas: HashMap<Vec<u8>, u32>,
 }
 
 /// The address of a blob's bytes, to know a shared tile without reading it.
@@ -343,6 +351,20 @@ impl Layout {
                     }
                 }
             };
+            let areas = if dim.areas.is_empty() {
+                None
+            } else {
+                let raw = massif_core::areas::encode(&dim.areas);
+                let kind = if share { KIND_POINT_AREAS } else { KIND_AREAS };
+                match self.areas.get(&raw) {
+                    Some(&id) => Some(id),
+                    None => {
+                        let id = self.section(kind, FLAG_ZSTD, codec::zstd_compress(&raw));
+                        self.areas.insert(raw, id);
+                        Some(id)
+                    }
+                }
+            };
             dims.push(DimDoc {
                 kind: dim.kind,
                 min_y: dim.min_y,
@@ -352,6 +374,7 @@ impl Layout {
                 selection,
                 caves: dim.caves.to_vec(),
                 structures,
+                areas,
             });
         }
         Ok(dims)
@@ -375,6 +398,7 @@ pub fn write<W: Write>(world: &World, mut out: W) -> Result<Stats> {
         by_ptr: HashMap::new(),
         by_content: HashMap::new(),
         structures: HashMap::new(),
+        areas: HashMap::new(),
     };
     let dims = layout.dims(world, false)?;
     let map_bytes = layout.offset - HEADER_LEN as u64;
@@ -700,6 +724,8 @@ struct Parsed<'a> {
     /// save point's that are the map's are one in memory.
     structures: Vec<(u32, Vec<u8>)>,
     structures_read: std::sync::Mutex<HashMap<u32, Vec<std::sync::Arc<massif_core::structures::Structure>>>>,
+    /// Graph areas per `AREA` section id, still encoded.
+    areas: Vec<(u32, Vec<u8>)>,
     /// The save points, and their pictures per `VTHM` section id.
     points: Vec<PointDoc>,
     point_thumbnails: Vec<(u32, Vec<u8>)>,
@@ -785,6 +811,7 @@ fn parse(src: &dyn Source) -> Result<Parsed<'_>> {
     let mut voxels = Vec::new();
     let mut selections = Vec::new();
     let mut structures = Vec::new();
+    let mut areas = Vec::new();
     let mut points = Vec::new();
     let mut point_thumbnails = Vec::new();
     for entry in directory.as_chunks::<SECTION_LEN>().0 {
@@ -818,6 +845,7 @@ fn parse(src: &dyn Source) -> Result<Parsed<'_>> {
             KIND_VOXELS | KIND_POINT_VOXELS => voxels.push((id, section_payload(src, entry, "the sculpted chunks")?)),
             KIND_SELECTION | KIND_POINT_SELECTION => selections.push((id, section_payload(src, entry, "the selection")?)),
             KIND_STRUCTURES | KIND_POINT_STRUCTURES => structures.push((id, section_payload(src, entry, "the structures")?)),
+            KIND_AREAS | KIND_POINT_AREAS => areas.push((id, section_payload(src, entry, "the graph areas")?)),
             KIND_POINTS => {
                 let json = section_payload(src, entry, "the save points")?;
                 points = serde_json::from_slice::<Vec<PointDoc>>(&json)?;
@@ -839,6 +867,7 @@ fn parse(src: &dyn Source) -> Result<Parsed<'_>> {
         selections,
         structures,
         structures_read: Default::default(),
+        areas,
         points,
         point_thumbnails,
     })
@@ -927,6 +956,12 @@ fn read_dims(parsed: &Parsed, docs: &[DimDoc], frames: &mut Frames, keep: bool) 
                     list
                 }
             };
+        }
+        if let Some(id) = dim.areas {
+            let Some((_, raw)) = parsed.areas.iter().find(|(i, _)| *i == id) else {
+                return corrupt(format!("the graph areas {id} are missing"));
+            };
+            dimension.areas = massif_core::areas::decode(raw).map_err(FormatError::Corrupt)?;
         }
         dims.push(dimension);
     }

@@ -9,6 +9,7 @@
 #[macro_use]
 pub mod text;
 pub mod apply;
+pub mod areas;
 pub mod canvas;
 pub mod edit;
 pub mod eval;

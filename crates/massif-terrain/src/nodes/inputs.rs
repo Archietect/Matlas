@@ -14,8 +14,8 @@ pub static MAP: NodeSpec = NodeSpec {
     id: "input.map",
     label: "Map",
     family: Family::Input,
-    summary: "The map as it is: its ground, its water, its terrains and biomes, read again whenever the map changes.",
-    help: "Start from the map you painted or imported: run erosion over it, put rivers in its valleys, colour it from its relief, keep its terrains where a mask says. Water is 1 where water lies over the ground, Level the water's surface. The levels the graph writes itself are left out.",
+    summary: "The map as it is: its ground, its water, its terrains, biomes and painted layers, read again whenever the map changes.",
+    help: "Start from the map you painted or imported: run erosion over it, put rivers in its valleys, colour it from its relief, keep its terrains where a mask says. Water is 1 where water lies over the ground, Level the water's surface. The levels the graph writes itself are left out. Applied to a graph area, it reads the map under the area as it was before the area's first Apply, and Area is the area's own mask: 1 inside, fading to 0 across its border. Layer is the layer named in its setting (a ground cover or an object layer) as a mask.",
     keywords: &["map", "world", "existing", "current", "ground", "input", "worldpainter"],
     inputs: &[],
     outputs: &[
@@ -25,8 +25,10 @@ pub static MAP: NodeSpec = NodeSpec {
         PortSpec::new("terrain", "Terrain", PortKind::Terrain, "The terrain of each column."),
         PortSpec::new("biome", "Biome", PortKind::Biome, "The biome of each column."),
         PortSpec::new("color", "Colour", PortKind::Color, "The terrains' colours."),
+        PortSpec::new("area", "Area", PortKind::Mask, "1 inside the graph area applied, fading to 0 across its border; 1 everywhere for the whole map."),
+        PortSpec::new("layer", "Layer", PortKind::Mask, "Where the layer the setting names is painted, 0 to 1."),
     ],
-    params: &[],
+    params: &[ParamSpec::text("layer", "Layer", "", "The layer the Layer output reads, by its name: a ground cover or an object layer of the map.")],
     kernel: Kernel::Point { cpu: map_cpu, gpu: None },
     reads: Reads::Map,
     ..NodeSpec::BASE
@@ -43,6 +45,8 @@ fn map_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         out[3].fill(0.0);
         out[4].fill(0.0);
         out[5].fill(0.5);
+        out[6].fill(1.0);
+        out[7].fill(0.0);
         return;
     }
     if !ctx.env.read_map(MapLayer::Water, space, lod, rect, &mut out[2]) {
@@ -65,6 +69,14 @@ fn map_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         for q in 0..3 {
             out[5][q * n + k] = c[q];
         }
+    }
+    if !ctx.env.read_map(MapLayer::Area, space, lod, rect, &mut out[6]) {
+        out[6].fill(1.0);
+    }
+    let name = ctx.params.text("layer").trim();
+    let read = !name.is_empty() && ctx.env.painted_id(name).is_some_and(|id| ctx.env.read_map(MapLayer::Painted(id), space, lod, rect, &mut out[7]));
+    if !read {
+        out[7].fill(0.0);
     }
 }
 

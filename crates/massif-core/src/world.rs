@@ -27,6 +27,10 @@ pub struct WorldMeta {
     /// reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terrain_graph: Option<serde_json::Value>,
+    /// The terrain graphs of the graph areas that have one of their own
+    /// (see [`crate::areas`]), by the area's number, as `terrain_graph`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub area_graphs: std::collections::BTreeMap<u32, serde_json::Value>,
     /// The ores the export lays in the rock (as Minecraft's own, unless
     /// set otherwise).
     #[serde(default)]
@@ -103,6 +107,7 @@ impl Default for WorldMeta {
             lava: false,
             graph: None,
             terrain_graph: None,
+            area_graphs: Default::default(),
             ores: crate::ores::OreSettings::default(),
             gradients: Vec::new(),
             fill: None,
@@ -160,6 +165,9 @@ pub struct Dimension {
     /// The structures placed on it, in the order they were placed: where
     /// two meet, the later wins.
     pub structures: Vec<std::sync::Arc<crate::structures::Structure>>,
+    /// The parts of the map terrain graphs are applied to, and those kept
+    /// from them (see [`crate::areas`]).
+    pub areas: Vec<std::sync::Arc<crate::areas::GraphArea>>,
     next_level_id: u32,
 }
 
@@ -175,6 +183,7 @@ impl Dimension {
             selection: None,
             caves: Default::default(),
             structures: Vec::new(),
+            areas: Vec::new(),
             next_level_id: 1,
         }
     }
@@ -195,6 +204,7 @@ impl Dimension {
             selection: None,
             caves: Default::default(),
             structures: Vec::new(),
+            areas: Vec::new(),
             next_level_id,
         }
     }
@@ -256,6 +266,7 @@ impl Dimension {
             selection: self.selection.clone(),
             caves: self.caves.clone(),
             structures: self.structures.clone(),
+            areas: self.areas.clone(),
             next_level_id: self.next_level_id,
         }
     }
@@ -271,6 +282,7 @@ impl Dimension {
             selection: self.selection.clone(),
             caves: self.caves.clone(),
             structures: self.structures.clone(),
+            areas: self.areas.clone(),
             next_level_id: self.next_level_id,
         }
     }

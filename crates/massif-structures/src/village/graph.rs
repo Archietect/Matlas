@@ -150,7 +150,7 @@ pub fn lay_graph(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Gro
         let (roads, walls, fields) = if k == main { (geo::roads_from(lines), geo::walls_from_lines(lines), fields.clone()) } else { (Roads::default(), None, Instances::default()) };
         let stages = stages_of(theme, &by_theme[k], &fields, roads, walls, ground);
         let mut built = lay(lib, plans, ground, theme, &params, &stages, None, seed ^ k as u64, first_id + out.len() as u32)?;
-        built.structure.source = StructureSource::Graph { revision };
+        built.structure.source = StructureSource::Graph { revision, area: 0 };
         notes.append(&mut built.unknown);
         out.push(built);
     }
@@ -162,10 +162,21 @@ pub fn lay_graph(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Gro
 /// and the columns levelled under them take their heights. Structures
 /// placed by hand stay.
 pub fn apply_graph(edit: &mut massif_core::history::Edit, built: &[Built]) {
+    apply_graph_of(edit, built, 0);
+}
+
+/// [`apply_graph`] for the graph of area `area` (0: the whole map's): the
+/// structures that graph placed before go, those of other graphs and those
+/// placed by hand stay.
+pub fn apply_graph_of(edit: &mut massif_core::history::Edit, built: &[Built], area: u32) {
     let s = edit.structures_mut();
-    s.retain(|x| x.source.is_user());
+    s.retain(|x| !x.source.is_graph_of(area));
     for b in built {
-        s.push(Arc::new(b.structure.clone()));
+        let mut structure = b.structure.clone();
+        if let StructureSource::Graph { revision, .. } = structure.source {
+            structure.source = StructureSource::Graph { revision, area };
+        }
+        s.push(Arc::new(structure));
     }
     for b in built {
         massif_core::structures::set_heights(edit, &b.heights);
@@ -205,7 +216,7 @@ mod tests {
         assert!(notes.is_empty(), "{notes:?}");
         assert_eq!(built.len(), 1);
         let s = &built[0].structure;
-        assert_eq!(s.source, StructureSource::Graph { revision: 3 });
+        assert_eq!(s.source, StructureSource::Graph { revision: 3, area: 0 });
         assert_eq!(s.id, 7);
         // The same blocks as the brush lays from the stages themselves.
         let direct = lay(None, &DiskPlans::default(), &ground, &theme, &Params { road: RoadType::Stone, ..Params::default() }, &st, None, 4, 7).unwrap().structure;

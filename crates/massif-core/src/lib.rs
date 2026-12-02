@@ -19,6 +19,7 @@
 //! saving unchanged tiles is a memcpy and opening a file decodes nothing.
 
 pub mod analysis;
+pub mod areas;
 pub mod animation;
 pub mod annotations;
 pub mod atomic;

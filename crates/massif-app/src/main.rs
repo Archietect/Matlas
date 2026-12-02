@@ -89,6 +89,7 @@ mod startup;
 // wired to the Terrain side when the new panel lands.
 #[allow(dead_code)]
 mod terrain_live;
+mod graph_areas;
 mod terrain;
 mod structure_tool;
 mod building_tool;

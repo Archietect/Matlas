@@ -369,6 +369,28 @@ pub struct TerrainPanel {
     /// What the panel last read from or wrote into the document's
     /// `terrain_graph`: anything else there is another world's graph.
     written: Option<Option<serde_json::Value>>,
+    /// The graph area the generator works on (see `massif_core::areas`):
+    /// its square is the graph's, Live and Apply write it only. `None`:
+    /// the whole map.
+    pub graph_area: Option<u32>,
+    /// Whose graph the panel holds: area `id`'s own, or (`None`) the map's.
+    loaded: Option<Option<u32>>,
+    /// The map's graph areas, as last seen.
+    pub areas: Vec<Arc<massif_core::areas::GraphArea>>,
+    /// The map's selection, as last seen: what a new area may take.
+    pub has_selection: Option<Arc<massif_core::selection::Selection>>,
+    /// What was done to the areas, for the document (see
+    /// [`super::areas::Op`]).
+    pub area_ops: Vec<super::areas::Op>,
+    /// A border being dragged: the area, its width.
+    pub border_draft: Option<(u32, u32)>,
+    /// The areas that have a graph of their own, as last seen.
+    pub own_graphs: Vec<u32>,
+    /// The area worked on has an eroded border: Live, the viewer and Apply
+    /// evaluate the graph as `apply::border_graph` makes it.
+    pub border_eroded: bool,
+    /// The area the environment was made for, as it was (its pointer).
+    area_seen: usize,
     /// Changed since written into the document.
     dirty: bool,
     /// ⌘Z and ⌘⇧Z over the canvas undo here (alone, in the tests); in the
@@ -502,6 +524,15 @@ impl TerrainPanel {
             canvas_rect: Rect::NOTHING,
             magnet: None,
             written: None,
+            graph_area: None,
+            loaded: None,
+            area_seen: 0,
+            areas: Vec::new(),
+            has_selection: None,
+            area_ops: Vec::new(),
+            border_draft: None,
+            own_graphs: Vec::new(),
+            border_eroded: false,
             dirty: false,
             own_undo_keys: true,
             docked: false,
@@ -644,7 +675,37 @@ impl TerrainPanel {
     /// (another world opened, or the first time), and the square of the
     /// world it covers.
     pub fn sync(&mut self, doc: &mut crate::doc::Document) {
-        if self.written.as_ref() != Some(&doc.world.meta.terrain_graph) {
+        // The area the map's handles show; gone (undone, removed): the
+        // whole map again.
+        if doc.active_area.is_some_and(|id| !doc.dimension().areas.iter().any(|a| a.id == id && a.kind == massif_core::areas::AreaKind::Graph)) {
+            doc.active_area = None;
+        }
+        self.graph_area = doc.active_area;
+        self.areas = doc.dimension().areas.clone();
+        self.has_selection = doc.dimension().selection.clone();
+        self.own_graphs = doc.world.meta.area_graphs.keys().copied().collect();
+        self.border_eroded = super::apply::erodes(doc, self.graph_area);
+        let owner = self.owner(doc);
+        if self.loaded != Some(owner) {
+            self.loaded = Some(owner);
+            self.written = None;
+        }
+        if let Some(id) = owner {
+            let stored = doc.world.meta.area_graphs.get(&id).cloned();
+            if self.written.as_ref() != Some(&stored) {
+                self.notes.clear();
+                match stored.as_ref().and_then(|v| serde_json::from_value::<Graph>(v.clone()).ok()) {
+                    Some(mut g) => {
+                        g.upgrade();
+                        self.set_graph(g);
+                    }
+                    None => self.set_graph(Self::starter()),
+                }
+                self.written = Some(stored);
+                self.dirty = false;
+                self.doc_seen = doc.revision;
+            }
+        } else if self.written.as_ref() != Some(&doc.world.meta.terrain_graph) {
             // The world's graph, or its graph of 1.2 migrated (kept in the
             // world from now on, the same graph, so that saving keeps it
             // without the world counting as changed), or a starter.
@@ -667,7 +728,7 @@ impl TerrainPanel {
         // The square of the world, as Live and Apply take it, with the
         // graph's own settings over the world's (as compiling does).
         let terrain = self.root_terrain();
-        let mut space = massif_terrain::world::space_of(&doc.world, doc.dim, &Graph { terrain: terrain.clone(), ..Graph::default() });
+        let mut space = super::apply::space_for(doc, &Graph { terrain: terrain.clone(), ..Graph::default() }, self.graph_area);
         space.seed = terrain.seed;
         if let Some(sea) = terrain.sea_level {
             space.sea_level = sea;
@@ -681,7 +742,14 @@ impl TerrainPanel {
             self.doc_seen = doc.revision;
             self.map_revision += 1;
         }
-        let has_map = self.root_nodes().values().any(|n| n.kind == "input.map");
+        // Another area, or the area changed: what the Map node reads too.
+        let area = self.graph_area.and_then(|id| doc.dimension().areas.iter().find(|a| a.id == id).cloned());
+        let area_key = area.as_ref().map_or(0, |a| Arc::as_ptr(a) as usize);
+        if area_key != self.area_seen {
+            self.area_seen = area_key;
+            self.map_revision += 1;
+        }
+        let has_map = self.border_eroded || self.root_nodes().values().any(|n| n.kind == "input.map");
         let folder = doc.path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         // Without a map, the world's terrains still: terrains named in
         // the graph and the blocks of its palettes are found among them.
@@ -693,7 +761,11 @@ impl TerrainPanel {
             let recent = self.env_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250));
             if !(same_map && recent) {
                 self.env = if has_map {
-                    Arc::new(massif_terrain::world::MapEnv::of(doc.world.dims[doc.dim].snapshot(), &doc.world.registry, self.map_revision, folder))
+                    let env = massif_terrain::world::MapEnv::of(doc.world.dims[doc.dim].snapshot(), &doc.world.registry, self.map_revision, folder);
+                    match (&area, self.graph_area.and_then(|id| super::apply::area_weights(doc, id))) {
+                        (Some(a), Some(w)) => Arc::new(env.in_area(a, Arc::new(w))),
+                        _ => Arc::new(env),
+                    }
                 } else {
                     Arc::new(massif_terrain::world::MapEnv::named(&doc.world.registry, folder))
                 };
@@ -742,13 +814,18 @@ impl TerrainPanel {
     /// Writes the graph, with its layout and view, into the document when
     /// it changed, so that saving keeps it.
     pub fn commit(&mut self, doc: &mut crate::doc::Document) {
+        for op in std::mem::take(&mut self.area_ops) {
+            if let Some(said) = super::areas::run(doc, op, &self.saved()) {
+                self.notice = Some((said, 0.0));
+            }
+        }
         if !self.dirty {
             return;
         }
         self.dirty = false;
         let value = serde_json::to_value(self.saved()).ok();
         if self.written.as_ref() != Some(&value) {
-            doc.world.meta.terrain_graph = value.clone();
+            self.store(doc, value.clone());
             doc.mark_changed();
             self.doc_seen = doc.revision;
             self.written = Some(value);
@@ -918,8 +995,33 @@ impl TerrainPanel {
         }
         let value = serde_json::to_value(self.saved()).ok();
         if self.written.as_ref() != Some(&value) {
-            doc.world.meta.terrain_graph = value.clone();
+            self.store(doc, value.clone());
             self.written = Some(value);
+        }
+    }
+
+    /// The graph as Live, the viewer and Apply evaluate it: the document,
+    /// with the eroded border of the area worked on.
+    pub fn evaluated(&self) -> Graph {
+        let g = self.document();
+        if self.border_eroded { super::apply::border_graph(&g) } else { g }
+    }
+
+    /// Whose graph the panel edits: the active area's own, when it has
+    /// one, else (`None`) the map's.
+    pub fn owner(&self, doc: &crate::doc::Document) -> Option<u32> {
+        self.graph_area.filter(|id| doc.world.meta.area_graphs.contains_key(id))
+    }
+
+    /// Writes the graph `value` where it belongs: the map's, or the active
+    /// area's own.
+    fn store(&self, doc: &mut crate::doc::Document, value: Option<serde_json::Value>) {
+        match (self.loaded.flatten(), value) {
+            (Some(id), Some(v)) => {
+                doc.world.meta.area_graphs.insert(id, v);
+            }
+            (Some(_), None) => {}
+            (None, v) => doc.world.meta.terrain_graph = v,
         }
     }
 
@@ -1895,6 +1997,8 @@ impl TerrainPanel {
         // Live compiles the graph the map shows; previews of the same graph
         // evaluate that compiled graph, so that they find Live's tiles.
         let mut compiled = None;
+        let evaluated = self.border_eroded.then(|| super::apply::border_graph(doc));
+        let doc = evaluated.as_ref().unwrap_or(doc);
         if let Some(live) = self.live.as_ref().filter(|_| self.live_on) {
             if doc_changed {
                 live.set_graph(doc, self.space, self.env.clone(), revision);

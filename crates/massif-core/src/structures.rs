@@ -156,13 +156,28 @@ pub enum StructureSource {
     /// A tool, by hand: the Structure tool, the village brush.
     #[default]
     User,
-    /// The terrain graph, when it applied revision `revision` of itself.
-    Graph { revision: u64 },
+    /// The terrain graph, when it applied revision `revision` of itself:
+    /// the whole map's (`area` 0) or that of the graph area `area` (see
+    /// [`crate::areas`]).
+    Graph {
+        revision: u64,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        area: u32,
+    },
+}
+
+fn is_zero(v: &u32) -> bool {
+    *v == 0
 }
 
 impl StructureSource {
     pub fn is_user(&self) -> bool {
         *self == StructureSource::User
+    }
+
+    /// Whether the graph of area `area` (0: the whole map's) placed it.
+    pub fn is_graph_of(&self, area: u32) -> bool {
+        matches!(*self, StructureSource::Graph { area: a, .. } if a == area)
     }
 }
 
@@ -433,9 +448,9 @@ mod tests {
         let back: Structure = serde_json::from_str(&json).unwrap();
         assert_eq!(back, s);
         assert!(!json.contains("source"), "placed by hand: as before");
-        let graph = Structure { source: StructureSource::Graph { revision: 9 }, ..s.clone() };
+        let graph = Structure { source: StructureSource::Graph { revision: 9, area: 0 }, ..s.clone() };
         let back: Structure = serde_json::from_str(&serde_json::to_string(&graph).unwrap()).unwrap();
-        assert_eq!(back.source, StructureSource::Graph { revision: 9 });
+        assert_eq!(back.source, StructureSource::Graph { revision: 9, area: 0 });
         assert_eq!(next_id(&[std::sync::Arc::new(s.clone())]), 2);
         assert_eq!(next_id(&[]), 1);
         // The boxes the caves keep their fluids from: its own (it has no

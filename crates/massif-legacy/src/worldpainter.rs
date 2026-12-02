@@ -1139,6 +1139,7 @@ pub fn import_stream<R: Read + Send>(reader: R, progress: &ImportProgress) -> Re
             lava: false,
             graph: None,
             terrain_graph: None,
+            area_graphs: Default::default(),
             ores: Default::default(),
             gradients: Vec::new(),
             fill: None,

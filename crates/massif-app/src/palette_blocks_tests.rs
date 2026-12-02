@@ -103,7 +103,7 @@ fn a_script_applied_and_rendered_close() {
     let started = std::time::Instant::now();
     let mut blocks = crate::blocks::BlockLibrary::default();
     blocks.catalogue = h.state().blocks.catalogue.clone();
-    let mut a = crate::terrain::apply::Applying::start(engine.clone(), &graph, &mut h.state_mut().doc, env, 1, false).unwrap();
+    let mut a = crate::terrain::apply::Applying::start(engine.clone(), &graph, &mut h.state_mut().doc, env, 1, false, None).unwrap();
     loop {
         let out = a.step(&mut h.state_mut().doc, &blocks, None);
         if let Some(r) = out {

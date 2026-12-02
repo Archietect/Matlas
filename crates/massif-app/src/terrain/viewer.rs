@@ -457,7 +457,12 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let r = ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::ChevronDown).to_string()).size(13.0).color(pal.text)).frame(false).min_size(vec2(20.0, 24.0))).on_hover_text(t!("More ways to write the terrain"));
         egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| map_options(p, ui));
-        if ui.add(theme::primary_button(ui, t!("Apply to map"))).on_hover_text(t!("Write the graph's result into the map, in one step you can undo")).clicked() {
+        let (label, tip) = if p.graph_area.is_some() {
+            (t!("Apply to area"), t!("Write the graph's result into its area, blended into the map around it, in one step you can undo"))
+        } else {
+            (t!("Apply to map"), t!("Write the graph's result into the map, in one step you can undo"))
+        };
+        if ui.add(theme::primary_button(ui, label)).on_hover_text(tip).clicked() {
             p.events.push(Event::Apply);
             p.apply_asked = true;
         }
@@ -467,7 +472,7 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
             p.live_on = live;
             if let Some(l) = &p.live {
                 if live {
-                    l.set_graph(&p.document(), p.space, p.env.clone(), p.revision);
+                    l.set_graph(&p.evaluated(), p.space, p.env.clone(), p.revision);
                 } else {
                     l.clear();
                 }
@@ -538,6 +543,8 @@ fn map_options(p: &mut TerrainPanel, ui: &mut Ui) {
     ui.label(egui::RichText::new(t!("Map")).size(12.5).strong());
     ui.label(egui::RichText::new(t!("What Apply to map writes, and where.")).size(11.0).color(pal.weak));
     ui.add_space(6.0);
+    super::areas::section(p, ui);
+    ui.add_space(8.0);
     widgets::well(ui, |ui| {
         widgets::row(ui, t!("Keep the map's ground"), |ui| {
             widgets::switch(ui, &mut p.apply_over);

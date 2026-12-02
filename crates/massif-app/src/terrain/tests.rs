@@ -864,7 +864,7 @@ fn apply_writes_ground_caves_and_villages_in_one_step() {
     let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
     let before_steps = doc.history.undo_count();
     let height_before = massif_core::ops::height_at(doc.dimension(), 0, 100, 100, massif_core::ops::Surface::Top);
-    let mut a = super::apply::Applying::start(engine.clone(), &graph, &mut doc, env.clone(), 7, false).unwrap();
+    let mut a = super::apply::Applying::start(engine.clone(), &graph, &mut doc, env.clone(), 7, false, None).unwrap();
     let t0 = std::time::Instant::now();
     let done = loop {
         if let Some(r) = a.step(&mut doc, &blocks, None) {
@@ -886,7 +886,7 @@ fn apply_writes_ground_caves_and_villages_in_one_step() {
     assert_eq!(massif_core::ops::height_at(doc.dimension(), 0, 100, 100, massif_core::ops::Surface::Top), height_before);
     // Cancelled half way: as it was, no step.
     let steps = doc.history.undo_count();
-    let mut a = super::apply::Applying::start(engine, &graph, &mut doc, env, 8, false).unwrap();
+    let mut a = super::apply::Applying::start(engine, &graph, &mut doc, env, 8, false, None).unwrap();
     let _ = a.step(&mut doc, &blocks, None);
     a.cancel(&mut doc);
     assert_eq!(doc.history.undo_count(), steps);
@@ -907,7 +907,7 @@ fn apply_goes_window_by_window_without_seams() {
         "worn": { "type": "erosion.thermal", "inputs": { "height": "land" } },
         "out": { "type": "output.map", "inputs": { "height": "worn" } } } }"#).unwrap();
     let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
-    let mut a = super::apply::Applying::start(engine.clone(), &graph, &mut doc, env, 1, false).unwrap();
+    let mut a = super::apply::Applying::start(engine.clone(), &graph, &mut doc, env, 1, false, None).unwrap();
     assert_eq!(a.windows, 4);
     let done = loop {
         if let Some(r) = a.step(&mut doc, &blocks, None) {
@@ -945,7 +945,7 @@ fn apply_keeps_a_long_map_long() {
         let mut doc = crate::doc::Document::new(world, None, 1);
         let before = doc.dimension().bounds();
         let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
-        let mut a = super::apply::Applying::start(engine.clone(), graph, &mut doc, env, 1, false).unwrap();
+        let mut a = super::apply::Applying::start(engine.clone(), graph, &mut doc, env, 1, false, None).unwrap();
         let windows = a.windows;
         loop {
             if let Some(r) = a.step(&mut doc, &blocks, None) {
@@ -1282,7 +1282,7 @@ fn apply_over_the_map_keeps_its_ground() {
     let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
     let ground = |doc: &crate::doc::Document| doc.dimension().ground().view(massif_core::TilePos::containing(10, 10)).unwrap().top.get(massif_core::coords::local_index(10, 10));
     let (before, levels) = (ground(&doc), doc.dimension().levels.len());
-    let mut a = super::apply::Applying::start(engine, &graph, &mut doc, env, 1, true).unwrap();
+    let mut a = super::apply::Applying::start(engine, &graph, &mut doc, env, 1, true, None).unwrap();
     loop {
         if let Some(r) = a.step(&mut doc, &blocks, None) {
             r.unwrap();
@@ -1581,7 +1581,7 @@ fn apply_speed() {
             };
             let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
             let (t0, c0) = (std::time::Instant::now(), cpu());
-            let mut a = super::apply::Applying::start(engine.clone(), &graph, &mut doc, env, 1, false).unwrap();
+            let mut a = super::apply::Applying::start(engine.clone(), &graph, &mut doc, env, 1, false, None).unwrap();
             // What the dialog's bar shows, over time (MASSIF_APPLY_TIMELINE).
             let mut line = Vec::new();
             let mut next = 0.0;
@@ -2087,5 +2087,380 @@ fn every_example_builds() {
         assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{}: {diags:?}", e.id);
         assert!(c.output("height").is_some() && c.output("albedo").is_some(), "{}: Height and Albedo", e.id);
         assert!(image::load_from_memory(e.thumb).is_ok(), "{}: its picture", e.id);
+    }
+}
+
+// ------------------------------------------------------------ graph areas --
+
+/// Applies `graph` to area `area` of `doc` (none: the whole map), to the
+/// end.
+fn apply_to(doc: &mut crate::doc::Document, graph: &Graph, area: Option<u32>) -> super::apply::Done {
+    let blocks = crate::blocks::BlockLibrary::default();
+    let engine = Arc::new(Engine::new(Default::default()));
+    let mut env = massif_terrain::world::MapEnv::new(&doc.world, doc.dim, 1, ".");
+    if let Some(id) = area {
+        let a = doc.dimension().areas.iter().find(|a| a.id == id).unwrap().clone();
+        env = env.in_area(&a, Arc::new(super::apply::area_weights(doc, id).unwrap()));
+    }
+    let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(env);
+    let mut a = super::apply::Applying::start(engine, graph, doc, env, 1, false, area).unwrap();
+    let t0 = std::time::Instant::now();
+    loop {
+        if let Some(r) = a.step(doc, &blocks, None) {
+            break r.unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        assert!(t0.elapsed().as_secs() < 1200, "Apply never finished");
+    }
+}
+
+/// Every tile of every level of `doc`'s map, encoded.
+fn all_tiles(doc: &mut crate::doc::Document) -> Vec<Vec<(massif_core::TilePos, Option<massif_core::level::Blob>)>> {
+    let dim = doc.dim;
+    doc.world.dims[dim]
+        .levels
+        .iter_mut()
+        .map(|l| {
+            let mut ps: Vec<massif_core::TilePos> = l.positions().collect();
+            ps.sort();
+            ps.into_iter().map(|p| (p, l.blob(p))).collect()
+        })
+        .collect()
+}
+
+/// The height of the ground at `(x, z)`.
+fn ground_at(doc: &crate::doc::Document, x: i32, z: i32) -> f32 {
+    massif_core::ops::height_at(doc.dimension(), 0, x, z, massif_core::ops::Surface::Top).unwrap()
+}
+
+fn mountain_with_caves() -> Graph {
+    Graph::from_json(
+        r#"{ "nodes": {
+            "m": { "type": "massif:mountain", "params": { "height": 200 } },
+            "worn": { "type": "erosion.thermal", "inputs": { "height": "m.height" } },
+            "system": { "type": "massif:cave-system", "inputs": { "height": "worn" } },
+            "out": { "type": "output.map", "inputs": { "height": "worn", "mask.snow": "m.snow", "caves": "system.caves" } }
+        } }"#,
+    )
+    .unwrap()
+}
+
+/// A graph applied to an area of a hilly map: the map outside its outline
+/// stays byte for byte as it was, the mountain meets it across the border
+/// without a step, inside it is the graph's; applying again changes
+/// nothing; undone, the map is as it was, every tile.
+#[test]
+fn an_area_blends_into_the_map_without_a_seam() {
+    use massif_core::areas::{AreaShape, GraphArea};
+    let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 12, tiles_z: 12, landform: massif_core::generate::Landform::Hills, ..Default::default() });
+    let mut doc = crate::doc::Document::new(world, None, 1);
+    let map = massif_terrain::world::map_rect(doc.dimension());
+    let (cx, cz) = ((map.x0 + map.x1) / 2, (map.z0 + map.z1) / 2);
+    let mut area = GraphArea::new(1, "Mountain", AreaShape::Ellipse(massif_core::BlockRect::new(cx - 420, cz - 360, cx + 420, cz + 360)));
+    area.border = 96;
+    area.erode = false;
+    let dim = doc.dim;
+    doc.history.set_areas(&mut doc.world, dim, "add", vec![Arc::new(area.clone())]);
+    let start = all_tiles(&mut doc);
+    let heights_before: Vec<f32> = (map.z0..map.z1).step_by(1).flat_map(|z| (map.x0..map.x1).map(move |x| (x, z))).filter(|(x, z)| (x + z) % 3 == 0).map(|(x, z)| ground_at(&doc, x, z)).collect();
+    let snapshot = |doc: &crate::doc::Document| if let Ok(dir) = std::env::var("MASSIF_SNAPSHOT_DIR") { Some(std::path::PathBuf::from(dir)).map(|d| (d, massif_core::thumbnail::render(&doc.world, 768).unwrap())) } else { None };
+    if let Some((dir, img)) = snapshot(&doc) {
+        img.save(dir.join("graph-area-before.png")).unwrap();
+    }
+    let steps = doc.history.undo_count();
+    let t0 = std::time::Instant::now();
+    let done = apply_to(&mut doc, &mountain_with_caves(), Some(1));
+    eprintln!("an area of 840 × 720 on a map of 1536²: {:.2} s, {:?}, {} cave columns", t0.elapsed().as_secs_f64(), done.timings, done.caves.cave_columns);
+    if let Some((dir, img)) = snapshot(&doc) {
+        img.save(dir.join("graph-area-smooth.png")).unwrap();
+    }
+    assert_eq!(doc.history.undo_count(), steps + 1, "one step");
+    let w = super::apply::area_weights(&doc, 1).unwrap();
+    // Outside: every column as it was, in every level; tiles the area does
+    // not reach, byte for byte.
+    let after = all_tiles(&mut doc);
+    for (level, (a, b)) in start.iter().zip(&after).enumerate() {
+        for ((p, x), (q, y)) in a.iter().zip(b) {
+            assert_eq!(p, q);
+            if !w.reaches(*p) {
+                assert_eq!(x, y, "tile {p:?} of level {level}, outside the area, changed");
+            }
+        }
+    }
+    let mut k = 0;
+    let mut outside = 0;
+    for z in map.z0..map.z1 {
+        for x in map.x0..map.x1 {
+            if (x + z) % 3 != 0 {
+                continue;
+            }
+            if w.get(x, z) <= 0.0 {
+                assert_eq!(ground_at(&doc, x, z), heights_before[k], "({x}, {z}) is outside the area");
+                outside += 1;
+            }
+            k += 1;
+        }
+    }
+    assert!(outside > 100_000);
+    // The ground's other planes, column by column, where the area does not
+    // reach.
+    let ground_before: std::collections::HashMap<_, _> = start[0].iter().cloned().collect();
+    for (p, blob) in &after[0] {
+        let (Some(Some(was)), Some(now)) = (ground_before.get(p), blob) else { continue };
+        let (was, now) = (massif_core::tile::Tile::decode(was).unwrap(), massif_core::tile::Tile::decode(now).unwrap());
+        let (x0, z0) = p.origin();
+        for i in 0..massif_core::TILE_AREA {
+            let (x, z) = (x0 + (i % 128) as i32, z0 + (i / 128) as i32);
+            if w.get(x, z) <= 0.0 {
+                assert!(was.terrain.get(i) == now.terrain.get(i) && was.fluid.get(i) == now.fluid.get(i) && was.biome.get(i) == now.biome.get(i) && was.caves.get(i) == now.caves.get(i), "column ({x}, {z}) outside changed");
+            }
+        }
+    }
+    // No seam: across the outline the ground moves no more than a block;
+    // across the border, no more from one column to the next than the
+    // land on either side does, give or take the blend.
+    let mut at_outline = 0.0f32;
+    let mut across = 0.0f32;
+    for z in (cz - 400..cz + 400).step_by(3) {
+        for x in cx - 460..cx + 460 {
+            let (a, b) = (w.get(x, z), w.get(x + 1, z));
+            if a == 0.0 && b == 0.0 || a >= 1.0 && b >= 1.0 {
+                continue;
+            }
+            let step = (ground_at(&doc, x + 1, z) - ground_at(&doc, x, z)).abs();
+            if a == 0.0 || b == 0.0 {
+                at_outline = at_outline.max(step);
+            } else {
+                across = across.max(step);
+            }
+        }
+    }
+    eprintln!("highest step: {at_outline} at the outline, {across} across the border");
+    assert!(at_outline <= 1.0, "a step of {at_outline} blocks at the outline");
+    assert!(across <= 4.0, "a step of {across} blocks across the border");
+    // Inside, the graph's mountain: well above the hills.
+    assert!(ground_at(&doc, cx, cz) > 150.0, "{}", ground_at(&doc, cx, cz));
+    // The ground under it kept, to blend into again.
+    assert!(!doc.dimension().areas[0].base.is_empty());
+    // Applying again: the same map, byte for byte.
+    let once = all_tiles(&mut doc);
+    apply_to(&mut doc, &mountain_with_caves(), Some(1));
+    let twice = all_tiles(&mut doc);
+    assert!(once == twice, "applying again changed the map");
+    // Undone, both: every tile as it was.
+    doc.undo();
+    doc.undo();
+    assert!(all_tiles(&mut doc) == start, "undo left the map changed");
+    assert!(doc.dimension().areas[0].base.is_empty());
+}
+
+/// The whole map's Apply leaves a protected area as it is, and fades into
+/// it across its border.
+#[test]
+fn apply_leaves_protected_areas_as_they_are() {
+    use massif_core::areas::{AreaKind, AreaShape, GraphArea};
+    let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 6, tiles_z: 6, landform: massif_core::generate::Landform::Hills, ..Default::default() });
+    let mut doc = crate::doc::Document::new(world, None, 1);
+    let keep = massif_core::BlockRect::new(100, 100, 400, 300);
+    let area = GraphArea { kind: AreaKind::Protected, border: 32, ..GraphArea::new(1, "Village", AreaShape::Rect(keep)) };
+    let dim = doc.dim;
+    doc.history.set_areas(&mut doc.world, dim, "add", vec![Arc::new(area)]);
+    let map = massif_terrain::world::map_rect(doc.dimension());
+    let inner = massif_core::BlockRect::new(keep.x0 + 32, keep.z0 + 32, keep.x1 - 32, keep.z1 - 32);
+    let before: Vec<f32> = (inner.z0..inner.z1).flat_map(|z| (inner.x0..inner.x1).map(move |x| (x, z))).map(|(x, z)| ground_at(&doc, x, z)).collect();
+    let outside_before = ground_at(&doc, map.x1 - 50, map.z1 - 50);
+    apply_to(&mut doc, &mountain_graph(), None);
+    let after: Vec<f32> = (inner.z0..inner.z1).flat_map(|z| (inner.x0..inner.x1).map(move |x| (x, z))).map(|(x, z)| ground_at(&doc, x, z)).collect();
+    assert_eq!(before, after, "the protected area changed");
+    assert_ne!(ground_at(&doc, map.x1 - 50, map.z1 - 50), outside_before, "the rest of the map is the graph's");
+}
+
+/// The Map node, applied to an area, reads the map under it as it was
+/// before the area's first Apply, and the area's own mask: a graph raising
+/// the map by its Area output gives the same map applied once or twice.
+#[test]
+fn the_map_node_reads_the_area_as_it_was() {
+    use massif_core::areas::{AreaShape, GraphArea};
+    let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 6, tiles_z: 6, landform: massif_core::generate::Landform::Hills, ..Default::default() });
+    let mut doc = crate::doc::Document::new(world, None, 1);
+    let map = massif_terrain::world::map_rect(doc.dimension());
+    let (cx, cz) = ((map.x0 + map.x1) / 2, (map.z0 + map.z1) / 2);
+    let area = GraphArea { border: 48, erode: false, ..GraphArea::new(1, "Raise", AreaShape::Rect(massif_core::BlockRect::new(cx - 200, cz - 200, cx + 200, cz + 200))) };
+    let dim = doc.dim;
+    doc.history.set_areas(&mut doc.world, dim, "add", vec![Arc::new(area)]);
+    let graph = Graph::from_json(
+        r#"{ "nodes": {
+            "map": { "type": "input.map" },
+            "up": { "type": "pattern.constant", "params": { "value": 30 } },
+            "sum": { "type": "combine.blend", "inputs": { "a": "map.height", "b": "up", "mask": "map.area" }, "params": { "mode": "add" } },
+            "out": { "type": "output.map", "inputs": { "height": "sum" } }
+        } }"#,
+    )
+    .unwrap();
+    let before = ground_at(&doc, cx, cz);
+    apply_to(&mut doc, &graph, Some(1));
+    let once = ground_at(&doc, cx, cz);
+    assert!((once - (before + 30.0)).abs() <= 1.0, "{before} raised to {once}");
+    let tiles = all_tiles(&mut doc);
+    apply_to(&mut doc, &graph, Some(1));
+    assert_eq!(ground_at(&doc, cx, cz), once, "raised twice");
+    assert!(all_tiles(&mut doc) == tiles);
+}
+
+/// What an area costs against the whole map: a 1024² area on a map of
+/// 4096², and the whole map. `cargo test --release -p massif-app area_speed -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn area_speed() {
+    use massif_core::areas::{AreaShape, GraphArea};
+    let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 32, tiles_z: 32, landform: massif_core::generate::Landform::Hills, ..Default::default() });
+    for run in 0..2 {
+        let mut doc = crate::doc::Document::new(world.clone(), None, 1);
+        let area = GraphArea { border: 64, ..GraphArea::new(1, "A", AreaShape::Ellipse(massif_core::BlockRect::new(-512, -512, 512, 512))) };
+        let dim = doc.dim;
+        doc.history.set_areas(&mut doc.world, dim, "add", vec![Arc::new(area)]);
+        let t = std::time::Instant::now();
+        let done = apply_to(&mut doc, &mountain_graph(), Some(1));
+        let area_s = t.elapsed().as_secs_f64();
+        eprintln!("run {run}: area 1024² {area_s:.2} s ({:?})", done.timings);
+        let t = std::time::Instant::now();
+        apply_to(&mut doc, &mountain_graph(), None);
+        let whole_s = t.elapsed().as_secs_f64();
+        eprintln!("run {run}: whole map 4096² {whole_s:.2} s");
+    }
+}
+
+/// A mountain rising out of the map: the higher of the two, as a graph
+/// for an area is meant to build on what is there.
+fn mountain_on_the_map() -> Graph {
+    Graph::from_json(
+        r#"{ "nodes": {
+            "map": { "type": "input.map" },
+            "m": { "type": "massif:mountain", "params": { "height": 200 } },
+            "on": { "type": "combine.blend", "inputs": { "a": "map.height", "b": "m.height" }, "params": { "mode": "max" } },
+            "out": { "type": "output.map", "inputs": { "height": "on", "mask.snow": "m.snow" } }
+        } }"#,
+    )
+    .unwrap()
+}
+
+/// An eroded border: the mountain and the hills around it carved together,
+/// valleys cut across the border where a smooth blend has none, the map
+/// outside the outline as it was and no step at the outline.
+#[test]
+fn an_eroded_border_carries_valleys_into_the_map() {
+    use massif_core::areas::{AreaShape, GraphArea};
+    let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 12, tiles_z: 12, landform: massif_core::generate::Landform::Hills, ..Default::default() });
+    let map = massif_terrain::world::map_rect(&world.dims[0]);
+    let (cx, cz) = ((map.x0 + map.x1) / 2, (map.z0 + map.z1) / 2);
+    let shape = AreaShape::Ellipse(massif_core::BlockRect::new(cx - 420, cz - 360, cx + 420, cz + 360));
+    let make = |erode: bool| {
+        let mut doc = crate::doc::Document::new(world.clone(), None, 1);
+        let area = GraphArea { border: 128, erode, ..GraphArea::new(1, "Mountain", shape.clone()) };
+        let dim = doc.dim;
+        doc.history.set_areas(&mut doc.world, dim, "add", vec![Arc::new(area)]);
+        let t = std::time::Instant::now();
+        apply_to(&mut doc, &mountain_on_the_map(), Some(1));
+        eprintln!("{} border: {:.2} s", if erode { "eroded" } else { "smooth" }, t.elapsed().as_secs_f64());
+        doc
+    };
+    let mut smooth = make(false);
+    let mut eroded = make(true);
+    if let Ok(dir) = std::env::var("MASSIF_SNAPSHOT_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        massif_core::thumbnail::render(&crate::doc::Document::new(world.clone(), None, 1).world, 1024).unwrap().save(dir.join("graph-area-border-before.png")).unwrap();
+        massif_core::thumbnail::render(&smooth.world, 1024).unwrap().save(dir.join("graph-area-border-smooth.png")).unwrap();
+        massif_core::thumbnail::render(&eroded.world, 1024).unwrap().save(dir.join("graph-area-border-eroded.png")).unwrap();
+    }
+    let w = super::apply::area_weights(&eroded, 1).unwrap();
+    // Outside the outline: both as the map was.
+    let start = all_tiles(&mut crate::doc::Document::new(world.clone(), None, 1));
+    for doc in [&mut smooth, &mut eroded] {
+        for (a, b) in start[0].iter().zip(&all_tiles(doc)[0]) {
+            if !w.reaches(a.0) {
+                assert_eq!(a, b, "a tile outside the area changed");
+            }
+        }
+    }
+    // Across the border, the eroded one is cut: valleys a smooth blend
+    // does not have; at the outline, no step.
+    let (mut cut, mut border, mut at_outline) = (0, 0, 0.0f32);
+    for z in (cz - 400..cz + 400).step_by(2) {
+        for x in cx - 460..cx + 460 {
+            let v = w.get(x, z);
+            if v > 0.0 && v < 1.0 {
+                border += 1;
+                if ground_at(&smooth, x, z) - ground_at(&eroded, x, z) >= 2.0 {
+                    cut += 1;
+                }
+            }
+            if (v == 0.0) != (w.get(x + 1, z) == 0.0) {
+                at_outline = at_outline.max((ground_at(&eroded, x + 1, z) - ground_at(&eroded, x, z)).abs());
+            }
+        }
+    }
+    eprintln!("eroded border: {cut} of {border} columns cut 2 blocks or more under the smooth blend; highest step at the outline {at_outline}");
+    assert!(cut * 50 > border, "the border is hardly carved: {cut} of {border}");
+    assert!(at_outline <= 1.0, "a step of {at_outline} at the outline");
+}
+
+/// The Map menu's areas, an area picked, and the areas' outlines and
+/// handles as the World map draws them, light and dark.
+#[test]
+fn graph_areas_render() {
+    use massif_core::areas::{AreaKind, AreaShape, GraphArea};
+    let Some(dir) = snapshot_dir() else { return };
+    let mountain = Arc::new(GraphArea { border: 64, ..GraphArea::new(1, "Mountain", AreaShape::Ellipse(massif_core::BlockRect::new(40, 60, 520, 420))) });
+    let village = Arc::new(GraphArea { kind: AreaKind::Protected, border: 24, ..GraphArea::new(2, "Village", AreaShape::Rect(massif_core::BlockRect::new(600, 200, 840, 380))) });
+    for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
+        let mut panel = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), mountain_graph());
+        panel.areas = vec![mountain.clone(), village.clone()];
+        panel.graph_area = Some(1);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(360.0, 520.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+            move |ui, p: &mut super::TerrainPanel| {
+                if ui.ctx().cumulative_pass_nr() == 0 {
+                    crate::theme::install(ui.ctx());
+                }
+                ui.ctx().set_theme(theme);
+                egui::Frame::new().fill(crate::theme::Palette::of(ui).panel).inner_margin(12).show(ui, |ui| {
+                    ui.set_width(320.0);
+                    super::areas::section(p, ui);
+                });
+            },
+            panel,
+        );
+        h.run_steps(3);
+        h.render().unwrap().save(dir.join(format!("graph-areas-menu-{tag}.png"))).unwrap();
+        // On the map: the hills, the areas over them.
+        let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 8, tiles_z: 4, landform: massif_core::generate::Landform::Hills, ..Default::default() });
+        let mut doc = crate::doc::Document::new(world, None, 1);
+        let dim = doc.dim;
+        let (m, v) = (mountain.clone(), village.clone());
+        let map = massif_terrain::world::map_rect(doc.dimension());
+        let shift = |a: &GraphArea| Arc::new(GraphArea { shape: a.shape.moved(map.x0 + 64, map.z0 + 32), ..a.clone() });
+        doc.history.set_areas(&mut doc.world, dim, "add", vec![shift(&m), shift(&v)]);
+        doc.active_area = Some(1);
+        let picture = massif_core::thumbnail::render(&doc.world, 1024).unwrap();
+        let (pw, ph) = (picture.width(), picture.height());
+        let state = (doc, crate::graph_areas::AreaHandles::default(), None::<egui::TextureHandle>, picture);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(pw as f32 / 2.0, ph as f32 / 2.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+            move |ui, s: &mut (crate::doc::Document, crate::graph_areas::AreaHandles, Option<egui::TextureHandle>, image::RgbImage)| {
+                if ui.ctx().cumulative_pass_nr() == 0 {
+                    crate::theme::install(ui.ctx());
+                }
+                ui.ctx().set_theme(theme);
+                let rect = ui.max_rect();
+                let tex = s.2.get_or_insert_with(|| ui.ctx().load_texture("map", egui::ColorImage::from_rgb([s.3.width() as usize, s.3.height() as usize], s.3.as_raw()), egui::TextureOptions::LINEAR)).clone();
+                let painter = ui.painter_at(rect);
+                painter.image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                let map = massif_terrain::world::map_rect(s.0.dimension());
+                let k = rect.width() / map.width() as f32;
+                let to_screen = |x: f64, z: f64| egui::pos2(rect.left() + (x as f32 - map.x0 as f32) * k, rect.top() + (z as f32 - map.z0 as f32) * k);
+                s.1.draw(ui, &painter, &s.0, k, &to_screen);
+            },
+            state,
+        );
+        h.run_steps(3);
+        h.render().unwrap().save(dir.join(format!("graph-areas-map-{tag}.png"))).unwrap();
     }
 }

@@ -232,7 +232,7 @@ fn the_diorama_shows_the_graph_applied_whole() {
     let engine = Arc::new(massif_terrain::engine::Engine::new(Default::default()));
     let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&h.state().doc.world, 0, 1, "."));
     let shape = (h.state().doc.dimension().bounds(), h.state().doc.dimension().ground().len());
-    let mut a = crate::terrain::apply::Applying::start(engine, &graph, &mut h.state_mut().doc, env, 1, false).unwrap();
+    let mut a = crate::terrain::apply::Applying::start(engine, &graph, &mut h.state_mut().doc, env, 1, false, None).unwrap();
     let started = std::time::Instant::now();
     loop {
         let out = a.step(&mut h.state_mut().doc, &blocks, None);
@@ -266,7 +266,7 @@ fn the_diorama_shows_the_graph_applied_whole() {
     bigger.terrain.size = Some(side * 2);
     let engine = Arc::new(massif_terrain::engine::Engine::new(Default::default()));
     let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&h.state().doc.world, 0, 1, "."));
-    let mut a = crate::terrain::apply::Applying::start(engine, &bigger, &mut h.state_mut().doc, env, 2, false).unwrap();
+    let mut a = crate::terrain::apply::Applying::start(engine, &bigger, &mut h.state_mut().doc, env, 2, false, None).unwrap();
     loop {
         let out = a.step(&mut h.state_mut().doc, &blocks, None);
         h.step();
@@ -314,7 +314,7 @@ fn apply_with_the_diorama_open() {
         let engine = Arc::new(massif_terrain::engine::Engine::new(Default::default()));
         let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&h.state().doc.world, 0, 1, "."));
         let t0 = std::time::Instant::now();
-        let mut a = crate::terrain::apply::Applying::start(engine, &graph, &mut h.state_mut().doc, env, 1, false).unwrap();
+        let mut a = crate::terrain::apply::Applying::start(engine, &graph, &mut h.state_mut().doc, env, 1, false, None).unwrap();
         let (mut frames, mut slowest) = (0, std::time::Duration::ZERO);
         let done = loop {
             let out = a.step(&mut h.state_mut().doc, &blocks, None);

@@ -353,6 +353,13 @@ pub enum MapLayer {
     Terrain,
     /// The biome of each column, by id (0: automatic).
     Biome,
+    /// The share of the graph's result each column takes: 1 inside the
+    /// graph area applied, fading to 0 across its border; 1 everywhere for
+    /// the whole map's graph.
+    Area,
+    /// A layer painted on the map, 0 to 1, by the number
+    /// [`Env::painted_id`] gives its name.
+    Painted(u32),
 }
 
 /// A decoded image, as file inputs read it: rows from the north,
@@ -418,6 +425,13 @@ pub trait Env: Send + Sync {
     /// the map's own terrains.
     fn terrain_color(&self, id: u16) -> Option<[f32; 3]> {
         let _ = id;
+        None
+    }
+
+    /// The number [`MapLayer::Painted`] reads the layer named `name` by (a
+    /// ground cover, an object layer).
+    fn painted_id(&self, name: &str) -> Option<u32> {
+        let _ = name;
         None
     }
 }

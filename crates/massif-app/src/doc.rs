@@ -180,6 +180,10 @@ pub struct Document {
     pub gradient_sides: Option<massif_core::gradient::Sides>,
     /// The settings of a cave layer changed: every view draws again.
     pub caves_changed: bool,
+    /// The graph area the Terrain Generator works on (see
+    /// `massif_core::areas`), its handles shown on the map; `None`: the
+    /// whole map.
+    pub active_area: Option<u32>,
     /// What the map's check found and set right as it was opened, to say
     /// once (see [`Document::check`]).
     checked: Option<String>,
@@ -224,6 +228,7 @@ impl Document {
             auto_base: std::sync::Mutex::new(None),
             gradient_sides: None,
             caves_changed: false,
+            active_area: None,
             max_hot_tiles: MAX_HOT_TILES,
             heights: HeightsJob::default(),
             read_only: None,

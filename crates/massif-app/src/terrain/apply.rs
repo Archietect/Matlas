@@ -96,6 +96,107 @@ pub struct Applying {
     /// The blocks edited by hand before anything was written, kept through
     /// the Apply (see [`massif_terrain::underground::HandEdits`]).
     kept: Option<massif_terrain::underground::HandEdits>,
+    /// The part of the map written, when not all of it: a graph area's,
+    /// or the map less its protected areas.
+    clip: Option<Clip>,
+}
+
+/// Where an Apply writes, when not over the whole map (see
+/// [`massif_core::areas`]).
+pub struct Clip {
+    /// The area applied (0: the whole map, less its protected areas).
+    pub area: u32,
+    pub weights: Arc<massif_core::areas::Weights>,
+    /// The ground as it was under the area, which the result blends into.
+    pub base: Arc<std::collections::HashMap<TilePos, massif_core::tile::Tile>>,
+}
+
+/// The weights of the protected areas of `areas` together, if any.
+pub fn protected(areas: &[Arc<massif_core::areas::GraphArea>], but: u32) -> Option<massif_core::areas::Weights> {
+    let mut out: Option<massif_core::areas::Weights> = None;
+    for a in areas.iter().filter(|a| a.kind == massif_core::areas::AreaKind::Protected && a.id != but) {
+        let w = a.weights();
+        out = Some(match out {
+            // Kept from both: one less the product of what each lets in.
+            Some(o) => {
+                let lets = massif_core::areas::Weights::everywhere().without(&o).without(&w);
+                massif_core::areas::Weights::everywhere().without(&lets)
+            }
+            None => w,
+        });
+    }
+    out
+}
+
+/// The weights area `id` of `doc`'s map writes with: its own, less the
+/// protected areas.
+pub fn area_weights(doc: &Document, id: u32) -> Option<massif_core::areas::Weights> {
+    let areas = &doc.dimension().areas;
+    let area = areas.iter().find(|a| a.id == id)?;
+    let w = area.weights();
+    Some(match protected(areas, id) {
+        Some(p) => w.without(&p),
+        None => w,
+    })
+}
+
+/// How much further out an eroded border's result reaches before it is
+/// blended (see [`border_graph`]).
+pub const ERODED_REACH: f32 = 3.0;
+
+/// The prefix of the nodes [`border_graph`] adds.
+const BORDER: &str = "area_border_";
+
+/// `graph` as an area with an eroded border applies it: its Map Outputs'
+/// height set in the map around it (the Map node's, as it was under the
+/// area), the two carved together by running water, and that carving
+/// taken across the border only — the graph's own relief in the middle,
+/// the map's valleys going on into the area's and the area's into the
+/// map's at the outline. The graph unchanged when it makes no height.
+pub fn border_graph(graph: &massif_terrain::model::Graph) -> massif_terrain::model::Graph {
+    use massif_terrain::model::Node;
+    let mut g = graph.clone();
+    let outs: Vec<String> = g.nodes.iter().filter(|(_, n)| n.kind == "output.map" && n.inputs.contains_key("height")).map(|(k, _)| k.clone()).collect();
+    for (k, out) in outs.iter().enumerate() {
+        let src = g.nodes[out].inputs["height"].clone();
+        let id = |name: &str| format!("{BORDER}{k}_{name}");
+        let node = |kind: &str, inputs: &[(&str, String)], params: &[(&str, serde_json::Value)]| {
+            let mut n = Node::new(kind);
+            n.inputs = inputs.iter().map(|(a, b)| (a.to_string(), b.clone())).collect();
+            n.params = params.iter().map(|(a, b)| (a.to_string(), b.clone())).collect();
+            n
+        };
+        let map = id("map");
+        g.nodes.insert(map.clone(), node("input.map", &[], &[]));
+        // The graph's relief set in the map's, by the area's mask.
+        g.nodes.insert(id("set"), node("combine.blend", &[("a", format!("{map}.height")), ("b", src.clone()), ("mask", format!("{map}.area"))], &[("mode", "replace".into())]));
+        // Carved by rivers, down from the relief as it is (nothing rebuilt).
+        g.nodes.insert(id("carved"), node("erosion.stream", &[("height", id("set"))], &[("rebuild", 0.0.into()), ("strength", 3.0.into()), ("iterations", 240.into()), ("channel", 16.0.into())]));
+        // The carving across the border only: the graph's relief where the
+        // area is whole.
+        g.nodes.insert(id("outside"), node("mask.invert", &[("mask", format!("{map}.area"))], &[]));
+        g.nodes.insert(id("height"), node("combine.blend", &[("a", src), ("b", id("carved")), ("mask", id("outside"))], &[("mode", "replace".into())]));
+        g.nodes.get_mut(out).expect("listed").inputs.insert("height".into(), id("height"));
+    }
+    g
+}
+
+/// Whether area `area` of `doc`'s map has an eroded border.
+pub fn erodes(doc: &Document, area: Option<u32>) -> bool {
+    area.and_then(|id| doc.dimension().areas.iter().find(|a| a.id == id)).is_some_and(|a| a.erode && a.border > 0)
+}
+
+/// The square of the world a graph covers: area `area`'s (see
+/// [`massif_core::areas::GraphArea::square`]) or, without one, the map's.
+pub fn space_for(doc: &Document, graph: &massif_terrain::model::Graph, area: Option<u32>) -> massif_terrain::space::Space {
+    let mut space = massif_terrain::world::space_of(&doc.world, doc.dim, graph);
+    if let Some(a) = area.and_then(|id| doc.dimension().areas.iter().find(|a| a.id == id)) {
+        let (x0, z0, size) = a.square();
+        space.x0 = x0;
+        space.z0 = z0;
+        space.size = size;
+    }
+    space
 }
 
 /// Where Apply's time went, in seconds: the thread making the windows'
@@ -149,8 +250,19 @@ impl Applying {
     /// Starts writing `graph` (the document's) over `doc`'s map: the step
     /// of the map's history opens, the thread starts.
     /// `over`: over the map, its ground left as it is (see `over`).
-    pub fn start(engine: Arc<Engine>, graph: &massif_terrain::model::Graph, doc: &mut Document, env: Arc<dyn massif_terrain::kernel::Env>, revision: u64, over: bool) -> Result<Self, String> {
-        let space = massif_terrain::world::space_of(&doc.world, doc.dim, graph);
+    /// `area`: the graph area to write (see [`massif_core::areas`]); none,
+    /// the whole map less its protected areas.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start(engine: Arc<Engine>, graph: &massif_terrain::model::Graph, doc: &mut Document, env: Arc<dyn massif_terrain::kernel::Env>, revision: u64, over: bool, area: Option<u32>) -> Result<Self, String> {
+        let eroded = erodes(doc, area);
+        let wrapped;
+        let graph = if eroded {
+            wrapped = border_graph(graph);
+            &wrapped
+        } else {
+            graph
+        };
+        let space = space_for(doc, graph, area);
         let sim = space.size.min(4096);
         let (c, diags) = massif_terrain::compile::compile_in(graph, space, sim, env);
         if let Some(d) = diags.iter().find(|d| d.severity == massif_terrain::compile::Severity::Error) {
@@ -159,6 +271,17 @@ impl Applying {
         let Some(_) = c.map_output() else { return Err(t!("The graph has no Map Output: add one (the button over the graph) for Apply to write into the map").to_owned()) };
         let compiled = Arc::new(c);
         let heights = compiled.output("height").is_some();
+        // Where it writes: the area, less the protected areas; the whole
+        // map less them; or all of it.
+        let clip = match area {
+            Some(id) => {
+                let weights = area_weights(doc, id).ok_or_else(|| t!("The graph area is gone").to_owned())?;
+                // An eroded border's result meets the map itself: taken
+                // whole sooner.
+                Some((id, if eroded { weights.boosted(ERODED_REACH) } else { weights }))
+            }
+            None => protected(&doc.dimension().areas, 0).map(|p| (0, massif_core::areas::Weights::everywhere().without(&p))),
+        };
         let folder = doc.path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         let cancel = Arc::new(AtomicBool::new(false));
         let made = Arc::new(AtomicUsize::new(0));
@@ -183,8 +306,31 @@ impl Applying {
         let windows = cells.len();
         // Two windows waiting at most: memory stays at a few windows.
         let (tx, rx) = sync_channel::<Msg>(2);
-        let kept = Some(massif_terrain::underground::HandEdits::capture(&compiled, doc.dimension()));
-        doc.history.begin(t!("Apply the terrain graph"), doc.dim);
+        let kept = Some(massif_terrain::underground::HandEdits::capture_in(&compiled, doc.dimension(), clip.as_ref().map(|c| &c.1)));
+        doc.history.begin(if area.is_some() { t!("Apply the graph area") } else { t!("Apply the terrain graph") }, doc.dim);
+        // An area keeps the ground under it as it was before its first
+        // Apply: the result blends into that again.
+        let clip = clip.map(|(id, weights)| {
+            let mut base = std::collections::HashMap::new();
+            if id != 0 {
+                let space = compiled.space;
+                let square = BlockRect::new(space.x0, space.z0, space.x0 + space.size as i32, space.z0 + space.size as i32);
+                let reached = weights.tiles_in(square.tiles());
+                let dim = doc.dim;
+                let ground = doc.world.dims[dim].ground_mut();
+                let blobs: Vec<(TilePos, Option<massif_core::level::Blob>)> = reached.iter().map(|&p| (p, ground.blob(p))).collect();
+                let edit = &mut doc.history.edit(&mut doc.world, 0);
+                let areas = edit.areas_mut();
+                if let Some(k) = areas.iter().position(|a| a.id == id) {
+                    let kept = areas[k].with_base(&reached, |p| blobs.iter().find(|b| b.0 == p).and_then(|b| b.1.clone()));
+                    base = kept.base_tiles();
+                    if kept != *areas[k] {
+                        areas[k] = Arc::new(kept);
+                    }
+                }
+            }
+            Clip { area: id, weights: Arc::new(weights), base: Arc::new(base) }
+        });
         let making = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let gauge = Arc::new(Gauge::default());
         let (e, c, stop, count, took, g) = (engine.clone(), compiled.clone(), cancel.clone(), made.clone(), making.clone(), gauge.clone());
@@ -192,7 +338,7 @@ impl Applying {
             .name("terrain apply".into())
             .spawn(move || work(e, c, side, cells, only, tx, stop, count, took, g))
             .map_err(|e| e.to_string())?;
-        Ok(Applying { rx, cancel, made, gauge, making, timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept })
+        Ok(Applying { rx, cancel, made, gauge, making, timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept, clip })
     }
 
     /// Stops it: what was written is taken back.
@@ -291,7 +437,8 @@ impl Applying {
                 };
                 self.prepared = None;
                 let kept = self.kept.take();
-                let under = massif_terrain::underground::apply_full(&self.engine, &self.compiled, &reg, &mut doc.history.edit(&mut doc.world, 0), prepared.as_ref(), kept, &stop);
+                let scope = self.clip.as_ref().map(|c| massif_terrain::underground::Scope { area: c.area, weights: &c.weights });
+                let under = massif_terrain::underground::apply_scoped(&self.engine, &self.compiled, &reg, &mut doc.history.edit(&mut doc.world, 0), prepared.as_ref(), kept, scope.as_ref(), &stop);
                 match under {
                     Ok(u) => {
                         if u != Default::default() {
@@ -330,6 +477,14 @@ impl Applying {
     /// One window of the terrain into the open step: its ground, rock,
     /// biomes, the old sculpted chunks over it gone.
     fn write_window(&mut self, doc: &mut Document, blocks: &crate::blocks::BlockLibrary, extent: &Extent, outputs: &Outputs, tiles: &[TilePos]) {
+        if let Some(clip) = &self.clip {
+            let (weights, base) = (clip.weights.clone(), clip.base.clone());
+            let tiles = weights.tiles_in(tiles.iter().copied());
+            if !tiles.is_empty() {
+                self.write_blended(doc, blocks, extent, outputs, &tiles, &massif_core::areas::Blend { weights: &weights, base: &base });
+            }
+            return;
+        }
         let palette = match &outputs.colors {
             Some((colors, set)) => crate::graph_kit::block_palette(doc, blocks, *set, colors),
             None => Vec::new(),
@@ -391,15 +546,67 @@ impl Applying {
         }
     }
 
+    /// [`Self::write_window`] kept to a part of the map: what is outside
+    /// left as it is, what is across the border blended into it.
+    fn write_blended(&mut self, doc: &mut Document, blocks: &crate::blocks::BlockLibrary, extent: &Extent, outputs: &Outputs, tiles: &[TilePos], blend: &massif_core::areas::Blend) {
+        let palette = match &outputs.colors {
+            Some((colors, set)) => crate::graph_kit::block_palette(doc, blocks, *set, colors),
+            None => Vec::new(),
+        };
+        if self.levels.is_none() {
+            self.levels = Some(crate::graph_kit::layer_levels(doc, &outputs.layers, false));
+        }
+        let seed = doc.world.meta.seed as u64;
+        let sea = doc.world.meta.sea_level;
+        let grass = doc.world.registry.terrain_by_name("Grass").unwrap_or(TerrainId::ROCK);
+        let climate = ClimateTable::new(&doc.world.registry);
+        let paint = Painting { palette: &palette, climate: Some(&climate) };
+        let write = GroundWrite { tiles, create: true, map: None, sea, blank: grass };
+        let edit = &mut doc.history.edit(&mut doc.world, 0);
+        massif_core::graph::apply_blended(edit, extent, outputs, seed, &paint, &write, Some(blend));
+        if self.heights {
+            // What was sculpted where the ground is written anew goes;
+            // across the border, it stays (and follows the ground).
+            let size = massif_core::voxel::SIZE;
+            let whole: Vec<massif_core::voxel::ChunkPos> = tiles
+                .iter()
+                .flat_map(|t| edit.dim().voxels.in_tile(*t).map(|(p, _)| p).collect::<Vec<_>>())
+                .filter(|p| {
+                    let (x0, _, z0) = p.origin();
+                    (0..size).all(|k| (0..size).all(|i| blend.weight(x0 + i, z0 + k) >= 1.0))
+                })
+                .collect();
+            edit.remove_chunks(&whole);
+        }
+        if outputs.biomes.is_some() {
+            massif_core::graph::apply_biomes_blended(edit, extent, outputs, &climate, tiles, Some(blend));
+        }
+        let levels = self.levels.clone().unwrap_or_default();
+        for (layer, index) in outputs.layers.iter().zip(&levels) {
+            let layer_palette = match &layer.colors {
+                Some((colors, set)) => crate::graph_kit::block_palette(doc, blocks, *set, colors),
+                None => Vec::new(),
+            };
+            let edit = &mut doc.history.edit(&mut doc.world, *index);
+            massif_core::graph::apply_layer_blended(edit, extent, layer, seed, &layer_palette, grass, tiles, Some(blend));
+        }
+    }
+
     /// The graph's villages: laid on the ground as written, the graph's
     /// earlier ones replaced, those placed by hand kept. Gives how many.
     fn write_villages(&mut self, doc: &mut Document, lib: Option<&massif_structures::Library>) -> usize {
-        let Some((Some(structures), roads)) = self.geometry.take() else {
+        let area = self.clip.as_ref().map_or(0, |c| c.area);
+        let Some((Some(mut structures), roads)) = self.geometry.take() else {
             // No structures: those the graph laid before go.
             let edit = &mut doc.history.edit(&mut doc.world, 0);
-            massif_structures::village::graph::apply_graph(edit, &[]);
+            massif_structures::village::graph::apply_graph_of(edit, &[], area);
             return 0;
         };
+        // Kept to the part of the map written: what stands at least half
+        // inside.
+        if let Some(c) = &self.clip {
+            structures.items.retain(|i| c.weights.get(i.origin[0], i.origin[2]) >= 0.5);
+        }
         let roads = roads.unwrap_or_default();
         let packs: Vec<PathBuf> = self
             .compiled
@@ -427,7 +634,7 @@ impl Applying {
             Ok((built, notes)) => {
                 self.notes.extend(notes);
                 let edit = &mut doc.history.edit(&mut doc.world, 0);
-                massif_structures::village::graph::apply_graph(edit, &built);
+                massif_structures::village::graph::apply_graph_of(edit, &built, area);
                 built.len()
             }
             Err(e) => {
@@ -550,7 +757,7 @@ impl TerrainPanel {
             self.apply_asked = false;
             let graph = self.document();
             let engine = self.engine().cloned()?;
-            match Applying::start(engine, &graph, doc, self.env.clone(), self.revision, self.apply_over) {
+            match Applying::start(engine, &graph, doc, self.env.clone(), self.revision, self.apply_over, self.graph_area) {
                 Ok(a) => self.applying = Some(a),
                 Err(e) => return Some(Err(e)),
             }

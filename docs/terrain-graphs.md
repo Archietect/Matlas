@@ -690,6 +690,70 @@ as its cut a little under the sea's level, laid over the relief.
 
 > 📷 **Screenshot:** the World side's map with **Live** on, the graph's result drawn over the map before Apply, and the Apply progress dialog.
 
+### Graph areas
+
+A graph can be applied to part of the map only, and blended into what is
+there: a mountain on a hand-made map, a valley redone, a coast grown out
+of an existing island. The arrow beside **Apply to map** opens the
+**Map** menu; its **Where** list says what the graph works on: the
+**Whole map**, or one of the map's areas.
+
+- **New area from the selection** makes an area of the selection's shape:
+  a rectangle stays a rectangle, any other selection (an ellipse, a lasso,
+  a painted selection) becomes the area's mask. With nothing selected, a
+  square of 512 blocks in the middle of the map. The area's outline is
+  drawn on the World map with its name; the one the generator works on is
+  in the accent colour, with a dashed line where its border ends inside
+  and handles: drag the knob in its middle to move it, a corner to resize
+  it. Each move is one step to undo.
+- A map holds any number of areas. Each takes the map's graph, or a graph
+  of its own (**Own graph**, which starts as a copy of the graph shown):
+  picking an area in **Where** shows its graph in the Generator Graph.
+- **Border** (0 to 512 blocks) and **Falloff** set how the graph's result
+  meets the map: whole in the middle, fading into the map across the
+  border, inside the outline. **Smooth** starts and ends gently (no crease
+  where the land meets the map), **Linear** fades evenly, **Wide** lets the
+  graph's result reach far out, **Narrow** holds the map far in.
+- **Erode the border** (on for a new area) does more than blend: across
+  the border, the graph's relief set into the map around it (which the
+  Map node reads outside the outline) is carved by running water, so that
+  the map's valleys go on into the area and the area's rivers run out
+  into the map's low ground, instead of a mountain looking cut off by a
+  soft ramp. The carving fades to nothing at the outline and to the
+  graph's own relief inside the border. Off, the border is a smooth blend.
+- With an area picked, the graph's square is the area's (its outline's
+  bounds, on whole tiles): the viewer and Live show the area, at full
+  detail, and **Apply to area** computes it only. A mountain of 2000 blocks
+  on a map of 30,000 takes as long as a map of 2000 blocks.
+- What Apply writes inside the outline: the heights mixed by the border's
+  share, the graph's terrains and biomes in patches as large as that share
+  (patches of a few blocks, never single speckled blocks), its water where
+  it holds more than the map's and at a level between both where both have
+  water, so that a river joins a lake or the sea of the map; layers of rock
+  thinning to nothing; caves fading out, cave biomes and volumes kept
+  inside; villages only where they stand at least half inside. Outside the
+  outline nothing is written: the map stays as it was, block for block.
+- The first Apply of an area keeps the map's ground under it as it was.
+  Applying again blends into that again, so that the area can be tuned and
+  applied over and over: twice gives the same map as once. **Take the map
+  as it is now** forgets it, after painting under the area by hand.
+- The **Map** node, in an area's graph, reads the map under the area as it
+  was before the area's first Apply (so that a graph raising the map raises
+  it once, however often it is applied). Its **Area** output is the area's
+  own mask, 1 inside and fading to 0 across its border; its **Layer**
+  output is the layer its setting names (a ground cover or an object
+  layer) as a mask.
+- **Protect** makes a protected area of the selection's shape: every Apply,
+  the whole map's and the areas', leaves it as it is, fading into it across
+  its border. The protected areas are listed in the Map menu, to delete.
+- The caves an area's graph lays are its own cave layers: its next Apply
+  updates them, the whole map's graph and other areas leave them alone;
+  the villages it laid are replaced by its next Apply only.
+
+Apply to an area is one step to undo, the area's kept ground with it.
+
+> 📷 **Screenshot:** the World map with a graph area's outline, its border's inside edge and handles, and the Map menu's Where list.
+
 ## MassifScript
 
 A graph can be written as text, and text made into a graph: the **script** button at the top right of the Generator Graph (a page with `<>`) shows the **Script** pane. **Apply** builds the graph from the script (one step to undo), **From graph** writes the graph open as a script, and **Copy for AI** copies a guide to paste into any AI chat (ChatGPT, Claude, Mistral…): the language, every node, examples and the graph open now. Paste the script it answers into the pane, and Apply. See [MassifScript](massifscript.md) and [its reference](massifscript-reference.md). An MCP server, so that an AI assistant could work on the graph in Massif directly, is planned, not shipped.

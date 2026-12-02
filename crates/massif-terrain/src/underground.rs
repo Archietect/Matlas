@@ -31,6 +31,30 @@ use massif_core::{BlockRect, Registry, TILE_SIZE, TilePos, ops};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+/// The part of the map an Apply writes: a graph area's (see
+/// [`massif_core::areas`]), its caves and volumes fading across its border,
+/// its cave layers its own (updated by its next Apply, never by another
+/// graph's).
+pub struct Scope<'a> {
+    /// The area's number (0: the whole map's graph).
+    pub area: u32,
+    pub weights: &'a massif_core::areas::Weights,
+}
+
+/// The key a graph's Cave Layer node marks its layer with: its id, after
+/// the area's number for an area's graph.
+fn graph_key(area: u32, node: &str) -> String {
+    if area == 0 { node.to_owned() } else { format!("@area{area}/{node}") }
+}
+
+/// Whether a layer marked `key` is the graph's of area `area`.
+fn of_area(key: &str, area: u32) -> bool {
+    match key.strip_prefix("@area") {
+        Some(rest) => area != 0 && rest.split_once('/').is_some_and(|(n, _)| n == area.to_string()),
+        None => area == 0,
+    }
+}
+
 /// What [`apply`] changed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Applied {
@@ -131,24 +155,35 @@ pub fn apply_keeping(engine: &Engine, c: &Compiled, reg: &Registry, edit: &mut E
 /// it is whatever the graph changes around it. Without it (`None`), they
 /// are captured here, after the ground.
 pub fn apply_full(engine: &Engine, c: &Compiled, reg: &Registry, edit: &mut Edit, prepared: Option<&Prepared>, kept: Option<HandEdits>, cancel: Cancel) -> Result<Applied, EvalError> {
+    apply_scoped(engine, c, reg, edit, prepared, kept, None, cancel)
+}
+
+/// [`apply_full`] over a graph area only (`scope`; `None`: the whole map).
+#[allow(clippy::too_many_arguments)]
+pub fn apply_scoped(engine: &Engine, c: &Compiled, reg: &Registry, edit: &mut Edit, prepared: Option<&Prepared>, kept: Option<HandEdits>, scope: Option<&Scope>, cancel: Cancel) -> Result<Applied, EvalError> {
     let kept = kept.unwrap_or_else(|| HandEdits::capture(c, edit.dim()));
     let f = Fetch { engine, prepared };
     let engine = &f;
     let mut done = Applied::default();
-    let tiles = tiles_of(c, edit.dim());
+    let mut tiles = tiles_of(c, edit.dim());
+    if let Some(s) = scope {
+        tiles.retain(|p| s.weights.reaches(*p));
+    }
+    let area = scope.map_or(0, |s| s.area);
     if let Some(src) = c.output("caves") {
-        let (layers, columns) = caves(engine, c, src, edit, &tiles, cancel)?;
+        let (layers, columns) = caves(engine, c, src, edit, &tiles, scope, cancel)?;
         done.cave_layers = layers;
         done.cave_columns = columns;
     } else {
         // The graph gives no caves: none of its own stay.
         let defs = edit.dim().caves.to_vec();
-        if defs.iter().any(|d| d.graph.is_some() && !d.removed) {
-            edit.set_caves(CaveLayers::new(defs.into_iter().map(|d| CaveDef { removed: d.removed || d.graph.is_some(), ..d }).collect()));
+        let own = |d: &CaveDef| d.graph.as_deref().is_some_and(|k| of_area(k, area));
+        if defs.iter().any(|d| own(d) && !d.removed) {
+            edit.set_caves(CaveLayers::new(defs.into_iter().map(|d| CaveDef { removed: d.removed || own(&d), ..d }).collect()));
         }
     }
     if let Some(src) = c.output("cave_biomes") {
-        done.biome_cells = biomes(engine, c, src, reg, edit, &tiles, cancel)?;
+        done.biome_cells = biomes(engine, c, src, reg, edit, &tiles, scope, cancel)?;
     }
     // The sculpted chunks over what the map composes now: the graph's
     // carving of before and what followed the columns gone, hand edits
@@ -156,7 +191,7 @@ pub fn apply_full(engine: &Engine, c: &Compiled, reg: &Registry, edit: &mut Edit
     let hand = kept.restore(edit);
     let (carve, add) = (c.output("volume.carve"), c.output("volume.add"));
     if carve.is_some() || add.is_some() {
-        done.chunks = volumes(engine, c, carve, add, edit, &tiles, &hand, cancel)?;
+        done.chunks = volumes(engine, c, carve, add, edit, &tiles, &hand, scope, cancel)?;
     }
     Ok(done)
 }
@@ -175,8 +210,20 @@ pub type Hand = HashMap<ChunkPos, Vec<bool>>;
 impl HandEdits {
     /// The sculpted chunks over the tiles the graph covers, as they are.
     pub fn capture(c: &Compiled, dim: &Dimension) -> Self {
+        Self::capture_in(c, dim, None)
+    }
+
+    /// [`HandEdits::capture`] for an Apply kept to `weights` (a graph
+    /// area's): the chunks wholly inside its outline only, those across it
+    /// left as they are.
+    pub fn capture_in(c: &Compiled, dim: &Dimension, weights: Option<&massif_core::areas::Weights>) -> Self {
         let tiles: HashSet<TilePos> = tiles_of(c, dim).into_iter().collect();
-        let positions: Vec<ChunkPos> = dim.voxels.iter().map(|(p, _)| p).filter(|p| tiles.contains(&p.tile())).collect();
+        let inside = |p: &ChunkPos| {
+            let Some(w) = weights else { return true };
+            let (x0, _, z0) = p.origin();
+            (0..BRICK).all(|k| (0..BRICK).all(|i| w.get(x0 + i, z0 + k) > 0.0))
+        };
+        let positions: Vec<ChunkPos> = dim.voxels.iter().map(|(p, _)| p).filter(|p| tiles.contains(&p.tile()) && inside(p)).collect();
         let bare = massif_core::voxel::bare_densities(dim, &positions);
         let chunks = bare.into_iter().filter_map(|(p, b)| dim.voxels.get_shared(p).map(|c| (p, c, b))).collect();
         Self { chunks }
@@ -282,7 +329,8 @@ fn upstream(c: &Compiled, src: usize) -> HashSet<usize> {
     seen
 }
 
-fn caves(engine: &Fetch, c: &Compiled, src: (usize, u8), edit: &mut Edit, tiles: &[TilePos], cancel: Cancel) -> Result<(usize, usize), EvalError> {
+fn caves(engine: &Fetch, c: &Compiled, src: (usize, u8), edit: &mut Edit, tiles: &[TilePos], scope: Option<&Scope>, cancel: Cancel) -> Result<(usize, usize), EvalError> {
+    let area = scope.map_or(0, |s| s.area);
     // The graph's layers: those its Cave Layer nodes feeding the output
     // make, in place of those it made before.
     let mut defs = edit.dim().caves.to_vec();
@@ -292,8 +340,9 @@ fn caves(engine: &Fetch, c: &Compiled, src: (usize, u8), edit: &mut Edit, tiles:
     ids.sort_by(|a, b| c.nodes[*a].id.cmp(&c.nodes[*b].id));
     for n in ids {
         let node = &c.nodes[n];
-        let made = def_of(&node.params, node.seed, &node.id, &format!("Graph: {}", node.id));
-        let k = match defs.iter().position(|d| d.graph.as_deref() == Some(node.id.as_str())) {
+        let mark = graph_key(area, &node.id);
+        let made = def_of(&node.params, node.seed, &mark, &format!("Graph: {}", node.id));
+        let k = match defs.iter().position(|d| d.graph.as_deref() == Some(mark.as_str())) {
             Some(k) => {
                 let old = &defs[k];
                 defs[k] = CaveDef { name: old.name.clone(), color: old.color, locked: old.locked, order: old.order, ..made };
@@ -308,7 +357,7 @@ fn caves(engine: &Fetch, c: &Compiled, src: (usize, u8), edit: &mut Edit, tiles:
         number.insert(key(LAYER.id, &node.params, node.seed), (k + 1) as u16);
     }
     for (k, d) in defs.iter_mut().enumerate() {
-        if d.graph.is_some() && !kept.contains(&k) {
+        if d.graph.as_deref().is_some_and(|g| of_area(g, area)) && !kept.contains(&k) {
             d.removed = true;
         }
     }
@@ -316,12 +365,16 @@ fn caves(engine: &Fetch, c: &Compiled, src: (usize, u8), edit: &mut Edit, tiles:
     let mut changed = 0;
     for batch in tiles.chunks(BATCH) {
         let grids = grids(engine, c, src, batch, cancel)?;
-        changed += ops::fill_caves_from(edit, batch, |x, z| {
-            let k = layer_at(c, &grids, 0, x, z) as u32;
-            match number.get(&k) {
-                Some(&n) => (n, layer_at(c, &grids, 1, x, z)),
-                None => (0, 0.0),
+        changed += ops::fill_caves_where(edit, batch, |x, z| {
+            let w = scope.map_or(1.0, |s| s.weights.get(x, z));
+            if w <= 0.0 {
+                return None;
             }
+            let k = layer_at(c, &grids, 0, x, z) as u32;
+            Some(match number.get(&k) {
+                Some(&n) => (n, layer_at(c, &grids, 1, x, z) * w),
+                None => (0, 0.0),
+            })
         });
     }
     Ok((number.len(), changed))
@@ -372,7 +425,8 @@ fn biome_keys(c: &Compiled, reg: &Registry, src: usize, memo: &mut HashMap<usize
     out
 }
 
-fn biomes(engine: &Fetch, c: &Compiled, src: (usize, u8), reg: &Registry, edit: &mut Edit, tiles: &[TilePos], cancel: Cancel) -> Result<usize, EvalError> {
+#[allow(clippy::too_many_arguments)]
+fn biomes(engine: &Fetch, c: &Compiled, src: (usize, u8), reg: &Registry, edit: &mut Edit, tiles: &[TilePos], scope: Option<&Scope>, cancel: Cancel) -> Result<usize, EvalError> {
     let by_key = biome_keys(c, reg, src.0, &mut HashMap::new());
     if by_key.is_empty() {
         return Ok(0);
@@ -380,15 +434,44 @@ fn biomes(engine: &Fetch, c: &Compiled, src: (usize, u8), reg: &Registry, edit: 
     let mut changed = 0;
     for batch in tiles.chunks(BATCH) {
         let grids = grids(engine, c, src, batch, cancel)?;
-        changed += ops::fill_cave_biomes_from(edit, batch, |x, z, out| match by_key.get(&(layer_at(c, &grids, 0, x, z) as u32)) {
-            Some(b) => {
-                out.extend_from_slice(b);
-                layer_at(c, &grids, 1, x, z)
+        changed += ops::fill_cave_biomes_from(edit, batch, |x, z, out| {
+            let w = scope.map_or(1.0, |s| s.weights.get(x, z));
+            match by_key.get(&(layer_at(c, &grids, 0, x, z) as u32)) {
+                Some(b) if w > 0.0 => {
+                    out.extend_from_slice(b);
+                    layer_at(c, &grids, 1, x, z) * w
+                }
+                _ => 0.0,
             }
-            None => 0.0,
         });
     }
     Ok(changed)
+}
+
+/// A brick of a volume kept to an area: nothing outside it, the volume
+/// shrinking across the border.
+fn clipped(b: Arc<Brick>, weights: &massif_core::areas::Weights) -> Arc<Brick> {
+    let [x0, _, z0] = b.origin;
+    let mut ws = [0.0_f32; (BRICK * BRICK) as usize];
+    for k in 0..BRICK {
+        for i in 0..BRICK {
+            ws[(k * BRICK + i) as usize] = weights.get(x0 + i, z0 + k);
+        }
+    }
+    if ws.iter().all(|&w| w >= 1.0) {
+        return b;
+    }
+    let mut out = (*b).clone();
+    for j in 0..BRICK {
+        for k in 0..BRICK {
+            for i in 0..BRICK {
+                let w = ws[(k * BRICK + i) as usize];
+                let v = &mut out.data[((j * BRICK + k) * BRICK + i) as usize];
+                *v = if w <= 0.0 { 1.0e3 } else { *v + (1.0 - w) * 8.0 };
+            }
+        }
+    }
+    Arc::new(out)
 }
 
 /// How much of a block a volume's value fills, as a voxel's density: all
@@ -404,7 +487,7 @@ fn reaches(b: &Brick) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn volumes(engine: &Fetch, c: &Compiled, carve: Option<(usize, u8)>, add: Option<(usize, u8)>, edit: &mut Edit, tiles: &[TilePos], hand: &Hand, cancel: Cancel) -> Result<usize, EvalError> {
+fn volumes(engine: &Fetch, c: &Compiled, carve: Option<(usize, u8)>, add: Option<(usize, u8)>, edit: &mut Edit, tiles: &[TilePos], hand: &Hand, scope: Option<&Scope>, cancel: Cancel) -> Result<usize, EvalError> {
     let (carve_box, add_box) = boxes(engine.engine, c, carve, add, cancel)?;
     let mut written = 0;
     for batch in tiles.chunks(BATCH) {
@@ -413,6 +496,10 @@ fn volumes(engine: &Fetch, c: &Compiled, carve: Option<(usize, u8)>, add: Option
         for (src, at, slot) in [(carve, &carve_at, 0), (add, &add_at, 1)] {
             let Some(src) = src else { continue };
             for b in engine.bricks(c, src, at, cancel)? {
+                let b = match scope {
+                    Some(s) => clipped(b, s.weights),
+                    None => b,
+                };
                 if reaches(&b) {
                     let [x, y, z] = b.origin;
                     let e = bricks.entry(ChunkPos::containing(x, y, z)).or_default();

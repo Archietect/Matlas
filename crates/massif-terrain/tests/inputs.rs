@@ -115,6 +115,8 @@ impl Env for World {
                 MapLayer::Water => if x < 100.0 { 75.0 } else { ground },
                 MapLayer::Terrain => 3.0,
                 MapLayer::Biome => 2.0,
+                MapLayer::Area => 1.0,
+                MapLayer::Painted(_) => 0.0,
             };
         }
         true

@@ -963,6 +963,11 @@ pub fn fill_caves(edit: &mut Edit, layer: u16) -> usize {
 /// keeps a layer painted by hand (only a graph's own are taken away). Over
 /// `tiles` of the edited level (the ground's). Returns the columns changed.
 pub fn fill_caves_from(edit: &mut Edit, tiles: &[TilePos], at: impl Fn(i32, i32) -> (u16, f32) + Sync) -> usize {
+    fill_caves_where(edit, tiles, |x, z| Some(at(x, z)))
+}
+
+/// [`fill_caves_from`], leaving as they are the columns `at` gives `None`.
+pub fn fill_caves_where(edit: &mut Edit, tiles: &[TilePos], at: impl Fn(i32, i32) -> Option<(u16, f32)> + Sync) -> usize {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let caves = edit.dim().caves.clone();
     let locked = |v: u16| caves.get(v).is_some_and(|d| d.locked);
@@ -974,7 +979,7 @@ pub fn fill_caves_from(edit: &mut Edit, tiles: &[TilePos], at: impl Fn(i32, i32)
         let mut n = 0;
         for i in 0..TILE_AREA {
             let (x, z) = (x0 + (i % 128) as i32, z0 + (i / 128) as i32);
-            let (layer, strength) = at(x, z);
+            let Some((layer, strength)) = at(x, z) else { continue };
             let kept = strength >= 1.0 || (strength > 0.0 && (hash2(x, z, 0x0CA7_E5F1) as f32) < strength * u32::MAX as f32);
             let value = if kept { layer } else { 0 };
             let old = tile.caves.get(i);

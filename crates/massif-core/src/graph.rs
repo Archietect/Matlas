@@ -2604,6 +2604,20 @@ pub struct GroundWrite<'a> {
 /// get the build's heights and water; the rock other levels lay over the
 /// ground stays as it is, and terrains are left to [`paint_surface`].
 pub fn apply(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: u64, paint: &Painting, how: &GroundWrite) {
+    apply_blended(edit, extent, outputs, seed, paint, how, None);
+}
+
+/// The salts [`crate::areas::takes`] chooses terrains and biomes with.
+const TERRAIN_PATCHES: u64 = 0x7e44_a1d5;
+const BIOME_PATCHES: u64 = 0xb10e_0e5a;
+
+/// [`apply`] blended into the map as `blend` says (see [`crate::areas`]):
+/// columns of weight 0 left as they are, columns of weight 1 the build's,
+/// those between given the heights of both mixed by the weight, the
+/// build's terrain in patches as large as the weight, and its water where
+/// it holds most. The map's values are those of the ground `blend` keeps,
+/// where it keeps the tile, else the tile's own.
+pub fn apply_blended(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: u64, paint: &Painting, how: &GroundWrite, blend: Option<&crate::areas::Blend>) {
     let palette = paint.palette;
     let (lo, hi) = (edit.dim().min_y as f32, (edit.dim().max_y - 1) as f32);
     let (map, sea) = (how.map, how.sea);
@@ -2638,6 +2652,8 @@ pub fn apply(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: u64, pai
         let (ox, oz) = pos.origin();
         let n = crate::coords::TILE_SIZE;
         let colored = if map.is_none() || new { tile_colors(outputs, nearest.as_ref(), paint, seed, extent, pos) } else { None };
+        let cells = blend.map(|b| b.weights.tile(pos));
+        let base = blend.and_then(|b| b.base.get(&pos));
         for lz in 0..n {
             for lx in 0..n {
                 let (x, z) = (ox + lx, oz + lz);
@@ -2647,20 +2663,58 @@ pub fn apply(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: u64, pai
                 if ground_on_top.as_ref().is_some_and(|on_top| !on_top[i]) {
                     continue;
                 }
+                let w = cells.as_ref().map_or(1.0, |c| c.get(i));
+                if w <= 0.0 {
+                    continue;
+                }
+                // The map's column as it was: the area's kept ground, else
+                // the tile's own.
+                let (old_top, old_fluid, old_terrain) = match base {
+                    Some(t) => (t.top.get(i), t.fluid.get(i), t.terrain.get(i)),
+                    None => (tile.top.get(i), tile.fluid.get(i), tile.terrain.get(i)),
+                };
                 if let Some(h) = &outputs.heights {
-                    tile.top.set(i, snap_height(h.sample(u, v).clamp(lo, hi)));
+                    let made = h.sample(u, v).clamp(lo, hi);
+                    let top = if w >= 1.0 { made } else { old_top + (made - old_top) * w };
+                    tile.top.set(i, snap_height(top));
+                } else if base.is_some() {
+                    tile.top.set(i, old_top);
                 }
                 // Water: the graph's where it stands over the ground, the
-                // sea's everywhere else.
-                if let Some(w) = &outputs.water {
-                    let level = w.at(u.round().max(0.0) as usize, v.round().max(0.0) as usize);
-                    let wet = level > tile.top.get(i) + 0.3;
-                    tile.fluid.set(i, if wet { level.round().clamp(lo, hi) as i16 } else { sea as i16 });
+                // sea's everywhere else; across a border, the water of the
+                // side holding more, at a level between both where both
+                // have water.
+                if let Some(wf) = &outputs.water {
+                    let level = wf.at(u.round().max(0.0) as usize, v.round().max(0.0) as usize);
+                    let top = tile.top.get(i);
+                    let made = if level > top + 0.3 { Some(level) } else { None };
+                    let fluid = if w >= 1.0 {
+                        made.map_or(sea as i16, |l| l.round().clamp(lo, hi) as i16)
+                    } else {
+                        let had = (old_fluid != NO_FLUID && old_fluid as f32 > old_top + 0.3).then_some(old_fluid as f32);
+                        let level = match (made, had) {
+                            (Some(m), Some(h)) => Some(h + (m - h) * w),
+                            (Some(m), None) if w >= 0.5 => Some(m),
+                            (None, Some(h)) if w < 0.5 => Some(h),
+                            _ => None,
+                        };
+                        match level.filter(|l| *l > top + 0.3) {
+                            Some(l) => l.round().clamp(lo, hi) as i16,
+                            None if w < 0.5 => old_fluid,
+                            None => sea as i16,
+                        }
+                    };
+                    tile.fluid.set(i, fluid);
+                } else if base.is_some() {
+                    tile.fluid.set(i, old_fluid);
                 }
-                if (map.is_none() || new)
-                    && let Some(t) = chosen_terrain(outputs, color, paint, seed, x, z, u, v)
-                {
-                    tile.terrain.set(i, t);
+                if map.is_none() || new {
+                    let takes = w >= 1.0 || crate::areas::takes(w, x, z, TERRAIN_PATCHES ^ seed);
+                    match chosen_terrain(outputs, color, paint, seed, x, z, u, v) {
+                        Some(t) if takes => tile.terrain.set(i, t),
+                        _ if base.is_some() => tile.terrain.set(i, old_terrain),
+                        _ => {}
+                    }
                 }
             }
         }
@@ -2838,17 +2892,35 @@ pub fn paint_surface(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: 
 /// on, over `tiles`: each column's climate's biome, rivers' where the
 /// build's water runs above the sea. Nothing without a biome output.
 pub fn apply_biomes(edit: &mut Edit, extent: &Extent, outputs: &Outputs, table: &ClimateTable, tiles: &[TilePos]) {
+    apply_biomes_blended(edit, extent, outputs, table, tiles, None);
+}
+
+/// [`apply_biomes`] blended into the map as `blend` says: the build's
+/// biomes in patches as large as the weight, the map's elsewhere.
+pub fn apply_biomes_blended(edit: &mut Edit, extent: &Extent, outputs: &Outputs, table: &ClimateTable, tiles: &[TilePos], blend: Option<&crate::areas::Blend>) {
     let Some(b) = &outputs.biomes else { return };
     let tiles: Vec<TilePos> = tiles.iter().copied().filter(|p| edit.level().contains(*p)).collect();
     let everywhere = BlockRect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX);
     edit.par_tiles(tiles, everywhere, false, |pos, _, tile| {
         let (ox, oz) = pos.origin();
         let n = crate::coords::TILE_SIZE;
+        let cells = blend.map(|b| b.weights.tile(pos));
+        let base = blend.and_then(|b| b.base.get(&pos));
         for lz in 0..n {
             for lx in 0..n {
                 let (x, z) = (ox + lx, oz + lz);
                 let (u, v) = extent.grid(x as f64 + 0.5, z as f64 + 0.5);
                 let i = local_index(x, z);
+                let w = cells.as_ref().map_or(1.0, |c| c.get(i));
+                if w <= 0.0 {
+                    continue;
+                }
+                if !crate::areas::takes(w, x, z, BIOME_PATCHES) {
+                    if let Some(t) = base {
+                        tile.biome.set(i, t.biome.get(i));
+                    }
+                    continue;
+                }
                 let climate = b.at(u, v);
                 let river = outputs.water.as_ref().is_some_and(|w| {
                     let level = w.sample(u, v);
@@ -2868,6 +2940,14 @@ pub fn apply_biomes(edit: &mut Edit, extent: &Extent, outputs: &Outputs, table: 
 /// closest terrain of `palette`, or `fallback`.
 #[allow(clippy::too_many_arguments)]
 pub fn apply_layer(edit: &mut Edit, extent: &Extent, layer: &LayerOut, seed: u64, palette: &[(TerrainId, [u8; 3])], fallback: TerrainId, tiles: &[TilePos]) {
+    apply_layer_blended(edit, extent, layer, seed, palette, fallback, tiles, None);
+}
+
+/// [`apply_layer`] blended into the map as `blend` says: columns of weight
+/// 0 left as they are, the rock thinning down to its bottom across the
+/// border.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_layer_blended(edit: &mut Edit, extent: &Extent, layer: &LayerOut, seed: u64, palette: &[(TerrainId, [u8; 3])], fallback: TerrainId, tiles: &[TilePos], blend: Option<&crate::areas::Blend>) {
     let (lo, hi) = (edit.dim().min_y as f32, (edit.dim().max_y - 1) as f32);
     let tiles: Vec<TilePos> = tiles.iter().copied().filter(|p| edit.dim().ground().contains(*p)).collect();
     let everywhere = BlockRect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX);
@@ -2876,13 +2956,19 @@ pub fn apply_layer(edit: &mut Edit, extent: &Extent, layer: &LayerOut, seed: u64
     edit.par_tiles(tiles.clone(), everywhere, true, |pos, _, tile| {
         let (ox, oz) = pos.origin();
         let n = crate::coords::TILE_SIZE;
+        let cells = blend.map(|b| b.weights.tile(pos));
         for lz in 0..n {
             for lx in 0..n {
                 let (x, z) = (ox + lx, oz + lz);
                 let (u, v) = extent.grid(x as f64 + 0.5, z as f64 + 0.5);
                 let i = local_index(x, z);
-                let top = layer.top.sample(u, v).clamp(lo, hi);
+                let w = cells.as_ref().map_or(1.0, |c| c.get(i));
+                if w <= 0.0 {
+                    continue;
+                }
                 let bottom = layer.bottom.sample(u, v).clamp(lo, hi);
+                let top = layer.top.sample(u, v).clamp(lo, hi);
+                let top = if w >= 1.0 { top } else { bottom + (top - bottom).max(0.0) * w };
                 let Some(under) = tile.bottom.as_mut() else { continue };
                 if top - bottom < 1.0 {
                     tile.top.set(i, 0.0);

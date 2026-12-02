@@ -224,7 +224,15 @@ pub struct MapEnv {
     blocks: HashMap<String, u16>,
     colors: Vec<[f32; 3]>,
     files: DiskEnv,
+    /// The painted layers by name: covers, object layers.
+    painted: HashMap<String, u32>,
+    /// The graph area applied: its weights.
+    area: Option<Arc<massif_core::areas::Weights>>,
 }
+
+/// The number [`MapLayer::Painted`] gives cover `n`, and object layer `n`.
+const PAINTED_COVER: u32 = 1 << 16;
+const PAINTED_OBJECTS: u32 = 2 << 16;
 
 impl MapEnv {
     /// The map of `dim` as it is at `revision` (a number that changes with
@@ -262,7 +270,29 @@ impl MapEnv {
             }
         }
         let own = (1..=4).map(|k| LayerOut::level_name("", k)).collect();
-        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder) }
+        let mut painted = HashMap::new();
+        for (k, c) in registry.covers.iter().enumerate().filter(|(_, c)| !c.removed) {
+            painted.insert(c.name.to_ascii_lowercase(), PAINTED_COVER | (k as u32 + 1));
+        }
+        for (k, o) in registry.object_layers.iter().enumerate().filter(|(_, o)| !o.removed) {
+            painted.insert(o.name.to_ascii_lowercase(), PAINTED_OBJECTS | (k as u32 + 1));
+        }
+        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder), painted, area: None }
+    }
+
+    /// The map as a graph area reads it: under the area, the ground it
+    /// kept from before its first Apply (see [`massif_core::areas`]), and
+    /// the area's weights for the Map node's Area output.
+    pub fn in_area(mut self, area: &massif_core::areas::GraphArea, weights: Arc<massif_core::areas::Weights>) -> Self {
+        if let Some(dim) = self.dim.as_mut().filter(|_| !area.base.is_empty()) {
+            let dim = Arc::make_mut(dim);
+            let ground = dim.ground_mut();
+            for (pos, blob) in area.base.iter() {
+                ground.restore(*pos, blob.clone());
+            }
+        }
+        self.area = Some(weights);
+        self
     }
 }
 
@@ -275,7 +305,16 @@ impl Env for MapEnv {
         let Some(dim) = &self.dim else { return false };
         let step = Space::spacing(lod) as i64;
         let w = rect.w as usize;
+        if layer == MapLayer::Area {
+            for (k, o) in out.iter_mut().enumerate().take(rect.area()) {
+                let x = (space.x0 as i64 + (rect.x as i64 + (k % w) as i64) * step) as i32;
+                let z = (space.z0 as i64 + (rect.z as i64 + (k / w) as i64) * step) as i32;
+                *o = self.area.as_ref().map_or(1.0, |a| a.get(x, z));
+            }
+            return true;
+        }
         let mut stacks: HashMap<TilePos, Option<TileStack>> = HashMap::new();
+        let mut grounds: HashMap<TilePos, Option<massif_core::level::TileRef>> = HashMap::new();
         let (mut spans, mut fluids): (Vec<Span>, Vec<(i32, i32)>) = (Vec::new(), Vec::new());
         let ground = space.sea_level;
         for (k, o) in out.iter_mut().enumerate().take(rect.area()) {
@@ -286,10 +325,25 @@ impl Env for MapEnv {
             let cell = massif_core::coords::cell_index(x.rem_euclid(TILE_SIZE) as usize, z.rem_euclid(TILE_SIZE) as usize);
             let surface = stack.as_ref().and_then(|s| v1::surface_of(s, cell, &mut spans, &mut fluids));
             *o = match (layer, surface) {
+                (MapLayer::Area, _) => self.area.as_ref().map_or(1.0, |w| w.get(x, z)),
+                (MapLayer::Painted(id), _) => {
+                    let n = (id & 0xffff) as u16;
+                    match grounds.entry(pos).or_insert_with(|| dim.ground().view(pos)) {
+                        Some(t) if id & !0xffff == PAINTED_COVER => {
+                            let v = t.cover.get(cell);
+                            if v == n { 1.0 } else { t.stacked.strength(cell, massif_core::layer_stack::Kind::Cover, n).map_or(0.0, |s| s as f32 / 255.0) }
+                        }
+                        Some(t) if id & !0xffff == PAINTED_OBJECTS => {
+                            let v = t.objects.get(cell);
+                            if v == n || t.understory.get(cell) == n { 1.0 } else { t.stacked.strength(cell, massif_core::layer_stack::Kind::Objects, n).map_or(0.0, |s| s as f32 / 255.0) }
+                        }
+                        _ => 0.0,
+                    }
+                }
+                (MapLayer::Biome, _) => grounds.entry(pos).or_insert_with(|| dim.ground().view(pos)).as_ref().map_or(0.0, |t| t.biome.get(cell) as f32),
                 (MapLayer::Height, Some((h, _, _))) => h,
                 (MapLayer::Water, Some((h, level, _))) => if level > h { level } else { h },
                 (MapLayer::Terrain, Some((_, _, t))) => t as f32,
-                (MapLayer::Biome, _) => 0.0,
                 (MapLayer::Height | MapLayer::Water, None) => ground,
                 (MapLayer::Terrain, None) => 0.0,
             };
@@ -315,6 +369,10 @@ impl Env for MapEnv {
 
     fn terrain_color(&self, id: u16) -> Option<[f32; 3]> {
         self.colors.get(id as usize).copied()
+    }
+
+    fn painted_id(&self, name: &str) -> Option<u32> {
+        self.painted.get(&name.trim().to_ascii_lowercase()).copied()
     }
 }
 

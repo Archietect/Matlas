@@ -2671,6 +2671,13 @@ Massif brings in what you already have:
   the Generator Viewer's **Apply to map** saves what a graph makes as a 16-bit PNG height
   map, or an OpenEXR of its heights in blocks (**Height map: Save…**), a
   block a sample, without writing it into the map.
+- A graph can be applied to part of the map only: the **Map** menu beside
+  **Apply to map** makes a **graph area** of the selection's shape (or a
+  square) and picks it in **Where**. The graph then works on the area alone,
+  at full detail, and **Apply to area** blends its result into the map
+  across a border of the width and falloff you set, leaving everything
+  outside its outline as it was; a **protected** area keeps every Apply
+  out. See [Terrain graphs](terrain-graphs.md#graph-areas).
 - The Terrain Generator's **Heightmap** node reads OpenEXR too, its lowest
   value as black and its highest as white; beside the file, the two values
   are shown, and a click on them makes them **Low** and **High**.
