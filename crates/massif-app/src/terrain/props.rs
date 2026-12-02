@@ -232,6 +232,12 @@ fn node_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str) {
             if !read_only && icon_button(ui, Icon::Copy, t!("Duplicate (⌘D)")) {
                 p.duplicate(&[id.to_owned()]);
             }
+            // Every setting back to its default, in one step; its inputs
+            // and wires stay.
+            let set = p.graph.nodes.get(id).is_some_and(|n| n.params.keys().any(|k| k != "active"));
+            if !read_only && ui.add_enabled_ui(set, |ui| icon_button(ui, Icon::RotateCcw, t!("Reset to defaults"))).inner {
+                p.reset_params(id);
+            }
             if icon_button(ui, Icon::Eye, t!("View in the viewer (V)")) {
                 p.viewed = Some((p.crumbs(), super::eval::Shown { node: id.to_owned(), port: None }));
             }

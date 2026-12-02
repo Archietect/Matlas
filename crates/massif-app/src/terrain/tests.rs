@@ -1802,3 +1802,36 @@ fn moving_a_node_makes_nothing_again() {
     assert!(h.state().asks > asked);
     assert_eq!(h.state().look.resolution, 4096);
 }
+
+/// Reset puts every setting of a node back to its default in one step
+/// that undoes, its wires untouched.
+#[test]
+fn reset_puts_a_node_back_to_its_defaults() {
+    let mut p = cpu_panel();
+    p.set_graph(super::TerrainPanel::starter());
+    let id = p.add_node("noise.fbm", [0.0, 0.0]);
+    p.connect(&id, 0, "out", "height");
+    p.end_edit();
+    p.op(massif_terrain::format::Op::Set { node: id.clone(), param: "scale".into(), value: 640.into() }).unwrap();
+    p.end_edit();
+    p.reset_params(&id);
+    p.end_edit();
+    assert!(p.graph.nodes[&id].params.is_empty(), "{:?}", p.graph.nodes[&id].params);
+    assert_eq!(p.graph.nodes["out"].inputs["height"], id, "its wire stays");
+    assert!(p.undo());
+    assert_eq!(p.graph.nodes[&id].params["scale"], 640);
+}
+
+/// The node search opened near the window's foot shows a dozen rows,
+/// above the pointer where the room is, inside the window.
+#[test]
+fn the_node_search_shows_a_dozen_rows() {
+    let mut h = canvas_harness(super::TerrainPanel::starter());
+    h.state_mut().search = Some(super::panel::Search { screen: egui::pos2(600.0, 760.0), ..Default::default() });
+    h.run_steps(4);
+    let rect = h.ctx.memory(|m| m.areas().top_layer_id(egui::Order::Foreground).and_then(|l| m.area_rect(l.id))).expect("the search's area");
+    assert!(rect.top() >= 0.0 && rect.bottom() <= 800.5, "inside the window: {rect:?}");
+    assert!(rect.bottom() <= 760.5, "above the pointer: {rect:?}");
+    assert!(rect.height() >= 12.0 * 26.0, "a dozen rows: {rect:?}");
+    assert!(rect.width() >= 380.0, "wide enough for a name and its family: {rect:?}");
+}

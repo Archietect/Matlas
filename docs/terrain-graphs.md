@@ -565,6 +565,10 @@ map: click the ◇ and the node gets a diamond socket for it; connect a mask
 there and the setting takes, at each place, the mask's value there
 (a mountain higher in the north, an erosion stronger on soft rock).
 
+The icons at the top right of the panel view the node, put every one of
+its settings back to its default (**Reset to defaults**, one step to undo;
+its wires stay), duplicate it and remove it.
+
 With no node selected, the panel shows the whole graph's settings: the
 terrain's size, its seed, the sea level and the resolution simulations run
 at in the previews.

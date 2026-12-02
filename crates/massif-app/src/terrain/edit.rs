@@ -179,6 +179,17 @@ impl TerrainPanel {
         }
     }
 
+    /// Puts every setting of a node back to its default, in one step that
+    /// can be undone: its inputs and wires stay (an output stays the one
+    /// active or not).
+    pub fn reset_params(&mut self, id: &str) {
+        let Some(node) = self.graph.nodes.get(id) else { return };
+        let ops: Vec<Op> = node.params.keys().filter(|k| *k != "active").map(|k| Op::Set { node: id.to_owned(), param: k.clone(), value: serde_json::Value::Null }).collect();
+        if !ops.is_empty() {
+            let _ = self.ops(ops);
+        }
+    }
+
     /// Leaves nodes out, or puts them back.
     pub fn set_bypass(&mut self, ids: &[String], on: bool) {
         let ops: Vec<Op> = ids.iter().filter(|id| self.graph.nodes.get(*id).is_some_and(|n| n.bypass != on && !n.kind.starts_with("output."))).map(|id| Op::Bypass { node: id.clone(), on }).collect();
