@@ -7,7 +7,7 @@
   },
   "nodes": {
     "massif": {
-      "type": "massif:eroded-massif"
+      "type": "massif:eroded-massif@2"
     },
     "out": {
       "type": "output.map",

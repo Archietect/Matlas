@@ -165,11 +165,20 @@ the way Gaea's erosion leaves it, at the simulation's full resolution:
 
 Use them in that order after Erosion: Glacial valleys, Micro erosion, Rock
 slide. The **Eroded Massif** composite chains them into a massif read as
-a whole: a main summit with its ridges (three mountains and broad ridged
-noise), a first Erosion at a large scale that cuts a few large winding
-valleys between them, a second at a fine scale for the spurs and side
-valleys, then the three nodes. It is made whole at 2048 × 2048 blocks, a
-sample a block, in 6.2 s on an M4 (the best of three). The **Alpine Range** composite's
+a whole. Its version 2, which the library adds, raises one main summit on
+a ridge over lower mountains and broad ridged noise; a first Erosion at a
+large scale cuts a few large valleys with flat floors, a second at a fine
+scale the spurs and side valleys; then come Glacial valleys, Micro
+erosion, Rock slide, and Rivers, whose water and river mask it gives as
+outputs (its **Rivers** setting says how much land drains to a valley
+before a river runs in it). It is made whole at 2048 × 2048 blocks, a
+sample a block, in 6.9 s on an M4 (the best of three). Maps made before
+keep version 1.
+
+Version 2 of **Micro erosion** spreads what each step lays down over the
+samples around it rather than leaving it, sample by sample, in beads down
+the gullies' beds; version 2 of **Rock slide** lets its scree run together
+over a wider patch. Graphs made before keep version 1 of both. The **Alpine Range** composite's
 version 3 adds them too, with Glaciers and Gullies exposed; maps made
 before keep version 2.
 
@@ -489,7 +498,7 @@ mask) when the graph is zoomed in.
 A composite is a node that holds a graph of its own, with inputs, outputs
 and settings it exposes. Massif ships **Alpine Range** (a chain along a drawn crest, its rivers
 cutting valleys up every flank, snow above a line), **Eroded Massif** (a
-worn massif of crests, troughs, gullies and scree), **Canyon Lands** (a
+worn massif of crests, troughs, gullies, scree and rivers), **Canyon Lands** (a
 plateau cut by its rivers into stepped canyons), **Cave System** and
 **Village Generator**; any nodes can be made into one of the world's own.
 

@@ -21,7 +21,7 @@ use crate::registry::{Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, S
 use rayon::prelude::*;
 
 /// The node types of this family, in the library's order.
-pub static NODES: &[&NodeSpec] = &[&STREAM_3, &STREAM_2, &MICRO, &ROCKSLIDE, &VALLEYS, &STREAM, &PARTICLE, &THERMAL, &DEPOSIT, &GLACIER, &WIND, &FLOW, &RIVERS, &LAKES, &SEA];
+pub static NODES: &[&NodeSpec] = &[&STREAM_3, &STREAM_2, &MICRO_2, &MICRO, &ROCKSLIDE_2, &ROCKSLIDE, &VALLEYS, &STREAM, &PARTICLE, &THERMAL, &DEPOSIT, &GLACIER, &WIND, &FLOW, &RIVERS, &LAKES, &SEA];
 
 /// The masks every erosion node gives beside its height, named as the Map
 /// Output's inputs are.
@@ -84,6 +84,8 @@ pub static STREAM_2: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
+pub static MICRO_2: NodeSpec = NodeSpec { version: 2, ..MICRO };
+
 pub static MICRO: NodeSpec = NodeSpec {
     id: "erosion.micro",
     label: "Micro erosion",
@@ -105,6 +107,8 @@ pub static MICRO: NodeSpec = NodeSpec {
     refine: Some(fine::micro_refine),
     ..NodeSpec::BASE
 };
+
+pub static ROCKSLIDE_2: NodeSpec = NodeSpec { version: 2, ..ROCKSLIDE };
 
 pub static ROCKSLIDE: NodeSpec = NodeSpec {
     id: "erosion.rockslide",
