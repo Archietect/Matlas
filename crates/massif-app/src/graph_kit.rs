@@ -147,15 +147,21 @@ pub(crate) fn block_palette(doc: &mut Document, blocks: &BlockLibrary, set: Bloc
                 .map(|(b, _)| (massif_assets::block_terrain(&mut doc.world.registry, b), b.color))
                 .collect()
         }
-        None => doc
-            .world
-            .registry
-            .terrains
-            .iter()
-            .enumerate()
-            .map(|(k, t)| (TerrainId(k as u16), t.color))
-            .collect(),
+        None => registry_palette(&doc.world.registry, set),
     }
+}
+
+/// Without the game's blocks: the map's terrains whose surface block is
+/// one of `set`'s, or for Every block all but the other dimensions' (the
+/// nearest colour to a dark red rock is Netherrack's, to a pale sand End
+/// Stone's); every terrain if none is left.
+fn registry_palette(reg: &Registry, set: BlockPalette) -> Vec<(TerrainId, [u8; 3])> {
+    let wanted = set.blocks();
+    let surface = |t: &massif_core::registry::TerrainDef| t.strata.first().and_then(|s| s.blocks.first()).and_then(|(b, _)| reg.blocks.get(b.0 as usize)).map(|b| b.state.split('[').next().unwrap_or(&b.state).to_owned());
+    let fits = |t: &massif_core::registry::TerrainDef| if wanted.is_empty() { t.group != "Other Dimensions" } else { surface(t).is_some_and(|b| wanted.contains(&b.as_str())) };
+    let all = || reg.terrains.iter().enumerate().map(|(k, t)| (TerrainId(k as u16), t.color, t));
+    let chosen: Vec<_> = all().filter(|(_, _, t)| fits(t)).map(|(k, c, _)| (k, c)).collect();
+    if chosen.is_empty() { all().map(|(k, c, _)| (k, c)).collect() } else { chosen }
 }
 
 // ------------------------------------------------------------- climate --
@@ -1311,5 +1317,28 @@ pub(crate) fn template_render(t: Template, sea: f32, exaggeration: f32) -> crate
             ..clouds(0.34, 150.0, 60.0, 320.0)
         },
         Template::PaintMap | Template::MapRivers => crate::terrain_view::RenderSettings { sea: true, ..d },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without the game's blocks, a colour is never matched to another
+    /// dimension's ground: the Showcase map's dark red canyon rock became
+    /// mesas of Netherrack, its pale sand End Stone.
+    #[test]
+    fn colours_without_the_game_stay_on_natural_ground() {
+        let reg = Registry::vanilla();
+        let name = |t: TerrainId| reg.terrains[t.0 as usize].name.clone();
+        for set in BlockPalette::ALL {
+            let names: Vec<String> = registry_palette(&reg, set).into_iter().map(|(t, _)| name(t)).collect();
+            assert!(!names.is_empty(), "{set:?}");
+            for other in ["Netherrack", "Soul Sand", "End Stone"] {
+                assert!(!names.iter().any(|n| n == other), "{set:?} offers {other}: {names:?}");
+            }
+        }
+        let natural: Vec<String> = registry_palette(&reg, BlockPalette::Natural).into_iter().map(|(t, _)| name(t)).collect();
+        assert!(natural.iter().any(|n| n.contains("Sand")) && natural.iter().any(|n| n.contains("Stone")), "{natural:?}");
     }
 }
