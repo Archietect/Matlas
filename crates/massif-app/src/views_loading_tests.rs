@@ -271,11 +271,12 @@ fn the_3d_view_keeps_its_colours_through_a_graphics_preset() {
 }
 
 /// A view distance of 512 blocks against 1,024 on a map of 40 × 40 tiles:
-/// the tiles the 3D view builds, the time and the processor's time it takes,
+/// the tiles the 3D view builds (the harness's first frames, at the default
+/// view distance, built more of them at every block than 512 asks: they are
+/// built coarser again), the time and the processor's time it takes,
 /// and the frames' time as the camera turns; the land fades into the haze
 /// toward the view distance (MASSIF_SNAPSHOT_DIR: the view at each).
 #[test]
-#[ignore = "1.3.1: 1024 view ends with fewer full-detail tiles than 512 (LOD regression since 7ab87566)"]
 fn view_distance_512_against_1024() {
     let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from);
     let mut built = Vec::new();

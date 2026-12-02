@@ -5167,6 +5167,9 @@ pub struct View3d {
     /// Tiles still to build, and the time the last batch took.
     pending: usize,
     build_ms: f32,
+    /// The view distance the tiles were last built for (see
+    /// [`crate::lod::Rings::full`]): `None` before the first build.
+    built_for: Option<Option<f64>>,
     error: Option<String>,
     /// A sculpting stroke in progress, and when its last dab was.
     sculpt: Option<(SculptStroke, Instant)>,
@@ -5397,6 +5400,7 @@ impl Default for View3d {
             last_region: [0, 0],
             pending: 0,
             build_ms: 0.0,
+            built_for: None,
             error: None,
             sculpt: None,
             pressed: false,
@@ -6458,6 +6462,24 @@ impl View3d {
         }
         let coarsest = crate::lod::max_level(stride);
         let cells = self.cells(doc.dimension(), doc.generation, stride);
+        // Another view distance: the tiles finer than their ring now asks
+        // are built again at its level. A level is kept as the camera goes
+        // away (nothing pops back), but a shorter view distance is asked to
+        // build and hold less: kept, the tiles of a longer one stayed finer
+        // than it, and a view set to 512 blocks could hold more land at
+        // every block than one set to 1,024.
+        if self.built_for.is_some_and(|f| f != rings.full) {
+            for &t in cells.iter() {
+                let want = rings.level_of_square(t.x as f64 * span, t.z as f64 * span, span).min(coarsest);
+                if let Some(c) = self.tiles.get_mut(&t)
+                    && c.level < want
+                {
+                    c.level = want;
+                    c.stale = true;
+                }
+            }
+        }
+        self.built_for = Some(rings.full);
         let mut todo: Vec<(f64, TilePos, u8)> = cells
             .iter()
             .filter_map(|&t| {
