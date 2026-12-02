@@ -112,6 +112,74 @@ pub const POPUP_RADIUS: u8 = 12;
 pub const GROUP_RADIUS: u8 = 10;
 pub const TILE_RADIUS: u8 = 8;
 pub const PILL: u8 = 255;
+/// The smallest radius a nested corner takes: below it, corners read as
+/// square ones drawn badly.
+pub const MIN_RADIUS: u8 = 4;
+
+/// The height of every control in a row (buttons, fields, the primary
+/// button, a segmented control, a toggle): one height, so that a row of
+/// them lines up. [`HEADER_CONTROL_H`] is the smaller size of a header.
+pub const CONTROL_H: f32 = 26.0;
+/// The padding inside a [`crate::widgets::card`]: around the controls at
+/// its edge ([`CARD_INSET`]) and before its text ([`PAD`]).
+pub const CARD_INSET: f32 = 6.0;
+
+/// The radius of a corner `inset` points inside a corner of radius
+/// `outer`, so that the two follow each other (concentric): `outer` less
+/// the gap between them, never under [`MIN_RADIUS`].
+pub const fn nested(outer: u8, inset: f32) -> u8 {
+    let r = outer as f32 - inset;
+    if r < MIN_RADIUS as f32 { MIN_RADIUS } else { r as u8 }
+}
+
+/// The radius of an element whose corner is `inset` points (across, down)
+/// inside a corner of radius `outer`, its own radius being `own`. Within
+/// the outer corner's curve (both gaps smaller than its radius) it follows
+/// that curve, [`nested`] by the larger gap; further in, its own radius
+/// holds, never rounder than the corner around it unless it is a pill
+/// clear of that corner.
+pub fn inner_radius(outer: u8, inset: egui::Vec2, own: u8) -> u8 {
+    let (near, far) = (inset.x.min(inset.y), inset.x.max(inset.y));
+    if far < outer as f32 {
+        nested(outer, far).min(own)
+    } else if near < outer as f32 && own != PILL {
+        own.min(outer)
+    } else {
+        own
+    }
+}
+
+/// The radius a frame of radius `own` takes laid straight in `ui`'s
+/// container: in a popover or menu, [`nested`] in its corner at its margin
+/// (a well in a popover follows it); elsewhere, as [`nest`] made the
+/// container's frames, never rounder than `own`.
+pub fn frame_radius(ui: &egui::Ui, own: u8) -> u8 {
+    use egui::UiKind;
+    for frame in ui.stack().iter() {
+        match frame.kind() {
+            Some(UiKind::Popup | UiKind::Menu) => {
+                let m = ui.spacing().menu_margin.leftf().min(ui.spacing().menu_margin.topf());
+                return inner_radius(POPUP_RADIUS, egui::vec2(m, m), own);
+            }
+            Some(UiKind::Modal | UiKind::Window) => break,
+            _ => {}
+        }
+    }
+    own.min(ui.visuals().widgets.noninteractive.corner_radius.nw.max(MIN_RADIUS))
+}
+
+/// Makes the controls and frames laid in `ui` follow a container of
+/// radius `outer` whose edge is `inset` points from them: their corners
+/// [`inner_radius`]. Buttons, fields, the primary button and toggles take
+/// it from the style.
+pub fn nest(ui: &mut egui::Ui, outer: u8, inset: egui::Vec2) {
+    let w = &mut ui.visuals_mut().widgets;
+    let control = CornerRadius::same(inner_radius(outer, inset, PILL));
+    for s in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+        s.corner_radius = control;
+    }
+    w.noninteractive.corner_radius = CornerRadius::same(inner_radius(outer, inset, GROUP_RADIUS));
+}
 
 /// Spacing, in points. An area (a card) is [`HEADER_H`] tall at its top,
 /// its commands [`HEADER_CONTROL_H`] tall on the header's middle line,
@@ -121,7 +189,7 @@ pub const PILL: u8 = 255;
 pub const HEADER_H: f32 = 32.0;
 pub const HEADER_CONTROL_H: f32 = 24.0;
 pub const HEADER_INSET: f32 = (HEADER_H - HEADER_CONTROL_H) / 2.0;
-pub const HEADER_CONTROL_RADIUS: u8 = CARD_RADIUS - HEADER_INSET as u8;
+pub const HEADER_CONTROL_RADIUS: u8 = nested(CARD_RADIUS, HEADER_INSET);
 pub const PAD: f32 = 12.0;
 /// A note floating over the map (a message, the tag by the cursor): its
 /// margins, and the widest it grows before its words fold.
@@ -409,8 +477,10 @@ pub fn primary_button(ui: &egui::Ui, text: impl Into<String>) -> egui::Button<'s
     egui::Button::new(RichText::new(text.into()).color(fg).variation(WGHT, SEMIBOLD))
         .fill(pal.text)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(255))
-        .min_size(vec2(0.0, 28.0))
+        // The corners and the height of the buttons beside it: a pill, or
+        // what a container around it makes them (see [`nest`]).
+        .corner_radius(ui.visuals().widgets.inactive.corner_radius)
+        .min_size(vec2(0.0, ui.spacing().interact_size.y))
         // On one line: cut where the room is short, never folded in two.
         .truncate()
 }
@@ -606,7 +676,7 @@ pub fn install(ctx: &egui::Context) {
         // the 26 points of a control: egui sets a text field's text at the
         // top of its margin, so this centres it, buttons keeping their size.
         style.spacing.button_padding = vec2(12.0, 5.25);
-        style.spacing.interact_size = vec2(28.0, 26.0);
+        style.spacing.interact_size = vec2(28.0, CONTROL_H);
         style.spacing.slider_width = 120.0;
         style.spacing.slider_rail_height = 4.0;
         style.spacing.combo_height = 320.0;
@@ -737,5 +807,40 @@ mod tests {
             let hidden: Vec<u32> = icons.map(|(c, _)| *c as u32).filter(|c| (0xE000..=0xF8FF).contains(c)).collect();
             assert!(hidden.is_empty(), "{} hides {} icons, from U+{:04X}", face.name(), hidden.len(), hidden.first().copied().unwrap_or(0));
         }
+    }
+}
+
+#[cfg(test)]
+mod geometry_tests {
+    use super::*;
+
+    /// Corners inside corners follow them: the radius inside is the one
+    /// outside less the gap, never under the smallest; a pill clear of the
+    /// corner stays one; the shared constants agree.
+    #[test]
+    fn nested_corners_follow_their_container() {
+        assert_eq!(nested(16, 4.0), 12);
+        assert_eq!(nested(12, 6.0), 6);
+        assert_eq!(nested(12, 11.0), MIN_RADIUS);
+        // A header's commands, a card's controls, a segment of a segmented
+        // control, the viewer's picture in its card.
+        assert_eq!(HEADER_CONTROL_RADIUS, CARD_RADIUS - HEADER_INSET as u8);
+        assert_eq!(inner_radius(CARD_RADIUS, vec2(CARD_INSET, CARD_INSET), PILL), CARD_RADIUS - CARD_INSET as u8);
+        // In a corner's curve, never rounder than it allows.
+        for outer in [WINDOW_RADIUS, CARD_RADIUS, POPUP_RADIUS, GROUP_RADIUS, TILE_RADIUS] {
+            for inset in 0..outer {
+                let r = inner_radius(outer, vec2(inset as f32, inset as f32), PILL);
+                assert_eq!(r, nested(outer, inset as f32), "{outer} at {inset}");
+                assert!(r < outer || inset == 0 && r == outer);
+            }
+        }
+        // A well's row: its control 12 points from the side, 3 from the
+        // top, clear of the corner's curve: a pill.
+        assert_eq!(inner_radius(GROUP_RADIUS, vec2(12.0, 3.0), PILL), PILL);
+        // A tile further in than the corner's radius on one side only: its
+        // own radius, no rounder than the corner.
+        assert_eq!(inner_radius(TILE_RADIUS, vec2(4.0, 20.0), GROUP_RADIUS), TILE_RADIUS);
+        // Far from the corner: its own.
+        assert_eq!(inner_radius(WINDOW_RADIUS, vec2(22.0, 22.0), GROUP_RADIUS), GROUP_RADIUS);
     }
 }

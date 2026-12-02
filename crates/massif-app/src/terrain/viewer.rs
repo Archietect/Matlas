@@ -13,14 +13,18 @@ use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, Sense, Stroke, Strok
 use massif_terrain::params::Value;
 use massif_terrain::registry::{ParamKind, PortKind};
 
-const BAR_H: f32 = 36.0;
+/// The bar of commands over the picture: [`INSET`] from the card's top,
+/// as tall as a control, [`INSET`] over the picture, which is [`INSET`]
+/// from the card's other edges.
+const BAR_H: f32 = 2.0 * INSET + theme::CONTROL_H;
+const INSET: f32 = 8.0;
 /// The width the viewer's bar keeps on its right for Apply, Live and the
 /// options.
 const RIGHT_W: f32 = 250.0;
 
 /// Where the picture goes in the viewer's card.
 pub fn picture_rect(card: Rect) -> Rect {
-    Rect::from_min_max(pos2(card.left() + 8.0, card.top() + BAR_H), pos2(card.right() - 8.0, card.bottom() - 8.0))
+    Rect::from_min_max(pos2(card.left() + INSET, card.top() + BAR_H), pos2(card.right() - INSET, card.bottom() - INSET))
 }
 
 pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
@@ -39,19 +43,24 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     }
     let card = ui.max_rect();
     // Docked, the area's header names it: the commands from the left.
+    // The commands from the card's padding, or after its title: the same
+    // gap between every two of them.
     let left = if p.docked {
-        theme::PAD - 4.0
+        theme::PAD
     } else {
-        super::panel::title(ui, card, t!("Viewer"));
-        74.0
+        let title = ui.painter().layout_no_wrap(t!("Viewer").to_owned(), egui::FontId::proportional(13.0), pal.text);
+        ui.painter().galley(pos2(card.left() + theme::PAD, card.top() + BAR_H / 2.0 - title.size().y / 2.0), title.clone(), pal.text);
+        theme::PAD + title.size().x + 2.0 * theme::PAD
     };
-    let bar = Rect::from_min_max(pos2(card.left() + left, card.top() + 4.0), pos2(card.right() - theme::PAD, card.top() + BAR_H - 2.0));
+    let bar = Rect::from_min_max(pos2(card.left() + left, card.top() + INSET), pos2(card.right() - theme::PAD, card.top() + INSET + theme::CONTROL_H));
     let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    bar_ui.spacing_mut().item_spacing.x = 8.0;
     controls(p, &mut bar_ui);
     let pic = picture_rect(card);
     p.look.back = { let c = pal.well(); [c.r(), c.g(), c.b()] };
     let painter = ui.painter_at(pic);
-    painter.rect_filled(pic, theme::TILE_RADIUS, pal.well());
+    // Its corners follow the card's, INSET inside them.
+    painter.rect_filled(pic, theme::nested(theme::CARD_RADIUS, INSET), pal.well());
     if p.look.three_d {
         three_d(p, ui, pic, &pal);
         return;
@@ -116,7 +125,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             let size = vec2(picture.size[0] as f32, picture.size[1] as f32);
             let scale = (pic.width() / size.x).min(pic.height() / size.y);
             let r = Rect::from_center_size(pic.center(), size * scale);
-            egui::Image::new((tex.id(), r.size())).corner_radius(theme::TILE_RADIUS).paint_at(ui, r);
+            egui::Image::new((tex.id(), r.size())).corner_radius(theme::nested(theme::CARD_RADIUS, INSET)).paint_at(ui, r);
             legend(ui, &painter, pic, picture, &pal);
             if !picture.sharp {
                 chip(&painter, pic.right_top() + vec2(-10.0, 46.0), Align2::RIGHT_TOP, t!("refining…"));
@@ -367,14 +376,12 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
     if let Some(k) = widgets::button_group(ui, "terrain viewer mode", &[t!("2D"), t!("3D")], &[!p.look.three_d, p.look.three_d]) {
         p.look.three_d = k == 1;
     }
-    ui.add_space(4.0);
     // Clay pressed shows the relief alone, in one colour; released, its
     // colours.
     let clay = p.look.surface == Surface::Clay;
-    if ui.add(egui::Button::new(t!("Clay")).selected(clay).corner_radius(theme::PILL)).on_hover_text(t!("The relief alone, in one colour, rather than its colours")).clicked() {
+    if widgets::toggle_button(ui, t!("Clay"), clay).on_hover_text(t!("The relief alone, in one colour, rather than its colours")).clicked() {
         p.look.surface = if clay { Surface::Colour } else { Surface::Clay };
     }
-    ui.add_space(8.0);
     // What is viewed, in the room the commands on the right leave (none
     // when the viewer is too narrow: the node stays selected in the graph).
     let room = ui.available_width() - RIGHT_W;

@@ -6,7 +6,7 @@
 //! the value is dragged sideways, or clicked and typed in. [`checkbox`],
 //! [`well`] and [`row`] draw the rest of a group of settings.
 
-use crate::theme::{self, Icon, Palette};
+use crate::theme::{self, Icon, Palette, RichTextExt};
 use egui::emath::Numeric;
 use egui::{Align2, Color32, CornerRadius, CursorIcon, FontId, Rect, Response, Sense, SliderClamping, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, Widget, pos2, vec2};
 use std::ops::RangeInclusive;
@@ -637,7 +637,8 @@ pub fn well<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::new()
         .fill(pal.well())
         .stroke(Stroke::new(1.0, pal.border))
-        .corner_radius(theme::GROUP_RADIUS)
+        // Its corners follow a popover's around it.
+        .corner_radius(theme::frame_radius(ui, theme::GROUP_RADIUS))
         .inner_margin(egui::Margin::symmetric(12, 0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -645,6 +646,51 @@ pub fn well<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
             add(ui)
         })
         .inner
+}
+
+/// A card inside a dialog or panel: a shade under it, a hairline around
+/// it, rounded at [`theme::CARD_RADIUS`], its content [`theme::CARD_INSET`]
+/// from its edges, the controls in it rounded to follow its corners
+/// ([`theme::nest`]). Text in it starts at [`theme::PAD`] (see
+/// [`card_item`]).
+pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let pal = Palette::of(ui);
+    let inset = theme::CARD_INSET;
+    egui::Frame::new()
+        .fill(pal.well())
+        .stroke(Stroke::new(1.0, pal.border))
+        .corner_radius(theme::CARD_RADIUS)
+        .inner_margin(egui::Margin::same(inset as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            theme::nest(ui, theme::CARD_RADIUS, vec2(inset, inset));
+            add(ui)
+        })
+        .inner
+}
+
+/// A line of a [`card`]: a title and a word under it on the left, from
+/// [`theme::PAD`], and `buttons` on the right, as tall as a control, as far
+/// from the card's edge at the right as from its top and bottom, so that
+/// their corners follow the card's. The title and its word are centred on
+/// the buttons' middle line.
+pub fn card_item(ui: &mut Ui, title: &str, detail: &str, buttons: impl FnOnce(&mut Ui)) {
+    let pal = Palette::of(ui);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), theme::CONTROL_H), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{title}, {detail}")));
+    let mut right = ui.new_child(UiBuilder::new().max_rect(rect).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    buttons(&mut right);
+    let used = right.min_rect();
+    let text_right = if used.width() > 0.0 { used.left() - theme::PAD } else { rect.right() - theme::PAD + theme::CARD_INSET };
+    let left = rect.left() + theme::PAD - theme::CARD_INSET;
+    let room = (text_right - left).max(0.0);
+    let galley = |text: egui::RichText| egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Truncate), room, egui::TextStyle::Body);
+    let name = galley(egui::RichText::new(title).size(13.5).color(pal.text).medium());
+    let word = galley(egui::RichText::new(detail).size(11.5).color(pal.weak));
+    let h = name.size().y + word.size().y;
+    let top = rect.center().y - h / 2.0;
+    ui.painter().galley(pos2(left, top), name, pal.text);
+    ui.painter().galley(pos2(left, top + h - word.size().y), word, pal.weak);
 }
 
 /// A row of a [`well`]: its name on the left, its control on the right, a
@@ -684,6 +730,21 @@ pub fn name_label(ui: &mut Ui, text: impl Into<egui::WidgetText>, size: Vec2) ->
 /// onto two lines inside it.
 pub fn button(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> Response {
     ui.add(egui::Button::new(text).truncate())
+}
+
+/// A button that stays down while `on`: off, it looks like a button not
+/// pressed (a hairline, no fill); on, it is clearly chosen (lifted in the
+/// selection's colour, as a chosen segment of a [`button_group`]). As tall
+/// as the controls beside it, rounded as they are. Every toggle button
+/// goes through it, so that they all read the same.
+pub fn toggle_button(ui: &mut Ui, text: impl Into<egui::WidgetText>, on: bool) -> Response {
+    let pal = Palette::of(ui);
+    let button = if on {
+        egui::Button::new(text).fill(ui.visuals().selection.bg_fill).stroke(Stroke::new(1.0, theme::mix(pal.border, pal.text, 0.45)))
+    } else {
+        egui::Button::new(text).fill(Color32::TRANSPARENT).stroke(Stroke::new(1.0, pal.control_border()))
+    };
+    ui.add(button.selected(on).min_size(vec2(0.0, ui.spacing().interact_size.y)).truncate())
 }
 
 /// The button that takes an entry out of a list: a bin, dim until
@@ -783,8 +844,9 @@ fn chevron(ui: &Ui, rect: Rect, visuals: &egui::style::WidgetVisuals, _open: boo
 // As shadcn's input and button groups: the parts of one setting joined in
 // one outline, a hairline between them, what is not to be edited muted.
 
-const GROUP_H: f32 = 30.0;
-const GROUP_R: u8 = 15;
+/// As tall as every other control (a row of them lines up), a pill.
+const GROUP_H: f32 = theme::CONTROL_H;
+const GROUP_R: u8 = (GROUP_H / 2.0) as u8;
 
 fn group_fill(pal: &Palette) -> Color32 {
     let c = pal.control();
@@ -1213,9 +1275,9 @@ pub fn button_group_named(ui: &mut Ui, id: &str, labels: &[&str], names: &[&str]
         }
         if pressed {
             let lifted = if pal.dark { theme::mix(pal.control(), pal.text, 0.07) } else { Color32::WHITE };
-            painter.rect(seg, GROUP_R, lifted, Stroke::new(1.0, if pal.dark { pal.control_border() } else { pal.border }), StrokeKind::Inside);
+            painter.rect(seg, theme::nested(GROUP_R, INSET), lifted, Stroke::new(1.0, if pal.dark { pal.control_border() } else { pal.border }), StrokeKind::Inside);
         } else if r.hovered() {
-            painter.rect_filled(seg, GROUP_R, theme::mix(pal.well(), pal.text, 0.06));
+            painter.rect_filled(seg, theme::nested(GROUP_R, INSET), theme::mix(pal.well(), pal.text, 0.06));
         }
         if r.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);

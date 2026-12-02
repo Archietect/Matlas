@@ -7,7 +7,7 @@ use crate::doc::Document;
 use crate::layout::EditorKind;
 use crate::theme::{self, Icon, Palette, RichTextExt};
 use crate::tools::{AnchorMode, SurfaceChoice, Tool, ToolState};
-use egui::{Align, Color32, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align, Color32, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use massif_core::level::LevelKind;
 use massif_core::registry::{BiomeId, Registry, TerrainId};
 use massif_core::stamps::{Family, Stamp};
@@ -3165,7 +3165,7 @@ fn pattern_pictures(ui: &mut Ui, tools: &ToolState, doc: &Document) {
     ui.horizontal(|ui| {
         for (texture, caption, tip) in [(&ground, tr!("Ground"), tr!("What it paints")), (&noise, tr!("Noise"), tr!("Its noise, dark to light: the blocks follow it in the order of the list"))] {
             ui.vertical(|ui| {
-                ui.add(egui::Image::new(texture).fit_to_exact_size(vec2(side, side)).corner_radius(6)).on_hover_text(tip);
+                ui.add(egui::Image::new(texture).fit_to_exact_size(vec2(side, side)).corner_radius(theme::TILE_RADIUS)).on_hover_text(tip);
                 ui.label(RichText::new(caption).size(11.0).color(pal.weak));
             });
         }
@@ -3913,7 +3913,7 @@ fn match_list(ui: &mut Ui, label: &str, list: &mut Option<Vec<massif_core::filte
         let mut remove = None;
         for (i, m) in items.iter().enumerate() {
             let text = format!("{}  {}", match_name(m, reg), theme::glyph(Icon::X));
-            if ui.add(egui::Button::new(RichText::new(text).size(11.5)).corner_radius(10)).on_hover_text(tr!("Remove")).clicked() {
+            if ui.add(egui::Button::new(RichText::new(text).size(11.5)).corner_radius(theme::PILL)).on_hover_text(tr!("Remove")).clicked() {
                 remove = Some(i);
             }
         }
@@ -5452,7 +5452,7 @@ pub fn levels_panel(ui: &mut Ui, doc: &mut Document, rename: &mut Option<(usize,
         let frame = egui::Frame::new()
             .fill(if active { pal.accent_soft } else { Color32::TRANSPARENT })
             .stroke(Stroke::new(1.0, if active { pal.accent } else { pal.border }))
-            .corner_radius(CornerRadius::same(6))
+            .corner_radius(theme::TILE_RADIUS)
             .inner_margin(egui::Margin::symmetric(6, 3));
         frame.show(ui, |ui| {
             let mut show_kind = true;

@@ -106,7 +106,7 @@ fn chip(ui: &mut Ui, text: &str, pal: &Palette) {
     egui::Frame::new()
         .fill(subtle)
         .stroke(Stroke::new(1.0, pal.border))
-        .corner_radius(3)
+        .corner_radius(crate::theme::MIN_RADIUS)
         .inner_margin(egui::Margin::symmetric(5, 1))
         .show(ui, |ui| ui.label(RichText::new(text).size(11.5).color(pal.text)));
 }

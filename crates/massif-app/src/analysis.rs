@@ -339,11 +339,11 @@ impl AnalysisView {
                     let (u, v) = (((w - h) / w).max(0.0) / 2.0, ((h - w) / h).max(0.0) / 2.0);
                     egui::Image::new(t)
                         .uv(Rect::from_min_max(pos2(u, v), pos2(1.0 - u, 1.0 - v)))
-                        .corner_radius(16)
+                        .corner_radius(theme::WINDOW_RADIUS)
                         .paint_at(ui, r);
                 }
                 None => {
-                    ui.painter().rect_filled(r, 16, pal.well());
+                    ui.painter().rect_filled(r, theme::WINDOW_RADIUS, pal.well());
                     glyph(ui.painter(), r.center(), Icon::Map, 22.0, pal.weak);
                 }
             }

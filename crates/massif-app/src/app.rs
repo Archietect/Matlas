@@ -7509,31 +7509,25 @@ impl MassifApp {
                     };
                     ui.add(egui::Label::new(RichText::new(about).color(pal.weak)).wrap());
                     ui.add_space(10.0);
-                    crate::widgets::well(ui, |ui| {
-                        for (k, b) in found.iter().enumerate() {
-                            if k > 0 {
-                                let r = ui.available_rect_before_wrap();
-                                ui.painter().hline(r.x_range().expand(12.0), r.top() + 2.0, Stroke::new(1.0, pal.border));
-                                ui.add_space(5.0);
-                            }
-                            let file = b.info.path.as_ref().map_or_else(|| tr!("Never saved").to_owned(), |p| jobs::display_name(p));
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.spacing_mut().item_spacing.y = 1.0;
-                                    ui.label(RichText::new(&b.info.name).size(13.5).medium());
-                                    ui.label(RichText::new(tr!("Taken {age} · {file} · {human}", age = b.age(), file, human = panels::human(b.bytes))).size(11.5).color(pal.weak));
-                                });
-                                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                    if ui.add(theme::primary_button(ui, tr!("Restore"))).clicked() {
-                                        restore = Some(k);
-                                    }
-                                    if ui.button(tr!("Discard")).clicked() {
-                                        discard = Some(k);
-                                    }
-                                });
-                            });
+                    // A card for each copy: its name, when it was taken,
+                    // and what can be done with it.
+                    for (k, b) in found.iter().enumerate() {
+                        if k > 0 {
+                            ui.add_space(6.0);
                         }
-                    });
+                        let file = b.info.path.as_ref().map_or_else(|| tr!("Never saved").to_owned(), |p| jobs::display_name(p));
+                        let detail = tr!("Taken {age} · {file} · {human}", age = b.age(), file, human = panels::human(b.bytes));
+                        crate::widgets::card(ui, |ui| {
+                            crate::widgets::card_item(ui, &b.info.name, &detail, |ui| {
+                                if ui.add(theme::primary_button(ui, tr!("Restore"))).clicked() {
+                                    restore = Some(k);
+                                }
+                                if ui.button(tr!("Discard")).clicked() {
+                                    discard = Some(k);
+                                }
+                            });
+                        });
+                    }
                     ui.add_space(12.0);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("Kept until you choose.")).size(11.5).color(pal.weak));
@@ -10328,6 +10322,22 @@ mod tests {
         h.run_steps(4);
         if let Some(out) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
             h.render().unwrap().save(out.join("dialog-recover.png")).unwrap();
+        }
+        // Its buttons all as tall as a control, those of the copy side by
+        // side on one line.
+        {
+            use egui_kittest::kittest::NodeT;
+            let rect = |label: &str| {
+                let n = h.query_by_label(label).or_else(|| h.query_by_label_contains(label)).unwrap_or_else(|| panic!("{label}"));
+                let b = n.accesskit_node().bounding_box().unwrap();
+                Rect::from_min_max(pos2(b.x0 as f32, b.y0 as f32), pos2(b.x1 as f32, b.y1 as f32))
+            };
+            let (restore, discard, later, report) = (rect("Restore"), rect("Discard"), rect("Later"), rect("Report the Problem"));
+            for r in [restore, discard, later, report] {
+                assert!((r.height() - theme::CONTROL_H).abs() < 0.5, "a button {:.1} tall", r.height());
+            }
+            assert!((restore.top() - discard.top()).abs() < 0.5 && (later.top() - report.top()).abs() < 0.5);
+            h.get_by_label_contains("Northern Isles, Taken");
         }
         h.get_by_label("Restore").click();
         h.run_steps(2);

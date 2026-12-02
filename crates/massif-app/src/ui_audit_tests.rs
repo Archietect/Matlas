@@ -18,7 +18,8 @@ fn harness(size: egui::Vec2, compact: bool) -> Harness<'static, MassifApp> {
     let mut h = Harness::builder().with_size(size).with_pixels_per_point(ppp()).with_accessibility_check(false).wgpu().build_eframe(move |cc| {
         theme::install(&cc.egui_ctx);
         let mut app = MassifApp::for_tests(world);
-        app.settings.theme = ThemeChoice::Dark;
+        // MASSIF_AUDIT_LIGHT=1: in the light theme.
+        app.settings.theme = if std::env::var_os("MASSIF_AUDIT_LIGHT").is_some() { ThemeChoice::Light } else { ThemeChoice::Dark };
         app.settings.reduce_motion = Follow::On;
         app.settings.compact = compact;
         app
@@ -171,6 +172,23 @@ fn ui_audit() {
             save(&mut h, &dir, &file, r);
         }
         h.state_mut().dialog = None;
+        // The dialog a forced quit leaves: a backup to restore.
+        let file = format!("{mode}-dialog-recover");
+        if wanted(&file) {
+            let backups = std::env::temp_dir().join(format!("massif-audit-backups-{}-{mode}", std::process::id()));
+            std::fs::create_dir_all(&backups).unwrap();
+            let lost = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Hills, ..GenParams::default() });
+            let taken = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 3600;
+            let info = crate::autosave::Info { session: "1-1".into(), generation: 1, name: "New World".into(), path: None, taken, revision: 3 };
+            crate::autosave::write(&backups, lost, info).unwrap();
+            h.state_mut().autosave = crate::autosave::Autosave::open(backups.clone());
+            h.state_mut().dialog = Some(Dialog::Recover);
+            h.run_steps(12);
+            let r = top_window(&h);
+            save(&mut h, &dir, &file, r);
+            h.state_mut().dialog = None;
+            let _ = std::fs::remove_dir_all(&backups);
+        }
         // The narrowest window.
         drop(h);
         let mut h = harness(vec2(960.0, 640.0), compact);

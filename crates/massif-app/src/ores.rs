@@ -616,7 +616,7 @@ impl OresView {
         let inner = Rect::from_center_size(map.center(), vec2(48.0 * w / side, 48.0 * d / side));
         match &self.picture {
             Some(t) => {
-                egui::Image::new(t).corner_radius(6).paint_at(ui, inner);
+                egui::Image::new(t).corner_radius(theme::MIN_RADIUS).paint_at(ui, inner);
             }
             None => {
                 p.rect_filled(inner, 6, pal.well());
