@@ -253,17 +253,21 @@ impl Cache {
         if self.bytes <= self.budget {
             return;
         }
-        // Tiles go first, oldest first: a simulation's whole result or a
-        // node's geometry costs far more to make again than a tile, and a
-        // map written window by window needs them for every window.
-        let tiles: Vec<(u64, Key)> = self.order.iter().filter(|(_, k)| matches!(k, Key::Tile { .. } | Key::Brick { .. })).map(|(t, k)| (*t, *k)).collect();
-        for (tick, oldest) in tiles {
-            if self.bytes <= self.budget {
-                return;
-            }
-            self.order.remove(&tick);
-            if let Some((e, _)) = self.map.remove(&oldest) {
-                self.bytes -= e.bytes();
+        // Tiles go first, oldest first, then refinement windows: a
+        // simulation's whole result or a node's geometry costs far more to
+        // make again than either, and a map written window by window needs
+        // them for every window (a window is needed only by the few map
+        // windows over it).
+        for cheap in [true, false] {
+            let victims: Vec<(u64, Key)> = self.order.iter().filter(|(_, k)| if cheap { matches!(k, Key::Tile { .. } | Key::Brick { .. }) } else { matches!(k, Key::Window { .. }) }).map(|(t, k)| (*t, *k)).collect();
+            for (tick, oldest) in victims {
+                if self.bytes <= self.budget {
+                    return;
+                }
+                self.order.remove(&tick);
+                if let Some((e, _)) = self.map.remove(&oldest) {
+                    self.bytes -= e.bytes();
+                }
             }
         }
         while self.bytes > self.budget {
@@ -1180,6 +1184,26 @@ fn ctx_of<'a>(c: &'a Compiled, geos: &'a [Option<Arc<Geo>>], n: usize, lod: u8, 
     let mut ctx = c.ctx(n, lod, rect, driven, reads);
     ctx.geos = geos;
     ctx
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    /// A full cache lets tiles go, then refinement windows, before any
+    /// simulation's whole result.
+    #[test]
+    fn windows_go_before_whole_simulations() {
+        let mut c = Cache { budget: 3 * 1024 * 4, ..Default::default() };
+        let grid = || Entry::Whole(Arc::new(Grid::new(0, Rect::new(0, 0, 32, 32), vec![0.0; 1024])));
+        c.put(Key::Whole { hash: 1, port: 0, lod: 2 }, grid());
+        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 0, z: 0 }, grid());
+        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 1, z: 0 }, grid());
+        c.put(Key::Window { hash: 2, port: 0, lod: 0, x: 2, z: 0 }, grid());
+        assert!(c.get(&Key::Whole { hash: 1, port: 0, lod: 2 }).is_some(), "the simulation stays");
+        assert!(c.get(&Key::Window { hash: 2, port: 0, lod: 0, x: 0, z: 0 }).is_none(), "the oldest window went");
+        assert!(c.get(&Key::Window { hash: 2, port: 0, lod: 0, x: 2, z: 0 }).is_some());
+    }
 }
 
 /// The core of a refinement window, in samples a side: each sample of the
