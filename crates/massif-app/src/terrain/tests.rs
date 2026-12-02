@@ -1992,3 +1992,62 @@ fn two_viewers_render() {
     settle(&mut h);
     h.render().unwrap().save(dir.join(format!("two-viewers-{ppp}x.png"))).unwrap();
 }
+
+/// The process's resident memory, MB.
+fn rss_mb() -> f64 {
+    let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().parse::<f64>().unwrap_or(0.0) / 1024.0
+}
+
+/// Memory over a session at 8K in 3D: a setting changed again and again,
+/// palettes switched. `MASSIF_MEM=1 cargo test --release -p massif-app
+/// memory_over_a_session -- --nocapture` prints the resident memory after
+/// each change; it must level off, not grow with every change.
+#[test]
+fn memory_over_a_session() {
+    if std::env::var_os("MASSIF_MEM").is_none() {
+        return;
+    }
+    let Some(gpu) = Gpu::headless() else { return };
+    let graph = Graph::from_json(
+        r#"{ "terrain": { "size": 8192 }, "nodes": {
+            "m": { "type": "mountain.range", "params": { "height": 220 } },
+            "e": { "type": "erosion.stream@3", "inputs": { "height": "m.height" } },
+            "c": { "type": "color.satmap", "inputs": { "height": "e.height", "flow": "e.flow", "wear": "e.wear" } },
+            "out": { "type": "output.map", "inputs": { "height": "e.height", "albedo": "c.color" } }
+        } }"#,
+    )
+    .unwrap();
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let mut panel = super::TerrainPanel::with_graph(engine, graph);
+    panel.look.three_d = true;
+    panel.look.surface = Surface::Colour;
+    panel.look.resolution = std::env::var("MASSIF_MEM_RES").ok().and_then(|v| v.parse().ok()).unwrap_or(8192);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    let settle = |h: &mut egui_kittest::Harness<PanelApp>| {
+        let t0 = std::time::Instant::now();
+        h.run_steps(3);
+        loop {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if (h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp) && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 300 {
+                break;
+            }
+        }
+        t0.elapsed().as_secs_f64()
+    };
+    let s = settle(&mut h);
+    println!("start: {:.0} MB after {s:.1} s", rss_mb());
+    let palettes = ["alpine", "olive", "ochre", "stone"];
+    for k in 0..12 {
+        let p = &mut h.state_mut().panel;
+        if k % 3 == 2 {
+            p.edit().nodes.get_mut("c").unwrap().params.insert("palette".into(), serde_json::json!(palettes[k / 3 % 4]));
+        } else {
+            p.edit().nodes.get_mut("m").unwrap().params.insert("height".into(), serde_json::json!(200 + 7 * k));
+        }
+        p.end_edit();
+        let s = settle(&mut h);
+        println!("change {k}: {:.0} MB after {s:.1} s, cache {:.0} MB", rss_mb(), h.state().panel.engine().map_or(0.0, |e| e.cache_bytes() as f64 / 1048576.0));
+    }
+}

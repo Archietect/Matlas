@@ -801,15 +801,21 @@ fn dither(p: vec2<f32>) -> f32 {
 /// a thin haze everywhere, and a mist that thickens toward the lowest ground
 /// (`u.fog`: its height, how fast it thins upward, its density there, the
 /// haze's).
-fn optical_depth(d: vec3<f32>, dist: f32) -> f32 {
+fn optical_depth(d: vec3<f32>, full: f32) -> f32 {
+    // The air between the eye and the scene is left out: haze and mist
+    // belong to the land, so a relief seen from afar stays as clear as
+    // seen from near, rather than washing out as the view backs off.
+    let enter = clamp(length(u.eye.xyz) - 0.75 * u.grid.y, 0.0, full);
+    let dist = full - enter;
+    let y0 = u.eye.y + d.y * enter;
     var tau = u.fog.w * dist;
     let h = max(u.fog.y, 1.0);
-    // The mist at the eye and at the far end, the integral written as their
-    // difference rather than as the first times its growth along the ray:
-    // looking down from high above, the first is nothing and the growth
-    // overflows, and 0 × ∞ painted the land black.
-    let at_eye = u.fog.z * exp(min(-(u.eye.y - u.fog.x) / h, 60.0));
-    let at_end = u.fog.z * exp(min(-(u.eye.y + d.y * dist - u.fog.x) / h, 60.0));
+    // The mist where the ray enters and at the far end, the integral
+    // written as their difference rather than as the first times its
+    // growth along the ray: looking down from high above, the first is
+    // nothing and the growth overflows, and 0 × ∞ painted the land black.
+    let at_eye = u.fog.z * exp(min(-(y0 - u.fog.x) / h, 60.0));
+    let at_end = u.fog.z * exp(min(-(y0 + d.y * dist - u.fog.x) / h, 60.0));
     let k = d.y / h;
     if (abs(k * dist) < 1e-4) {
         tau += at_eye * dist;
