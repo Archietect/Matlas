@@ -6,7 +6,8 @@
 //! `pixels` samples a side (1024 by default), coloured by the Map Output's
 //! Albedo when it has one; `--mask` lays a mask over it in amber.
 //! `--oblique` draws it in perspective from the south-east, 1600 × 900, as
-//! a terrain tool's viewport shows it.
+//! a terrain tool's viewport shows it. The Map Output's Water is drawn
+//! blue where it lies over the ground.
 
 use massif_terrain::compile::{Severity, compile};
 use massif_terrain::engine::{Engine, Settings, never};
@@ -64,12 +65,36 @@ fn main() {
     }
     let albedo = c.output("albedo").map(|src| engine.region(&c, src, lod, rect, &never).expect("the albedo evaluates"));
     let mut rgb = massif_terrain::preview::shade_with(&grid, c.space.sea_level, albedo.as_ref());
+    // The Map Output's Water (rivers, lakes), drawn blue by its depth.
+    let water = c.output("water").map(|src| engine.region(&c, src, lod, rect, &never).expect("the water evaluates"));
+    if let Some(w) = &water {
+        for (k, px) in rgb.iter_mut().enumerate() {
+            let (x, z) = (rect.x + (k as u32 % grid.rect.w) as i32, rect.z + (k as u32 / grid.rect.w) as i32);
+            let depth = w.at(x, z) - grid.at(x, z);
+            if depth > 0.25 && w.at(x, z) > c.space.sea_level + 0.25 {
+                let t = (0.55 + depth / 12.0).min(0.9);
+                *px = [(px[0] as f32 * (1.0 - t) + 38.0 * t) as u8, (px[1] as f32 * (1.0 - t) + 92.0 * t) as u8, (px[2] as f32 * (1.0 - t) + 150.0 * t) as u8];
+            }
+        }
+    }
     if let Some(spec) = &mask_of {
         let (node, port) = spec.split_once('.').map_or((spec.as_str(), None), |(n, p)| (n, Some(p)));
         let src = c.source(node, port).unwrap_or_else(|| panic!("no output {spec}"));
         let mask = engine.region(&c, src, lod, rect, &never).expect("the mask evaluates");
         massif_terrain::preview::overlay(&mut rgb, &mask, [236, 192, 64], 0.75);
     }
+    let grid = match &water {
+        Some(w) => {
+            let mut g = grid.clone();
+            let n = g.rect.area();
+            for (k, v) in g.data[..n].iter_mut().enumerate() {
+                let (x, z) = (rect.x + (k as u32 % grid.rect.w) as i32, rect.z + (k as u32 / grid.rect.w) as i32);
+                *v = v.max(w.at(x, z));
+            }
+            g
+        }
+        None => grid,
+    };
     let (rgb, pw, ph) = if oblique { (view(&grid, &if albedo.is_some() || mask_of.is_some() { rgb } else { grey(&grid) }, 1600, 900), 1600, 900) } else { (rgb, grid.rect.w, grid.rect.h) };
     let file = std::fs::File::create(output).expect("the picture can be written");
     let mut enc = png::Encoder::new(std::io::BufWriter::new(file), pw, ph);
