@@ -195,12 +195,51 @@ orange and cream rock), Highlands, Tundra, Volcanic, Stone and Tropical.
 **Custom** uses the **Ground** and **Rock** gradients and the **Sediment**
 and **Gully** colours under Advanced, to make a palette of your own.
 
-Feed the Map Output's **Albedo** with its Colour: the Generator Viewer shows
-it lit, and Apply paints each column with the block nearest to its colour
-(from the Map Output's **Albedo blocks** palette) when Terrain is left
-empty. Its **Rock** output is a mask of where the rock's colours show, to
-lay Stone or Gravel through **Terrain layers** instead. Colouring a map of
-2048 × 2048 blocks takes about 140 ms.
+#### Colours and blocks
+
+The colours are the preview's: what Apply lays are **blocks**, and each
+palette names its own for each zone. SatMap's **Terrain** output gives every
+place the palette's block for its zone, and the Map Output takes it by
+itself when its Terrain input is left empty: connecting the Colour to
+Albedo is enough.
+
+| Palette | Ground (low → high) | Rock | Scree · deposits · water's paths |
+|---|---|---|---|
+| Alpine | grass, coarse dirt, stone, snow | stone, andesite, calcite | gravel · coarse dirt · gravel |
+| Olive ridge | grass, coarse dirt | andesite, stone | gravel · coarse dirt · coarse dirt |
+| Ochre | coarse dirt, packed mud, sandstone | brown terracotta, dripstone, granite | gravel · sand · mud |
+| Desert | sand, sandstone, red sand | sandstone, orange terracotta, terracotta | sand · sand · terracotta |
+| Badlands | red sand, coarse dirt on the tops | thin beds of terracotta: plain, orange, red, yellow, white, brown, light grey | red sand · red sand · coarse dirt |
+| Highlands | grass, coarse dirt | andesite, stone | gravel · coarse dirt · dirt |
+| Tundra | grass, coarse dirt, stone, snow | stone, andesite, calcite | gravel · gravel · coarse dirt |
+| Volcanic | smooth basalt, tuff | blackstone, basalt | gravel · coarse dirt · blackstone |
+| Stone | stone, andesite | stone, andesite | gravel · gravel · tuff |
+| Tropical | sand, grass, moss, coarse dirt | stone, andesite | gravel · coarse dirt · mud |
+
+Rock takes the slopes past **Rock from** (and worn ground, bare faces);
+scree, deposits and the water's paths take theirs where their masks are
+strong; the ground's blocks follow the height as its colours do. Zones meet
+along organic edges a few blocks across, never block by block, and a block
+alike none of its neighbours takes theirs. Badlands' rock is thin beds of
+terracotta, one to five blocks thick, following the height across every
+face as the game's badlands do. A block the world has no terrain of yet
+becomes one at Apply (in the terrain list's **Blocks** group); terracotta
+and red sand suggest the **Badlands** biome, sand the **Desert**, wherever
+the map's biome is left automatic (the graph's Biome, or its Temperature
+and Humidity, still win).
+
+**Custom** has no blocks of its own, nor do other colourings (Gradient,
+Colour ramp, Mix colours): Apply then lays the blocks nearest to the
+colours, from the Map Output's **Albedo blocks** palette. The colours are
+first smoothed over a couple of blocks and blocks mix in patches a few
+blocks across, so that areas of one block form instead of a speckle.
+A Terrain input given to the Map Output (Terrain layers) always wins.
+
+The Generator Viewer's **Map** view (the Map Output, as a whole) shows
+these blocks, as Apply will lay them, not the colours. Its **Rock** output
+is a mask of where the rock's colours show, to lay Stone or Gravel through
+**Terrain layers** instead. Colouring a map of 2048 × 2048 blocks takes
+about 140 ms.
 
 When the Generator Viewer's Resolution is finer than the graph's
 Simulation resolution, its simulations run at the viewer's (up to the

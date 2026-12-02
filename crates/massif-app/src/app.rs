@@ -9750,6 +9750,9 @@ mod perf_tests;
 #[path = "views_loading_tests.rs"]
 mod views_loading_tests;
 #[cfg(test)]
+#[path = "palette_blocks_tests.rs"]
+mod palette_blocks_tests;
+#[cfg(test)]
 #[path = "doc_captures_tests.rs"]
 mod doc_captures_tests;
 #[cfg(test)]

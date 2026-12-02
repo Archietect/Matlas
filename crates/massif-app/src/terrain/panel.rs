@@ -566,7 +566,9 @@ impl TerrainPanel {
         }
         let has_map = self.root_nodes().values().any(|n| n.kind == "input.map");
         let folder = doc.path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
-        let want = (has_map, if has_map { self.map_revision } else { 0 }, doc.generation, folder.clone());
+        // Without a map, the world's terrains still: terrains named in
+        // the graph and the blocks of its palettes are found among them.
+        let want = (has_map, if has_map { self.map_revision } else { doc.world.registry.terrains.len() as u64 }, doc.generation, folder.clone());
         if self.env_key.as_ref() != Some(&want) {
             // While the map is painted, its snapshot is taken again at most
             // four times a second.
@@ -576,7 +578,7 @@ impl TerrainPanel {
                 self.env = if has_map {
                     Arc::new(massif_terrain::world::MapEnv::of(doc.world.dims[doc.dim].snapshot(), &doc.world.registry, self.map_revision, folder))
                 } else {
-                    Arc::new(massif_terrain::files::DiskEnv::new(folder))
+                    Arc::new(massif_terrain::world::MapEnv::named(&doc.world.registry, folder))
                 };
                 self.env_key = Some(want);
                 self.env_at = Some(std::time::Instant::now());

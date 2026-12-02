@@ -214,11 +214,14 @@ pub fn absorb_classic(world: &mut World) -> Option<Absorbed> {
 /// A world's map as the graph reads it: its ground, water and terrains,
 /// and the files beside it.
 pub struct MapEnv {
-    dim: Arc<Dimension>,
+    /// None: the world's terrains only, no map to read.
+    dim: Option<Arc<Dimension>>,
     revision: u64,
     /// The levels the graph writes itself, which its Map nodes do not read.
     own: Vec<String>,
     terrains: HashMap<String, u16>,
+    /// The terrains made of one block, by the block's id.
+    blocks: HashMap<String, u16>,
     colors: Vec<[f32; 3]>,
     files: DiskEnv,
 }
@@ -234,11 +237,32 @@ impl MapEnv {
     /// The map of `dim` (a snapshot: `Dimension::snapshot`), its terrains
     /// named by `registry`.
     pub fn of(dim: Dimension, registry: &Registry, revision: u64, folder: impl Into<PathBuf>) -> Self {
+        Self { dim: Some(Arc::new(dim)), revision, ..Self::named(registry, folder) }
+    }
+
+    /// The world's terrains by their names and blocks, and the files beside
+    /// it, for a graph that reads no map: Terrain layers and palettes still
+    /// find the world's terrains.
+    pub fn named(registry: &Registry, folder: impl Into<PathBuf>) -> Self {
         let count = registry.terrains.len();
         let terrains = (0..count).map(|k| (registry.terrain(TerrainId(k as u16)).name.to_ascii_lowercase(), k as u16)).collect();
         let colors = (0..count).map(|k| registry.terrain(TerrainId(k as u16)).color.map(v1::decode_srgb)).collect();
+        // A terrain of one block stands for it: the one made of it alone
+        // first (a terrain of the Blocks group), then one it tops.
+        let mut blocks: HashMap<String, u16> = HashMap::new();
+        for alone in [true, false] {
+            for (k, t) in registry.terrains.iter().enumerate() {
+                let Some(first) = t.strata.first() else { continue };
+                if alone && (t.strata.len() != 1 || first.blocks.len() != 1) {
+                    continue;
+                }
+                if let Some((b, _)) = first.blocks.first() {
+                    blocks.entry(registry.blocks[b.index()].name().to_owned()).or_insert(k as u16);
+                }
+            }
+        }
         let own = (1..=4).map(|k| LayerOut::level_name("", k)).collect();
-        Self { dim: Arc::new(dim), revision, own, terrains, colors, files: DiskEnv::new(folder) }
+        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder) }
     }
 }
 
@@ -248,6 +272,7 @@ impl Env for MapEnv {
     }
 
     fn read_map(&self, layer: MapLayer, space: &Space, lod: u8, rect: Rect, out: &mut [f32]) -> bool {
+        let Some(dim) = &self.dim else { return false };
         let step = Space::spacing(lod) as i64;
         let w = rect.w as usize;
         let mut stacks: HashMap<TilePos, Option<TileStack>> = HashMap::new();
@@ -257,7 +282,7 @@ impl Env for MapEnv {
             let x = (space.x0 as i64 + (rect.x as i64 + (k % w) as i64) * step) as i32;
             let z = (space.z0 as i64 + (rect.z as i64 + (k / w) as i64) * step) as i32;
             let pos = TilePos::new(x.div_euclid(TILE_SIZE), z.div_euclid(TILE_SIZE));
-            let stack = stacks.entry(pos).or_insert_with(|| TileStack::new_with(&self.dim, pos, |_, level| v1::reads_level(level, &self.own)));
+            let stack = stacks.entry(pos).or_insert_with(|| TileStack::new_with(dim, pos, |_, level| v1::reads_level(level, &self.own)));
             let cell = massif_core::coords::cell_index(x.rem_euclid(TILE_SIZE) as usize, z.rem_euclid(TILE_SIZE) as usize);
             let surface = stack.as_ref().and_then(|s| v1::surface_of(s, cell, &mut spans, &mut fluids));
             *o = match (layer, surface) {
@@ -284,6 +309,10 @@ impl Env for MapEnv {
         self.terrains.get(&name.trim().to_ascii_lowercase()).copied()
     }
 
+    fn block_terrain(&self, block: &str) -> Option<u16> {
+        self.blocks.get(block).copied()
+    }
+
     fn terrain_color(&self, id: u16) -> Option<[f32; 3]> {
         self.colors.get(id as usize).copied()
     }
@@ -298,6 +327,43 @@ fn colors(g: &Grid) -> ColorField {
     ColorField::build(g.rect.w as usize, |c| [g.data[c], g.data[area + c], g.data[2 * area + c]])
 }
 
+/// The colours blocks are matched to: smoothed over a few blocks, so that
+/// the fine grain of a colouring (beds, rills, tones) does not scatter
+/// blocks one by one, and areas of one block form.
+fn smoothed(g: &Grid) -> ColorField {
+    let (w, h) = (g.rect.w as usize, g.rect.h as usize);
+    let area = g.rect.area();
+    // Two blocks around, at a block a sample; less at coarser levels.
+    let r = (2.0 / Space::spacing(g.lod)).round().max(0.0) as usize;
+    if r == 0 {
+        return colors(g);
+    }
+    let mut planes = vec![0.0f32; 3 * area];
+    let mut row = vec![0.0f32; w.max(h)];
+    for q in 0..3 {
+        let src = &g.data[q * area..(q + 1) * area];
+        let dst = &mut planes[q * area..(q + 1) * area];
+        // Rows, then columns: box means.
+        for j in 0..h {
+            for (i, o) in row[..w].iter_mut().enumerate() {
+                let (a, b) = (i.saturating_sub(r), (i + r).min(w - 1));
+                *o = src[j * w + a..=j * w + b].iter().sum::<f32>() / (b - a + 1) as f32;
+            }
+            dst[j * w..(j + 1) * w].copy_from_slice(&row[..w]);
+        }
+        for i in 0..w {
+            for (j, o) in row[..h].iter_mut().enumerate() {
+                let (a, b) = (j.saturating_sub(r), (j + r).min(h - 1));
+                *o = (a..=b).map(|k| dst[k * w + i]).sum::<f32>() / (b - a + 1) as f32;
+            }
+            for (j, v) in row[..h].iter().enumerate() {
+                dst[j * w + i] = *v;
+            }
+        }
+    }
+    ColorField::build(w, |c| [planes[c], planes[area + c], planes[2 * area + c]])
+}
+
 fn palette_of(c: &Compiled) -> BlockPalette {
     let choice = c.map_output().and_then(|o| c.nodes.get(o.node)).map(|n| n.params.choice("albedo_palette").to_owned());
     match choice.as_deref() {
@@ -307,6 +373,22 @@ fn palette_of(c: &Compiled) -> BlockPalette {
         Some("every") => BlockPalette::Everything,
         _ => BlockPalette::Natural,
     }
+}
+
+/// Where the terrains Apply lays come from: the Map Output's Terrain, or,
+/// when it is left empty, the blocks of the palette that colours its
+/// Albedo (a SatMap's Terrain output), with whether it is the palette's.
+pub fn terrain_source(c: &Compiled) -> Option<((usize, u8), bool)> {
+    if let Some(t) = c.output("terrain") {
+        return Some((t, false));
+    }
+    let (n, _) = c.output("albedo")?;
+    let node = c.nodes.get(n)?;
+    let port = node.spec.outputs.iter().position(|o| o.name == "terrain" && o.kind == crate::registry::PortKind::Terrain)?;
+    if node.spec.param("palette").is_some() && crate::nodes::satmap::blocks_of(node.params.choice("palette")).is_none() {
+        return None;
+    }
+    Some(((n, port as u8), true))
 }
 
 /// What the graph makes over its whole terrain at `lod`, as the map's
@@ -336,7 +418,14 @@ pub fn outputs_in(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: 
         .chain((1..=4).flat_map(|k| [format!("level.{k}.top"), format!("level.{k}.bottom"), format!("level.{k}.color")]))
         .filter(|n| c.output(n).is_some())
         .collect();
-    let srcs: Vec<(usize, u8)> = names.iter().filter_map(|n| c.output(n)).collect();
+    let mut srcs: Vec<(usize, u8)> = names.iter().filter_map(|n| c.output(n)).collect();
+    // No Terrain given: the palette colouring the Albedo lays its blocks.
+    let palette_terrain = terrain_source(c).filter(|s| s.1).map(|s| s.0);
+    let mut names = names;
+    if let Some(src) = palette_terrain {
+        names.push("terrain".to_owned());
+        srcs.push(src);
+    }
     let made: std::collections::HashMap<&str, Grid> = names.iter().map(String::as_str).zip(engine.regions(c, &srcs, lod, whole, cancel)?).collect();
     let grid = |name: &str| -> Result<Option<Grid>, EvalError> { Ok(made.get(name).cloned()) };
     let mut out = Outputs::default();
@@ -356,12 +445,15 @@ pub fn outputs_in(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: 
     if let Some(a) = grid("albedo")? {
         let cf = Arc::new(colors(&a));
         out.shown = Some(cf.clone());
-        out.colors = Some((cf, palette));
+        // The palette's blocks rather than the nearest to its colours.
+        if palette_terrain.is_none() {
+            out.colors = Some((Arc::new(smoothed(&a)), palette));
+        }
     }
     for k in 1..=4u32 {
         let (top, bottom) = (grid(&format!("level.{k}.top"))?, grid(&format!("level.{k}.bottom"))?);
         if let (Some(top), Some(bottom)) = (top, bottom) {
-            let color = grid(&format!("level.{k}.color"))?.map(|g| (Arc::new(colors(&g)), palette));
+            let color = grid(&format!("level.{k}.color"))?.map(|g| (Arc::new(smoothed(&g)), palette));
             out.layers.push(LayerOut { slot: k, name: LayerOut::level_name("Terrain graph", k), top: Arc::new(field(&top)), bottom: Arc::new(field(&bottom)), colors: color });
         }
     }

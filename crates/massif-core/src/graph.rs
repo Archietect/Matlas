@@ -27,6 +27,7 @@ mod files;
 mod landforms;
 mod layers;
 mod map;
+pub mod materials;
 mod ops;
 mod rivers;
 mod sim;
@@ -2462,20 +2463,75 @@ pub fn colors_in_use(field: &ColorField, palette: &[[u8; 3]]) -> Vec<bool> {
     used
 }
 
-/// The terrain a build gives column `(x, z)` (at `(u, v)` of its extent),
-/// if it gives one: the closest of `palette` to its colour, slightly
-/// dithered so that two blocks mix where the colour lies between them,
-/// then the terrains painted where their masks are high (dithered in
-/// between, later outputs over earlier ones).
+/// A noise of a few blocks across, from -0.5 to 0.5: value noise over
+/// cells of `cell` blocks, smoothly between their corners.
+fn soft_noise(x: i32, z: i32, cell: i32, seed: u64) -> f32 {
+    let (cx, cz) = (x.div_euclid(cell), z.div_euclid(cell));
+    let (fx, fz) = ((x.rem_euclid(cell) as f32 + 0.5) / cell as f32, (z.rem_euclid(cell) as f32 + 0.5) / cell as f32);
+    let corner = |i: i32, j: i32| hash2(cx + i, cz + j, seed) as f32 / u32::MAX as f32 - 0.5;
+    let (sx, sz) = (fx * fx * (3.0 - 2.0 * fx), fz * fz * (3.0 - 2.0 * fz));
+    let top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * sx;
+    let bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * sx;
+    top + (bottom - top) * sz
+}
+
+/// The block nearest to the colour of column `(x, z)` (at `(u, v)`):
+/// two blocks mix where the colour lies between them, in patches a few
+/// blocks across with a slight grain at their edges, not block by block.
 #[allow(clippy::too_many_arguments)]
-fn chosen_terrain(outputs: &Outputs, nearest: Option<&Nearest>, paint: &Painting, seed: u64, x: i32, z: i32, u: f32, v: f32) -> Option<u16> {
-    let mut chosen = None;
-    if let (Some(table), Some((field, _))) = (nearest, &outputs.colors) {
-        let c = field.sample(u, v);
-        let jitter = |k: u64| (hash2(x, z, seed ^ k) as f32 / u32::MAX as f32 - 0.5) * 18.0;
-        let srgb = [0, 1, 2].map(|k| color::encode(c[k]) as f32 + jitter(0xc0 + k as u64));
-        chosen = Some(paint.palette[table.get(srgb)].0.0);
+fn nearest_block(field: &ColorField, table: &Nearest, palette: &[(TerrainId, [u8; 3])], seed: u64, salt: u64, x: i32, z: i32, u: f32, v: f32) -> u16 {
+    let c = field.sample(u, v);
+    let jitter = |k: u64| soft_noise(x, z, 5, seed ^ salt ^ k) * 14.0 + (hash2(x, z, seed ^ salt ^ k) as f32 / u32::MAX as f32 - 0.5) * 4.0;
+    let srgb = [0, 1, 2].map(|k| color::encode(c[k]) as f32 + jitter(0xc0 + k as u64));
+    palette[table.get(srgb)].0.0
+}
+
+/// The blocks the colours of a tile's columns become ([`nearest_block`]),
+/// a column alike none of its four neighbours taking what most of its
+/// eight are: areas of one block, no lone blocks scattered. Row by row.
+fn tile_colors(outputs: &Outputs, nearest: Option<&Nearest>, paint: &Painting, seed: u64, extent: &Extent, pos: TilePos) -> Option<Vec<u16>> {
+    let (table, (field, _)) = (nearest?, outputs.colors.as_ref()?);
+    let n = crate::coords::TILE_SIZE;
+    let (ox, oz) = pos.origin();
+    let w = (n + 2) as usize;
+    let mut around = vec![0u16; w * w];
+    for j in 0..w {
+        for i in 0..w {
+            let (x, z) = (ox + i as i32 - 1, oz + j as i32 - 1);
+            let (u, v) = extent.grid(x as f64 + 0.5, z as f64 + 0.5);
+            around[j * w + i] = nearest_block(field, table, paint.palette, seed, 0, x, z, u, v);
+        }
     }
+    Some(despeckle(&around, w))
+}
+
+/// The inner `(w - 2)²` of a square of `w × w` blocks, row by row, each
+/// one alike none of its four neighbours made what most of its eight are.
+fn despeckle(around: &[u16], w: usize) -> Vec<u16> {
+    let n = w - 2;
+    let mut out = Vec::with_capacity(n * n);
+    for j in 0..n {
+        for i in 0..n {
+            let at = |di: usize, dj: usize| around[(j + dj) * w + i + di];
+            let c = at(1, 1);
+            if [at(0, 1), at(2, 1), at(1, 0), at(1, 2)].contains(&c) {
+                out.push(c);
+                continue;
+            }
+            let eight = [at(0, 0), at(1, 0), at(2, 0), at(0, 1), at(2, 1), at(0, 2), at(1, 2), at(2, 2)];
+            out.push(*eight.iter().max_by_key(|a| eight.iter().filter(|b| b == a).count()).unwrap_or(&c));
+        }
+    }
+    out
+}
+
+/// The terrain a build gives column `(x, z)` (at `(u, v)` of its extent),
+/// if it gives one: `color`, the block its colour became
+/// ([`tile_colors`]), then the terrains painted where their masks are high
+/// (dithered in between, later outputs over earlier ones).
+#[allow(clippy::too_many_arguments)]
+fn chosen_terrain(outputs: &Outputs, color: Option<u16>, paint: &Painting, seed: u64, x: i32, z: i32, u: f32, v: f32) -> Option<u16> {
+    let mut chosen = color;
     // The terrain of the climate, its edges dithered a little.
     if let (Some(b), Some(table)) = (&outputs.biomes, paint.climate)
         && b.paint
@@ -2581,11 +2637,13 @@ pub fn apply(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: u64, pai
         });
         let (ox, oz) = pos.origin();
         let n = crate::coords::TILE_SIZE;
+        let colored = if map.is_none() || new { tile_colors(outputs, nearest.as_ref(), paint, seed, extent, pos) } else { None };
         for lz in 0..n {
             for lx in 0..n {
                 let (x, z) = (ox + lx, oz + lz);
                 let (u, v) = extent.grid(x as f64 + 0.5, z as f64 + 0.5);
                 let i = local_index(x, z);
+                let color = colored.as_ref().map(|c| c[(lz * n + lx) as usize]);
                 if ground_on_top.as_ref().is_some_and(|on_top| !on_top[i]) {
                     continue;
                 }
@@ -2600,7 +2658,7 @@ pub fn apply(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: u64, pai
                     tile.fluid.set(i, if wet { level.round().clamp(lo, hi) as i16 } else { sea as i16 });
                 }
                 if (map.is_none() || new)
-                    && let Some(t) = chosen_terrain(outputs, nearest.as_ref(), paint, seed, x, z, u, v)
+                    && let Some(t) = chosen_terrain(outputs, color, paint, seed, x, z, u, v)
                 {
                     tile.terrain.set(i, t);
                 }
@@ -2677,6 +2735,7 @@ pub fn apply_overlay(edit: &mut Edit, side: Overlay, extent: &Extent, outputs: &
         let (mut spans, mut wet) = (Vec::new(), Vec::new());
         let (ox, oz) = pos.origin();
         let n = crate::coords::TILE_SIZE;
+        let colored = tile_colors(outputs, nearest.as_ref(), paint, seed, extent, pos);
         for lz in 0..n {
             for lx in 0..n {
                 let (x, z) = (ox + lx, oz + lz);
@@ -2713,7 +2772,8 @@ pub fn apply_overlay(edit: &mut Edit, side: Overlay, extent: &Extent, outputs: &
                 fluid.set(i, level.map_or(NO_FLUID, |l| l.round().clamp(lo, hi) as i16));
                 // The terrain of the new surface: the graph's, or the
                 // surface's own.
-                let chosen = chosen_terrain(outputs, nearest.as_ref(), paint, seed, x, z, u, v).unwrap_or(base_terrain);
+                let color = colored.as_ref().map(|c| c[(lz * n + lx) as usize]);
+                let chosen = chosen_terrain(outputs, color, paint, seed, x, z, u, v).unwrap_or(base_terrain);
                 terrain.set(i, chosen);
             }
         }
@@ -2743,6 +2803,7 @@ pub fn paint_surface(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: 
             let mut spans = Vec::new();
             let (ox, oz) = pos.origin();
             let n = crate::coords::TILE_SIZE;
+            let colored = tile_colors(outputs, nearest.as_ref(), paint, seed, extent, pos);
             let mut painted = Vec::new();
             for lz in 0..n {
                 for lx in 0..n {
@@ -2758,7 +2819,8 @@ pub fn paint_surface(edit: &mut Edit, extent: &Extent, outputs: &Outputs, seed: 
                         continue;
                     }
                     let (u, v) = extent.grid(x as f64 + 0.5, z as f64 + 0.5);
-                    if let Some(t) = chosen_terrain(outputs, nearest.as_ref(), paint, seed, x, z, u, v) {
+                    let color = colored.as_ref().map(|c| c[(lz * n + lx) as usize]);
+                    if let Some(t) = chosen_terrain(outputs, color, paint, seed, x, z, u, v) {
                         painted.push((i, t));
                     }
                 }
@@ -2830,12 +2892,7 @@ pub fn apply_layer(edit: &mut Edit, extent: &Extent, layer: &LayerOut, seed: u64
                 tile.top.set(i, snap_height(top));
                 under.set(i, snap_height(bottom));
                 let terrain = match (&nearest, &layer.colors) {
-                    (Some(table), Some((field, _))) => {
-                        let c = field.sample(u, v);
-                        let jitter = |k: u64| (hash2(x, z, seed ^ k) as f32 / u32::MAX as f32 - 0.5) * 18.0;
-                        let srgb = [0, 1, 2].map(|k| color::encode(c[k]) as f32 + jitter(0x1a0 + k as u64));
-                        palette[table.get(srgb)].0
-                    }
+                    (Some(table), Some((field, _))) => TerrainId(nearest_block(field, table, palette, seed, 0x1a0, x, z, u, v)),
                     _ => fallback,
                 };
                 tile.terrain.set(i, terrain.0);

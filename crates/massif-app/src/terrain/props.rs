@@ -241,6 +241,12 @@ fn node_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str) {
         return;
     }
     ui.label(egui::RichText::new(&shape.summary).size(11.5).color(pal.weak));
+    // Colours are the preview's: what becomes blocks, in one line.
+    if !shape.is_output() && shape.outputs.iter().any(|o| o.kind == PortKind::Color) {
+        let palette = shape.outputs.iter().any(|o| o.kind == PortKind::Terrain);
+        let hint = if palette { t!("Colours the preview; blocks follow the palette (Terrain output)") } else { t!("Colours the preview; Apply lays the blocks nearest to them") };
+        ui.label(egui::RichText::new(hint).size(11.5).color(pal.weak).italics());
+    }
     ui.add_space(6.0);
     // The name it shows (its id, by which wires and scripts name it, never
     // changes), and whether it is left out.

@@ -417,7 +417,14 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
             (lifted, None, None)
         }
         PortKind::Height => {
-            let colors = if whole_map || what.port.as_deref() == Some("height") { c.output("albedo").map(eval).transpose()? } else { None };
+            // The map as a whole: the blocks Apply lays (its Terrain, or the
+            // palette's colouring its Albedo), else its colours.
+            let blocks = if whole_map { massif_terrain::world::terrain_source(c).map(|(t, _)| eval(t)).transpose()? } else { None };
+            let colors = match blocks {
+                Some(t) => Some(category_colors(&t, &cats.terrains)),
+                None if whole_map || what.port.as_deref() == Some("height") => c.output("albedo").map(eval).transpose()?,
+                None => None,
+            };
             (main, colors, None)
         }
         PortKind::Mask => {
@@ -782,7 +789,9 @@ fn category_colors(ids: &Grid, table: &[[u8; 3]]) -> Grid {
     let mut out = vec![0.0; 3 * n];
     for (i, v) in ids.plane(0).iter().enumerate() {
         let id = v.round().max(0.0) as usize;
-        let c = table.get(id).copied().unwrap_or_else(|| {
+        // A palette's block not yet a terrain of the world: its colour.
+        let pending = u16::try_from(id).ok().and_then(massif_core::graph::materials::material).map(|m| m.color);
+        let c = table.get(id).copied().or(pending).unwrap_or_else(|| {
             let h = (id as u32).wrapping_mul(2654435761);
             [(h >> 24) as u8 | 64, (h >> 16) as u8 | 64, (h >> 8) as u8 | 64]
         });

@@ -204,8 +204,9 @@ impl Applying {
         let t0 = Instant::now();
         while self.phase == Phase::Terrain && t0.elapsed().as_millis() < 40 {
             match self.rx.try_recv() {
-                Ok(Msg::Window(extent, outputs, tiles)) => {
+                Ok(Msg::Window(extent, mut outputs, tiles)) => {
                     let t = Instant::now();
+                    crate::graph_kit::resolve_materials(doc, blocks, &mut outputs);
                     self.write_window(doc, blocks, &extent, &outputs, &tiles);
                     self.timings.write += t.elapsed().as_secs_f64();
                     self.written += 1;

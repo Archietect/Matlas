@@ -205,7 +205,9 @@ fn build(mut args: Args) -> Res<()> {
     };
     let lod = c.space.lod_for(samples.max(1));
     let started = Instant::now();
-    let (extent, outputs) = massif_terrain::world::outputs(&engine, &c, lod, &never).map_err(|e| e.to_string())?;
+    let (extent, mut outputs) = massif_terrain::world::outputs(&engine, &c, lod, &never).map_err(|e| e.to_string())?;
+    // The palettes' blocks, terrains of the world.
+    massif_core::graph::materials::resolve_pending(&mut outputs, |m| massif_core::graph::materials::material_terrain(&mut world.registry, m));
     eprintln!("{}² samples over {} blocks on {} in {:.1} s", extent.n, c.space.size, engine.gpu_name().unwrap_or("the CPU"), started.elapsed().as_secs_f64());
     let reg = &world.registry;
     let palette: Vec<(massif_core::TerrainId, [u8; 3])> = (0..reg.terrains.len()).map(|k| (massif_core::TerrainId(k as u16), reg.terrain(massif_core::TerrainId(k as u16)).color)).collect();

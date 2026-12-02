@@ -113,6 +113,22 @@ pub(crate) fn layer_levels(doc: &mut Document, layers: &[LayerOut], reads_map: b
     layers.iter().map(|l| find(doc, l.slot).expect("the level was just made")).collect()
 }
 
+/// Turns the blocks of a build's palettes not yet terrains of the world
+/// into terrains (the game's blocks when known), each with the biome it
+/// suggests ([`massif_core::graph::materials`]).
+pub(crate) fn resolve_materials(doc: &mut Document, blocks: &BlockLibrary, outputs: &mut massif_core::graph::Outputs) {
+    use massif_core::graph::materials;
+    let reg = &mut doc.world.registry;
+    materials::resolve_pending(outputs, |m| match blocks.catalogue.as_ref().and_then(|cat| cat.block(m.block)) {
+        Some(b) => {
+            let t = massif_assets::block_terrain(reg, b);
+            materials::suggest_biome(reg, t, m);
+            t
+        }
+        None => materials::material_terrain(reg, m),
+    });
+}
+
 pub(crate) fn block_palette(doc: &mut Document, blocks: &BlockLibrary, set: BlockPalette, colors: &ColorField) -> Vec<(TerrainId, [u8; 3])> {
     match &blocks.catalogue {
         Some(cat) => {

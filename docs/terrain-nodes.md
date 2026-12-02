@@ -2599,7 +2599,7 @@ Outputs:
 
 ### SatMap — `color.satmap`
 
-Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. Feed the Map Output's Albedo with it: the blocks nearest to the colours are chosen when Terrain is left empty. The Rock output is a mask of where rock shows, for Terrain layers.
+Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom has none: the blocks nearest to its colours). The Rock output is a mask of where rock shows, for Terrain layers.
 
 Inputs:
 
@@ -2612,8 +2612,9 @@ Inputs:
 
 Outputs:
 
-- `color` (color) — The colours.
+- `color` (color) — The colours, for the preview.
 - `rock` (mask) — 1 where the rock's colours show.
+- `terrain` (terrain) — The palette's blocks, zone by zone: what Apply lays.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -2859,7 +2860,7 @@ Outputs:
 
 ### Auto colour (1.2) — `legacy.auto_color`
 
-Natural colours from the relief alone: valleys, meadows, rock on the steep slopes, snow on the peaks. Palette is the land's colours; Snow line where snow starts, in blocks; Rock slope the slope where rock shows, in degrees.
+The classic generator's colouring (Massif 1.2), kept for its graphs: natural colours from the relief alone, valleys, meadows, rock on the steep slopes, snow on the peaks. Palette is the land's colours; Snow line where snow starts, in blocks; Rock slope the slope where rock shows, in degrees. It is not SatMap: SatMap (Colour family) is the colouring to use in new graphs, after satellite pictures, following erosion's gullies and deposits, its palettes laying blocks of their own. Apply lays the blocks nearest to this node's colours, in patches with organic edges.
 
 A simulation: it works over the whole terrain at the simulations' resolution.
 
@@ -3674,8 +3675,8 @@ Inputs:
 
 - `height` (height, optional) — The ground's height, in blocks. Left empty: the map's ground as it is.
 - `water` (height, optional) — The surface of rivers and lakes, in blocks: where it lies above the ground, water fills up to it. Left empty: none: the world's sea only.
-- `albedo` (color, optional) — The colour of the ground: the blocks nearest to it are chosen when Terrain is left empty. Left empty: none.
-- `terrain` (terrain, optional) — The terrain (the block material) of each column. Left empty: from Albedo when it is given, else the map's terrains.
+- `albedo` (color, optional) — The colour of the ground, for the preview. When Terrain is left empty, Apply lays the blocks of the palette that made it (a SatMap's), else the blocks nearest to it. Left empty: none.
+- `terrain` (terrain, optional) — The terrain (the block material) of each column. Left empty: the blocks of Albedo's palette, else those nearest to Albedo's colours, else the map's terrains.
 - `biome` (biome, optional) — The game's biome of each column. Left empty: from Temperature and Humidity when given, else the map's biomes.
 - `temperature` (mask, optional) — The climate's temperature: 0 is −30 °C, 1 is +45 °C. Left empty: none.
 - `humidity` (mask, optional) — How wet the climate is, from 0 to 1. Left empty: none.

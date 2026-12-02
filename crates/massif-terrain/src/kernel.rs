@@ -400,6 +400,13 @@ pub trait Env: Send + Sync {
         None
     }
 
+    /// The id of the terrain made of block `block` alone (a Minecraft id,
+    /// `minecraft:red_sand`), if the world has one.
+    fn block_terrain(&self, block: &str) -> Option<u16> {
+        let _ = block;
+        None
+    }
+
     /// The id of the biome named `name` (`minecraft:plains`; Massif's
     /// `BiomeId`, 0 being automatic).
     fn biome_id(&self, name: &str) -> Option<u16> {

@@ -11,6 +11,7 @@ use crate::noise::Fbm;
 use crate::params::{Params, Value, eval_gradient, parse_color};
 use crate::registry::{Choice, Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, Section, Unit};
 use crate::space::Space;
+use massif_core::graph::materials;
 
 /// A palette: the ground's and the rock's gradients over the height (sRGB
 /// stops from the lowest ground at 0 to the highest at 1), the colour of
@@ -111,12 +112,59 @@ const PALETTE_CHOICES: &[Choice] = &[
     Choice { value: "custom", label: "Custom", help: "The gradients and colours under Custom palette." },
 ];
 
+/// The real blocks a palette lays, zone by zone: the ground's over the
+/// height (as its colours, from 0 to 1), the rock's, thin beds of rock by
+/// height in turn (badlands), and the blocks of scree, deposits and the
+/// water's paths. Minecraft ids, all of them in [`materials::MATERIALS`].
+pub struct Blocks {
+    pub ground: &'static [(f32, &'static str)],
+    pub rock: &'static [(f32, &'static str)],
+    pub strata: &'static [&'static str],
+    pub scree: &'static str,
+    pub sediment: &'static str,
+    pub gully: &'static str,
+}
+
+const fn b(ground: &'static [(f32, &'static str)], rock: &'static [(f32, &'static str)], strata: &'static [&'static str], scree: &'static str, sediment: &'static str, gully: &'static str) -> Blocks {
+    Blocks { ground, rock, strata, scree, sediment, gully }
+}
+
+/// Each palette's blocks, by its name (Custom has none: its colours become
+/// the nearest blocks).
+pub static PALETTE_BLOCKS: &[(&str, Blocks)] = &[
+    ("alpine", b(&[(0.0, "minecraft:grass_block"), (0.52, "minecraft:coarse_dirt"), (0.7, "minecraft:stone"), (0.8, "minecraft:snow_block")], &[(0.0, "minecraft:stone"), (0.45, "minecraft:andesite"), (0.88, "minecraft:calcite")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:gravel")),
+    ("olive", b(&[(0.0, "minecraft:grass_block"), (0.8, "minecraft:coarse_dirt")], &[(0.0, "minecraft:andesite"), (0.6, "minecraft:stone")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:coarse_dirt")),
+    ("ochre", b(&[(0.0, "minecraft:coarse_dirt"), (0.45, "minecraft:packed_mud"), (0.85, "minecraft:sandstone")], &[(0.0, "minecraft:brown_terracotta"), (0.5, "minecraft:dripstone_block"), (0.9, "minecraft:granite")], &[], "minecraft:gravel", "minecraft:sand", "minecraft:mud")),
+    ("desert", b(&[(0.0, "minecraft:sand"), (0.4, "minecraft:sandstone"), (0.75, "minecraft:red_sand")], &[(0.0, "minecraft:sandstone"), (0.35, "minecraft:orange_terracotta"), (0.7, "minecraft:terracotta")], &[], "minecraft:sand", "minecraft:sand", "minecraft:terracotta")),
+    (
+        "badlands",
+        b(
+            &[(0.0, "minecraft:red_sand"), (0.9, "minecraft:coarse_dirt")],
+            &[(0.0, "minecraft:terracotta")],
+            &["minecraft:terracotta", "minecraft:orange_terracotta", "minecraft:terracotta", "minecraft:red_terracotta", "minecraft:yellow_terracotta", "minecraft:terracotta", "minecraft:white_terracotta", "minecraft:orange_terracotta", "minecraft:brown_terracotta", "minecraft:light_gray_terracotta", "minecraft:red_terracotta"],
+            "minecraft:red_sand",
+            "minecraft:red_sand",
+            "minecraft:coarse_dirt",
+        ),
+    ),
+    ("highlands", b(&[(0.0, "minecraft:grass_block"), (0.75, "minecraft:coarse_dirt")], &[(0.0, "minecraft:andesite"), (0.6, "minecraft:stone")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:dirt")),
+    ("tundra", b(&[(0.0, "minecraft:grass_block"), (0.35, "minecraft:coarse_dirt"), (0.62, "minecraft:stone"), (0.8, "minecraft:snow_block")], &[(0.0, "minecraft:stone"), (0.6, "minecraft:andesite"), (0.9, "minecraft:calcite")], &[], "minecraft:gravel", "minecraft:gravel", "minecraft:coarse_dirt")),
+    ("volcanic", b(&[(0.0, "minecraft:smooth_basalt"), (0.4, "minecraft:tuff")], &[(0.0, "minecraft:blackstone"), (0.6, "minecraft:basalt")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:blackstone")),
+    ("stone", b(&[(0.0, "minecraft:stone"), (0.6, "minecraft:andesite")], &[(0.0, "minecraft:stone"), (0.6, "minecraft:andesite")], &[], "minecraft:gravel", "minecraft:gravel", "minecraft:tuff")),
+    ("tropical", b(&[(0.0, "minecraft:sand"), (0.05, "minecraft:grass_block"), (0.45, "minecraft:moss_block"), (0.8, "minecraft:coarse_dirt")], &[(0.0, "minecraft:stone"), (0.6, "minecraft:andesite")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:mud")),
+];
+
+/// The blocks of the palette named `name`.
+pub fn blocks_of(name: &str) -> Option<&'static Blocks> {
+    PALETTE_BLOCKS.iter().find(|(n, _)| *n == name).map(|(_, b)| b)
+}
+
 pub static SATMAP: NodeSpec = NodeSpec {
     id: "color.satmap",
     label: "SatMap",
     family: Family::Color,
     summary: "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette.",
-    help: "Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. Feed the Map Output's Albedo with it: the blocks nearest to the colours are chosen when Terrain is left empty. The Rock output is a mask of where rock shows, for Terrain layers.",
+    help: "Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom has none: the blocks nearest to its colours). The Rock output is a mask of where rock shows, for Terrain layers.",
     keywords: &["satmap", "satellite", "colour", "color", "albedo", "palette", "texture", "lut", "gradient", "colorize", "colourize"],
     inputs: &[
         PortSpec::new("height", "Height", PortKind::Height, "The relief to colour."),
@@ -126,7 +174,11 @@ pub static SATMAP: NodeSpec = NodeSpec {
         PortSpec::new("scree", "Scree", PortKind::Mask, "Where scree lies (a Rock slide's Scree): broken rock, paler than the faces.").optional(),
         PortSpec::new("cliffs", "Cliffs", PortKind::Mask, "Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope.").optional(),
     ],
-    outputs: &[PortSpec::new("color", "Colour", PortKind::Color, "The colours."), PortSpec::new("rock", "Rock", PortKind::Mask, "1 where the rock's colours show.")],
+    outputs: &[
+        PortSpec::new("color", "Colour", PortKind::Color, "The colours, for the preview."),
+        PortSpec::new("rock", "Rock", PortKind::Mask, "1 where the rock's colours show."),
+        PortSpec::new("terrain", "Terrain", PortKind::Terrain, "The palette's blocks, zone by zone: what Apply lays."),
+    ],
     params: &[
         ParamSpec::choice("palette", "Palette", PALETTE_CHOICES, "alpine", "The colours, after satellite pictures of real ranges, or Custom."),
         ParamSpec::flag("auto", "Auto", true, "Spread the palette from the relief's lowest to its highest ground."),
@@ -163,7 +215,8 @@ fn cavity_radius(params: &Params, lod: u8) -> u32 {
 fn satmap_footprint(params: &Params, lod: u8, input: usize) -> Footprint {
     // The erosion's masks come from a coarser simulation: read a little
     // around, to smooth its steps.
-    let halo = if input == 0 { cavity_radius(params, lod).max(1) } else { MASK_RADIUS as u32 };
+    // Blocks are chosen a sample around too, to drop lone ones.
+    let halo = if input == 0 { cavity_radius(params, lod).max(3) } else { MASK_RADIUS as u32 + 2 };
     Footprint { lod, halo, map: None }
 }
 
@@ -301,8 +354,12 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
     let depth = (p.f("cavity_size") * 0.25).max(spacing * 0.5);
     let n = ctx.rect.area();
     let w = ctx.rect.w as usize;
-    let (o_col, o_rock) = out.split_at_mut(1);
+    let (o_col, rest) = out.split_at_mut(1);
+    let (o_rock, o_terrain) = rest.split_at_mut(1);
     let (col, rock_out) = (&mut o_col[0], &mut o_rock[0]);
+    if let Some(t) = o_terrain.first_mut() {
+        materials_cpu(ctx, inputs, lo, span, t);
+    }
     for k in 0..n {
         let (x, z) = (ctx.rect.x + (k % w) as i32, ctx.rect.z + (k / w) as i32);
         let v = h.at(x, z);
@@ -377,6 +434,154 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
             col[q * n + k] = (c[q] * tint[q]).max(0.0);
         }
         rock_out[k] = rock;
+    }
+}
+
+/// A palette's blocks as terrain ids: the world's terrain of each block,
+/// or its pending id ([`materials::PENDING`]) for Apply to make.
+struct Ids {
+    names: Vec<&'static str>,
+    ids: Vec<f32>,
+}
+
+impl Ids {
+    fn new(ctx: &Ctx, b: &Blocks) -> Self {
+        let mut names: Vec<&'static str> = Vec::new();
+        for n in b.ground.iter().map(|g| g.1).chain(b.rock.iter().map(|r| r.1)).chain(b.strata.iter().copied()).chain([b.scree, b.sediment, b.gully]) {
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        let ids = names.iter().map(|n| ctx.env.block_terrain(n).or_else(|| materials::pending(n)).unwrap_or(0) as f32).collect();
+        Self { names, ids }
+    }
+
+    fn of(&self, name: &str) -> u8 {
+        self.names.iter().position(|n| *n == name).unwrap_or(0) as u8
+    }
+}
+
+/// The block of a band list at `t`: the last whose start `t` passed.
+fn band(list: &[(f32, &'static str)], t: f32) -> &'static str {
+    list.iter().rev().find(|(at, _)| t >= *at).or(list.first()).map_or("minecraft:stone", |b| b.1)
+}
+
+/// Thin beds by height, as the game's badlands have them: one to five
+/// blocks thick, each of the list's blocks in turn, never twice running.
+/// Indices into `list`, from Y = -64 up.
+fn beds(list: &[&str], seed: u32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(BEDS);
+    let (mut k, mut last) = (0u32, usize::MAX);
+    while out.len() < BEDS {
+        let h = crate::noise::hash2(k, 0x5eed, seed);
+        let thick = 1 + (h % 5) as usize;
+        let mut pick = (h >> 8) as usize % list.len();
+        if pick == last {
+            pick = (pick + 1) % list.len();
+        }
+        last = pick;
+        out.extend(std::iter::repeat_n(pick as u8, thick));
+        k += 1;
+    }
+    out.truncate(BEDS);
+    out
+}
+
+/// Heights the beds cover, from Y = -64.
+const BEDS: usize = 640;
+
+/// The palette's block for each place, by zone: scree, deposits and the
+/// water's paths where their masks are strong, rock where the slope (of the
+/// relief a little smoothed) or the masks say, the ground's by height
+/// elsewhere. Thresholds waver with a noise a few blocks across, so that
+/// zones meet along organic edges; a slight grain frays only the edges;
+/// a block alike none of its four neighbours then takes its neighbours'.
+fn materials_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], lo: f32, span: f32, out: &mut [f32]) {
+    let p = ctx.params;
+    let Some(blocks) = blocks_of(p.choice("palette")) else {
+        // Custom: no blocks of its own (the Map Output matches colours).
+        out.fill(0.0);
+        return;
+    };
+    let ids = Ids::new(ctx, blocks);
+    let h = inputs[0].expect("the satmap has its relief");
+    let heights = Boxed::new(h);
+    let masks: Vec<Option<Boxed>> = inputs[1..6].iter().map(|m| m.map(Boxed::new)).collect();
+    let mask = |m: usize, x: i32, z: i32| masks[m].as_ref().map(|b| b.mean(x, z, MASK_RADIUS).clamp(0.0, 1.0));
+    let shift = p.f("shift");
+    let (rock_from, rock_to) = (p.f("rock_from"), p.f("rock_to").max(p.f("rock_from") + 0.5));
+    let (flow_k, wear_k, dep_k, scree_k) = (p.f("flow_strength"), p.f("wear_strength"), p.f("deposition_strength"), p.f("scree_strength"));
+    let var = p.f("variation");
+    let patches = Fbm::new(p.f("variation_size").max(1.0) as f64, 3, 0.5, ctx.seed);
+    let grain = Fbm::new(p.f("variation_size").max(1.0) as f64 * 0.15, 2, 0.5, ctx.seed ^ 0x5a7e_11a5);
+    let wave = Fbm::new(40.0, 2, 0.5, ctx.seed ^ 0x0bed_5eed);
+    let edge = Fbm::new(7.0, 2, 0.5, ctx.seed ^ 0x00ed_6e5a);
+    let strata: Vec<u8> = if blocks.strata.is_empty() { Vec::new() } else { beds(blocks.strata, ctx.seed).into_iter().map(|k| ids.of(blocks.strata[k as usize])).collect() };
+    let spacing = ctx.spacing() as f32;
+    let (scree, sediment, gully) = (ids.of(blocks.scree), ids.of(blocks.sediment), ids.of(blocks.gully));
+    // Chosen a sample around the rect too, for the neighbours.
+    let r = ctx.rect;
+    let (w, d) = (r.w as usize + 2, r.h as usize + 2);
+    let mut chosen = vec![0u8; w * d];
+    for j in 0..d {
+        for i in 0..w {
+            let (x, z) = (r.x + i as i32 - 1, r.z + j as i32 - 1);
+            let (wx, wz) = ctx.world(x, z);
+            let v = h.at(x, z);
+            // The edges of zones: a wavering of a few blocks, and a slight
+            // grain that only tips places near an edge.
+            let grain_k = (crate::noise::hash2(wx as i64 as u32, wz as i64 as u32, ctx.seed ^ 0x6ea1) & 0xffff) as f32 / 65535.0 - 0.5;
+            let fray = 0.16 * edge.at(wx, wz) + 0.06 * grain_k;
+            let (pv, gv) = if var > 0.0 { (patches.at(wx, wz), grain.at(wx, wz)) } else { (0.0, 0.0) };
+            let mean = |dx: i32, dz: i32| heights.mean(x + dx, z + dz, 1);
+            let dx = (mean(1, 0) - mean(-1, 0)) / (2.0 * spacing);
+            let dz = (mean(0, 1) - mean(0, -1)) / (2.0 * spacing);
+            let slope = (dx * dx + dz * dz).sqrt().atan().to_degrees();
+            let mut rock = smoothstep(rock_from, rock_to, slope + var * (9.0 * pv + 6.0 * gv));
+            if let Some(wear) = mask(1, x, z) {
+                rock = rock.max(wear * wear_k);
+            }
+            if let Some(cl) = mask(4, x, z) {
+                rock = rock.max(cl);
+            }
+            let t = (v - lo) / span - shift + var * 0.06 * pv + 0.02 * fray;
+            let sc = mask(3, x, z).map_or(0.0, |m| m * scree_k);
+            let dep = mask(2, x, z).map_or(0.0, |m| m * dep_k * (1.0 - 0.6 * rock));
+            let on_slope = 0.3 + 0.7 * smoothstep(4.0, 20.0, slope);
+            let fl = mask(0, x, z).map_or(0.0, |m| m * flow_k * on_slope);
+            chosen[j * w + i] = if sc > 0.5 + fray {
+                scree
+            } else if dep > 0.45 + fray {
+                sediment
+            } else if fl > 0.55 + fray {
+                gully
+            } else if rock > 0.5 + fray {
+                if strata.is_empty() {
+                    ids.of(band(blocks.rock, t))
+                } else {
+                    // The beds waver a few blocks over the faces.
+                    let y = v + 4.0 * wave.at(wx, wz) + 64.0;
+                    strata[(y.floor().max(0.0) as usize).min(BEDS - 1)]
+                }
+            } else {
+                ids.of(band(blocks.ground, t))
+            };
+        }
+    }
+    for j in 0..r.h as usize {
+        for i in 0..r.w as usize {
+            let at = |di: usize, dj: usize| chosen[(j + dj) * w + i + di];
+            let c = at(1, 1);
+            let four = [at(0, 1), at(2, 1), at(1, 0), at(1, 2)];
+            let k = if four.contains(&c) {
+                c
+            } else {
+                // Alone: the block most of its eight neighbours are.
+                let around = [at(0, 0), at(1, 0), at(2, 0), at(0, 1), at(2, 1), at(0, 2), at(1, 2), at(2, 2)];
+                *around.iter().max_by_key(|a| around.iter().filter(|b| b == a).count()).unwrap_or(&c)
+            };
+            out[j * r.w as usize + i] = ids.ids[k as usize];
+        }
     }
 }
 
