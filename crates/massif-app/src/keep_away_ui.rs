@@ -150,29 +150,24 @@ pub fn keep_away_editor(ui: &mut Ui, keep: &mut Option<massif_core::keep_away::K
             }
         });
     });
-    ui.horizontal(|ui| {
+    let most = massif_core::keep_away::MAX_REACH;
+    ui.horizontal_wrapped(|ui| {
         if toggle {
             ui.add_space(20.0);
         }
-        let most = massif_core::keep_away::MAX_REACH;
         crate::widgets::drag(ui, egui::DragValue::new(&mut k.distance).range(0.0..=most).speed(0.2).max_decimals(1).suffix(tr!(" blocks")))
             .on_hover_text(tr!("Nothing within this distance: next to a fence is 1 block from it."));
         ui.label(tr!("away"));
-        let mut soft = k.soft;
-        if crate::widgets::drag(ui, egui::DragValue::new(&mut soft).range(0.0..=most).speed(0.2).max_decimals(1).suffix(tr!(" blocks")))
-            .on_hover_text(tr!("Beyond the distance, the brush comes back in full over this many blocks (0: at once)."))
-            .changed()
-        {
-            k.soft = soft;
+    });
+    ui.horizontal_wrapped(|ui| {
+        if toggle {
+            ui.add_space(20.0);
         }
+        crate::widgets::drag(ui, egui::DragValue::new(&mut k.soft).range(0.0..=most).speed(0.2).max_decimals(1).suffix(tr!(" blocks")))
+            .on_hover_text(tr!("Beyond the distance, the brush comes back in full over this many blocks (0: at once)."));
         ui.label(tr!("soft edge"));
     });
     if k.near.is_empty() {
-        ui.horizontal(|ui| {
-            if toggle {
-                ui.add_space(20.0);
-            }
-            ui.label(RichText::new(tr!("Add what to keep away from")).size(11.5).color(pal.weak));
-        });
+        ui.add(egui::Label::new(RichText::new(tr!("Add what to keep away from")).size(11.5).color(pal.weak)).wrap());
     }
 }
