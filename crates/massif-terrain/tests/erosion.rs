@@ -710,8 +710,7 @@ fn a_baked_result_reads_back_the_same() {
 }
 
 /// Rivers' and lakes' water read at the blocks, finer than the simulation
-/// that made it: no water stands more than a block above the ground or
-/// water of a neighbour (it hung in the air at lakes' rims, the surface
+/// that made it: no water stands above the ground of a dry neighbour (it hung in the air at lakes' rims, the surface
 /// worked out coarser than the ground it lay on).
 #[test]
 fn water_does_not_hang_above_finer_ground() {
@@ -733,10 +732,14 @@ fn water_does_not_hang_above_finer_ground() {
             wet += 1;
             for (dx, dz) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
                 let j = (z as i32 + dz) as usize * n + (x as i32 + dx) as usize;
-                worst = worst.max(w - water.data[j].max(ground.data[j]));
+                // Over a dry neighbour: no water above its ground at all (a
+                // river's water may fall from one wet sample to the next).
+                if water.data[j] <= ground.data[j] {
+                    worst = worst.max(w - ground.data[j]);
+                }
             }
         }
     }
     assert!(wet > 100, "some water: {wet}");
-    assert!(worst <= 1.01, "water hangs {worst} blocks over a neighbour");
+    assert!(worst <= 0.01, "water hangs {worst} blocks over a dry neighbour");
 }
