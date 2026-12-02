@@ -41,7 +41,7 @@ Every type of node a terrain graph of Massif can use, with its inputs, outputs, 
 
 ### Map — `input.map`
 
-The map as it is: its ground, its water, its terrains, biomes and painted layers, read again whenever the map changes. Start from the map you painted or imported: run erosion over it, put rivers in its valleys, colour it from its relief, keep its terrains where a mask says. Water is 1 where water lies over the ground, Level the water's surface. The levels the graph writes itself are left out. Applied to a graph area, it reads the map under the area as it was before the area's first Apply, and Area is the area's own mask: 1 inside, fading to 0 across its border. Layer is the layer named in its setting (a ground cover or an object layer) as a mask.
+The map as it is: its ground, its water, its terrains, biomes and painted layers, read again whenever the map changes. Start from the map you painted or imported: run erosion over it, put rivers in its valleys, colour it from its relief, keep its terrains where a mask says. Water is 1 where water lies over the ground, Level the water's surface. The levels the graph writes itself are left out. Applied to a graph area, it reads the map under the area as it was before the area's first Apply, and Area is the area's own mask: 1 inside, fading to 0 across its border. Layer is the layer named in its setting (a ground cover or an object layer) as a mask. Border is 1 across the area's border, 0 at its outline and where the area is whole: where to carve or roughen the land the area meets.
 
 It reads the map as it is, and follows it when it changes.
 
@@ -55,6 +55,7 @@ Outputs:
 - `color` (color) — The terrains' colours.
 - `area` (mask) — 1 inside the graph area applied, fading to 0 across its border; 1 everywhere for the whole map.
 - `layer` (mask) — Where the layer the setting names is painted, 0 to 1.
+- `border` (mask) — 1 across the graph area's border, fading to 0 at its outline and where the area is whole; 0 for the whole map.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|

@@ -743,13 +743,15 @@ of an existing island. The arrow beside **Apply to map** opens the
   border, inside the outline. **Smooth** starts and ends gently (no crease
   where the land meets the map), **Linear** fades evenly, **Wide** lets the
   graph's result reach far out, **Narrow** holds the map far in.
-- **Erode the border** (on for a new area) does more than blend: across
-  the border, the graph's relief set into the map around it (which the
-  Map node reads outside the outline) is carved by running water, so that
-  the map's valleys go on into the area and the area's rivers run out
-  into the map's low ground, instead of a mountain looking cut off by a
-  soft ramp. The carving fades to nothing at the outline and to the
-  graph's own relief inside the border. Off, the border is a smooth blend.
+- **Erode the border** (on for a new area) does more than blend: the
+  graph's relief is set into the map around it (which the Map node reads
+  outside the outline) and carved by running water over the area's whole
+  square, the map outside included, so that the area's slopes drain out
+  through the border towards the map's low ground. The valleys the water
+  cut (not the broad wearing down around them, which would leave a moat)
+  are kept across the whole border band, deepened so that they read in
+  blocks, fading to nothing at the outline and where the area is whole.
+  Off, the border is a smooth blend.
 - With an area picked, the graph's square is the area's (its outline's
   bounds, on whole tiles): the viewer and Live show the area, at full
   detail, and **Apply to area** computes it only. A mountain of 2000 blocks
@@ -771,7 +773,8 @@ of an existing island. The arrow beside **Apply to map** opens the
   it once, however often it is applied). Its **Area** output is the area's
   own mask, 1 inside and fading to 0 across its border; its **Layer**
   output is the layer its setting names (a ground cover or an object
-  layer) as a mask.
+  layer) as a mask, and its **Border** output 1 across the area's border,
+  0 at the outline and where the area is whole.
 - **Protect** makes a protected area of the selection's shape: every Apply,
   the whole map's and the areas', leaves it as it is, fading into it across
   its border. The protected areas are listed in the Map menu, to delete.
