@@ -443,10 +443,14 @@ fn face_uv(m: vec4<u32>, p: vec3<f32>, axis: i32, rd: vec3<f32>) -> vec3<f32> {
 // The first block along a ray from ro (inside the scene or not) that stops
 // it, up to tmax.
 // Modes of trace: what the eyes and the bounces see (water stops them, at
-// its surface), and a shadow ray's (water lets it through; where it met
-// water first is kept).
+// its surface), a shadow ray's (water lets it through; where it met water
+// first is kept), and what a ray under water sees: the water around it
+// keeps only the blocks of its surface layer (those beside air), so that
+// one of them met through its side or its top is more of the same water,
+// and only one met from below is its surface.
 const SEE: u32 = 0u;
 const SHADOW: u32 = 1u;
+const UNDER_WATER: u32 = 2u;
 
 fn trace(ro: vec3<f32>, rd: vec3<f32>, tmax: f32, mode: u32) -> Hit {
     var h: Hit;
@@ -584,6 +588,9 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, tmax: f32, mode: u32) -> Hit {
                 if (h.water < 0.0) {
                     h.water = t;
                 }
+            }
+            if (class_of(m) == CLASS_WATER && mode == UNDER_WATER && !(axis == 1 && rd.y > 0.0)) {
+                stops = false;
             }
             if (class_of(m) == CLASS_CUTOUT) {
                 // Through the holes of leaves and glass.
@@ -1194,7 +1201,7 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
     var first = true;
     let realistic = P.water.w > 0.0;
     for (var step = 0u; step < 16u; step++) {
-        let hit = trace(ro, rd, 1e30, SEE);
+        let hit = trace(ro, rd, 1e30, select(SEE, UNDER_WATER, in_water));
         // Out of the scene, down to the sea around the map.
         var sea_t = -1.0;
         if (!hit.found && !in_water && P.lens.y > 0.5 && rd.y < -1e-4) {
@@ -1247,7 +1254,12 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
             if (dot(r, P.sun.xyz) > P.sun.w) {
                 mirrored += SUN_LIGHT * 40.0;
             }
-            let deep = vec3<f32>(0.012, 0.045, 0.075) * (sky(vec3<f32>(0.0, 1.0, 0.0)) + SUN_LIGHT * max(P.sun.y, 0.0) * 0.1);
+            // With realistic water, the colour the map's own deep water
+            // takes, so that the sea goes on past the map's edge unbroken.
+            var deep = vec3<f32>(0.012, 0.045, 0.075) * (sky(vec3<f32>(0.0, 1.0, 0.0)) + SUN_LIGHT * max(P.sun.y, 0.0) * 0.1);
+            if (realistic) {
+                deep = water_glow(1e4);
+            }
             guide(vec3<f32>(1.0), n, sea_t);
             sum += capped(throughput * mix(deep, mirrored, f), bounce);
             break;

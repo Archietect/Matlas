@@ -190,6 +190,55 @@ fn a_map_path_traced() {
     eprintln!("  on the graphics card: scene {:.1} MB, textures {:.1} MB, image {:.1} MB", mb(m.scene), mb(m.textures), mb(m.image));
 }
 
+/// A sea 16 blocks deep over sand, seen at a slant with realistic water:
+/// the sand is never seen bare through it (no pixel redder than blue). A ray
+/// under the surface stopped at the next block of the surface layer (kept,
+/// as it touches the air) as if it were the surface again, came out and
+/// saw the sand bare: the Showcase map's sea was a pale veil, with its
+/// edge where the sea around the map began (MASSIF_SNAPSHOT_DIR: the image).
+#[test]
+fn deep_water_is_seen_through_its_whole_depth() {
+    use crate::chunk::{Chunk, Section};
+    use crate::scene::Patch;
+    let Some((device, queue)) = device() else { return };
+    let cat = massif_assets::load_newest().and_then(Result::ok).map(Arc::new);
+    let materials = Materials::new(cat, device.limits().max_texture_array_layers as usize);
+    let (sand, water) = (materials.id("minecraft:sand", &[]), materials.id("minecraft:water", &[("level", "0")]));
+    // Scene y: sand up to 16, water from 16 to 32, air above.
+    let mut patch = Patch::new(0, 0, 4, 4, 4);
+    for cz in 0..4 {
+        for cx in 0..4 {
+            patch.put(Chunk { x: cx, z: cz, sections: vec![Section::Uniform(sand), Section::Uniform(water), Section::EMPTY, Section::EMPTY] });
+        }
+    }
+    let built = patch.build(&materials.classes(), &materials.lights());
+    let mut r = Renderer::new(&device, &queue, Extent { x0: 0, z0: 0, width: 4, depth: 4, min_y: 0, sections: 4 });
+    r.sea_level = 31.0;
+    r.sync_materials(&materials);
+    assert!(r.put(built));
+    r.flush();
+    let mut noon = Light { exposure: 1.6, haze: 0.0, cloud_cover: 0.0, ..Light::default() };
+    noon.set_time(12.0, 172.0, 45.0, 0.0);
+    let camera = Camera::orbit([32.0, 32.0, 32.0], 0.6, -0.2, 20.0, 40f32.to_radians());
+    r.resize(160, 100);
+    while r.samples < 64 {
+        let cmd = r.render(&camera, &noon, false).unwrap();
+        queue.submit([cmd]);
+    }
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let (w, h, rgba) = r.read_image().unwrap();
+    if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+        image::save_buffer(dir.join("render-deep-water.png"), &rgba, w, h, image::ColorType::Rgba8).unwrap();
+    }
+    // Water, and the sky it mirrors, are bluer than red; the sand seen
+    // bare is yellow.
+    let pixels = rgba.chunks(4).count();
+    let sandy = rgba.chunks(4).filter(|p| p[0] as u32 > p[2] as u32 + 8).count();
+    let share = sandy as f64 / pixels as f64;
+    eprintln!("deep water: {:.1} % of the pixels redder than blue", share * 100.0);
+    assert!(share < 0.01, "the sand shows through the water bare in {:.1} % of the image", share * 100.0);
+}
+
 /// A night lit by its own blocks: a courtyard of 4 × 4 chunks, glowstone
 /// and a sea lantern on the ground, torches on the walls (not drawn yet,
 /// their light only), a redstone torch (MASSIF_SNAPSHOT_DIR: the image).

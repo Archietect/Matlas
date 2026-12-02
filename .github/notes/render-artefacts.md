@@ -1,0 +1,3 @@
+**Clearer seas in the Render, no Nether blocks in the canyon**
+
+The Render side's realistic water no longer shows as a pale veil over a map's sea, ending in a straight line where the sea around the map begins: the light under the surface now goes through the water's whole depth, deep water turns blue-green and shallows show their floor as they should, and the sea around the map takes the same colour as the map's own deep water, so the two meet without a seam. Applying a graph whose colours become blocks no longer lays Netherrack, Soul Sand or End Stone when the game's blocks are not installed: the blocks nearest to the colours are taken from the chosen block set, as they are with the game installed.
