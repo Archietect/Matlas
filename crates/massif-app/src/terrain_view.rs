@@ -2200,8 +2200,7 @@ mod tests {
         for n in [2048usize, 4096, 8192] {
             let heights: Vec<f32> = (0..n * n).into_par_iter().map(|k| { let (x, z) = ((k % n) as f32 / n as f32, (k / n) as f32 / n as f32); 120.0 + 80.0 * (x * 9.0).sin() * (z * 7.0).cos() + 20.0 * (x * 61.0).sin() * (z * 53.0).sin() }).collect();
             let data = Arc::new(ViewData { n, heights, colors: vec![[150, 140, 120, 255]; n * n], light: vec![[255, 255]; n * n], size: n as f32, exaggeration: 1.0, slabs: Vec::new(), water: Vec::new() });
-            let mut v = TerrainView::default();
-            v.renderer = Some(TerrainRenderer::with_samples(&device, &queue, 1));
+            let mut v = TerrainView { renderer: Some(TerrainRenderer::with_samples(&device, &queue, 1)), ..Default::default() };
             let t = Instant::now();
             v.set(data.clone());
             let r = v.renderer.as_mut().unwrap();
