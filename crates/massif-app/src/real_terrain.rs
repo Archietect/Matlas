@@ -1033,7 +1033,9 @@ pub mod tests {
     /// default), downloaded when missing with MASSIF_REAL_ONLINE. Each place
     /// is drawn whole in the Terrain and Biome views, at 1× and 2×, and its
     /// middle close up; what the tiles held is said on stderr, and how its
-    /// water holds. MASSIF_REAL_SAVE keeps each map, `<name>.massif`.
+    /// water holds. MASSIF_REAL_SAVE keeps each map, `<name>.massif`;
+    /// MASSIF_REAL_DATUM sets the real height at the sea level,
+    /// MASSIF_REAL_EXAGGERATION the exaggeration.
     #[test]
     fn a_real_place_drawn() {
         use crate::map_render::{MapMode, MapStyle, render_region};
@@ -1051,7 +1053,11 @@ pub mod tests {
             let keys = read.tiles(z);
             let got = store.fetch(&keys, &Default::default(), &Default::default()).unwrap();
             let tiles = got.tiles;
-            let vertical = Vertical { datum: 0.0, sea_level: 62, exaggeration: 1.0, low: -64, high: 320, fit: true };
+            // MASSIF_REAL_DATUM: the real height at the sea level, as the
+            // dialog's (176 for the Great Lakes).
+            let datum = std::env::var("MASSIF_REAL_DATUM").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let exaggeration = std::env::var("MASSIF_REAL_EXAGGERATION").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+            let vertical = Vertical { datum, sea_level: 62, exaggeration, low: -64, high: 320, fit: true };
             if std::env::var_os("MASSIF_REAL_RAW").is_some() {
                 // The tiles' pixels round the middle as they are: exactly
                 // 0 m red, under it blue, over it grey by height.
@@ -1096,7 +1102,7 @@ pub mod tests {
                 samples.fill_gaps();
                 Default::default()
             } else {
-                samples.prepare(area.blocks_per_metre, Some(square))
+                samples.prepare_at(area.blocks_per_metre, Some(square), (vertical.datum > WATER_DATUM).then_some(vertical.datum))
             };
             eprintln!("{name}: {prepared:?}");
             let fit = vertical.fit(samples.span().unwrap(), area.blocks_per_metre);
@@ -1129,6 +1135,28 @@ pub mod tests {
                 }
             }
             eprintln!("{name}: the water's biomes {biomes:?}");
+            // MASSIF_REAL_DEPTH: the water's depth every 32nd column, a
+            // block a level of grey (black dry), and its histogram.
+            if std::env::var_os("MASSIF_REAL_DEPTH").is_some() {
+                let (w, h) = (((x1 - x0) / 32) as usize, ((z1 - z0) / 32) as usize);
+                let mut rgba = vec![0u8; w * h * 4];
+                let mut hist = std::collections::BTreeMap::new();
+                for j in 0..h {
+                    for i in 0..w {
+                        let (x, z) = (x0 + i as i32 * 32, z0 + j as i32 * 32);
+                        let Some(t) = dim.ground().view(massif_core::TilePos::containing(x, z)) else { continue };
+                        let k = massif_core::coords::local_index(x, z);
+                        let depth = if t.fluid.get(k) == massif_core::tile::NO_FLUID { 0.0 } else { (t.fluid.get(k) as f32 + 1.0 - t.top.get(k).floor() - 1.0).max(0.0) };
+                        if depth > 0.0 {
+                            *hist.entry(depth as i32).or_insert(0usize) += 1;
+                        }
+                        let g = if depth > 0.0 { (40.0 + depth * 4.0).min(255.0) as u8 } else { 0 };
+                        rgba[(j * w + i) * 4..][..4].copy_from_slice(&[g, g, g, 255]);
+                    }
+                }
+                eprintln!("{name}: the water's depths in blocks {hist:?}");
+                image::save_buffer(std::path::Path::new(&out).join(format!("{name}-depth.png")), &rgba, w as u32, h as u32, image::ColorType::Rgba8).unwrap();
+            }
             // Its water as the game will find it, and the map itself with
             // MASSIF_REAL_SAVE, to export (tools/water_check.py).
             let held = massif_core::water::check(dim);

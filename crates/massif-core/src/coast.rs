@@ -458,8 +458,57 @@ pub fn find_lakes(grid: &[f32], nx: usize, nz: usize, metres_per_sample: f64, wa
                 lakes.of[k] = 0;
             }
         }
+        join_touching(&mut lakes, nx, nz);
     }
     lakes
+}
+
+/// Lakes side by side, a few metres apart at most, are one water: its
+/// sources' rectangles left apart (Kitt's Lakes Michigan and Huron, flat at
+/// 176.0, 176.8 and 177.4 m in rectangles side by side). Each takes the
+/// lowest level of the lakes it touches, so that the surface and the floor
+/// dug under it (see [`dig_lakes`]) go on across the rectangles' edges
+/// rather than stepping along them.
+fn join_touching(lakes: &mut Lakes, nx: usize, nz: usize) {
+    let n = lakes.levels.len() + 1;
+    let mut contacts: std::collections::HashMap<(u16, u16), usize> = std::collections::HashMap::new();
+    for k in 0..lakes.of.len() {
+        let a = lakes.of[k];
+        if a == 0 {
+            continue;
+        }
+        let (i, j) = (k % nx, k / nx);
+        for (ok, o) in [(i + 1 < nx, k + 1), (j + 1 < nz, k + nx)] {
+            let b = if ok { lakes.of[o] } else { 0 };
+            if b != 0 && b != a {
+                *contacts.entry((a.min(b), a.max(b))).or_default() += 1;
+            }
+        }
+    }
+    let mut root: Vec<u16> = (0..n as u16).collect();
+    fn find(root: &mut [u16], mut a: u16) -> u16 {
+        while root[a as usize] != a {
+            root[a as usize] = root[root[a as usize] as usize];
+            a = root[a as usize];
+        }
+        a
+    }
+    let level = |l: u16| lakes.levels[l as usize - 1];
+    for (&(a, b), &count) in &contacts {
+        if count >= LAKE_TOUCH && (level(a) - level(b)).abs() <= WATER_NEAR {
+            let (ra, rb) = (find(&mut root, a), find(&mut root, b));
+            root[ra.max(rb) as usize] = ra.min(rb);
+        }
+    }
+    let mut lowest = vec![f32::MAX; n];
+    for l in 1..n as u16 {
+        let r = find(&mut root, l) as usize;
+        lowest[r] = lowest[r].min(level(l));
+    }
+    for l in 1..n as u16 {
+        let r = find(&mut root, l) as usize;
+        lakes.levels[l as usize - 1] = lowest[r];
+    }
 }
 
 /// The first number other than 0 in `of` from sample `(i, j)` on, step
@@ -474,6 +523,9 @@ fn across<T: Copy + Default + PartialEq>(of: &[T], nx: usize, nz: usize, i: usiz
         .unwrap_or_default()
 }
 
+/// Lakes that touch along at least this many samples, their levels within
+/// [`WATER_NEAR`], are one water (see [`join_touching`]).
+const LAKE_TOUCH: usize = 4;
 /// Flats that meet along a seam are one lake when their levels are no
 /// further apart than this, in metres.
 const LAKE_SEAM_STEP: f32 = 15.0;

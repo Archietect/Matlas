@@ -2108,6 +2108,57 @@ mod tests {
         assert_eq!((held.spills, held.floating), (0, 0), "{held:?}");
     }
 
+    /// A lake whose halves come from two rectangles of its sources, flat at
+    /// 176.0 and 177.4 m (Kitt's Lakes Michigan and Huron): one water, at
+    /// one level, its floor going on across the rectangles' edge rather
+    /// than stepping along it (a rectangle of another blue on the 2D map).
+    #[test]
+    fn a_lakes_floor_goes_on_across_its_sources_rectangles() {
+        let area = Area { lat: 45.77, lon: -84.94, blocks_per_metre: 0.5, width: 2048, depth: 1536 };
+        let lake = |e: f64, s: f64| (e / 1700.0).powi(2) + (s / 1250.0).powi(2) < 1.0;
+        let field = Field(move |e: f64, s: f64| {
+            if lake(e, s) {
+                // West at 176.0 m, east at 177.4 m, a ramp 20 m wide between.
+                let t = ((e + 10.0) / 20.0).clamp(0.0, 1.0) as f32;
+                Some(176.0 + 1.4 * t)
+            } else {
+                let out = ((e / 1700.0).powi(2) + (s / 1250.0).powi(2)).sqrt() - 1.0;
+                Some((178.0 + out * 300.0 + 0.3 * (e / 70.0).sin() * (s / 90.0).cos()) as f32)
+            }
+        });
+        let mut samples = Samples::read(&area, &field, 2.0);
+        samples.prepare_at(area.blocks_per_metre, None, Some(176.0));
+        let fit = Vertical { datum: 176.0, sea_level: 63, exaggeration: 3.0, low: -64, high: 320, fit: true }.fit(samples.span().unwrap(), area.blocks_per_metre);
+        let rect = BlockRect::new(-1024, -768, 1024, 768);
+        let mut world = World::new(Default::default());
+        world.meta.sea_level = 63;
+        world.dims[0].resize(rect, || crate::tile::Tile::ground(70.0, 0, NO_FLUID));
+        let theme = crate::generate::Theme::new(&world.registry);
+        let mut history = crate::history::History::new(1);
+        history.begin("real", 0);
+        write_ground(&mut history.edit(&mut world, 0), &samples, &fit, rect, Some((&area, theme)), &Steps::default());
+        drop(history);
+        // The floor and the water in a band across the middle of the lake,
+        // 300 m each side of the edge, away from the shore.
+        let (mut levels, mut west, mut east) = (std::collections::BTreeSet::new(), Vec::new(), Vec::new());
+        for z in -100..100 {
+            for x in -150..150 {
+                let (top, fluid, _, _) = column(&world, x, z);
+                assert!(fluid != NO_FLUID && fluid as f32 > top, "a dry column in the lake at {x}, {z}");
+                levels.insert(fluid);
+                if x.abs() > 40 {
+                    if x < 0 { &mut west } else { &mut east }.push(top);
+                }
+            }
+        }
+        assert_eq!(levels.len(), 1, "the lake's levels {levels:?}");
+        let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+        let (w, e) = (mean(&west), mean(&east));
+        assert!((w - e).abs() < 0.5, "the floor steps {:.2} blocks across the edge ({w:.2} west, {e:.2} east)", e - w);
+        let held = crate::water::check(&world.dims[0]);
+        assert_eq!((held.spills, held.floating), (0, 0), "{held:?}");
+    }
+
     /// A great lake that meets other data as often as its shore: its flat
     /// surface at 176.9 m runs off the area's east edge, and its middle is
     /// a bathymetry 20 to 30 m lower (as the Straits of Mackinac in the
