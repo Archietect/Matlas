@@ -273,6 +273,7 @@ struct U {
 @group(0) @binding(7) var slab1: texture_2d<f32>;
 @group(0) @binding(8) var slab1_colors: texture_2d<f32>;
 @group(0) @binding(9) var water: texture_2d<f32>;
+@group(0) @binding(10) var coarse: texture_2d<f32>;
 
 const EXTINCTION: f32 = 0.045;
 
@@ -330,6 +331,23 @@ fn ground(p: vec2<f32>) -> f32 {
 /// The same, between the four samples around it: what shadows and the
 /// sky's occlusion read, so that they do not step from one sample to the
 /// next down a cliff.
+/// The ground under a point, from the coarse copy of the heights (each
+/// sample the highest of the samples it stands for): what shadows and the
+/// sky's occlusion march through, as fast at 8192 samples as at 2048.
+fn ground_far(p: vec2<f32>) -> f32 {
+    let m = i32(u.detail.w);
+    let spacing = u.grid.y / f32(m);
+    let g = (p + vec2<f32>(u.grid.y * 0.5)) / spacing - 0.5;
+    let i = floor(g);
+    let f = g - i;
+    let c = clamp(vec2<i32>(i32(i.x), i32(i.y)), vec2<i32>(0), vec2<i32>(m - 2));
+    let a = textureLoad(coarse, c, 0).r;
+    let b = textureLoad(coarse, c + vec2<i32>(1, 0), 0).r;
+    let d = textureLoad(coarse, c + vec2<i32>(0, 1), 0).r;
+    let e = textureLoad(coarse, c + vec2<i32>(1, 1), 0).r;
+    return mix(mix(a, b, f.x), mix(d, e, f.x), f.y) * u.grid.z;
+}
+
 fn ground_smooth(p: vec2<f32>) -> f32 {
     let spacing = u.grid.y / u.grid.x;
     let g = (p + vec2<f32>(u.grid.y * 0.5)) / spacing - 0.5;
@@ -626,7 +644,7 @@ fn sky_seen(p: vec3<f32>, n: vec3<f32>) -> f32 {
         var rise = 0.0;
         var r = spacing * 1.8;
         for (var s = 0; s < steps; s++) {
-            rise = max(rise, (ground_smooth(p.xz + dir * r) - p.y) / r);
+            rise = max(rise, (ground_far(p.xz + dir * r) - p.y) / r);
             r *= 2.1;
         }
         let w = max(0.12, 0.5 + 0.5 * dot(dir, n.xz));
@@ -720,6 +738,7 @@ fn relief_shadow(p: vec3<f32>) -> f32 {
         return 0.0;
     }
     let spacing = u.grid.y / u.grid.x;
+    let far = u.grid.y / u.detail.w;
     let half = u.grid.y * 0.5;
     var t = spacing * 1.2;
     var lit = 1.0;
@@ -730,10 +749,7 @@ fn relief_shadow(p: vec3<f32>) -> f32 {
             break;
         }
         let c = cell_of(q.xz);
-        var h = height_at(c.x, c.y);
-        if (u.detail.z > 0.5) {
-            h = ground_smooth(q.xz);
-        }
+        let h = ground_far(q.xz);
         lit = min(lit, clamp((q.y - h) / t * 10.0 + 0.4, 0.0, 1.0));
         // Rock over the ground casts its shadow too.
         for (var k = 0u; k < u32(u.sea.z); k++) {
@@ -746,7 +762,7 @@ fn relief_shadow(p: vec3<f32>) -> f32 {
         if (lit <= 0.0) {
             break;
         }
-        t = t * 1.1 + spacing * 0.6;
+        t = t * 1.1 + far * 0.6;
     }
     return lit;
 }
@@ -1253,6 +1269,7 @@ impl TerrainRenderer {
                 texture(7, false),
                 texture(8, true),
                 texture(9, false),
+                texture(10, false),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1395,6 +1412,26 @@ impl TerrainRenderer {
         let (slab0, slab0_colors) = slab(0);
         let (slab1, slab1_colors) = slab(1);
         let water = texture("massif graph water", wgpu::TextureFormat::R32Float, bytemuck::cast_slice(&data.water), 4);
+        let coarse = {
+            let (m, h) = coarse_heights(&data.heights, data.n);
+            let t = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("massif graph coarse heights"),
+                size: wgpu::Extent3d { width: m as u32, height: m as u32, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::R32Float,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            self.queue.write_texture(
+                t.as_image_copy(),
+                bytemuck::cast_slice(&h),
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(m as u32 * 4), rows_per_image: Some(m as u32) },
+                wgpu::Extent3d { width: m as u32, height: m as u32, depth_or_array_layers: 1 },
+            );
+            t.create_view(&wgpu::TextureViewDescriptor::default())
+        };
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("massif graph view"),
             layout: &self.layout,
@@ -1438,6 +1475,10 @@ impl TerrainRenderer {
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: wgpu::BindingResource::TextureView(&water),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: wgpu::BindingResource::TextureView(&coarse),
                 },
             ],
         });
@@ -1691,6 +1732,40 @@ pub fn mesh_side(n: usize) -> usize {
     n.clamp(2, *MAX.get_or_init(|| std::env::var("MASSIF_MESH_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(MESH_MAX)))
 }
 
+/// Samples a side of the coarse heights shadows march through.
+pub fn coarse_side(n: usize) -> usize {
+    n.div_ceil(n.div_ceil(COARSE_MAX)).max(2)
+}
+
+/// The finest copy of the heights shadows and the sky's occlusion march
+/// through, samples a side.
+const COARSE_MAX: usize = 2048;
+
+/// The heights `n` a side brought to [`coarse_side`]: each sample the
+/// highest of the block of samples it stands for, so that a peak still
+/// casts its shadow.
+fn coarse_heights(h: &[f32], n: usize) -> (usize, Vec<f32>) {
+    if n <= 2 || h.len() != n * n {
+        return (2, vec![0.0; 4]);
+    }
+    let f = n.div_ceil(COARSE_MAX);
+    let m = n.div_ceil(f).max(2);
+    let out = (0..m * m)
+        .into_par_iter()
+        .map(|k| {
+            let (x0, z0) = ((k % m) * f, (k / m) * f);
+            let mut v = f32::MIN;
+            for z in z0..(z0 + f).min(n) {
+                for x in x0..(x0 + f).min(n) {
+                    v = v.max(h[z * n + x]);
+                }
+            }
+            if v == f32::MIN { h[(z0.min(n - 1)) * n + x0.min(n - 1)] } else { v }
+        })
+        .collect();
+    (m, out)
+}
+
 /// The finest mesh drawn, vertices a side.
 const MESH_MAX: usize = 2048;
 
@@ -1884,7 +1959,7 @@ impl TerrainView {
             cam_s: [s.x, s.y, s.z, 0.0],
             cam_u: [up.x, up.y, up.z, 0.0],
             fog,
-            detail: [sky_dirs, sky_steps, if quality == Quality::Moving { 0.0 } else { 1.0 }, 0.0],
+            detail: [sky_dirs, sky_steps, if quality == Quality::Moving { 0.0 } else { 1.0 }, coarse_side(data.n) as f32],
             backdrop: match self.backdrop {
                 Some(c) => {
                     let lin = |b: u8| (b as f32 / 255.0).powf(2.2);
