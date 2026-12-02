@@ -87,6 +87,8 @@ fn zones_are_saved_under_a_typed_name() {
 
     // Opened again: the name offered is the zones' own, typing replaces it,
     // Escape leaves without saving.
+    h.run_steps(5);
+    let button = save_button(&mut h);
     click_on(&mut h, button, PointerButton::Primary);
     assert!(field(&h).is_some(), "opened again");
     type_keys(&mut h, "Other");
@@ -95,7 +97,10 @@ fn zones_are_saved_under_a_typed_name() {
     assert_eq!(h.state().tools.saved_zones.len(), 1, "nothing saved on Escape");
 
     // Typed into at once, without a click, and saved with the button.
+    h.run_steps(5);
+    let button = save_button(&mut h);
     click_on(&mut h, button, PointerButton::Primary);
+    assert!(field(&h).is_some(), "opened a third time");
     type_keys(&mut h, "Dry");
     let save = h.get_by_label("Save").rect().center();
     click_on(&mut h, save, PointerButton::Primary);
