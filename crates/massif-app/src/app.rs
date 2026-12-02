@@ -8560,6 +8560,9 @@ impl MassifApp {
             .show(ui, |ui| {
                 self.dock(ui, frame);
             });
+        if let Some((text, error)) = self.terrain_panel.as_mut().and_then(|p| p.said.take()) {
+            self.say(&ctx, text, error, None);
+        }
         self.notices(&ctx);
 
         step("the dialogs");
@@ -23524,6 +23527,34 @@ mod tests {
                 if k + 1 < crate::tour::WP_STEP_COUNT {
                     h.get_by_label("Next").click();
                 }
+            }
+        }
+    }
+
+    /// Copy for AI, in the script's header, says so at the window's bottom
+    /// right as the app's other messages do, not over the graph:
+    /// `script-copied-{dark,light}.png` with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn the_script_says_copied_at_the_bottom_right() {
+        use egui_kittest::kittest::Queryable;
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        for (choice, tag) in [(ThemeChoice::Dark, "dark"), (ThemeChoice::Light, "light")] {
+            let mut h = harness(choice);
+            h.run_steps(3);
+            h.state_mut().layout.show_generator();
+            h.run_steps(3);
+            h.state_mut().terrain_panel.as_mut().expect("the generator").script.open = true;
+            h.run_steps(3);
+            let sparkle = theme::glyph(Icon::Sparkles).to_string();
+            h.get_by_label(&sparkle).click();
+            h.run_steps(3);
+            let p = h.state().terrain_panel.as_ref().unwrap();
+            assert!(p.notice.is_none() && p.said.is_none(), "nothing left for the canvas");
+            let said = h.state().status.as_ref().map(|s| (s.text.clone(), s.error));
+            assert!(said.as_ref().is_some_and(|(t, e)| t.starts_with("Copied: paste it into an AI chat") && !e), "{said:?}");
+            if let Some(dir) = &dir {
+                std::fs::create_dir_all(dir).unwrap();
+                h.render().unwrap().save(dir.join(format!("script-copied-{tag}.png"))).unwrap();
             }
         }
     }

@@ -242,11 +242,11 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             crate::widgets::menu_button(ui, theme::glyph(Icon::FileCode).to_string(), |ui| {
                 if crate::widgets::button(ui, t!("Open MassifScript…")).clicked() {
                     ui.close();
-                    open_file(p, now);
+                    open_file(p);
                 }
                 if crate::widgets::button(ui, t!("Save as MassifScript…")).clicked() {
                     ui.close();
-                    save_file(p, now);
+                    save_file(p);
                 }
             });
             if icon(ui, Icon::Sparkles, t!("Copy for AI: a guide to MassifScript, every node, and this graph, to paste into any AI chat before your request"), true) {
@@ -266,7 +266,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             if r.on_hover_text(t!("Make the graph from the script (one step to undo)")).clicked() {
                 match apply(p) {
                     Ok(()) => p.say(t!("The graph is made from the script"), now),
-                    Err(e) => p.say(e, now),
+                    Err(e) => p.fail(e),
                 }
             }
         });
@@ -331,7 +331,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     }
 }
 
-fn open_file(p: &mut TerrainPanel, now: f64) {
+fn open_file(p: &mut TerrainPanel) {
     let Some(path) = rfd::FileDialog::new().set_title(t!("Open MassifScript")).add_filter("MassifScript", &["mscript"]).pick_file() else { return };
     match std::fs::read_to_string(&path) {
         Ok(text) => {
@@ -342,15 +342,15 @@ fn open_file(p: &mut TerrainPanel, now: f64) {
             s.path = Some(path);
             s.open = true;
         }
-        Err(e) => p.say(e.to_string(), now),
+        Err(e) => p.fail(e.to_string()),
     }
 }
 
-fn save_file(p: &mut TerrainPanel, now: f64) {
+fn save_file(p: &mut TerrainPanel) {
     let name = p.script.path.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| format!("{}.mscript", if p.script.title.is_empty() { "terrain" } else { &p.script.title }));
     let Some(path) = rfd::FileDialog::new().set_title(t!("Save as MassifScript")).set_file_name(name).add_filter("MassifScript", &["mscript"]).save_file() else { return };
     match std::fs::write(&path, &p.script.text) {
         Ok(()) => p.script.path = Some(path),
-        Err(e) => p.say(e.to_string(), now),
+        Err(e) => p.fail(e.to_string()),
     }
 }

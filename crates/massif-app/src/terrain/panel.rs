@@ -224,8 +224,12 @@ pub struct TerrainPanel {
     pub renaming_mask: Option<(String, String)>,
     /// A setting of the composite open being exposed: `node.setting`.
     pub exposing: Option<super::props::Exposing>,
-    /// Something to tell, shown on the canvas for a moment.
+    /// Why something just done on the canvas was refused, at its foot for a
+    /// moment.
     pub notice: Option<(String, f64)>,
+    /// What a command said (copied, saved, applied…, or why it failed): the
+    /// app shows it as its usual message at the bottom right.
+    pub said: Option<(String, bool)>,
     /// Apply was asked for: the app starts it at its next frame.
     pub apply_asked: bool,
     /// Apply under way.
@@ -365,6 +369,7 @@ impl TerrainPanel {
             renaming_mask: None,
             exposing: None,
             notice: None,
+            said: None,
             apply_asked: false,
             applying: None,
             apply_over: false,
@@ -1042,9 +1047,14 @@ impl TerrainPanel {
         self.env_key.as_ref().map(|k| k.3.as_path()).filter(|p| !p.as_os_str().is_empty())
     }
 
-    /// Tells something on the canvas for a few seconds.
-    pub fn say(&mut self, text: impl Into<String>, now: f64) {
-        self.notice = Some((text.into(), now));
+    /// Tells what a command did, as the app's message at the bottom right.
+    pub fn say(&mut self, text: impl Into<String>, _now: f64) {
+        self.said = Some((text.into(), false));
+    }
+
+    /// Tells why a command failed, as the app's error message.
+    pub fn fail(&mut self, text: impl Into<String>) {
+        self.said = Some((text.into(), true));
     }
 
     pub fn can_undo(&self) -> bool {
