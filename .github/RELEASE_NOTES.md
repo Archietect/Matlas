@@ -1,5 +1,7 @@
 Massif is a map editor for Minecraft Java worlds in the spirit of WorldPainter, with a node-based terrain generator in the spirit of Gaea, written in Rust.
 
+## New in 1.4.0
+
 ## New in 1.3.0
 
 1.3 is the Terrain Generator's big step towards Gaea and World Machine: rivers and erosion that cut real valleys, Micro erosion, Rock slide, Glacial valleys, Canyon Lands and Eroded Massif, SatMap colours whose palettes lay real blocks, erosion by regions and Bake for large maps, and a Generator Viewer that stays smooth at 8K, with as many independent viewers as you like. On the World side, Edit ▸ Populate whole map… grows vegetation, ores and villages by biome, Auto paint asks which style to paint the whole map in, real places look natural up close, and larger maps and brushes are an experimental option. The interface is calmer and more precise throughout, and the manual is online in English, French, Spanish, German and Russian.
