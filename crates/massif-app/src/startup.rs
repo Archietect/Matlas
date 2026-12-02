@@ -278,6 +278,13 @@ pub fn begin() {
         LAST_PANIC.set(Some(message(info)));
         // A panic `catch` stops is told by the app, the map still open.
         if name == "main" && !CATCHING.get() {
+            // The window's surface refused by the card (egui's `expect`):
+            // its graphics API set aside, and Massif started again with
+            // another, at once.
+            if let Some(next) = surface_refused(&message(info)) {
+                tell(&tr!("Massif could not draw in its window with {api_name}: its driver says the window's surface isn't supported.\n\nMassif starts again with {next}, which it will keep to on this computer.{where_logged}", api_name = next.0, next = next.1, where_logged = where_logged()));
+                start_again();
+            }
             tell(&tr!("Massif stopped on an error:\n\n{message}{where_logged}", message = message(info), where_logged = where_logged()));
         }
     }));
@@ -322,6 +329,96 @@ fn message(info: &std::panic::PanicHookInfo) -> String {
         Some(at) => format!("{text}\n({}:{})", at.file(), at.line()),
         None => text,
     }
+}
+
+/// What egui's panic says when the card refuses the window's surface.
+const SURFACE_REFUSED: &str = "surface isn't supported by this adapter";
+
+/// A panic that said `text`: when it is the card refusing the window's
+/// surface (Kitt's AMD Radeon RX 9070 XT with Vulkan, at every start), the
+/// graphics API drawing is set aside on this computer; returns its name and
+/// the next one's. `None` for any other panic, or when nothing else is left
+/// to try.
+fn surface_refused(text: &str) -> Option<(&'static str, &'static str)> {
+    if !text.contains(SURFACE_REFUSED) {
+        return None;
+    }
+    let graphics = GRAPHICS.get()?;
+    let api = graphics.api;
+    set_aside(api, &format!("{}: the window's surface isn't supported by it", graphics.card));
+    let next = apis().iter().find(|a| !set_aside_apis().contains(a))?;
+    write(&format!("{} set aside on this computer, the window's surface refused: starting again with {}", api_name(api), api_name(*next)));
+    Some((api_name(api), api_name(*next)))
+}
+
+/// Start Massif again (as it was started, but for WGPU_BACKEND) and end
+/// this one.
+fn start_again() {
+    start_again_with(None);
+}
+
+/// Start Massif again, opening `map` (else as it was started), and end
+/// this one.
+pub fn start_again_with(map: Option<&std::path::Path>) {
+    write("starting again");
+    flush();
+    if let Some(path) = pending_path() {
+        let _ = std::fs::remove_file(path);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let mut command = std::process::Command::new(exe);
+        match map {
+            Some(map) => command.arg(map),
+            None => command.args(std::env::args_os().skip(1)),
+        };
+        let _ = command.env_remove("WGPU_BACKEND").spawn();
+    }
+    std::process::exit(1);
+}
+
+/// The card and graphics API to draw with (egui's adapter selector): as
+/// wgpu would choose, its power preference first (`prefer`), then the
+/// order of [`apis`], but only among those that can draw in the window: a
+/// card can be listed with an API whose surface it then refuses (no
+/// format or no way to present), which egui only finds when it sets the
+/// surface up, and stops on.
+pub fn adapter_selector(prefer: wgpu::PowerPreference) -> egui_wgpu::NativeAdapterSelectorMethod {
+    Arc::new(move |adapters, surface| {
+        let found: Vec<(wgpu::AdapterInfo, bool)> = adapters
+            .iter()
+            .map(|a| {
+                let fits = surface.is_none_or(|s| {
+                    let caps = s.get_capabilities(a);
+                    !caps.formats.is_empty() && !caps.present_modes.is_empty()
+                });
+                (a.get_info(), fits)
+            })
+            .collect();
+        for (info, _) in found.iter().filter(|f| !f.1) {
+            step(&format!("{} with {}: cannot draw in the window (its surface refused), left aside", info.name, api_name(info.backend)));
+        }
+        let kinds: Vec<(wgpu::DeviceType, wgpu::Backend, bool)> = found.iter().map(|(i, fits)| (i.device_type, i.backend, *fits)).collect();
+        match pick_adapter(&kinds, prefer) {
+            Some(k) => Ok(adapters[k].clone()),
+            None if found.is_empty() => Err("no graphics card found".to_owned()),
+            None => Err(format!("no graphics card can draw in the window ({} found, each refusing its surface)", found.len())),
+        }
+    })
+}
+
+/// Which of `found` (each card's kind and API, and whether it can draw in
+/// the window) to draw with: see [`adapter_selector`].
+fn pick_adapter(found: &[(wgpu::DeviceType, wgpu::Backend, bool)], prefer: wgpu::PowerPreference) -> Option<usize> {
+    use wgpu::DeviceType::{Cpu, DiscreteGpu, IntegratedGpu, Other, VirtualGpu};
+    let kind = |t: wgpu::DeviceType| match (prefer, t) {
+        (wgpu::PowerPreference::LowPower, IntegratedGpu) | (wgpu::PowerPreference::HighPerformance | wgpu::PowerPreference::None, DiscreteGpu) => 0,
+        (_, DiscreteGpu | IntegratedGpu) => 1,
+        (_, VirtualGpu) => 2,
+        (_, Other) => 3,
+        (_, Cpu) => 4,
+    };
+    let api = |b: wgpu::Backend| apis().iter().position(|a| *a == b).unwrap_or(usize::MAX);
+    (0..found.len()).filter(|&k| found[k].2).min_by_key(|&k| (kind(found[k].0), api(found[k].1), k))
 }
 
 /// The end of a message: where the log is.
@@ -719,11 +816,25 @@ pub fn graphics_ready(render: &egui_wgpu::RenderState, window: &dyn wgpu::rwh::H
     if !others.is_empty() {
         write(&format!("also found: {}", others.join(", ")));
     }
-    render.device.set_device_lost_callback(|reason, message| write(&format!("the graphics card was lost ({reason:?}): {message}")));
+    render.device.set_device_lost_callback(|reason, message| {
+        write(&format!("the graphics card was lost ({reason:?}): {message}"));
+        // Its driver stopped and was reset (Windows ends a submission that
+        // takes over two seconds): the app backs the map up and starts
+        // again (see [`device_lost`]). Destroyed: Massif closing.
+        if reason == wgpu::DeviceLostReason::Unknown {
+            DEVICE_LOST.store(true, Ordering::SeqCst);
+        }
+    });
     // A card busy with another program does not give the window its image
     // in time: that frame is skipped and the window's surface set up again
     // on the next one. Any other error stays fatal, as wgpu makes it.
     render.device.on_uncaptured_error(Arc::new(|error| {
+        // A card lost gives errors to every call until Massif starts
+        // again, which the app does on its next frame.
+        if DEVICE_LOST.load(Ordering::SeqCst) {
+            write(&format!("after the card was lost: {}", error.to_string().replace('\n', " ")));
+            return;
+        }
         if !of_the_surface(&error) {
             panic!("wgpu error: {error}\n");
         }
@@ -747,6 +858,15 @@ pub fn graphics_ready(render: &egui_wgpu::RenderState, window: &dyn wgpu::rwh::H
     }
     #[cfg(not(windows))]
     let _ = window;
+}
+
+/// Set when the graphics card was lost (its driver reset).
+static DEVICE_LOST: AtomicBool = AtomicBool::new(false);
+
+/// Whether the graphics card was lost: nothing more can be drawn with it,
+/// Massif has to start again.
+pub fn device_lost() -> bool {
+    DEVICE_LOST.load(Ordering::SeqCst)
 }
 
 /// Set when setting up the window's surface or taking its image failed
@@ -1056,6 +1176,36 @@ fn stuck(last: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The card and API drawn with: as wgpu chooses (the discrete card,
+    /// the first API of [`apis`]), but never one whose window surface is
+    /// refused (Kitt's Radeon RX 9070 XT with Vulkan): the next API of the
+    /// same card then; nothing when none can draw.
+    #[test]
+    fn the_adapter_drawn_with_can_draw_in_the_window() {
+        use wgpu::DeviceType::{Cpu, DiscreteGpu, IntegratedGpu};
+        let (first, second) = (apis()[0], *apis().get(1).unwrap_or(&apis()[0]));
+        let high = wgpu::PowerPreference::HighPerformance;
+        let found = vec![(IntegratedGpu, first, true), (DiscreteGpu, first, true), (DiscreteGpu, second, true), (Cpu, first, true)];
+        assert_eq!(pick_adapter(&found, high), Some(1));
+        assert_eq!(pick_adapter(&found, wgpu::PowerPreference::LowPower), Some(0));
+        let mut refused = found.clone();
+        refused[1].2 = false;
+        assert_eq!(pick_adapter(&refused, high), Some(2));
+        let none: Vec<_> = found.iter().map(|&(t, b, _)| (t, b, false)).collect();
+        assert_eq!(pick_adapter(&none, high), None);
+        assert_eq!(pick_adapter(&[], high), None);
+        let only_cpu = vec![(IntegratedGpu, first, false), (Cpu, first, true)];
+        assert_eq!(pick_adapter(&only_cpu, high), Some(1));
+    }
+
+    /// egui's panic on a refused surface is told from the others.
+    #[test]
+    fn a_refused_surface_is_told_apart() {
+        assert!("The surface isn't supported by this adapter\n(C:\\x\\egui-wgpu-0.37.0\\src\\winit.rs:143)".contains(SURFACE_REFUSED));
+        // Before wgpu chose a card, nothing is set aside.
+        assert_eq!(surface_refused("wgpu error: Validation Error"), None);
+    }
 
     /// A failed set-up of the window's surface (the card busy) is told
     /// from the errors that stay fatal.

@@ -4266,5 +4266,8 @@
  "Take the columns within the distance of these out of the selection": "Убрать из выделения столбцы на этом расстоянии от них",
  "away": "отступ",
  "keep away from": "держаться от",
- "soft edge": "мягкий край"
+ "soft edge": "мягкий край",
+ "Massif could not draw in its window with {api_name}: its driver says the window's surface isn't supported.\n\nMassif starts again with {next}, which it will keep to on this computer.{where_logged}": "Massif не смог рисовать в своём окне с {api_name}: драйвер сообщает, что поверхность окна не поддерживается.\n\nMassif перезапускается с {next} и будет использовать его на этом компьютере.{where_logged}",
+ "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.\n\nA copy of your map was kept: Massif offers it back when it starts.": "Драйвер видеокарты остановился и был сброшен, и Massif больше не может рисовать с её помощью: он перезапускается.\n\nКопия вашей карты сохранена: Massif предложит её при запуске.",
+ "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.": "Драйвер видеокарты остановился и был сброшен, и Massif больше не может рисовать с её помощью: он перезапускается."
 }

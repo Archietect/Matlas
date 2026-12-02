@@ -1,0 +1,3 @@
+**Massif starts on cards that refuse a graphics API's window, and survives a driver reset**
+
+On some Windows computers Massif stopped at every start with "The surface isn't supported by this adapter" (an AMD Radeon RX 9070 XT with Vulkan): the card was listed with an API it then refused to draw in the window with. Massif now picks a card and API that can draw in its window, leaving such a pair aside for the next one (DirectX 12 there); should the driver refuse it anyway, Massif sets that API aside on this computer and starts again with the next one at once. And when the graphics card's driver stops and is reset while you work, Massif backs your map up, tells you, and starts again, offering the copy back, rather than stopping on an error.

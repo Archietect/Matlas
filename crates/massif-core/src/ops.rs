@@ -2418,6 +2418,58 @@ mod tests {
         }
     }
 
+    /// Kitt's stroke: Smooth with a large brush across the rim of a lake
+    /// (water at 75 on a floor at 70) that holds it, 20 blocks wide, above a
+    /// dry basin (60),
+    /// the plateau at 80 around: how much water the stroke adds, how many
+    /// tiles it changes, and how long its dabs take. The rim smoothed away,
+    /// the floors around rise over the water: it adds none (7,825 columns
+    /// to none, 2 tiles, 6 ms a dab at most).
+    #[test]
+    fn smoothing_a_lakes_rim_over_a_basin() {
+        let mut w = world(4);
+        let positions: Vec<TilePos> = w.dims[0].ground().positions().collect();
+        for pos in positions {
+            let tile = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            let (ox, oz) = pos.origin();
+            for c in 0..TILE_AREA {
+                let (x, z) = ((ox + (c % 128) as i32) as f32, (oz + (c / 128) as i32) as f32);
+                let (lake, basin) = ((x + 62.0).hypot(z) < 50.0, (x - 62.0).hypot(z) < 50.0);
+                tile.top.set(c, if lake { 70.0 } else if basin { 60.0 } else { 80.0 });
+                tile.fluid.set(c, if lake { 75 } else { NO_FLUID });
+            }
+        }
+        let wet = |w: &World| -> std::collections::BTreeMap<TilePos, usize> {
+            w.dims[0].ground().positions().map(|p| {
+                let t = w.dims[0].ground().view(p).unwrap();
+                (p, (0..TILE_AREA).filter(|&c| t.fluid.get(c) != NO_FLUID && t.fluid.get(c) as f32 > t.top.get(c)).count())
+            }).collect()
+        };
+        let was = wet(&w);
+        let before: usize = was.values().sum();
+        let brush = Brush { radius: 120.0, ..hard_brush(120.0) };
+        let mut hist = History::default();
+        hist.begin("smooth", 0);
+        let started = std::time::Instant::now();
+        let mut worst = 0.0f32;
+        for k in 0..200 {
+            let t = std::time::Instant::now();
+            smooth(&mut hist.edit(&mut w, 0), &brush, -10.0 + (k % 20) as f32, 0.0, Surface::Top);
+            worst = worst.max(t.elapsed().as_secs_f32());
+        }
+        hist.commit();
+        let now = wet(&w);
+        let after: usize = now.values().sum();
+        let changed = now.iter().filter(|(p, n)| was.get(p) != Some(n)).count();
+        let held = crate::water::check(&w.dims[0]);
+        eprintln!("smoothing a lake's rim: water columns {before} -> {after} ({:+}), {changed} tiles with other water, 200 dabs in {:.2} s (worst {:.0} ms); {held:?}", after as i64 - before as i64, started.elapsed().as_secs_f32(), worst * 1000.0);
+        // The water changes within the stroke's tiles only (at most 3 × 2
+        // of them), never more water than the stroke's footprint holds, and
+        // none of it stands over lower open land.
+        assert!(changed <= 6 && after <= before + (260 * 240), "{changed} tiles, {before} -> {after} columns");
+        assert_eq!((held.spills, held.floating), (0, 0), "{held:?}");
+    }
+
     /// Water poured on a slope runs down into the hollow below and fills
     /// it, past a dent of a block on its way; poured where no hollow holds
     /// it, it runs off the map; on a wide flat, it spreads where it is.

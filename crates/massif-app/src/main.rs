@@ -165,6 +165,8 @@ fn main() -> eframe::Result {
     // What WGPU_BACKEND names, or not a graphics API that failed to draw a
     // first frame on this computer.
     setup.instance_descriptor.backends = startup::backends();
+    // Among the cards and APIs found, one that can draw in the window.
+    setup.native_adapter_selector = Some(startup::adapter_selector(setup.power_preference));
     let base = setup.device_descriptor.clone();
     setup.device_descriptor = std::sync::Arc::new(move |adapter| {
         let mut desc = base(adapter);

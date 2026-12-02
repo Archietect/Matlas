@@ -8679,6 +8679,31 @@ impl MassifApp {
     }
 }
 
+impl MassifApp {
+    /// The graphics card was lost (its driver stopped and was reset, as
+    /// Windows does when the card takes too long): nothing more can be
+    /// drawn. The map is backed up, as after an error, and Massif starts
+    /// again, offering the copy back; a map with no changes is opened again.
+    fn after_device_lost(&mut self) {
+        if self.doc.abandon_step() {
+            crate::startup::step("the step under way when the card was lost was taken back");
+        }
+        let rescued = crate::startup::catch(|| self.autosave.rescue(&self.doc));
+        let copy = matches!(rescued, Ok(Ok(Some(_))));
+        if let Ok(Err(e)) | Err(e) = &rescued {
+            crate::startup::step(&format!("the map could not be backed up after the card was lost: {e}"));
+        }
+        self.autosave.keep();
+        let reopen = if copy { None } else { self.doc.path.clone() };
+        crate::startup::tell(&if copy {
+            tr!("The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.\n\nA copy of your map was kept: Massif offers it back when it starts.").to_owned()
+        } else {
+            tr!("The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.").to_owned()
+        });
+        crate::startup::start_again_with(reopen.as_deref());
+    }
+}
+
 impl eframe::App for MassifApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // Ctrl's editing keys as ⌘'s in text on a Mac, and Edit ▸ Undo,
@@ -8695,6 +8720,9 @@ impl eframe::App for MassifApp {
         crate::quit::frame_begins();
         // Until the first frame is shown, startup.log follows each step.
         crate::startup::frame_begins(ui.ctx(), frame);
+        if crate::startup::device_lost() {
+            self.after_device_lost();
+        }
         self.dev.begin();
         // GitHub's answer about new versions, once it came.
         self.updates.poll();

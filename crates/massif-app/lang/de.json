@@ -4289,5 +4289,8 @@
  "Take the columns within the distance of these out of the selection": "Die Säulen in dieser Entfernung davon aus der Auswahl nehmen",
  "away": "Abstand",
  "keep away from": "Abstand von",
- "soft edge": "weicher Rand"
+ "soft edge": "weicher Rand",
+ "Massif could not draw in its window with {api_name}: its driver says the window's surface isn't supported.\n\nMassif starts again with {next}, which it will keep to on this computer.{where_logged}": "Massif konnte mit {api_name} nicht in sein Fenster zeichnen: Der Treiber meldet, dass die Oberfläche des Fensters nicht unterstützt wird.\n\nMassif startet neu mit {next} und bleibt auf diesem Computer dabei.{where_logged}",
+ "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.\n\nA copy of your map was kept: Massif offers it back when it starts.": "Der Grafikkartentreiber wurde angehalten und zurückgesetzt, und Massif kann nicht mehr damit zeichnen: Es startet neu.\n\nEine Kopie deiner Karte wurde aufbewahrt: Massif bietet sie beim Start wieder an.",
+ "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.": "Der Grafikkartentreiber wurde angehalten und zurückgesetzt, und Massif kann nicht mehr damit zeichnen: Es startet neu."
 }

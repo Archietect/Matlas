@@ -4182,6 +4182,15 @@ it run (an antivirus, or a zip not fully extracted).
   aside in the same way. The APIs set aside are listed in `graphics.txt`
   beside the log: delete the file to let Massif try them again (after a
   driver update, say).
+- Massif draws with a graphics card and API that can draw in its window: a
+  card can be listed with an API whose window surface its driver then
+  refuses (an AMD Radeon RX 9070 XT with Vulkan did, at every start), and
+  such a pair is left aside for the next one found. Should the driver
+  refuse the window's surface anyway, the API is set aside in `graphics.txt`
+  and Massif starts again with the next one at once.
+- When the graphics card is lost while you work (its driver stopped and
+  was reset, as Windows does when the card takes too long), Massif backs
+  the map up, says so, and starts again, offering the copy back.
 - A start that is slow in its own work (laying out the interface, say) is
   only written down in the log, with the part it is in: another graphics API
   would not help it. The pictures of the home screen, the new map's preview
