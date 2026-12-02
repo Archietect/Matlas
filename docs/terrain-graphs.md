@@ -64,7 +64,16 @@ terrain from six settings: **Scale** (its width at the foot), **Height**,
 peak, to High, a massif), **Reduce details** (leaves the finest relief to
 erosion, and previews faster) and **Seed**. It costs about half what
 Alpine mountains cost (10.5 against 23.4 ms for a tile of 256² at full
-detail on one core). **Transform** then moves, turns, scales, stretches and
+detail on one core). **Mountain range** fills the whole terrain with a
+range from the same few settings: **Scale** (the size of its main ridges),
+**Height**, **Style** (Basic; Eroded, with deeper gullies and valleys;
+Stratified, with ledges of rock; Alpine, with sharp crests and horns),
+**Bulk** (Low, separate summits over broad valleys, to High, a massive
+block) and **Seed**. Its gullies run down every flank and its relief is
+rugged at every scale, as if worn a little already. **Edges** eases it down
+before the terrain's edges (**Fall off**) or runs it on to them, cut as by
+a wall (**Walls**, for a piece of a larger land); **Drawn range**, the range
+that follows a line you draw, has the same setting. **Transform** then moves, turns, scales, stretches and
 deforms a relief, at full detail, tile by tile (its first version worked at
 the simulations' resolution and stays for graphs made with it). **Combine**
 gathers any number of reliefs: connect **In 1**, and an empty **In 2**
@@ -397,7 +406,7 @@ node marked 1.2, which runs the old code, so it makes the same terrain.
 Nodes of plain arithmetic (Constant, Levels, Clamp, Combine, Blend, Normalize
 and the like) make the same heights too. The noises are the Terrain
 Generator's own, so the nodes built on noise (Noise, Cells, Mountain,
-Mountain range, Volcano, Craters, Dunes, Canyon, Mesas, Island, Warp,
+Drawn range, Volcano, Craters, Dunes, Canyon, Mesas, Island, Warp,
 Gradient colours and the like) keep their shape, size and settings but not
 their exact patterns: a converted mountain range of 71 to 144 blocks rises
 from 72 to 161 blocks, its mean height within two blocks.

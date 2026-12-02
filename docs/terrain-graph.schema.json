@@ -10504,6 +10504,169 @@
       "title": "Alpine mountains",
       "type": "object"
     },
+    "mountain.full_range": {
+      "additionalProperties": false,
+      "description": "A whole range of mountains filling the terrain: ridges and summits, gullies down every flank, rugged at every scale as if already worn a little. Scale is the size of the main ridges, Height how high the summits rise; Style gives the range its character and Bulk how much of it stands high. Edges eases the relief down before the terrain's edges (Fall off) or runs it on to them (Walls). It rises from 0: raise it with Add or set it beside other shapes with Combine (Max), and run erosion after it for rivers.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "@height": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Height”: each place takes the value it has there."
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "bulk": {
+              "default": "medium",
+              "description": "How much of the range stands high, from separate summits to a massive block.",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "title": "Bulk",
+              "x-options": [
+                {
+                  "help": "Separate summits over broad valleys.",
+                  "label": "Low",
+                  "value": "low"
+                },
+                {
+                  "help": "Between the two.",
+                  "label": "Medium",
+                  "value": "medium"
+                },
+                {
+                  "help": "A massive range, high almost everywhere.",
+                  "label": "High",
+                  "value": "high"
+                }
+              ],
+              "x-section": "main"
+            },
+            "edges": {
+              "default": "falloff",
+              "description": "Whether the relief eases down before the terrain's edges or runs on to them.",
+              "enum": [
+                "falloff",
+                "walls"
+              ],
+              "title": "Edges",
+              "x-options": [
+                {
+                  "help": "The relief eases down before the terrain's edges, as a range seen whole.",
+                  "label": "Fall off",
+                  "value": "falloff"
+                },
+                {
+                  "help": "The relief runs on to the edges, cut there as by a wall: for a piece of a larger land.",
+                  "label": "Walls",
+                  "value": "walls"
+                }
+              ],
+              "x-section": "main"
+            },
+            "height": {
+              "default": 200.0,
+              "description": "How high the summits rise, in blocks. Usually 0 to 600. A field connected to the input `@height` drives it place by place.",
+              "maximum": 4096.0,
+              "minimum": 0.0,
+              "title": "Height",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                600.0
+              ],
+              "x-unit": "blocks"
+            },
+            "scale": {
+              "default": 600.0,
+              "description": "The size of the main ridges, in blocks: larger for fewer, broader mountains. Usually 150 to 6000.",
+              "maximum": 65536.0,
+              "minimum": 64.0,
+              "title": "Scale",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                150.0,
+                6000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "style": {
+              "default": "basic",
+              "description": "The range's character.",
+              "enum": [
+                "basic",
+                "eroded",
+                "stratified",
+                "alpine"
+              ],
+              "title": "Style",
+              "x-options": [
+                {
+                  "help": "Ridges and summits with gullies down their flanks.",
+                  "label": "Basic",
+                  "value": "basic"
+                },
+                {
+                  "help": "Worn by water: deep gullies and valleys between the ridges.",
+                  "label": "Eroded",
+                  "value": "eroded"
+                },
+                {
+                  "help": "Laid in beds of rock: ledges and cliffs along the flanks.",
+                  "label": "Stratified",
+                  "value": "stratified"
+                },
+                {
+                  "help": "Young and sharp: knife-edge crests, horns and steep faces.",
+                  "label": "Alpine",
+                  "value": "alpine"
+                }
+              ],
+              "x-section": "main"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "mountain.full_range"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Mountain range",
+      "type": "object"
+    },
     "mountain.peaks": {
       "additionalProperties": false,
       "description": "Summits placed by hand, each with its height and reach: horns with ridges (arêtes) running down from the top. Place the peaks on the viewer; each has its own height and radius. Arêtes is how many main ridges run down from each summit (3 or 4 for a horn like the Matterhorn), Arête strength how deep the faces between them are cut. Where peaks meet, the higher one wins, with a saddle between. Add them to a range or a massif for the mountain everyone must recognise.",
@@ -10763,7 +10926,7 @@
     },
     "mountain.range": {
       "additionalProperties": false,
-      "description": "A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Combine with a coastline or a plain with Max, or Add with Base 0.",
+      "description": "A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Edges can ease the relief down before the terrain's edges. Combine with a coastline or a plain with Max, or Add with Base 0.",
       "properties": {
         "bypass": {
           "description": "Left out of the graph: what it feeds takes its first input instead.",
@@ -10831,6 +10994,28 @@
                 2000.0
               ],
               "x-unit": "blocks"
+            },
+            "edges": {
+              "default": "walls",
+              "description": "Whether the relief eases down before the terrain's edges or runs on to them.",
+              "enum": [
+                "falloff",
+                "walls"
+              ],
+              "title": "Edges",
+              "x-options": [
+                {
+                  "help": "The relief eases down before the terrain's edges, as a range seen whole.",
+                  "label": "Fall off",
+                  "value": "falloff"
+                },
+                {
+                  "help": "The relief runs on to the edges, cut there as by a wall: for a piece of a larger land.",
+                  "label": "Walls",
+                  "value": "walls"
+                }
+              ],
+              "x-section": "main"
             },
             "height": {
               "default": 230.0,
@@ -11096,7 +11281,7 @@
       "required": [
         "type"
       ],
-      "title": "Mountain range",
+      "title": "Drawn range",
       "type": "object"
     },
     "mountain.rounded": {
@@ -11902,6 +12087,21 @@
           },
           "then": {
             "$ref": "#/$defs/mountain.rounded"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mountain.full_range"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/mountain.full_range"
           }
         },
         {
@@ -13529,6 +13729,7 @@
                 "mountain.single",
                 "mountain.alpine",
                 "mountain.rounded",
+                "mountain.full_range",
                 "mountain.range",
                 "mountain.peaks",
                 "mountain.volcano",

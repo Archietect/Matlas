@@ -493,9 +493,37 @@ Outputs:
 }
 ```
 
-### Mountain range — `mountain.range`
+### Mountain range — `mountain.full_range`
 
-A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Combine with a coastline or a plain with Max, or Add with Base 0.
+A whole range of mountains filling the terrain: ridges and summits, gullies down every flank, rugged at every scale as if already worn a little. Scale is the size of the main ridges, Height how high the summits rise; Style gives the range its character and Bulk how much of it stands high. Edges eases the relief down before the terrain's edges (Fall off) or runs it on to them (Walls). It rises from 0: raise it with Add or set it beside other shapes with Combine (Max), and run erosion after it for rivers.
+
+Outputs:
+
+- `height` (height) — The range, from 0 at its feet.
+- `mask` (mask) — 1 on the mountains, fading to 0 at their feet.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `scale` | number | 600 | 64 to 65536 blocks | The size of the main ridges, in blocks: larger for fewer, broader mountains. Usually 150 to 6000. |
+| `height` | number | 200 | 0 to 4096 blocks | How high the summits rise, in blocks. Usually 0 to 600. A field connected to the input `@height` drives it place by place. |
+| `style` | choice | `basic` | `basic`, `eroded`, `stratified`, `alpine` | The range's character. `basic`: Ridges and summits with gullies down their flanks. `eroded`: Worn by water: deep gullies and valleys between the ridges. `stratified`: Laid in beds of rock: ledges and cliffs along the flanks. `alpine`: Young and sharp: knife-edge crests, horns and steep faces. |
+| `bulk` | choice | `medium` | `low`, `medium`, `high` | How much of the range stands high, from separate summits to a massive block. `low`: Separate summits over broad valleys. `medium`: Between the two. `high`: A massive range, high almost everywhere. |
+| `edges` | choice | `falloff` | `falloff`, `walls` | Whether the relief eases down before the terrain's edges or runs on to them. `falloff`: The relief eases down before the terrain's edges, as a range seen whole. `walls`: The relief runs on to the edges, cut there as by a wall: for a piece of a larger land. |
+| `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "full_range": { "type": "mountain.full_range" },
+    "out": { "type": "output.map", "inputs": { "height": "full_range" } }
+  }
+}
+```
+
+### Drawn range — `mountain.range`
+
+A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Edges can ease the relief down before the terrain's edges. Combine with a coastline or a plain with Max, or Add with Base 0.
 
 Outputs:
 
@@ -518,6 +546,7 @@ Outputs:
 | `roughness` | number | 0.5 | 0 to 1 | How much small relief the slopes carry. |
 | `detail` | number | 150 | 16 to 8000 blocks | The size of the largest relief on the slopes (ridges, gullies), in blocks. Usually 32 to 2000. |
 | `warp` | number | 0.35 | 0 to 1 | How far the mountains' lines wander from straight. |
+| `edges` | choice | `walls` | `falloff`, `walls` | Whether the relief eases down before the terrain's edges or runs on to them. `falloff`: The relief eases down before the terrain's edges, as a range seen whole. `walls`: The relief runs on to the edges, cut there as by a wall: for a piece of a larger land. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
 ```json

@@ -152,6 +152,228 @@ fn mountain_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     }
 }
 
+// ------------------------------------------------------------ full range --
+
+const EDGES: &[Choice] = &[
+    Choice { value: "falloff", label: "Fall off", help: "The relief eases down before the terrain's edges, as a range seen whole." },
+    Choice { value: "walls", label: "Walls", help: "The relief runs on to the edges, cut there as by a wall: for a piece of a larger land." },
+];
+
+const fn edges(default: &'static str) -> ParamSpec {
+    ParamSpec::choice("edges", "Edges", EDGES, default, "Whether the relief eases down before the terrain's edges or runs on to them.")
+}
+
+/// How much of the relief stands at `(x, z)`: 1 inside, easing down to 0
+/// at the terrain's edges when Edges is Fall off (over the outer quarter).
+fn edge_fade(ctx: &Ctx, x: f64, z: f64) -> f32 {
+    if ctx.params.choice("edges") != "falloff" {
+        return 1.0;
+    }
+    let size = ctx.space.size as f64;
+    // Across x and across z apart, multiplied: no crease along the
+    // diagonals as the nearest edge would draw.
+    let side = |v: f64| smoothstep(0.0, 0.27, (v.min(size - v) / size).max(0.0) as f32);
+    side(x) * side(z)
+}
+
+const RANGE_STYLES: &[Choice] = &[
+    Choice { value: "basic", label: "Basic", help: "Ridges and summits with gullies down their flanks." },
+    Choice { value: "eroded", label: "Eroded", help: "Worn by water: deep gullies and valleys between the ridges." },
+    Choice { value: "stratified", label: "Stratified", help: "Laid in beds of rock: ledges and cliffs along the flanks." },
+    Choice { value: "alpine", label: "Alpine", help: "Young and sharp: knife-edge crests, horns and steep faces." },
+];
+
+const RANGE_BULK: &[Choice] = &[
+    Choice { value: "low", label: "Low", help: "Separate summits over broad valleys." },
+    Choice { value: "medium", label: "Medium", help: "Between the two." },
+    Choice { value: "high", label: "High", help: "A massive range, high almost everywhere." },
+];
+
+pub static FULL_RANGE: NodeSpec = NodeSpec {
+    id: "mountain.full_range",
+    label: "Mountain range",
+    family: Family::Shape,
+    summary: "A whole range of mountains filling the terrain: ridges and summits, gullies down every flank, rugged at every scale as if already worn a little.",
+    help: "Scale is the size of the main ridges, Height how high the summits rise; Style gives the range its character and Bulk how much of it stands high. Edges eases the relief down before the terrain's edges (Fall off) or runs it on to them (Walls). It rises from 0: raise it with Add or set it beside other shapes with Combine (Max), and run erosion after it for rivers.",
+    keywords: &["range", "mountains", "chain", "cordillera", "sierra", "ridges", "gaea", "simple", "whole", "fill"],
+    outputs: &[height_out("The range, from 0 at its feet."), MASK_OUT],
+    params: &[
+        ParamSpec::float("scale", "Scale", Unit::Blocks, 600.0, 64.0, 65536.0, "The size of the main ridges, in blocks: larger for fewer, broader mountains.").soft(150.0, 6000.0),
+        ParamSpec::float("height", "Height", Unit::Blocks, 200.0, 0.0, 4096.0, "How high the summits rise, in blocks.").soft(0.0, 600.0).drivable(),
+        ParamSpec::choice("style", "Style", RANGE_STYLES, "basic", "The range's character."),
+        ParamSpec::choice("bulk", "Bulk", RANGE_BULK, "medium", "How much of the range stands high, from separate summits to a massive block."),
+        edges("falloff"),
+        ParamSpec::seed(),
+    ],
+    kernel: Kernel::Point { cpu: full_range_cpu, gpu: None },
+    ..NodeSpec::BASE
+};
+
+/// The range's character, by Style.
+struct RangeStyle {
+    /// How pointed the summits are: the power the heights are raised to.
+    peaks: f32,
+    /// How far the heights spread from the mean, before they saturate.
+    contrast: f32,
+    /// How deep the gullies down the flanks are, as a share of Height.
+    gullies: f32,
+    /// How much the finer gullies follow the coarser ones' sides.
+    branching: f32,
+    /// Sharp crests along the heights, as a share of Height.
+    crests: f32,
+    /// The thickness of the rock beds, as a share of Height (0: none).
+    beds: f32,
+    /// What brings the highest summits to about Height.
+    gain: f32,
+}
+
+fn range_style(style: &str) -> RangeStyle {
+    match style {
+        "eroded" => RangeStyle { peaks: 1.5, contrast: 1.0, gullies: 0.42, branching: 0.8, crests: 0.0, beds: 0.0, gain: 0.9 },
+        "stratified" => RangeStyle { peaks: 1.3, contrast: 1.1, gullies: 0.12, branching: 0.4, crests: 0.0, beds: 0.11, gain: 0.85 },
+        "alpine" => RangeStyle { peaks: 2.4, contrast: 1.5, gullies: 0.22, branching: 0.5, crests: 0.35, beds: 0.0, gain: 0.64 },
+        _ => RangeStyle { peaks: 1.6, contrast: 1.1, gullies: 0.2, branching: 0.5, crests: 0.0, beds: 0.0, gain: 0.86 },
+    }
+}
+
+/// Gullies running down a slope: stripes across the slope's direction
+/// `(gx, gz)` around points scattered one per cell of `cell` blocks,
+/// blended over the cells about. From about −1 to 1, with its gradient
+/// per block.
+fn gullies(x: f64, z: f64, gx: f32, gz: f32, cell: f64, flat: f32, seed: u32) -> (f32, f32, f32) {
+    let len = gx.hypot(gz);
+    // Where the slope fades (crests, saddles, floors) its direction turns
+    // fast: the stripes fade with it, so that they never jump.
+    let fade = smoothstep(0.0, flat, len);
+    if fade <= 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    // Across the slope: the stripes vary along this, and run downhill.
+    let (ax, az) = (-gz / len, gx / len);
+    let (u, v) = (x / cell, z / cell);
+    let (iu, iv) = (u.floor(), v.floor());
+    let (fu, fv) = ((u - iu) as f32, (v - iv) as f32);
+    let (cu, cv) = (iu as i64 as u32, iv as i64 as u32);
+    let (mut sum, mut dx, mut dz, mut weights) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    let freq = std::f32::consts::TAU * 1.0;
+    for j in -1i32..=1 {
+        for i in -1i32..=1 {
+            let h = crate::noise::hash2(cu.wrapping_add(i as u32), cv.wrapping_add(j as u32), seed);
+            let jx = (h & 0xffff) as f32 / 65536.0;
+            let jz = (h >> 16) as f32 / 65536.0;
+            let (px, pz) = (fu - (i as f32 + jx), fv - (j as f32 + jz));
+            let d2 = px * px + pz * pz;
+            // Within a cell's width, so that the 3 × 3 cells about hold
+            // every point that counts: no seam at the cells' borders.
+            if d2 >= 1.0 {
+                continue;
+            }
+            let w = (1.0 - d2).powi(3);
+            let phase = freq * (px * ax + pz * az);
+            let (s, c) = phase.sin_cos();
+            sum += w * c;
+            // The stripe's slope, back in blocks.
+            dx -= w * s * freq * ax / cell as f32;
+            dz -= w * s * freq * az / cell as f32;
+            weights += w;
+        }
+    }
+    // Where no point is near, the stripes fade to nothing, smoothly.
+    let weights = (weights + 0.05) / fade;
+    (sum / weights, dx / weights, dz / weights)
+}
+
+fn full_range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
+    let p = ctx.params;
+    let seed = ctx.seed;
+    let scale = p.num("scale").max(64.0);
+    let st = range_style(p.choice("style"));
+    // Bulk: how far the broad mass is lifted and how much of it stands high.
+    let (lift, spread, bulk_gain) = match p.choice("bulk") {
+        "low" => (-0.1f32, 1.4f32, 1.65f32),
+        "high" => (0.45, 0.6, 0.83),
+        _ => (0.3, 1.0, 1.0),
+    };
+    let gain = st.gain * bulk_gain;
+    let finest = finest(ctx);
+    let warp = Warp::new(scale * 1.6, scale * 0.25, seed);
+    let mass = Fbm::new(scale * 2.6, 3, 0.45, seed ^ 0x1b87_3593);
+    let hills = Fbm::down_to(scale, (scale / 6.0).max(finest), 0.5, seed ^ 0xcc9e_2d51);
+    let crests = Fbm::new(scale * 0.4, 3, 0.45, seed ^ 0x7f4a_7c15);
+    let rough = Fbm::down_to(scale / 6.0, finest, 0.55, seed ^ 0x2545_f491);
+    let beds = Fbm::new(scale * 1.5, 2, 0.5, seed ^ 0x85eb_ca6b);
+    // The broad shape, from 0 to about 1: smooth summits over the mass,
+    // saturating softly (no flat tops, no flat floors).
+    let shape = |wx: f64, wz: f64| -> f32 {
+        let m = smoothstep(0.0, 1.0, (0.5 + 0.5 * mass.at(wx, wz) * spread + lift).clamp(0.0, 1.0));
+        let x = 2.0 * st.contrast * hills.at(wx, wz);
+        let v = (0.5 + 0.5 * x / (1.0 + x * x).sqrt()).powf(st.peaks);
+        m * (0.25 + 0.75 * m) * (0.12 + 1.6 * v)
+    };
+    let eps = (scale / 48.0).max(ctx.spacing());
+    // A slope too gentle for gullies, per block of the broad shape.
+    let flat = (4.0 / scale) as f32;
+    // The gullies' cells, from a third of Scale down.
+    let cells = [scale / 3.0, scale / 6.5, scale / 13.0, scale / 27.0, scale / 55.0];
+    for (k, x, z) in samples(ctx) {
+        let fade = edge_fade(ctx, x, z);
+        let (wx, wz) = warp.at(x, z);
+        let s = shape(wx, wz);
+        // The broad shape's slope, for gullies running down it.
+        let (mut gx, mut gz) = (((shape(wx + eps, wz) - s) / eps as f32), ((shape(wx, wz + eps) - s) / eps as f32));
+        let base = gx.hypot(gz);
+        let steep = smoothstep(0.0, 0.9, base * scale as f32 * 0.25);
+        let (mut g, mut amp) = (0.0f32, st.gullies);
+        for (o, &cell) in cells.iter().enumerate() {
+            if cell < finest * 1.5 {
+                break;
+            }
+            let (v, dx, dz) = gullies(wx, wz, gx, gz, cell, flat, seed ^ 0x3c6e_f372u32.wrapping_mul(o as u32 + 1));
+            // Gullies cut down; the finer ones branch off the coarser's sides.
+            g += amp * (v - 1.0) * 0.5;
+            // Only the coarser gullies bend the finer ones' way, and only
+            // so far, bounded by the broad slope: a stripe's phase turns
+            // fast with its direction, and must never jump.
+            if o >= 2 {
+                amp *= 0.5;
+                continue;
+            }
+            let (ax, az) = (st.branching * amp * dx * 0.5, st.branching * amp * dz * 0.5);
+            let bound = (0.4 * base / ax.hypot(az).max(1e-9)).min(1.0);
+            gx += ax * bound;
+            gz += az * bound;
+            amp *= 0.5;
+        }
+        let land = smoothstep(-0.05, 0.2, s);
+        let mut h = s + g * steep * land;
+        if st.crests > 0.0 {
+            // Knife-edge crests along the heights.
+            h += st.crests * crests.ridged(wx, wz, 0.9) * s * s;
+        }
+        // Rugged relief at every scale, on the heights and the foothills.
+        h += 0.09 * (rough.eroded(wx, wz, 2.0) - 0.5) * (0.4 + 0.6 * land);
+        h = h.max(0.0) * fade;
+        if st.beds > 0.0 {
+            // Ledges: each bed's top flat, its front steep, the beds
+            // tilting a little.
+            let tilt = 1.5 * beds.at(wx, wz);
+            let b = h / st.beds + tilt;
+            let f = b - b.floor();
+            let stepped = (b.floor() + smoothstep(0.55, 1.0, f) - tilt) * st.beds;
+            // Cliffs where the flanks are steep, gentler benches elsewhere.
+            let cliff = 0.1 + 0.7 * steep * steep;
+            h = stepped * cliff + h * (1.0 - cliff);
+        }
+        // The highest summits eased in, so that none rises far past Height.
+        let mut t = (h * gain).max(0.0);
+        if t > 0.9 {
+            t = 0.9 + 0.2 * (1.0 - (-(t - 0.9) / 0.2).exp());
+        }
+        out[0][k] = ctx.num_at("height", k) * t;
+        out[1][k] = smoothstep(0.08, 0.6, s) * fade;
+    }
+}
+
 // --------------------------------------------------------------- massifs --
 
 const MASSIF_HELP: &str = "Mountains over an area: summits about Peak spacing apart joined by ridges, valleys between them, and the relief of Detail size on their slopes. Connect a mask to Area to say where they stand (a painted area, a coastline's land), or let Coverage spread them. Height is the summits' height over Base; the Profile shapes the massif from its edges to its heart. Run erosion after them for valleys carved by water.";
@@ -263,11 +485,11 @@ fn default_spine() -> Vec<Point> {
 
 pub static RANGE: NodeSpec = NodeSpec {
     id: "mountain.range",
-    label: "Mountain range",
+    label: "Drawn range",
     family: Family::Shape,
     summary: "A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet.",
-    help: "Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Combine with a coastline or a plain with Max, or Add with Base 0.",
-    keywords: &["ridge", "chain", "spine", "cordillera", "sierra", "curve", "line", "drawn"],
+    help: "Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Edges can ease the relief down before the terrain's edges. Combine with a coastline or a plain with Max, or Add with Base 0.",
+    keywords: &["ridge", "chain", "spine", "cordillera", "sierra", "curve", "line", "drawn", "mountain range"],
     inputs: &[],
     outputs: &[height_out("The range over Base."), MASK_OUT],
     params: &[
@@ -285,6 +507,7 @@ pub static RANGE: NodeSpec = NodeSpec {
         roughness(0.5),
         detail(150.0),
         WARP,
+        edges("walls"),
         ParamSpec::seed(),
     ],
     kernel: Kernel::Point { cpu: range_cpu, gpu: None },
@@ -359,8 +582,9 @@ fn range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         let crest = 1.0 - saddles * (1.0 - (0.5 + 0.5 * summits.at(wx, wz)).powf(1.5));
         let d = relief.at(wx, wz);
         let shape = carved * (0.3 + 0.7 * main) * crest * (1.0 + roughness * 0.35 * (d - 0.5) * u);
-        out[0][k] = base + ctx.num_at("height", k) * near.values[0] as f32 * shape.max(0.0);
-        out[1][k] = cross;
+        let fade = edge_fade(ctx, x, z);
+        out[0][k] = base + ctx.num_at("height", k) * near.values[0] as f32 * shape.max(0.0) * fade;
+        out[1][k] = cross * fade;
     }
 }
 
@@ -485,3 +709,4 @@ fn peaks_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         out[1][k] = mask;
     }
 }
+

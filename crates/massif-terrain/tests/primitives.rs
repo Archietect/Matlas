@@ -158,6 +158,20 @@ fn timings() {
     let mountain = tile_ms(r#"{ "nodes": { "m": { "type": "mountain.single", "params": { "scale": 3000 } } } }"#, "m");
     let reduced = tile_ms(r#"{ "nodes": { "m": { "type": "mountain.single", "params": { "scale": 3000, "reduce_details": true } } } }"#, "m");
     println!("one tile at level 0 on one core: alpine mountains {alpine:.1} ms, Mountain {mountain:.1} ms, reduced details {reduced:.1} ms");
+    let range = tile_ms(r#"{ "nodes": { "m": { "type": "mountain.full_range" } } }"#, "m");
+    let drawn = tile_ms(r#"{ "nodes": { "m": { "type": "mountain.range" } } }"#, "m");
+    println!("one tile at level 0 on one core: Mountain range {range:.1} ms, Drawn range {drawn:.1} ms");
+    // The whole of a 2048 terrain at full detail, all cores.
+    let c = compiled(r#"{ "nodes": { "m": { "type": "mountain.full_range" } } }"#, 2048);
+    let best = (0..3)
+        .map(|_| {
+            let e = Engine::new(Settings::default());
+            let t = Instant::now();
+            e.whole(&c, c.source("m", None).unwrap(), 0, &never).unwrap();
+            t.elapsed().as_secs_f64() * 1000.0
+        })
+        .fold(f64::MAX, f64::min);
+    println!("Mountain range over 2048² at full detail, all cores: {best:.0} ms");
     let five = format!(r#"{{ "nodes": {{ {FIVE}, "n": {{ "type": "combine.layers", "inputs": {{ "in.1": "a", "in.2": "b", "in.3": "c", "in.4": "d", "in.5": "e" }} }} }} }}"#);
     let blends = format!(r#"{{ "nodes": {{ {FIVE}, "ab": {{ "type": "combine.blend", "params": {{ "mode": "max" }}, "inputs": {{ "a": "a", "b": "b" }} }}, "abc": {{ "type": "combine.blend", "params": {{ "mode": "max" }}, "inputs": {{ "a": "ab", "b": "c" }} }}, "abcd": {{ "type": "combine.blend", "params": {{ "mode": "max" }}, "inputs": {{ "a": "abc", "b": "d" }} }}, "n": {{ "type": "combine.blend", "params": {{ "mode": "max" }}, "inputs": {{ "a": "abcd", "b": "e" }} }} }} }}"#);
     println!("five reliefs combined: one Combine {:.1} ms, four Blends {:.1} ms", tile_ms(&five, "n"), tile_ms(&blends, "n"));

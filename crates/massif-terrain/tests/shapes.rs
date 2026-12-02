@@ -171,3 +171,73 @@ fn a_volcano_has_no_seam_west_of_its_centre() {
     let near = (700..950).map(|x| step(x, 1030).max(step(x, 1016))).fold(0.0f32, f32::max);
     assert!(west < near.max(east) * 1.5 + 0.5, "west {west}, east {east}, near rows {near}");
 }
+
+fn compiled_at(json: &str, size: u32) -> Compiled {
+    let g = Graph::from_json(json).unwrap();
+    let (c, diags) = compile(&g, Space::new(size), 1024);
+    assert!(diags.is_empty(), "{diags:?}");
+    c
+}
+
+/// The highest value on the terrain's outer ring of samples.
+fn border_high(g: &Grid) -> f32 {
+    let n = g.rect.w as i32;
+    (0..n).flat_map(|k| [g.at(k, 0), g.at(k, n - 1), g.at(0, k), g.at(n - 1, k)]).fold(f32::MIN, f32::max)
+}
+
+#[test]
+fn a_mountain_range_fills_the_terrain_and_falls_off_at_its_edges() {
+    for style in ["basic", "eroded", "stratified", "alpine"] {
+        for bulk in ["low", "medium", "high"] {
+            let json = format!(r#"{{ "nodes": {{ "m": {{ "type": "mountain.full_range", "params": {{ "style": "{style}", "bulk": "{bulk}", "height": 200 }} }} }} }}"#);
+            let g = whole(&compiled_at(&json, 2048), "m", None, 2);
+            let (lo, hi) = g.range();
+            assert!(lo >= 0.0 && hi <= 230.0 && hi > 120.0, "{style} {bulk}: {lo}..{hi}");
+            // A range over the whole terrain, not one mountain in its middle.
+            let n = g.rect.w as i32;
+            let quarters = [(n / 4, n / 4), (3 * n / 4, n / 4), (n / 4, 3 * n / 4), (3 * n / 4, 3 * n / 4)];
+            let around = |cx: i32, cz: i32| (-n / 8..n / 8).flat_map(|dz| (-n / 8..n / 8).map(move |dx| (dx, dz))).map(|(dx, dz)| g.at(cx + dx, cz + dz)).fold(f32::MIN, f32::max);
+            let filled = quarters.iter().filter(|&&(x, z)| around(x, z) > 0.3 * hi).count();
+            assert!(filled >= 3, "{style} {bulk}: high ground in {filled} quarters of 4");
+            assert!(border_high(&g) < 0.05 * hi, "{style} {bulk}: {} at the edges", border_high(&g));
+        }
+    }
+    // Walls: the relief runs on to the edges.
+    let g = whole(&compiled_at(r#"{ "nodes": { "m": { "type": "mountain.full_range", "params": { "edges": "walls", "height": 200 } } } }"#, 2048), "m", None, 2);
+    assert!(border_high(&g) > 60.0, "{}", border_high(&g));
+}
+
+/// The largest jump between neighbouring samples that the steps on
+/// either side do not lead up to: a seam, not a steep slope.
+fn worst_jump(g: &Grid) -> f32 {
+    let mut worst = 0.0f32;
+    let (x0, z0, x1, z1) = (g.rect.x, g.rect.z, g.rect.x1(), g.rect.z1());
+    for z in z0 + 1..z1 - 2 {
+        for x in x0 + 1..x1 - 2 {
+            let dx = |x: i32| (g.at(x + 1, z) - g.at(x, z)).abs();
+            let dz = |z: i32| (g.at(x, z + 1) - g.at(x, z)).abs();
+            worst = worst.max(dx(x) - 2.0 * dx(x - 1).max(dx(x + 1))).max(dz(z) - 2.0 * dz(z - 1).max(dz(z + 1)));
+        }
+    }
+    worst
+}
+
+#[test]
+fn a_mountain_range_has_no_seam() {
+    for style in ["basic", "eroded", "stratified", "alpine"] {
+        let c = compiled_at(&format!(r#"{{ "nodes": {{ "m": {{ "type": "mountain.full_range", "params": {{ "height": 200, "style": "{style}" }} }} }} }}"#), 2048);
+        let j = worst_jump(&whole(&c, "m", None, 0));
+        assert!(j < 2.0, "{style}: {j}");
+    }
+}
+
+#[test]
+fn a_drawn_range_can_fall_off_at_the_edges() {
+    let json = |edges: &str| format!(r#"{{ "nodes": {{ "r": {{ "type": "mountain.range", "params": {{ "edges": "{edges}", "base": 0, "width": 3000 }} }} }} }}"#);
+    let walls = whole(&compiled(&json("walls")), "r", None, 3);
+    let falloff = whole(&compiled(&json("falloff")), "r", None, 3);
+    assert!(border_high(&walls) > 50.0 && border_high(&falloff) < 1.0, "{} {}", border_high(&walls), border_high(&falloff));
+    // Left out, Edges is Walls: graphs made before make the same terrain.
+    let default = whole(&compiled(r#"{ "nodes": { "r": { "type": "mountain.range", "params": { "base": 0, "width": 3000 } } } }"#), "r", None, 3);
+    assert_eq!(default.data, walls.data);
+}

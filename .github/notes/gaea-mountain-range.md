@@ -1,0 +1,3 @@
+**Mountain range: a whole range at once**
+
+A new Mountain range node fills the terrain with a range of mountains: ridges and summits with gullies down every flank, rugged at every scale as if already worn a little. Like the Mountain node it takes only Scale, Height, a Style (Basic, Eroded, Stratified, Alpine), a Bulk (Low, Medium, High) and a Seed. Its new Edges setting eases the relief down before the terrain's edges (Fall off, the default) or runs it on to them (Walls). The node that follows a line drawn on the terrain is now called Drawn range; it gains Edges too, set to Walls so that existing graphs make the same terrain. In MassifScript, `MountainRange` now names the new node and `DrawnRange` the drawn one.

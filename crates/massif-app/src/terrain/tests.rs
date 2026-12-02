@@ -258,7 +258,8 @@ fn the_search_finds_nodes() {
     use massif_terrain::registry::PortKind;
     assert_eq!(super::canvas::find("alp", None)[0].id, "mountain.alpine");
     assert_eq!(super::canvas::find("therm", None)[0].id, "erosion.thermal");
-    assert!(super::canvas::find("mtnrange", None).iter().any(|s| s.id == "mountain.range"));
+    assert!(super::canvas::find("mtnrange", None).iter().any(|s| s.id == "mountain.full_range"));
+    assert!(super::canvas::find("drawn", None).iter().any(|s| s.id == "mountain.range"));
     let takes_terrain = super::canvas::find("", Some(PortKind::Terrain));
     assert!(takes_terrain.iter().any(|s| s.id == "output.map"));
     assert!(takes_terrain.iter().all(|s| s.inputs.iter().any(|i| PortKind::Terrain.conversion(i.kind).is_some()) || s.open_inputs.is_some()));
