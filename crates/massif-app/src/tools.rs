@@ -784,6 +784,8 @@ pub struct ToolState {
     pub travel: crate::travel::Travel,
     /// "Select by": what, and its limits.
     pub select_by: crate::select::SelectBy,
+    /// "Around blocks": what the selection grows around or leaves out.
+    pub select_near: Option<massif_core::keep_away::KeepAway>,
     /// The Structure tool: what it places and how.
     pub structure: crate::structure_tool::StructureSettings,
     /// The village brush: its theme, walls and density.
@@ -1421,6 +1423,7 @@ impl Default for ToolState {
             measure: Default::default(),
             travel: Default::default(),
             select_by: Default::default(),
+            select_near: None,
             structure: Default::default(),
             village: Default::default(),
             building: Default::default(),

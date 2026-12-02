@@ -1,0 +1,3 @@
+**Keep brushes away from blocks**
+
+Brush options have a new filter, Keep away: list what the brush must stay clear of — any structure, every fence, wall or path, one block the map's structures set, water, a terrain or a layer — and a distance in blocks, and the brush does nothing that close, with an optional soft edge beyond. It works with every brush that follows the filters (trees and objects, ground covers, paint, raise and lower…), and the brush outline hatches the columns it leaves alone. Edit ▸ Populate whole map has the same setting, on Any structure at first, so that the villages it lays keep their fences and paths clear of trees; and the selection tools can grow the selection around such blocks, or take them out of it.

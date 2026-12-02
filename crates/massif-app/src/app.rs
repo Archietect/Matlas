@@ -6066,9 +6066,10 @@ impl MassifApp {
                 let heights = self.doc.heights(&cui.ctx().clone());
                 let sea = self.doc.world.meta.sea_level;
                 let sculpt_3d = shown.contains(&EditorKind::Sculpt3d);
+                let structures = self.doc.dimension().structures.clone();
                 scrolled(&mut cui, &mut |ui| {
                     let light = self.settings.light as f32 * 22.5;
-                    panels::brush_settings(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, min_y, max_y, light, heights.as_deref(), sea, sculpt_3d)
+                    panels::brush_settings(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, min_y, max_y, light, heights.as_deref(), sea, sculpt_3d, &structures)
                 })
             }
             EditorKind::Brushes => {
@@ -9712,6 +9713,10 @@ mod water_ux_tests;
 #[cfg(test)]
 #[path = "brush_edge_tests.rs"]
 mod brush_edge_tests;
+
+#[cfg(test)]
+#[path = "keep_away_tests.rs"]
+mod keep_away_tests;
 
 #[cfg(test)]
 #[path = "reference_tests.rs"]
