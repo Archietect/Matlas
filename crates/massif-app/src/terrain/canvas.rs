@@ -2300,6 +2300,10 @@ pub fn entries(doc: &massif_terrain::model::Graph) -> Vec<Entry> {
     // copies one into the document (see `TerrainPanel::add_installed`).
     for c in crate::workshop::composites() {
         let comp = &c.component;
+        // Once copied into the document, the document's copy stands for it.
+        if doc.components.values().any(|d| d.label == comp.label && d.nodes == comp.nodes) {
+            continue;
+        }
         let family = Family::ALL.into_iter().find(|f| f.label().eq_ignore_ascii_case(&comp.category)).unwrap_or(Family::Shape);
         let takes = comp.inputs.iter().map(|i| PortKind::from_id(&i.kind).unwrap_or(PortKind::Height)).collect();
         let summary = if comp.summary.is_empty() { c.package.clone() } else { format!("{} ({})", comp.summary, c.package) };

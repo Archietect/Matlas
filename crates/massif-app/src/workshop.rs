@@ -1,6 +1,7 @@
 //! The Workshop: the top bar's Workshop button and File ▸ Workshop…, the
-//! window where the community's content is discovered and installed (village
-//! packs, structures, brushes, trees, materials, node graphs, maps…), updated
+//! window where the community's content is discovered and installed
+//! (brushes, trees, materials, node graphs, structures, maps; village and
+//! architecture packs with 1.5), updated
 //! and removed (see `docs/packages.md` and `docs/workshop-design.md`). What is
 //! installed is used through the tools (and, later, the shared Asset
 //! Library), not from here: Installed only lists it, to update or remove.
@@ -120,19 +121,6 @@ pub fn composites() -> Vec<InstalledComposite> {
 /// The brush packs' folders of brushes, named after their package.
 pub fn brush_dirs() -> Vec<(String, PathBuf)> {
     installed(Kind::BrushPack).into_iter().map(|i| (i.name, i.dir.join("brushes"))).filter(|(_, d)| d.is_dir()).collect()
-}
-
-/// The village packs' themes, each read as a pack of its own (its folder's
-/// name names it in the maps that use it).
-pub fn village_dirs() -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    for i in installed(Kind::VillagePack) {
-        let Ok(read) = std::fs::read_dir(i.dir.join("village")) else { continue };
-        let mut themes: Vec<PathBuf> = read.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
-        themes.sort();
-        out.extend(themes);
-    }
-    out
 }
 
 /// The trees' and materials' `.massifpack` files, for the Packs panel.
@@ -628,6 +616,7 @@ fn browse_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
     let shown = index.search(&w.query, w.kind);
     if shown.is_empty() {
         let text = match w.kind {
+            Some(k) if k.comes_with() == Some("1.5") && w.query.trim().is_empty() => tr!("This category comes with Massif 1.5."),
             Some(k) if !k.supported() && w.query.trim().is_empty() => tr!("This category comes with a later version of Massif."),
             _ if w.query.trim().is_empty() => tr!("Nothing in this category yet."),
             _ => tr!("Nothing matches."),
@@ -761,7 +750,8 @@ fn action_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, rect: Rect) -> boo
     if let Some(f) = w.busy_with(&p.id) {
         crate::widgets::progress(&mut child, Some(f), 110.0);
     } else if !p.kind.supported() {
-        child.label(RichText::new(tr!("Coming later")).size(12.0).color(pal.weak));
+        let text = if p.kind.comes_with() == Some("1.5") { tr!("Comes with Massif 1.5") } else { tr!("Coming later") };
+        child.label(RichText::new(text).size(12.0).color(pal.weak));
     } else if let Some(v) = installed {
         let newer = best.is_some_and(|b| b.semver() > massif_core::package::parse_version(&v));
         if newer {
@@ -1008,7 +998,7 @@ fn installed_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
     }
     let entries: Vec<massif_packages::Entry> = w.store.as_ref().map(|s| s.entries().cloned().collect()).unwrap_or_default();
     if entries.is_empty() {
-        empty(ui, body, tr!("Nothing installed yet. What you install is used from the tools: brushes in the brushes panel, village packs in the village brush, trees and materials in the Packs panel, composite nodes in the Node Library."), false, w);
+        empty(ui, body, tr!("Nothing installed yet. What you install is used from the tools: brushes in the brushes panel, trees and materials in the Packs panel, composite nodes in the Node Library."), false, w);
         return;
     }
     egui::ScrollArea::vertical().id_salt("extensions installed").max_height(body).show(ui, |ui| {

@@ -1,5 +1,5 @@
 //! The Workshop window over a local index of three packages (brushes, a
-//! node graph, a village pack): browse,
+//! node graph, materials): browse,
 //! install, the package's page, Installed, then the index gone (offline).
 //! Renders each with MASSIF_SNAPSHOT_DIR.
 
@@ -54,7 +54,7 @@ const GRAPH: &str = r#"{"format":"massif-terrain","version":1,"nodes":{},"ui":{}
 
 /// Publish a package into `site`: its zip, its pictures, its index entry.
 fn publish(site: &Path, id: &str, name: &str, kind: &str, summary: &str, files: &[(&str, Vec<u8>)], colours: ([u8; 3], [u8; 3])) -> serde_json::Value {
-    let manifest = format!(r#"{{"format":1,"id":"{id}","name":"{name}","version":"1.0.0","kind":"{kind}","summary":"{summary}","authors":[{{"name":"Massif","github":"M-U-C-K-A"}}],"licence":"CC0-1.0","massif":">=1.4.0","tags":["christmas","winter"],"previews":["previews/1.png"]}}"#);
+    let manifest = format!(r#"{{"format":1,"id":"{id}","name":"{name}","version":"1.0.0","kind":"{kind}","summary":"{summary}","authors":[{{"name":"Massif","github":"M-U-C-K-A"}}],"licence":"CC0-1.0","massif":">=1.4.0","tags":["winter","snow"],"previews":["previews/1.png"]}}"#);
     let preview = picture(640, 360, colours.0, colours.1);
     let mut z = massif_core::zip::Writer::default();
     z.add("massif-package.json", manifest.as_bytes());
@@ -69,29 +69,30 @@ fn publish(site: &Path, id: &str, name: &str, kind: &str, summary: &str, files: 
     std::fs::write(site.join(format!("{id}.png")), &preview).unwrap();
     std::fs::write(site.join(format!("{id}.md")), format!("# {name}\n\n{summary}\n\n## What it holds\n\n- Made for the **winter** maps.\n- Free to use for anything.\n")).unwrap();
     serde_json::json!({
-        "id": id, "name": name, "summary": summary, "kind": kind, "authors": [{"name": "Massif"}], "licence": "CC0-1.0", "tags": ["christmas", "winter"],
+        "id": id, "name": name, "summary": summary, "kind": kind, "authors": [{"name": "Massif"}], "licence": "CC0-1.0", "tags": ["winter", "snow"],
         "latest": "1.0.0", "official": true,
         "versions": [{"version": "1.0.0", "name": name, "summary": summary, "massif": ">=1.4.0", "url": file, "sha256": massif_packages::sha256_hex(&zip), "size": zip.len(),
             "previews": [format!("{id}.png")], "readme": format!("{id}.md")}]
     })
 }
 
-/// The three Christmas packages in a local index; its file.
+/// A `.massifpack` of one terrain mix: a material pack's content.
+fn materials() -> Vec<u8> {
+    use massif_core::pack_file::Pack;
+    let mut reg = massif_core::Registry::vanilla();
+    let terrain = massif_core::packs::MATERIAL_MIXES.iter().find(|m| m.name == "Grey cliff strata").unwrap().install(&mut reg).0;
+    let content = Pack::gather(&reg, &[], &[terrain], &[]);
+    Pack { name: "Winter Materials".into(), author: "Massif".into(), description: String::new(), made_with: "1.4.0".into(), preview: None, content }.to_bytes()
+}
+
+/// Three packages in a local index; its file.
 fn site() -> PathBuf {
     let site = temp("site");
     let brush = picture(256, 256, [0, 0, 0], [40, 40, 40]);
-    let mut stall = Vec::new();
-    {
-        // A structure file's gzip header is enough for the check.
-        use std::io::Write;
-        let mut g = flate2::write::GzEncoder::new(&mut stall, flate2::Compression::default());
-        g.write_all(&[10, 0, 0, 0]).unwrap();
-        g.finish().unwrap();
-    }
     let packages = vec![
-        publish(&site, "massif.christmas-brushes", "Christmas Brushes", "brush-pack", "A snowflake, a star, a fir tree and a snow drift to paint and sculpt with.", &[("brushes/snowflake.png", brush.clone()), ("brushes/star.png", brush)], ([22, 34, 58], [60, 80, 120])),
+        publish(&site, "massif.winter-brushes", "Winter Brushes", "brush-pack", "Snow, ice, frost and conifers to paint and sculpt with.", &[("brushes/snowflake.png", brush.clone()), ("brushes/fir.png", brush)], ([22, 34, 58], [60, 80, 120])),
         publish(&site, "massif.winter-range", "Winter Range", "graph-template", "A snowy range with glacial troughs, to start a winter map from.", &[("graphs/winter-range.terrain.json", GRAPH.as_bytes().to_vec())], ([86, 99, 74], [217, 222, 227])),
-        publish(&site, "massif.christmas-market", "Christmas Market", "village-pack", "Striped market stalls, lampposts and a decorated tree round the square of a winter village.", &[("village/Christmas Market/market/stall_red.nbt", stall)], ([150, 28, 36], [90, 20, 26])),
+        publish(&site, "massif.winter-materials", "Winter Materials", "material-pack", "Grey cliff strata for snowy faces.", &[("pack.massifpack", materials())], ([150, 160, 170], [90, 96, 104])),
     ];
     let index = serde_json::json!({"format": 1, "generated": "2026-12-02T12:00:00Z", "packages": packages});
     let path = site.join("index.json");
@@ -132,24 +133,23 @@ fn extensions_browse_install_page_and_offline() {
     wait(&mut h, |s| s.workshop.update_count() == 0 && h_index_read(s));
     h.run_steps(30);
     save(&mut h, "workshop-browse");
-    assert!(h.query_all_by_label_contains("Christmas Brushes").next().is_some());
+    assert!(h.query_all_by_label_contains("Winter Brushes").next().is_some());
 
     // Install the brushes: a click, a download, the folder in place.
     h.get_all_by_label("Install").next().expect("an Install button").click();
     wait(&mut h, |_| !crate::workshop::installed(Kind::BrushPack).is_empty());
-    assert!(root.join("massif.christmas-brushes/1.0.0/brushes/snowflake.png").is_file());
+    assert!(root.join("massif.winter-brushes/1.0.0/brushes/snowflake.png").is_file());
     assert_eq!(crate::workshop::brush_dirs().len(), 1);
     h.run_steps(10);
     save(&mut h, "workshop-installed-card");
 
-    // The village pack: its theme becomes a pack the village brush reads.
-    h.state_mut().workshop.page = Some(Id::parse("massif.christmas-market").unwrap());
+    // The materials: their pack joins the Packs panel's.
+    h.state_mut().workshop.page = Some(Id::parse("massif.winter-materials").unwrap());
     h.run_steps(30);
     save(&mut h, "workshop-page");
     h.get_all_by_label("Install").next().expect("the page's Install").click();
-    wait(&mut h, |_| !crate::workshop::village_dirs().is_empty());
-    assert!(crate::workshop::village_dirs()[0].ends_with("Christmas Market"));
-    assert!(h.state().tools.village.all_packs().iter().any(|p| p.ends_with("Christmas Market")));
+    wait(&mut h, |_| !crate::workshop::layer_pack_files().is_empty());
+    assert!(crate::workshop::layer_pack_files()[0].ends_with("massif.winter-materials/1.0.0/pack.massifpack"));
 
     // Installed.
     {
@@ -159,7 +159,7 @@ fn extensions_browse_install_page_and_offline() {
     }
     h.run_steps(20);
     save(&mut h, "workshop-installed");
-    assert!(h.query_all_by_label_contains("Christmas Market").next().is_some());
+    assert!(h.query_all_by_label_contains("Winter Materials").next().is_some());
 
     // The index gone: the list read before is shown, and said to be old.
     std::fs::remove_file(&index).unwrap();
@@ -175,10 +175,10 @@ fn extensions_browse_install_page_and_offline() {
     assert!(h.query_all_by_label_contains("Offline").next().is_some());
 
     // Remove: the brushes go, the folder with them.
-    h.state_mut().workshop.remove_now(&Id::parse("massif.christmas-brushes").unwrap());
+    h.state_mut().workshop.remove_now(&Id::parse("massif.winter-brushes").unwrap());
     h.run_steps(3);
     assert!(crate::workshop::installed(Kind::BrushPack).is_empty());
-    assert!(!root.join("massif.christmas-brushes").exists());
+    assert!(!root.join("massif.winter-brushes").exists());
     let _ = std::fs::remove_dir_all(root);
     let _ = std::fs::remove_dir_all(index.parent().unwrap());
 }
@@ -187,10 +187,12 @@ fn h_index_read(s: &MassifApp) -> bool {
     s.workshop.has_index()
 }
 
-/// The Workshop over the community's live index (or MASSIF_PACKAGE_INDEX),
-/// for screenshots: the top bar, Browse, a page, Installed, the installed
-/// brushes in the brushes panel. Runs with MASSIF_SNAPSHOT_DIR and
-/// MASSIF_WORKSHOP_LIVE=1 (it reaches the network).
+/// The Workshop step by step over the community's live index (or
+/// MASSIF_PACKAGE_INDEX), for a showcase: the button, Browse, a category, a
+/// package's page, installing and installed, the brushes in their panel,
+/// Winter Colours in the Node Library and in a graph, Installed and Updates,
+/// a category that comes with 1.5. Numbered PNGs in MASSIF_SNAPSHOT_DIR;
+/// runs with MASSIF_WORKSHOP_LIVE=1 (it reaches the network).
 #[test]
 fn workshop_live_renders() {
     let (Some(dir), Some(_)) = (std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from), std::env::var_os("MASSIF_WORKSHOP_LIVE")) else {
@@ -198,6 +200,13 @@ fn workshop_live_renders() {
     };
     let root = temp("live");
     let mut h = harness_sized(vec2(1440.0, 900.0));
+    let settle = |h: &mut H, n: usize| {
+        for _ in 0..n {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    let shot = |h: &mut H, name: &str| h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
     {
         let ctx = h.ctx.clone();
         let s = h.state_mut();
@@ -205,44 +214,92 @@ fn workshop_live_renders() {
         s.workshop.refresh(&ctx);
     }
     wait(&mut h, |s| s.workshop.has_index());
-    h.run_steps(10);
-    // The top bar, its right end.
-    let shot = h.render().unwrap();
-    let (w, ppp) = (shot.width(), h.ctx.pixels_per_point());
-    image::imageops::crop_imm(&shot, w - (760.0 * ppp) as u32, 0, (760.0 * ppp) as u32, (56.0 * ppp) as u32).to_image().save(dir.join("workshop-top-bar.png")).unwrap();
+    settle(&mut h, 10);
+    // 1. The button, beside Versions.
+    let full = h.render().unwrap();
+    let ppp = h.ctx.pixels_per_point();
+    image::imageops::crop_imm(&full, full.width() - (760.0 * ppp) as u32, 0, (760.0 * ppp) as u32, (56.0 * ppp) as u32).to_image().save(dir.join("01-workshop-button.png")).unwrap();
+    // 2. The window: cards, search, categories.
     let ctx = h.ctx.clone();
     h.state_mut().command(&ctx, crate::menu::Command::Workshop);
-    // The pictures come from the network: give them time.
-    for _ in 0..240 {
-        h.step();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+    settle(&mut h, 240);
+    shot(&mut h, "02-workshop-browse");
+    // 3. A category.
+    h.state_mut().workshop.kind = Some(Kind::BrushPack);
+    settle(&mut h, 60);
+    shot(&mut h, "03-category-brushes");
+    // 4. A package's page.
+    {
+        let s = h.state_mut();
+        s.workshop.kind = None;
+        s.workshop.page = Some(Id::parse("massif.winter-brushes").unwrap());
     }
-    h.render().unwrap().save(dir.join("workshop-browse.png")).unwrap();
-    h.state_mut().workshop.page = Some(Id::parse("massif.christmas-brushes").unwrap());
-    for _ in 0..240 {
-        h.step();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    h.render().unwrap().save(dir.join("workshop-page.png")).unwrap();
+    settle(&mut h, 240);
+    shot(&mut h, "04-package-page");
+    // 5. Installing, then installed.
     h.get_all_by_label("Install").next().expect("Install").click();
+    h.step();
+    h.step();
+    shot(&mut h, "05a-installing");
     wait(&mut h, |_| !crate::workshop::installed(Kind::BrushPack).is_empty());
+    settle(&mut h, 30);
+    shot(&mut h, "05b-installed");
+    // Winter Colours too, for the Node Library.
+    h.state_mut().workshop.page = Some(Id::parse("massif.winter-colours").unwrap());
+    settle(&mut h, 60);
+    h.get_all_by_label("Install").next().expect("Install").click();
+    wait(&mut h, |_| !crate::workshop::composites().is_empty());
+    settle(&mut h, 30);
+    // 8. Installed and Updates.
     {
         let s = h.state_mut();
         s.workshop.page = None;
         s.workshop.section = crate::workshop::Section::Installed;
     }
-    for _ in 0..120 {
-        h.step();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+    settle(&mut h, 120);
+    shot(&mut h, "08a-installed-list");
+    h.state_mut().workshop.section = crate::workshop::Section::Updates;
+    settle(&mut h, 30);
+    shot(&mut h, "08b-updates");
+    // 9. A category that comes with 1.5.
+    {
+        let s = h.state_mut();
+        s.workshop.section = crate::workshop::Section::Browse;
+        s.workshop.kind = Some(Kind::VillagePack);
     }
-    h.render().unwrap().save(dir.join("workshop-installed.png")).unwrap();
-    // The brushes, in their panel, after the window closes.
+    settle(&mut h, 30);
+    shot(&mut h, "09-village-packs-1.5");
+    assert!(h.query_all_by_label_contains("Massif 1.5").next().is_some());
+    // 6. The brushes, in their panel.
     h.state_mut().dialog = None;
     h.state_mut().brushes = crate::brushes::BrushLibrary::new(None, crate::workshop::brush_dirs());
     h.state_mut().brushes.load_now();
     h.state_mut().show_editor(crate::layout::EditorKind::CustomBrushes);
-    h.run_steps(30);
-    h.render().unwrap().save(dir.join("workshop-brushes-in-use.png")).unwrap();
+    settle(&mut h, 30);
+    shot(&mut h, "06-brushes-panel");
+    // 7. Winter Colours in the Node Library, then in a graph.
+    h.state_mut().layout.show_side(crate::layout::Side::Terrain);
+    settle(&mut h, 30);
+    if let Some(p) = h.state_mut().terrain_panel.as_mut() {
+        p.library_query = "Snowfield".into();
+    }
+    settle(&mut h, 30);
+    shot(&mut h, "07a-node-library");
+    let key = crate::workshop::composites().into_iter().find(|c| c.key.ends_with("/snowfield")).expect("Snowfield installed").key;
+    if let Some(p) = h.state_mut().terrain_panel.as_mut() {
+        p.library_query.clear();
+        // A relief, coloured by Snowfield, its colours to the output.
+        let output = p.document().nodes.iter().find(|(_, n)| n.kind.starts_with("output.")).map(|(id, _)| id.clone()).expect("an output");
+        let at = p.document().ui.get(&output).map_or([0.0, 0.0], |u| u.pos);
+        let relief = p.add_node("mountain.alpine", [at[0] - 560.0, at[1] - 40.0]);
+        let id = p.add_installed(&key, [at[0] - 280.0, at[1] + 60.0]).expect("added");
+        p.op(massif_terrain::format::Op::Link { from: relief.clone(), to: id.clone(), input: "height".into() }).expect("linked");
+        p.op(massif_terrain::format::Op::Link { from: relief.clone(), to: output.clone(), input: "height".into() }).expect("height to the output");
+        let _ = p.op(massif_terrain::format::Op::Link { from: format!("{id}.color"), to: output.clone(), input: "albedo".into() });
+        p.selected = vec![id];
+    }
+    settle(&mut h, 600);
+    shot(&mut h, "07b-in-a-graph");
     let _ = std::fs::remove_dir_all(root);
 }
 

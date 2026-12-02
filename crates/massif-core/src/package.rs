@@ -171,7 +171,16 @@ impl Kind {
     /// and installed. The others are reserved for the versions that bring
     /// them.
     pub fn supported(self) -> bool {
-        matches!(self, Kind::VillagePack | Kind::Structure | Kind::BrushPack | Kind::TreePack | Kind::MaterialPack | Kind::GraphTemplate | Kind::Map)
+        matches!(self, Kind::Structure | Kind::BrushPack | Kind::TreePack | Kind::MaterialPack | Kind::GraphTemplate | Kind::Map)
+    }
+
+    /// The version of Massif that brings it, for those not supported yet.
+    pub fn comes_with(self) -> Option<&'static str> {
+        match self {
+            Kind::VillagePack | Kind::ArchitecturePack => Some("1.5"),
+            Kind::Preset | Kind::Shader | Kind::Extension => Some("a later version"),
+            _ => None,
+        }
     }
 
     /// Whether this Massif can use it once installed.
@@ -669,6 +678,7 @@ fn check_kind(rep: &mut Report, dir: &Path, m: &Manifest, files: &[String]) {
         }
         Kind::Preset | Kind::Shader => rep.error(format!("{} come with a later version of Massif: they cannot be published yet", m.kind.plural().to_lowercase())),
         Kind::VillagePack => {
+            rep.error("village packs come with Massif 1.5, whose villages define their format: they cannot be published yet");
             let schems: Vec<_> = under("village").into_iter().filter(|f| SCHEMATICS.contains(&ext(f).as_str())).collect();
             if schems.is_empty() {
                 rep.error("a village pack holds its themes under village/: type folders of schematics");
@@ -790,11 +800,11 @@ mod tests {
 
     #[test]
     fn ids_and_paths() {
-        assert!(Id::parse("massif.christmas-brushes").is_some_and(|i| i.is_official() && i.name() == "christmas-brushes"));
+        assert!(Id::parse("massif.winter-brushes").is_some_and(|i| i.is_official() && i.name() == "winter-brushes"));
         for bad in ["Massif.x", "massif", "massif.", ".x", "a.b.c", "a.-b", "a b.c"] {
             assert!(Id::parse(bad).is_none(), "{bad}");
         }
-        assert!(safe_path("brushes/Snow/drift_1.png") && safe_path("village/Christmas Market/market/stall (1).nbt"));
+        assert!(safe_path("brushes/Snow/drift_1.png") && safe_path("village/Alpine Hamlet/market/stall (1).nbt"));
         for bad in ["../x", "/x", ".hidden", "a/.b", "a//b", "-x", "a\\b", " x", "a/b:c"] {
             assert!(!safe_path(bad), "{bad}");
         }

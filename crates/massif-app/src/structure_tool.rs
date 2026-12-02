@@ -988,7 +988,7 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
         }
     }
 
-    let themes = tools.village.rt.themes(&tools.village.all_packs());
+    let themes = tools.village.rt.themes(&tools.village.packs);
     // The village selected on the map, whose theme the list shows and a
     // click in it changes: it is built again of the theme picked.
     let picked = tools.structure.selected.and_then(|id| doc.dimension().structures.iter().find(|s| s.id == id).and_then(|s| Some((id, recipe_of(s)?)))).filter(|(_, r)| matches!(r, Recipe::Village { .. }));
@@ -1511,14 +1511,7 @@ impl VillageSettings {
 
     /// The theme a recipe names, among those offered.
     pub fn theme_named(&self, pack: &str, name: &str) -> Option<massif_structures::village::Theme> {
-        self.rt.themes(&self.all_packs()).into_iter().find(|t| t.pack == pack && t.name == name)
-    }
-
-    /// The packs added and the village packs installed from the Workshop.
-    pub fn all_packs(&self) -> Vec<PathBuf> {
-        let mut all = self.packs.clone();
-        all.extend(crate::workshop::village_dirs().into_iter().filter(|d| !self.packs.contains(d)));
-        all
+        self.rt.themes(&self.packs).into_iter().find(|t| t.pack == pack && t.name == name)
     }
 
 }

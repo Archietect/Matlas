@@ -17,8 +17,10 @@ Those come with the paid phase and are left out on purpose.
   *File ▸ Workshop…*.
 - Its categories: Village Packs, Architecture Packs, Structures, Brushes,
   Trees, Materials, Presets, Node graphs, Shaders, Extensions, Maps. In 1.4
-  the ones Massif can use are published; Architecture Packs, Presets, Shaders
-  and Extensions are listed as coming later.
+  the ones whose format is stable are published (Brushes, Trees, Materials,
+  Node graphs, Structures, Maps); Village and Architecture Packs are listed as
+  coming with 1.5, whose villages define them; Presets, Shaders and Extensions
+  later.
 - The **Workshop discovers and installs**; the **Asset Library** consults and
   uses what is installed. Its *Installed* tab only lists packages to update
   or remove them.
@@ -38,7 +40,7 @@ the content on the right.
 ┌ Workshop ───────────────────────────────────── [ Search the Workshop ] ✕ ┐
 │  Browse            │  ╭──────────────────╮ ╭──────────────────╮           │
 │  Installed     2   │  │ [ preview 16:9 ] │ │ [ preview 16:9 ] │           │
-│  Categories        │  │ Christmas Brushes│ │ Christmas Market │           │
+│  Categories        │  │ Winter Brushes   │ │ Winter Colours   │           │
 │  Village Packs     │  │ Official Massif ·│ │ Official Massif ·│           │
 │  Structures        │  │ A snowflake, a … │ │ Striped market … │           │
 │  Brushes           │  │        [Install] │ │      ✓ Installed │           │
@@ -69,8 +71,8 @@ One shared component that shows what is available locally — installed
 packages, Massif's own content, the user's own creations and favourites —
 filtered by the context that opens it, instead of a library per tool:
 
-- the village brush opens it on Village Packs (and, later, the Building tool
-  on Architecture Packs, Structures and building models);
+- in 1.5, the Village tool on Village Packs and the Building tool on
+  Architecture Packs, Structures and building models;
 - the Structures tool on Structures;
 - the brushes panel on Brushes; the Packs panel on Trees and Materials;
 - the Terrain Generator's *New from template* on Node graphs (whose
@@ -81,8 +83,8 @@ It reuses the Workshop's card and row widgets (`workshop::card_ui`,
 `list_row`, moved to a shared module), reads `massif_packages::Store` and
 Massif's built-in content through one trait (`AssetSource`: name, category,
 picture, folder), and returns the item picked to the tool. Until it comes,
-the tools read installed packages directly (brushes, village packs, trees,
-materials); structures, node graphs and maps are installed and kept for it.
+the tools read installed packages directly (brushes, trees, materials,
+composites); structures, node graphs and maps are installed and kept for it.
 Estimate: 6 h for the component and the four first contexts.
 
 ## The Rust side
@@ -96,7 +98,7 @@ Estimate: 6 h for the component and the four first contexts.
 | `massif-packages` (new crate) | The store on disk and the registry: `Store` (install, update, remove, list, verify), `Index` (parse, search, resolve dependencies), the download with `ureq` (already a dependency of the app), SHA-256 with `ring` (already in the tree through rustls). No egui. Tested without a network with a local index and zips. |
 | `massif-cli` | `check-package <folder>` (prints what `massif_pkg.py check` prints; the CI may switch to it once a release ships it), `package pack <folder>`, `package install <id> [--version V]`, `package list`. |
 | `massif-app::workshop` | The Workshop window, the top bar's button, the background refresh, and the list of what is installed that the tools read. |
-| `massif-app` tools | The brushes panel (brush packs), the village brush (village packs), the Packs panel (trees, materials) read what is installed through `workshop::installed(kind)`, until the Asset Library serves them. |
+| `massif-app` tools | The brushes panel (brush packs), the Packs panel (trees, materials), the Node Library (node graphs' composites) read what is installed through `workshop::installed(kind)`, until the Asset Library serves them. |
 | `massif-script` | Permissions applied to package code (below). |
 
 ### The store
@@ -170,7 +172,7 @@ version; when none does, the plan fails naming the packages that disagree.
 `World` gets `packages: BTreeMap<Id, Version>` (saved in the `.massif`, empty
 for old maps, ignored by old versions of Massif): what the map's content came
 from (a village theme, a structure, an object layer from a tree pack). On
-opening, a missing package shows a bar *This map uses Christmas Market 0.1.0.
+opening, a missing package shows a bar *This map uses Alpine Hamlet 1.0.0.
 Install it?*; the map opens and works without it, with what it already holds.
 
 ### Code: sandbox and permissions
@@ -208,7 +210,7 @@ they open a pull request.
 Built: `massif-core::zip`, `massif-core::package`, the `massif-packages`
 crate (index, store, install, update, remove, verify), `massif-cli
 check-package` and `package`, the Workshop window and button, the tools
-reading brushes, village packs, trees and materials, and the Node Library
+reading brushes, trees and materials, and the Node Library
 offering the composites of installed node graphs (copied into the graph when
 picked). Tested end to end against
 the published index.

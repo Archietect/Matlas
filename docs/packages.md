@@ -1,9 +1,9 @@
 # Packages
 
 A **package** is anything made for Massif that can be shared, installed,
-updated and removed as one: a village pack, structures, brushes, trees,
-materials, a node graph to start from, a complete map (and later
-architecture packs, presets, shaders and extensions). Every package is a folder with a manifest, `massif-package.json`,
+updated and removed as one: brushes, trees, materials, node graphs and
+composite nodes, structures, a complete map (village and architecture packs
+with 1.5; presets, shaders and extensions later). Every package is a folder with a manifest, `massif-package.json`,
 that says what it is, who made it, which version it is and what it needs.
 
 The **Workshop** (its button at the top right of Massif, beside Versions)
@@ -22,7 +22,7 @@ such as VS Code check a manifest as you type it when its first line is
 ## A package is a folder
 
 ```
-christmas-brushes/                  the package
+winter-brushes/                     the package
   massif-package.json               its manifest
   README.md                         what it is, shown on its page (optional)
   icon.png                          square, 256 × 256 (optional)
@@ -44,15 +44,15 @@ package and version, and never runs or reads anything outside it.
 {
   "$schema": "https://m-u-c-k-a.github.io/Massif-extensions/schema/massif-package.schema.json",
   "format": 1,
-  "id": "massif.christmas-brushes",
-  "name": "Christmas Brushes",
+  "id": "massif.winter-brushes",
+  "name": "Winter Brushes",
   "version": "1.0.0",
   "kind": "brush-pack",
   "summary": "Snowflakes, stars, fir trees and snow drifts to paint with.",
   "authors": [{ "name": "Massif", "github": "M-U-C-K-A" }],
   "licence": "CC-BY-4.0",
   "massif": ">=1.4.0",
-  "tags": ["christmas", "winter", "snow"],
+  "tags": ["winter", "snow", "ice"],
   "icon": "icon.png",
   "previews": ["previews/1.png"]
 }
@@ -61,7 +61,7 @@ package and version, and never runs or reads anything outside it.
 | Field | Required | What it says |
 |---|---|---|
 | `format` | yes | The version of this manifest format: `1`. |
-| `id` | yes | `namespace.name`, lowercase letters, digits and hyphens: `massif.christmas-brushes`. The namespace is the author's (one per creator, see [Namespaces](#namespaces)); the id never changes once published. |
+| `id` | yes | `namespace.name`, lowercase letters, digits and hyphens: `massif.winter-brushes`. The namespace is the author's (one per creator, see [Namespaces](#namespaces)); the id never changes once published. |
 | `name` | yes | The name shown, up to 64 characters. |
 | `version` | yes | A [semantic version](https://semver.org): `1.0.0`, `1.2.0-beta.1`. Each published version is final: a change is a new version. |
 | `kind` | yes | What the package is: see [Kinds](#kinds). One kind per package. |
@@ -75,7 +75,7 @@ package and version, and never runs or reads anything outside it.
 | `icon` | no | A square PNG, 64 to 512 pixels. |
 | `previews` | no | Up to 8 PNG or JPEG pictures, at most 2048 pixels on a side. |
 | `homepage`, `source` | no | `https://` links: the creator's page, the package's sources. |
-| `dependencies` | no | Other packages it needs, by id, with a range: `{ "massif.christmas-structures": "^1.0.0" }`. |
+| `dependencies` | no | Other packages it needs, by id, with a range: `{ "massif.alpine-structures": "^1.0.0" }`. |
 | `mods` | no | Minecraft mods whose blocks it uses (see [Mods](#mods)). |
 | `entry` | for code | The script Massif runs: `main.luau`. |
 | `permissions` | for code | What the code may do (see [Permissions](#permissions)). |
@@ -102,8 +102,8 @@ manifests are refused until the version of Massif that brings them.
 
 | Kind | Category | What it holds | Where it is used |
 |---|---|---|---|
-| `village-pack` | Village Packs | Village themes: schematics by type, `village.json` | World ▸ Village brush |
-| `architecture-pack` | Architecture Packs (*later*) | Rules for procedural buildings, in Luau | World ▸ Building tool |
+| `village-pack` | Village Packs (*1.5*) | The composition and behaviour of villages | World ▸ Village tool |
+| `architecture-pack` | Architecture Packs (*1.5*) | Rules for procedural buildings, in Luau | World ▸ Building tool |
 | `structure` | Structures | Schematics to place as they are | World ▸ Structures |
 | `brush-pack` | Brushes | Greyscale images to paint and sculpt with | World ▸ brushes, a group per package |
 | `tree-pack` | Trees | Object layers of trees, as a `.massifpack` | World ▸ Packs panel |
@@ -114,19 +114,19 @@ manifests are refused until the version of Massif that brings them.
 | `extension` | Extensions (*later*) | Luau code that adds nodes, tools or export steps | Where it registers them |
 | `map` | Maps | A complete `.massif` map | File ▸ Open |
 
-In 1.4, brushes, village packs, trees, materials and composite nodes are read
-by their tools as soon as they are installed; structures, whole graphs and
+In 1.4, brushes, trees, materials and composite nodes are read by their tools
+as soon as they are installed; structures, whole graphs and
 maps are installed and kept, and the shared Asset Library will offer them.
 
-Packages may depend on others (`dependencies`): a village pack on a
-structures package, later on an architecture pack.
+Packages may depend on others (`dependencies`): in 1.5, a village pack on a
+structures package or an architecture pack.
 
-### village-pack
+### village-pack (1.5)
 
-The folder of a [village pack](village-packs.md), as it is today, under
-`village/`: one folder per theme, holding its type folders of schematics and
-its `village.json`. Each theme joins the village brush's themes, named after
-its folder.
+Reserved for Massif 1.5, whose rebuilt villages define what a village pack
+holds (building categories, distribution rules, placement conditions, an
+architecture pack for procedural buildings). The Workshop lists the category
+and says it comes with 1.5; a manifest of this kind is refused until then.
 
 ### structure
 
@@ -185,7 +185,8 @@ One map, `map.massif`, as Massif saves it, with pictures of it in
 
 ### architecture-pack, preset, shader, extension
 
-Reserved. An architecture pack will hold the rules of procedural buildings
+Reserved: architecture packs with 1.5, the others later. An architecture
+pack will hold the rules of procedural buildings
 (cells, walls, roofs, the parameters the Building tool shows) in Luau, under
 `entry`; an extension, Luau code that registers terrain nodes, World tools or
 export steps (for example Jack's Water Levels export). Both run in the
@@ -258,7 +259,7 @@ maintainer hands one over when its owner asks.
 ```
 <Massif's data folder>/
   packages/
-    massif.christmas-brushes/
+    massif.winter-brushes/
       1.0.0/                the package, unpacked, read only for Massif
     installed.json          what is installed, from where, its sha256
   package-data/
@@ -295,6 +296,6 @@ the repository builds the zip, publishes it as a release asset and adds it to
 
 Code is reviewed by hand on request: a reviewed version is marked
 **Certified**, and an update loses the mark until it is reviewed again.
-Packages without code (village packs, structures, brushes, trees, materials,
-node graphs, maps) need no code review; every submission is still looked at
+Packages without code (structures, brushes, trees, materials, node graphs,
+maps) need no code review; every submission is still looked at
 by a maintainer before it is merged, at launch.

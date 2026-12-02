@@ -111,13 +111,15 @@ impl Index {
 
     /// The packages matching `query` (in their name, summary, tags, authors
     /// or id, case ignored) and of `kind` when given, official first, then
-    /// by name.
+    /// by name; none whose every version is yanked.
     pub fn search(&self, query: &str, kind: Option<Kind>) -> Vec<&IndexPackage> {
         let words: Vec<String> = query.split_whitespace().map(fold).collect();
         let mut out: Vec<&IndexPackage> = self
             .packages
             .iter()
             .filter(|p| kind.is_none_or(|k| p.kind == k))
+            // Withdrawn: every version yanked.
+            .filter(|p| p.versions.iter().any(|v| !v.yanked))
             .filter(|p| {
                 let hay = fold(&format!("{} {} {} {} {}", p.name, p.summary, p.tags.join(" "), p.authors.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(" "), p.id));
                 words.iter().all(|w| hay.contains(w.as_str()))
@@ -185,5 +187,7 @@ mod tests {
         let index = Index::parse(text.as_bytes()).unwrap();
         assert_eq!(index.packages.len(), 1);
         assert_eq!(index.packages[0].id.as_str(), "a.new");
+        let yanked = text.replace(r#""size":1}]}]"#, r#""size":1,"yanked":true}]}]"#);
+        assert!(Index::parse(yanked.as_bytes()).unwrap().search("", None).is_empty(), "a package withdrawn is not offered");
     }
 }

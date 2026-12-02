@@ -6835,7 +6835,7 @@ impl MassifApp {
                         self.populate = Some(settings.clone());
                         let snapshot = self.doc.world.snapshot();
                         let lib = if settings.villages.on { self.tools.structure.rt.library() } else { None };
-                        let themes = if settings.villages.on { self.tools.village.rt.themes(&self.tools.village.all_packs()) } else { Vec::new() };
+                        let themes = if settings.villages.on { self.tools.village.rt.themes(&self.tools.village.packs) } else { Vec::new() };
                         self.jobs.push(Job::populate(ctx, snapshot, self.doc.dim, settings, self.tools.auto.clone(), lib, themes, self.blocks.catalogue.clone(), self.doc.revision).on(self.doc.generation));
                     }
                 }

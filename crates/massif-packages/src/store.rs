@@ -185,6 +185,9 @@ impl Store {
     /// their ranges accept.
     pub fn plan(&self, index: &Index, id: &Id, version: Option<&str>, running: &semver::Version) -> Result<Plan, String> {
         let pkg = index.find(id).ok_or_else(|| format!("{id} is not in the index"))?;
+        if !pkg.kind.supported() {
+            return Err(format!("{}: {} come with {} of Massif", pkg.name, pkg.kind.plural().to_lowercase(), pkg.kind.comes_with().map_or("a later version".to_owned(), |v| if v == "1.5" { "version 1.5".to_owned() } else { v.to_owned() })));
+        }
         let v = match version {
             Some(v) => pkg.version(v).ok_or_else(|| format!("{id} has no version {v}"))?,
             None => pkg.best_for(running).ok_or_else(|| format!("{} has no version for Massif {running}", pkg.name))?,
