@@ -937,14 +937,16 @@ impl PatternSettings {
         }
     }
 
-    /// The preset, saved or built in, that this pattern is as it stands.
+    /// The preset, saved, built in or installed, that this pattern is as it
+    /// stands.
     pub fn preset_name(&self) -> Option<String> {
         let same = |p: &PatternPreset| {
             p.pattern == self.pattern
                 && p.terrains.len() == self.terrains.len()
                 && p.terrains.iter().zip(&self.terrains).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 1e-4)
         };
-        self.saved.iter().chain(PatternPreset::built_in().iter()).find(|p| same(p)).map(|p| p.name.clone())
+        let installed: Vec<PatternPreset> = crate::workshop::pattern_presets().into_iter().flat_map(|(_, p)| p).collect();
+        self.saved.iter().chain(PatternPreset::built_in().iter()).chain(installed.iter()).find(|p| same(p)).map(|p| p.name.clone())
     }
 
     /// Paint with a preset from now on.

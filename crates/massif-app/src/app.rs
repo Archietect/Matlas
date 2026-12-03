@@ -3990,6 +3990,22 @@ impl MassifApp {
     }
 
     /// File ▸ Share Image…: its pictures drawn from a copy of the map.
+    /// Put a package installed from the Workshop to use: open its map,
+    /// read its structures into a new object layer.
+    fn use_package(&mut self, ctx: &egui::Context, wanted: crate::workshop::Use) {
+        match wanted {
+            crate::workshop::Use::OpenMap(path) => self.request(ctx, Pending::Open(Some(path))),
+            crate::workshop::Use::Structures(files) => {
+                if !self.has_map {
+                    self.say(ctx, tr!("Open or create a map first, then add the structures to it"), true, None);
+                    return;
+                }
+                let note = crate::panels::import_objects(&mut self.doc, &mut self.tools, &files, None, self.blocks.catalogue.as_deref());
+                self.say(ctx, note, false, None);
+            }
+        }
+    }
+
     fn open_share(&mut self) {
         let mods = mod_uses(&self.doc.world.registry, self.blocks.catalogue.as_deref());
         // The version the map's mods are made for, else the game's blocks
@@ -6618,6 +6634,11 @@ impl MassifApp {
                 });
                 if response.should_close() {
                     keep = false;
+                }
+                // A package put to use: the Workshop closes on it.
+                if let Some(wanted) = self.workshop.wanted.take() {
+                    keep = false;
+                    self.use_package(ctx, wanted);
                 }
                 if keep {
                     self.dialog = Some(Dialog::Workshop);
@@ -9864,6 +9885,9 @@ mod views_loading_tests;
 #[cfg(test)]
 #[path = "workshop_tests.rs"]
 mod workshop_tests;
+#[cfg(test)]
+#[path = "workshop_content.rs"]
+mod workshop_content;
 #[cfg(test)]
 #[path = "palette_blocks_tests.rs"]
 mod palette_blocks_tests;

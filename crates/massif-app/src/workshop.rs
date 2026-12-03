@@ -60,10 +60,30 @@ pub struct InstalledComposite {
     pub component: massif_terrain::model::Component,
 }
 
+/// A whole terrain graph of an installed node-graph package, for the
+/// Library's examples.
+#[derive(Debug, Clone)]
+pub struct InstalledGraph {
+    /// `workshop:<package id>/<file stem>`.
+    pub key: String,
+    /// The package's name.
+    pub package: String,
+    /// The graph's name: its file's, as the package's README would say it.
+    pub name: String,
+    /// What it makes: the package's summary.
+    pub summary: String,
+    pub json: String,
+    /// Its picture: the package's first preview, else its icon.
+    pub picture: Option<PathBuf>,
+}
+
 #[derive(Debug, Clone, Default)]
 struct Snapshot {
     items: Vec<Installed>,
     composites: Vec<InstalledComposite>,
+    graphs: Vec<InstalledGraph>,
+    /// The Pattern tool's grounds of the preset packages, by package name.
+    patterns: Vec<(String, Vec<crate::tools::PatternPreset>)>,
 }
 
 #[cfg(not(test))]
@@ -101,10 +121,73 @@ fn read_composites(items: &[Installed]) -> Vec<InstalledComposite> {
     out
 }
 
+/// The JSON files of `dir`, sorted.
+fn json_files(dir: &std::path::Path, suffix: &str) -> Vec<PathBuf> {
+    let Ok(read) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut files: Vec<PathBuf> = read.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(suffix))).collect();
+    files.sort();
+    files
+}
+
+/// "snowy-taiga" → "Snowy taiga".
+fn title_of(stem: &str) -> String {
+    let s = stem.replace(['-', '_'], " ");
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+}
+
+/// The whole graphs of the node-graph packages in `entries`.
+fn read_graphs(entries: &[&massif_packages::Entry]) -> Vec<InstalledGraph> {
+    let mut out = Vec::new();
+    for e in entries.iter().filter(|e| e.manifest.kind == Kind::GraphTemplate) {
+        let picture = e.manifest.previews.first().or(e.manifest.icon.as_ref()).map(|p| e.dir.join(p)).filter(|p| p.is_file());
+        for f in json_files(&e.dir.join("graphs"), ".terrain.json") {
+            let stem = f.file_name().and_then(|n| n.to_str()).unwrap_or("graph").trim_end_matches(".terrain.json").to_owned();
+            match std::fs::read_to_string(&f) {
+                Ok(json) if massif_terrain::model::Graph::from_json(&json).is_ok() => out.push(InstalledGraph {
+                    key: format!("workshop:{}/{stem}", e.manifest.id),
+                    package: e.manifest.name.clone(),
+                    name: title_of(&stem),
+                    summary: e.manifest.summary.clone(),
+                    json,
+                    picture: picture.clone(),
+                }),
+                _ => log::warn!("{}: not a terrain graph", f.display()),
+            }
+        }
+    }
+    out
+}
+
+/// The Pattern tool's grounds of the preset packages in `items`.
+fn read_patterns(items: &[Installed]) -> Vec<(String, Vec<crate::tools::PatternPreset>)> {
+    let mut out = Vec::new();
+    for i in items.iter().filter(|i| i.kind == Kind::Preset) {
+        let presets: Vec<crate::tools::PatternPreset> = json_files(&i.dir.join("presets/pattern"), ".json")
+            .into_iter()
+            .filter_map(|f| match std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<crate::tools::PatternPreset>(&b).map_err(|e| e.to_string())) {
+                Ok(mut p) => {
+                    p.palette.clear();
+                    Some(p)
+                }
+                Err(e) => {
+                    log::warn!("{}: {e}", f.display());
+                    None
+                }
+            })
+            .collect();
+        if !presets.is_empty() {
+            out.push((i.name.clone(), presets));
+        }
+    }
+    out
+}
+
 /// Read again what is installed, for [`installed`].
 pub fn refresh_installed(store: &Store) {
     let items: Vec<Installed> = store.entries().map(|e| Installed { id: e.manifest.id.clone(), kind: e.manifest.kind, name: e.manifest.name.clone(), dir: e.dir.clone() }).collect();
-    let snap = Snapshot { composites: read_composites(&items), items };
+    let entries: Vec<&massif_packages::Entry> = store.entries().collect();
+    let snap = Snapshot { composites: read_composites(&items), graphs: read_graphs(&entries), patterns: read_patterns(&items), items };
     #[cfg(not(test))]
     {
         *INSTALLED.write().unwrap_or_else(|e| e.into_inner()) = Some(snap);
@@ -121,6 +204,16 @@ pub fn installed(kind: Kind) -> Vec<Installed> {
 /// The composite nodes of the node graphs installed.
 pub fn composites() -> Vec<InstalledComposite> {
     snapshot().composites
+}
+
+/// The whole graphs of the node graphs installed.
+pub fn graphs() -> Vec<InstalledGraph> {
+    snapshot().graphs
+}
+
+/// The Pattern tool's grounds installed, by package.
+pub fn pattern_presets() -> Vec<(String, Vec<crate::tools::PatternPreset>)> {
+    snapshot().patterns
 }
 
 /// The brush packs' folders of brushes, named after their package.
@@ -169,6 +262,35 @@ enum Readme {
     Failed,
 }
 
+/// What the user asked to do with a package installed, done by the app
+/// once the Workshop is closed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Use {
+    /// Open a copy of a map package's map.
+    OpenMap(PathBuf),
+    /// Read a structures package's schematics into a new object layer.
+    Structures(Vec<PathBuf>),
+}
+
+/// The schematics of a structures package, sorted.
+pub fn schematics_of(dir: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.join("structures")];
+    while let Some(d) = stack.pop() {
+        let Ok(read) = std::fs::read_dir(&d) else { continue };
+        for e in read.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| massif_objects::EXTENSIONS.contains(&x.to_ascii_lowercase().as_str())) {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// What waits for the user's yes.
 enum Confirm {
     Install(Id, Plan),
@@ -210,6 +332,8 @@ pub struct Workshop {
     messages: Vec<(String, bool)>,
     /// The cards' covers, drawn from the packages' metadata.
     covers: crate::workshop_cover::Covers,
+    /// What the user asked to do with a package installed.
+    pub wanted: Option<Use>,
 }
 
 impl Workshop {
@@ -605,7 +729,7 @@ fn sections_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
         ui.add_space(10.0);
         ui.label(RichText::new(tr!("Categories")).size(11.0).color(pal.weak));
         ui.add_space(2.0);
-        for kind in Kind::ALL {
+        for kind in Kind::ALL.into_iter().filter(|k| k.listed()) {
             if nav_button(ui, crate::i18n::tr_name(kind.plural()), None, w.page.is_none() && w.section == Section::Browse && w.kind == Some(kind)) {
                 w.section = Section::Browse;
                 w.kind = Some(kind);
@@ -672,10 +796,10 @@ fn browse_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
         }
         return;
     };
-    let shown = index.search(&w.query, w.kind);
+    // Village and architecture packs stay out of sight until 1.5.
+    let shown: Vec<&IndexPackage> = index.search(&w.query, w.kind).into_iter().filter(|p| p.kind.listed()).collect();
     if shown.is_empty() {
         let text = match w.kind {
-            Some(k) if k.comes_with() == Some("1.5") && w.query.trim().is_empty() => tr!("This category comes with Massif 1.5."),
             Some(k) if !k.supported() && w.query.trim().is_empty() => tr!("This category comes with a later version of Massif."),
             _ if w.query.trim().is_empty() => tr!("Nothing in this category yet."),
             _ => tr!("Nothing matches."),
@@ -796,8 +920,7 @@ fn action_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, rect: Rect) -> boo
     if let Some(f) = w.busy_with(&p.id) {
         crate::widgets::progress(&mut child, Some(f), 110.0);
     } else if !p.kind.supported() {
-        let text = if p.kind.comes_with() == Some("1.5") { tr!("Comes with Massif 1.5") } else { tr!("Coming later") };
-        child.label(RichText::new(text).size(12.0).color(pal.weak));
+        child.label(RichText::new(tr!("Coming later")).size(12.0).color(pal.weak));
     } else if let Some(v) = installed {
         let newer = best.is_some_and(|b| b.semver() > massif_core::package::parse_version(&v));
         if newer {
@@ -922,6 +1045,10 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
         } else {
             ui.label(RichText::new(&p.summary).size(13.0));
         }
+        if let Some(e) = &entry {
+            ui.add_space(10.0);
+            use_ui(ui, w, e);
+        }
         ui.add_space(14.0);
         details_ui(ui, &p, shown.as_ref(), entry.as_ref());
         // Remove, once installed.
@@ -933,6 +1060,41 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
                 w.confirm = Some(Confirm::Remove(id.clone()));
             }
         }
+    });
+}
+
+/// Where an installed package is used, and the one thing to do with it
+/// from here when there is one: open a map, add structures.
+fn use_ui(ui: &mut Ui, w: &mut Workshop, e: &massif_packages::Entry) {
+    let pal = Palette::of(ui);
+    let m = &e.manifest;
+    let where_ = match m.kind {
+        Kind::BrushPack => crate::i18n::fill(tr!("In World’s brushes, in the group “{name}”."), &[("name", &m.name)]),
+        Kind::TreePack | Kind::MaterialPack => tr!("In World ▸ Packs: add its layers and terrains to the map.").to_owned(),
+        Kind::Preset => tr!("In World ▸ Pattern ▸ Preset, under its name.").to_owned(),
+        Kind::GraphTemplate => tr!("On the Terrain side: its composites in the Node Library, its graphs among the Library’s examples, From the Workshop.").to_owned(),
+        Kind::Map => tr!("Opened as a copy: the package stays as it was installed.").to_owned(),
+        Kind::Structure => tr!("Its schematics go into a new object layer, to place on the map with the Objects tool.").to_owned(),
+        _ => return,
+    };
+    ui.horizontal_wrapped(|ui| {
+        match m.kind {
+            Kind::Map => {
+                let file = e.dir.join("map.massif");
+                if ui.add_enabled(file.is_file(), theme::primary_button(ui, tr!("Open the map"))).clicked() {
+                    w.wanted = Some(Use::OpenMap(file));
+                }
+            }
+            Kind::Structure => {
+                let files = schematics_of(&e.dir);
+                let label = crate::i18n::fill(tr!("Add {n} structures to the map"), &[("n", &files.len())]);
+                if ui.add_enabled(!files.is_empty(), theme::primary_button(ui, &label)).clicked() {
+                    w.wanted = Some(Use::Structures(files));
+                }
+            }
+            _ => {}
+        }
+        ui.label(RichText::new(where_).size(12.0).color(pal.weak));
     });
 }
 

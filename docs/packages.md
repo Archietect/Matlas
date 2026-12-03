@@ -2,8 +2,8 @@
 
 A **package** is anything made for Massif that can be shared, installed,
 updated and removed as one: brushes, trees, materials, node graphs and
-composite nodes, structures, a complete map (village and architecture packs
-with 1.5; presets, shaders and extensions later). Every package is a folder with a manifest, `massif-package.json`,
+composite nodes, structures, Pattern presets, a complete map (village and
+architecture packs with 1.5, unlisted until then; shaders and extensions later). Every package is a folder with a manifest, `massif-package.json`,
 that says what it is, who made it, which version it is and what it needs.
 
 The **Workshop** (its button at the top right of Massif, beside Versions)
@@ -133,7 +133,8 @@ before the package is installed.
 ## Kinds
 
 The Workshop's categories. Those marked *later* are reserved: their
-manifests are refused until the version of Massif that brings them.
+manifests are refused until the version of Massif that brings them. Village
+and architecture packs are not listed in 1.4 at all.
 
 | Kind | Category | What it holds | Where it is used |
 |---|---|---|---|
@@ -143,15 +144,19 @@ manifests are refused until the version of Massif that brings them.
 | `brush-pack` | Brushes | Greyscale images to paint and sculpt with | World ▸ brushes, a group per package |
 | `tree-pack` | Trees | Object layers of trees, as a `.massifpack` | World ▸ Packs panel |
 | `material-pack` | Materials | Terrains, mixes and ground covers, as a `.massifpack` | World ▸ Packs panel |
-| `preset` | Presets (*later*) | A tool's settings to start from | The tool |
-| `graph-template` | Node graphs | Terrain graphs to start from, composite nodes | Terrain ▸ Node Library ▸ Composites |
+| `preset` | Presets | Grounds of the Pattern tool | World ▸ Pattern tool's presets, a group per package |
+| `graph-template` | Node graphs | Terrain graphs to start from, composite nodes | Terrain ▸ Library (*From the Workshop*), Node Library ▸ Composites |
 | `shader` | Shaders (*later*) | Shaders of the Render side | Render |
 | `extension` | Extensions (*later*) | Luau code that adds nodes, tools or export steps | Where it registers them |
-| `map` | Maps | A complete `.massif` map | File ▸ Open |
+| `map` | Maps | A complete `.massif` map | Its page ▸ Open the map |
 
-In 1.4, brushes, trees, materials and composite nodes are read by their tools
-as soon as they are installed; structures, whole graphs and
-maps are installed and kept, and the shared Asset Library will offer them.
+In 1.4 everything installed is used at once: brushes, trees, materials,
+Pattern presets and composite nodes are read by their tools; whole graphs are
+in the Terrain Generator's Library, under *From the Workshop*; a map's page has
+**Open the map**, which opens a copy (Save asks where, so the installed file
+is never changed); a structures package's page has **Add n structures to the
+map**, which puts them in a new object layer of the open map. Each installed
+page says where its content is found.
 
 Packages may depend on others (`dependencies`): in 1.5, a village pack on a
 structures package or an architecture pack.
@@ -213,12 +218,24 @@ the graph as one of its own (`project:`), so that the graph works on a
 computer without the package. Winter Colours, for example, is three SatMap
 nodes set to Custom with their own colour ramps.
 
+### preset
+
+```
+presets/pattern/
+  snowfield.json
+```
+
+Grounds of the Pattern tool, one per file, as the tool keeps its own: a
+`name` (64 characters at most), the `pattern` (kind, noise, scale, octaves,
+softness, seed…) and its `terrains`, a list of `[name, weight]` naming the
+map's terrains. The tool lists them under the package's name.
+
 ### map
 
 One map, `map.massif`, as Massif saves it, with pictures of it in
 `previews`.
 
-### architecture-pack, preset, shader, extension
+### architecture-pack, shader, extension
 
 Reserved: architecture packs with 1.5, the others later. An architecture
 pack will hold the rules of procedural buildings

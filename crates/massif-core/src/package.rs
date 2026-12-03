@@ -1,8 +1,8 @@
 //! Packages: what the Workshop installs (see `docs/packages.md`). A package
 //! is a folder with a manifest, `massif-package.json`, naming its id,
 //! version, kind, licence and what it needs; its content depends on its kind
-//! (the Workshop's categories: village packs, structures, brushes, trees,
-//! materials, node graphs, maps; architecture packs, presets, shaders and
+//! (the Workshop's categories: structures, brushes, trees, materials,
+//! presets, node graphs, maps; village and architecture packs, shaders and
 //! extensions reserved for later versions).
 //!
 //! This module reads manifests and checks package folders, the same way the
@@ -113,7 +113,7 @@ pub enum Kind {
     TreePack,
     /// Terrains, mixes and ground covers (a `.massifpack`).
     MaterialPack,
-    /// Settings of a tool, saved to start from (later).
+    /// Settings of a tool, saved to start from: grounds of the Pattern tool.
     Preset,
     /// Terrain graphs to start from.
     GraphTemplate,
@@ -171,14 +171,20 @@ impl Kind {
     /// and installed. The others are reserved for the versions that bring
     /// them.
     pub fn supported(self) -> bool {
-        matches!(self, Kind::Structure | Kind::BrushPack | Kind::TreePack | Kind::MaterialPack | Kind::GraphTemplate | Kind::Map)
+        matches!(self, Kind::Structure | Kind::BrushPack | Kind::TreePack | Kind::MaterialPack | Kind::Preset | Kind::GraphTemplate | Kind::Map)
+    }
+
+    /// Whether the Workshop lists it as a category: village and
+    /// architecture packs stay out of sight until 1.5 brings them.
+    pub fn listed(self) -> bool {
+        !matches!(self, Kind::VillagePack | Kind::ArchitecturePack)
     }
 
     /// The version of Massif that brings it, for those not supported yet.
     pub fn comes_with(self) -> Option<&'static str> {
         match self {
             Kind::VillagePack | Kind::ArchitecturePack => Some("1.5"),
-            Kind::Preset | Kind::Shader | Kind::Extension => Some("a later version"),
+            Kind::Shader | Kind::Extension => Some("a later version"),
             _ => None,
         }
     }
@@ -718,7 +724,27 @@ fn check_kind(rep: &mut Report, dir: &Path, m: &Manifest, files: &[String]) {
                 rep.error("a map package holds one map, map.massif");
             }
         }
-        Kind::Preset | Kind::Shader => rep.error(format!("{} come with a later version of Massif: they cannot be published yet", m.kind.plural().to_lowercase())),
+        Kind::Preset => {
+            let presets: Vec<_> = under("presets").into_iter().filter(|f| f.ends_with(".json")).collect();
+            if presets.is_empty() {
+                rep.error("presets are JSON files under presets/<tool>/: presets/pattern/*.json for the Pattern tool's grounds");
+            }
+            for f in &presets {
+                if !f.starts_with("presets/pattern/") {
+                    rep.error_in(f, "Massif reads the Pattern tool's presets only, under presets/pattern/");
+                    continue;
+                }
+                let ok = std::fs::read(dir.join(f)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|v| {
+                    v.get("name").and_then(|n| n.as_str()).is_some_and(|n| !n.trim().is_empty() && n.chars().count() <= 64)
+                        && v.get("pattern").is_some_and(|p| p.is_object())
+                        && v.get("terrains").and_then(|t| t.as_array()).is_some_and(|t| !t.is_empty() && t.iter().all(|x| x.as_array().is_some_and(|a| a.len() == 2 && a[0].is_string() && a[1].is_number())))
+                });
+                if !ok {
+                    rep.error_in(f, "is not a ground of the Pattern tool: a name, a pattern and its terrains with their weights");
+                }
+            }
+        }
+        Kind::Shader => rep.error(format!("{} come with a later version of Massif: they cannot be published yet", m.kind.plural().to_lowercase())),
         Kind::VillagePack => {
             rep.error("village packs come with Massif 1.5, whose villages define their format: they cannot be published yet");
             let schems: Vec<_> = under("village").into_iter().filter(|f| SCHEMATICS.contains(&ext(f).as_str())).collect();
@@ -914,6 +940,24 @@ mod tests {
         write(&d, MANIFEST, manifest("extension", "").as_bytes());
         assert!(!check_dir(&d).passes());
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn presets_are_grounds_of_the_pattern_tool_and_villages_stay_unlisted() {
+        let d = temp("preset");
+        write(&d, MANIFEST, manifest("preset", "").as_bytes());
+        write(&d, "README.md", b"# Grounds");
+        assert!(!check_dir(&d).passes(), "a preset package holds presets");
+        write(&d, "presets/pattern/tundra.json", br#"{"name":"Tundra","pattern":{"scale":12.0},"terrains":[["Snow",0.7],["Gravel",0.3]]}"#);
+        let rep = check_dir(&d);
+        assert!(rep.passes(), "{:?}", rep.errors);
+        write(&d, "presets/pattern/bad.json", br#"{"name":"Bad","terrains":[]}"#);
+        write(&d, "presets/river/r.json", br#"{"name":"R"}"#);
+        assert_eq!(check_dir(&d).errors.len(), 2, "{:?}", check_dir(&d).errors);
+        std::fs::remove_dir_all(d).unwrap();
+        assert!(Kind::Preset.supported() && Kind::Preset.comes_with().is_none());
+        assert_eq!(Kind::ALL.iter().filter(|k| !k.listed()).count(), 2);
+        assert!(!Kind::VillagePack.listed() && !Kind::ArchitecturePack.listed() && Kind::Shader.listed());
     }
 
     #[test]

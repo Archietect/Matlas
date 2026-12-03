@@ -56,54 +56,97 @@ fn thumbnail(ui: &Ui, e: &Example) -> Option<egui::TextureHandle> {
     Some(t)
 }
 
-/// The examples, by kind: each a card with its picture, its name and what
-/// it shows; a click starts from it.
-fn quick_start_list(p: &mut TerrainPanel, ui: &mut Ui, pal: &Palette) {
+/// The picture of an installed graph, read from its package once.
+fn installed_thumbnail(ui: &Ui, g: &crate::workshop::InstalledGraph) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("terrain installed thumbnail", &g.key));
+    if let Some(t) = ui.ctx().data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        return t;
+    }
+    let t = g.picture.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
+        let img = img.to_rgba8();
+        let size = [img.width() as usize, img.height() as usize];
+        ui.ctx().load_texture(format!("installed {}", g.key), egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR)
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(id, t.clone()));
+    t
+}
+
+/// A heading of the examples' list.
+fn category(ui: &mut Ui, pal: &Palette, text: &str) {
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new(text.to_uppercase()).size(10.0).color(pal.weak));
+    ui.add_space(2.0);
+}
+
+/// One example's card: its picture, its name and what it shows. Returns
+/// whether it was clicked.
+fn card(ui: &mut Ui, pal: &Palette, name: &str, summary: &str, picture: Option<egui::TextureHandle>) -> bool {
     const PAD: f32 = 5.0;
+    let w = ui.available_width();
+    // The picture 16:7, cut from the middle of the picture.
+    let pic_h = ((w - 2.0 * PAD) * 7.0 / 16.0).round();
+    let mut job = egui::text::LayoutJob::simple(summary.to_owned(), FontId::proportional(11.0), pal.weak, w - 2.0 * PAD - 4.0);
+    job.wrap.max_rows = 3;
+    let summary = ui.painter().layout_job(job);
+    let h = PAD + pic_h + 8.0 + 16.0 + summary.size().y + 8.0;
+    let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(r, theme::TILE_RADIUS, pal.accent_soft);
+    }
+    // Inside the card's padding, the picture's corners are the card's
+    // less the padding.
+    let pic = Rect::from_min_size(r.min + vec2(PAD, PAD), vec2(w - 2.0 * PAD, pic_h));
+    let inner = (theme::TILE_RADIUS as f32 - PAD).max(2.0);
+    match picture {
+        Some(t) => {
+            // The middle band of 16:7 of whatever the picture's shape.
+            let s = t.size_vec2();
+            let keep = ((s.x * 7.0 / 16.0) / s.y).min(1.0);
+            let cut = (1.0 - keep) / 2.0;
+            egui::Image::new(&t).uv(Rect::from_min_max(egui::pos2(0.0, cut), egui::pos2(1.0, 1.0 - cut))).corner_radius(inner).paint_at(ui, pic);
+        }
+        None => {
+            ui.painter().rect_filled(pic, inner, pal.well());
+        }
+    }
+    ui.painter().rect_stroke(pic, inner, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+    let x = r.min.x + PAD + 2.0;
+    let clip = ui.painter().with_clip_rect(r);
+    clip.text(egui::pos2(x, pic.max.y + 8.0), Align2::LEFT_TOP, name, FontId::proportional(12.5), pal.text);
+    clip.galley(egui::pos2(x, pic.max.y + 8.0 + 18.0), summary, pal.weak);
+    let clicked = resp.on_hover_text(t!("Start from this example: it replaces the graph (undo brings it back)")).clicked();
+    ui.add_space(4.0);
+    clicked
+}
+
+/// The examples, by kind: each a card with its picture, its name and what
+/// it shows; a click starts from it. Then the graphs of the node-graph
+/// packages installed from the Workshop.
+fn quick_start_list(p: &mut TerrainPanel, ui: &mut Ui, pal: &Palette) {
     let starts = quick_starts();
     let mut last = "";
     for e in &starts {
         if e.category != last {
             last = e.category;
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new(super::text::name(e.category).to_uppercase()).size(10.0).color(pal.weak));
-            ui.add_space(2.0);
+            category(ui, pal, super::text::name(e.category));
         }
-        let w = ui.available_width();
-        // The picture 16:7, cut from the middle of the 16:9 thumbnail.
-        let pic_h = ((w - 2.0 * PAD) * 7.0 / 16.0).round();
-        let mut job = egui::text::LayoutJob::simple(super::text::name(e.summary).to_owned(), FontId::proportional(11.0), pal.weak, w - 2.0 * PAD - 4.0);
-        job.wrap.max_rows = 3;
-        let summary = ui.painter().layout_job(job);
-        let h = PAD + pic_h + 8.0 + 16.0 + summary.size().y + 8.0;
-        let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
-        if resp.hovered() {
-            ui.painter().rect_filled(r, theme::TILE_RADIUS, pal.accent_soft);
-        }
-        // Inside the card's padding, the picture's corners are the card's
-        // less the padding.
-        let pic = Rect::from_min_size(r.min + vec2(PAD, PAD), vec2(w - 2.0 * PAD, pic_h));
-        let inner = (theme::TILE_RADIUS as f32 - PAD).max(2.0);
-        match thumbnail(ui, e) {
-            Some(t) => {
-                let cut = (1.0 - 7.0 / 9.0) / 2.0;
-                egui::Image::new(&t).uv(Rect::from_min_max(egui::pos2(0.0, cut), egui::pos2(1.0, 1.0 - cut))).corner_radius(inner).paint_at(ui, pic);
-            }
-            None => {
-                ui.painter().rect_filled(pic, inner, pal.well());
-            }
-        }
-        ui.painter().rect_stroke(pic, inner, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
-        let x = r.min.x + PAD + 2.0;
-        let clip = ui.painter().with_clip_rect(r);
-        clip.text(egui::pos2(x, pic.max.y + 8.0), Align2::LEFT_TOP, super::text::name(e.name), FontId::proportional(12.5), pal.text);
-        clip.galley(egui::pos2(x, pic.max.y + 8.0 + 18.0), summary, pal.weak);
-        if resp.on_hover_text(t!("Start from this example: it replaces the graph (undo brings it back)")).clicked()
+        if card(ui, pal, super::text::name(e.name), super::text::name(e.summary), thumbnail(ui, e))
             && let Ok(g) = Graph::from_json(e.json)
         {
             load_example(p, g);
         }
-        ui.add_space(4.0);
+    }
+    let installed = crate::workshop::graphs();
+    if !installed.is_empty() {
+        category(ui, pal, t!("From the Workshop"));
+    }
+    for g in &installed {
+        let summary = format!("{} · {}", g.package, g.summary);
+        if card(ui, pal, &g.name, &summary, installed_thumbnail(ui, g))
+            && let Ok(graph) = Graph::from_json(&g.json)
+        {
+            load_example(p, graph);
+        }
     }
 }
 

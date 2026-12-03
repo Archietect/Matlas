@@ -382,7 +382,11 @@ impl Job {
             return Job::import(ctx, path);
         }
         let label = tr!("Opening {file}", file = display_name(&path));
+        // A map of a package installed from the Workshop is opened as a
+        // copy: its folder stays as it was installed.
+        let installed = crate::workshop::is_installed_file(&path);
         Job::spawn(JobKind::Open, label, None, ctx, move || match massif_format::load(&path) {
+            Ok(world) if installed => Outcome::World { world, path: None, note: Some(tr!("A copy of the Workshop’s map: save it to keep your changes").to_owned()) },
             Ok(world) => Outcome::World { world, path: Some(path), note: None },
             Err(e) => Outcome::Failed(tr!("Could not open {file}: {e}", file = display_name(&path), e)),
         })

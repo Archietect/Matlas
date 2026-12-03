@@ -207,7 +207,7 @@ fn h_index_read(s: &MassifApp) -> bool {
 /// MASSIF_PACKAGE_INDEX), for a showcase: the button, Browse, a category, a
 /// package's page, installing and installed, the brushes in their panel,
 /// Winter Colours in the Node Library and in a graph, Installed and Updates,
-/// a category that comes with 1.5. Numbered PNGs in MASSIF_SNAPSHOT_DIR;
+/// Browse without the categories that come with 1.5. Numbered PNGs in MASSIF_SNAPSHOT_DIR;
 /// runs with MASSIF_WORKSHOP_LIVE=1 (it reaches the network).
 #[test]
 fn workshop_live_renders() {
@@ -277,15 +277,16 @@ fn workshop_live_renders() {
     h.state_mut().workshop.section = crate::workshop::Section::Updates;
     settle(&mut h, 30);
     shot(&mut h, "08b-updates");
-    // 9. A category that comes with 1.5.
+    // 9. Browse again: village and architecture packs are not listed
+    // before 1.5.
     {
         let s = h.state_mut();
         s.workshop.section = crate::workshop::Section::Browse;
-        s.workshop.kind = Some(Kind::VillagePack);
+        s.workshop.kind = None;
     }
     settle(&mut h, 30);
-    shot(&mut h, "09-village-packs-1.5");
-    assert!(h.query_all_by_label_contains("Massif 1.5").next().is_some());
+    shot(&mut h, "09-browse-categories");
+    assert!(h.query_all_by_label_contains("Village Packs").next().is_none() && h.query_all_by_label_contains("Architecture Packs").next().is_none());
     // 6. The brushes, in their panel.
     h.state_mut().dialog = None;
     h.state_mut().brushes = crate::brushes::BrushLibrary::new(None, crate::workshop::brush_dirs());

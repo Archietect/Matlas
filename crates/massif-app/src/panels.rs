@@ -2841,6 +2841,16 @@ pub fn pattern_presets(ui: &mut Ui, ps: &mut crate::tools::PatternSettings) {
                     load = Some(p);
                 }
             }
+            // The grounds of the preset packages installed, a group each.
+            for (package, presets) in crate::workshop::pattern_presets() {
+                ui.separator();
+                ui.label(egui::RichText::new(&package).size(11.0).color(Palette::of(ui).weak));
+                for p in presets {
+                    if ui.selectable_label(current.as_deref() == Some(p.name.as_str()), &p.name).clicked() {
+                        load = Some(p);
+                    }
+                }
+            }
             if !ps.saved.is_empty() {
                 ui.separator();
                 for (k, p) in ps.saved.iter().enumerate() {
