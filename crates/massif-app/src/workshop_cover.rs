@@ -1098,7 +1098,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&brushes);
         std::fs::create_dir_all(brushes.join("brushes")).unwrap();
         // The real snowflake when the extensions' repository is beside, else a star.
-        let real = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Documents/Massif-extensions/packages/massif/winter-brushes/brushes/snowflake.png");
+        let real = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Documents/Massif-extensions/packages/massif/mountains-brushes/brushes/massif.png");
         if std::fs::copy(&real, brushes.join("brushes/snowflake.png")).is_err() {
             image::RgbImage::from_fn(128, 128, |x, y| {
                 let (dx, dy) = (x as f32 - 64.0, y as f32 - 64.0);

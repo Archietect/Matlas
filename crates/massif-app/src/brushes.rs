@@ -831,4 +831,37 @@ mod tests {
         assert_eq!(img.pixels[0], Color32::TRANSPARENT); // corner, outside the circle
         assert!(img.pixels[16 * 32 + 16].a() > 0);
     }
+
+    /// The official brush packages (MASSIF_WORKSHOP_CONTENT=<Massif-extensions>/packages/massif):
+    /// every brush reads as Massif imports it, 16-bit greyscale included, white in
+    /// the middle and black at its edges, so that a stamp leaves no square.
+    #[test]
+    fn the_official_brushes_import_and_paint() {
+        let Some(root) = std::env::var_os("MASSIF_WORKSHOP_CONTENT").map(PathBuf::from) else { return };
+        let mut bad = Vec::new();
+        for pack in ["mesa-badlands-brushes", "volcanic-brushes", "winter-glacial-brushes", "mountains-brushes"] {
+            let mut groups = Vec::new();
+            let mut errors = Vec::new();
+            load_group(&root.join(pack).join("brushes"), pack.to_owned(), false, false, "", &mut groups, &mut errors);
+            assert!(errors.is_empty(), "{pack}: {errors:?}");
+            assert_eq!(groups.iter().map(|g| g.entries.len()).sum::<usize>(), 6, "{pack}");
+            for b in groups.iter().flat_map(|g| g.entries.iter()) {
+                let m = b.mask.as_deref().expect("an image");
+                let max = *m.data.iter().max().unwrap();
+                let (w, h) = (m.width, m.height);
+                let edge: Vec<u8> = (0..w).flat_map(|x| [m.data[x], m.data[(h - 1) * w + x]]).chain((0..h).flat_map(|y| [m.data[y * w], m.data[y * w + w - 1]])).collect();
+                let edge_max = *edge.iter().max().unwrap();
+                // What a stamp of radius 1 lays: some ground raised, none at its rim.
+                let painted = (0..64).flat_map(|i| (0..64).map(move |j| (i, j))).filter(|&(i, j)| m.sample(i as f32 / 63.0, j as f32 / 63.0) > 0.05).count();
+                eprintln!("{pack}/{}: {w}×{h}, max {max}, edge {edge_max}, {painted} of 4096 painted", m.name);
+                assert!(max >= 200 || m.name.contains("snowflake") || m.name.contains("sastrugi"), "{pack}/{}: too faint ({max})", m.name);
+                assert!(max >= 40, "{pack}/{}: paints nothing ({max})", m.name);
+                if edge_max > 8 {
+                    bad.push(format!("{pack}/{}: its edge paints ({edge_max})", m.name));
+                }
+                assert!(painted > 40, "{pack}/{}", m.name);
+            }
+        }
+        assert!(bad.is_empty(), "{bad:?}");
+    }
 }

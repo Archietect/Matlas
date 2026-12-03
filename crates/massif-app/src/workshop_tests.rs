@@ -248,7 +248,7 @@ fn workshop_live_renders() {
     {
         let s = h.state_mut();
         s.workshop.kind = None;
-        s.workshop.page = Some(Id::parse("massif.winter-brushes").unwrap());
+        s.workshop.page = Some(Id::parse("massif.mountains-brushes").unwrap());
     }
     settle(&mut h, 240);
     shot(&mut h, "04-package-page");
