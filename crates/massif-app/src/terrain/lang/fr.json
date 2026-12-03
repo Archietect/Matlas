@@ -554,7 +554,6 @@
   "Dark": "Sombre",
   "Sky": "Ciel",
   "Resolution": "Résolution",
-  "{n} samples a side: about {mb} MB and several seconds a picture": "{n} échantillons de côté : environ {mb} Mo et plusieurs secondes par image",
   "Node Library": "Bibliothèque de nœuds",
   "Generator Viewer": "Visionneuse du générateur",
   "Generator Graph": "Graphe du générateur",
@@ -700,6 +699,12 @@
   "Colours the preview; blocks follow the palette (Terrain output)": "Colore l'aperçu ; les blocs suivent la palette (sortie Terrain)",
   "Colours the preview; Apply lays the blocks nearest to them": "Colore l'aperçu ; Appliquer pose les blocs les plus proches",
   "Computing: {what}, region {k} of {n}": "Calcul : {what}, région {k} sur {n}",
-  "{n} samples a side, made in {k} regions of {region}² and brought down to {shown} to be shown (zoom in, in 2D, to see their detail): about {gb} GB of memory besides the cache, and {k} times the time of one region": "{n} échantillons de côté, calculés en {k} régions de {region}² et ramenés à {shown} pour l'affichage (zoomez en 2D pour voir leur détail) : environ {gb} Go de mémoire en plus du cache, et {k} fois le temps d'une région",
-  ". The terrain is {size} blocks a side: it is made at a sample a block at most": ". Le terrain fait {size} blocs de côté : il est calculé à un échantillon par bloc au plus"
+  "{n} samples a side: about {gb} GB of memory": "{n} échantillons de côté : environ {gb} Go de mémoire",
+  ", about {time} at the pace of the last picture": ", environ {time} au rythme de la dernière image",
+  ". Made in {k} regions of {region}²; the simulations run whole at {shown} and refine their result region by region. Shown at {shown}: the 3D view at {shown}, the 2D view finer only zoomed in": ". Calculé en {k} régions de {region}² ; les simulations tournent entières à {shown} et affinent leur résultat région par région. Affiché en {shown} : la vue 3D en {shown}, la vue 2D plus fine seulement en zoomant",
+  ". More memory than this computer can give: not offered": ". Plus de mémoire que cet ordinateur ne peut en donner : non proposé",
+  "{made}, shown at {shown}": "{made}, affiché en {shown}",
+  "{made}, shown at {shown} unless zoomed in": "{made}, affiché en {shown} sauf en zoomant",
+  "simulations {sims}, refined": "simulations {sims}, affinées",
+  "simulations {sims}": "simulations {sims}"
 }

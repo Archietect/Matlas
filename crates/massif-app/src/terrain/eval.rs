@@ -123,6 +123,14 @@ pub struct Picture {
     /// window when it was asked for), so that it is drawn where it lies
     /// while a newer one is made.
     pub window: [f32; 4],
+    /// Samples a side over the whole terrain the picture was made at (as
+    /// asked, but never finer than a sample a block), and the simulations'
+    /// whole run; 0 for a thumbnail.
+    pub made: u32,
+    pub sims: u32,
+    /// The planes the graph's simulations hold, their outputs a plane a
+    /// value: what its memory grows with (see viewer::memory_gb).
+    pub sim_planes: usize,
 }
 
 /// What a thread reports of its work.
@@ -248,7 +256,16 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
     let (own, diags) = match &req.compiled {
         Some(c) if c.space == req.space => (None, Vec::new()),
         _ => {
-            let (c, d) = compile_in(&req.graph, req.space, req.sim_res, req.env.clone());
+            let (mut c, mut d) = compile_in(&req.graph, req.space, req.sim_res, req.env.clone());
+            // Simulations whole at the viewer's resolution take memory
+            // with the samples: coarser, down to the graph's own setting,
+            // until it fits this computer.
+            let mut sim_res = req.sim_res;
+            let planes = sim_planes(&c);
+            while sim_res > 1024 && super::viewer::memory_allowed().is_some_and(|most| super::viewer::memory_gb(c.space.samples(c.sim_lod()), planes) > most) {
+                sim_res /= 2;
+                (c, d) = compile_in(&req.graph, req.space, sim_res, req.env.clone());
+            }
             (Some(c), d)
         }
     };
@@ -288,6 +305,7 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
         let t0 = Instant::now();
         let mut relief_x = 1.0;
         let mut window = [0.0, 0.0, 1.0, 1.0];
+        let mut at = (0, 0);
         let (what, viewer, sharp, made) = match step {
             Step::Viewer { k, sharp } => {
                 let (slot, what, look) = req.viewers[k].clone();
@@ -300,6 +318,15 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                     (true, 0) => (look.size[0].max(look.size[1]) as u32).clamp(256, 1024),
                     (true, r) => r.clamp(256, MAX_RESOLUTION),
                 };
+                // Never more memory than this computer can give, whatever
+                // was asked (a map kept 8K, made on a larger computer):
+                // the finest level that fits, as the viewer offers.
+                let planes = sim_planes(c);
+                let mut samples = samples;
+                while samples > 1024 && super::viewer::memory_allowed().is_some_and(|most| super::viewer::memory_gb(c.space.samples(c.space.lod_for(samples)), planes) > most) {
+                    samples /= 2;
+                }
+                at = (c.space.samples(c.space.lod_for(samples)), c.space.samples(c.sim_lod()));
                 if let Some((.., p)) = made_for.iter().find(|m| m.0 == what && m.1 == look && m.2 == samples) {
                     push(Picture { viewer: Some(slot), rgba: p.rgba.clone(), relief: p.relief.clone(), what: p.what.clone(), ..*p });
                     continue;
@@ -313,7 +340,7 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                 {
                     let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / look.relief);
                     let ms = t0.elapsed().as_secs_f64() * 1000.0;
-                    made_for.push((what.clone(), look, samples, Picture { revision, what: what.clone(), viewer: None, sharp, size: *size, rgba: rgba.clone(), range: *range, kind: *kind, ms, relief: relief.clone(), auto, window }));
+                    made_for.push((what.clone(), look, samples, Picture { revision, what: what.clone(), viewer: None, sharp, size: *size, rgba: rgba.clone(), range: *range, kind: *kind, ms, relief: relief.clone(), auto, window, made: at.0, sims: at.1, sim_planes: sim_planes(c) }));
                 }
                 (what.clone(), Some(slot), sharp, made)
             }
@@ -331,7 +358,7 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 shared.status.lock().expect("lock").last_ms = ms;
                 let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / relief_x);
-                push(Picture { revision, what, viewer, sharp, size, rgba, range, kind, ms, relief, auto, window });
+                push(Picture { revision, what, viewer, sharp, size, rgba, range, kind, ms, relief, auto, window, made: at.0, sims: at.1, sim_planes: sim_planes(c) });
             }
             Ok(None) => {}
             Err(e) => {
@@ -392,13 +419,18 @@ fn relief_of(c: &Compiled, src: (usize, u8)) -> Option<(usize, u8)> {
 /// The relief lit, what colours it, and the mask over it with its colour.
 type Shading = (Grid, Option<Grid>, Option<(Grid, [u8; 3])>);
 
-/// The most samples a side the viewer can be asked for (128K: Settings ▸
-/// Experimental ▸ Larger viewer terrains), and without it (32K).
-pub const MAX_RESOLUTION: u32 = 131_072;
-pub const MAX_RESOLUTION_STANDARD: u32 = 32_768;
+/// The planes the simulations of `c` hold, their outputs a plane a value.
+fn sim_planes(c: &Compiled) -> usize {
+    c.nodes.iter().filter(|n| n.broken.is_none() && matches!(n.spec.kernel, massif_terrain::registry::Kernel::Global { .. })).map(|n| n.spec.outputs.iter().map(|o| o.kind.planes()).sum::<usize>()).sum()
+}
+
+/// The most samples a side the viewer can be asked for. Past it the
+/// regions' time is hours (see docs/viewer-high-res.md).
+pub const MAX_RESOLUTION: u32 = 32_768;
 /// The most samples a side a picture keeps: a terrain made finer is made
 /// by regions and each region averaged down to this, so that it takes
-/// the same memory at 16K as at 128K.
+/// the same memory at 16K as at 32K. The simulations run whole at most
+/// this fine, and refine their result region by region past it.
 pub const SHOWN_MAX: u32 = 8192;
 /// Samples a side of the regions a terrain finer than [`SHOWN_MAX`] is
 /// made by.

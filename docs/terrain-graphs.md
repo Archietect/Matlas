@@ -282,7 +282,7 @@ about 140 ms.
 When the Generator Viewer's Resolution is finer than the graph's
 Simulation resolution, its simulations run at the viewer's (up to the
 terrain's size, and 8192, past which they refine their result region by
-region): an erosion made at half the samples and stretched would
+region; the legend says so): an erosion made at half the samples and stretched would
 blur the relief it shows.
 
 ### Canyon Lands
@@ -683,18 +683,30 @@ another side stops it too.
   view's **Background** (plain **Dark**, as in Gaea, by default, or the
   **Sky**), the **Resolution** (Auto: as many samples as the picture
   needs, at most 1024 a side; or 1K, 2K, 4K or 8K, the last two heavy in
-  memory and slow, as the options say; or 16K and 32K, and 64K and 128K
-  with Settings ▸ Experimental ▸ Larger terrain graphs). Past 8K the
-  terrain is made by regions of 4096 × 4096 samples, each brought down to
-  8192 a side as it comes (the mean of the samples under each, a terrain
-  picked rather than averaged, water where most of them are wet), so that
-  the memory stays that of 8K, about 2.6 GB besides the cache; the status
-  line says which region is being made, and the option's tooltip how many
-  there are. The 3D view shows it at 8K; zoomed in, the 2D view shows the
-  terrain as finely as it is made. A terrain is made a sample a block at
-  most: past its size in blocks, a resolution gives no more. The same
-  setting lets the terrain be up to 131,072 blocks a side rather than
-  32,768.
+  memory and slow, as the options say; or 16K and 32K). Only the levels
+  the terrain can give are offered: a terrain is made at a sample a block
+  at most, so a terrain of 8,192 blocks offers 8K at most. A level whose
+  memory is more than this computer can give (three quarters of its
+  memory) is greyed out, and a map that kept one is made at the finest
+  level that fits. The memory grows with the samples and with the
+  simulations in the graph: Eroded Massif, six of them, takes about 5 GB
+  at 4K and would take about 20 GB at 8K, so a 16 GB computer stops it
+  at 4K, where a range with one Erosion goes to 8K (about 9 GB). Each option's tooltip says the samples it makes, the
+  memory it takes at most and, once a picture is made, about how long it
+  would take at that picture's pace. Past 8K the terrain is made by
+  regions of 4096 × 4096 samples, each brought down to 8192 a side as it
+  comes (the mean of the samples under each, a terrain picked rather than
+  averaged, water where most of them are wet): the simulations run whole
+  at 8192 and refine their result region by region, as for Apply. The 3D
+  view shows such a terrain at 8K; the 2D view shows the finer samples
+  only zoomed in. The legend at the picture's foot says what was
+  computed: the samples a side, the samples shown, and the simulations'
+  own when they are coarser, for example **16K, shown at 8K · simulations
+  8K, refined**. Settings ▸ Experimental ▸ Larger terrain graphs lets the
+  terrain be up to 131,072 blocks a side rather than 32,768, for Apply,
+  which makes it window by window at a sample a block; the viewer stays
+  at 32K at most. What a true 16K or 32K preview would take is in
+  [viewer-high-res.md](viewer-high-res.md).
 - Whether the nodes' thumbnails are in clay or in colours is the graph's
   setting **Node thumbnails**, in Node Properties with no node selected.
 - The selected node's points or line (a range's spine, peaks) show over the

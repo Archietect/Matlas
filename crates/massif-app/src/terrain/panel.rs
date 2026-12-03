@@ -942,7 +942,8 @@ impl TerrainPanel {
         self.look.surface = if s.clay { Surface::Clay } else { Surface::Colour };
         self.look.relief = s.relief.clamp(0.25, 4.0);
         self.look.overlay = s.mask.clamp(0.0, 1.0);
-        self.look.resolution = if super::viewer::RESOLUTIONS.contains(&s.resolution) { s.resolution } else { 0 };
+        // 64K and 128K, offered for a while, come back as 32K.
+        self.look.resolution = if super::viewer::RESOLUTIONS.contains(&s.resolution) { s.resolution } else if s.resolution > super::eval::MAX_RESOLUTION { super::eval::MAX_RESOLUTION } else { 0 };
         self.look.sky = s.sky;
         self.look.contours = s.contours;
         if let Some([a, e]) = s.sun.filter(|v| v.iter().all(|x| x.is_finite())) {

@@ -82,7 +82,7 @@ struct Settings {
     /// Brushes larger than 4,096 blocks in radius, Raise / Lower faster
     /// than 120 blocks a second (Settings ▸ Experimental).
     large_brushes: bool,
-    /// Terrain graphs up to 131,072 blocks a side, viewed up to 128K
+    /// Terrain graphs up to 131,072 blocks a side, for Apply
     /// (Settings ▸ Experimental).
     large_graphs: bool,
     recent: Vec<PathBuf>,
@@ -2114,7 +2114,7 @@ impl MassifApp {
         let most = *crate::home::LARGE_MAP_SIDES.end();
         note(ui, tr!("Larger maps: new maps may be up to {most} blocks a side rather than 65,536. A map takes about 12 KB of memory for every 128 × 128 blocks, so one of 131,072 blocks a side takes about 12 GB, and the editor, the 3D view and the export are slower over it.", most = crate::home::thousands(most)));
         let (radius, speed) = (crate::home::thousands(crate::tools::LARGE_MAX_RADIUS as i32), crate::home::thousands(crate::tools::LARGE_MAX_RAISE_SPEED as i32));
-        note(ui, tr!("Larger terrain graphs: the Terrain Generator's terrain may be up to 131,072 blocks a side rather than 32,768, and its viewer made at 64K or 128K samples a side. Past 8K the viewer makes the terrain by regions of 4,096² and shows it at 8K: its memory stays about the same, but 128K takes 1,024 regions, many minutes on a fast computer.").to_owned());
+        note(ui, tr!("Larger terrain graphs: the Terrain Generator's terrain may be up to 131,072 blocks a side rather than 32,768, which Apply makes window by window at a sample a block. The Generator Viewer stays at 32K at most: past 8K it is made by regions and shown at 8K.").to_owned());
         note(ui, tr!("Larger brushes: a brush may be up to {radius} blocks in radius rather than 4,096, and Raise / Lower may go up to {speed} blocks a second rather than 120. A brush that large changes hundreds of millions of blocks at each move: about a third of a second and 1.7 GB of memory at the largest, so it follows the pointer slowly.", radius, speed));
     }
 

@@ -256,7 +256,6 @@
   "Sky": "Himmel",
   "Resolution": "Auflösung",
   "Auto": "Auto",
-  "{n} samples a side: about {mb} MB and several seconds a picture": "{n} Werte je Seite: etwa {mb} MB und mehrere Sekunden je Bild",
   "Node Library": "Knotenbibliothek",
   "Generator Viewer": "Generator-Ansicht",
   "Generator Graph": "Generator-Graph",
@@ -387,6 +386,12 @@
   "Colours the preview; blocks follow the palette (Terrain output)": "Färbt die Vorschau; die Blöcke folgen der Palette (Ausgang Terrain)",
   "Colours the preview; Apply lays the blocks nearest to them": "Färbt die Vorschau; Anwenden setzt die nächstliegenden Blöcke",
   "Computing: {what}, region {k} of {n}": "Berechne: {what}, Bereich {k} von {n}",
-  "{n} samples a side, made in {k} regions of {region}² and brought down to {shown} to be shown (zoom in, in 2D, to see their detail): about {gb} GB of memory besides the cache, and {k} times the time of one region": "{n} Werte je Seite, in {k} Bereichen zu {region}² berechnet und zur Anzeige auf {shown} verkleinert (in 2D hineinzoomen, um ihre Details zu sehen): etwa {gb} GB Speicher neben dem Cache und {k}-mal die Zeit eines Bereichs",
-  ". The terrain is {size} blocks a side: it is made at a sample a block at most": ". Das Gelände ist {size} Blöcke breit: es wird mit höchstens einem Wert je Block berechnet"
+  "{n} samples a side: about {gb} GB of memory": "{n} Samples pro Seite: etwa {gb} GB Speicher",
+  ", about {time} at the pace of the last picture": ", etwa {time} im Tempo des letzten Bildes",
+  ". Made in {k} regions of {region}²; the simulations run whole at {shown} and refine their result region by region. Shown at {shown}: the 3D view at {shown}, the 2D view finer only zoomed in": ". In {k} Regionen von {region}² berechnet; die Simulationen laufen ganz bei {shown} und verfeinern ihr Ergebnis Region für Region. Gezeigt in {shown}: die 3D-Ansicht in {shown}, die 2D-Ansicht feiner nur beim Zoomen",
+  ". More memory than this computer can give: not offered": ". Mehr Speicher, als dieser Computer hergeben kann: nicht angeboten",
+  "{made}, shown at {shown}": "{made}, gezeigt in {shown}",
+  "{made}, shown at {shown} unless zoomed in": "{made}, gezeigt in {shown}, außer beim Zoomen",
+  "simulations {sims}, refined": "Simulationen {sims}, verfeinert",
+  "simulations {sims}": "Simulationen {sims}"
 }

@@ -256,7 +256,6 @@
   "Sky": "Céu",
   "Resolution": "Resolução",
   "Auto": "Auto",
-  "{n} samples a side: about {mb} MB and several seconds a picture": "{n} amostras de lado: cerca de {mb} MB e vários segundos por imagem",
   "Node Library": "Biblioteca de nós",
   "Generator Viewer": "Visualizador do gerador",
   "Generator Graph": "Grafo do gerador",
@@ -387,6 +386,12 @@
   "Colours the preview; blocks follow the palette (Terrain output)": "Colore a pré-visualização; os blocos seguem a paleta (saída Terrain)",
   "Colours the preview; Apply lays the blocks nearest to them": "Colore a pré-visualização; Aplicar coloca os blocos mais próximos",
   "Computing: {what}, region {k} of {n}": "Calculando: {what}, região {k} de {n}",
-  "{n} samples a side, made in {k} regions of {region}² and brought down to {shown} to be shown (zoom in, in 2D, to see their detail): about {gb} GB of memory besides the cache, and {k} times the time of one region": "{n} amostras de lado, calculadas em {k} regiões de {region}² e reduzidas a {shown} para exibição (aproxime em 2D para ver o detalhe): cerca de {gb} GB de memória além do cache, e {k} vezes o tempo de uma região",
-  ". The terrain is {size} blocks a side: it is made at a sample a block at most": ". O terreno tem {size} blocos de lado: é calculado a no máximo uma amostra por bloco"
+  "{n} samples a side: about {gb} GB of memory": "{n} amostras de lado: cerca de {gb} GB de memória",
+  ", about {time} at the pace of the last picture": ", cerca de {time} ao ritmo da última imagem",
+  ". Made in {k} regions of {region}²; the simulations run whole at {shown} and refine their result region by region. Shown at {shown}: the 3D view at {shown}, the 2D view finer only zoomed in": ". Calculado em {k} regiões de {region}²; as simulações correm inteiras a {shown} e refinam o resultado região a região. Mostrado em {shown}: a vista 3D em {shown}, a vista 2D mais fina só com zoom",
+  ". More memory than this computer can give: not offered": ". Mais memória do que este computador pode dar: não oferecido",
+  "{made}, shown at {shown}": "{made}, mostrado em {shown}",
+  "{made}, shown at {shown} unless zoomed in": "{made}, mostrado em {shown} exceto com zoom",
+  "simulations {sims}, refined": "simulações {sims}, refinadas",
+  "simulations {sims}": "simulações {sims}"
 }

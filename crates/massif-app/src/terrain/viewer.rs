@@ -180,15 +180,28 @@ fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
                     p.look.contours = !on;
                 }
             }
-            let label = |r: u32| if r == 0 { t!("Auto").to_owned() } else { format!("{}K", r / 1024) };
+            // Only what the terrain and this computer can make, named by
+            // the samples it really makes: a level past the terrain's size
+            // gives no more, one past the memory is not offered.
+            let size = p.space.size;
+            let last = p.viewer.as_ref().filter(|v| v.1.sharp && v.1.made > 0).map(|v| (v.1.made, v.1.ms));
+            let planes = p.viewer.as_ref().map_or(0, |v| v.1.sim_planes);
+            let offered = offered(size, planes);
             let mut res = p.look.resolution;
+            if res != 0 && !offered.iter().any(|(r, c)| *r == res && c.fits) {
+                // Asked by a map, or before the terrain shrank: the finest
+                // offered that does not make more.
+                res = offered.iter().filter(|(r, c)| *r != 0 && c.fits && c.made <= made_at(res, size)).map(|(r, _)| *r).max().unwrap_or(0);
+            }
+            let label = |r: u32| if r == 0 { t!("Auto").to_owned() } else { samples_label(made_at(r, size)) };
             widgets::combo("terrain viewer quick resolution").width(if wide { 64.0 } else { 52.0 }).selected_text(label(res)).show_ui(ui, |ui| {
-                for r in resolutions(&ui.ctx().clone()).collect::<Vec<_>>() {
-                    ui.selectable_value(&mut res, r, label(r));
+                for (r, _) in &offered {
+                    let c = cost(*r, size, planes, last);
+                    ui.add_enabled_ui(c.fits, |ui| ui.selectable_value(&mut res, *r, label(*r))).response.on_hover_text(resolution_help(*r, &c)).on_disabled_hover_text(resolution_help(*r, &c));
                 }
             })
             .response
-            .on_hover_text(resolution_help(res, p.space.size));
+            .on_hover_text(resolution_help(res, &cost(res, size, planes, last)));
             p.look.resolution = res;
             let mut mask = p.look.overlay as f64 * 100.0;
             if ui.add(widgets::Field::new(&mut mask, 0.0..=100.0).text(t!("Mask")).suffix(" %").max_decimals(0).width(w)).on_hover_text(t!("How strongly a mask viewed is laid over its relief")).changed() {
@@ -366,7 +379,21 @@ fn legend(_ui: &Ui, painter: &egui::Painter, pic: Rect, picture: &super::eval::P
         PortKind::Mask => format!("{} · {:.2} – {:.2}", sockets::kind_label(kind), picture.range.0, picture.range.1),
         _ => sockets::kind_label(kind).to_owned(),
     };
-    let text = format!("{range} · {:.0} ms", picture.ms);
+    // The samples it was made at and those it shows, the simulations'
+    // own when coarser: never more detail than was computed.
+    let shown = super::eval::SHOWN_MAX;
+    let made = if picture.made > shown {
+        let at = if picture.relief.is_some() { t!("{made}, shown at {shown}", made = samples_label(picture.made), shown = samples_label(shown)) } else { t!("{made}, shown at {shown} unless zoomed in", made = samples_label(picture.made), shown = samples_label(shown)) };
+        format!(" · {at} · {}", t!("simulations {sims}, refined", sims = samples_label(picture.sims)))
+    } else if picture.made > 0 && picture.sims < picture.made {
+        format!(" · {} · {}", samples_label(picture.made), t!("simulations {sims}", sims = samples_label(picture.sims)))
+    } else if picture.made > 0 {
+        format!(" · {}", samples_label(picture.made))
+    } else {
+        String::new()
+    };
+    let time = if picture.ms >= 10_000.0 { duration(picture.ms / 1000.0) } else { format!("{:.0} ms", picture.ms) };
+    let text = format!("{range}{made} · {time}");
     let at = pic.left_bottom() + vec2(10.0, -10.0);
     let g = painter.layout_no_wrap(text, FontId::proportional(11.0), Color32::WHITE);
     let r = Align2::LEFT_BOTTOM.anchor_size(at, g.size() + vec2(26.0, 6.0));
@@ -377,19 +404,13 @@ fn legend(_ui: &Ui, painter: &egui::Painter, pic: Rect, picture: &super::eval::P
 }
 
 /// The viewer's resolutions: as its pixels need, or as many samples a
-/// side; past 8K made by regions, the last two with Settings ▸
-/// Experimental ▸ Larger terrain graphs.
-pub const RESOLUTIONS: [u32; 9] = [0, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072];
-
-/// The resolutions offered now.
-pub fn resolutions(ctx: &egui::Context) -> impl Iterator<Item = u32> {
-    let most = if large_graphs(ctx) { super::eval::MAX_RESOLUTION } else { super::eval::MAX_RESOLUTION_STANDARD };
-    RESOLUTIONS.into_iter().filter(move |r| *r <= most)
-}
+/// side; past 8K made by regions and shown at 8K.
+pub const RESOLUTIONS: [u32; 7] = [0, 1024, 2048, 4096, 8192, 16384, 32768];
 
 /// Terrain graphs may be larger in this window (Settings ▸ Experimental ▸
 /// Larger terrain graphs, set by the app every frame): terrains up to
-/// 131,072 blocks a side, viewed up to 128K.
+/// 131,072 blocks a side, which Apply makes window by window. The viewer
+/// stays at 32K at most.
 pub fn set_large_graphs(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("large terrain graphs"), on));
 }
@@ -398,25 +419,114 @@ pub fn large_graphs(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("large terrain graphs"))).unwrap_or(false)
 }
 
-/// What a resolution costs, said on the viewer's resolution: past 8K, its
-/// regions and the memory it takes besides the cache.
-fn resolution_help(r: u32, size: u32) -> String {
+/// Samples a side resolution `r` makes over a terrain `size` blocks a
+/// side: as asked, but never finer than a sample a block.
+pub fn made_at(r: u32, size: u32) -> u32 {
     let space = massif_terrain::space::Space::new(size);
-    let made = space.samples(space.lod_for(r));
-    let mut text = if r == 0 {
-        t!("Samples a side the viewer's terrain is made with").to_owned()
-    } else if made <= super::eval::SHOWN_MAX {
-        t!("{n} samples a side: about {mb} MB and several seconds a picture", n = made, mb = ((made as u64).pow(2) * 4 * 5) >> 20).to_owned()
+    space.samples(space.lod_for(r.max(1)))
+}
+
+/// What a resolution costs on this computer.
+pub struct Cost {
+    /// Samples a side it makes.
+    pub made: u32,
+    /// Resident memory at most while it is made, in GB.
+    pub gb: f64,
+    /// Seconds, at the pace of the last sharp picture.
+    pub seconds: Option<f64>,
+    /// Its memory fits this computer's.
+    pub fits: bool,
+}
+
+/// Resident memory at most, in GB, making `made` samples a side with
+/// simulations holding `planes` planes in all (their outputs, a plane a
+/// value). Measured with `viewer_by_regions` (MASSIF_PERF) at 1K, 2K and
+/// 4K: Eroded Massif (six simulations, 24 planes) took 0.44, 1.43 and
+/// 5.02 GB, a range, Erosion and SatMap (5 planes) 0.77 GB at 2K and 2.26
+/// GB at 4K, about 75 bytes a sample and 9 a plane. Past 8K the
+/// simulations still run whole at 8K, so it is that of 8K and a region.
+pub fn memory_gb(made: u32, planes: usize) -> f64 {
+    let n = made.min(super::eval::SHOWN_MAX) as f64;
+    let regions = if made > super::eval::SHOWN_MAX { REGIONS_GB } else { 0.0 };
+    BASE_GB + n * n * (BYTES_A_SAMPLE + BYTES_A_PLANE * planes as f64) / 1e9 + regions
+}
+const BASE_GB: f64 = 0.6;
+const BYTES_A_SAMPLE: f64 = 80.0;
+const BYTES_A_PLANE: f64 = 9.0;
+/// One region's samples of five planes, twice, and the picture's sums.
+const REGIONS_GB: f64 = 0.7;
+/// How many times longer a sample takes past 8K, where each simulation
+/// refines its result window by window, than at 8K, where it runs whole.
+const REFINED_PACE: f64 = 4.0;
+
+/// The memory the viewer may take: three quarters of this computer's,
+/// the rest for the system and the other apps. Past it the system
+/// swaps, freezes, and may stop.
+pub fn memory_allowed() -> Option<f64> {
+    crate::report::ram_bytes().map(|b| b as f64 / 1e9 * 0.75)
+}
+
+/// What resolution `r` costs over a terrain `size` blocks a side, with
+/// simulations of `planes` planes, the last sharp picture having taken
+/// `last` (samples a side, milliseconds).
+pub fn cost(r: u32, size: u32, planes: usize, last: Option<(u32, f64)>) -> Cost {
+    let made = made_at(r, size);
+    let gb = memory_gb(made, planes);
+    let shown = super::eval::SHOWN_MAX;
+    let seconds = last.filter(|l| l.0 >= 256 && l.1 > 0.0).map(|(m0, ms)| {
+        let pace = |m: u32| if m > shown { REFINED_PACE } else { 1.0 };
+        ms / 1000.0 * (made as f64 / m0 as f64).powi(2) * pace(made) / pace(m0)
+    });
+    Cost { made, gb, seconds, fits: memory_allowed().is_none_or(|most| gb <= most) }
+}
+
+/// The resolutions offered over a terrain `size` blocks a side: those that
+/// make more samples than the one before (none finer than a sample a
+/// block), and only those whose memory fits this computer.
+pub fn offered(size: u32, planes: usize) -> Vec<(u32, Cost)> {
+    let mut out: Vec<(u32, Cost)> = Vec::new();
+    for r in RESOLUTIONS {
+        let c = cost(r, size, planes, None);
+        if r != 0 && out.iter().any(|(q, o)| *q != 0 && o.made >= c.made) {
+            continue;
+        }
+        out.push((r, c));
+    }
+    out
+}
+
+/// "12 s", "4 min", "1.5 h".
+fn duration(s: f64) -> String {
+    if s < 90.0 {
+        format!("{:.0} s", s.max(1.0))
+    } else if s < 5400.0 {
+        format!("{:.0} min", s / 60.0)
     } else {
-        let (shown, region) = (super::eval::SHOWN_MAX as u64, super::eval::REGION as u64);
-        let regions = (made as u64).div_ceil(region).pow(2);
-        // The picture's sums and counts as the regions come, the 3D view's
-        // relief, and one region's samples of five planes, twice.
-        let gb = (shown * shown * (16 + 14) + region * region * 40) as f64 / (1u64 << 30) as f64;
-        t!("{n} samples a side, made in {k} regions of {region}² and brought down to {shown} to be shown (zoom in, in 2D, to see their detail): about {gb} GB of memory besides the cache, and {k} times the time of one region", n = made, k = regions, region = region, shown = shown, gb = format!("{gb:.1}")).to_owned()
-    };
-    if r > size {
-        text.push_str(&t!(". The terrain is {size} blocks a side: it is made at a sample a block at most", size = size));
+        format!("{:.1} h", s / 3600.0)
+    }
+}
+
+/// "8K", "16K", or the samples when not a whole number of K.
+pub fn samples_label(n: u32) -> String {
+    if n >= 1024 && n.is_multiple_of(1024) { format!("{}K", n / 1024) } else { n.to_string() }
+}
+
+/// What a resolution costs, said on the viewer's resolution: its samples,
+/// memory and time, and past 8K how it is made and shown.
+fn resolution_help(r: u32, c: &Cost) -> String {
+    if r == 0 {
+        return t!("Samples a side the viewer's terrain is made with").to_owned();
+    }
+    let mut text = t!("{n} samples a side: about {gb} GB of memory", n = c.made, gb = format!("{:.1}", c.gb)).to_owned();
+    if let Some(s) = c.seconds {
+        text.push_str(&t!(", about {time} at the pace of the last picture", time = duration(s)));
+    }
+    if c.made > super::eval::SHOWN_MAX {
+        let shown = super::eval::SHOWN_MAX;
+        text.push_str(&t!(". Made in {k} regions of {region}²; the simulations run whole at {shown} and refine their result region by region. Shown at {shown}: the 3D view at {shown}, the 2D view finer only zoomed in", k = (c.made as u64).div_ceil(super::eval::REGION as u64).pow(2), region = super::eval::REGION, shown = samples_label(shown)));
+    }
+    if !c.fits {
+        text.push_str(t!(". More memory than this computer can give: not offered"));
     }
     text
 }
@@ -705,4 +815,34 @@ fn points_overlay(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
         p.edit().set(&id, q.name, j);
     }
     let _ = pal;
+}
+
+#[cfg(test)]
+mod resolution_tests {
+    use super::*;
+
+    /// A terrain offers no level finer than a sample a block, and every
+    /// level names the samples it makes: 128K on a terrain of 8,192
+    /// blocks was 8K, said 128K.
+    #[test]
+    fn the_viewer_offers_only_what_the_terrain_gives() {
+        let levels = |size: u32| offered(size, 5).into_iter().map(|(r, _)| r).collect::<Vec<_>>();
+        assert_eq!(levels(8192), [0, 1024, 2048, 4096, 8192]);
+        assert_eq!(levels(32768), [0, 1024, 2048, 4096, 8192, 16384, 32768]);
+        assert_eq!(levels(131_072), [0, 1024, 2048, 4096, 8192, 16384, 32768]);
+        assert_eq!(made_at(32768, 8192), 8192);
+        assert!(RESOLUTIONS.iter().all(|r| *r <= super::super::eval::MAX_RESOLUTION));
+        // Past 8K the memory stays that of 8K and a region; the time grows
+        // with the samples, and faster where the simulations refine.
+        let (a, b) = (cost(8192, 32768, 5, Some((8192, 60_000.0))), cost(16384, 32768, 5, Some((8192, 60_000.0))));
+        assert!(b.gb > a.gb && b.gb < a.gb + 1.0, "{} {}", a.gb, b.gb);
+        // As measured at 4K, within a tenth: Eroded Massif 5.02 GB, the
+        // light chain 2.26 GB (the harness's own 0.25 GB set apart).
+        let near = |gb: f64, measured: f64| ((gb - BASE_GB) - (measured - 0.25)).abs() < 0.1 * measured;
+        assert!(near(memory_gb(4096, 24), 5.02) && near(memory_gb(4096, 5), 2.26), "{} {}", memory_gb(4096, 24), memory_gb(4096, 5));
+        // Eroded Massif at 8K takes about 20 GB: more than a 16 GB
+        // computer can give, so not offered there.
+        assert!(memory_gb(8192, 24) > 0.75 * 16.0 && memory_gb(8192, 5) < 0.75 * 16.0);
+        assert!(b.seconds.unwrap() > 4.0 * a.seconds.unwrap());
+    }
 }
