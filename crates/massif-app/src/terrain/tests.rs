@@ -1188,6 +1188,45 @@ fn groups_open_for_a_wire_drawn_near() {
     assert!(!open(&p, "underground").unwrap().0, "folded again once the wire goes");
 }
 
+/// A folded group of the Map Output keeps its connected inputs in sight,
+/// under its header, so the wires reaching them still end on a socket; the
+/// rest stay hidden until it opens (MASSIF_SNAPSHOT_DIR renders it).
+#[test]
+fn a_folded_group_keeps_its_connected_inputs() {
+    use super::canvas::Row;
+    let pack = test_pack("folded-wires");
+    if let (Some(dir), Some(gpu)) = (snapshot_dir(), Gpu::headless()) {
+        let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+        let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+        let mut g = village_and_caves(&pack);
+        g.terrain.size = Some(1024);
+        render_editor(&dir, "editor-folded-life-dark", egui::Theme::Dark, ppp, engine, g, |p| {
+            let k = p.lkey("out.life");
+            p.layout.folded.insert(k);
+        });
+    }
+    let mut p = cpu_panel();
+    p.set_graph(village_and_caves(&pack));
+    let life = |p: &super::TerrainPanel| {
+        let rows = super::canvas::rows(p, "out");
+        let at = rows.iter().position(|r| matches!(r, Row::Group { key: "life", .. })).expect("a Life group");
+        let Row::Group { open, used, total, .. } = rows[at] else { unreachable!() };
+        let names: Vec<String> = rows[at + 1..].iter().map_while(|r| if let Row::Input { name, .. } = r { Some(name.clone()) } else { None }).collect();
+        (open, used, total, names)
+    };
+    let (open, used, total, names) = life(&p);
+    assert!(open && used == 2 && names.len() == total, "open: every input: {names:?}");
+    let k = p.lkey("out.life");
+    p.layout.folded.insert(k.clone());
+    assert_eq!(life(&p), (false, 2, total, vec!["structures".to_owned(), "roads".to_owned()]), "folded: the connected ones only");
+    assert!(super::canvas::input_labels(&p, "out").iter().all(|l| l != "Objects"), "an unconnected input stays hidden");
+    p.disconnect("out", "roads");
+    assert_eq!(life(&p).3, vec!["structures".to_owned()], "a wire gone: its input goes with it");
+    p.layout.folded.remove(&k);
+    assert_eq!(life(&p).3.len(), total, "opened again: every input");
+    let _ = std::fs::remove_dir_all(pack.parent().unwrap());
+}
+
 /// A graph with no Map Output gets one from the warning's button, its
 /// Height fed by the rightmost node making heights.
 #[test]

@@ -591,7 +591,8 @@ While a wire is drawn near it, the Map Output's folded groups that hold an
 input taking what the wire carries open by themselves (a layer opens
 Underground, for the caves), and fold again if the wire goes elsewhere; the
 inputs that take it glow, on every node. Folded, a group says how many
-inputs it holds, and how many are connected. A graph with no Map Output
+inputs it holds, and how many are connected, and still shows the inputs
+wired in it under its title, so every wire ends on its socket. A graph with no Map Output
 says so at the top of the canvas, with a button that adds one, its Height
 fed by the rightmost node making heights; Apply says so too.
 

@@ -141,6 +141,10 @@ pub fn rows(p: &TerrainPanel, id: &str) -> Vec<Row> {
                 if *key == "masks" {
                     out.push(Row::AddMask);
                 }
+            } else {
+                // Folded, it keeps its connected inputs in sight, so that
+                // their wires still end on a socket.
+                out.extend(inputs.into_iter().filter(|r| matches!(r, Row::Input { name, .. } if node.inputs.contains_key(name))));
             }
         }
         return out;
