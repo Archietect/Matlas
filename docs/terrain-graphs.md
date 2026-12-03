@@ -281,7 +281,8 @@ about 140 ms.
 
 When the Generator Viewer's Resolution is finer than the graph's
 Simulation resolution, its simulations run at the viewer's (up to the
-terrain's size): an erosion made at half the samples and stretched would
+terrain's size, and 8192, past which they refine their result region by
+region): an erosion made at half the samples and stretched would
 blur the relief it shows.
 
 ### Canyon Lands
@@ -678,7 +679,18 @@ A picture comes coarse first, then sharp.
   view's **Background** (plain **Dark**, as in Gaea, by default, or the
   **Sky**), the **Resolution** (Auto: as many samples as the picture
   needs, at most 1024 a side; or 1K, 2K, 4K or 8K, the last two heavy in
-  memory and slow, as the options say).
+  memory and slow, as the options say; or 16K and 32K, and 64K and 128K
+  with Settings ▸ Experimental ▸ Larger terrain graphs). Past 8K the
+  terrain is made by regions of 4096 × 4096 samples, each brought down to
+  8192 a side as it comes (the mean of the samples under each, a terrain
+  picked rather than averaged, water where most of them are wet), so that
+  the memory stays that of 8K, about 2.6 GB besides the cache; the status
+  line says which region is being made, and the option's tooltip how many
+  there are. The 3D view shows it at 8K; zoomed in, the 2D view shows the
+  terrain as finely as it is made. A terrain is made a sample a block at
+  most: past its size in blocks, a resolution gives no more. The same
+  setting lets the terrain be up to 131,072 blocks a side rather than
+  32,768.
 - Whether the nodes' thumbnails are in clay or in colours is the graph's
   setting **Node thumbnails**, in Node Properties with no node selected.
 - The selected node's points or line (a range's spine, peaks) show over the

@@ -2211,7 +2211,9 @@ impl TerrainPanel {
             // A viewer asked for more samples than the simulations make
             // gets simulations that fine: an erosion made coarser and
             // stretched would blur the relief it shows.
-            sim_res: self.sim_res.max(viewers.iter().map(|v| v.2.resolution).max().unwrap_or(0).min(self.space.size)),
+            // At most 8192, as the setting: finer, the simulations refine
+            // their result window by window where it is made finer.
+            sim_res: self.sim_res.max(viewers.iter().map(|v| v.2.resolution).max().unwrap_or(0).min(self.space.size).min(eval::SHOWN_MAX)),
             env: self.env.clone(),
             thumbs,
             thumb_px,
@@ -2305,7 +2307,10 @@ impl TerrainPanel {
         let s = self.status();
         let mut parts = Vec::new();
         if s.busy {
-            parts.push(t!("Computing: {what}", what = s.doing));
+            match s.regions {
+                Some((k, n)) => parts.push(t!("Computing: {what}, region {k} of {n}", what = s.doing, k = k + 1, n = n)),
+                None => parts.push(t!("Computing: {what}", what = s.doing)),
+            }
         } else if let Some((node, e)) = &s.error {
             parts.push(t!("{node}: {why}", node = node, why = e));
         } else {

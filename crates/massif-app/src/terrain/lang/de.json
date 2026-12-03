@@ -385,5 +385,8 @@
   "Dolomites": "Dolomiten",
   "Your own colours": "Eigene Farben",
   "Colours the preview; blocks follow the palette (Terrain output)": "Färbt die Vorschau; die Blöcke folgen der Palette (Ausgang Terrain)",
-  "Colours the preview; Apply lays the blocks nearest to them": "Färbt die Vorschau; Anwenden setzt die nächstliegenden Blöcke"
+  "Colours the preview; Apply lays the blocks nearest to them": "Färbt die Vorschau; Anwenden setzt die nächstliegenden Blöcke",
+  "Computing: {what}, region {k} of {n}": "Berechne: {what}, Bereich {k} von {n}",
+  "{n} samples a side, made in {k} regions of {region}² and brought down to {shown} to be shown (zoom in, in 2D, to see their detail): about {gb} GB of memory besides the cache, and {k} times the time of one region": "{n} Werte je Seite, in {k} Bereichen zu {region}² berechnet und zur Anzeige auf {shown} verkleinert (in 2D hineinzoomen, um ihre Details zu sehen): etwa {gb} GB Speicher neben dem Cache und {k}-mal die Zeit eines Bereichs",
+  ". The terrain is {size} blocks a side: it is made at a sample a block at most": ". Das Gelände ist {size} Blöcke breit: es wird mit höchstens einem Wert je Block berechnet"
 }

@@ -174,12 +174,12 @@ fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
             let label = |r: u32| if r == 0 { t!("Auto").to_owned() } else { format!("{}K", r / 1024) };
             let mut res = p.look.resolution;
             widgets::combo("terrain viewer quick resolution").width(if wide { 64.0 } else { 52.0 }).selected_text(label(res)).show_ui(ui, |ui| {
-                for r in RESOLUTIONS {
+                for r in resolutions(&ui.ctx().clone()).collect::<Vec<_>>() {
                     ui.selectable_value(&mut res, r, label(r));
                 }
             })
             .response
-            .on_hover_text(if res >= 4096 { t!("{n} samples a side: about {mb} MB and several seconds a picture", n = res, mb = ((res as u64).pow(2) * 4 * 5) >> 20).to_owned() } else { t!("Samples a side the viewer's terrain is made with").to_owned() });
+            .on_hover_text(resolution_help(res, p.space.size));
             p.look.resolution = res;
             let mut mask = p.look.overlay as f64 * 100.0;
             if ui.add(widgets::Field::new(&mut mask, 0.0..=100.0).text(t!("Mask")).suffix(" %").max_decimals(0).width(w)).on_hover_text(t!("How strongly a mask viewed is laid over its relief")).changed() {
@@ -368,8 +368,49 @@ fn legend(_ui: &Ui, painter: &egui::Painter, pic: Rect, picture: &super::eval::P
 }
 
 /// The viewer's resolutions: as its pixels need, or as many samples a
-/// side.
-pub const RESOLUTIONS: [u32; 5] = [0, 1024, 2048, 4096, 8192];
+/// side; past 8K made by regions, the last two with Settings ▸
+/// Experimental ▸ Larger terrain graphs.
+pub const RESOLUTIONS: [u32; 9] = [0, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072];
+
+/// The resolutions offered now.
+pub fn resolutions(ctx: &egui::Context) -> impl Iterator<Item = u32> {
+    let most = if large_graphs(ctx) { super::eval::MAX_RESOLUTION } else { super::eval::MAX_RESOLUTION_STANDARD };
+    RESOLUTIONS.into_iter().filter(move |r| *r <= most)
+}
+
+/// Terrain graphs may be larger in this window (Settings ▸ Experimental ▸
+/// Larger terrain graphs, set by the app every frame): terrains up to
+/// 131,072 blocks a side, viewed up to 128K.
+pub fn set_large_graphs(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("large terrain graphs"), on));
+}
+
+pub fn large_graphs(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("large terrain graphs"))).unwrap_or(false)
+}
+
+/// What a resolution costs, said on the viewer's resolution: past 8K, its
+/// regions and the memory it takes besides the cache.
+fn resolution_help(r: u32, size: u32) -> String {
+    let space = massif_terrain::space::Space::new(size);
+    let made = space.samples(space.lod_for(r));
+    let mut text = if r == 0 {
+        t!("Samples a side the viewer's terrain is made with").to_owned()
+    } else if made <= super::eval::SHOWN_MAX {
+        t!("{n} samples a side: about {mb} MB and several seconds a picture", n = made, mb = ((made as u64).pow(2) * 4 * 5) >> 20).to_owned()
+    } else {
+        let (shown, region) = (super::eval::SHOWN_MAX as u64, super::eval::REGION as u64);
+        let regions = (made as u64).div_ceil(region).pow(2);
+        // The picture's sums and counts as the regions come, the 3D view's
+        // relief, and one region's samples of five planes, twice.
+        let gb = (shown * shown * (16 + 14) + region * region * 40) as f64 / (1u64 << 30) as f64;
+        t!("{n} samples a side, made in {k} regions of {region}² and brought down to {shown} to be shown (zoom in, in 2D, to see their detail): about {gb} GB of memory besides the cache, and {k} times the time of one region", n = made, k = regions, region = region, shown = shown, gb = format!("{gb:.1}")).to_owned()
+    };
+    if r > size {
+        text.push_str(&t!(". The terrain is {size} blocks a side: it is made at a sample a block at most", size = size));
+    }
+    text
+}
 
 fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
     let pal = Palette::of(ui);

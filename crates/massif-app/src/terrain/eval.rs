@@ -132,6 +132,8 @@ pub struct Status {
     pub broken: HashMap<String, String>,
     pub diagnostics: Vec<String>,
     pub last_ms: f64,
+    /// Regions of a picture made by regions: done, of how many.
+    pub regions: Option<(usize, usize)>,
     pub cache_mb: f64,
     pub gpu: Option<String>,
 }
@@ -281,14 +283,16 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                 let samples = match (sharp, look.resolution) {
                     (false, _) => 160,
                     (true, 0) => (look.size[0].max(look.size[1]) as u32).clamp(256, 1024),
-                    (true, r) => r.clamp(256, 8192),
+                    (true, r) => r.clamp(256, MAX_RESOLUTION),
                 };
                 if let Some((.., p)) = made_for.iter().find(|m| m.0 == what && m.1 == look && m.2 == samples) {
                     push(Picture { viewer: Some(slot), rgba: p.rgba.clone(), relief: p.relief.clone(), what: p.what.clone(), ..*p });
                     continue;
                 }
                 shared.status.lock().expect("lock").doing = format!("{}{}", what.node, if sharp { "" } else { " (coarse)" });
-                let made = picture(engine, c, &what, samples, Some(&look), &req, &cancel);
+                let regions = |k: usize, n: usize| shared.status.lock().expect("lock").regions = (k < n).then_some((k, n));
+                let made = picture(engine, c, &what, samples, Some(&look), &req, &cancel, &regions);
+                shared.status.lock().expect("lock").regions = None;
                 if let Ok(Some((size, rgba, range, kind, relief))) = &made
                     && req.viewers.iter().skip(k + 1).any(|v| v.1 == what && v.2 == look)
                 {
@@ -304,7 +308,7 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                     continue;
                 }
                 shared.status.lock().expect("lock").doing = what.node.clone();
-                (what.clone(), None, true, picture(engine, c, &what, req.thumb_px as u32, None, &req, &cancel))
+                (what.clone(), None, true, picture(engine, c, &what, req.thumb_px as u32, None, &req, &cancel, &|_, _| {}))
             }
         };
         match made {
@@ -373,7 +377,106 @@ fn relief_of(c: &Compiled, src: (usize, u8)) -> Option<(usize, u8)> {
 /// The relief lit, what colours it, and the mask over it with its colour.
 type Shading = (Grid, Option<Grid>, Option<(Grid, [u8; 3])>);
 
-fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Option<&ViewerLook>, req: &Request, cancel: &(dyn Fn() -> bool + Sync)) -> Result<Made, String> {
+/// The most samples a side the viewer can be asked for (128K: Settings ▸
+/// Experimental ▸ Larger viewer terrains), and without it (32K).
+pub const MAX_RESOLUTION: u32 = 131_072;
+pub const MAX_RESOLUTION_STANDARD: u32 = 32_768;
+/// The most samples a side a picture keeps: a terrain made finer is made
+/// by regions and each region averaged down to this, so that it takes
+/// the same memory at 16K as at 128K.
+pub const SHOWN_MAX: u32 = 8192;
+/// Samples a side of the regions a terrain finer than [`SHOWN_MAX`] is
+/// made by.
+pub const REGION: u32 = 4096;
+
+/// How a region's samples are brought down to the picture's.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Reduce {
+    /// Their mean: heights, masks, colours.
+    Mean,
+    /// One of them: terrains and biomes, which do not average.
+    Pick,
+    /// Water: the mean of the wet ones where at least half are wet, else
+    /// none (under the mean ground).
+    Water,
+}
+
+/// The sources `wanted`, made at `lod` over the whole terrain by regions of
+/// [`REGION`] samples a side, each brought down to `shown` as it comes:
+/// at most one region's samples are held at a time. `ground` is the index
+/// in `wanted` of the heights the water stands on.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn by_regions(engine: &Engine, c: &Compiled, wanted: &[((usize, u8), Reduce)], ground: Option<usize>, lod: u8, shown: u8, cancel: &(dyn Fn() -> bool + Sync), regions: &dyn Fn(usize, usize)) -> Result<HashMap<(usize, u8), Grid>, String> {
+    let f = 1usize << (shown - lod);
+    let (n, m) = (c.space.samples(lod) as usize, c.space.samples(shown) as usize);
+    let srcs: Vec<(usize, u8)> = wanted.iter().map(|w| w.0).collect();
+    // Sums in place of the picture's samples (at most 16 × 16 = 256 each:
+    // f32 holds them closely enough, u16 counts them).
+    let mut sums: Vec<Option<Vec<f32>>> = vec![None; wanted.len()];
+    let mut count = vec![0u16; m * m];
+    let mut wet = vec![0u16; m * m];
+    let side = REGION as usize;
+    let per = n.div_ceil(side);
+    let total = per * per;
+    for k in 0..total {
+        if cancel() {
+            return Err("cancelled".into());
+        }
+        regions(k, total);
+        let (x0, z0) = ((k % per) * side, (k / per) * side);
+        let rect = massif_terrain::space::Rect::new(x0 as i32, z0 as i32, side.min(n - x0) as u32, side.min(n - z0) as u32);
+        let made = engine.regions(c, &srcs, lod, rect, cancel).map_err(|e| e.to_string())?;
+        let (w, h) = (rect.w as usize, rect.h as usize);
+        let cell = |i: usize| ((z0 + i / w) / f).min(m - 1) * m + ((x0 + i % w) / f).min(m - 1);
+        for i in 0..w * h {
+            count[cell(i)] += 1;
+        }
+        let below = ground.map(|gi| &made[gi].data[..w * h]);
+        for (j, (g, (_, how))) in made.iter().zip(wanted).enumerate() {
+            let planes = g.planes;
+            let sum = sums[j].get_or_insert_with(|| vec![0.0; m * m * planes]);
+            for p in 0..planes {
+                let plane = &g.data[p * w * h..(p + 1) * w * h];
+                let out = &mut sum[p * m * m..(p + 1) * m * m];
+                match how {
+                    Reduce::Mean => plane.iter().enumerate().for_each(|(i, v)| out[cell(i)] += v),
+                    Reduce::Pick => plane.iter().enumerate().filter(|(i, _)| (x0 + i % w) % f == 0 && (z0 + i / w) % f == 0).for_each(|(i, v)| out[cell(i)] = *v),
+                    Reduce::Water => {
+                        for (i, v) in plane.iter().enumerate() {
+                            if below.is_none_or(|b| *v > b[i] + 0.01) {
+                                out[cell(i)] += v;
+                                if p == 0 {
+                                    wet[cell(i)] += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    regions(total, total);
+    let whole = c.space.whole(shown);
+    let mean_ground: Option<Vec<f32>> = ground.and_then(|gi| sums[gi].as_ref()).map(|s| s[..m * m].iter().zip(&count).map(|(v, c)| v / (*c).max(1) as f32).collect());
+    let mut out = HashMap::new();
+    for ((src, how), sum) in wanted.iter().zip(sums) {
+        let Some(mut data) = sum else { continue };
+        for (i, v) in data.iter_mut().enumerate() {
+            let k = i % (m * m);
+            *v = match how {
+                Reduce::Mean => *v / count[k].max(1) as f32,
+                Reduce::Pick => *v,
+                Reduce::Water if wet[k] > 0 && wet[k] * 2 >= count[k] => *v / wet[k] as f32,
+                Reduce::Water => mean_ground.as_ref().map_or(-1.0e4, |g| g[k] - 1.0),
+            };
+        }
+        out.insert(*src, Grid::new(shown, whole, data));
+    }
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Option<&ViewerLook>, req: &Request, cancel: &(dyn Fn() -> bool + Sync), regions: &dyn Fn(usize, usize)) -> Result<Made, String> {
     let (thumb_surface, cats) = (req.thumb_surface, &*req.categories);
     let n = c.node(&what.node).ok_or("no such node")?;
     let whole_map = c.nodes[n].spec.is_output() && what.port.is_none();
@@ -386,7 +489,9 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
     // The samples the 2D viewer's window covers, at a level sharp for it.
     let (lod, rect) = if look.is_some_and(|l| !l.three_d) && window != [0.0, 0.0, 1.0, 1.0] {
         let span = (window[2] - window[0]).max(window[3] - window[1]).max(1e-3);
-        let lod = c.space.lod_for((samples as f32 / span) as u32);
+        // As sharp as asked, the window holding at most the samples a
+        // picture keeps: zoomed in, a terrain made finer shows its detail.
+        let lod = c.space.lod_for((samples as f32 / span) as u32).max(c.space.lod_for((SHOWN_MAX as f32 / span) as u32));
         let n = c.space.samples(lod) as f32;
         // Only the terrain: beyond its edges the picture shows the ground
         // of the card.
@@ -401,7 +506,49 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
     } else {
         (lod, whole)
     };
-    let eval = |s: (usize, u8)| engine.region(c, s, lod, rect, cancel).map_err(|e| e.to_string());
+    // Finer than a picture keeps, over the whole terrain: made by regions,
+    // brought down to the picture's samples.
+    let shown = c.space.lod_for(SHOWN_MAX);
+    let by_region = rect == whole && lod < shown;
+    let (lod, rect, whole) = if by_region { (shown, c.space.whole(shown), c.space.whole(shown)) } else { (lod, rect, whole) };
+    let mut made: HashMap<(usize, u8), Grid> = HashMap::new();
+    if by_region {
+        let full = c.space.lod_for(samples);
+        let raster = if kind.is_raster() { Some(src) } else { relief_of(c, src) };
+        let mut wanted: Vec<((usize, u8), Reduce)> = Vec::new();
+        let mut want = |s: Option<(usize, u8)>, how: Reduce| {
+            if let Some(s) = s
+                && !wanted.iter().any(|w| w.0 == s)
+            {
+                wanted.push((s, how));
+            }
+        };
+        let main_kind = if kind.is_raster() { kind } else { PortKind::Height };
+        want(raster, if matches!(main_kind, PortKind::Terrain | PortKind::Biome) { Reduce::Pick } else { Reduce::Mean });
+        if let Some(r) = raster {
+            want(relief_of(c, r), Reduce::Mean);
+        }
+        if whole_map {
+            match massif_terrain::world::terrain_source(c) {
+                Some((t, _)) => want(Some(t), Reduce::Pick),
+                None => want(c.output("albedo"), Reduce::Mean),
+            }
+            want(c.output("water"), Reduce::Water);
+            for k in 1..=crate::terrain_view::MAX_SLABS + 2 {
+                for part in ["top", "bottom", "color"] {
+                    want(c.output(&format!("level.{k}.{part}")), Reduce::Mean);
+                }
+            }
+        } else if what.port.as_deref() == Some("height") {
+            want(c.output("albedo"), Reduce::Mean);
+        }
+        let ground = whole_map.then(|| c.output("height")).flatten().and_then(|g| wanted.iter().position(|w| w.0 == g));
+        made = by_regions(engine, c, &wanted, ground, full, shown, cancel, regions)?;
+    }
+    let eval = |s: (usize, u8)| match made.get(&s) {
+        Some(g) => Ok(g.clone()),
+        None => engine.region(c, s, lod, rect, cancel).map_err(|e| e.to_string()),
+    };
     // Geometry is drawn over the relief it stands on; a volume shows as its
     // cut under the sea's level, laid on that relief.
     let (geo, volume) = (kind.is_geometry().then_some(src), kind.is_volume().then_some(src));

@@ -2754,3 +2754,86 @@ fn two_graph_panels_render() {
     settle(&mut h);
     h.render().unwrap().save(dir.join(format!("graph-panels-independent-{ppp}x.png"))).unwrap();
 }
+
+/// A terrain made by regions and brought down: each sample the mean of
+/// the finer ones under it (a slope's heights as made at the coarser
+/// level, within a fraction of a block), terrains picked rather than
+/// averaged, water only where most of the samples under it are wet.
+#[test]
+fn a_terrain_made_by_regions_is_brought_down_sample_by_sample() {
+    use super::eval::{Reduce, by_regions};
+    let graph = Graph::from_json(
+        r#"{ "terrain": { "size": 8192 }, "nodes": {
+            "g": { "type": "pattern.gradient", "params": { "height": 512 } },
+            "w": { "type": "adjust.levels", "inputs": { "in": "g" }, "params": { "in_low": 0, "in_high": 512, "out_low": 100, "out_high": -412 } },
+            "out": { "type": "output.map", "inputs": { "height": "g", "water": "w" } }
+        } }"#,
+    )
+    .unwrap();
+    let (c, _) = compile(&graph, Space::new(8192), 2048);
+    let engine = Engine::new(Default::default());
+    let (h, w) = (c.output("height").unwrap(), c.output("water").unwrap());
+    let done = std::sync::Mutex::new(Vec::new());
+    let made = by_regions(&engine, &c, &[(h, Reduce::Mean), (w, Reduce::Water)], Some(0), 0, 2, &never, &|k, n| done.lock().unwrap().push((k, n))).unwrap();
+    assert_eq!(done.lock().unwrap().last(), Some(&(4, 4)), "four regions of 4,096², then done");
+    let direct = engine.region(&c, h, 2, c.space.whole(2), &never).unwrap();
+    let down = &made[&h];
+    assert_eq!(down.rect, direct.rect);
+    let worst = down.data.iter().zip(&direct.data).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(worst < 0.5, "the mean of the finer samples is the coarser one within {worst}");
+    // Water stands over the ground where the gradient is under 50: wet
+    // samples where the ground is low, dry (under the ground) elsewhere.
+    let water = &made[&w];
+    let (n, mid) = (down.rect.w as usize, down.rect.w as usize / 2);
+    let row = n * mid;
+    let wet = (0..n).filter(|&x| water.data[row + x] > down.data[row + x]).count();
+    let dry_low = (0..n).filter(|&x| water.data[row + x] <= down.data[row + x] && water.data[row + x] < down.data[row + x] - 0.5).count();
+    assert!(wet > 0 && wet < n && wet + dry_low == n, "wet {wet}, dry {dry_low} of {n}");
+}
+
+/// The viewer at 16K and 32K (MASSIF_REGION_SIZES, sizes of terrain made
+/// a sample a block), in 3D, of Eroded Massif: how long, the regions, and
+/// the most resident memory. `MASSIF_PERF=1 cargo test --release -p
+/// massif-app viewer_by_regions -- --nocapture`.
+#[test]
+fn viewer_by_regions() {
+    if std::env::var_os("MASSIF_PERF").is_none() {
+        return;
+    }
+    let Some(gpu) = Gpu::headless() else { return };
+    let sizes: Vec<u32> = std::env::var("MASSIF_REGION_SIZES").ok().map(|v| v.split(',').filter_map(|s| s.trim().parse().ok()).collect()).unwrap_or(vec![16384, 32768]);
+    for size in sizes {
+        // MASSIF_REGION_LIGHT: a range, Erosion and SatMap rather than
+        // Eroded Massif, whose refining at a block a sample is Apply's.
+        let nodes = if std::env::var_os("MASSIF_REGION_LIGHT").is_some() {
+            r#""m": { "type": "mountain.range", "params": { "height": 220 } }, "e": { "type": "erosion.stream@3", "inputs": { "height": "m.height" } }, "c": { "type": "color.satmap", "inputs": { "height": "e.height", "flow": "e.flow", "wear": "e.wear" } }, "out": { "type": "output.map", "inputs": { "height": "e.height", "albedo": "c.color" } }"#
+        } else {
+            r#""m": { "type": "massif:eroded-massif@2" }, "out": { "type": "output.map", "inputs": { "height": "m.height", "water": "m.water" } }"#
+        };
+        let graph = Graph::from_json(&format!(r#"{{ "terrain": {{ "size": {size} }}, "nodes": {{ {nodes} }} }}"#)).unwrap();
+        let engine = Arc::new(Engine::with_gpu(gpu.clone(), Default::default()));
+        let mut panel = super::TerrainPanel::with_graph(engine, graph);
+        panel.look.three_d = true;
+        panel.look.resolution = size;
+        let before = rss_mb();
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        let t0 = std::time::Instant::now();
+        let (mut most, mut regions) = (0.0f64, None);
+        h.run_steps(3);
+        loop {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let rss = rss_mb();
+            most = most.max(rss);
+            let st = h.state().panel.status();
+            regions = regions.or(st.regions.map(|r| r.1));
+            if std::env::var_os("MASSIF_TRACE").is_some() && t0.elapsed().as_millis() % 5000 < 200 {
+                println!("  {:.0} s: {rss:.0} MB, {} {:?}, cache {:.0} MB", t0.elapsed().as_secs_f64(), st.doing, st.regions, st.cache_mb);
+            }
+            if (h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp) && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 3600 {
+                break;
+            }
+        }
+        println!("{size}: {:.1} s, {regions:?} regions, resident {before:.0} MB before, {most:.0} MB at most", t0.elapsed().as_secs_f64());
+    }
+}

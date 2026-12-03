@@ -119,10 +119,12 @@ fn graph_ui(p: &mut TerrainPanel, ui: &mut Ui) {
     let mut sea = p.space.sea_level as f64;
     let mut sim = p.sim_res as f64;
     let mut changed = false;
+    // Settings ▸ Experimental ▸ Larger terrain graphs: up to 131,072.
+    let most: u32 = if super::viewer::large_graphs(ui.ctx()) { 131_072 } else { 32_768 };
     widgets::well(ui, |ui| {
         let top = ui.cursor().top();
         widgets::row(ui, t!("Terrain size"), |ui| {
-            changed |= ui.add(widgets::Field::new(&mut size, 512.0..=32768.0).suffix(" b").logarithmic(true).width((ui.available_width() * 0.58).min(160.0))).changed();
+            changed |= ui.add(widgets::Field::new(&mut size, 512.0..=most as f64).suffix(" b").logarithmic(true).width((ui.available_width() * 0.58).min(160.0))).changed();
         });
         hover_help(p, ui, top, "Side of the square of the world the graph makes, in blocks. Mountains keep their size in blocks when it changes.");
         let top = ui.cursor().top();
@@ -154,7 +156,7 @@ fn graph_ui(p: &mut TerrainPanel, ui: &mut Ui) {
         hover_help(p, ui, top, "How the nodes' thumbnails in the graph are drawn: in clay, or in the colours the graph gives the ground.");
     });
     if changed {
-        let size = (size.round() as u32).clamp(512, 32768);
+        let size = (size.round() as u32).clamp(512, most);
         p.sim_res = (sim.round() as u32).clamp(256, 8192);
         let g = p.edit();
         g.terrain.size = Some(size);
