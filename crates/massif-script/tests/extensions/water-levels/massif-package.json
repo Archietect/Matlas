@@ -1,0 +1,44 @@
+{
+  "$schema": "https://m-u-c-k-a.github.io/Massif-extensions/schema/massif-package.schema.json",
+  "format": 1,
+  "id": "massif.water-levels",
+  "name": "Water Levels",
+  "version": "1.0.0",
+  "kind": "extension",
+  "summary": "Exports the water of streams and smooth water to an eighth of a block, for Argent's Water Levels mod (Conquest Reforged, ArdaCraft).",
+  "authors": [
+    {
+      "name": "Massif",
+      "github": "M-U-C-K-A"
+    }
+  ],
+  "licence": "MIT",
+  "massif": ">=1.4.0",
+  "tags": [
+    "water",
+    "export",
+    "conquest",
+    "ardacraft",
+    "mod"
+  ],
+  "mods": [
+    {
+      "id": "waterlevels",
+      "name": "Water Levels",
+      "required": false
+    }
+  ],
+  "cover": {
+    "show": "main.luau",
+    "facts": [
+      "Export hook",
+      "Eighths of a block",
+      "Vanilla without the mod"
+    ]
+  },
+  "entry": "main.luau",
+  "permissions": [
+    "export.hooks"
+  ],
+  "source": "https://github.com/M-U-C-K-A/Massif-extensions"
+}

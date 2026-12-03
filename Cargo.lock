@@ -2362,6 +2362,7 @@ name = "massif-script"
 version = "1.4.0"
 dependencies = [
  "fastnbt",
+ "flate2",
  "image",
  "log",
  "massif-anvil",

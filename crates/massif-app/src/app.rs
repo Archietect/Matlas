@@ -167,6 +167,8 @@ struct Settings {
     /// The world rules saved under a name of one's own, offered in the
     /// export dialog beside the ready ones (Settings ▸ Export).
     rule_presets: Vec<massif_core::rules::NamedRules>,
+    /// The extensions switched off (Settings ▸ Extensions), by id.
+    extensions_off: Vec<String>,
     /// The language of the interface: the system's, or one chosen.
     language: crate::i18n::Language,
     /// The keyboard shortcuts: a preset and what was changed in it.
@@ -242,6 +244,7 @@ enum PrefsSection {
     Updates,
     Graphics,
     Export,
+    Extensions,
     Developer,
     Experimental,
 }
@@ -288,6 +291,7 @@ impl Default for Settings {
             compact: false,
             depots: Vec::new(),
             rule_presets: Vec::new(),
+            extensions_off: Vec::new(),
             language: crate::i18n::Language::System,
             tour_done: false,
             origin_asked: false,
@@ -2185,6 +2189,41 @@ impl MassifApp {
         if let Some(k) = remove {
             self.settings.rule_presets.remove(k);
         }
+    }
+
+    /// The extensions installed from the Workshop, each with a switch.
+    fn prefs_extensions(&mut self, ui: &mut Ui) {
+        let pal = Palette::of(ui);
+        Self::prefs_header(
+            ui,
+            tr!("Extensions"),
+            tr!("Code from the Workshop that adds to Massif: in this version, export steps for mods (Water Levels writes the water's height to an eighth of a block). An extension runs in Massif's sandbox, without files or network; switched off, it is left out of exports."),
+        );
+        ui.add_space(10.0);
+        let list = crate::workshop::extensions();
+        if list.is_empty() {
+            ui.label(RichText::new(tr!("No extensions installed. The Workshop's Extensions category has them.")).size(12.0).color(pal.weak));
+            return;
+        }
+        crate::widgets::well(ui, |ui| {
+            for x in &list {
+                let id = x.id.to_string();
+                let mut on = !self.settings.extensions_off.contains(&id);
+                let label = format!("{} {}", x.name, x.version);
+                crate::widgets::row(ui, &label, |ui| {
+                    if crate::widgets::switch(ui, &mut on).on_hover_text(&x.summary).changed() {
+                        if on {
+                            self.settings.extensions_off.retain(|o| *o != id);
+                        } else {
+                            self.settings.extensions_off.push(id.clone());
+                        }
+                    }
+                    if !x.export_hooks {
+                        ui.label(RichText::new(tr!("not allowed to export")).size(11.5).color(pal.weak));
+                    }
+                });
+            }
+        });
     }
 
     /// The names exports are offered under: a template of tokens, ready
@@ -6714,6 +6753,7 @@ impl MassifApp {
                                 (PrefsSection::Updates, Icon::CircleArrowUp, tr!("Updates")),
                                 (PrefsSection::Graphics, Icon::Gauge, tr!("Graphics")),
                                 (PrefsSection::Export, Icon::Package, tr!("Export")),
+                                (PrefsSection::Extensions, Icon::Puzzle, tr!("Extensions")),
                                 (PrefsSection::Developer, Icon::Activity, tr!("Developer")),
                                 (PrefsSection::Experimental, Icon::FlaskConical, tr!("Experimental")),
                             ] {
@@ -6754,6 +6794,7 @@ impl MassifApp {
                                     PrefsSection::Updates => self.prefs_updates(ui),
                                     PrefsSection::Graphics => self.prefs_graphics(ui),
                                     PrefsSection::Export => self.prefs_export(ui),
+                                    PrefsSection::Extensions => self.prefs_extensions(ui),
                                     PrefsSection::Developer => self.prefs_developer(ui),
                                     PrefsSection::Experimental => self.prefs_experimental(ui),
                                 }
@@ -7869,6 +7910,7 @@ impl MassifApp {
                         selection_only: form.has_selection && form.selection_only,
                         mod_blocks: crate::blocks::mod_block_ids(self.blocks.catalogue.as_deref()),
                         families: crate::blocks::block_families(self.blocks.catalogue.as_deref()),
+                        hooks: crate::workshop::export_hooks(&self.settings.extensions_off),
                         ..ExportOptions::default()
                     };
                     // Keeping to the selection, players appear in it.

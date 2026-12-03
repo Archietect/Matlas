@@ -80,6 +80,7 @@ pub struct InstalledGraph {
 #[derive(Debug, Clone, Default)]
 struct Snapshot {
     items: Vec<Installed>,
+    extensions: Vec<InstalledExtension>,
     composites: Vec<InstalledComposite>,
     graphs: Vec<InstalledGraph>,
     /// The Pattern tool's grounds of the preset packages, by package name.
@@ -187,13 +188,69 @@ fn read_patterns(items: &[Installed]) -> Vec<(String, Vec<crate::tools::PatternP
 pub fn refresh_installed(store: &Store) {
     let items: Vec<Installed> = store.entries().map(|e| Installed { id: e.manifest.id.clone(), kind: e.manifest.kind, name: e.manifest.name.clone(), dir: e.dir.clone() }).collect();
     let entries: Vec<&massif_packages::Entry> = store.entries().collect();
-    let snap = Snapshot { composites: read_composites(&items), graphs: read_graphs(&entries), patterns: read_patterns(&items), items };
+    let extensions = entries
+        .iter()
+        .filter(|e| e.manifest.kind == Kind::Extension)
+        .map(|e| InstalledExtension {
+            id: e.manifest.id.clone(),
+            name: e.manifest.name.clone(),
+            version: e.manifest.version.clone(),
+            summary: e.manifest.summary.clone(),
+            dir: e.dir.clone(),
+            entry: e.manifest.entry.clone(),
+            export_hooks: e.record.permissions.contains(&massif_core::package::Permission::ExportHooks),
+        })
+        .collect();
+    let snap = Snapshot { composites: read_composites(&items), graphs: read_graphs(&entries), patterns: read_patterns(&items), items, extensions };
     #[cfg(not(test))]
     {
         *INSTALLED.write().unwrap_or_else(|e| e.into_inner()) = Some(snap);
     }
     #[cfg(test)]
     INSTALLED.with(|i| *i.borrow_mut() = Some(snap));
+}
+
+/// An extension installed, for Settings ▸ Extensions and the export.
+#[derive(Debug, Clone)]
+pub struct InstalledExtension {
+    pub id: Id,
+    pub name: String,
+    pub version: String,
+    pub summary: String,
+    pub dir: PathBuf,
+    pub entry: Option<String>,
+    /// Whether the user let it run during exports (`export.hooks`).
+    pub export_hooks: bool,
+}
+
+/// The extensions installed.
+pub fn extensions() -> Vec<InstalledExtension> {
+    snapshot().extensions
+}
+
+/// The export hooks of the extensions installed and not switched `off`
+/// (by id). One that cannot start gives a hook that fails the export,
+/// saying why, rather than leaving its work out unseen.
+pub fn export_hooks(off: &[String]) -> massif_anvil::hooks::Hooks {
+    struct Broken(String, String);
+    impl massif_anvil::hooks::ChunkHook for Broken {
+        fn name(&self) -> &str {
+            &self.0
+        }
+        fn chunk(&self, _: &massif_anvil::hooks::ChunkView) -> Result<Vec<(String, massif_anvil::hooks::Tag)>, String> {
+            Err(format!("{} (switch it off in Settings ▸ Extensions to export without it)", self.1))
+        }
+    }
+    let mut hooks = massif_anvil::hooks::Hooks::default();
+    for x in extensions().into_iter().filter(|x| x.export_hooks && !off.iter().any(|o| *o == x.id.to_string())) {
+        let Some(entry) = &x.entry else { continue };
+        match massif_script::extension::Extension::load(&x.id.to_string(), &x.name, &x.dir, entry).and_then(|e| e.export_hook()) {
+            Ok(Some(h)) => hooks.0.push(h),
+            Ok(None) => {}
+            Err(e) => hooks.0.push(std::sync::Arc::new(Broken(x.name.clone(), e))),
+        }
+    }
+    hooks
 }
 
 /// The packages of `kind` installed.

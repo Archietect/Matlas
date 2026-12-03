@@ -3,7 +3,7 @@
 A **package** is anything made for Massif that can be shared, installed,
 updated and removed as one: brushes, trees, materials, node graphs and
 composite nodes, structures, Pattern presets, a complete map (village and
-architecture packs with 1.5, unlisted until then; shaders and extensions later). Every package is a folder with a manifest, `massif-package.json`,
+architecture packs with 1.5, unlisted until then; extensions; shaders later). Every package is a folder with a manifest, `massif-package.json`,
 that says what it is, who made it, which version it is and what it needs.
 
 The **Workshop** (its button at the top right of Massif, beside Versions)
@@ -147,7 +147,7 @@ and architecture packs are not listed in 1.4 at all.
 | `preset` | Presets | Grounds of the Pattern tool | World ▸ Pattern tool's presets, a group per package |
 | `graph-template` | Node graphs | Terrain graphs to start from, composite nodes | Terrain ▸ Library (*From the Workshop*), Node Library ▸ Composites |
 | `shader` | Shaders (*later*) | Shaders of the Render side | Render |
-| `extension` | Extensions (*later*) | Luau code that adds nodes, tools or export steps | Where it registers them |
+| `extension` | Extensions | Luau code that adds export steps (nodes and tools later) | Where it registers them |
 | `map` | Maps | A complete `.massif` map | Its page ▸ Open the map |
 
 In 1.4 everything installed is used at once: brushes, trees, materials,
@@ -235,14 +235,35 @@ map's terrains. The tool lists them under the package's name.
 One map, `map.massif`, as Massif saves it, with pictures of it in
 `previews`.
 
-### architecture-pack, shader, extension
+### architecture-pack, shader
 
-Reserved: architecture packs with 1.5, the others later. An architecture
+Reserved: architecture packs with 1.5, shaders later. An architecture
 pack will hold the rules of procedural buildings
 (cells, walls, roofs, the parameters the Building tool shows) in Luau, under
-`entry`; an extension, Luau code that registers terrain nodes, World tools or
-export steps (for example Jack's Water Levels export). Both run in the
-sandbox below, with the permissions their manifest asks.
+`entry`, run in the sandbox below with the permissions its manifest asks.
+
+### extension
+
+Luau code under `entry`, run in the sandbox below. This first version of the
+Extension API runs **export hooks**: code called on every chunk while a world
+is exported to Minecraft (versions that store chunks as 1.18 does, 1.18 and
+after), which reads the chunk and adds NBT fields at the root of its
+compound. It changes no block. An extension asks `export.hooks` (and may ask
+`map.read`); the other permissions come with later versions of the API, the
+Terrain Generator's nodes and World's tools among them, and the check refuses
+them until then. [Scripting](scripting.md#extensions) describes the API.
+
+```json
+"kind": "extension",
+"entry": "main.luau",
+"permissions": ["export.hooks"],
+"cover": { "show": "main.luau", "facts": ["Export hook", "Eighths of a block"] }
+```
+
+The user switches each installed extension on or off in **Settings ▸
+Extensions**; an extension that fails stops the export, saying which.
+The official **Water Levels** extension (`massif.water-levels`) is the
+example to start from.
 
 ## Permissions
 

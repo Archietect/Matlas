@@ -336,3 +336,33 @@ fn harness_sized(size: egui::Vec2) -> H {
     h.run_steps(5);
     h
 }
+
+/// An extension installed (here by hand, as a creator tests theirs) is
+/// listed in Settings ▸ Extensions with a switch, and its export hook runs
+/// unless it is switched off.
+#[test]
+fn settings_list_extensions_and_switch_them_off() {
+    let root = temp("extensions");
+    let dev = root.join("massif.water-levels").join(massif_packages::store::DEV);
+    std::fs::create_dir_all(&dev).unwrap();
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../massif-script/tests/extensions/water-levels");
+    for f in ["massif-package.json", "main.luau"] {
+        std::fs::copy(src.join(f), dev.join(f)).unwrap();
+    }
+    let mut h = harness();
+    h.state_mut().workshop.open_at(Some(root.clone()), "");
+    assert_eq!(crate::workshop::extensions().len(), 1);
+    assert_eq!(crate::workshop::export_hooks(&[]).0.len(), 1);
+    assert!(crate::workshop::export_hooks(&["massif.water-levels".into()]).is_empty());
+    h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Extensions));
+    h.run_steps(30);
+    assert!(h.query_by_label("Water Levels 1.0.0").is_some());
+    if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+        h.render().unwrap().save(dir.join("settings-extensions.png")).unwrap();
+    }
+    // The page's switch: the last one drawn, over the window's own.
+    h.query_all_by_role(egui::accesskit::Role::Switch).last().expect("the extension's switch").click();
+    h.run_steps(2);
+    assert_eq!(h.state().settings.extensions_off, vec!["massif.water-levels".to_owned()]);
+    let _ = std::fs::remove_dir_all(root);
+}

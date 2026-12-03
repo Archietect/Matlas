@@ -19,6 +19,7 @@ pub mod access;
 pub mod api;
 pub mod apply;
 pub mod descriptor;
+pub mod extension;
 pub mod image;
 mod js;
 mod lua;

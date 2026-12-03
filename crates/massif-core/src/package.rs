@@ -171,7 +171,7 @@ impl Kind {
     /// and installed. The others are reserved for the versions that bring
     /// them.
     pub fn supported(self) -> bool {
-        matches!(self, Kind::Structure | Kind::BrushPack | Kind::TreePack | Kind::MaterialPack | Kind::Preset | Kind::GraphTemplate | Kind::Map)
+        matches!(self, Kind::Structure | Kind::BrushPack | Kind::TreePack | Kind::MaterialPack | Kind::Preset | Kind::GraphTemplate | Kind::Map | Kind::Extension)
     }
 
     /// Whether the Workshop lists it as a category: village and
@@ -184,7 +184,7 @@ impl Kind {
     pub fn comes_with(self) -> Option<&'static str> {
         match self {
             Kind::VillagePack | Kind::ArchitecturePack => Some("1.5"),
-            Kind::Shader | Kind::Extension => Some("a later version"),
+            Kind::Shader => Some("a later version"),
             _ => None,
         }
     }
@@ -194,6 +194,10 @@ impl Kind {
         self.supported()
     }
 }
+
+/// What an extension may ask for in this version of the Extension API:
+/// reading the map and running export hooks.
+pub const EXTENSION_PERMISSIONS: [Permission; 2] = [Permission::MapRead, Permission::ExportHooks];
 
 /// What package code may do beyond reading its own folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -792,7 +796,11 @@ fn check_kind(rep: &mut Report, dir: &Path, m: &Manifest, files: &[String]) {
             {
                 rep.error(format!("the entry {entry} is missing"));
             }
-            rep.error(format!("{} come with a later version of Massif (the Building tool, the Extension API): they cannot be published yet", m.kind.plural().to_lowercase()));
+            if m.kind == Kind::ArchitecturePack {
+                rep.error(format!("{} come with a later version of Massif (the Building tool): they cannot be published yet", m.kind.plural().to_lowercase()));
+            } else if let Some(p) = m.permissions.iter().flatten().find(|p| !EXTENSION_PERMISSIONS.contains(p)) {
+                rep.error(format!("the permission {} comes with a later version of the Extension API: this one runs export hooks ({})", serde_json::to_string(p).unwrap_or_default(), EXTENSION_PERMISSIONS.iter().map(|p| serde_json::to_string(p).unwrap_or_default()).collect::<Vec<_>>().join(", ")));
+            }
         }
     }
     if m.kind.has_code() {
@@ -931,12 +939,17 @@ mod tests {
     #[test]
     fn kinds_to_come_are_refused_and_code_keeps_to_the_sandbox() {
         let d = temp("extension");
-        write(&d, MANIFEST, manifest("extension", r#","entry":"main.lua","permissions":["map.read"]"#).as_bytes());
+        write(&d, MANIFEST, manifest("extension", r#","entry":"main.lua","permissions":["map.read","map.write"]"#).as_bytes());
         write(&d, "main.lua", b"-- io.write in a comment is fine\nlocal f = io.open('x')\n--[[ os.exit()\n]] os.remove('y')\n");
         let rep = check_dir(&d);
         assert_eq!(rep.errors.len(), 3, "{:?}", rep.errors);
-        assert!(rep.errors.iter().any(|e| e.contains("later version")));
-        assert!(!Kind::Extension.supported() && Kind::BrushPack.supported());
+        assert!(rep.errors.iter().any(|e| e.contains("later version of the Extension API")));
+        assert!(!Kind::Shader.supported() && Kind::Extension.supported() && Kind::BrushPack.supported());
+        write(&d, MANIFEST, manifest("extension", r#","entry":"main.lua","permissions":["map.read","export.hooks"]"#).as_bytes());
+        write(&d, "main.lua", b"massif.on_export_chunk(function(chunk) end)\n");
+        assert!(check_dir(&d).passes(), "{:?}", check_dir(&d).errors);
+        write(&d, MANIFEST, manifest("architecture-pack", r#","entry":"main.lua","permissions":[]"#).as_bytes());
+        assert!(check_dir(&d).errors.iter().any(|e| e.contains("later version")));
         write(&d, MANIFEST, manifest("extension", "").as_bytes());
         assert!(!check_dir(&d).passes());
         std::fs::remove_dir_all(d).unwrap();

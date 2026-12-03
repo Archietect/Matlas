@@ -27,4 +27,5 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 png = "0.18"
 
 [dev-dependencies]
+flate2.workspace = true
 fastnbt = "2.6"

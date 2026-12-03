@@ -380,6 +380,89 @@ for x0, z0, x1, z1 in map:tiles() do
 end
 ```
 
+## Extensions
+
+An **extension** is a Workshop package of Luau code (kind `extension`, see
+[Packages](packages.md#extension)). Its `entry` runs once in the sandbox when
+an export starts, with these globals:
+
+- `massif.version`;
+- `massif.on_export_chunk(hook, options)`: registers the extension's **export
+  hook**, `hook(chunk)`, called on every chunk the export writes (one hook
+  per extension). `options` is optional: `{ round_water_up = true }` writes
+  as water the block the water's surface lies in where the map keeps the water
+  to an eighth of a block (Streams' Smooth water), the surface rounded up to
+  whole blocks rather than down, for a mod that makes water of a part of a
+  block;
+- `nbt.byte`, `nbt.short`, `nbt.int`, `nbt.long`, `nbt.float`,
+  `nbt.double`, `nbt.string`, `nbt.byte_array`, `nbt.int_array`,
+  `nbt.long_array`, `nbt.list` and `nbt.compound`, which make NBT values. A
+  plain number is an `int` (a whole one) or a `double`, a string a `string`,
+  a boolean a `byte`, a table a compound; a compound's fields are written in
+  the order of their names, so that an export is the same from one run to
+  the next;
+- `print`, to Massif's log.
+
+The `chunk` a hook is given:
+
+| | |
+|---|---|
+| `chunk.x`, `chunk.z` | The chunk's position, in chunks. |
+| `chunk.min_y`, `chunk.max_y` | The world's build limits. |
+| `chunk:block(x, y, z)` | The block at a column of the chunk (`x`, `z` from 0 to 15) and a height: its id and a table of its properties. |
+| `chunk:still_water(x, y, z)` | Whether that block holds still water: water at `level=0`, or a block with `waterlogged=true`. |
+| `chunk:water(x, z)` | The water of a column: `top`, the first block over its whole blocks of water, and the `eighths` (0 to 7) of that block that are water too; `nil` without water. |
+| `chunk:partial_water()` | The columns with eighths, as `{ x, z, top, eighths }`: empty for most chunks, so a hook returns at once. |
+| `chunk:put(name, value)` | Add the field `name` to the root of the chunk's compound. |
+
+The hook sees the chunk as the export laid it and changes no block. It runs
+on many threads at once, each with its own Luau state, so it keeps nothing
+from one chunk to the next that it can count on. Each call has 5 seconds and
+256 MB at most; a hook that fails or runs out stops the export, which says
+which extension it was. Hooks run for 1.18 and later.
+
+The official Water Levels extension, whole:
+
+```lua
+local NAME = "waterlevels:levels"
+
+massif.on_export_chunk(function(chunk)
+	local columns = chunk:partial_water()
+	if #columns == 0 then return end
+	local layers, ys = {}, {}
+	for _, c in columns do
+		if chunk:still_water(c.x, c.top, c.z) then
+			local layer = layers[c.top]
+			if layer == nil then
+				layer = table.create(128, 0)
+				layers[c.top] = layer
+				table.insert(ys, c.top)
+			end
+			local i = c.z * 16 + c.x
+			local b = i // 2 + 1
+			if i % 2 == 0 then
+				layer[b] = bit32.bor(bit32.band(layer[b], 0xF0), c.eighths)
+			else
+				layer[b] = bit32.bor(bit32.band(layer[b], 0x0F), bit32.lshift(c.eighths, 4))
+			end
+		end
+	end
+	if #ys == 0 then return end
+	table.sort(ys)
+	local bytes = {}
+	for _, y in ys do table.move(layers[y], 1, 128, #bytes + 1, bytes) end
+	chunk:put(NAME, nbt.compound({ y = nbt.int_array(ys), levels = nbt.byte_array(bytes) }))
+end, { round_water_up = true })
+```
+
+It writes, in each chunk with water to an eighth of a block, a compound
+`waterlevels:levels`: `y`, an int array of the heights of the layers listed,
+rising, and `levels`, a byte array of 128 bytes a layer in the same order,
+the level of each column `z * 16 + x` two to a byte (the even column in the
+low four bits). A level is the water in eighths of the block, 1 to 7, 0
+leaving the block as the game has it. The mod is not published yet: this
+packing is read from its author's description and may change with it.
+
 ## What a script may touch
 
 A script reads and writes only:

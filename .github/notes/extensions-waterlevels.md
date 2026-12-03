@@ -1,0 +1,3 @@
+**Extensions, and Water Levels for Conquest Reforged and ArdaCraft**
+
+The Workshop gains its Extensions category: code that adds to Massif, run in its sandbox without files or network. This first version adds steps to the Minecraft export, and the first extension is **Water Levels**, for Argent's Water Levels mod: the water of streams painted with Smooth water keeps its height to an eighth of a block in the exported world, which loads with the game's own water without the mod. **Settings ▸ Extensions** lists the extensions installed, each with a switch; one switched off is left out of exports.

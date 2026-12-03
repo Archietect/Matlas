@@ -27,6 +27,8 @@ pub enum ExportError {
     Exists(PathBuf),
     #[error("the export was cancelled")]
     Cancelled,
+    #[error("{0}")]
+    Hook(String),
     #[error("this world cannot be exported: {0}")]
     Unsupported(String),
     #[error("the map is empty: there is nothing to export")]
@@ -74,6 +76,9 @@ pub struct ExportOptions {
     /// The shapes the mods' recipes link to full blocks: Smooth terrain
     /// finds a block's layers and slabs among them too.
     pub families: std::sync::Arc<massif_core::block_families::BlockFamilies>,
+    /// Code run on every chunk written (the extensions' export hooks):
+    /// only for the versions that store chunks as 1.18 does.
+    pub hooks: crate::hooks::Hooks,
 }
 
 impl Default for ExportOptions {
@@ -99,6 +104,7 @@ impl Default for ExportOptions {
             target: Target::default(),
             mod_blocks: Default::default(),
             families: Default::default(),
+            hooks: Default::default(),
         }
     }
 }
@@ -156,7 +162,9 @@ pub fn export(
         .dims
         .get(options.dimension)
         .ok_or_else(|| ExportError::Unsupported("no such dimension".into()))?;
-    let ctx = ExportContext::with_mods(world, dim, &options.target, &options.mod_blocks, &options.families).map_err(ExportError::Unsupported)?;
+    let mut ctx = ExportContext::with_mods(world, dim, &options.target, &options.mod_blocks, &options.families).map_err(ExportError::Unsupported)?;
+    let hooks = !options.hooks.is_empty() && options.target.era() == Era::Modern;
+    ctx.round_water_up = hooks && options.hooks.round_water_up();
 
     // Group the map's tiles by region file.
     let mut regions: HashMap<(i32, i32), Vec<TilePos>> = HashMap::new();
@@ -294,7 +302,11 @@ pub fn export(
                         let mut out = Vec::with_capacity(CHUNKS_PER_TILE * CHUNKS_PER_TILE);
                         for cz in 0..CHUNKS_PER_TILE {
                             for cx in 0..CHUNKS_PER_TILE {
-                                let nbt = build_chunk(&ctx, &stack, pos, cx, cz, &objects, steady, &slabs, &caves, scratch);
+                                let mut nbt = build_chunk(&ctx, &stack, pos, cx, cz, &objects, steady, &slabs, &caves, scratch);
+                                if hooks {
+                                    let view = crate::hooks::ChunkView::of(&ctx, &stack, pos, cx, cz, scratch.chunk());
+                                    options.hooks.apply(&view, &mut nbt).map_err(ExportError::Hook)?;
+                                }
                                 let chunk_x = pos.x * CHUNKS_PER_TILE as i32 + cx as i32;
                                 let chunk_z = pos.z * CHUNKS_PER_TILE as i32 + cz as i32;
                                 out.push((chunk_x.rem_euclid(32) as usize, chunk_z.rem_euclid(32) as usize, compressor.record(&nbt)?));

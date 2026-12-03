@@ -69,6 +69,12 @@ pub struct ExportContext<'a> {
     lava: bool,
     /// Water and lava, for the lakes of caves, whatever the world's fluid.
     cave_fluids: [u16; 2],
+    /// Whether a block part of which is water (see
+    /// [`massif_core::Tile::fluid_eighths`]) is written as water: the
+    /// water's surface rounded up to whole blocks rather than down, for an
+    /// export hook that writes the eighths for a mod (see
+    /// [`crate::hooks::ChunkHook::round_water_up`]).
+    pub round_water_up: bool,
     /// Ice, for the water under a frost cover; `None` without one (or in a
     /// world of lava).
     ice: Option<u16>,
@@ -701,6 +707,7 @@ impl<'a> ExportContext<'a> {
             water: if world.meta.lava { wk.lava.0 } else { wk.water.0 },
             lava: world.meta.lava,
             cave_fluids: [wk.water.0, wk.lava.0],
+            round_water_up: false,
             ice,
             flowing,
             waterlogged: {
@@ -1541,6 +1548,14 @@ fn fill_chunk(
                     blocks[at(y)] = ctx.water;
                 }
                 top = top.max(y1);
+            }
+            if ctx.round_water_up && !ctx.lava {
+                let ground = stack.ground();
+                let level = ground.fluid.get(cell);
+                if level != massif_core::tile::NO_FLUID && ground.fluid_eighths.get(cell) > 0 && (min_y..max_y).contains(&(level as i32)) && blocks[at(level as i32)] == 0 {
+                    blocks[at(level as i32)] = ctx.water;
+                    top = top.max(level as i32 + 1);
+                }
             }
             // The lakes of caves hold their own fluid: those of sculpted
             // chunks, and the aquifers of the cave layers.
