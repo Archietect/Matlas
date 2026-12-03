@@ -94,6 +94,22 @@ fn site() -> PathBuf {
         publish(&site, "massif.winter-range", "Winter Range", "graph-template", "A snowy range with glacial troughs, to start a winter map from.", &[("graphs/winter-range.terrain.json", GRAPH.as_bytes().to_vec())], ([86, 99, 74], [217, 222, 227])),
         publish(&site, "massif.winter-materials", "Winter Materials", "material-pack", "Grey cliff strata for snowy faces.", &[("pack.massifpack", materials())], ([150, 160, 170], [90, 96, 104])),
     ];
+    let mut packages = packages;
+    // The brushes' cover: a star the index names beside the icon.
+    let star = image::RgbImage::from_fn(128, 128, |x, y| {
+        let (dx, dy) = (x as f32 - 64.0, y as f32 - 64.0);
+        let a = dy.atan2(dx);
+        if (dx * dx + dy * dy).sqrt() < 14.0 + 44.0 * (3.0 * a).cos().abs().powf(10.0) { image::Rgb([255, 255, 255]) } else { image::Rgb([0, 0, 0]) }
+    });
+    star.save(site.join("winter-brushes-cover.png")).unwrap();
+    packages[0]["versions"][0]["cover"] = serde_json::json!({"art": "winter-brushes-cover.png"});
+    // Kinds only browsed: a tree pack, a structure, a map, their facts from the index.
+    for (id, name, kind, facts) in [("massif.alpine-conifers", "Alpine Conifers", "tree-pack", ["24 trees", "8 shapes", "Snowy taiga"]), ("massif.ruined-watchtower", "Ruined Watchtower", "structure", ["3 structures", ".schem", "Loot"]), ("massif.canyon-country", "Canyon Country", "map", ["4096 × 4096", "Java 1.21", "12 biomes"])] {
+        packages.push(serde_json::json!({
+            "id": id, "name": name, "summary": "Only browsed.", "kind": kind, "authors": [{"name": "Hugo"}], "licence": "CC-BY-4.0", "latest": "1.0.0",
+            "versions": [{"version": "1.0.0", "massif": ">=1.4.0", "url": "absent.zip", "sha256": "00", "size": 1, "cover": {"facts": facts}}]
+        }));
+    }
     let index = serde_json::json!({"format": 1, "generated": "2026-12-02T12:00:00Z", "packages": packages});
     let path = site.join("index.json");
     std::fs::write(&path, serde_json::to_vec(&index).unwrap()).unwrap();

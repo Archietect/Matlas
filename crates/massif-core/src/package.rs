@@ -289,6 +289,38 @@ pub struct Manifest {
     pub permissions: Option<Vec<Permission>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<serde_json::Value>,
+    /// What the Workshop's card shows: the creator's pick and key facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<Cover>,
+}
+
+/// The most facts a cover shows.
+pub const MAX_COVER_FACTS: usize = 3;
+/// The longest fact of a cover, in characters.
+pub const MAX_COVER_FACT: usize = 24;
+
+/// The manifest's `cover`: what the card Massif draws for the package shows.
+/// The card itself is always generated (title, creator, facts, a drawing of
+/// the kind); the creator picks only what the drawing shows and the facts.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cover {
+    /// The file drawn: the brush (an image of `brushes/`), a material's
+    /// texture, a map's heights (a greyscale image), a structure's
+    /// schematic; for trees, the name of the tree shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// Up to three short facts in the chips (`6 brushes`, `Java 1.21`);
+    /// Massif finds its own when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub facts: Vec<String>,
+}
+
+impl Cover {
+    /// Whether `show` names a file of the package (not a tree's name).
+    pub fn shows_file(kind: Kind) -> bool {
+        !matches!(kind, Kind::TreePack)
+    }
 }
 
 impl Manifest {
@@ -475,6 +507,16 @@ pub fn check_manifest(rep: &mut Report, m: &Manifest) {
     }
     if m.icon.as_deref().is_some_and(|p| !safe_path(p)) || m.previews.len() > 8 || m.previews.iter().any(|p| !safe_path(p)) {
         rep.error_in(f, "\"icon\" and up to 8 \"previews\" are paths inside the package");
+    }
+    if let Some(c) = &m.cover {
+        if c.facts.len() > MAX_COVER_FACTS || c.facts.iter().any(|t| t.trim().is_empty() || t.chars().count() > MAX_COVER_FACT) {
+            rep.error_in(f, format!("\"cover\" has at most {MAX_COVER_FACTS} \"facts\" of 1 to {MAX_COVER_FACT} characters"));
+        }
+        if let Some(show) = &c.show
+            && (show.trim().is_empty() || Cover::shows_file(m.kind) && !safe_path(show))
+        {
+            rep.error_in(f, "\"cover\"'s \"show\" is a path inside the package (a tree's name for trees)");
+        }
     }
 }
 
@@ -766,6 +808,11 @@ pub fn check_dir(dir: &Path) -> Report {
             _ => {}
         }
     }
+    if let Some(show) = m.cover.as_ref().and_then(|c| c.show.as_ref()).filter(|s| Cover::shows_file(m.kind) && safe_path(s))
+        && !files.iter().any(|f| f == show)
+    {
+        rep.error_in(MANIFEST, format!("\"cover\" shows {show}, which the package does not hold"));
+    }
     if m.description.is_none() && !files.iter().any(|f| f == "README.md") {
         rep.warn("no \"description\" and no README.md: the package's page will only show its summary");
     }
@@ -880,5 +927,41 @@ mod tests {
         let mut rep = Report::default();
         check_manifest(&mut rep, &Manifest { entry: Some("main.lua".into()), ..m });
         assert_eq!(rep.errors.len(), 1);
+    }
+
+    #[test]
+    fn a_cover_is_read_checked_and_optional() {
+        // A manifest written before covers is read as it was.
+        let old = Manifest::parse(manifest("brush-pack", "").as_bytes()).unwrap();
+        assert!(old.cover.is_none());
+        let m = Manifest::parse(manifest("brush-pack", r#","cover":{"show":"brushes/snowflake.png","facts":["6 brushes","Sculpt + paint"]}"#).as_bytes()).unwrap();
+        let c = m.cover.clone().unwrap();
+        assert_eq!((c.show.as_deref(), c.facts.len()), (Some("brushes/snowflake.png"), 2));
+        // Written back the same; an unknown key of the cover refused.
+        assert_eq!(Manifest::parse(&serde_json::to_vec(&m).unwrap()).unwrap(), m);
+        assert!(Manifest::parse(manifest("brush-pack", r#","cover":{"picture":"a.png"}"#).as_bytes()).is_err());
+        let mut rep = Report::default();
+        check_manifest(&mut rep, &m);
+        assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+        for bad in [r#"{"facts":["a","b","c","d"]}"#, r#"{"facts":["a fact far too long for a chip"]}"#, r#"{"facts":[" "]}"#, r#"{"show":"../brush.png"}"#] {
+            let m = Manifest::parse(manifest("brush-pack", &format!(r#","cover":{bad}"#)).as_bytes()).unwrap();
+            let mut rep = Report::default();
+            check_manifest(&mut rep, &m);
+            assert_eq!(rep.errors.len(), 1, "{bad}: {:?}", rep.errors);
+        }
+        // Trees name the tree; other kinds a file the package holds.
+        let m = Manifest::parse(manifest("tree-pack", r#","cover":{"show":"Alpine fir (tall)"}"#).as_bytes()).unwrap();
+        let mut rep = Report::default();
+        check_manifest(&mut rep, &m);
+        assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+        let d = temp("cover");
+        write(&d, MANIFEST, manifest("graph-template", r#","cover":{"show":"graphs/missing.terrain.json"}"#).as_bytes());
+        write(&d, "README.md", b"# Test");
+        write(&d, "graphs/winter.terrain.json", GRAPH.as_bytes());
+        let rep = check_dir(&d);
+        assert!(rep.errors.iter().any(|e| e.contains("does not hold")), "{:?}", rep.errors);
+        write(&d, MANIFEST, manifest("graph-template", r#","cover":{"show":"graphs/winter.terrain.json"}"#).as_bytes());
+        assert!(check_dir(&d).passes());
+        std::fs::remove_dir_all(d).unwrap();
     }
 }

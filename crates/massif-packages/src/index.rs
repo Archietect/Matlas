@@ -72,6 +72,25 @@ pub struct IndexVersion {
     pub readme: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    /// What the card's cover shows, as the publish workflow copies it from
+    /// the manifest (absent from indexes written before covers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<IndexCover>,
+}
+
+/// A version's `cover` in the index: the manifest's facts, and the file its
+/// `show` names, copied beside the icon so that a card can be drawn before
+/// the package is installed.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct IndexCover {
+    /// The file the cover draws (a URL or a path from the index).
+    #[serde(default)]
+    pub art: Option<String>,
+    /// The tree shown, for a tree pack (its name).
+    #[serde(default)]
+    pub show: Option<String>,
+    #[serde(default)]
+    pub facts: Vec<String>,
 }
 
 impl IndexVersion {
@@ -189,5 +208,15 @@ mod tests {
         assert_eq!(index.packages[0].id.as_str(), "a.new");
         let yanked = text.replace(r#""size":1}]}]"#, r#""size":1,"yanked":true}]}]"#);
         assert!(Index::parse(yanked.as_bytes()).unwrap().search("", None).is_empty(), "a package withdrawn is not offered");
+    }
+
+    #[test]
+    fn a_versions_cover_is_read_when_there_is_one() {
+        let one = |cover: &str| format!(r#"{{"format":1,"packages":[{{"id":"massif.a","name":"A","summary":"S","kind":"brush-pack","versions":[{{"version":"1.0.0","massif":">=1.4.0","url":"a.zip","sha256":"00","size":1{cover}}}]}}]}}"#);
+        let old = Index::parse(one("").as_bytes()).unwrap();
+        assert!(old.packages[0].versions[0].cover.is_none());
+        let new = Index::parse(one(r#","cover":{"art":"covers/a.png","facts":["6 brushes"]}"#).as_bytes()).unwrap();
+        let c = new.packages[0].versions[0].cover.clone().unwrap();
+        assert_eq!((c.art.as_deref(), c.facts, c.show), (Some("covers/a.png"), vec!["6 brushes".to_owned()], None));
     }
 }

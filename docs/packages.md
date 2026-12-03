@@ -54,7 +54,8 @@ package and version, and never runs or reads anything outside it.
   "massif": ">=1.4.0",
   "tags": ["winter", "snow", "ice"],
   "icon": "icon.png",
-  "previews": ["previews/1.png"]
+  "previews": ["previews/1.png"],
+  "cover": { "show": "brushes/snowflake.png", "facts": ["6 brushes", "Sculpt + paint", "CC0"] }
 }
 ```
 
@@ -74,6 +75,7 @@ package and version, and never runs or reads anything outside it.
 | `tags` | no | Up to 8 words to search by, lowercase. |
 | `icon` | no | A square PNG, 64 to 512 pixels. |
 | `previews` | no | Up to 8 PNG or JPEG pictures, at most 2048 pixels on a side. |
+| `cover` | no | What the Workshop's card shows (see [The card](#the-card)): `show`, the file drawn, and up to 3 `facts`. |
 | `homepage`, `source` | no | `https://` links: the creator's page, the package's sources. |
 | `dependencies` | no | Other packages it needs, by id, with a range: `{ "massif.alpine-structures": "^1.0.0" }`. |
 | `mods` | no | Minecraft mods whose blocks it uses (see [Mods](#mods)). |
@@ -94,6 +96,39 @@ matches only a range that names a pre-release of the same version.
 When two installed packages need different versions of a third, Massif
 installs the newest version both ranges accept, and says which packages
 cannot agree if none does.
+
+## The card
+
+The Workshop draws every package's card itself, from the manifest: a dark
+card in the kind's colour, the kind, the name, "by" the first author, up to
+three facts in chips, and on the right a drawing of the kind. Pictures of a
+package's own (`icon`, `previews`) are shown on its page, never on the card:
+every card has the same structure, and none promises more than the package
+holds. The creator only picks what the drawing shows and the facts:
+
+```json
+"cover": { "show": "brushes/snowflake.png", "facts": ["6 brushes", "Sculpt + paint", "CC0"] }
+```
+
+| Kind | Drawing | `show` |
+|---|---|---|
+| map | the stepped contour lines of its heights | a greyscale image of its heights (else the map's own picture is read) |
+| brush-pack | the brush as its stamp, white with a rim in the colour | one of its `brushes/` images (else the first) |
+| tree-pack | the tree in profile, a conifer or a broadleaf | the tree's name |
+| material-pack | an isometric block with its texture | a square PNG texture (else a block in shades of the colour) |
+| graph-template | its nodes and wires (as many as its graph has, 3 to 6) | the graph or composite drawn (else the first) |
+| structure | the building in elevation | a schematic of the package |
+| preset, shader, extension | its sliders; a lit sphere; the first lines of its Luau | the script shown (else `entry`) |
+
+`facts` are short: up to 3, 1 to 24 characters each. Without them Massif
+writes its own: what the package holds counted (`6 brushes`, `3 composites`)
+or what every package of the kind does, the Minecraft or Massif versions,
+and the licence. Both are optional: a manifest without `cover` gets a card
+all the same, its drawing made from its id (the same each time).
+
+The publish workflow copies `cover` into the index, with the file `show`
+names published beside the icon as `cover.art`, so that a card is drawn
+before the package is installed.
 
 ## Kinds
 

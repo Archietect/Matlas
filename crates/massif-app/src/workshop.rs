@@ -28,6 +28,11 @@ const FRESH: u64 = 60 * 60;
 const MAX_PICTURE_BYTES: u64 = 8 << 20;
 const CACHE: &str = "index-cache.json";
 
+/// A picture of the index (a URL or a file), its bytes; for the covers.
+pub fn fetch_picture(location: &str) -> Option<Vec<u8>> {
+    fetch::fetch(location, MAX_PICTURE_BYTES, &mut |_| {}).ok()
+}
+
 /// The packages folder of this installation (none in tests).
 pub fn root() -> Option<PathBuf> {
     if cfg!(test) { None } else { eframe::storage_dir("massif").map(|d| d.join("packages")) }
@@ -203,6 +208,8 @@ pub struct Workshop {
     changed: bool,
     /// What to tell the user: the text, whether it is an error.
     messages: Vec<(String, bool)>,
+    /// The cards' covers, drawn from the packages' metadata.
+    covers: crate::workshop_cover::Covers,
 }
 
 impl Workshop {
@@ -218,6 +225,7 @@ impl Workshop {
     /// The Workshop of the packages folder `root` (tests give their own).
     pub fn open_at(&mut self, root: Option<PathBuf>, setting: &str) {
         self.root = root;
+        self.covers.dir = self.root.as_ref().map(|r| r.join("covers"));
         self.location = massif_packages::index_location(setting);
         self.reload_store();
         if let Some(cached) = self.root.as_ref().and_then(|r| std::fs::read(r.join(CACHE)).ok()).and_then(|b| serde_json::from_slice::<Cached>(&b).ok()).filter(|c| c.location == self.location) {
@@ -291,7 +299,10 @@ impl Workshop {
         if let Some(job) = &self.job {
             match job.rx.try_recv() {
                 Ok(result) => {
-                    self.job = None;
+                    let id = self.job.take().map(|j| j.id);
+                    if let Some(id) = id {
+                        self.covers.forget(id.as_str());
+                    }
                     match result {
                         Ok(text) => self.messages.push((text, false)),
                         Err(e) => self.messages.push((e, true)),
@@ -379,6 +390,7 @@ impl Workshop {
         let Some(store) = &mut self.store else { return };
         let name = store.get(id).map_or_else(|| id.to_string(), |e| e.manifest.name.clone());
         let data = self.root.as_ref().and_then(|r| r.parent()).map(|d| d.join("package-data"));
+        self.covers.forget(id.as_str());
         match store.remove(id, data.as_deref()) {
             Ok(()) => self.messages.push((crate::i18n::fill(tr!("{name} is removed."), &[("name", &name)]), false)),
             Err(e) => self.messages.push((crate::i18n::fill(tr!("{name} could not be removed: {e}"), &[("name", &name), ("e", &e)]), true)),
@@ -440,6 +452,53 @@ impl Workshop {
             Readme::Ready(b) => Some(Ok(b)),
             Readme::Failed => Some(Err(())),
             Readme::Loading(_) => None,
+        }
+    }
+}
+
+impl Workshop {
+    /// What the cover of `p` says and draws: the installed manifest's
+    /// `cover` first, then the index's.
+    fn cover_spec(&self, p: &IndexPackage) -> crate::workshop_cover::Spec {
+        use crate::workshop_cover::{Source, Spec, short_licence, short_range};
+        let running = massif_packages::running();
+        let v = p.best_for(&running).or(p.newest());
+        let entry = self.store.as_ref().and_then(|s| s.get(&p.id));
+        let manifest = entry.map(|e| &e.manifest);
+        let version = entry.map(|e| e.record.version.clone()).or_else(|| v.map(|v| v.version.clone())).unwrap_or_else(|| p.latest.clone());
+        let mine = manifest.and_then(|m| m.cover.as_ref());
+        let index = v.and_then(|v| v.cover.as_ref());
+        let facts = mine.map(|c| c.facts.clone()).filter(|f| !f.is_empty()).or_else(|| index.map(|c| c.facts.clone())).unwrap_or_default();
+        let minecraft = manifest.and_then(|m| m.minecraft.clone()).or_else(|| v.and_then(|v| v.minecraft.clone()));
+        let massif = manifest.map(|m| m.massif.clone()).or_else(|| v.map(|v| v.massif.clone()));
+        let mut extra = Vec::new();
+        if let Some(m) = v.and_then(|v| v.mods.iter().find(|m| m.required)) {
+            extra.push(m.name.clone());
+        } else if let Some(mc) = minecraft {
+            extra.push(format!("Java {}", short_range(&mc)));
+        } else if let Some(m) = massif {
+            extra.push(format!("Massif {}", short_range(&m)));
+        }
+        if !p.licence.is_empty() {
+            extra.push(short_licence(&p.licence));
+        }
+        let shown = mine.and_then(|c| c.show.clone()).or_else(|| index.and_then(|c| c.show.clone()));
+        let hint = shown.clone().filter(|_| p.kind == Kind::TreePack).unwrap_or_else(|| format!("{} {}", p.name, p.tags.join(" ")));
+        let resolve = |u: &String| fetch::resolve(u, &self.location);
+        Spec {
+            key: format!("{}@{version}", p.id),
+            kind: p.kind,
+            title: p.name.clone(),
+            creator: p.authors.first().map_or_else(|| p.id.namespace().to_owned(), |a| a.name.clone()),
+            facts,
+            extra,
+            hint,
+            art: Source {
+                dir: entry.map(|e| e.dir.clone()),
+                show: mine.and_then(|c| c.show.clone()).filter(|_| massif_core::package::Cover::shows_file(p.kind)),
+                url: index.and_then(|c| c.art.as_ref()).map(resolve),
+                icon: v.and_then(|v| v.icon.as_ref()).map(resolve),
+            },
         }
     }
 }
@@ -624,23 +683,32 @@ fn browse_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
         empty(ui, body, text, false, w);
         return;
     }
-    let gap = 12.0;
+    let shown: Vec<(IndexPackage, bool)> = shown.into_iter().map(|p| (p.clone(), false)).collect();
+    grid(ui, w, &shown, "extensions browse", body);
+}
+
+/// Packages as cards, as many abreast as fit; `bool`: put here by hand.
+fn grid(ui: &mut Ui, w: &mut Workshop, shown: &[(IndexPackage, bool)], salt: &str, body: f32) {
+    let gap = 14.0;
     let width = ui.available_width() - 12.0;
-    let cols = (((width + gap) / (230.0 + gap)).floor() as usize).clamp(1, 4);
+    let cols = (((width + gap) / (240.0 + gap)).floor() as usize).clamp(1, 4);
     let card_w = (width - gap * (cols - 1) as f32) / cols as f32;
-    let card_h = card_w * 9.0 / 16.0 + 136.0;
-    egui::ScrollArea::vertical().id_salt("extensions browse").max_height(body).show(ui, |ui| {
+    let card_h = card_w * 9.0 / 16.0 + FOOTER;
+    egui::ScrollArea::vertical().id_salt(salt).max_height(body).show(ui, |ui| {
         for row in shown.chunks(cols) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                for p in row {
-                    card_ui(ui, w, p, vec2(card_w, card_h));
+                for (p, local) in row {
+                    card_ui(ui, w, p, *local, vec2(card_w, card_h));
                 }
             });
             ui.add_space(gap);
         }
     });
 }
+
+/// Under a card's cover: its marks and its action.
+const FOOTER: f32 = 40.0;
 
 /// Small pills before the kind: Official, Certified, Needs mods.
 fn marks(p: &IndexPackage, v: Option<&IndexVersion>) -> Vec<&'static str> {
@@ -666,7 +734,7 @@ fn pill(ui: &Ui, pos: egui::Pos2, text: &str) -> f32 {
     rect.width()
 }
 
-fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, size: egui::Vec2) {
+fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, local: bool, size: egui::Vec2) {
     let pal = Palette::of(ui);
     let running = massif_packages::running();
     let best = p.best_for(&running);
@@ -675,51 +743,29 @@ fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, size: egui::Vec2) {
     if !ui.is_rect_visible(rect) {
         return;
     }
-    let hovered = response.hovered();
-    ui.painter().rect(rect, theme::CARD_RADIUS, if hovered { pal.header } else { pal.panel }, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
-    // The picture, inset, its corners the card's less the inset.
-    let pic = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(size.x - 8.0, (size.x - 8.0) * 9.0 / 16.0));
-    let url = best.or(p.newest()).and_then(|v| v.previews.first().or(v.icon.as_ref())).cloned();
-    match url.and_then(|u| w.picture(ui.ctx(), &u)) {
-        Some(tex) => {
-            let t = tex.size_vec2();
-            // Cover the box, cut to its shape.
-            let scale = (pic.width() / t.x).max(pic.height() / t.y);
-            let shown = vec2(pic.width() / (t.x * scale), pic.height() / (t.y * scale));
-            let uv = Rect::from_center_size(egui::pos2(0.5, 0.5), shown);
-            egui::Image::new((tex.id(), pic.size())).uv(uv).corner_radius(theme::TILE_RADIUS).paint_at(ui, pic);
-        }
-        None => {
-            ui.painter().rect_filled(pic, theme::TILE_RADIUS, pal.header);
-            ui.painter().text(pic.center(), egui::Align2::CENTER_CENTER, theme::glyph(kind_icon(p.kind)), egui::FontId::proportional(28.0), pal.weak);
-        }
-    }
-    // Name, author and kind, summary.
-    let left = rect.left() + 12.0;
-    let mut y = pic.bottom() + 8.0;
-    let name = ui.painter().layout(p.name.clone(), egui::FontId::proportional(14.0), pal.text, size.x - 24.0);
-    ui.painter().galley(egui::pos2(left, y), name.clone(), pal.text);
-    y += name.size().y + 2.0;
-    let mut x = left;
+    // The cover: drawn by Massif from what the package says of itself.
+    let cover = Rect::from_min_size(rect.min, vec2(size.x, size.y - FOOTER));
+    let spec = w.cover_spec(p);
+    let ctx = ui.ctx().clone();
+    let data = w.covers.get(&ctx, &spec);
+    crate::workshop_cover::paint(ui, cover, &spec, data, ui.visuals().window_fill, response.hovered());
+    // Its marks, then the action, under it.
+    let y = cover.bottom() + 9.0;
+    let mut x = rect.left() + 2.0;
     for m in marks(p, best) {
-        x += pill(ui, egui::pos2(x, y), m) + 4.0;
+        x += pill(ui, egui::pos2(x, y + 3.0), m) + 4.0;
     }
-    let by = format!("{} · {}", p.authors.first().map_or("", |a| a.name.as_str()), crate::i18n::tr_name(p.kind.label()));
-    let by = ui.painter().layout(by, egui::FontId::proportional(11.5), pal.weak, rect.right() - 12.0 - x);
-    ui.painter().galley(egui::pos2(x, y + 1.0), by, pal.weak);
-    y += 20.0;
-    let mut job = egui::text::LayoutJob::simple(p.summary.clone(), egui::FontId::proportional(12.0), pal.weak, size.x - 24.0);
-    job.wrap.max_rows = 2;
-    let summary = ui.painter().layout_job(job);
-    ui.painter().galley(egui::pos2(left, y), summary, pal.weak);
-    // The action, bottom right.
-    let action = Rect::from_min_max(egui::pos2(rect.left() + 10.0, rect.bottom() - 38.0), rect.max - vec2(10.0, 10.0));
-    let clicked_action = action_ui(ui, w, p, action);
+    if local {
+        pill(ui, egui::pos2(x, y + 3.0), tr!("Local"));
+    }
+    let action = Rect::from_min_max(egui::pos2(rect.left() + 2.0, cover.bottom() + 6.0), rect.max - vec2(0.0, 2.0));
+    let clicked_action = if local { false } else { action_ui(ui, w, p, action) };
+    let _ = pal;
     if response.clicked() && !clicked_action {
         w.page = Some(p.id.clone());
         w.preview = 0;
     }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(&p.summary);
 }
 
 fn kind_icon(kind: Kind) -> Icon {
@@ -1001,12 +1047,8 @@ fn installed_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
         empty(ui, body, tr!("Nothing installed yet. What you install is used from the tools: brushes in the brushes panel, trees and materials in the Packs panel, composite nodes in the Node Library."), false, w);
         return;
     }
-    egui::ScrollArea::vertical().id_salt("extensions installed").max_height(body).show(ui, |ui| {
-        for e in &entries {
-            let p = w.index.as_ref().and_then(|i| i.find(&e.manifest.id)).cloned().unwrap_or_else(|| index_like(e));
-            list_row(ui, w, &p, &e.record.version, e.is_local());
-        }
-    });
+    let shown: Vec<(IndexPackage, bool)> = entries.iter().map(|e| (w.index.as_ref().and_then(|i| i.find(&e.manifest.id)).cloned().unwrap_or_else(|| index_like(e)), e.is_local())).collect();
+    grid(ui, w, &shown, "extensions installed", body);
 }
 
 fn updates_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {

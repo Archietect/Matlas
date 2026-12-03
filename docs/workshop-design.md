@@ -39,27 +39,50 @@ the content on the right.
 ```
 ┌ Workshop ───────────────────────────────────── [ Search the Workshop ] ✕ ┐
 │  Browse            │  ╭──────────────────╮ ╭──────────────────╮           │
-│  Installed     2   │  │ [ preview 16:9 ] │ │ [ preview 16:9 ] │           │
-│  Categories        │  │ Winter Brushes   │ │ Winter Colours   │           │
-│  Village Packs     │  │ Official Massif ·│ │ Official Massif ·│           │
-│  Structures        │  │ A snowflake, a … │ │ Striped market … │           │
-│  Brushes           │  │        [Install] │ │      ✓ Installed │           │
+│  Installed     2   │  │ BRUSHES       ✳  │ │ NODE GRAPH   ▭─▭ │           │
+│  Categories        │  │ Winter Brushes ✳ │ │ Winter Colours ▭ │           │
+│  Village Packs     │  │ by Massif     ✳  │ │ by Massif    ▭─▭ │           │
+│  Structures        │  │ (6 brushes)(CC0) │ │ (3 composites)   │           │
+│  Brushes           │  │ BRUSHES (ghost)  │ │ GRAPH (ghost)    │           │
 │  Trees · Materials │  ╰──────────────────╯ ╰──────────────────╯           │
+│                    │  Official  [Install]  Official  ✓ Installed           │
 │  Node graphs · …   │                                                       │
 │  Updated 2 min ago ⟳                                                       │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Cards**: the first preview (or the category's icon), the name, pills
-  (*Official*, *Certified*, *Needs mods*), author and category, two lines of
-  summary, and one action under them: *Install*, a progress bar, *Installed*,
-  *Update*, *Coming later* or *Needs Massif X*. Card radius
-  `theme::CARD_RADIUS`, the preview inset 4 points with `theme::TILE_RADIUS`.
+- **Cards**: a cover Massif draws from the package's metadata
+  (`workshop_cover`, the design "Workshop cover v2" of the Figma file
+  *Massif · Workshop covers*), then under it the pills (*Official*,
+  *Certified*, *Needs mods*, *Local*) and one action: *Install*, a progress
+  bar, *Installed*, *Update*, *Coming later* or *Needs Massif X*; the
+  summary is the card's tooltip. The cover is 16:9, radius
+  `theme::CARD_RADIUS`, dark in both themes like a poster: the kind in small
+  capitals in its colour (map `#58B39A`, brushes `#F08A3C`, trees `#5FB878`,
+  materials `#B07A55`, node graph `#8B7CF6`, structures `#8FA3B8`, village
+  pack `#D9A441`, architecture `#C9B48A`, preset `#4FB3B0`, shader
+  `#E07AB8`, extension `#5B9BE8`), the title in large bold (two lines at
+  most), "by" the creator, up to three chips, a ghost word along the bottom
+  edge cut by it, and on the right a drawing of the kind that bleeds off the
+  edge (see `docs/packages.md`, *The card*). Sizes are the design's
+  (1200 × 675) scaled to the card, never under 8.5 points for the kind, 15
+  for the title, 9.5 for the chips (`workshop_cover::Layout`). High contrast
+  keeps the colour of the kind only for the kind and the drawing, black and
+  white elsewhere. The package's own pictures stay on its page.
+- **Cover data**: what a drawing needs (a brush's image, a map's heights, a
+  texture, a graph's node count, an extension's first lines, what the
+  package holds counted) is read on a thread, from the installed folder or
+  from `cover.art` in the index (a brush pack falls back on its icon, read
+  against its background), and kept in memory per `id@version` and as a PNG
+  in `<packages>/covers/` for the next start. Structures are drawn in
+  elevation for now: a path-traced studio render of the schematic from the
+  Render side is to come.
 - **A package's page**: back arrow, name, facts (authors, category, licence,
   version, size), the previews one at a time, the README rendered by the
   help's Markdown, a well of details (works with, Minecraft, needs, mods,
   installed version, tags, source), *Remove…* once installed.
-- **Installed** and **Updates**: rows (icon, name, version, category, action).
+- **Installed**: the same cards, as Browse. **Updates**: rows (icon, name,
+  versions, category, action).
 - **States**: offline (the list read last, "Offline: the list is from…"),
   first read (a message), errors on install as the app's notices.
 - **Updates outside the window**: the index is read at start when older than
@@ -162,6 +185,10 @@ most 8 MB, cached in the data folder with the time read. The integrity of the
 packages rests on the index (HTTPS from GitHub Pages) and the SHA-256 it
 gives. A signature of the index (minisign, a key in the app) is the next step
 when there is money or code worth stealing: it is planned for the paid phase.
+
+A version may carry `cover`: `{ "art": <the file the manifest's cover.show
+names, published beside the icon>, "show": <a tree's name>, "facts": [...] }`;
+indexes without it are read as before.
 
 Dependencies are resolved by taking, for each id, the newest non-yanked
 version that every range accepts and whose `massif` range accepts the running

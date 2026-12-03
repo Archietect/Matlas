@@ -51,6 +51,14 @@
     },
     "icon": { "$ref": "#/$defs/path" },
     "previews": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/path" } },
+    "cover": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "show": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "facts": { "type": "array", "maxItems": 3, "items": { "type": "string", "minLength": 1, "maxLength": 24 } }
+      }
+    },
     "homepage": { "$ref": "#/$defs/https" },
     "source": { "$ref": "#/$defs/https" },
     "dependencies": {

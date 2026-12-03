@@ -414,6 +414,7 @@ mod tests {
             previews: vec![],
             readme: None,
             description: None,
+            cover: None,
         }
     }
 

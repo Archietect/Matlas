@@ -4,6 +4,7 @@
 #[macro_use]
 mod i18n;
 mod workshop;
+mod workshop_cover;
 mod file_names;
 mod inspect;
 mod terrain_window;
