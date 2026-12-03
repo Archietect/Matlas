@@ -132,6 +132,13 @@ impl Mirror {
         self.mark(at, at + words.len());
     }
 
+    /// Its whole contents replaced, to be sent whole: what was marked
+    /// before, over the old and maybe longer contents, no longer stands.
+    fn replace(&mut self, words: Vec<u32>) {
+        self.dirty = Some((0, words.len()));
+        self.cpu = words;
+    }
+
     fn push(&mut self, words: &[u32]) -> usize {
         let at = self.cpu.len();
         self.cpu.extend_from_slice(words);
@@ -154,7 +161,7 @@ impl Mirror {
             self.dirty = Some((0, self.cpu.len()));
             remade = true;
         }
-        if let Some((a, b)) = self.dirty.take()
+        if let Some((a, b)) = self.dirty.take().map(|(a, b)| (a, b.min(self.cpu.len())))
             && b > a
         {
             queue.write_buffer(&self.gpu, a as u64 * 4, bytemuck::cast_slice(&self.cpu[a..b]));
@@ -740,11 +747,11 @@ impl Renderer {
             self.records.cpu[at + 1] = t;
             self.records.cpu[at + 2] = v * 2;
         }
-        self.tree.cpu = tree;
-        self.voxels.cpu = voxels;
-        let (t, v, r) = (self.tree.cpu.len(), self.voxels.cpu.len(), self.records.cpu.len());
-        self.tree.mark(0, t);
-        self.voxels.mark(0, v);
+        // Shorter than before, by the garbage: sent whole, the ranges
+        // marked over the longer ones dropped (they ended past them).
+        self.tree.replace(tree);
+        self.voxels.replace(voxels);
+        let r = self.records.cpu.len();
         self.records.mark(0, r);
         self.garbage = 0;
     }
@@ -786,9 +793,7 @@ impl Renderer {
             words[c * 2 + 1] = fill[c];
         }
         words.extend_from_slice(&entries);
-        let n = words.len();
-        self.lights.cpu = words;
-        self.lights.mark(0, n);
+        self.lights.replace(words);
         self.lights_dirty = false;
     }
 
@@ -1315,5 +1320,32 @@ impl Renderer {
     /// replaced since.
     pub fn words(&self) -> (u64, u64) {
         ((self.tree.cpu.len() + self.voxels.cpu.len()) as u64, self.garbage)
+    }
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::Mirror;
+
+    /// A scene made again shorter (its chunks replaced, packed: what a map
+    /// changed on the Terrain side brings to the Render side) is sent
+    /// whole, not over the range marked for the longer one before it:
+    /// Massif stopped on "range end index 1179557 out of range for slice
+    /// of length 422037" in flush.
+    #[test]
+    fn a_scene_made_shorter_is_sent_without_reading_past_its_end() {
+        let Some((device, queue)) = crate::tests::device() else { return };
+        let mut m = Mirror::new(&device, "test", 16);
+        m.flush(&device, &queue, 1 << 30).unwrap();
+        // The longer scene's words, marked but not yet sent.
+        m.push(&vec![7; 1_179_557 - 16]);
+        // Packed shorter before the frame.
+        m.replace(vec![3; 422_037]);
+        m.flush(&device, &queue, 1 << 30).unwrap();
+        assert_eq!(m.dirty, None);
+        // And a range left past the end by any other way is cut to it.
+        m.mark(0, 900_000);
+        m.cpu.truncate(1000);
+        m.flush(&device, &queue, 1 << 30).unwrap();
     }
 }
