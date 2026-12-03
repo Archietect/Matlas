@@ -1076,6 +1076,26 @@ pub struct RiverSettings {
     /// From a spring: which hollows it fills with a lake (0: none, it cuts
     /// through their rims; 1: all).
     pub lakes: f32,
+    /// Paint its course with [`Self::draw`] rather than dig it.
+    pub draw_only: bool,
+    pub draw: RiverDraw,
+    /// The longest it runs, in blocks.
+    pub range: f32,
+}
+
+/// What a river drawn only paints along its course.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum RiverDraw {
+    /// A terrain, by name.
+    Terrain(String),
+    /// A stream's profile, by name.
+    Stream(String),
+}
+
+impl Default for RiverDraw {
+    fn default() -> Self {
+        RiverDraw::Stream(String::new())
+    }
 }
 
 impl Default for RiverSettings {
@@ -1091,6 +1111,9 @@ impl Default for RiverSettings {
             flow: 0.5,
             erosion: 0.3,
             lakes: 0.5,
+            draw_only: false,
+            draw: RiverDraw::default(),
+            range: SPRING_REACH as f32,
         }
     }
 }
@@ -1206,7 +1229,7 @@ impl RiverDraft {
         let lake_depth = settings.lake_depth();
         let mut h = std::collections::hash_map::DefaultHasher::new();
         format!("{:?}", self.layout).hash(&mut h);
-        (doc.revision, lake_depth.to_bits(), moving, settings.width.to_bits(), settings.flow.to_bits()).hash(&mut h);
+        (doc.revision, lake_depth.to_bits(), moving, settings.width.to_bits(), settings.flow.to_bits(), settings.range.to_bits()).hash(&mut h);
         let key = h.finish();
         if self.planned == Some(key) {
             return;
@@ -1234,7 +1257,7 @@ impl RiverDraft {
             course.extend(self.legs[&key].iter().skip(1));
             stops.push(course.len() - 1);
         }
-        let (lakes, mouth) = match self.layout.end {
+        let (mut lakes, mut mouth) = match self.layout.end {
             Some(end) => {
                 let probe = probe(doc, end.0.floor() as i32, end.1.floor() as i32);
                 let mouth = match probe {
@@ -1247,7 +1270,8 @@ impl RiverDraft {
             }
             None => {
                 let last = *anchors.last().expect("a source");
-                let reach = if moving == Some(anchors.len() - 1) { 6_000 } else { SPRING_REACH };
+                let range = (settings.range.max(1.0) as usize).min(SPRING_REACH);
+                let reach = if moving == Some(anchors.len() - 1) { range.min(6_000) } else { range };
                 let tk = ((last.0.floor() as i32, last.1.floor() as i32), lake_depth.to_bits(), reach);
                 if self.tail.as_ref().is_none_or(|t| t.0 != tk) {
                     let lake_cap = if reach < SPRING_REACH { 150_000 } else { SPRING_LAKE };
@@ -1263,7 +1287,20 @@ impl RiverDraft {
         // Its loops cut, its runs along the grid smoothed, meanders on the
         // flat: what is shown is what is dug.
         let width = settings.width * (1.0 + 2.0 * settings.flow.clamp(0.0, 1.0));
-        let (course, stops) = massif_core::river::natural_course(level, &course, width, &stops);
+        let (mut course, mut stops) = massif_core::river::natural_course(level, &course, width, &stops);
+        // No longer than its range.
+        let mut length = 0.0;
+        if let Some(k) = course.windows(2).position(|w| {
+            length += (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1);
+            length > settings.range
+        }) {
+            course.truncate(k + 1);
+            stops.retain(|&s| s <= k);
+            // The lakes it still reaches: those its course runs through.
+            let on: std::collections::HashSet<(i32, i32)> = course.iter().map(|p| (p.0.floor() as i32, p.1.floor() as i32)).collect();
+            lakes.retain(|l| l.0.iter().any(|c| on.contains(c)));
+            mouth = None;
+        }
         self.plan = massif_core::river::Descent { course, lakes, mouth, sea };
         self.stops = stops;
         self.planned = Some(key);
@@ -1327,10 +1364,69 @@ pub fn dig_draft(doc: &mut Document, tools: &mut ToolState) -> Feedback {
         return Some(note);
     }
     let spec = tools.river.spring_spec(&doc.world.registry);
+    if tools.river.draw_only {
+        return draw_course(doc, tools, &draft, &spec);
+    }
     doc.history.begin(tr!("River"), doc.dim);
     let report = massif_core::river::dig_descent(&mut doc.history.edit(&mut doc.world, 0), &draft.plan, &spec);
     doc.commit();
     let note = tr!("Dug a river {summary} · from Y {source:.0}", summary = draft.summary(), source = report.source);
+    tools.river_note = Some(note.clone());
+    Some(note)
+}
+
+/// Paint the course of the river being laid out with a terrain or a
+/// stream, its width as it would be dug, the land left as it is.
+fn draw_course(doc: &mut Document, tools: &mut ToolState, draft: &RiverDraft, spec: &massif_core::river::RiverSpec) -> Feedback {
+    let reg = &doc.world.registry;
+    let streams = reg.streams.clone();
+    enum Paint {
+        Terrain(massif_core::TerrainId),
+        Stream(u16),
+    }
+    let paint = match &tools.river.draw {
+        RiverDraw::Terrain(name) => reg.terrain_by_name(name).map(Paint::Terrain),
+        // The stream named, else the one chosen in the Streams tool.
+        RiverDraw::Stream(name) => streams.iter().position(|d| !d.removed && d.name == *name).map(|k| k as u16 + 1).or_else(|| doc_stream_ok(Some(&streams), tools.stream).then_some(tools.stream)).map(Paint::Stream),
+    };
+    let Some(paint) = paint else {
+        let note = tr!("Choose what to draw it with").to_owned();
+        tools.river_note = Some(note.clone());
+        return Some(note);
+    };
+    let course = &draft.plan.course;
+    let total: f32 = course.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum::<f32>().max(1.0);
+    doc.history.begin(tr!("River"), doc.dim);
+    let mut edit = doc.history.edit(&mut doc.world, 0);
+    let mut done = 0.0;
+    let mut dabbed: Option<massif_core::BlockRect> = None;
+    for (k, &(x, z)) in course.iter().enumerate() {
+        if k > 0 {
+            done += (x - course[k - 1].0).hypot(z - course[k - 1].1);
+        }
+        let width = spec.width + (spec.width_end - spec.width) * (done / total);
+        let brush = Brush { radius: (width / 2.0).max(0.5), strength: 1.0, profile: massif_core::brush::Profile::Constant, ..Brush::default() };
+        match paint {
+            Paint::Terrain(t) => ops::paint_terrain(&mut edit, &brush, x, z, t, 0),
+            Paint::Stream(n) => {
+                ops::paint_streams(&mut edit, &brush, x, z, n, 0);
+                let r = brush.radius.ceil() as i32 + 1;
+                let (bx, bz) = (x.floor() as i32, z.floor() as i32);
+                let rect = massif_core::BlockRect::new(bx - r, bz - r, bx + r + 1, bz + r + 1);
+                dabbed = Some(dabbed.map_or(rect, |d| d.union(&rect)));
+                // The bed worked out a stretch at a time, not over the
+                // whole box of a long river.
+                if k % 64 == 63 && let Some(rect) = dabbed.take() {
+                    massif_core::streams::apply(&mut edit, rect, &streams);
+                }
+            }
+        }
+    }
+    if let Some(rect) = dabbed {
+        massif_core::streams::apply(&mut edit, rect, &streams);
+    }
+    doc.commit();
+    let note = tr!("Drew a river {summary}", summary = draft.summary());
     tools.river_note = Some(note.clone());
     Some(note)
 }
@@ -2204,7 +2300,6 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
     if let (Some(rect), Some(defs)) = (dabbed, &streams) {
         massif_core::streams::apply(&mut edit, rect, defs);
     }
-    drop(edit);
     // A combined layer's pockets, painted from another level: the same
     // dabs on the ground's.
     if !dabs.is_empty() {

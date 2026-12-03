@@ -1520,6 +1520,7 @@ The **Water** group holds three tools, which work at any height: the sea's level
 - **Water brush**: lays water under the brush, at the height Tool Settings says; the right button takes it off.
 - **Flood**: a click fills the basin under it with water, as a bucket would, up to where it would spill; a click on water raises it a block, the right button lowers it a block, **Shift + right click** drains it whole. Hold to repeat.
 - **River**: click a source, and the water finds its own way down to the sea (see [Rivers](#rivers)).
+- **Streams**: paints a stream, a brook or a pond with a saved profile (see [Streams](#streams)).
 
 The **lava** setting of a new map, and the **Lava** ground cover, give lava in place of water. Water written to the world holds as the game holds it (see [Water in the game](#water-in-the-game)).
 
@@ -1622,6 +1623,37 @@ spot used.
 All of them keep to the selection, and each click, press or stroke is one
 step to undo.
 
+## Streams
+
+The **Streams** tool (Water group) paints streams, brooks and ponds with a
+profile, the way a brush paints a terrain. Profiles are kept with the map
+and grouped by **Palette**; **New stream** copies the one chosen, and
+**Delete** takes it away. A profile has:
+
+- **Cut**: how far its bed lies under the land a block in from its banks;
+  twice as far two blocks in, and so on.
+- **Max depth**: the deepest its bed goes. A wide stream reaches it in its
+  middle; a narrow one stays shallower.
+- **Streambed**: a terrain for its bed, or **As painted** to keep the one
+  painted there.
+- **Non-full blocks** on the streambed and on the banks: layers, slabs and
+  stairs, waterlogged under the water, whatever the map's smoothing switch
+  says. **Width** is how far from the water the banks are smoothed.
+- **Smooth water** and **Water height**: the water stands under the land at
+  its banks, never over it, by the height given. Without Smooth water the
+  height is whole blocks. With it the height is in eighths of a block, kept
+  for a mod that makes water of part of a block, through its extension; the
+  game's own water stays in whole blocks under it. Where such water is a
+  block deep or less it takes the place of the streambed's non-full blocks,
+  and the settings warn of it.
+
+Painted over flat land, a stream is a still pool, a pond shallower than a
+block included. Its water never stands higher than the land at its edges.
+The right button rubs a stream out and gives the land back as it was: a
+stream only notes how far it cut each column, so painting it again, or
+another over it, recomputes the bed. Trees, rocks and plants painted over
+it stand on its bed and banks at their height.
+
 ## Rivers
 
 The **River** tool (Water group) lays a river out from its source:
@@ -1659,7 +1691,13 @@ valley joins it, little along a stretch that gathers nothing),
 **Depth**, **Erosion** (how much it wears the land beside its bed: a wider
 valley), **Banks**, **Lakes** (which hollows fill: deep ones only, or every
 one, or none — through the others it cuts a gorge), the terrain of its bed
-and a river biome on its water.
+and a river biome on its water. **Range** is the longest it runs from its
+source, in blocks: a course found further is cut short there.
+
+**Draw only** paints the course instead of digging it, as wide as it would
+be dug, and leaves the land as it is. **With** picks what it paints: a
+stream's profile (see [Streams](#streams)), which then cuts its own bed
+and lays its own water, or a terrain. The button then reads **Draw river**.
 
 - The course is made natural before it is shown and dug. Where it comes
   back within a width of where it was before (water filling a shallow

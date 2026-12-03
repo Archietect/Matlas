@@ -618,6 +618,38 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
                     }
                 });
             });
+            changed |= tip_row(ui, tr!("Range"), tr!("The longest it runs from its source"), |ui| ui.add(crate::widgets::Field::new(&mut r.range, 16.0..=crate::tools::SPRING_REACH as f32).logarithmic(true).suffix(tr!(" blocks")).max_decimals(0)));
+            crate::widgets::checkbox(ui, &mut r.draw_only, tr!("Draw only"));
+            if r.draw_only {
+                ui.horizontal(|ui| {
+                    side_label(ui, tr!("With"));
+                    let shown = match &r.draw {
+                        crate::tools::RiverDraw::Terrain(name) => name.clone(),
+                        crate::tools::RiverDraw::Stream(name) if name.is_empty() => tr!("Stream chosen").to_owned(),
+                        crate::tools::RiverDraw::Stream(name) => name.clone(),
+                    };
+                    let width = (ui.available_width() - ui.spacing().item_spacing.x).clamp(60.0, 150.0);
+                    crate::widgets::combo("river draw").selected_text(shown).width(width).truncate().height(320.0).show_ui(ui, |ui| {
+                        if ui.selectable_label(r.draw == crate::tools::RiverDraw::Stream(String::new()), tr!("Stream chosen")).clicked() {
+                            r.draw = crate::tools::RiverDraw::Stream(String::new());
+                        }
+                        for d in doc.world.registry.streams.iter().filter(|d| !d.removed) {
+                            let this = crate::tools::RiverDraw::Stream(d.name.clone());
+                            if ui.selectable_label(r.draw == this, &d.name).clicked() {
+                                r.draw = this;
+                            }
+                        }
+                        ui.separator();
+                        for t in &doc.world.registry.terrains {
+                            let this = crate::tools::RiverDraw::Terrain(t.name.clone());
+                            if ui.selectable_label(r.draw == this, &t.name).clicked() {
+                                r.draw = this;
+                            }
+                        }
+                    });
+                });
+                hint(ui, tr!("Paints its course, as wide as it would be dug, and leaves the land as it is: a stream cuts its own bed."));
+            }
             let spec = r.spring_spec(&doc.world.registry);
             hint(
                 ui,
@@ -633,7 +665,8 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
                     ui.label(RichText::new(draft.summary()).strong());
                     hint(ui, tr!("Drag the river to guide it · click elsewhere: where it ends · right-click a point: remove it."));
                     ui.horizontal(|ui| {
-                        if crate::widgets::button(ui, theme::with_icon(Icon::Route, tr!("Dig river"))).on_hover_text(tr!("Enter")).clicked() {
+                        let label = if tools.river.draw_only { tr!("Draw river") } else { tr!("Dig river") };
+                        if crate::widgets::button(ui, theme::with_icon(Icon::Route, label)).on_hover_text(tr!("Enter")).clicked() {
                             tools.river_note = crate::tools::dig_draft(doc, tools);
                         }
                         if crate::widgets::button(ui, tr!("Cancel")).on_hover_text(tr!("Esc")).clicked() {

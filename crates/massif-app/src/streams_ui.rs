@@ -264,6 +264,41 @@ mod tests {
         assert!(at(&doc, 0, 0).0 <= 68.0, "undone: the stream back");
     }
 
+    /// The River tool's Draw only paints a stream along the course, the land
+    /// beside it as it was, and its range cuts a long course short.
+    #[test]
+    fn a_river_drawn_only_paints_a_stream_along_its_course() {
+        let mut doc = flat_doc();
+        let mut tools = ToolState::default();
+        tools.select(Tool::Stream);
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| stream_settings(ui, &mut tools, &mut doc));
+        out.textures_delta.clear();
+        tools.select(Tool::River);
+        tools.river.width = 6.0;
+        tools.river.draw_only = true;
+        let before = at(&doc, 0, 12);
+        let draw = |doc: &mut Document, tools: &mut ToolState| {
+            assert!(crate::tools::start_river(doc, tools, -30.5, 0.5).is_none());
+            tools.river_draft.as_mut().unwrap().layout.end = Some((30.5, 0.5));
+            crate::tools::dig_draft(doc, tools)
+        };
+        tools.river.range = 20.0;
+        draw(&mut doc, &mut tools);
+        assert!(at(&doc, -20, 0).0 <= 68.0 && at(&doc, 10, 0).0 == 70.0, "no further than its range: {:?} {:?}", at(&doc, -20, 0), at(&doc, 10, 0));
+        doc.undo();
+        tools.river.range = 1000.0;
+        draw(&mut doc, &mut tools);
+        let (top, fluid, _) = at(&doc, 0, 0);
+        assert!(top <= 68.0 && fluid == 70, "a stream along its course: {top} {fluid}");
+        assert_eq!(at(&doc, 0, 12), before, "the land beside it as it was");
+        tools.river.draw = crate::tools::RiverDraw::Terrain("Gravel".into());
+        doc.undo();
+        draw(&mut doc, &mut tools);
+        let gravel = doc.world.registry.terrain_by_name("Gravel").unwrap().0;
+        assert_eq!(at(&doc, 0, 0), (70.0, massif_core::NO_FLUID, gravel), "a terrain painted, the land not dug");
+    }
+
     /// The Streams settings, dark and light, at 1× and 2× (MASSIF_SNAPSHOT_DIR).
     #[test]
     fn stream_settings_render() {
