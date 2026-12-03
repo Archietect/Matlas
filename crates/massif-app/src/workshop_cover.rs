@@ -28,7 +28,7 @@ const ART_SIDE: u32 = 256;
 /// The side of a brush's stamp, larger: it is drawn large.
 const STAMP_SIDE: u32 = 448;
 /// Bumped when what is kept in `covers/` changes.
-const CACHE_FORMAT: u32 = 2;
+const CACHE_FORMAT: u32 = 3;
 
 // ------------------------------------------------------------------ kinds
 
@@ -302,7 +302,7 @@ pub fn prepare(spec: &Spec, cache: Option<&Path>) -> Prepared {
         source = spec.art.icon.as_deref().and_then(fetched);
     }
     let made = match (spec.kind, source) {
-        (Kind::BrushPack, Some(img)) => Some(stamp(&img, accent(spec.kind))),
+        (Kind::BrushPack, Some(img)) => Some(if is_relief(&img) { relief(&img, accent(spec.kind)) } else { stamp(&img, accent(spec.kind)) }),
         (Kind::MaterialPack, Some(img)) => Some(image::DynamicImage::ImageRgba8(img.resize_exact(16, 16, image::imageops::FilterType::Triangle).to_rgba8())),
         (Kind::Map, Some(img)) => Some(image::DynamicImage::ImageLuma8(img.resize_exact(ART_SIDE, ART_SIDE, image::imageops::FilterType::Triangle).blur(1.5).to_luma8())),
         _ => None,
@@ -375,6 +375,58 @@ fn first_lines(dir: &Path, show: Option<&str>) -> Vec<String> {
     let file = show.map(str::to_owned).or_else(|| manifest.and_then(|m| m.entry));
     let Some(text) = file.and_then(|f| std::fs::read_to_string(dir.join(f)).ok()) else { return Vec::new() };
     text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("--")).take(7).map(|l| l.chars().take(40).collect()).collect()
+}
+
+/// Whether a brush is a landform rather than a shape: a greyscale image
+/// with a dark ground whose painted part is mostly in between black and
+/// white (a 16-bit heightfield, say). Its stamp would be a blur.
+pub fn is_relief(img: &image::DynamicImage) -> bool {
+    if img.color().has_alpha() || img.color().has_color() {
+        return false;
+    }
+    let g = img.resize_exact(64, 64, image::imageops::FilterType::Triangle).to_luma16();
+    let v: Vec<f32> = g.pixels().map(|p| p[0] as f32 / 65535.0).collect();
+    let dark = [0, 63, 64 * 63, 64 * 64 - 1].iter().all(|&i| v[i] < 0.1);
+    let painted = v.iter().filter(|&&x| x > 0.05).count();
+    let between = v.iter().filter(|&&x| x > 0.05 && x < 0.85).count();
+    dark && painted > 0 && between * 2 > painted
+}
+
+/// A landform brush as its relief, lit from the north-west as the packs'
+/// own sheets show it: its heights read at their full 16 bits, the lit
+/// slopes white, the shaded ones and the foot in `colour`, clear where it
+/// does not paint.
+pub fn relief(img: &image::DynamicImage, colour: Color32) -> image::DynamicImage {
+    let side = STAMP_SIDE as usize;
+    let inner = STAMP_SIDE * 7 / 8;
+    let off = ((STAMP_SIDE - inner) / 2) as usize;
+    let g = img.resize_exact(inner, inner, image::imageops::FilterType::CatmullRom).to_luma16();
+    let n = inner as usize;
+    let h = |x: usize, y: usize| g.get_pixel(x.min(n - 1) as u32, y.min(n - 1) as u32)[0] as f32 / 65535.0;
+    let light = { let (x, y, z) = (-1.0f32, -1.0, 1.3); let l = (x * x + y * y + z * z).sqrt(); (x / l, y / l, z / l) };
+    let relief = n as f32 * 0.3;
+    let mut out = image::RgbaImage::new(STAMP_SIDE, STAMP_SIDE);
+    let accent = [colour.r() as f32, colour.g() as f32, colour.b() as f32];
+    for y in 0..n {
+        for x in 0..n {
+            let v = h(x, y);
+            let a = ((v - 0.004) / 0.03).clamp(0.0, 1.0);
+            if a <= 0.0 {
+                continue;
+            }
+            let dx = (h(x + 1, y) - h(x.saturating_sub(1), y)) * 0.5 * relief;
+            let dy = (h(x, y + 1) - h(x, y.saturating_sub(1))) * 0.5 * relief;
+            let l = (dx * dx + dy * dy + 1.0).sqrt();
+            let lit = ((-dx * light.0 - dy * light.1 + light.2) / l).clamp(0.0, 1.0);
+            let bright = 0.18 + 0.82 * lit;
+            // Colour at the foot and in the shade, white on the heights in the light.
+            let t = (v * 1.6).min(1.0) * lit;
+            let px: Vec<u8> = (0..3).map(|k| ((accent[k] * (1.0 - t) + 255.0 * t) * bright).clamp(0.0, 255.0) as u8).collect();
+            out.put_pixel((x + off) as u32, (y + off) as u32, image::Rgba([px[0], px[1], px[2], (a * 255.0) as u8]));
+        }
+    }
+    let _ = side;
+    image::DynamicImage::ImageRgba8(out)
 }
 
 /// A brush as its stamp: white where it paints, its rim in `colour`, clear
@@ -1022,6 +1074,26 @@ mod tests {
         assert_eq!(colours.len(), Kind::ALL.len());
         assert!(Kind::ALL.iter().all(|&k| !label(k).is_empty() && !ghost(k).is_empty() && ghost(k) == ghost(k).to_uppercase()));
         assert_eq!(accent(Kind::Map), Color32::from_rgb(0x58, 0xB3, 0x9A));
+    }
+
+    #[test]
+    fn a_landform_brush_is_drawn_in_relief() {
+        // A 16-bit dome: a landform, drawn lit, not a blur.
+        let n = 128u32;
+        let dome = image::DynamicImage::ImageLuma16(image::ImageBuffer::from_fn(n, n, |x, y| {
+            let d = ((x as f32 - 64.0).powi(2) + (y as f32 - 64.0).powi(2)).sqrt() / 50.0;
+            image::Luma([((1.0 - d).max(0.0).powi(2) * 65535.0) as u16])
+        }));
+        assert!(is_relief(&dome));
+        let r = relief(&dome, accent(Kind::BrushPack)).to_rgba8();
+        let c = STAMP_SIDE / 2;
+        let (nw, se) = (r.get_pixel(c - 60, c - 60), r.get_pixel(c + 60, c + 60));
+        assert!(nw[3] == 255 && se[3] == 255);
+        assert!(nw[0] as u32 + nw[1] as u32 + nw[2] as u32 > 2 * (se[0] as u32 + se[1] as u32 + se[2] as u32), "lit from the north-west: {nw:?} {se:?}");
+        assert_eq!(r.get_pixel(2, 2)[3], 0, "clear where it does not paint");
+        // A hard-edged shape stays a stamp.
+        let disc = image::DynamicImage::ImageLuma8(image::ImageBuffer::from_fn(n, n, |x, y| image::Luma([if (x as i32 - 64).pow(2) + (y as i32 - 64).pow(2) < 40 * 40 { 255 } else { 0 }])));
+        assert!(!is_relief(&disc));
     }
 
     #[test]

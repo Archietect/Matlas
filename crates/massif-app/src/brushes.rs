@@ -513,6 +513,11 @@ pub fn load_image(path: &Path) -> Result<BrushMask, String> {
     } else {
         image
     };
+    // A greyscale image of 16 bits keeps them: tall landforms stamp smooth.
+    if matches!(image.color(), image::ColorType::L16) {
+        let g = image.to_luma16();
+        return Ok(BrushMask::new16(image_name(path), g.width() as usize, g.height() as usize, g.into_raw()));
+    }
     let rgba = image.to_rgba8();
     Ok(BrushMask::from_rgba(
         image_name(path),
@@ -847,6 +852,7 @@ mod tests {
             assert_eq!(groups.iter().map(|g| g.entries.len()).sum::<usize>(), 6, "{pack}");
             for b in groups.iter().flat_map(|g| g.entries.iter()) {
                 let m = b.mask.as_deref().expect("an image");
+                assert!(m.fine.is_some(), "{pack}/{}: read at 16 bits", m.name);
                 let max = *m.data.iter().max().unwrap();
                 let (w, h) = (m.width, m.height);
                 let edge: Vec<u8> = (0..w).flat_map(|x| [m.data[x], m.data[(h - 1) * w + x]]).chain((0..h).flat_map(|y| [m.data[y * w], m.data[y * w + w - 1]])).collect();

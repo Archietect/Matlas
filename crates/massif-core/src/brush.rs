@@ -91,6 +91,10 @@ pub struct BrushMask {
     pub height: usize,
     /// Row-major strengths, 0..=255.
     pub data: Vec<u8>,
+    /// The strengths at 16 bits, 0..=65535, when the image had them (a
+    /// 16-bit greyscale brush): what painting samples, so that a tall
+    /// landform stamped at full height has no steps of 1/255.
+    pub fine: Option<Vec<u16>>,
     /// Where the image stops painting: closed loops in image units (0..1
     /// across, y down), traced through its pixels, for drawing the brush.
     pub outline: Vec<Vec<(f32, f32)>>,
@@ -105,6 +109,7 @@ impl BrushMask {
             width,
             height,
             data,
+            fine: None,
             outline: Vec::new(),
         };
         mask.outline = mask.trace_outline();
@@ -126,6 +131,15 @@ impl BrushMask {
         Self::new(name, width, height, data)
     }
 
+    /// A mask from row-major 16-bit greyscale values, kept at 16 bits for
+    /// painting ([`BrushMask::fine`]).
+    pub fn new16(name: impl Into<String>, width: usize, height: usize, fine: Vec<u16>) -> Self {
+        let data = fine.iter().map(|&v| ((v as u32 + 128) / 257) as u8).collect();
+        let mut mask = Self::new(name, width, height, data);
+        mask.fine = Some(fine);
+        mask
+    }
+
     /// Bilinear sample at `(u, v)` in `0..=1`, returning `0..=1`.
     #[inline]
     pub fn sample(&self, u: f32, v: f32) -> f32 {
@@ -137,10 +151,15 @@ impl BrushMask {
         let (x0, y0) = (x.floor() as usize, y.floor() as usize);
         let (x1, y1) = ((x0 + 1).min(self.width - 1), (y0 + 1).min(self.height - 1));
         let (fx, fy) = (x - x0 as f32, y - y0 as f32);
-        let at = |x: usize, y: usize| self.data[y * self.width + x] as f32;
-        let top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * fx;
-        let bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * fx;
-        (top + (bottom - top) * fy) / 255.0
+        let lerp = |at: &dyn Fn(usize, usize) -> f32| {
+            let top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * fx;
+            let bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * fx;
+            top + (bottom - top) * fy
+        };
+        match &self.fine {
+            Some(f) => lerp(&|x, y| f[y * self.width + x] as f32) / 65535.0,
+            None => lerp(&|x, y| self.data[y * self.width + x] as f32) / 255.0,
+        }
     }
 
     /// Marching squares around the part of the image that paints, through
