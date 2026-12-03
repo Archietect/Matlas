@@ -682,7 +682,7 @@ pub fn plan_tile(dim: &Dimension, settings: &SmoothSettings, pos: TilePos) -> Ve
         for lx in 0..TILE_SIZE {
             let i = local_index(lx, lz);
             let block = match decode(here.slabs.get(i)) {
-                None if settings.on || (streams && here.stream_marks.get(i) != 0) => None,
+                None if settings.on || (streams && here.stream_marks.get(i) & (crate::streams::BED | crate::streams::BANK) != 0) => None,
                 None | Some(None) => continue,
                 Some(Some((b, _))) => b,
             };

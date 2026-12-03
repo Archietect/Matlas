@@ -211,6 +211,7 @@ fn jacks_world_imports_as_he_painted_it() {
     let massif_core::surface_layers::Grounded { dimension, meta, registry, .. } = g;
     (world.dims[0], world.meta, world.registry) = (dimension, meta, registry);
     objects_keep_the_layers(&mut world, &m);
+    streams_stay_under_their_banks(&mut world);
     assert!(left.is_empty(), "covers all of layers are gone from the ground");
 }
 
@@ -250,6 +251,58 @@ fn objects_keep_the_layers(world: &mut massif_core::world::World, m: &Mods) {
     let mut why: Vec<(String, usize)> = why.into_iter().collect();
     why.sort_by_key(|w| std::cmp::Reverse(w.1));
     eprintln!("their top with the objects: {:?}", &why[..why.len().min(15)]);
+}
+
+/// A brook painted across the most layered land of the map: the columns
+/// whose water stands over a dry neighbour's land.
+fn streams_stay_under_their_banks(world: &mut massif_core::world::World) {
+    use massif_core::streams::StreamDef;
+    world.registry.streams = vec![StreamDef { name: "Brook".into(), cut: 0.5, max_depth: 1.5, ..Default::default() }];
+    let defs = world.registry.streams.clone();
+    let dim = &world.dims[0];
+    // The tile with the most dry columns between whole blocks, the first
+    // in order among equals.
+    let pos = dim.ground().positions().max_by_key(|&p| (dim.ground().view(p).map_or(0, |t| (0..massif_core::TILE_AREA).filter(|&i| (t.fluid.get(i) as i32) <= massif_core::ops::wet_top(t.top.get(i)) && (t.top.get(i) - t.top.get(i).round()).abs() > 0.05).count()), std::cmp::Reverse((p.x, p.z)))).unwrap();
+    let (ox, oz) = pos.origin();
+    let count = |world: &massif_core::world::World| {
+        let g = world.dims[0].ground();
+        let at = |x: i32, z: i32| g.view(massif_core::coords::TilePos::containing(x, z)).map(|t| {
+            let i = massif_core::coords::local_index(x, z);
+            (t.top.get(i), t.fluid.get(i), t.streams.get(i))
+        });
+        let (mut wet, mut over, mut brook, mut brook_over) = (0, 0, 0, 0);
+        for z in oz - 8..oz + 136 {
+            for x in ox - 8..ox + 136 {
+                // Water in its top block at least; over a bank where it
+                // fills a block that is air beside it.
+                let Some((h, f, n)) = at(x, z) else { continue };
+                if (f as i32) <= massif_core::ops::wet_top(h) {
+                    continue;
+                }
+                let o = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| at(x + d.0, z + d.1).is_some_and(|(nh, nf, _)| (nf as i32) <= massif_core::ops::wet_top(nh) && f as i32 > massif_core::ops::wet_top(nh) + 1)) as usize;
+                wet += 1;
+                over += o;
+                if n != 0 {
+                    brook += 1;
+                    brook_over += o;
+                }
+            }
+        }
+        (wet, over, brook, brook_over)
+    };
+    let before = count(world);
+    let mut history = massif_core::History::default();
+    history.begin("stream", 0);
+    {
+        let mut edit = history.edit(world, 0);
+        let brush = massif_core::Brush { radius: 3.0, ..Default::default() };
+        for k in 0..128 {
+            let (x, z) = (ox as f32 + k as f32, oz as f32 + 64.0 + 20.0 * (k as f32 / 20.0).sin());
+            massif_core::streams::paint(&mut edit, &brush, x, z, 1, 0, &defs);
+        }
+    }
+    let after = count(world);
+    eprintln!("a brook across tile {pos:?}: water columns, over a dry bank, of the brook, of the brook over a dry bank: before {before:?}, after {after:?}");
 }
 
 fn is_partial(b: &str) -> bool {

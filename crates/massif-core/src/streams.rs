@@ -111,6 +111,10 @@ pub const BED: u16 = 1;
 /// smoothed with partial blocks.
 pub const BANK: u16 = 2;
 
+/// A mark of [`Tile::stream_marks`]: the water over the column is a lake's,
+/// there before the stream, and stays.
+pub const LAKE: u16 = 4;
+
 /// A cut of [`Tile::stream_cut`] is in these parts of a block.
 pub const CUT_SCALE: f32 = 64.0;
 
@@ -122,7 +126,7 @@ pub const REACH: i32 = 24;
 /// Whether column `i` of `tile` is smoothed for a stream (its bed or its
 /// banks), whatever the map's switch.
 pub fn smoothed(tile: &Tile, i: usize) -> bool {
-    tile.stream_marks.get(i) != 0
+    tile.stream_marks.get(i) & (BED | BANK) != 0
 }
 
 /// Make the streams painted around `rect` again, from the land as it was
@@ -173,6 +177,50 @@ pub fn apply(edit: &mut Edit, rect: BlockRect, defs: &[StreamDef]) -> usize {
     let mut near: Vec<f32> = id.iter().map(|&s| if s != 0 && defs[s as usize - 1].bank_partial { 0.0 } else { inf }).collect();
     let mut widths: Vec<f32> = id.iter().map(|&s| if s != 0 && defs[s as usize - 1].bank_partial { defs[s as usize - 1].bank_width.max(1) as f32 } else { inf }).collect();
     chamfer(&mut near, Some(&mut widths), w, d);
+    // The water of each column of a stream, under the lowest bank around
+    // (its own and those of the columns beside it in the stream); then
+    // lowered until none stands a block over a dry column beside it, as
+    // on a slope, where the banks drop along the stream.
+    let mut bed = vec![f32::NAN; n];
+    let mut water = vec![f32::NEG_INFINITY; n];
+    for k in 0..n {
+        if id[k] == 0 {
+            continue;
+        }
+        let def = &defs[id[k] as usize - 1];
+        bed[k] = crate::codec::snap_height(land[k] - def.depth(dist[k]));
+        let mut lowest = bank[k];
+        for kk in beside(k, w, n) {
+            if id[kk] != 0 {
+                lowest = lowest.min(bank[kk]);
+            }
+        }
+        if lowest.is_finite() {
+            water[k] = def.water_at(lowest);
+        }
+    }
+    let wet = |water: &[f32], k: usize| water[k] > bed[k] + 1.0 / 16.0;
+    for _ in 0..4 * REACH {
+        let mut lowered = false;
+        for k in 0..n {
+            if id[k] == 0 || !wet(&water, k) {
+                continue;
+            }
+            for kk in beside(k, w, n) {
+                let dry = if id[kk] != 0 { (!wet(&water, kk)).then_some(bed[kk]) } else { (!land[kk].is_nan()).then_some(land[kk]) };
+                let Some(top) = dry else { continue };
+                let smooth = defs[id[k] as usize - 1].smooth_water;
+                let cap = (crate::ops::wet_top(top) + 1) as f32 + if smooth { 0.875 } else { 0.0 };
+                if water[k] > cap {
+                    water[k] = cap;
+                    lowered = true;
+                }
+            }
+        }
+        if !lowered {
+            break;
+        }
+    }
     let mut changed = 0;
     for pos in write.tiles() {
         if edit.dim().ground().view(pos).is_none() {
@@ -185,7 +233,7 @@ pub fn apply(edit: &mut Edit, rect: BlockRect, defs: &[StreamDef]) -> usize {
             for x in r.x0..r.x1 {
                 let i = local_index(x, z);
                 let k = (z - read.z0) as usize * w + (x - read.x0) as usize;
-                if column(t, i, k, &id, &land, &dist, &bank, &near, &widths, w, defs) {
+                if column(t, i, k, &id, &land, &bed, &water, &near, &widths, defs) {
                     changed += 1;
                 }
             }
@@ -195,10 +243,16 @@ pub fn apply(edit: &mut Edit, rect: BlockRect, defs: &[StreamDef]) -> usize {
     changed
 }
 
+/// The cells beside cell `k` of a grid `w` wide and `n` long.
+fn beside(k: usize, w: usize, n: usize) -> impl Iterator<Item = usize> {
+    let x = k % w;
+    [(x > 0).then(|| k - 1), (x + 1 < w).then(|| k + 1), k.checked_sub(w), (k + w < n).then_some(k + w)].into_iter().flatten()
+}
+
 /// Make column `i` of `t` (`k` in the arrays of [`apply`]) as its stream
 /// asks, or as it was without one. Whether it changed.
 #[allow(clippy::too_many_arguments)]
-fn column(t: &mut Tile, i: usize, k: usize, id: &[u16], land: &[f32], dist: &[f32], bank: &[f32], near: &[f32], widths: &[f32], w: usize, defs: &[StreamDef]) -> bool {
+fn column(t: &mut Tile, i: usize, k: usize, id: &[u16], land: &[f32], bed: &[f32], water: &[f32], near: &[f32], widths: &[f32], defs: &[StreamDef]) -> bool {
     let before = (t.top.get(i), t.terrain.get(i), t.fluid.get(i), t.fluid_eighths.get(i), t.stream_cut.get(i), t.stream_was.get(i), t.stream_marks.get(i));
     let (cut0, was) = (before.4, before.5);
     let land_here = land[k];
@@ -222,24 +276,22 @@ fn column(t: &mut Tile, i: usize, k: usize, id: &[u16], land: &[f32], dist: &[f3
         t.stream_marks.set(i, if near[k].is_finite() && near[k] <= widths[k] + 0.01 { BANK } else { 0 });
     } else {
         let def = &defs[s as usize - 1];
-        let depth = def.depth(dist[k]);
-        let top = crate::codec::snap_height(land_here - depth);
+        let top = bed[k];
         t.top.set(i, top);
         t.stream_cut.set(i, ((land_here - top) * CUT_SCALE).round().clamp(0.0, u16::MAX as f32) as u16);
+        let was_before = was;
         let was = if was == 0 { t.terrain.get(i) + 1 } else { was };
         t.stream_was.set(i, was);
         t.terrain.set(i, def.bed.unwrap_or(was - 1));
-        // The water: under the lowest bank around (of this column's and of
-        // those beside it in the stream).
-        let mut lowest = bank[k];
-        for (dx, dz) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
-            let kk = k as i64 + dz as i64 * w as i64 + dx as i64;
-            if let Some(&b) = usize::try_from(kk).ok().and_then(|kk| bank.get(kk).filter(|_| id[kk] != 0)) {
-                lowest = lowest.min(b);
-            }
-        }
-        let water = if lowest.is_finite() { def.water_at(lowest) } else { f32::NEG_INFINITY };
-        if water > top + 1.0 / 16.0 {
+        let water = water[k];
+        // A lake over the land here stays: a stream painted into it only
+        // deepens its bed.
+        // Told when the stream first comes (its own water is never over its
+        // land) and kept in its marks.
+        let lake = if cut0 == 0 && was_before == 0 { t.fluid.get(i) != NO_FLUID && (t.fluid.get(i) as i32) > crate::ops::wet_top(land_here) + 1 } else { before.6 & LAKE != 0 };
+        if lake {
+            t.fluid_eighths.set(i, 0);
+        } else if water > top + 1.0 / 16.0 {
             let whole = water.floor();
             t.fluid.set(i, whole as i16);
             t.fluid_eighths.set(i, ((water - whole) * 8.0).round().clamp(0.0, 7.0) as u16);
@@ -247,7 +299,7 @@ fn column(t: &mut Tile, i: usize, k: usize, id: &[u16], land: &[f32], dist: &[f3
             t.fluid.set(i, NO_FLUID);
             t.fluid_eighths.set(i, 0);
         }
-        t.stream_marks.set(i, if def.bed_partial { BED } else { 0 });
+        t.stream_marks.set(i, if def.bed_partial { BED } else { 0 } | if lake { LAKE } else { 0 });
     }
     before != (t.top.get(i), t.terrain.get(i), t.fluid.get(i), t.fluid_eighths.get(i), t.stream_cut.get(i), t.stream_was.get(i), t.stream_marks.get(i))
 }
@@ -420,6 +472,68 @@ mod tests {
     }
 
     /// Its bed's terrain, then the terrain painted given back.
+    #[test]
+    fn a_stream_painted_into_a_lake_leaves_its_water() {
+        let mut w = flat(63.0);
+        for pos in [TilePos::new(-1, -1), TilePos::new(0, -1), TilePos::new(-1, 0), TilePos::new(0, 0)] {
+            let t = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..crate::TILE_AREA {
+                t.fluid.set(i, 66);
+            }
+        }
+        let defs = vec![StreamDef::default()];
+        let mut h = crate::History::default();
+        h.begin("s", 0);
+        {
+            let mut edit = h.edit(&mut w, 0);
+            let brush = crate::Brush { radius: 3.0, ..Default::default() };
+            for x in -20..20 {
+                paint(&mut edit, &brush, x as f32, 0.5, 1, 0, &defs);
+            }
+        }
+        let g = w.dims[0].ground();
+        for (x, z) in [(0, 0), (0, 3), (0, 8)] {
+            let t = g.view(TilePos::containing(x, z)).unwrap();
+            assert_eq!(t.fluid.get(crate::coords::local_index(x, z)), 66, "the lake's water at {x} {z}");
+        }
+        assert!(g.view(TilePos::containing(0, 0)).unwrap().top.get(crate::coords::local_index(0, 0)) < 63.0, "its bed cut");
+    }
+
+    #[test]
+    fn on_a_slope_no_water_stands_over_a_dry_column() {
+        let mut w = flat(63.0);
+        for pos in [TilePos::new(-1, -1), TilePos::new(0, -1), TilePos::new(-1, 0), TilePos::new(0, 0)] {
+            let (ox, _) = pos.origin();
+            let t = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..crate::TILE_AREA {
+                t.top.set(i, 80.0 - (ox + (i % 128) as i32) as f32 * 0.3);
+            }
+        }
+        let defs = vec![StreamDef { cut: 1.0, max_depth: 3.0, ..Default::default() }];
+        paint_rect(&mut w, BlockRect::new(-40, -3, 40, 4), 1, &defs);
+        let g = w.dims[0].ground();
+        let at = |x: i32, z: i32| {
+            let t = g.view(TilePos::containing(x, z)).unwrap();
+            let i = crate::coords::local_index(x, z);
+            (t.top.get(i), t.fluid.get(i) as i32)
+        };
+        let mut wet = 0;
+        for z in -8..8 {
+            for x in -45..45 {
+                let (h, f) = at(x, z);
+                if f <= crate::ops::wet_top(h) {
+                    continue;
+                }
+                wet += 1;
+                for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (nh, nf) = at(x + dx, z + dz);
+                    assert!(nf > crate::ops::wet_top(nh) || f <= crate::ops::wet_top(nh) + 1, "water at {x} {z} (y {f}) over a dry column beside it (top {nh})");
+                }
+            }
+        }
+        assert!(wet > 100, "water in the stream: {wet}");
+    }
+
     #[test]
     fn the_bed_has_its_terrain() {
         let defs = vec![StreamDef { bed: Some(7), ..StreamDef::default() }];
