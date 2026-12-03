@@ -71,6 +71,7 @@ pub mod rules;
 pub mod selection;
 pub mod block_families;
 pub mod shapes;
+pub mod streams;
 pub mod surface_layers;
 pub mod stamps;
 pub mod structures;

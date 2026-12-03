@@ -7,6 +7,7 @@ mod workshop;
 mod workshop_cover;
 mod file_names;
 mod inspect;
+mod streams_ui;
 mod terrain_window;
 mod access;
 mod analysis;

@@ -669,7 +669,10 @@ pub fn decode(v: u16) -> Option<Option<(Option<BlockId>, bool)>> {
 pub fn plan_tile(dim: &Dimension, settings: &SmoothSettings, pos: TilePos) -> Vec<Column> {
     let ground = dim.ground();
     let Some(here) = ground.view(pos) else { return Vec::new() };
-    if !settings.on && here.slabs.uniform_value() == Some(FOLLOW) {
+    // A stream's bed and banks are smoothed when its profile asks, whatever
+    // the map's switch (but where the brush says not to).
+    let streams = here.stream_marks.uniform_value() != Some(0);
+    if !settings.on && here.slabs.uniform_value() == Some(FOLLOW) && !streams {
         return Vec::new();
     }
     // The tiles around, read when a column at an edge needs one.
@@ -679,7 +682,7 @@ pub fn plan_tile(dim: &Dimension, settings: &SmoothSettings, pos: TilePos) -> Ve
         for lx in 0..TILE_SIZE {
             let i = local_index(lx, lz);
             let block = match decode(here.slabs.get(i)) {
-                None if settings.on => None,
+                None if settings.on || (streams && here.stream_marks.get(i) != 0) => None,
                 None | Some(None) => continue,
                 Some(Some((b, _))) => b,
             };

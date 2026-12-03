@@ -129,6 +129,11 @@ impl BlockRect {
         }
     }
 
+    /// The smallest rectangle holding both.
+    pub fn union(&self, o: &BlockRect) -> BlockRect {
+        BlockRect { x0: self.x0.min(o.x0), z0: self.z0.min(o.z0), x1: self.x1.max(o.x1), z1: self.z1.max(o.z1) }
+    }
+
     pub fn expand(&self, by: i32) -> BlockRect {
         BlockRect {
             x0: self.x0 - by,

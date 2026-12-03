@@ -128,6 +128,9 @@ pub enum Tool {
     /// guided by the points it is dragged through.
     #[serde(alias = "Spring")]
     River,
+    /// Streams, brooks and ponds painted with a brush: their bed cut into
+    /// the land, their water under their banks (see `massif_core::streams`).
+    Stream,
     StampSlab,
     EraseSlab,
     /// True 3D: add matter, dig, round off.
@@ -170,7 +173,7 @@ impl Tool {
         ),
         (SELECT_GROUP, Icon::SquareDashed, &[Tool::SelectRect, Tool::SelectEllipse, Tool::SelectLasso, Tool::SelectBrush]),
         (tn!("Decor"), Icon::Shrub, &[Tool::Cover, Tool::Objects, Tool::TreeSize, Tool::Pockets, Tool::Slabs, Tool::Combined, Tool::Structure, Tool::Building]),
-        (WATER_GROUP, Icon::Droplet, &[Tool::Water, Tool::Flood, Tool::River]),
+        (WATER_GROUP, Icon::Droplet, &[Tool::Water, Tool::Flood, Tool::River, Tool::Stream]),
         (tn!("Underground"), Icon::Pickaxe, &[Tool::Layer, Tool::Caves, Tool::CaveBiome]),
         (tn!("Levels"), Icon::Layers, &[Tool::StampSlab, Tool::EraseSlab]),
         (tn!("Navigate"), Icon::Compass, &[Tool::Pan, Tool::Eyedropper, Tool::Measure, Tool::TravelRange, Tool::Spawn]),
@@ -210,6 +213,7 @@ impl Tool {
             Tool::Flood => tr!("Flood"),
             Tool::Water => tr!("Water brush"),
             Tool::River => tr!("River"),
+            Tool::Stream => tr!("Streams"),
             Tool::StampSlab => tr!("Stamp slab"),
             Tool::EraseSlab => tr!("Erase slab"),
             Tool::Build => tr!("Sculpt"),
@@ -256,6 +260,7 @@ impl Tool {
             Tool::Flood => Icon::PaintBucket,
             Tool::Water => Icon::Droplets,
             Tool::River => Icon::Route,
+            Tool::Stream => Icon::Waves,
             Tool::StampSlab => Icon::Cuboid,
             Tool::EraseSlab => Icon::Eraser,
             Tool::Build => Icon::Pickaxe,
@@ -337,6 +342,7 @@ impl Tool {
             Tool::River => {
                 tr!("Click a source: the water finds its way down. Drag it to guide it.")
             }
+            Tool::Stream => tr!("Paint a stream, a brook or a pond of the profile chosen: its bed cut into the land, its water under its banks. Right button: rub it out, the land as it was."),
             Tool::StampSlab => {
                 tr!("Add rock to the active level. Right button: erase.")
             }
@@ -417,6 +423,7 @@ impl Tool {
             | Tool::Objects
             | Tool::TreeSize
             | Tool::Pockets
+            | Tool::Stream
             | Tool::Slabs
             | Tool::Caves
             | Tool::CaveBiome
@@ -604,6 +611,9 @@ pub struct ToolState {
     /// The layer of underground pockets painted, by its number (0: none
     /// yet).
     pub pocket_layer: u16,
+    /// The stream painted, by its number (0: none yet).
+    #[serde(default)]
+    pub stream: u16,
     /// What the Smoothing brush paints: Smooth terrain on here (`None`,
     /// with the shapes of each terrain), or a slab chosen by hand (its
     /// state), its stairs at the steps.
@@ -1353,6 +1363,7 @@ impl Default for ToolState {
             curve_draft: None,
             tree_size: 2,
             pocket_layer: 0,
+            stream: 0,
             slab_block: None,
             smooth_off: false,
             combined: 0,
@@ -1986,7 +1997,7 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
     let brush = &brush;
     // Annotations are marks on the map, whatever the level: on the ground's.
     // Pockets are in the rock of the ground: on its level too.
-    let level = if matches!(stroke.tool, Tool::Annotate | Tool::Pockets | Tool::Slabs | Tool::Caves | Tool::CaveBiome | Tool::Layer) { 0 } else { stroke.level.min(doc.dimension().levels.len() - 1) };
+    let level = if matches!(stroke.tool, Tool::Annotate | Tool::Pockets | Tool::Stream | Tool::Slabs | Tool::Caves | Tool::CaveBiome | Tool::Layer) { 0 } else { stroke.level.min(doc.dimension().levels.len() - 1) };
     let understory = doc.world.registry.object_layer(tools.object_layer).is_some_and(|l| l.understory);
     // An annotation layer is painted over the others noted on a column and
     // rubbed out alone; a colour takes the place of the column's colour.
@@ -2018,6 +2029,9 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
     doc.history.locks = massif_core::registry::Locks::of(&doc.world.registry);
     let surface = tools.surface();
     let slabs = if stroke.tool == Tool::Slabs { slab_value(tools, &mut doc.world.registry) } else { 0 };
+    // The streams are made again around the dabs once they are all laid.
+    let streams = (stroke.tool == Tool::Stream).then(|| doc.world.registry.streams.clone());
+    let mut dabbed: Option<massif_core::BlockRect> = None;
     let mut edit = doc.history.edit(&mut doc.world, level);
     for k in 1..=n {
         let t = k as f32 / n as f32;
@@ -2092,6 +2106,17 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
             Tool::TreeSize => ops::paint_tree_size(&mut edit, brush, x, z, if invert { 0 } else { tools.tree_size.clamp(1, massif_core::tile::SIZE_MAX) }, stroke.salt),
             Tool::Pockets if invert => ops::erase_pockets(&mut edit, brush, x, z, tools.pocket_layer, stroke.salt),
             Tool::Pockets => ops::paint_pockets(&mut edit, brush, x, z, tools.pocket_layer, stroke.salt),
+            Tool::Stream => {
+                // Only a stream that exists is painted; the right button
+                // rubs out any.
+                if invert || doc_stream_ok(streams.as_deref(), tools.stream) {
+                    ops::paint_streams(&mut edit, brush, x, z, if invert { 0 } else { tools.stream }, stroke.salt);
+                    let r = brush.radius.ceil() as i32 + 1;
+                    let (bx, bz) = (x.floor() as i32, z.floor() as i32);
+                    let rect = massif_core::BlockRect::new(bx - r, bz - r, bx + r + 1, bz + r + 1);
+                    dabbed = Some(dabbed.map_or(rect, |d| d.union(&rect)));
+                }
+            }
             Tool::Slabs => ops::paint_slabs(&mut edit, brush, x, z, if invert { 0 } else { slabs }, stroke.salt),
             Tool::Caves => ops::paint_caves(&mut edit, brush, x, z, if invert { 0 } else { tools.cave_layer }, stroke.salt),
             Tool::CaveBiome if tools.cave_above => {
@@ -2176,6 +2201,10 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
             Tool::Eyedropper | Tool::Measure | Tool::TravelRange | Tool::Spawn | Tool::Flood | Tool::Pan | Tool::River | Tool::Road | Tool::SelectRect | Tool::SelectEllipse | Tool::SelectLasso | Tool::SelectBrush | Tool::Structure | Tool::Building | Tool::Village => {}
         }
     }
+    if let (Some(rect), Some(defs)) = (dabbed, &streams) {
+        massif_core::streams::apply(&mut edit, rect, defs);
+    }
+    drop(edit);
     // A combined layer's pockets, painted from another level: the same
     // dabs on the ground's.
     if !dabs.is_empty() {
@@ -2187,6 +2216,11 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
     stroke.last = to;
     let took = started.elapsed().as_secs_f32() / n as f32;
     stroke.cost = if stroke.cost == 0.0 { took } else { stroke.cost * 0.6 + took * 0.4 };
+}
+
+/// Whether stream `n` of `defs` may be painted: one that exists.
+fn doc_stream_ok(defs: Option<&[massif_core::streams::StreamDef]>, n: u16) -> bool {
+    defs.and_then(|d| d.get(n.wrapping_sub(1) as usize)).is_some_and(|d| !d.removed)
 }
 
 /// End a stroke: one step to undo. The automatic tools say what they did.

@@ -58,6 +58,11 @@ const TAG_CAVES: u8 = 13;
 /// Several layers of a slot on a column (see [`crate::layer_stack`]).
 const TAG_STACKED: u8 = 14;
 const TAG_CAVE_BIOMES: u8 = 15;
+const TAG_STREAMS: u8 = 16;
+const TAG_STREAM_CUT: u8 = 17;
+const TAG_STREAM_WAS: u8 = 18;
+const TAG_STREAM_MARKS: u8 = 19;
+const TAG_FLUID_EIGHTHS: u8 = 20;
 
 /// The tree sizes a column may ask for (see [`Tile::sizes`]): any size,
 /// then bushes, small, medium and large trees.
@@ -119,6 +124,21 @@ pub struct Tile {
     /// More layers of a slot on a column, with their strengths, as a
     /// WorldPainter map holds them (see [`crate::layer_stack`]).
     pub stacked: crate::layer_stack::LayerStacks,
+    /// The eighths of a block the water stands over [`Tile::fluid`]'s whole
+    /// blocks (0 to 7), for exporters that can make water of a part of a
+    /// block (a mod's); the game's water leaves them out.
+    pub fluid_eighths: Plane<u16>,
+    /// The stream painted, by number (0: none; see [`crate::streams`]): on
+    /// the ground level only.
+    pub streams: Plane<u16>,
+    /// How far a stream lowered each column, in 64ths of a block.
+    pub stream_cut: Plane<u16>,
+    /// The terrain a stream's column had before its bed's, plus one (0: not
+    /// a stream's).
+    pub stream_was: Plane<u16>,
+    /// The columns smoothed for a stream: [`crate::streams::BED`] or
+    /// [`crate::streams::BANK`].
+    pub stream_marks: Plane<u16>,
     /// Planes written by a newer version, preserved verbatim.
     pub unknown: Vec<(u8, Vec<u8>)>,
 }
@@ -142,6 +162,11 @@ impl Tile {
             caves: Plane::Uniform(0),
             cave_biomes: Default::default(),
             stacked: crate::layer_stack::LayerStacks::new(),
+            fluid_eighths: Plane::Uniform(0),
+            streams: Plane::Uniform(0),
+            stream_cut: Plane::Uniform(0),
+            stream_was: Plane::Uniform(0),
+            stream_marks: Plane::Uniform(0),
             unknown: Vec::new(),
         }
     }
@@ -164,6 +189,11 @@ impl Tile {
             caves: Plane::Uniform(0),
             cave_biomes: Default::default(),
             stacked: crate::layer_stack::LayerStacks::new(),
+            fluid_eighths: Plane::Uniform(0),
+            streams: Plane::Uniform(0),
+            stream_cut: Plane::Uniform(0),
+            stream_was: Plane::Uniform(0),
+            stream_marks: Plane::Uniform(0),
             unknown: Vec::new(),
         }
     }
@@ -243,6 +273,11 @@ impl Tile {
         self.slabs.compact();
         self.caves.compact();
         self.stacked.compact();
+        self.fluid_eighths.compact();
+        self.streams.compact();
+        self.stream_cut.compact();
+        self.stream_was.compact();
+        self.stream_marks.compact();
     }
 
     pub fn heap_bytes(&self) -> usize {
@@ -261,6 +296,11 @@ impl Tile {
             + self.caves.heap_bytes()
             + self.cave_biomes.heap_bytes()
             + self.stacked.heap_bytes()
+            + self.fluid_eighths.heap_bytes()
+            + self.streams.heap_bytes()
+            + self.stream_cut.heap_bytes()
+            + self.stream_was.heap_bytes()
+            + self.stream_marks.heap_bytes()
     }
 
     /// Encode to the compressed cold form (a zstd frame).
@@ -325,6 +365,11 @@ impl Tile {
         if !self.stacked.is_empty() {
             plane(TAG_STACKED, &mut |o| self.stacked.encode(o));
         }
+        for (tag, p) in [(TAG_FLUID_EIGHTHS, &self.fluid_eighths), (TAG_STREAMS, &self.streams), (TAG_STREAM_CUT, &self.stream_cut), (TAG_STREAM_WAS, &self.stream_was), (TAG_STREAM_MARKS, &self.stream_marks)] {
+            if p.uniform_value() != Some(0) {
+                plane(tag, &mut |o| codec::encode_categorical(p, o));
+            }
+        }
         for (tag, payload) in &self.unknown {
             plane(*tag, &mut |o| o.extend_from_slice(payload));
         }
@@ -356,6 +401,11 @@ impl Tile {
             caves: Plane::Uniform(0),
             cave_biomes: Default::default(),
             stacked: crate::layer_stack::LayerStacks::new(),
+            fluid_eighths: Plane::Uniform(0),
+            streams: Plane::Uniform(0),
+            stream_cut: Plane::Uniform(0),
+            stream_was: Plane::Uniform(0),
+            stream_marks: Plane::Uniform(0),
             unknown: Vec::new(),
         };
         loop {
@@ -384,6 +434,11 @@ impl Tile {
                 TAG_CAVES => tile.caves = codec::decode_categorical(&mut p)?,
                 TAG_CAVE_BIOMES => tile.cave_biomes = crate::caves::CaveBiomes::decode(&mut p)?,
                 TAG_STACKED => tile.stacked = crate::layer_stack::LayerStacks::decode(&mut p)?,
+                TAG_FLUID_EIGHTHS => tile.fluid_eighths = codec::decode_categorical(&mut p)?,
+                TAG_STREAMS => tile.streams = codec::decode_categorical(&mut p)?,
+                TAG_STREAM_CUT => tile.stream_cut = codec::decode_categorical(&mut p)?,
+                TAG_STREAM_WAS => tile.stream_was = codec::decode_categorical(&mut p)?,
+                TAG_STREAM_MARKS => tile.stream_marks = codec::decode_categorical(&mut p)?,
                 _ => tile.unknown.push((tag, payload.to_vec())),
             }
         }
@@ -449,6 +504,13 @@ mod tests {
             t.caves.set(i, 1 + (i % 2) as u16);
         }
         t.cave_biomes.paint((1, 9), (-16, -6), (4, 20), 40, |_, _, _| true);
+        for i in 5000..5100 {
+            t.streams.set(i, 2);
+            t.stream_cut.set(i, 96);
+            t.stream_was.set(i, 4);
+            t.stream_marks.set(i, 1);
+            t.fluid_eighths.set(i, 3);
+        }
         t
     }
 
@@ -471,6 +533,7 @@ mod tests {
         assert_eq!(back.slabs.dense(), t.slabs.dense());
         assert_eq!(back.caves.dense(), t.caves.dense());
         assert_eq!(back.cave_biomes, t.cave_biomes);
+        assert_eq!((back.streams.get(5050), back.stream_cut.get(5050), back.stream_was.get(5050), back.stream_marks.get(5050), back.fluid_eighths.get(5050)), (2, 96, 4, 1, 3));
         // Encoding is canonical: re-encoding the decoded tile is identical.
         assert_eq!(back.encode(), blob);
     }

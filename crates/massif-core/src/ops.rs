@@ -1260,6 +1260,16 @@ pub fn paint_pockets(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, layer: u1
     paint_plane(edit, brush, cx, cz, salt, layer, Some(crate::registry::Slot::Pockets), None, |t| &mut t.pockets);
 }
 
+/// Paint stream `n` (0 rubs the streams out) into the streams plane; the
+/// stream itself is made by [`crate::streams::apply`]. `salt` should change
+/// from dab to dab.
+pub fn paint_streams(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, n: u16, salt: u64) {
+    // Its whole footprint, not scattered by the strength: a stream with
+    // holes would be shallow and broken.
+    let hard = Brush { strength: 1.0, profile: crate::brush::Profile::Constant, ..brush.clone() };
+    paint_plane(edit, &hard, cx, cz, salt, n, None, None, |t| &mut t.streams);
+}
+
 /// Paint where the land's steps are smoothed with slabs: `value` is one of
 /// [`crate::shapes::value`] (0 rubs them out). `salt` should change from
 /// dab to dab.

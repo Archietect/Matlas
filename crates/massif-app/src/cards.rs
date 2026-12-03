@@ -241,6 +241,12 @@ pub fn tool_card(tool: Tool) -> Card<'static> {
             Some(tr!("Import .schem, .schematic, .bp, .litematic or .nbt files in its settings.")),
             Some(Demo::Objects),
         ),
+        Tool::Stream => card(
+            tr!("Paints streams, brooks and ponds: their bed cut into the land, deeper the wider they are, their water never higher than their banks."),
+            vec![(tr!("Drag"), tr!("Paint a stream")), (tr!("Right-drag"), tr!("Rub it out, the land as it was"))],
+            Some(tr!("Each stream's profile is a brush of its own: its depth, its water's height, partial blocks on its bed and banks.")),
+            None,
+        ),
         Tool::Pockets => card(
             tr!("Lays pockets of other blocks in the rock under the ground, as WorldPainter's underground pockets: gravel, clay, a mod's stone."),
             vec![(tr!("Drag"), tr!("Lay pockets")), (tr!("Right-drag"), tr!("Rub them out"))],

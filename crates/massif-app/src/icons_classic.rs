@@ -249,6 +249,11 @@ pub fn paint(painter: &Painter, rect: Rect, tool: Tool, color: Color32) {
             pen.line(&[(14.0, 14.0), (21.5, 17.0), (18.5, 18.5), (20.5, 21.5), (19.0, 22.5), (17.0, 19.5), (15.0, 21.5), (14.0, 14.0)]);
         }
         // The ground, and blobs in the rock under it.
+        // A brook between its banks, cut into the ground.
+        Tool::Stream => {
+            pen.line(&[(2.5, 9.0), (7.0, 9.0), (9.0, 15.0), (15.0, 15.0), (17.0, 9.0), (21.5, 9.0)]);
+            pen.line(&[(9.8, 12.5), (11.5, 11.8), (12.8, 12.5), (14.2, 11.8)]);
+        }
         Tool::Pockets => {
             pen.line(&[(2.0, 6.5), (22.0, 6.5)]);
             pen.ring(8.0, 13.0, 2.6);

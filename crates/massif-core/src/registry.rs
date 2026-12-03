@@ -650,6 +650,10 @@ pub struct Registry {
     /// the map's own colours after WorldPainter's fifteen.
     #[serde(default, skip_serializing_if = "crate::annotations::AnnotationPalette::is_default")]
     pub annotations: crate::annotations::AnnotationPalette,
+    /// The streams' profiles, numbered from 1 in the `streams` plane of a
+    /// ground tile (see [`crate::streams`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streams: Vec<crate::streams::StreamDef>,
 }
 
 /// A size of tree: a mask Tree sizes paints, and that each object of a
@@ -813,6 +817,7 @@ impl Registry {
             solo: None,
             tree_sizes: vanilla_tree_sizes(),
             annotations: Default::default(),
+            streams: Vec::new(),
             well_known: WellKnown {
                 stone: BlockId(0),
                 deepslate: BlockId(0),

@@ -386,6 +386,12 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
             if grid.spans[k].y1 <= grid.spans[k].y0 {
                 continue;
             }
+            // Under the waterline of the water around (layered ground at a
+            // shore, a pond shallower than a block): the water fills the
+            // block over the piece, as the export waterlogs it.
+            if c.water != massif_core::NO_FLUID && c.water as i32 >= c.y1 && k + 1 == b {
+                grid.water[cell] = grid.water[cell].max(c.water as i32);
+            }
         }
         let (color, mat) = (cover.map_or(reg.block(block).color, |d| d.color), material(block.0 as u32));
         out.push((i, j, piece.y, piece.kind.eighths(), color, mat));
@@ -9160,6 +9166,62 @@ mod gradient_shots {
             set_smooth(&massif_core::shapes::SmoothSettings { on: false, ..Default::default() });
             set_smooth(&massif_core::shapes::SmoothSettings { on: true, ..Default::default() });
             game_look(&device, &queue, &world, &cat, camera, size).save(dir.join(format!("3d-conquest-families-recipes-{ppp}.png"))).unwrap();
+        }
+        set_smooth(&massif_core::shapes::SmoothSettings::default());
+    }
+
+    /// Jack's streams on layered ground (MASSIF_SNAPSHOT_DIR, Minecraft and
+    /// MASSIF_CONQUEST_JAR): a plateau of Conquest's grass at 64.4 (its top
+    /// block layers), smoothed, a winding brook across it and a pond, their
+    /// beds of layers waterlogged, their water a whole block under the
+    /// banks' layers; and the same brook down the hill beside it.
+    #[test]
+    fn a_stream_on_layered_terrain_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some((_, Some(cat))) = shots::catalogues() else {
+            eprintln!("needs Minecraft and MASSIF_CONQUEST_JAR: skipping");
+            return;
+        };
+        let shared = std::sync::Arc::new(cat.clone());
+        crate::blocks::note_catalogue(Some(&shared));
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Hills, seed: 21, ..GenParams::default() });
+        massif_assets::apply_colors(&mut world.registry, &cat);
+        let grass = world.registry.terrain_by_name("Grass").unwrap();
+        let gravel = world.registry.terrain_by_name("Gravel").map(|t| t.0);
+        world.meta.smooth.on = true;
+        let plateau = Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Square, Profile::Constant, 48.0) };
+        let top = ops::height_at(&world.dims[0], 0, 0, 0, Surface::Top).unwrap_or(70.0).floor() + 0.4;
+        edit(&mut world, |e| {
+            ops::paint_terrain(e, &Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Square, Profile::Constant, 128.0) }, 0.0, 0.0, grass, 1);
+            ops::set_height(e, &plateau, 0.0, 0.0, top, Surface::Top);
+        });
+        world.registry.streams = vec![massif_core::streams::StreamDef { name: "Brook".into(), cut: 0.6, max_depth: 1.5, bed: gravel, ..Default::default() }];
+        let defs = world.registry.streams.clone();
+        let nib = Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Circle, Profile::Constant, 2.5) };
+        let pond = Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Circle, Profile::Constant, 7.0) };
+        edit(&mut world, |e| {
+            for k in 0..=200 {
+                let t = k as f32 / 200.0;
+                let (x, z) = (-70.0 + 140.0 * t, 10.0 * (t * 9.0).sin());
+                massif_core::streams::paint(e, &nib, x, z, 1, k, &defs);
+            }
+            massif_core::streams::paint(e, &pond, 18.0, -20.0, 1, 999, &defs);
+        });
+        let camera = Camera { target: [6.0, top as f64, -6.0], yaw: 0.6, pitch: 0.55, distance: 52.0 };
+        let wide = Camera { target: [0.0, top as f64, 0.0], yaw: 0.9, pitch: 0.6, distance: 110.0 };
+        set_smooth(&world.meta.smooth);
+        for (scale, ppp) in [(1, "1x"), (2, "2x")] {
+            let size = [1200 * scale, 760 * scale];
+            game_look(&device, &queue, &world, &cat, camera, size).save(dir.join(format!("3d-stream-layered-{ppp}.png"))).unwrap();
+            game_look(&device, &queue, &world, &cat, wide, size).save(dir.join(format!("3d-stream-layered-wide-{ppp}.png"))).unwrap();
         }
         set_smooth(&massif_core::shapes::SmoothSettings::default());
     }

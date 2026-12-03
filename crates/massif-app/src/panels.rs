@@ -527,6 +527,7 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
         Tool::Annotate => annotation_settings(ui, tools, doc),
         Tool::TreeSize => tree_size_settings(ui, tools, doc),
         Tool::Pockets => pocket_settings(ui, tools, doc, blocks),
+        Tool::Stream => crate::streams_ui::stream_settings(ui, tools, doc),
         Tool::Slabs => {
             slab_settings(ui, tools, blocks, "tool");
             hint(ui, tr!("Shown over the map while the tool is in hand. Edit ▸ Smooth terrain… sets it for the whole map, terrain by terrain."));

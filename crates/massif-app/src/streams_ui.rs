@@ -1,0 +1,310 @@
+//! Tool Settings of the Streams tool: the streams' profiles, kept with the
+//! map as brushes sorted into palettes, and the settings of the one picked
+//! (see `massif_core::streams`).
+
+use egui::{Color32, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use massif_core::streams::StreamDef;
+
+use crate::doc::Document;
+use crate::panels::hint;
+use crate::theme::{self, Icon, Palette};
+use crate::tools::ToolState;
+
+/// The streams' list, by palette, a button for a new one, and the settings
+/// of the one picked.
+pub fn stream_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
+    let before = doc.world.registry.streams.clone();
+    if doc.world.registry.streams.iter().all(|s| s.removed) {
+        // A map without streams gets one to paint with at once.
+        doc.world.registry.streams.push(StreamDef::new("Stream"));
+        tools.stream = doc.world.registry.streams.len() as u16;
+    }
+    let live = |s: &StreamDef| !s.removed;
+    if !doc.world.registry.streams.get(tools.stream.wrapping_sub(1) as usize).is_some_and(live) {
+        tools.stream = doc.world.registry.streams.iter().position(live).map_or(0, |k| k as u16 + 1);
+    }
+    list(ui, tools, doc);
+    ui.horizontal(|ui| {
+        if crate::widgets::button(ui, theme::with_icon(Icon::Plus, tr!("New stream"))).clicked() {
+            let streams = &mut doc.world.registry.streams;
+            let name = crate::layers::unique_name(&tr!("Stream {value}", value = streams.iter().filter(|s| !s.removed).count() + 1), streams.iter().filter(|s| !s.removed).map(|s| s.name.as_str()));
+            let mut def = streams.get(tools.stream.wrapping_sub(1) as usize).cloned().unwrap_or_default();
+            def.name = name;
+            streams.push(def);
+            tools.stream = streams.len() as u16;
+        }
+        let alive = doc.world.registry.streams.iter().filter(|s| !s.removed).count();
+        if alive > 1 && crate::widgets::button(ui, theme::with_icon(Icon::Trash2, tr!("Delete"))).on_hover_text(tr!("The stream's profile goes; where it was painted, the land stays as it is now")).clicked() {
+            if let Some(def) = doc.world.registry.streams.get_mut(tools.stream.wrapping_sub(1) as usize) {
+                def.removed = true;
+            }
+            tools.stream = 0;
+        }
+    });
+    if let Some(def) = doc.world.registry.streams.get(tools.stream.wrapping_sub(1) as usize).cloned() {
+        let mut def = def;
+        editor(ui, &mut def, doc);
+        if let Some(slot) = doc.world.registry.streams.get_mut(tools.stream as usize - 1) {
+            *slot = def;
+        }
+    }
+    hint(ui, tr!("Paint where the stream flows. Its bed is cut into the land and its water stands under its banks; the right button rubs it out and gives the land back. A change of profile shows where it is painted next."));
+    if doc.world.registry.streams != before {
+        doc.mark_changed();
+    }
+}
+
+/// The streams, each palette under its title, the one picked marked.
+fn list(ui: &mut Ui, tools: &mut ToolState, doc: &Document) {
+    let pal = Palette::of(ui);
+    let streams = &doc.world.registry.streams;
+    let mut palettes: Vec<&str> = Vec::new();
+    for s in streams.iter().filter(|s| !s.removed) {
+        if !palettes.contains(&s.palette.as_str()) {
+            palettes.push(&s.palette);
+        }
+    }
+    palettes.sort_by_key(|p| (!p.is_empty(), p.to_lowercase()));
+    let mut picked = None;
+    ui.spacing_mut().item_spacing.y = 2.0;
+    for palette in palettes {
+        if !palette.is_empty() {
+            ui.label(RichText::new(palette.to_uppercase()).size(10.5).strong().color(pal.weak));
+        }
+        for (k, s) in streams.iter().enumerate().filter(|(_, s)| !s.removed && s.palette == palette) {
+            let n = k as u16 + 1;
+            let selected = tools.stream == n;
+            let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+            let fill = if selected {
+                pal.accent_soft
+            } else if response.hovered() {
+                pal.header
+            } else {
+                Color32::TRANSPARENT
+            };
+            let painter = ui.painter();
+            painter.rect(rect, theme::TILE_RADIUS, fill, if selected { Stroke::new(1.0, pal.accent) } else { Stroke::NONE }, StrokeKind::Inside);
+            let dot = Rect::from_center_size(rect.left_center() + vec2(13.0, 0.0), vec2(11.0, 11.0));
+            painter.rect(dot, theme::MIN_RADIUS, theme::rgb(s.color), Stroke::new(1.0, Color32::from_black_alpha(60)), StrokeKind::Inside);
+            painter.text(rect.left_center() + vec2(26.0, 0.0), egui::Align2::LEFT_CENTER, &s.name, egui::FontId::proportional(12.5), pal.text);
+            painter.text(rect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, summary(s), egui::FontId::proportional(11.0), pal.weak);
+            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &s.name));
+            if response.clicked() {
+                picked = Some(n);
+            }
+        }
+    }
+    ui.spacing_mut().item_spacing.y = 4.0;
+    if let Some(n) = picked {
+        tools.stream = n;
+    }
+}
+
+/// Its depth and water in a few characters: "≤ 3 · −1".
+fn summary(s: &StreamDef) -> String {
+    let drop = if s.water_drop > 0.0 { format!(" · −{}", blocks(s.water_drop)) } else { String::new() };
+    format!("≤ {}{drop}", blocks(s.max_depth))
+}
+
+/// Blocks with eighths as a fraction: 1, 1⅜.
+fn blocks(v: f32) -> String {
+    let eighths = (v * 8.0).round() as i32;
+    let (whole, part) = (eighths / 8, eighths % 8);
+    const PARTS: [&str; 8] = ["", "⅛", "¼", "⅜", "½", "⅝", "¾", "⅞"];
+    match (whole, part) {
+        (0, 0) => "0".into(),
+        (0, p) => PARTS[p as usize].into(),
+        (w, p) => format!("{w}{}", PARTS[p as usize]),
+    }
+}
+
+/// The settings of a stream's profile.
+fn editor(ui: &mut Ui, def: &mut StreamDef, doc: &Document) {
+    let reg = &doc.world.registry;
+    ui.add_space(4.0);
+    crate::widgets::well(ui, |ui| {
+        crate::widgets::row(ui, tr!("Name"), |ui| {
+            ui.add(egui::TextEdit::singleline(&mut def.name).desired_width((ui.available_width() - 90.0).max(80.0)));
+        });
+        crate::widgets::row(ui, tr!("Palette"), |ui| {
+            ui.add(egui::TextEdit::singleline(&mut def.palette).hint_text(tr!("None")).desired_width((ui.available_width() - 90.0).max(80.0)));
+        });
+        crate::widgets::row(ui, tr!("Colour"), |ui| {
+            ui.color_edit_button_srgb(&mut def.color);
+        });
+    });
+    ui.add_space(4.0);
+    crate::widgets::well(ui, |ui| {
+        crate::widgets::row(ui, tr!("Cut"), |ui| {
+            ui.add(crate::widgets::Field::new(&mut def.cut, 0.0..=4.0).suffix(tr!(" blocks")).max_decimals(3)).on_hover_text(tr!("How far its bed lies under the land a block in from its banks; twice as far two blocks in, and so on"));
+        });
+        crate::widgets::row(ui, tr!("Max depth"), |ui| {
+            ui.add(crate::widgets::Field::new(&mut def.max_depth, 0.0..=16.0).suffix(tr!(" blocks")).max_decimals(3)).on_hover_text(tr!("The deepest its bed goes: a wide stream reaches it in its middle, a narrow one stays shallower"));
+        });
+        crate::widgets::row(ui, tr!("Streambed"), |ui| {
+            let shown = def.bed.map_or_else(|| tr!("As painted").to_owned(), |t| reg.terrain(massif_core::TerrainId(t)).name.clone());
+            crate::widgets::combo("stream bed").selected_text(shown).width((ui.available_width() - 90.0).max(80.0)).truncate().height(320.0).show_ui(ui, |ui| {
+                if ui.selectable_label(def.bed.is_none(), tr!("As painted")).clicked() {
+                    def.bed = None;
+                }
+                for (k, t) in reg.terrains.iter().enumerate() {
+                    if ui.selectable_label(def.bed == Some(k as u16), &t.name).clicked() {
+                        def.bed = Some(k as u16);
+                    }
+                }
+            });
+        });
+    });
+    ui.add_space(4.0);
+    crate::widgets::well(ui, |ui| {
+        crate::widgets::row(ui, tr!("Streambed"), |ui| {
+            crate::widgets::checkbox(ui, &mut def.bed_partial, tr!("Non-full blocks")).on_hover_text(tr!("Layers for the mods that have them, slabs and stairs of the game's blocks, waterlogged under the water"));
+        });
+        crate::widgets::row(ui, tr!("Banks"), |ui| {
+            crate::widgets::checkbox(ui, &mut def.bank_partial, tr!("Non-full blocks"));
+        });
+        if def.bank_partial {
+            crate::widgets::row(ui, tr!("Width"), |ui| {
+                ui.add(crate::widgets::Field::new(&mut def.bank_width, 1..=8).suffix(tr!(" blocks"))).on_hover_text(tr!("How far from the water the banks are smoothed"));
+            });
+        }
+    });
+    ui.add_space(4.0);
+    crate::widgets::well(ui, |ui| {
+        crate::widgets::row(ui, tr!("Smooth water"), |ui| {
+            if crate::widgets::switch(ui, &mut def.smooth_water).changed() && !def.smooth_water {
+                def.water_drop = def.water_drop.round();
+            }
+        });
+        crate::widgets::row(ui, tr!("Water"), |ui| {
+            let mut height = -def.water_drop;
+            let field = crate::widgets::Field::new(&mut height, -8.0..=0.0).suffix(tr!(" blocks")).max_decimals(if def.smooth_water { 3 } else { 0 });
+            if ui.add(field).on_hover_text(tr!("Where its water stands under its lowest bank: 0 at the bank's height")).changed() {
+                let step = if def.smooth_water { 8.0 } else { 1.0 };
+                def.water_drop = ((-height).max(0.0) * step).round() / step;
+            }
+        });
+    });
+    if def.smooth_water {
+        let pal = Palette::of(ui);
+        ui.label(RichText::new(tr!("Smooth water keeps the water's height to an eighth of a block, for a mod that makes water of part of a block (exported by its extension); the game's water stays in whole blocks under it.")).size(11.5).color(pal.weak));
+        if def.drowns_partial_beds() {
+            ui.label(RichText::new(tr!("⚠ Where the water is a block deep or less, its partial water takes the place of the streambed's non-full blocks.")).size(11.5).color(pal.danger));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blocks::BlockLibrary;
+    use crate::tools::Tool;
+    use massif_core::coords::local_index;
+    use massif_core::generate::{GenParams, generate};
+
+    struct State {
+        tools: ToolState,
+        doc: Document,
+        blocks: BlockLibrary,
+    }
+
+    /// Height, water and terrain of the ground at `(x, z)`.
+    fn at(doc: &Document, x: i32, z: i32) -> (f32, i16, u16) {
+        let t = doc.dimension().ground().view(massif_core::TilePos::containing(x, z)).unwrap();
+        let i = local_index(x, z);
+        (t.top.get(i), t.fluid.get(i), t.terrain.get(i))
+    }
+
+    fn flat_doc() -> Document {
+        let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, ..GenParams::default() });
+        let positions: Vec<massif_core::TilePos> = world.dims[0].ground().positions().collect();
+        for pos in positions {
+            let t = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..massif_core::TILE_AREA {
+                t.top.set(i, 70.0);
+                t.fluid.set(i, massif_core::NO_FLUID);
+                t.objects.set(i, 0);
+            }
+        }
+        Document::new(world, None, 1)
+    }
+
+    /// The tool as a user drives it: a stroke paints a stream (a profile
+    /// made the first time Tool Settings shows), its bed cut and its water
+    /// at the land's height; the right button rubs it out, the land as it
+    /// was; undo brings it back.
+    #[test]
+    fn a_stroke_paints_a_stream_and_the_right_button_rubs_it_out() {
+        let mut doc = flat_doc();
+        let mut tools = ToolState::default();
+        tools.select(Tool::Stream);
+        tools.brush.radius = 3.0;
+        // Tool Settings makes the map its first stream.
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| stream_settings(ui, &mut tools, &mut doc));
+        out.textures_delta.clear();
+        assert_eq!((doc.world.registry.streams.len(), tools.stream), (1, 1));
+        let before = at(&doc, 0, 0);
+        let stroke = |doc: &mut Document, tools: &ToolState, inverse: bool| {
+            let (stroke, _) = crate::tools::begin_stroke(doc, tools, (-20.0, 0.5), inverse, false);
+            let mut stroke = stroke.unwrap();
+            for k in 0..=40 {
+                crate::tools::continue_stroke(doc, tools, &mut stroke, (-20.0 + k as f32, 0.5), 0.02);
+            }
+            let _ = crate::tools::end_stroke(doc, stroke);
+        };
+        stroke(&mut doc, &tools, false);
+        let (top, fluid, _) = at(&doc, 0, 0);
+        assert!(top <= 68.0, "cut into the land: {top}");
+        assert_eq!(fluid, 70, "its water at the land's height");
+        assert_eq!(at(&doc, 0, 12), before, "the land beyond it as it was");
+        stroke(&mut doc, &tools, true);
+        assert_eq!(at(&doc, 0, 0), before, "rubbed out: the land as it was");
+        doc.undo();
+        assert!(at(&doc, 0, 0).0 <= 68.0, "undone: the stream back");
+    }
+
+    /// The Streams settings, dark and light, at 1× and 2× (MASSIF_SNAPSHOT_DIR).
+    #[test]
+    fn stream_settings_render() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let mut doc = flat_doc();
+        let gravel = doc.world.registry.terrain_by_name("Gravel").map(|t| t.0);
+        doc.world.registry.streams = vec![
+            StreamDef { name: "Brook".into(), palette: "Lowlands".into(), cut: 0.5, max_depth: 1.5, bed: gravel, ..Default::default() },
+            StreamDef { name: "Mill stream".into(), palette: "Lowlands".into(), cut: 1.0, max_depth: 3.0, water_drop: 1.0, ..Default::default() },
+            StreamDef { name: "Shallow pond".into(), palette: "Marsh".into(), cut: 0.25, max_depth: 0.75, smooth_water: true, water_drop: 0.125, color: [90, 170, 160], ..Default::default() },
+        ];
+        let mut tools = ToolState::default();
+        tools.select(Tool::Stream);
+        for (stream, tag) in [(1, "brook"), (3, "smooth-water")] {
+            tools.stream = stream;
+            for ppp in [1.0, 2.0] {
+                for dark in [true, false] {
+                    let mut h = egui_kittest::Harness::builder()
+                        .with_size(vec2(340.0, 820.0))
+                        .with_pixels_per_point(ppp)
+                        .with_accessibility_check(false)
+                        .wgpu()
+                        .build_ui_state(
+                            move |ui, s: &mut State| {
+                                theme::install(ui.ctx());
+                                ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+                                let pal = Palette::of(ui);
+                                egui::Frame::new().fill(pal.panel).inner_margin(12).show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    crate::panels::tool_settings(ui, &mut s.tools, &mut s.doc, &mut s.blocks);
+                                });
+                            },
+                            State { tools: tools.clone(), doc: Document::new(doc.world.clone(), None, 1), blocks: BlockLibrary::default() },
+                        );
+                    h.run_steps(4);
+                    let name = format!("streams-settings-{tag}-{}-{}x.png", if dark { "dark" } else { "light" }, ppp as u32);
+                    h.render().unwrap().save(dir.join(name)).unwrap();
+                }
+            }
+        }
+    }
+}
