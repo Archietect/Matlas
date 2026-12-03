@@ -523,6 +523,14 @@ pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: u8, window: Rect, 
         let ground = heights.as_ref().map(|h| if lod == 0 { written_ground(&h.data, n) } else { h.data.clone() });
         let mut held = water.data.clone();
         if let Some(g) = &ground {
+            // Water too thin for Apply to write (0.3 of a block over the
+            // ground or less) is none: running water steps down a block at
+            // most over the columns left dry.
+            for (w, g) in held.iter_mut().zip(g) {
+                if *w <= g + 0.3 {
+                    *w = g - 64.0;
+                }
+            }
             crate::nodes::hold_water(&mut held, g, n);
         }
         let data = held.iter().enumerate().map(|(k, &w)| if ground.as_ref().is_none_or(|g| w > g[k] + 0.01) { w } else { NO_WATER }).collect();

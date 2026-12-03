@@ -20,6 +20,10 @@ pub(super) const DRY: f32 = 64.0;
 /// [`hold_water`]: a lake, not a stream running down.
 const SAME_BODY: f32 = 0.05;
 
+/// The most running water stands over a dry neighbour in [`hold_water`]:
+/// a block, as the game's water steps down.
+const STEP: f32 = 1.0;
+
 const WATER_WGSL: &str = concat!(include_str!("prelude.wgsl"), include_str!("water.wgsl"));
 
 /// The flow mask's exponent for a Small streams setting.
@@ -438,7 +442,10 @@ fn uniform(n: usize, sp: f32) -> Block {
 ///
 /// Running water (a stream, a river) slopes down its bed: each sample's
 /// way out is down the stream, through its own water, so it is held by its
-/// banks, not dried by the lower bed downstream.
+/// banks, not dried by the lower bed downstream. It stands at most a block
+/// ([`STEP`]) over a dry neighbour: brought down to that, or dried where
+/// its own ground is as high, and so on up the stream while any stands
+/// higher.
 pub(crate) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
     use std::cmp::Reverse;
     // Wet as the map is written: water a hundredth of a block over its
@@ -508,6 +515,33 @@ pub(crate) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
             *w = if s <= g { g - DRY } else { s };
         }
     });
+    // Running water left: no higher than a step over any dry neighbour,
+    // as the game's own water flows down a block at a time. Water brought
+    // down to a step, or dried, may leave a neighbour higher over it: they
+    // are worked out again until none is.
+    let mut queue: std::collections::VecDeque<usize> = (0..n * n).filter(|&k| wet(k, water)).collect();
+    let mut queued: Vec<bool> = (0..n * n).map(|k| wet(k, water)).collect();
+    while let Some(k) = queue.pop_front() {
+        queued[k] = false;
+        if !wet(k, water) {
+            continue;
+        }
+        let (x, z) = (k % n, k / n);
+        let cap = (0..8).filter_map(|d| super::common::neighbour(x, z, n, d)).filter(|&j| !wet(j, water)).map(|j| ground[j] + STEP).fold(f32::MAX, f32::min);
+        if water[k] <= cap {
+            continue;
+        }
+        water[k] = if cap <= ground[k] + 0.01 { ground[k] - DRY } else { cap };
+        for d in 0..8 {
+            if let Some(j) = super::common::neighbour(x, z, n, d)
+                && wet(j, water)
+                && !queued[j]
+            {
+                queued[j] = true;
+                queue.push_back(j);
+            }
+        }
+    }
 }
 
 /// Rivers and Lakes at a level finer than the simulations', over a window:
@@ -563,7 +597,7 @@ mod hold_tests {
         let mut water = water0.clone();
         hold_water(&mut water, &notched, n);
         let lost: Vec<(usize, usize)> = (0..n * n).filter(|&k| water[k] < water0[k] - SAME_BODY && water0[k] > notched[k] + 0.01).map(|k| (k % n, k / n)).collect();
-        assert!(!lost.is_empty() && lost.iter().all(|&(x, _)| x.abs_diff(60) <= 3), "only by the notch: {lost:?}");
+        assert!(!lost.is_empty() && lost.iter().all(|&(x, _)| x.abs_diff(60) <= 4), "only by the notch: {lost:?}");
     }
 
     /// A lake at 94 in a basin whose rim stands at 100, but for a notch

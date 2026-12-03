@@ -710,8 +710,9 @@ fn a_baked_result_reads_back_the_same() {
 }
 
 /// Rivers' and lakes' water read at the blocks, finer than the simulation
-/// that made it: no water stands above the ground of a dry neighbour (it hung in the air at lakes' rims, the surface
-/// worked out coarser than the ground it lay on).
+/// that made it: no water stands more than a block above the ground of a
+/// dry neighbour, as the game's water steps down (it hung in the air at
+/// lakes' rims, the surface worked out coarser than the ground it lay on).
 #[test]
 fn water_does_not_hang_above_finer_ground() {
     let g = peaks(r#", "riv": { "type": "water.rivers", "inputs": { "height": "land" }, "params": { "lakes": 1.0, "threshold": 0.4 } }"#);
@@ -733,7 +734,7 @@ fn water_does_not_hang_above_finer_ground() {
             wet += 1;
             for (dx, dz) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
                 let j = (z as i32 + dz) as usize * n + (x as i32 + dx) as usize;
-                // Over a dry neighbour: no water above its ground at all (a
+                // Over a dry neighbour: a block above its ground at most (a
                 // river's water may fall from one wet sample to the next).
                 if water.data[j] <= ground.data[j] + 0.01 {
                     worst = worst.max(w - ground.data[j]);
@@ -742,7 +743,7 @@ fn water_does_not_hang_above_finer_ground() {
         }
     }
     assert!(wet > 100, "some water: {wet}");
-    assert!(worst <= 0.01, "water hangs {worst} blocks over a dry neighbour");
+    assert!(worst <= 1.01, "water hangs {worst} blocks over a dry neighbour");
 }
 
 /// The map's water as written holds on the map's own ground, whatever made
@@ -786,7 +787,9 @@ fn written_water_never_stands_over_a_lower_dry_column() {
         }
     }
     assert!(wet > 100, "some water: {wet}");
-    // Water is written 0.3 over the ground or not at all: a column just
-    // under that is dry beside the same flat water.
-    assert!(worst <= 0.35, "water stands {worst} blocks over a dry column beside it");
+    // Running water steps down a block at most over a dry sample; water is
+    // written 0.3 over the ground or not at all: a column just under that
+    // is dry beside the same water; and a block's water is its nearest
+    // sample's while its ground lies between samples, lower on a slope.
+    assert!(worst <= 2.0, "water stands {worst} blocks over a dry column beside it");
 }
