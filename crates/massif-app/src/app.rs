@@ -9813,6 +9813,10 @@ fn covers_key(reg: &massif_core::Registry) -> u64 {
 mod water_ux_tests;
 
 #[cfg(test)]
+#[path = "apply_rivers_tests.rs"]
+mod apply_rivers_tests;
+
+#[cfg(test)]
 #[path = "brush_edge_tests.rs"]
 mod brush_edge_tests;
 

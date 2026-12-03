@@ -16,6 +16,10 @@ use rayon::prelude::*;
 /// How far under the ground a water output lies where there is no water.
 pub(super) const DRY: f32 = 64.0;
 
+/// Water samples within this of a body's level stand in it, flat, in
+/// [`hold_water`]: a lake, not a stream running down.
+const SAME_BODY: f32 = 0.05;
+
 const WATER_WGSL: &str = concat!(include_str!("prelude.wgsl"), include_str!("water.wgsl"));
 
 /// The flow mask's exponent for a Small streams setting.
@@ -431,6 +435,10 @@ fn uniform(n: usize, sp: f32) -> Block {
 /// `ground` are `n` a side; dry samples keep their value (well under the
 /// ground). Water no dry sample reaches (a lake wider than the window) is
 /// left as it is.
+///
+/// Running water (a stream, a river) slopes down its bed: each sample's
+/// way out is down the stream, through its own water, so it is held by its
+/// banks, not dried by the lower bed downstream.
 pub(crate) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
     use std::cmp::Reverse;
     // Wet as the map is written: water a hundredth of a block over its
@@ -440,6 +448,9 @@ pub(crate) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
         return;
     }
     let mut spill = vec![f32::MAX; n * n];
+    // The level of the body of water each way out came in by (the first
+    // wet sample on it); NaN on dry ground.
+    let mut body = vec![f32::NAN; n * n];
     // The ways out start at the dry samples beside water, and at the wet
     // samples on the edge, which are taken to hold (the water beyond the
     // window is not known).
@@ -457,6 +468,9 @@ pub(crate) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
     let mut heap = std::collections::BinaryHeap::with_capacity(seeds.len());
     for (k, level) in seeds {
         spill[k as usize] = level;
+        if wet(k as usize, water) {
+            body[k as usize] = water[k as usize];
+        }
         heap.push(Reverse((ord(level), k)));
     }
     while let Some(Reverse((level, k))) = heap.pop() {
@@ -466,13 +480,22 @@ pub(crate) fn hold_water(water: &mut [f32], ground: &[f32], n: usize) {
             continue;
         }
         let (x, z) = (k % n, k / n);
+        // A way out goes on only through the body of water it came in by:
+        // water standing at its level, flat, spilling with it. Water
+        // standing higher runs down into it (a stream, a river falling
+        // into a lake), and lower water runs on from it, rather than out
+        // by that ground, however gently they slope: each keeps its own
+        // level, held by its own banks.
+        let came = body[k];
         for d in 0..8 {
             if let Some(j) = super::common::neighbour(x, z, n, d)
                 && wet(j, water)
+                && (came.is_nan() || (water[j] - came).abs() <= SAME_BODY)
             {
                 let l = ground[j].max(level);
                 if l < spill[j] {
                     spill[j] = l;
+                    body[j] = if came.is_nan() { water[j] } else { came };
                     heap.push(Reverse((ord(l), j as u32)));
                 }
             }
@@ -502,6 +525,46 @@ pub(super) fn water_refine(ctx: &Ctx, _: &[Option<&Grid>], coarse: &[Grid], _: u
 #[cfg(test)]
 mod hold_tests {
     use super::*;
+
+    /// A stream in a valley walled at 100, its water 2 blocks over its
+    /// bed, falling 0.5 a sample (a torrent) then 0.02 (as a great river)
+    /// out of the window, from a lake at 50 it was let out of: all its
+    /// water stays at its level, but where a notch in its bank lets it out
+    /// lower, and there only.
+    #[test]
+    fn a_stream_keeps_its_water_down_its_bed() {
+        let n = 96;
+        let bed = |x: usize| if x < 40 { 80.0 - x as f32 * 0.5 } else { 60.0 - (x - 40) as f32 * 0.02 };
+        let lake = |x: usize, z: usize| x < 8 && (40..56).contains(&z);
+        let stream = |x: usize, z: usize| x >= 8 && (46..50).contains(&z);
+        let ground: Vec<f32> = (0..n * n)
+            .map(|k| {
+                let (x, z) = (k % n, k / n);
+                if lake(x, z) { 40.0 } else if stream(x, z) { bed(x) } else { 100.0 }
+            })
+            .collect();
+        let water0: Vec<f32> = (0..n * n)
+            .map(|k| {
+                let (x, z) = (k % n, k / n);
+                if lake(x, z) { 50.0 } else if stream(x, z) { bed(x) + 2.0 } else { ground[k] - DRY }
+            })
+            .collect();
+        let mut water = water0.clone();
+        hold_water(&mut water, &ground, n);
+        // (Within a body, its water may settle by as much as a body's
+        // levels differ: the stream's last samples to the level it leaves
+        // the window at.)
+        let changed: Vec<(usize, usize, f32, f32)> = (0..n * n).filter(|&k| (water[k] - water0[k]).abs() > SAME_BODY).map(|k| (k % n, k / n, water0[k], water[k])).collect();
+        assert!(changed.is_empty(), "the stream and its lake keep their water, at their levels: {:?}", &changed[..changed.len().min(12)]);
+        // A notch in the bank at x = 60, down to lower than the stream's
+        // water: its water there lets out, the rest stays.
+        let mut notched = ground.clone();
+        notched[45 * n + 60] = bed(60) - 1.0;
+        let mut water = water0.clone();
+        hold_water(&mut water, &notched, n);
+        let lost: Vec<(usize, usize)> = (0..n * n).filter(|&k| water[k] < water0[k] - SAME_BODY && water0[k] > notched[k] + 0.01).map(|k| (k % n, k / n)).collect();
+        assert!(!lost.is_empty() && lost.iter().all(|&(x, _)| x.abs_diff(60) <= 3), "only by the notch: {lost:?}");
+    }
 
     /// A lake at 94 in a basin whose rim stands at 100, but for a notch
     /// down to 96 on one side, then one down to 80: with the first it keeps
