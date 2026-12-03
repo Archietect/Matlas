@@ -25,7 +25,7 @@ The four panels are laid out as one, and like every panel of Massif each can be 
 - **Generator Graph**, below it: the nodes and their wires, with the **Script** pane (MassifScript) and a status line at its foot: what is computing, how long the last picture took, the graphics card, the cache (see [The generator graph](#the-generator-graph)).
 - **Node Properties**, on the right: the selected node's settings, or the graph's own when no node is selected (see [Node settings](#node-settings)).
 
-They work together wherever they are: selecting a node in the graph shows its settings and its terrain, and undo over any of them undoes the graph's last change. The graph is saved with the world.
+They work together wherever they are: selecting a node in the graph shows its settings and its terrain, and undo over any of them undoes the graph's last change. Several Generator Graph panels can be open at once, each with its own place and zoom on the same graph (one can show the top of a large graph, another its bottom); they share the selection, and the map keeps each panel's view. The graph is saved with the world.
 
 ![The Terrain side's Generator workspace: Node Library, Viewer, Graph and Node Properties, the Alpine Range composite selected](images/generator-workspace.png)
 

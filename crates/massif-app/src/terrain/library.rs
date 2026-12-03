@@ -201,6 +201,10 @@ pub fn load_example(p: &mut TerrainPanel, g: Graph) {
     p.viewed = None;
     p.view = Default::default();
     p.fit_pending = true;
+    for g in p.graph_slots.values_mut() {
+        (g.view, g.fit_pending) = (Default::default(), true);
+        g.views.clear();
+    }
 }
 
 fn entry(p: &mut TerrainPanel, ui: &mut Ui, e: &Entry, graph_rect: Rect, pal: &Palette) {
@@ -223,18 +227,18 @@ fn entry(p: &mut TerrainPanel, ui: &mut Ui, e: &Entry, graph_rect: Rect, pal: &P
             ui.painter().text(q + vec2(12.0, 0.0), Align2::LEFT_CENTER, &e.label, FontId::proportional(12.0), pal.accent);
         }
     }
+    // Dropped: in the graph panel it is let go over.
     let at_screen = if resp.drag_stopped() {
-        ui.input(|i| i.pointer.interact_pos()).filter(|q| graph_rect.contains(*q))
+        ui.input(|i| i.pointer.interact_pos()).and_then(|q| if p.canvas_rect.is_positive() { p.graph_view_at(q).map(|(r, v)| (q, r, v)) } else { graph_rect.contains(q).then_some((q, graph_rect, p.view)) })
     } else if resp.clicked() {
-        Some(graph_rect.center())
+        Some((graph_rect.center(), graph_rect, p.view))
     } else {
         None
     };
-    if let Some(q) = at_screen
+    if let Some((q, rect, view)) = at_screen
         && !p.read_only()
     {
-        let origin = graph_rect.min;
-        let g = (q - origin - p.view.offset) / p.view.zoom;
+        let g = (q - rect.min - view.offset) / view.zoom;
         if e.id.starts_with("workshop:") {
             if let Err(err) = p.add_installed(&e.id, [g.x - 80.0, g.y - 40.0]) {
                 p.notice = Some((err, 0.0));

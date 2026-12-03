@@ -57,6 +57,10 @@ pub struct Layout {
     /// layout: camera, look, the node pinned, the viewer it moves with.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub viewers: BTreeMap<String, ViewerSaved>,
+    /// Each Generator Graph panel's own view of the canvas (offset x, y
+    /// and zoom at the graph's top), by its area of the app's layout.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub graphs: BTreeMap<String, [f32; 3]>,
 }
 
 /// One Generator Viewer panel as the map keeps it.
@@ -133,6 +137,29 @@ pub struct ViewerSlot {
     pub sync: Option<u64>,
     /// The pass it was last drawn in.
     pub drawn: Option<u64>,
+}
+
+/// A Generator Graph panel's own view and what is under way in it, kept
+/// aside while another panel's is in the [`TerrainPanel`]'s fields (see
+/// `use_graph_slot`). The graph, its selection and the composites open are
+/// shared by all.
+pub struct GraphSlot {
+    pub view: View,
+    /// The views of the scopes around the one shown, outermost first.
+    pub views: Vec<View>,
+    /// The panel's `scope_revision` when it was last drawn.
+    pub scope_seen: u64,
+    pub fit_pending: bool,
+    pub frame_all_pending: bool,
+    pub canvas_rect: Rect,
+    pub frame_drag: Option<String>,
+    pub wiring: Option<Wiring>,
+    pub search: Option<Search>,
+    pub marquee: Option<egui::Pos2>,
+    pub box_by_key: bool,
+    pub grab: Option<super::canvas::Grab>,
+    pub swallow_click: bool,
+    pub magnet: Option<(String, PortKind)>,
 }
 
 /// Where the Generator Viewer looks from, kept in the map: 2D or 3D, the
@@ -443,6 +470,11 @@ pub struct TerrainPanel {
     pub slots: BTreeMap<u64, ViewerSlot>,
     /// The area of the app's layout the panel drawn now is in.
     pub area: u64,
+    /// Which Generator Graph panel's view the fields above hold (its area
+    /// of the app's layout); `None` until one is drawn docked.
+    pub graph_slot: Option<u64>,
+    /// The other Generator Graph panels' views.
+    pub graph_slots: BTreeMap<u64, GraphSlot>,
 }
 
 /// One of the generator's panels, each an area of the app's layout.
@@ -546,6 +578,8 @@ impl TerrainPanel {
             drawn: None,
             slot: None,
             slots: BTreeMap::new(),
+            graph_slots: BTreeMap::new(),
+            graph_slot: None,
             area: 0,
             pass: None,
             viewer_px: [640, 360],
@@ -650,7 +684,11 @@ impl TerrainPanel {
                 }
             },
         }
-        match self.layout.view {
+        // Each graph panel takes its view from the map again (the others
+        // when next drawn).
+        self.graph_slots.clear();
+        let own = self.graph_slot.and_then(|id| self.layout.graphs.get(&id.to_string()).copied());
+        match own.or(self.layout.view) {
             Some([x, y, z]) => {
                 self.view = View { offset: vec2(x, y), zoom: z.clamp(super::canvas::ZOOM_MIN, super::canvas::ZOOM_MAX) };
                 self.fit_pending = false;
@@ -849,6 +887,20 @@ impl TerrainPanel {
                 l.viewers.insert(k.to_string(), saved_of(&slot.look, &slot.view3d, &slot.pin, slot.sync));
             }
         }
+        // Each graph panel's own view, when they are drawn docked.
+        l.graphs.clear();
+        if let Some(id) = self.graph_slot {
+            l.graphs.insert(id.to_string(), [v.offset.x, v.offset.y, v.zoom]);
+            for (k, slot) in &self.graph_slots {
+                let v = slot.views.first().copied().unwrap_or(slot.view);
+                l.graphs.insert(k.to_string(), [v.offset.x, v.offset.y, v.zoom]);
+            }
+            // The map's own view, the first panel's whichever was drawn last.
+            let first = self.graph_slots.keys().next().copied().filter(|k| *k < id);
+            if let Some(v) = first.and_then(|k| l.graphs.get(&k.to_string())) {
+                l.view = Some(*v);
+            }
+        }
         g.editor = l.value();
         g
     }
@@ -924,6 +976,114 @@ impl TerrainPanel {
         if let Some(saved) = self.layout.viewers.remove(&id.to_string()) {
             self.restore_view(&saved);
         }
+    }
+
+    /// Makes graph panel `id`'s view the one in the fields: the first panel
+    /// drawn takes what is there; a panel new to the map starts as a copy
+    /// of the one shown, or as the map kept it. A panel whose composites
+    /// open changed since it was drawn steps in or out with them: into a
+    /// composite, framed; out, back to the view it had there.
+    pub fn use_graph_slot(&mut self, id: u64) {
+        let Some(cur) = self.graph_slot else {
+            self.graph_slot = Some(id);
+            if let Some(v) = self.layout.graphs.get(&id.to_string()).copied() {
+                self.put_root_view(v);
+            }
+            return;
+        };
+        if cur == id {
+            return;
+        }
+        let views: Vec<View> = self.outer.iter().map(|o| o.view).collect();
+        let fresh = !self.graph_slots.contains_key(&id);
+        let mut next = self.graph_slots.remove(&id).unwrap_or_else(|| GraphSlot {
+            view: self.view,
+            views: views.clone(),
+            scope_seen: self.scope_revision,
+            fit_pending: self.fit_pending,
+            frame_all_pending: false,
+            canvas_rect: self.canvas_rect,
+            frame_drag: None,
+            wiring: None,
+            search: None,
+            marquee: None,
+            box_by_key: false,
+            grab: None,
+            swallow_click: false,
+            magnet: None,
+        });
+        let out = GraphSlot {
+            view: self.view,
+            views,
+            scope_seen: self.scope_revision,
+            fit_pending: self.fit_pending,
+            frame_all_pending: self.frame_all_pending,
+            canvas_rect: self.canvas_rect,
+            frame_drag: self.frame_drag.take(),
+            wiring: self.wiring.take(),
+            search: self.search.take(),
+            marquee: self.marquee.take(),
+            box_by_key: self.box_by_key,
+            grab: self.grab.take(),
+            swallow_click: self.swallow_click,
+            magnet: self.magnet.take(),
+        };
+        // The scopes open now, against those the panel last showed.
+        let mut show = next.view;
+        let depth = self.outer.len();
+        if next.views.len() < depth {
+            next.views.push(show);
+            next.views.resize(depth, View::default());
+            show = View::default();
+            next.fit_pending = true;
+        } else if next.views.len() > depth {
+            show = next.views[depth];
+            next.views.truncate(depth);
+        }
+        for (o, v) in self.outer.iter_mut().zip(&next.views) {
+            o.view = *v;
+        }
+        self.view = show;
+        self.fit_pending = next.fit_pending;
+        self.frame_all_pending = next.frame_all_pending;
+        self.canvas_rect = next.canvas_rect;
+        self.frame_drag = next.frame_drag;
+        self.wiring = next.wiring;
+        self.search = next.search;
+        self.marquee = next.marquee;
+        self.box_by_key = next.box_by_key;
+        self.grab = next.grab;
+        self.swallow_click = next.swallow_click;
+        self.magnet = next.magnet;
+        self.graph_slots.insert(cur, out);
+        self.graph_slot = Some(id);
+        if fresh && let Some(v) = self.layout.graphs.get(&id.to_string()).copied() {
+            self.put_root_view(v);
+        }
+    }
+
+    /// The canvas's view at the graph's top, as the map kept it.
+    fn put_root_view(&mut self, [x, y, z]: [f32; 3]) {
+        if ![x, y, z].iter().all(|v| v.is_finite()) {
+            return;
+        }
+        let v = View { offset: vec2(x, y), zoom: z.clamp(super::canvas::ZOOM_MIN, super::canvas::ZOOM_MAX) };
+        match self.outer.first_mut() {
+            Some(o) => o.view = v,
+            None => {
+                self.view = v;
+                self.fit_pending = false;
+            }
+        }
+    }
+
+    /// The graph panel under screen point `q`: its canvas and view (the one
+    /// drawn last when none is).
+    pub fn graph_view_at(&self, q: egui::Pos2) -> Option<(Rect, View)> {
+        if self.canvas_rect.contains(q) {
+            return Some((self.canvas_rect, self.view));
+        }
+        self.graph_slots.values().find(|s| s.canvas_rect.contains(q) && s.views.len() == self.outer.len() && s.scope_seen == self.scope_revision).map(|s| (s.canvas_rect, s.view))
     }
 
     /// The viewers drawn lately, by slot: their names in order (Viewer 1,
@@ -1108,6 +1268,13 @@ impl TerrainPanel {
             Part::Library => super::library::ui(self, ui),
             Part::Viewer => self.viewer_part(ui, self.area, full),
             Part::Graph => {
+                self.use_graph_slot(self.area);
+                let area = self.area;
+                // Its widgets' ids its own, so that two graph panels keep
+                // their drags and menus apart.
+                let mut own = ui.new_child(egui::UiBuilder::new().id_salt(("generator graph", area)).max_rect(full).layout(egui::Layout::top_down(egui::Align::Min)));
+                own.set_clip_rect(ui.clip_rect());
+                let ui = &mut own;
                 // The status line at the foot; the Script pane beside the
                 // graph, or in its place when narrow.
                 let status_h = 22.0;

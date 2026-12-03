@@ -2611,3 +2611,107 @@ fn a_composite_installed_from_the_workshop_is_copied_into_the_graph() {
 }
 
 const SNOWFIELD: &str = r##"{"label": "Snowfield", "category": "Color", "summary": "Green only at the very bottom, snow from a third of the height up, pale rock: SatMap with the Snowfield colours.", "inputs": [{"name": "height", "label": "Height", "type": "height", "help": "The relief to colour."}, {"name": "flow", "label": "Flow", "type": "mask", "optional": true, "help": "Where water runs (an Erosion node's Flow): darkened toward the gully colour."}, {"name": "wear", "label": "Wear", "type": "mask", "optional": true, "help": "Where the ground was worn away: rock shows."}, {"name": "deposition", "label": "Deposition", "type": "mask", "optional": true, "help": "Where sediment settled: the sediment colour."}], "outputs": [{"name": "color", "label": "Colour", "from": "satmap.color"}, {"name": "rock", "label": "Rock", "from": "satmap.rock"}], "exposed": [{"name": "shift", "label": "Shift", "help": "Moves every colour up (negative) or down the slopes: snow lower, grass higher.", "targets": ["satmap.shift"]}, {"name": "rock_from", "label": "Rock from", "help": "The slope where the rock starts to show.", "targets": ["satmap.rock_from"]}, {"name": "variation", "label": "Variation", "help": "How much the colours and the rock's edge vary from place to place.", "targets": ["satmap.variation"]}, {"name": "seed", "label": "Seed", "help": "Another seed gives another variation of the same colours.", "targets": ["satmap.seed"]}], "nodes": {"satmap": {"type": "color.satmap", "inputs": {"height": "in.height", "flow": "in.flow", "wear": "in.wear", "deposition": "in.deposition"}, "params": {"palette": "custom", "ground": [{"at": 0.0, "color": "#56634a"}, {"at": 0.22, "color": "#7d8270"}, {"at": 0.38, "color": "#d9dee3"}, {"at": 0.7, "color": "#eef2f5"}, {"at": 1.0, "color": "#fbfdff"}], "rock": [{"at": 0.0, "color": "#4f5054"}, {"at": 0.55, "color": "#6b6d73"}, {"at": 1.0, "color": "#9fa4ab"}], "sediment": "#c8cfd6", "gully": "#33363b"}}}}"##;
+
+/// Two Generator Graph panels side by side, in areas 21 and 22.
+fn two_graphs(panel: super::TerrainPanel, ppp: f32, gpu: bool) -> egui_kittest::Harness<'static, super::TerrainPanel> {
+    let b = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).with_pixels_per_point(ppp).with_accessibility_check(false);
+    let b = if gpu { b.wgpu() } else { b };
+    b.build_ui_state(
+        |ui, p: &mut super::TerrainPanel| {
+            if ui.ctx().cumulative_pass_nr() == 0 {
+                crate::theme::install(ui.ctx());
+            }
+            let full = ui.max_rect();
+            ui.painter().rect_filled(full, 0.0, crate::theme::Palette::of(ui).app_bg);
+            let (left, right) = full.split_left_right_at_fraction(0.5);
+            for (area, rect) in [(21, left.shrink(4.0)), (22, right.shrink(4.0))] {
+                ui.painter().rect_filled(rect, crate::theme::CARD_RADIUS, crate::theme::Palette::of(ui).panel);
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
+                p.part_alone(&mut child, super::panel::Part::Graph, area);
+            }
+        },
+        panel,
+    )
+}
+
+/// Each graph panel keeps its own view: a second one starts as a copy of
+/// the first; panning and zooming one leaves the other where it was; both
+/// come back from the map as they were left.
+#[test]
+fn two_graph_panels_keep_their_own_view() {
+    use egui::{Event, PointerButton, pos2, vec2};
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    let mut h = two_graphs(p, 1.0, false);
+    h.run_steps(3);
+    let view_of = |p: &mut super::TerrainPanel, id: u64| {
+        p.use_graph_slot(id);
+        p.view
+    };
+    let (a0, b0) = (view_of(h.state_mut(), 21), view_of(h.state_mut(), 22));
+    assert_eq!(a0, b0, "the second panel starts as a copy of the first");
+    // The left panel dragged with the middle button, then zoomed.
+    let at = pos2(350.0, 450.0);
+    h.event(Event::PointerMoved(at));
+    h.event(Event::PointerButton { pos: at, button: PointerButton::Middle, pressed: true, modifiers: Default::default() });
+    h.run_steps(1);
+    for k in 1..=6 {
+        h.event(Event::PointerMoved(at + vec2(20.0, -15.0) * k as f32));
+        h.run_steps(1);
+    }
+    h.event(Event::PointerButton { pos: at + vec2(120.0, -90.0), button: PointerButton::Middle, pressed: false, modifiers: Default::default() });
+    h.run_steps(1);
+    h.event(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, 120.0), modifiers: Default::default(), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel });
+    h.run_steps(2);
+    let (a1, b1) = (view_of(h.state_mut(), 21), view_of(h.state_mut(), 22));
+    assert!((a1.offset - a0.offset).length() > 50.0 && a1.zoom > a0.zoom * 1.1, "the left panel moved and zoomed: {a0:?} → {a1:?}");
+    assert_eq!(b1, b0, "the right panel stayed where it was");
+    // Its own view back with the map.
+    let saved = h.state_mut().saved();
+    let mut q = cpu_panel();
+    q.graph_slot = Some(21);
+    q.set_graph(Graph::from_json(&saved.to_json()).unwrap());
+    assert_eq!(q.view, a1);
+    assert_eq!(view_of(&mut q, 22), b1);
+    assert_eq!(view_of(&mut q, 21), a1);
+    assert_eq!(q.saved().editor, saved.editor, "saved again, the same");
+    // A composite opened in one: the other frames its inside, and leaves
+    // it for the view it had.
+    let p = h.state_mut();
+    let composite = p.graph.nodes.iter().find(|(_, n)| p.graph.components.contains_key(n.kind.as_str())).map(|(k, _)| k.clone());
+    if let Some(id) = composite {
+        p.use_graph_slot(21);
+        assert!(p.open(&id));
+        h.run_steps(2);
+        let p = h.state_mut();
+        p.use_graph_slot(22);
+        assert_ne!(p.view, b1, "the right panel shows the composite's inside");
+        p.use_graph_slot(21);
+        p.close();
+        assert_eq!(view_of(p, 21), a1);
+        assert_eq!(view_of(p, 22), b1);
+    }
+}
+
+/// Two graph panels framing the top and the bottom of a graph
+/// (MASSIF_SNAPSHOT_DIR; MASSIF_SNAPSHOT_PPP=2 as on a Retina screen).
+#[test]
+fn two_graph_panels_render() {
+    let Some(dir) = snapshot_dir() else { return };
+    let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    let mut h = two_graphs(p, ppp, true);
+    h.run_steps(3);
+    let p = h.state_mut();
+    let ys: Vec<f32> = p.graph.ui.values().map(|u| u.pos[1]).collect();
+    let xs: Vec<f32> = p.graph.ui.values().map(|u| u.pos[0]).collect();
+    let (top, bottom) = (ys.iter().cloned().fold(f32::MAX, f32::min), ys.iter().cloned().fold(f32::MIN, f32::max));
+    let left = xs.iter().cloned().fold(f32::MAX, f32::min);
+    p.use_graph_slot(21);
+    p.view = super::panel::View { offset: egui::vec2(30.0 - left, 30.0 - top), zoom: 1.0 };
+    p.use_graph_slot(22);
+    p.view = super::panel::View { offset: egui::vec2(30.0 - left * 0.6, 560.0 - bottom * 0.6), zoom: 0.6 };
+    settle(&mut h);
+    h.render().unwrap().save(dir.join(format!("graph-panels-independent-{ppp}x.png"))).unwrap();
+}
