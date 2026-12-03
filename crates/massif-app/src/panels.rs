@@ -4735,9 +4735,8 @@ pub fn terrain_panel(ui: &mut Ui, tools: &mut ToolState, reg: &mut Registry, sol
         }
     }
     let solo_changed = soloed;
-    ui.horizontal(|ui| {
-        crate::widgets::search(ui, search, tr!("Search terrain"), (ui.available_width() - 34.0).max(80.0));
-    });
+    // As wide as the panel, as the Biomes and Blocks panels' searches.
+    crate::widgets::search(ui, search, tr!("Search terrain"), f32::INFINITY);
     let needle = search.to_lowercase();
     // A WorldPainter world's Imported terrains, sorted by the mod and the
     // kind of their block once those blocks are read.

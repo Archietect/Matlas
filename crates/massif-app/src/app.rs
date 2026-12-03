@@ -4989,13 +4989,37 @@ impl MassifApp {
             // The pills' own padding, not the menu bar's roomier one.
             ui.spacing_mut().button_padding = egui::Style::default().spacing.button_padding;
             ui.spacing_mut().interact_size.y = 22.0;
-            egui::ScrollArea::horizontal().id_salt("compact tabs").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+            let out = egui::ScrollArea::horizontal().id_salt("compact tabs").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                 ui.with_layout(egui::Layout::left_to_right(Align::Min), |ui| {
                     self.side_switch(ui, true);
                     ui.add_space(4.0);
                     self.workspace_pills(ui, true);
                 });
+                ui.min_rect()
             });
+            // Pills cut by the title fade out into the bar instead of
+            // ending in a sliced word against it.
+            let view = out.inner_rect;
+            let bg = theme::Palette::of(ui).app_bg;
+            let fade = |ui: &Ui, x0: f32, x1: f32, from: Color32, to: Color32| {
+                let r = Rect::from_x_y_ranges(x0..=x1, view.y_range());
+                let mut mesh = egui::Mesh::default();
+                mesh.colored_vertex(r.left_top(), from);
+                mesh.colored_vertex(r.right_top(), to);
+                mesh.colored_vertex(r.right_bottom(), to);
+                mesh.colored_vertex(r.left_bottom(), from);
+                mesh.add_triangle(0, 1, 2);
+                mesh.add_triangle(0, 2, 3);
+                ui.painter().add(egui::Shape::mesh(mesh));
+            };
+            const FADE: f32 = 28.0;
+            let content = out.inner;
+            if content.right() > view.right() + 1.0 {
+                fade(ui, view.right() - FADE, view.right(), Color32::TRANSPARENT, bg);
+            }
+            if content.left() < view.left() - 1.0 {
+                fade(ui, view.left(), view.left() + FADE, bg, Color32::TRANSPARENT);
+            }
         });
     }
 

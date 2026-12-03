@@ -472,7 +472,7 @@ impl Field<'_> {
         let name_w = self.text.as_ref().map_or(0.0, |n| measure(n) + 10.0);
         // A field wide enough keeps a column for its value, so that the
         // tracks of a group of them end together.
-        let column = if inner.width() - name_w >= 120.0 { 58.0 } else { 0.0 };
+        let column = if inner.width() - name_w >= 130.0 { 68.0 } else { 0.0 };
         // At least VALUE_MIN, so that the box a value is typed in fits in
         // it, and the track ends GAP short of it: the thumb never touches
         // the value, shown or typed in.

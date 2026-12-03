@@ -1,0 +1,3 @@
+**Interface polish**
+
+In compact mode, workspace tabs that do not fit beside the map's title now fade out instead of ending in a cut word against it. Sliders end at the same place in a group whatever the length of their values (the Camera's Aperture and Focus no longer run shorter than Angle). The Terrain graph's settings show "Simulation resolution" whole, with Seed aligned on the sliders. The Terrain panel's search is as wide as the panel, as the Biomes panel's is. On a Workshop package's page the line under the title starts where the title does, the picture is as wide as the page, and the Install button stays clear of the scroll bar; the Workshop's sections no longer shift by a point between Browse and a page.

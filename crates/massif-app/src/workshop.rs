@@ -660,6 +660,9 @@ pub fn ui(ui: &mut Ui, w: &mut Workshop) -> bool {
         return confirm_ui(ui, w, c);
     }
     ui.horizontal(|ui| {
+        // As high with the search field as without it, so the sections do
+        // not move from Browse to a page.
+        ui.set_min_height(30.0);
         ui.label(RichText::new(theme::glyph(Icon::Hammer).to_string()).size(17.0).color(pal.accent));
         ui.label(RichText::new(tr!("Workshop")).size(17.0).medium());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -960,11 +963,17 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
     let running = massif_packages::running();
     let shown = p.best_for(&running).or(p.newest()).cloned();
     egui::ScrollArea::vertical().id_salt(("extension page", id.as_str())).max_height(body).show(ui, |ui| {
-        ui.set_width(ui.available_width() - 12.0);
+        // Clear of the scroll bar, every block of the page as wide.
+        ui.set_width(ui.available_width() - 16.0);
+        let mut indent = 34.0;
+        // The Install button ends where the picture and the details do.
+        let right = ui.cursor().min.x + ui.available_width();
         ui.horizontal(|ui| {
             back(ui, w);
+            // The lines under the title start where its name does.
+            indent = ui.cursor().min.x - ui.max_rect().left();
             ui.label(RichText::new(&p.name).size(20.0).medium());
-            let rect = Rect::from_min_size(egui::pos2(ui.max_rect().right() - 260.0, ui.min_rect().top()), vec2(260.0, 32.0));
+            let rect = Rect::from_min_size(egui::pos2(right - 260.0, ui.min_rect().top()), vec2(260.0, 32.0));
             if from_index.is_some() {
                 action_ui(ui, w, &p, rect);
             }
@@ -976,7 +985,7 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
             facts.push(format!("{} KB", v.size.div_ceil(1024)));
         }
         ui.horizontal(|ui| {
-            ui.add_space(34.0);
+            ui.add_space(indent);
             ui.label(RichText::new(facts.join(" · ")).size(12.0).color(pal.weak));
             for m in marks(&p, shown.as_ref()) {
                 let r = ui.allocate_exact_size(vec2(ui.fonts_mut(|f| f.layout_no_wrap(m.to_owned(), egui::FontId::proportional(10.5), pal.text).size().x) + 16.0, 18.0), Sense::hover()).0;
@@ -985,7 +994,7 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
         });
         if p.kind.has_code() && !shown.as_ref().is_some_and(|v| v.certified) {
             ui.horizontal(|ui| {
-                ui.add_space(34.0);
+                ui.add_space(indent);
                 ui.label(RichText::new(tr!("Not reviewed by Massif: it was checked automatically only.")).size(12.0).color(pal.weak));
             });
         }
@@ -996,7 +1005,7 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
         {
             let n = v.previews.len();
             w.preview = w.preview.min(n - 1);
-            let width = ui.available_width().min(720.0);
+            let width = ui.available_width();
             let tex = w.picture(ui.ctx(), &v.previews[w.preview]);
             // As tall as the picture is for its width, within 16:9.
             let aspect = tex.as_ref().map_or(9.0 / 16.0, |t| (t.size_vec2().y / t.size_vec2().x).clamp(0.2, 9.0 / 16.0));

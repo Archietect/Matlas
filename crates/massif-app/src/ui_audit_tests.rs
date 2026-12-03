@@ -91,6 +91,18 @@ fn ui_audit() {
         }
         h.state_mut().layout.activate(0);
         h.run_steps(10);
+        // The settings of the newer tools, in the first workspace.
+        for (tool, name) in [(Tool::Stream, "streams"), (Tool::River, "river")] {
+            let file = format!("{mode}-tool-{name}");
+            if !wanted(&file) {
+                continue;
+            }
+            h.state_mut().tools.select(tool);
+            h.run_steps(20);
+            save(&mut h, &dir, &file, None);
+        }
+        h.state_mut().tools.select(Tool::Raise);
+        h.run_steps(4);
         // Every page of Settings.
         let sections = [
             (PrefsSection::Appearance, "appearance"),
@@ -152,7 +164,14 @@ fn ui_audit() {
             h.state_mut().command(&ctx, c);
             h.run_steps(60);
             if name == "analysis" {
-                // While it reads, then done.
+                // The first reading, on a map large enough to be caught at it.
+                h.state_mut().dialog = Some(Dialog::Analysis(Box::new(crate::analysis::AnalysisView::start(&ctx, generate(&GenParams { tiles_x: 64, tiles_z: 64, landform: Landform::Hills, ..GenParams::default() }), 0, 0))));
+                h.run_steps(2);
+                let r = top_window(&h);
+                save(&mut h, &dir, &format!("{file}-first"), r);
+                h.state_mut().command(&ctx, Command::Analyse);
+                h.run_steps(60);
+                // While it reads again, then done.
                 if let Some(Dialog::Analysis(v)) = &mut h.state_mut().dialog {
                     v.again(&ctx, generate(&GenParams { tiles_x: 16, tiles_z: 16, landform: Landform::Hills, ..GenParams::default() }), 0, 0);
                 }
