@@ -654,6 +654,9 @@ pub struct Registry {
     /// ground tile (see [`crate::streams`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub streams: Vec<crate::streams::StreamDef>,
+    /// The vegetation groups the map uses (see [`crate::vegetation`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vegetation_groups: Vec<crate::vegetation::VegetationGroup>,
 }
 
 /// A size of tree: a mask Tree sizes paints, and that each object of a
@@ -818,6 +821,7 @@ impl Registry {
             tree_sizes: vanilla_tree_sizes(),
             annotations: Default::default(),
             streams: Vec::new(),
+            vegetation_groups: Vec::new(),
             well_known: WellKnown {
                 stone: BlockId(0),
                 deepslate: BlockId(0),

@@ -638,6 +638,9 @@ pub struct Survey {
     /// For dry ones: the level of the water a few blocks away, if any.
     river: Vec<bool>,
     water_near: Vec<f32>,
+    /// For dry columns: how many blocks away along a row or a column that
+    /// water is ([`i32::MAX`]: none within [`SHORE_REACH`]).
+    near_dist: Vec<i32>,
     /// Running sums over the grid (one row and one column more than it) of
     /// the dry columns, of the sandy ones and of those of red sand or
     /// terracotta among them.
@@ -672,6 +675,9 @@ pub struct Facts {
     /// More of that arid ground is red sand and terracotta than sand: a
     /// badlands rather than a desert.
     pub red: bool,
+    /// Blocks to the nearest water along its row or column, up to 16
+    /// ([`f32::INFINITY`]: farther; 0 under water).
+    pub water: f32,
 }
 
 /// Slopes (degrees) snow holds on: steeper, a snowy biome shows its cliffs.
@@ -1083,6 +1089,7 @@ impl Survey {
             cols,
             river,
             water_near,
+            near_dist,
             dry_sum,
             sand_sum,
             red_sum,
@@ -1146,7 +1153,15 @@ impl Survey {
         // Coarse dirt left out: on arid land as on green.
         let told = dry - bare;
         let arid = if told == 0 { 0.0 } else { (sand + red) as f32 / told as f32 };
-        Some(Facts { height: c.height, terrain: c.terrain, biome: c.biome, depth: c.depth, level: c.level, slope: self.slope(x, z), arid, red: red > sand })
+        Some(Facts { height: c.height, terrain: c.terrain, biome: c.biome, depth: c.depth, level: c.level, slope: self.slope(x, z), arid, red: red > sand, water: self.water_dist(x, z) })
+    }
+
+    /// Blocks from column `(x, z)` to the nearest water (see [`Facts::water`]).
+    fn water_dist(&self, x: i32, z: i32) -> f32 {
+        match self.near_dist[self.index(x, z)] {
+            i32::MAX => f32::INFINITY,
+            d => d as f32,
+        }
     }
 
     #[inline]

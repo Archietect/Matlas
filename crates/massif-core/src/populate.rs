@@ -77,6 +77,158 @@ pub struct Settings {
     /// Lay nothing near these blocks, layers or structures (a village's
     /// fences and paths): see [`crate::keep_away`].
     pub keep_away: Option<crate::keep_away::KeepAway>,
+    /// How each family of biomes is decorated, in the order of
+    /// [`Group::ALL`] (one missing: its defaults).
+    pub biomes: Vec<Tuning>,
+}
+
+/// A family of biomes, decorated alike and tuned together in the dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Group {
+    /// Plains, sunflower plains, meadows.
+    Plains,
+    /// Forests, birch, dark, flower and cherry forests, pale gardens.
+    Forest,
+    Taiga,
+    /// Snowy plains, taigas and slopes, groves, frozen peaks.
+    Snowy,
+    Jungle,
+    /// Swamps and mangrove swamps.
+    Swamp,
+    Savanna,
+    Desert,
+    Badlands,
+    /// Windswept hills and forests.
+    Hills,
+}
+
+impl Group {
+    pub const ALL: [Group; 10] = [Group::Plains, Group::Forest, Group::Taiga, Group::Snowy, Group::Jungle, Group::Swamp, Group::Savanna, Group::Desert, Group::Badlands, Group::Hills];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Group::Plains => "Plains and meadows",
+            Group::Forest => "Forests",
+            Group::Taiga => "Taigas",
+            Group::Snowy => "Snowy lands",
+            Group::Jungle => "Jungles",
+            Group::Swamp => "Swamps",
+            Group::Savanna => "Savannas",
+            Group::Desert => "Deserts",
+            Group::Badlands => "Badlands",
+            Group::Hills => "Windswept hills",
+        }
+    }
+
+    /// What [`Tuning::extra`] sets for it: the share of the plants that
+    /// are cacti in a desert, the bushes under the trees elsewhere.
+    pub fn extra(self) -> &'static str {
+        if self == Group::Desert { "Cacti" } else { "Bushes" }
+    }
+
+    /// The family of the biome `id` (`minecraft:forest`).
+    pub fn of(id: &str) -> Option<Group> {
+        let name = id.strip_prefix("minecraft:").unwrap_or(id);
+        Some(match name {
+            "plains" | "sunflower_plains" | "meadow" => Group::Plains,
+            "forest" | "flower_forest" | "birch_forest" | "old_growth_birch_forest" | "dark_forest" | "pale_garden" | "cherry_grove" => Group::Forest,
+            "taiga" | "old_growth_pine_taiga" | "old_growth_spruce_taiga" => Group::Taiga,
+            "jungle" | "sparse_jungle" | "bamboo_jungle" => Group::Jungle,
+            "swamp" | "mangrove_swamp" => Group::Swamp,
+            "savanna" | "savanna_plateau" | "windswept_savanna" => Group::Savanna,
+            "desert" => Group::Desert,
+            "badlands" | "eroded_badlands" | "wooded_badlands" => Group::Badlands,
+            "windswept_hills" | "windswept_gravelly_hills" | "windswept_forest" => Group::Hills,
+            _ if name.starts_with("snowy") || name.starts_with("frozen") || name == "grove" || name == "ice_spikes" || name == "jagged_peaks" => Group::Snowy,
+            _ => return None,
+        })
+    }
+}
+
+/// How a family of biomes is decorated, over what the game does.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tuning {
+    /// How many trees, 1 being the game's (0 to [`MAX_DENSITY`]).
+    pub trees: f32,
+    /// From 0 (trees one by one, scattered) to 1 (in woods with wide
+    /// clearings).
+    pub clumping: f32,
+    /// How much of the ground grows plants, 1 being the game's.
+    pub plants: f32,
+    /// How many of the plants are flowers, 1 being the game's (0 to 3).
+    pub flowers: f32,
+    /// The bushes under the trees, 1 being the game's; in a desert, the
+    /// share of its plants that are cacti (see [`Group::extra`]).
+    pub extra: f32,
+    /// A tree layer of the map's own (an imported schematic of palms) to
+    /// grow in place of the tree pack's: its name, empty for the pack's.
+    pub layer: String,
+    /// The vegetation groups it grows besides (see [`crate::vegetation`]),
+    /// each over a share of its land: patches of a cherry grove in a
+    /// forest; a group near water only by the water.
+    pub groups: Vec<GroupUse>,
+}
+
+/// A vegetation group a family of biomes grows, by its name, and the
+/// share of the family's land it grows over (0 to 1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GroupUse {
+    pub name: String,
+    pub weight: f32,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self { trees: 1.0, clumping: 0.5, plants: 1.0, flowers: 1.0, extra: 1.0, layer: String::new(), groups: Vec::new() }
+    }
+}
+
+impl Tuning {
+    /// The family's defaults.
+    pub fn of(group: Group) -> Self {
+        let clumping = match group {
+            Group::Plains => 0.15,
+            Group::Forest | Group::Taiga => 0.6,
+            Group::Jungle => 0.7,
+            Group::Snowy | Group::Swamp | Group::Hills => 0.35,
+            Group::Savanna | Group::Badlands => 0.05,
+            Group::Desert => 0.2,
+        };
+        let extra = if group == Group::Desert { 0.3 } else { 1.0 };
+        let groups = match group {
+            Group::Desert => vec![GroupUse { name: "Desert oasis".into(), weight: 0.5 }],
+            _ => Vec::new(),
+        };
+        Self { clumping, extra, groups, ..Self::default() }
+    }
+
+    /// The blocks across of the patches its trees grow in.
+    fn scale(&self) -> f64 {
+        3.0 + 80.0 * self.clumping.clamp(0.0, 1.0) as f64
+    }
+}
+
+/// Every family's defaults, in the order of [`Group::ALL`].
+pub fn default_tunings() -> Vec<Tuning> {
+    Group::ALL.iter().map(|g| Tuning::of(*g)).collect()
+}
+
+impl Settings {
+    /// How the family `group` is decorated.
+    pub fn tuning(&self, group: Group) -> Tuning {
+        let k = Group::ALL.iter().position(|g| *g == group).unwrap_or(0);
+        self.biomes.get(k).cloned().unwrap_or_else(|| Tuning::of(group))
+    }
+
+    pub fn tuning_mut(&mut self, group: Group) -> &mut Tuning {
+        let k = Group::ALL.iter().position(|g| *g == group).unwrap_or(0);
+        while self.biomes.len() <= k {
+            let g = Group::ALL[self.biomes.len()];
+            self.biomes.push(Tuning::of(g));
+        }
+        &mut self.biomes[k]
+    }
 }
 
 impl Default for Settings {
@@ -91,6 +243,7 @@ impl Default for Settings {
             selection_only: false,
             seed: 1,
             keep_away: None,
+            biomes: default_tunings(),
         }
     }
 }
@@ -156,7 +309,7 @@ const fn one_kind(kind: TreeKind) -> &'static [(TreeKind, u16)] {
 }
 
 /// The tree sets, in the order they are added to a map.
-pub const TREE_SETS: [TreeSet; 13] = [
+pub const TREE_SETS: [TreeSet; 14] = [
     one(TreeKind::BigOak),
     TreeSet { name: "Oak and birch forest", kinds: &[(TreeKind::BigOak, 4), (TreeKind::Birch, 1)], soil_only: true },
     one(TreeKind::Birch),
@@ -170,6 +323,7 @@ pub const TREE_SETS: [TreeSet; 13] = [
     one(TreeKind::Acacia),
     one(TreeKind::Rainforest),
     one(TreeKind::Willow),
+    TreeSet { name: "Sparse acacias", kinds: &[(TreeKind::Acacia, 3), (TreeKind::Dead, 1)], soil_only: false },
 ];
 const OAKS: u8 = 0;
 const OAK_BIRCH: u8 = 1;
@@ -184,10 +338,11 @@ const SLENDER: u8 = 9;
 const ACACIA: u8 = 10;
 const JUNGLE: u8 = 11;
 const WILLOW: u8 = 12;
+const DRY_ACACIA: u8 = 13;
 
 /// The ground covers Populate paints, by name: a new map's own, or one of
 /// the plant presets (see [`crate::packs`]), in the order they are added.
-pub const COVERS: [&str; 17] = [
+pub const COVERS: [&str; 18] = [
     "Grass",
     "Tall grass",
     "Flowers",
@@ -205,6 +360,7 @@ pub const COVERS: [&str; 17] = [
     "Desert plants",
     "Seagrass and kelp",
     "Sugar cane",
+    "Cacti",
 ];
 const GRASS: u8 = 0;
 const TALL_GRASS: u8 = 1;
@@ -220,9 +376,12 @@ const PETALS: u8 = 10;
 const SWAMP_FLOWERS: u8 = 11;
 const PALE_GARDEN: u8 = 12;
 const DRY_GRASS: u8 = 13;
-const DESERT: u8 = 14;
 const KELP: u8 = 15;
 const CANE: u8 = 16;
+const CACTI: u8 = 17;
+/// The covers that are mostly flowers, made more or fewer by
+/// [`Tuning::flowers`].
+const FLOWERY: [u8; 5] = [FLOWERS, SUNFLOWERS, FLOWER_MIX, PETALS, SWAMP_FLOWERS];
 const CORAL: &str = "Coral garden";
 
 /// What lies under a biome's water.
@@ -254,9 +413,18 @@ struct Recipe {
     water: Water,
     /// No sugar cane on its banks (snowy, frozen).
     cold: bool,
+    /// Trees by the water, and the share of the land within
+    /// [`BY_WATER`] blocks of it they stand on: willows on a swamp's
+    /// banks (a desert's oasis is a vegetation group).
+    by_water: Option<(u8, f32)>,
+    /// Some of its plants are cacti, as [`Tuning::extra`] says.
+    cacti: bool,
 }
 
-const NONE: Recipe = Recipe { trees: None, bushes: 0.0, plants: &[], plant_share: 0.0, any_ground: false, water: Water::Seagrass, cold: false };
+const NONE: Recipe = Recipe { trees: None, bushes: 0.0, plants: &[], plant_share: 0.0, any_ground: false, water: Water::Seagrass, cold: false, by_water: None, cacti: false };
+
+/// Blocks from the water within which trees of [`Recipe::by_water`] grow.
+const BY_WATER: f32 = 7.0;
 
 /// Land is arid, a desert or a badlands for Populate whatever its biome,
 /// where this share of the dry ground around is sand, red sand or
@@ -267,12 +435,11 @@ const ARID_SHARE: f32 = 0.5;
 /// game does not have (a mod's) grows grass, as a plain.
 fn recipe(id: &str) -> Recipe {
     let name = id.strip_prefix("minecraft:").unwrap_or(id);
-    let grassy: &'static [(u8, u16)] = &[(GRASS, 6), (TALL_GRASS, 2), (FLOWERS, 2)];
     let snowy = Recipe { plants: &[(SNOW, 1)], plant_share: 1.0, any_ground: true, cold: true, water: Water::Bare, ..NONE };
     match name {
-        "plains" => Recipe { trees: Some((OAKS, 0.03)), plants: grassy, plant_share: 1.0, ..NONE },
+        "plains" => Recipe { trees: Some((OAK_BIRCH, 0.035)), bushes: 0.1, plants: &[(GRASS, 6), (TALL_GRASS, 3), (FLOWERS, 2), (FLOWER_MIX, 1)], plant_share: 1.0, ..NONE },
         "sunflower_plains" => Recipe { trees: Some((OAKS, 0.02)), plants: &[(GRASS, 5), (TALL_GRASS, 2), (SUNFLOWERS, 3), (FLOWERS, 1)], plant_share: 1.0, ..NONE },
-        "meadow" => Recipe { trees: Some((OAKS, 0.01)), plants: &[(TALL_GRASS, 3), (FLOWERS, 3), (FLOWER_MIX, 2), (GRASS, 2)], plant_share: 1.0, ..NONE },
+        "meadow" => Recipe { plants: &[(TALL_GRASS, 3), (FLOWERS, 3), (FLOWER_MIX, 2), (GRASS, 2)], plant_share: 1.0, ..NONE },
         "forest" => Recipe { trees: Some((OAK_BIRCH, 1.0)), bushes: 0.25, plants: &[(GRASS, 6), (FERNS, 2), (FLOWERS, 1), (MUSHROOMS, 1)], plant_share: 0.9, ..NONE },
         "flower_forest" => Recipe { trees: Some((OAK_BIRCH, 0.45)), bushes: 0.15, plants: &[(FLOWER_MIX, 4), (FLOWERS, 3), (GRASS, 2)], plant_share: 1.0, ..NONE },
         "birch_forest" | "old_growth_birch_forest" => Recipe { trees: Some((BIRCHES, 1.0)), bushes: 0.15, plants: &[(GRASS, 5), (FLOWERS, 1), (FERNS, 1)], plant_share: 0.9, ..NONE },
@@ -281,21 +448,22 @@ fn recipe(id: &str) -> Recipe {
         "cherry_grove" => Recipe { trees: Some((CHERRY, 0.7)), plants: &[(PETALS, 3), (GRASS, 2)], plant_share: 1.0, ..NONE },
         "taiga" => Recipe { trees: Some((TAIGA, 0.85)), bushes: 0.15, plants: &[(FERNS, 3), (GRASS, 2), (MUSHROOMS, 1)], plant_share: 0.9, ..NONE },
         "old_growth_pine_taiga" | "old_growth_spruce_taiga" => Recipe { trees: Some((OLD_TAIGA, 0.95)), bushes: 0.2, plants: &[(FERNS, 4), (MUSHROOMS, 1), (GRASS, 1)], plant_share: 0.9, ..NONE },
-        "snowy_taiga" => Recipe { trees: Some((SNOWY_FIRS, 0.75)), ..snowy },
-        "grove" => Recipe { trees: Some((SNOWY_FIRS, 0.6)), ..snowy },
-        "snowy_plains" | "ice_spikes" => Recipe { trees: Some((SNOWY_FIRS, 0.02)), ..snowy },
+        "snowy_taiga" => Recipe { trees: Some((SNOWY_FIRS, 0.55)), ..snowy },
+        "grove" => Recipe { trees: Some((SNOWY_FIRS, 0.45)), ..snowy },
+        "snowy_plains" | "ice_spikes" => Recipe { trees: Some((SNOWY_FIRS, 0.015)), ..snowy },
         "snowy_slopes" | "frozen_peaks" | "jagged_peaks" | "snowy_beach" | "frozen_river" => snowy,
         "windswept_hills" | "windswept_gravelly_hills" => Recipe { trees: Some((SLENDER, 0.12)), plants: &[(GRASS, 1)], plant_share: 0.7, ..NONE },
         "windswept_forest" => Recipe { trees: Some((SLENDER, 0.6)), plants: &[(GRASS, 3), (FERNS, 1)], plant_share: 0.8, ..NONE },
-        "savanna" | "savanna_plateau" | "windswept_savanna" => Recipe { trees: Some((ACACIA, 0.15)), plants: &[(GRASS, 3), (TALL_GRASS, 3), (DRY_GRASS, 2)], plant_share: 1.0, ..NONE },
-        "desert" => Recipe { plants: &[(DESERT, 1)], plant_share: 1.0, any_ground: true, ..NONE },
-        "badlands" | "eroded_badlands" => Recipe { plants: &[(DEAD_BUSHES, 1)], plant_share: 1.0, any_ground: true, ..NONE },
-        "wooded_badlands" => Recipe { trees: Some((OAKS, 0.25)), plants: &[(DEAD_BUSHES, 1), (GRASS, 1)], plant_share: 1.0, any_ground: true, ..NONE },
-        "jungle" => Recipe { trees: Some((JUNGLE, 1.0)), bushes: 0.5, plants: &[(FERNS, 3), (GRASS, 2), (TALL_GRASS, 1)], plant_share: 1.0, ..NONE },
+        "savanna" | "savanna_plateau" | "windswept_savanna" => Recipe { trees: Some((ACACIA, 0.08)), bushes: 0.15, plants: &[(TALL_GRASS, 4), (DRY_GRASS, 3), (GRASS, 2)], plant_share: 1.0, ..NONE },
+        // Sand: dead bushes and cacti, no grass; palms at an oasis.
+        "desert" => Recipe { plants: &[(DEAD_BUSHES, 1)], cacti: true, plant_share: 1.0, any_ground: true, ..NONE },
+        "badlands" | "eroded_badlands" => Recipe { trees: Some((DRY_ACACIA, 0.012)), plants: &[(DEAD_BUSHES, 1)], plant_share: 1.0, any_ground: true, ..NONE },
+        "wooded_badlands" => Recipe { trees: Some((OAKS, 0.25)), plants: &[(DEAD_BUSHES, 2), (DRY_GRASS, 1)], plant_share: 1.0, any_ground: true, ..NONE },
+        "jungle" => Recipe { trees: Some((JUNGLE, 1.0)), bushes: 0.6, plants: &[(FERNS, 3), (GRASS, 2), (TALL_GRASS, 2)], plant_share: 1.0, ..NONE },
         "sparse_jungle" => Recipe { trees: Some((JUNGLE, 0.3)), bushes: 0.3, plants: &[(FERNS, 2), (GRASS, 3)], plant_share: 1.0, ..NONE },
         "bamboo_jungle" => Recipe { trees: Some((JUNGLE, 0.4)), bushes: 0.4, plants: &[(FERNS, 3), (GRASS, 2)], plant_share: 1.0, ..NONE },
-        "swamp" => Recipe { trees: Some((WILLOW, 0.35)), plants: &[(GRASS, 3), (SWAMP_FLOWERS, 1), (MUSHROOMS, 1)], plant_share: 0.9, ..NONE },
-        "mangrove_swamp" => Recipe { trees: Some((WILLOW, 0.6)), plants: &[(GRASS, 1)], plant_share: 0.7, ..NONE },
+        "swamp" => Recipe { trees: Some((WILLOW, 0.25)), by_water: Some((WILLOW, 0.6)), plants: &[(GRASS, 3), (SWAMP_FLOWERS, 1), (MUSHROOMS, 1)], plant_share: 0.9, ..NONE },
+        "mangrove_swamp" => Recipe { trees: Some((WILLOW, 0.5)), by_water: Some((WILLOW, 0.85)), bushes: 0.3, plants: &[(GRASS, 1)], plant_share: 0.7, ..NONE },
         "mushroom_fields" => Recipe { plants: &[(MUSHROOMS, 1)], plant_share: 1.0, any_ground: true, ..NONE },
         "beach" | "stony_shore" | "stony_peaks" | "river" => NONE,
         "warm_ocean" => Recipe { water: Water::Coral, ..NONE },
@@ -317,15 +485,41 @@ struct Kit {
     bushes: u16,
     covers: Vec<u16>,
     coral: u16,
+    /// The vegetation groups the families grow: each one's object layer
+    /// and cover.
+    groups: Vec<(crate::vegetation::VegetationGroup, Option<u16>, Option<u16>)>,
+}
+
+/// The vegetation groups `settings` grows, each once, in the order of the
+/// families: the map's, else Massif's.
+fn groups_of(settings: &Settings, reg: &Registry) -> Vec<crate::vegetation::VegetationGroup> {
+    let mut out: Vec<crate::vegetation::VegetationGroup> = Vec::new();
+    for g in Group::ALL {
+        for u in settings.tuning(g).groups.iter().filter(|u| u.weight > 0.0) {
+            if !out.iter().any(|o| o.name == u.name)
+                && let Some(group) = crate::vegetation::find(reg, &u.name)
+            {
+                out.push(group);
+            }
+        }
+    }
+    out
 }
 
 /// Install everything Populate may paint into `reg`, in a fixed order.
-fn install_all(reg: &mut Registry) -> Kit {
+fn install_all(reg: &mut Registry, settings: &Settings) -> Kit {
     let trees = TREE_SETS.iter().map(|set| install_set(set, reg)).collect();
     let bushes = TreeKind::Bush.install(reg);
     let covers = COVERS.iter().map(|name| install_cover(name, reg)).collect();
     let coral = install_cover(CORAL, reg);
-    Kit { trees, bushes, covers, coral }
+    let groups = groups_of(settings, reg)
+        .into_iter()
+        .map(|g| {
+            let (layer, cover) = crate::vegetation::install(&g, reg);
+            (g, layer, cover)
+        })
+        .collect();
+    Kit { trees, bushes, covers, coral, groups }
 }
 
 /// The object layer of `set` in `reg`, added if it has none.
@@ -362,8 +556,65 @@ fn install_cover(name: &str, reg: &mut Registry) -> u16 {
     if let Some(def) = crate::registry::vanilla_covers().into_iter().find(|c| c.name == name) {
         return reg.add_cover(def);
     }
+    if name == COVERS[CACTI as usize] {
+        let mut cacti = crate::registry::CoverDef::new(name, [86, 130, 52], &[("minecraft:cactus", 1)], 0.012);
+        cacti.soil_only = false;
+        cacti.height = [1, 3];
+        return reg.add_cover(cacti);
+    }
     let preset = crate::packs::PLANT_PRESETS.iter().find(|p| p.name == name).expect("Populate's covers are a new map's or presets");
     preset.install(reg)
+}
+
+// ---------------------------------------------------------- vegetation --
+
+/// The palette of the Layers panel the vegetation annotations are sorted
+/// into.
+pub const VEGETATION_PALETTE: &str = "Vegetation";
+
+/// The vegetation layers: annotation layers that say how much grows on a
+/// column (a real place's land cover writes them, see
+/// [`crate::landcover`]); Populate grows that share of what it
+/// would, the plants a little more. Their names, how much grows, colours.
+pub const VEGETATION: [(&str, f32, f32, [u8; 3]); 5] = [
+    ("Dense vegetation", 1.0, 1.0, [34, 110, 52]),
+    ("Open vegetation", 0.35, 1.0, [104, 150, 60]),
+    ("Grassland", 0.04, 1.0, [170, 196, 96]),
+    ("Sparse vegetation", 0.0, 0.3, [206, 188, 130]),
+    ("No vegetation", 0.0, 0.0, [150, 150, 150]),
+];
+
+/// The annotation numbers of the vegetation layers in `reg`, added if it
+/// has none, in the order of [`VEGETATION`].
+pub fn install_vegetation(reg: &mut Registry) -> [u16; 5] {
+    let pal = &mut reg.annotations;
+    VEGETATION.map(|(name, _, _, rgb)| {
+        if let Some(k) = pal.custom.iter().position(|c| c.name == name && !c.removed) {
+            return (k + crate::annotations::PRESETS as usize + 1) as u16;
+        }
+        let mut c = crate::annotations::CustomColor::new(rgb);
+        c.name = name.to_owned();
+        c.palette = VEGETATION_PALETTE.to_owned();
+        c.opacity = 45;
+        pal.custom.push(c);
+        (pal.custom.len() + crate::annotations::PRESETS as usize) as u16
+    })
+}
+
+/// The share of trees and of plants that grows under each annotation
+/// number of `reg` (`None`: not a vegetation layer).
+fn vegetation_of(reg: &Registry) -> Vec<Option<(f32, f32)>> {
+    let pal = &reg.annotations;
+    let mut out = vec![None; pal.custom.len() + crate::annotations::PRESETS as usize + 1];
+    for (k, c) in pal.custom.iter().enumerate() {
+        if c.removed {
+            continue;
+        }
+        if let Some(v) = VEGETATION.iter().find(|v| v.0 == c.name) {
+            out[k + crate::annotations::PRESETS as usize + 1] = Some((v.1, v.2));
+        }
+    }
+    out
 }
 
 // ------------------------------------------------------------- the noise --
@@ -411,18 +662,81 @@ const LEAVE: u16 = u16::MAX;
 /// The planes Populate paints: cover, base object layer, sub-canopy.
 const PLANES: usize = 3;
 
+/// A biome's recipe as tuned in the dialog, its layers numbered.
+#[derive(Debug, Clone)]
+struct Rule {
+    r: Recipe,
+    /// Its trees: their layer, the share of the land they stand on, and
+    /// whether on soil alone.
+    trees: Option<(u16, f32, bool)>,
+    by_water: Option<(u16, f32, bool)>,
+    bushes: f32,
+    /// Its covers, with their weights summed up to 1.
+    plants: Vec<(u16, f32)>,
+    /// The share of its ground that grows plants.
+    plant_share: f32,
+    /// Its vegetation groups: their share, object layer, cover, and
+    /// whether by the water only.
+    groups: Vec<(f32, Option<u16>, Option<u16>, bool)>,
+    /// The blocks across of the patches its trees grow in.
+    scale: f64,
+}
+
+impl Rule {
+    fn new(r: Recipe, group: Option<Group>, settings: &Settings, kit: &Kit, reg: &Registry) -> Self {
+        let t = group.map_or_else(Tuning::default, |g| settings.tuning(g));
+        // A tree layer of the map's own, picked for the family, in place
+        // of the pack's.
+        let own = (!t.layer.is_empty()).then(|| reg.object_layers.iter().position(|l| l.name == t.layer).map(|k| (k as u16 + 1, reg.object_layers[k].soil_only))).flatten();
+        let set = |(set, share): (u8, f32)| {
+            let (layer, soil) = own.unwrap_or((kit.trees[set as usize], TREE_SETS[set as usize].soil_only));
+            (layer, share * t.trees.clamp(0.0, MAX_DENSITY), soil)
+        };
+        let mut plants: Vec<(u16, f32)> = Vec::new();
+        let total: f32 = r.plants.iter().map(|p| p.1 as f32).sum();
+        for &(c, w) in r.plants {
+            let w = w as f32 / total.max(1.0) * if FLOWERY.contains(&c) { t.flowers.clamp(0.0, 3.0) } else { 1.0 };
+            plants.push((kit.covers[c as usize], w));
+        }
+        if r.cacti {
+            let cacti = t.extra.clamp(0.0, 1.0);
+            for p in &mut plants {
+                p.1 *= 1.0 - cacti;
+            }
+            plants.push((kit.covers[CACTI as usize], cacti));
+        }
+        plants.retain(|p| p.1 > 0.0);
+        let sum: f32 = plants.iter().map(|p| p.1).sum();
+        if sum > 0.0 {
+            for p in &mut plants {
+                p.1 /= sum;
+            }
+        } else {
+            plants.clear();
+        }
+        let bushes = if r.cacti { 0.0 } else { r.bushes * t.extra.clamp(0.0, MAX_DENSITY) };
+        let groups = t.groups.iter().filter_map(|u| kit.groups.iter().find(|g| g.0.name == u.name).map(|g| (u.weight.clamp(0.0, 1.0), g.1, g.2, g.0.near_water))).collect();
+        // Patches as large as the woods: sparse trees in small clumps.
+        let share = r.trees.map_or(0.0, |t| t.1);
+        let scale = t.scale() * if share < 0.2 { 0.35 } else { 1.0 };
+        Self { r, trees: r.trees.map(set), by_water: r.by_water.map(set), bushes, plants, plant_share: r.plant_share * t.plants.clamp(0.0, MAX_DENSITY), scale: scale.max(3.0), groups }
+    }
+}
+
 /// Everything a column's choice needs, read once for a pass.
 struct Chooser<'a> {
     reader: &'a Reader<'a>,
     settings: &'a Settings,
     sea: f32,
-    /// The recipe of each biome of the registry, by its number.
-    recipes: Vec<Recipe>,
-    /// A desert's and a badlands' recipes, for arid land whatever its
-    /// biome.
-    arid: [Recipe; 2],
+    /// The rule of each biome of the registry, by its number.
+    rules: Vec<Rule>,
+    /// A desert's and a badlands' rules, for arid land whatever its biome.
+    arid: [Rule; 2],
     grounds: Vec<Ground>,
     kit: Kit,
+    /// The trees and plants a column's annotation lets grow, by its number
+    /// (see [`VEGETATION`]).
+    vegetation: Vec<Option<(f32, f32)>>,
     /// Where structures stand: no trees nor plants there.
     taken: Vec<BlockRect>,
     woods: Patches,
@@ -430,6 +744,8 @@ struct Chooser<'a> {
     kinds: Patches,
     bush: Patches,
     canes: Patches,
+    /// Where each vegetation group grows.
+    stands: Patches,
     /// The heights of the hills, mountains and peaks over the sea.
     mountains: f32,
     peaks: f32,
@@ -438,13 +754,15 @@ struct Chooser<'a> {
 impl<'a> Chooser<'a> {
     fn new(reader: &'a Reader<'a>, rules: &crate::auto::AutoRules, reg: &Registry, sea: i32, settings: &'a Settings, kit: Kit, dim: &Dimension) -> Self {
         let seed = settings.seed;
+        let rule = |id: &str| Rule::new(recipe(id), Group::of(id), settings, &kit, reg);
         Self {
             reader,
             settings,
             sea: sea as f32,
-            recipes: reg.biomes.iter().map(|b| recipe(&b.id)).collect(),
-            arid: [recipe("minecraft:desert"), recipe("minecraft:badlands")],
+            rules: reg.biomes.iter().map(|b| rule(&b.id)).collect(),
+            arid: [rule("minecraft:desert"), rule("minecraft:badlands")],
             grounds: Ground::of_terrains(reg),
+            vegetation: vegetation_of(reg),
             kit,
             taken: dim.structures.iter().map(|s| BlockRect::new(s.min[0] - 2, s.min[2] - 2, s.max[0] + 3, s.max[2] + 3)).collect(),
             woods: Patches::new(seed, 1),
@@ -452,29 +770,40 @@ impl<'a> Chooser<'a> {
             kinds: Patches::new(seed, 3),
             bush: Patches::new(seed, 4),
             canes: Patches::new(seed, 5),
+            stands: Patches::new(seed, 6),
             mountains: rules.land.mountains,
             peaks: rules.land.peaks,
         }
     }
 
+    /// The trees and plants annotation `n` lets grow, all where it says
+    /// nothing.
+    fn vegetation(&self, n: u16) -> Option<(f32, f32)> {
+        self.vegetation.get(n as usize).copied().flatten()
+    }
+
     /// What column `(x, z)` is given, plane by plane ([`LEAVE`]: left as
-    /// it is; 0: nothing, where a family ticked has it).
-    fn choose(&self, s: &Survey, x: i32, z: i32) -> [u16; PLANES] {
+    /// it is; 0: nothing, where a family ticked has it), its vegetation
+    /// annotation being `veg` (see [`VEGETATION`]).
+    fn choose(&self, s: &Survey, x: i32, z: i32, veg: u16) -> [u16; PLANES] {
         let mut out = [LEAVE; PLANES];
         let Some(f) = s.facts(x, z) else { return out };
         let biome = if f.biome != 0 { f.biome } else { self.reader.biome(s, x, z).map_or(0, |b| b.0) };
-        let Some(r) = self.recipes.get(biome as usize) else { return out };
+        let Some(rule) = self.rules.get(biome as usize) else { return out };
         // Land mostly of sand, red sand and terracotta around is a desert
         // or a badlands whatever biome it was painted (a Terrain graph's
         // savanna on the coarse dirt of a canyon, a jungle by its river):
         // what the game grows there, no trees.
-        let r = if f.arid >= ARID_SHARE { &self.arid[f.red as usize] } else { r };
+        let rule = if f.arid >= ARID_SHARE { &self.arid[f.red as usize] } else { rule };
+        let r = &rule.r;
         if self.taken.iter().any(|t| t.contains(x, z)) {
             return out;
         }
+        let layer = self.vegetation(veg);
+        let veg = layer.unwrap_or((1.0, 1.0));
         let st = self.settings;
         let seed = st.seed;
-        let (trees, plants, water) = (st.trees.amount(), st.plants.amount(), st.water.amount());
+        let (trees, plants, water) = (st.trees.amount() * veg.0, st.plants.amount() * veg.1, st.water.amount());
         if f.depth > 0.0 {
             if st.water.on {
                 let cover = match r.water {
@@ -495,6 +824,23 @@ impl<'a> Chooser<'a> {
         }
         let ground = self.grounds.get(f.terrain as usize).copied().unwrap_or(Ground::Grass);
         let soil = matches!(ground, Ground::Grass | Ground::ForestFloor | Ground::Moss | Ground::Mud | Ground::Mycelium);
+        // The vegetation group the column grows, if any: by the water, one
+        // near water only, as much less as it is further; elsewhere the
+        // others, each over its share of the land, in patches.
+        let group = {
+            // (Land the vegetation layer says is wooded counts as by the
+            // water: a desert's palm groves.)
+            let wet = if layer.is_some_and(|v| v.0 >= 0.9) { 0.0 } else { f.water };
+            let near = rule.groups.iter().filter(|g| g.3 && wet <= BY_WATER).find(|g| grain(seed, x, z, 21) < g.0 * (1.0 - wet / (BY_WATER + 1.0)) * 2.0);
+            near.or_else(|| {
+                let at = self.stands.at(x, z, 48.0);
+                let mut sum = 0.0;
+                rule.groups.iter().filter(|g| !g.3).find(|g| {
+                    sum += g.0;
+                    at < sum
+                })
+            })
+        };
         // Sugar cane: on a bank, by water at its foot.
         let bank = st.water.on && !r.cold && f.slope < 40.0 && matches!(ground, Ground::Grass | Ground::Sand | Ground::RedSand | Ground::Mud | Ground::ForestFloor | Ground::Moss) && {
             [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| s.facts(x + dx, z + dz).is_some_and(|n| n.depth > 0.0 && (n.level - f.height).abs() < 0.5))
@@ -503,20 +849,22 @@ impl<'a> Chooser<'a> {
             out[0] = self.kit.covers[CANE as usize];
         } else if st.plants.on {
             let grows = (soil || r.any_ground) && f.slope < 50.0 && !(r.any_ground && r.plants == [(SNOW, 1)] && ground == Ground::Snow);
-            let share = r.plant_share * plants;
-            out[0] = if grows && !r.plants.is_empty() && (share >= 1.0 || grain(seed, x, z, 11) < share) {
-                let pick = self.kinds.at(x, z, 18.0);
-                let total: u32 = r.plants.iter().map(|p| p.1 as u32).sum();
-                let mut at = (pick * total as f32) as u32;
-                let mut cover = r.plants[r.plants.len() - 1].0;
-                for &(c, w) in r.plants {
-                    if at < w as u32 {
+            let share = rule.plant_share * plants;
+            let group_cover = group.and_then(|g| g.2);
+            let grows = grows || (group_cover.is_some() && f.slope < 50.0);
+            out[0] = if let Some(c) = group_cover.filter(|_| grows && (plants >= 1.0 || grain(seed, x, z, 11) < plants)) {
+                c
+            } else if grows && !rule.plants.is_empty() && (share >= 1.0 || grain(seed, x, z, 11) < share) {
+                let mut at = self.kinds.at(x, z, 18.0);
+                let mut cover = rule.plants[rule.plants.len() - 1].0;
+                for &(c, w) in &rule.plants {
+                    if at < w {
                         cover = c;
                         break;
                     }
-                    at -= w as u32;
+                    at -= w;
                 }
-                self.kit.covers[cover as usize]
+                cover
             } else {
                 0
             };
@@ -524,26 +872,30 @@ impl<'a> Chooser<'a> {
         if st.trees.on {
             out[1] = 0;
             out[2] = 0;
-            if let Some((set, share)) = r.trees {
-                let over = f.height - self.sea;
-                // Thinning out towards the tree line, none on the peaks.
-                let high = if over >= self.peaks {
-                    0.0
-                } else if over >= self.mountains {
-                    1.0 - (over - self.mountains) / (self.peaks - self.mountains).max(1.0)
-                } else {
-                    1.0
-                };
-                let stands = f.slope < 38.0 && (soil || (!TREE_SETS[set as usize].soil_only && ground == Ground::Snow));
+            let over = f.height - self.sea;
+            // Thinning out towards the tree line, none on the peaks.
+            let high = if over >= self.peaks {
+                0.0
+            } else if over >= self.mountains {
+                1.0 - (over - self.mountains) / (self.peaks - self.mountains).max(1.0)
+            } else {
+                1.0
+            };
+            let stands = |soil_only: bool| f.slope < 38.0 && (soil || (!soil_only && ground != Ground::Rock));
+            // By the water first (palms at an oasis, willows on a bank),
+            // thinning out away from it.
+            let near = rule.by_water.filter(|_| f.water <= BY_WATER).map(|(layer, share, soil_only)| (layer, share * (1.0 - f.water / (BY_WATER + 1.0)), soil_only));
+            // A group's trees in its patches, by the water for one near
+            // water, at the family's share (half of it at least).
+            let own = group.and_then(|g| g.1.map(|layer| (layer, if g.3 { 1.0 } else { rule.trees.map_or(0.5, |t| t.1.max(0.5)) }, !g.3)));
+            let choice = [own, near, rule.trees].into_iter().flatten().find(|&(_, share, soil_only)| {
                 let share = share * trees * high;
-                // A share of 2 % is clumps of a few trees here and there,
-                // one of 100 % a forest with its clearings.
-                let scale = if share < 0.2 { 14.0 } else { 56.0 };
-                if stands && share > 0.0 && self.woods.at(x, z, scale) < share {
-                    out[1] = self.kit.trees[set as usize];
-                    if r.bushes > 0.0 && self.bush.at(x, z, 24.0) < r.bushes * trees.min(1.0) {
-                        out[2] = self.kit.bushes;
-                    }
+                stands(soil_only) && share > 0.0 && self.woods.at(x, z, rule.scale) < share
+            });
+            if let Some((layer, _, _)) = choice {
+                out[1] = layer;
+                if rule.bushes > 0.0 && self.bush.at(x, z, 24.0) < rule.bushes * trees.min(1.0) {
+                    out[2] = self.kit.bushes;
                 }
             }
         }
@@ -599,7 +951,7 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
         return laid;
     }
     let mut all = reg.clone();
-    let kit = install_all(&mut all);
+    let kit = install_all(&mut all, settings);
     let base = crate::auto::base_terrain(edit.dim(), reg);
     let reader = Reader::new(rules, reg, sea).with_base(base);
     let chooser = Chooser::new(&reader, rules, reg, sea, settings, kit.clone(), edit.dim());
@@ -650,6 +1002,7 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
                     .iter()
                     .map(|&pos| {
                         let rect = pos.rect();
+                        let view = edit.dim().ground().view(pos);
                         let mut out = vec![[LEAVE; PLANES]; TILE_AREA];
                         for z in rect.z0..rect.z1 {
                             for x in rect.x0..rect.x1 {
@@ -658,7 +1011,8 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
                                 {
                                     continue;
                                 }
-                                out[local_index(x, z)] = chooser.choose(&survey, x, z);
+                                let i = local_index(x, z);
+                                out[i] = chooser.choose(&survey, x, z, view.as_ref().map_or(0, |t| t.annotations.get(i)));
                             }
                         }
                         (pos, out)
@@ -730,12 +1084,30 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
             cov.push(if (n as usize) <= reg.covers.len() || count(0, n) == 0 { n } else { install_cover(name, &mut fin) });
         }
         let coral = if (kit.coral as usize) <= reg.covers.len() || count(0, kit.coral) == 0 { kit.coral } else { install_cover(CORAL, &mut fin) };
-        Kit { trees, bushes, covers: cov, coral }
+        // A group used: its layers, and the group kept in the map.
+        let mut groups = Vec::new();
+        for (g, layer, cover) in &kit.groups {
+            let used_layer = layer.is_some_and(|n| count(1, n) + count(2, n) > 0);
+            let used_cover = cover.is_some_and(|n| count(0, n) > 0);
+            if !used_layer && !used_cover {
+                groups.push((g.clone(), *layer, *cover));
+                continue;
+            }
+            let (l, c) = crate::vegetation::install(g, &mut fin);
+            let keep = |was: Option<u16>, now: Option<u16>, used: bool, len: usize| match was {
+                Some(n) if (n as usize) <= len || !used => Some(n),
+                _ => now,
+            };
+            groups.push((g.clone(), keep(*layer, l, used_layer, reg.object_layers.len()), keep(*cover, c, used_cover, reg.covers.len())));
+        }
+        Kit { trees, bushes, covers: cov, coral, groups }
     };
-    for (&from, &to) in kit.trees.iter().zip(&fin_kit.trees).chain(std::iter::once((&kit.bushes, &fin_kit.bushes))) {
+    let group_objects = kit.groups.iter().zip(&fin_kit.groups).filter_map(|(a, b)| a.1.zip(b.1));
+    for (from, to) in kit.trees.iter().copied().zip(fin_kit.trees.iter().copied()).chain(std::iter::once((kit.bushes, fin_kit.bushes))).chain(group_objects) {
         objects[from as usize] = to;
     }
-    for (&from, &to) in kit.covers.iter().zip(&fin_kit.covers).chain(std::iter::once((&kit.coral, &fin_kit.coral))) {
+    let group_covers = kit.groups.iter().zip(&fin_kit.groups).filter_map(|(a, b)| a.2.zip(b.2));
+    for (from, to) in kit.covers.iter().copied().zip(fin_kit.covers.iter().copied()).chain(std::iter::once((kit.coral, fin_kit.coral))).chain(group_covers) {
         covers[from as usize] = to;
     }
     let moved = covers.iter().enumerate().any(|(k, &v)| k as u16 != v) || objects.iter().enumerate().any(|(k, &v)| k as u16 != v);
@@ -826,7 +1198,7 @@ pub fn preview(dim: &Dimension, reg: &Registry, rules: &crate::auto::AutoRules, 
     let step = (positions.len() / tiles.max(1)).max(1);
     let sample: Vec<TilePos> = positions.into_iter().step_by(step).take(tiles.max(1)).collect();
     let mut all = reg.clone();
-    let kit = install_all(&mut all);
+    let kit = install_all(&mut all, settings);
     let base = crate::auto::base_terrain(dim, reg);
     let reader = Reader::new(rules, reg, sea).with_base(base);
     let chooser = Chooser::new(&reader, rules, reg, sea, settings, kit, dim);
@@ -851,7 +1223,7 @@ pub fn preview(dim: &Dimension, reg: &Registry, rules: &crate::auto::AutoRules, 
                         continue;
                     }
                     n[0] += 1;
-                    let want = chooser.choose(&survey, x, z);
+                    let want = chooser.choose(&survey, x, z, tile.annotations.get(i));
                     let wet = survey.facts(x, z).is_some_and(|f| f.depth > 0.0);
                     for (k, now) in [tile.cover.get(i), tile.objects.get(i)].into_iter().enumerate() {
                         let slot = if k == 0 { Slot::Cover } else { Slot::Objects };

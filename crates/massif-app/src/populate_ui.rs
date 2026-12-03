@@ -8,7 +8,8 @@ use crate::theme::{self, Icon, Palette, RichTextExt};
 use crate::widgets::{Field, button_group, row, switch, well};
 use egui::{RichText, Ui};
 use massif_core::auto::AutoRules;
-use massif_core::populate::{Family, MAX_DENSITY, Preview, Settings, Site};
+use massif_core::populate::{Family, Group, GroupUse, MAX_DENSITY, Preview, Settings, Site, Tuning};
+use massif_core::vegetation::VegetationGroup;
 use massif_core::registry::Registry;
 use massif_core::selection::Selection;
 use massif_core::world::Dimension;
@@ -18,7 +19,47 @@ use std::sync::mpsc::{Receiver, channel};
 /// The names of the tree layers Populate adds (see
 /// [`massif_core::populate::TREE_SETS`]), as the language files know them.
 #[allow(dead_code)]
-const SETS: [&str; 5] = [tn!("Oak and birch forest"), tn!("Dark forest"), tn!("Taiga forest"), tn!("Old-growth taiga"), tn!("Snowy firs")];
+const SETS: [&str; 6] = [tn!("Oak and birch forest"), tn!("Dark forest"), tn!("Taiga forest"), tn!("Old-growth taiga"), tn!("Snowy firs"), tn!("Sparse acacias")];
+
+/// The families of biomes (see [`Group::name`]), as the language files
+/// know them.
+#[allow(dead_code)]
+const GROUPS: [&str; 12] = [
+    tn!("Plains and meadows"),
+    tn!("Forests"),
+    tn!("Taigas"),
+    tn!("Snowy lands"),
+    tn!("Jungles"),
+    tn!("Swamps"),
+    tn!("Savannas"),
+    tn!("Deserts"),
+    tn!("Badlands"),
+    tn!("Windswept hills"),
+    tn!("Cacti"),
+    tn!("Bushes"),
+];
+
+/// Where the user's own vegetation groups are kept (none in tests).
+fn presets_path() -> Option<std::path::PathBuf> {
+    if cfg!(test) { None } else { eframe::storage_dir("massif").map(|d| d.join("vegetation-groups.json")) }
+}
+
+/// The user's own vegetation groups.
+pub fn user_groups() -> Vec<VegetationGroup> {
+    presets_path().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Keep `group` among the user's own groups (in place of one of its name).
+fn keep_group(group: &VegetationGroup) -> Result<(), String> {
+    let Some(path) = presets_path() else { return Ok(()) };
+    let mut all = user_groups();
+    all.retain(|g| g.name != group.name);
+    all.push(group.clone());
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
 
 /// Tiles the preview reads at most.
 const PREVIEW_TILES: usize = 96;
@@ -38,6 +79,11 @@ pub struct PopulateForm {
     changed: Option<(f64, String)>,
     rx: Option<Receiver<Found>>,
     found: Option<Found>,
+    /// The family of biomes tuned in "By biome".
+    pub group: Group,
+    /// The vegetation groups to pick from: the map's, the user's own,
+    /// Massif's, each name once.
+    groups: Vec<VegetationGroup>,
 }
 
 /// What the dialog wants done.
@@ -59,9 +105,15 @@ pub enum Villages {
 impl PopulateForm {
     pub fn new(map: Dimension, registry: Registry, rules: AutoRules, sea: i32, last: Option<Settings>) -> Self {
         let selection = map.selection.clone();
+        let mut groups: Vec<VegetationGroup> = Vec::new();
+        for g in registry.vegetation_groups.iter().cloned().chain(user_groups()).chain(massif_core::vegetation::presets()) {
+            if !groups.iter().any(|o| o.name == g.name) {
+                groups.push(g);
+            }
+        }
         let mut settings = last.unwrap_or_default();
         settings.selection_only = selection.is_some();
-        Self { settings, map: Arc::new(map), registry: Arc::new(registry), rules: Arc::new(rules), sea, selection, made_for: None, changed: None, rx: None, found: None }
+        Self { settings, map: Arc::new(map), registry: Arc::new(registry), rules: Arc::new(rules), sea, selection, made_for: None, changed: None, rx: None, found: None, group: Group::Plains, groups }
     }
 
     /// What the preview found (for tests).
@@ -142,6 +194,97 @@ impl PopulateForm {
                 ui.add(egui::Label::new(RichText::new(note).size(11.5).color(color)).wrap());
             }
         }
+        head(ui, tr!("By biome"));
+        let (trees_on, plants_on) = (s.trees.on, s.plants.on);
+        let group = &mut self.group;
+        let reg = &self.registry;
+        let groups = &self.groups;
+        well(ui, |ui| {
+            row(ui, tr!("Biomes"), |ui| {
+                crate::widgets::combo("populate group").selected_text(crate::i18n::tr_name(group.name())).width(190.0).height(320.0).show_ui(ui, |ui| {
+                    for g in Group::ALL {
+                        ui.selectable_value(group, g, crate::i18n::tr_name(g.name()));
+                    }
+                });
+            });
+            let g = *group;
+            let t = s.tuning_mut(g);
+            let pct = |v: f64, _: std::ops::RangeInclusive<usize>| format!("{:.0}%", v * 100.0);
+            let field = |ui: &mut Ui, on: bool, v: &mut f32, max: f32| {
+                ui.add_enabled(on, Field::new(v, 0.0..=max).custom_formatter(pct).custom_parser(crate::widgets::parse_percent));
+            };
+            row(ui, tr!("Trees"), |ui| field(ui, trees_on, &mut t.trees, MAX_DENSITY));
+            row(ui, tr!("Clumping"), |ui| field(ui, trees_on, &mut t.clumping, 1.0));
+            row(ui, tr!("Tree layer"), |ui| {
+                let shown = if t.layer.is_empty() { tr!("The tree pack's").to_owned() } else { t.layer.clone() };
+                ui.add_enabled_ui(trees_on, |ui| {
+                    crate::widgets::combo("populate tree layer").selected_text(shown).width(190.0).height(320.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut t.layer, String::new(), tr!("The tree pack's"));
+                        for l in reg.object_layers.iter().filter(|l| !l.removed) {
+                            ui.selectable_value(&mut t.layer, l.name.clone(), &l.name);
+                        }
+                    });
+                });
+            });
+            row(ui, tr!("Ground plants"), |ui| field(ui, plants_on, &mut t.plants, MAX_DENSITY));
+            if !matches!(g, Group::Desert | Group::Badlands | Group::Snowy) {
+                row(ui, tr!("Flowers"), |ui| field(ui, plants_on, &mut t.flowers, 3.0));
+            }
+            if g == Group::Desert {
+                row(ui, crate::i18n::tr_name(g.extra()), |ui| field(ui, plants_on, &mut t.extra, 1.0));
+            } else {
+                row(ui, crate::i18n::tr_name(g.extra()), |ui| field(ui, trees_on, &mut t.extra, MAX_DENSITY));
+            }
+            // Its vegetation groups, each over a share of its land.
+            let mut gone = None;
+            for (k, u) in t.groups.iter_mut().enumerate() {
+                let about = groups.iter().find(|v| v.name == u.name).map(|v| {
+                    let parts: Vec<String> = v.members.iter().map(|m| format!("{} {:.0} %", crate::i18n::tr_name(m.label()), m.weight * 100.0)).collect();
+                    let near = if v.near_water { tr!(", near water only") } else { "" };
+                    format!("{}{near}", parts.join(", "))
+                });
+                row(ui, &u.name, |ui| {
+                    field(ui, trees_on || plants_on, &mut u.weight, 1.0);
+                    if crate::widgets::remove_button(ui, tr!("Take the group off")).clicked() {
+                        gone = Some(k);
+                    }
+                    if let Some(v) = groups.iter().find(|v| v.name == u.name)
+                        && ui.small_button(theme::glyph(Icon::BookmarkPlus).to_string()).on_hover_text(tr!("Keep this group among your own, for other maps")).clicked()
+                        && let Err(e) = keep_group(v)
+                    {
+                        log::warn!("vegetation group {}: {e}", v.name);
+                    }
+                });
+                if let Some(about) = about {
+                    ui.add(egui::Label::new(RichText::new(about).size(11.0).color(pal.weak)).wrap());
+                }
+            }
+            if let Some(k) = gone {
+                t.groups.remove(k);
+            }
+            row(ui, tr!("Groups"), |ui| {
+                let mut add = None;
+                crate::widgets::combo("populate add group").selected_text(tr!("Add a group…")).width(190.0).height(320.0).show_ui(ui, |ui| {
+                    for v in groups.iter().filter(|v| !t.groups.iter().any(|u| u.name == v.name)) {
+                        let label = if v.category.is_empty() { v.name.clone() } else { format!("{} · {}", v.name, crate::i18n::tr_name(&v.category)) };
+                        if ui.selectable_label(false, label).clicked() {
+                            add = Some(v.name.clone());
+                        }
+                    }
+                });
+                if let Some(name) = add {
+                    t.groups.push(GroupUse { name, weight: 0.3 });
+                }
+            });
+            let default = Tuning::of(g);
+            if *t != default {
+                row(ui, "", |ui| {
+                    if ui.small_button(tr!("Back to the defaults")).clicked() {
+                        *t = default;
+                    }
+                });
+            }
+        });
         head(ui, tr!("Where"));
         well(ui, |ui| {
             row(ui, tr!("Over"), |ui| {

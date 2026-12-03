@@ -79,6 +79,7 @@ pub mod thumbnail;
 pub mod treegen;
 pub mod treepack;
 pub mod tile;
+pub mod vegetation;
 pub mod versions;
 pub mod voxel;
 pub mod water;
