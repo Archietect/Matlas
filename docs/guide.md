@@ -2111,9 +2111,68 @@ ground or more within 48 blocks (coarse dirt aside, found on arid land as
 on green) is sand, red sand or terracotta, a column
 gets a desert's plants (more red sand and terracotta than sand: a
 badlands'), dead bushes and cacti, and no trees, even on its patches of
-coarse dirt or grass. A canyon coloured by SatMap's Badlands palette, whose
-climate the Terrain Generator gave as a savanna, or as a jungle by its
-river, stays bare.
+coarse dirt or grass, and a badlands its sparse acacias. A canyon coloured
+by SatMap's Badlands palette, whose climate the Terrain Generator gave as a
+savanna, or as a jungle by its river, stays bare.
+
+**By biome** tunes each family of biomes on its own:
+
+| Family | At first |
+|---|---|
+| Plains and meadows | Clumps of oak and birch with bushes, grass with patches of flowers; meadows have no trees |
+| Forests | Woods with clearings, bushes under the trees, grass, ferns, mushrooms (dark, birch, flower and cherry forests their own) |
+| Taigas | Spruces and firs, ferns and mushrooms |
+| Snowy lands | Snow, sparse spruces in snowy plains, firs in snowy taigas and groves, no flowers |
+| Jungles | Giants with many bushes, ferns and tall grass |
+| Swamps | Willows, thickest within 7 blocks of the water, swamp flowers |
+| Savannas | Lone acacias in tall grass and dry grass |
+| Deserts | Dead bushes and cacti (30 % of the plants), palms only within 7 blocks of water, never grass |
+| Badlands | Dead bushes, a sparse acacia here and there |
+| Windswept hills | Slender spruces, grass and ferns |
+
+- **Trees**: how many, 100 % as the game.
+- **Clumping**: from trees one by one (0 %) to woods with wide clearings
+  (100 %).
+- **Tree layer**: the tree pack's species, or one of the map's own object
+  layers (an imported schematic of palms) grown in their place.
+- **Ground plants** and **Flowers**: how much of the ground grows plants,
+  how many of them are flowers.
+- **Bushes** under the trees; in deserts, **Cacti**: the share of the
+  plants that are cacti.
+
+- **Groups**: the family's vegetation groups, each with the share of its
+  land it grows over; **Add a group…** to add one, the bin to take it off,
+  the bookmark to keep it among your own groups (kept by the app, offered
+  on every map).
+
+A **vegetation group** is a named set of what grows together, reused
+across biomes: tree pack species, the map's own object layers (imported
+palms, cherries) and plants (by their block), each with its share, its tree
+sizes (bushes, small, full grown) and its spacing (the group's layer is
+spaced by the least of its members'). A group *near water* grows only
+within 7 blocks of water, thinning out away from it; the others grow in
+patches over their share of the family's land, their trees and their plants
+together. Massif comes with:
+
+| Group | Members |
+|---|---|
+| Desert oasis (near water; the Deserts' at first, over half their banks) | Palms 60 %, dead bushes 30 %, cacti 10 % |
+| Cherry grove | Cherries 75 %, pink petals 25 % |
+| Birch copse | Birches 60 %, oaks 25 %, poppies, dandelions, oxeye daisies |
+| Spruce stand | Tall spruces 55 %, firs 30 %, ferns 15 % |
+| Acacia scrub | Acacias 45 %, small acacias 20 %, tall dry grass 35 % |
+| Swamp willows (near water) | Willows 70 %, blue orchids 10 %, grass 20 % |
+| Jungle edge | Jungle giants 50 %, bushes 30 %, ferns 20 % |
+
+A group grows as an object layer of its name and a ground cover of its
+name and "plants"; the groups a map uses are kept in it (its registry's
+`vegetation_groups`), each with a name and a category, plain data the
+Asset Library will file, sort and rename.
+
+A **Vegetation** layer (the annotation layers a real place's land cover
+paints, see [Real places](#real-places)) thins trees and plants where it
+says: none under No vegetation, only plants under Sparse vegetation, a lone
+tree here and there on Grassland.
 
 - **Over**: the whole map, or the selection by its weight (villages only
   where the whole village fits in it).
@@ -2982,6 +3041,35 @@ source under what it painted. It is kept with the map and never exported;
 the map's Reference images button shows, fades, moves or removes it like
 any other. With several images, the one shown when **Import** is pressed
 stays.
+
+**Real biomes and vegetation** (on at first, with Terrain Tiles, when the
+land is painted) reads the place's land cover from
+[ESA WorldCover](https://esa-worldcover.org/) 10 m 2021: only the squares
+of 1024 pixels the area needs are downloaded, at the resolution its scale
+calls for, and kept with the elevation tiles. Each dry column gets the
+biome of its class in its climate, the climate from its latitude and its
+real altitude (about 28 °C in the tropics, 6.5 °C less a kilometre up):
+
+| Land cover | Biome |
+|---|---|
+| Trees | Jungle, forest, birch forest, taiga or snowy taiga, from hot to cold |
+| Shrubland | Savanna, plains, snowy plains |
+| Grassland, cropland | Savanna, plains, meadow, snowy plains |
+| Built-up | Plains (no vegetation) |
+| Bare or sparse | Desert when hot, windswept hills, stony peaks when cold |
+| Snow and ice | Snowy slopes, frozen peaks |
+| Wetland, mangroves | Swamp, mangrove swamp |
+| Moss and lichen | Windswept hills, snowy plains |
+
+The sea, lakes and beaches keep their automatic biomes; the terrains are
+painted after the biomes, so a desert is sand. The edges between classes
+are made ragged by a pixel or so, as land cover is. A palette of
+annotation layers, **Vegetation** (Dense vegetation, Open vegetation,
+Grassland, Sparse vegetation, No vegetation), says how much grows on each
+column; **Populate** follows it. It is never exported: paint or erase it
+to change where trees grow. Land cover: ESA WorldCover 10 m 2021 v200,
+© ESA WorldCover project / Contains modified Copernicus Sentinel data
+(2021) processed by ESA WorldCover consortium, CC BY 4.0.
 
 ### The mask window
 

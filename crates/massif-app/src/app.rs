@@ -4457,13 +4457,14 @@ impl MassifApp {
                         self.say(ctx, msg, false, None);
                     }
                 }
-                Outcome::RealTerrain { tiles, columns, revision, dim, note } => {
+                Outcome::RealTerrain { tiles, columns, revision, dim, note, registry } => {
                     let label = tr!("Real terrain");
                     if other_map || revision != self.doc.revision || dim != self.doc.dim {
                         crate::sounds::play(Cue::Warning);
                         self.say(ctx, tr!("Relief of a real place: {meanwhile}, nothing was done", meanwhile), true, None);
                     } else {
                         self.doc.history.begin(label, dim);
+                        self.doc.history.set_settings(&mut self.doc.world, None, registry);
                         self.doc.history.edit(&mut self.doc.world, 0).replace_tiles(tiles);
                         self.doc.commit();
                         let msg = tr!("Relief of a real place: {columns} columns changed in {secs:.1} s", columns, secs);
@@ -4471,7 +4472,7 @@ impl MassifApp {
                         self.say(ctx, note.map_or_else(|| msg.clone(), |n| format!("{msg}. {n}")), false, None);
                     }
                 }
-                Outcome::RealMap { dimension, palette, resized, columns, revision, dim, note } => {
+                Outcome::RealMap { dimension, palette, resized, columns, revision, dim, note, registry } => {
                     if other_map || revision != self.doc.revision || dim != self.doc.dim {
                         crate::sounds::play(Cue::Warning);
                         self.say(ctx, tr!("Relief of a real place: {meanwhile}, nothing was done", meanwhile), true, None);
@@ -4481,7 +4482,15 @@ impl MassifApp {
                             // The terrains' new blocks in their real colours.
                             self.blocks.applied = None;
                         }
-                        self.doc.replace_dimension(dim, *dimension, palette, tr!("Real terrain"));
+                        match registry {
+                            // The vegetation layers added: the registry, the
+                            // new palette's blocks in it, with the land.
+                            Some(registry) => {
+                                let meta = massif_core::WorldMeta { palette: palette.unwrap_or_else(|| self.doc.world.meta.palette.clone()), ..self.doc.world.meta.clone() };
+                                self.doc.replace_dimension_with(dim, *dimension, meta, registry, tr!("Real terrain"));
+                            }
+                            None => self.doc.replace_dimension(dim, *dimension, palette, tr!("Real terrain")),
+                        }
                         self.map_cache.invalidate_all();
                         self.view3d.invalidate_all();
                         self.sculpt3d.invalidate_all();
@@ -9960,6 +9969,9 @@ mod palette_blocks_tests;
 #[cfg(test)]
 #[path = "doc_captures_tests.rs"]
 mod doc_captures_tests;
+#[cfg(test)]
+#[path = "real_biomes_tests.rs"]
+mod real_biomes_tests;
 #[cfg(test)]
 #[path = "ui_audit_tests.rs"]
 mod ui_audit_tests;

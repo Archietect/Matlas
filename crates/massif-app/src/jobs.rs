@@ -101,6 +101,8 @@ pub enum Outcome {
         revision: u64,
         dim: usize,
         note: Option<String>,
+        /// The map's registry with the vegetation layers added.
+        registry: Option<massif_core::registry::Registry>,
     },
     /// The same, the map made another size first: the whole dimension, to
     /// put in place of the map's in one undoable step.
@@ -114,6 +116,7 @@ pub enum Outcome {
         revision: u64,
         dim: usize,
         note: Option<String>,
+        registry: Option<massif_core::registry::Registry>,
     },
     /// Images to import as masks, each read once through, and the map's
     /// picture with the blocks it covers (when asked for).
@@ -970,6 +973,29 @@ impl Job {
             if p.pass.cancel.load(Relaxed) {
                 return Outcome::Cancelled;
             }
+            // The land cover, for real biomes and vegetation.
+            let mut cover_note = None;
+            let cover = if job.biomes && online {
+                p.fetched.store(0, Relaxed);
+                match store.land_cover(&area.bounds(), area.blocks_per_metre, &p.fetched, &p.tiles, &p.pass.cancel) {
+                    Ok(c) => {
+                        crate::startup::note(&format!("land cover: {} squares, {} downloaded, {} failed ({:?}), {}×{} px, {:.0} % with data", c.squares, c.downloaded, c.failed, c.why, c.raster.width, c.raster.height, c.raster.covered() * 100.0));
+                        if c.failed > 0 {
+                            cover_note = Some(tr!("{n} of {total} squares of land cover could not be downloaded: biomes there were left automatic", n = c.failed, total = c.squares));
+                        }
+                        Some(c.raster)
+                    }
+                    Err(e) => {
+                        cover_note = Some(tr!("No real biomes: {e}", e));
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            if p.pass.cancel.load(Relaxed) {
+                return Outcome::Cancelled;
+            }
             p.step.store(1, Relaxed);
             let mut samples = Samples::read(&area, source.as_ref(), spacing(&area, data_metres));
             samples.smooth = job.coast;
@@ -981,6 +1007,19 @@ impl Job {
             let water = (job.vertical.datum > crate::real_terrain::WATER_DATUM).then_some(job.vertical.datum);
             let prepared = samples.prepare_at(area.blocks_per_metre, square, water);
             let note = real_note(&job.name, fetched, &prepared, samples.metres.len());
+            let note = match (note, cover_note) {
+                (Some(a), Some(b)) => Some(format!("{a}. {b}")),
+                (a, b) => a.or(b),
+            };
+            // Where the map's columns are on the area: a new world centred
+            // on its middle (as `new_world` lays it), the map's from the
+            // rect's corner.
+            let new_origin = {
+                let ts = massif_core::TILE_SIZE as f64;
+                let (w, d) = (samples.nx as f64 * samples.spacing, samples.nz as f64 * samples.spacing);
+                let (tx, tz) = (((w / ts).floor() as i32).max(1), ((d / ts).floor() as i32).max(1));
+                (-(tx / 2) * massif_core::TILE_SIZE, -(tz / 2) * massif_core::TILE_SIZE)
+            };
             let Some(span) = samples.span() else {
                 return Outcome::Failed(tr!("Relief of a real place: no heights over this area").to_owned());
             };
@@ -989,9 +1028,33 @@ impl Job {
             // The sea's biomes by the place's latitude.
             let rules = massif_core::real::rules_at(&rules, area.lat);
             let painted_land = snapshot.is_none() || job.repaint;
-            let paint = |world: &mut World, history: &mut massif_core::history::History| {
+            let paint = |world: &mut World, history: &mut massif_core::history::History, origin: (i32, i32), rect: massif_core::BlockRect| {
                 let base = massif_core::auto::base_terrain(&world.dims[dim], &world.registry);
                 let reader = massif_core::auto::Reader::new(&rules, &world.registry, sea).with_base(base).with_dither(massif_core::real::PAINT_DITHER.0, massif_core::real::PAINT_DITHER.1);
+                // Real biomes: the automatic ones first (the sea's, the
+                // lakes', the beaches'), the land's from its cover over
+                // them, then the terrains each biome calls for.
+                if let Some(raster) = cover.as_ref().filter(|_| painted_land) {
+                    let mut painted = massif_core::auto::biomes_over_the_map_with(&mut history.edit(world, 0), &reader, &p.pass);
+                    if painted.cancelled {
+                        return painted;
+                    }
+                    let reg = world.registry.clone();
+                    let land = massif_core::landcover::paint(&mut history.edit(world, 0), &reg, raster, &area, origin, &fit, rect, &p.pass);
+                    crate::startup::note(&format!("land cover painted: {} columns, by class/10 {:?}", land.columns, land.classes));
+                    if land.cancelled {
+                        painted.cancelled = true;
+                        return painted;
+                    }
+                    if let Some(r) = land.registry {
+                        world.registry = r;
+                    }
+                    painted.tiles.extend(land.tiles);
+                    let terrains = massif_core::auto::paint_over_the_map_with(&mut history.edit(world, 0), &reader, &p.pass);
+                    painted.cancelled = terrains.cancelled;
+                    painted.tiles.extend(terrains.tiles);
+                    return painted;
+                }
                 let mut painted = massif_core::auto::paint_over_the_map_with(&mut history.edit(world, 0), &reader, &p.pass);
                 // A land painted from the place gets its biomes too: the sea's
                 // ocean, its lakes river, its beaches beach.
@@ -1013,7 +1076,8 @@ impl Job {
                     p.step.store(1, Relaxed);
                     let mut history = massif_core::history::History::new(1);
                     history.begin(tr!("automatic"), 0);
-                    let painted = paint(&mut world, &mut history);
+                    let everywhere = massif_core::BlockRect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX);
+                    let painted = paint(&mut world, &mut history, new_origin, everywhere);
                     drop(history);
                     if painted.cancelled {
                         return Outcome::Cancelled;
@@ -1046,8 +1110,10 @@ impl Job {
                         return Outcome::Cancelled;
                     }
                     p.step.store(2, Relaxed);
-                    let painted = paint(&mut snapshot, &mut history);
+                    let before = snapshot.registry.clone();
+                    let painted = paint(&mut snapshot, &mut history, (rect.x0, rect.z0), rect);
                     drop(history);
+                    let registry = (snapshot.registry != before).then(|| snapshot.registry.clone());
                     if painted.cancelled {
                         return Outcome::Cancelled;
                     }
@@ -1060,6 +1126,7 @@ impl Job {
                             revision,
                             dim,
                             note,
+                            registry,
                         };
                     }
                     let mut changed = written.tiles;
@@ -1075,6 +1142,7 @@ impl Job {
                         revision,
                         dim,
                         note,
+                        registry,
                     }
                 }
             }

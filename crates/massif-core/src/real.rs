@@ -58,7 +58,7 @@ pub const ATTRIBUTION: &[&str] = &[
     "New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved)",
     "Norway terrain data © Kartverket",
     "United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved",
-    "United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey",
+    "United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey",    "ESA WorldCover 10 m 2021 v200 (land cover), © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0",
 ];
 
 /// A tile of the Web Mercator grid.

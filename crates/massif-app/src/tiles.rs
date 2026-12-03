@@ -384,6 +384,189 @@ impl TileStore {
     }
 }
 
+// ------------------------------------------------------------ land cover --
+
+/// The bytes of a WorldCover tile read at its start: its header and the
+/// directories of its resolutions (see `massif_core::landcover::Cog`).
+const COG_HEAD: usize = 64 << 10;
+/// The most pixels of land cover an import reads (some 64 MB).
+const COVER_PX: usize = 64 << 20;
+
+/// What [`TileStore::land_cover`] read.
+pub struct LandCover {
+    pub raster: massif_core::landcover::Raster,
+    /// Squares of 1024 pixels read, from the web of them.
+    pub squares: usize,
+    pub downloaded: usize,
+    /// Squares that could not be had, and why the first could not.
+    pub failed: usize,
+    pub why: Option<String>,
+}
+
+impl TileStore {
+    /// The folder land cover is kept in, beside the elevation's.
+    fn cover_dir(&self) -> Option<PathBuf> {
+        self.dir.as_ref().and_then(|d| d.parent().map(|p| p.join("worldcover")))
+    }
+
+    /// Bytes `at..at + len` of the file at `url`, from the web (ranges
+    /// asked for alone), `None` where it has no such file (a tile all
+    /// sea).
+    fn range(&self, url: &str, at: u64, len: usize) -> Result<Option<Vec<u8>>, String> {
+        if !self.online || self.offline() {
+            return Err(tr!("offline").into());
+        }
+        let _turn = Turn::take(self);
+        let mut wait = Duration::from_secs(2);
+        for attempt in 0..3 {
+            match agent().get(url).header("Range", format!("bytes={}-{}", at, at + len as u64 - 1)).call() {
+                Ok(mut answer) => {
+                    let bytes = answer.body_mut().with_config().limit(32 << 20).read_to_vec().map_err(|e| e.to_string())?;
+                    // A server that sent the whole file: the part asked for.
+                    if answer.status() == 200 && bytes.len() > len {
+                        return Ok(Some(bytes[(at as usize).min(bytes.len())..(at as usize + len).min(bytes.len())].to_vec()));
+                    }
+                    return Ok(Some(bytes));
+                }
+                Err(ureq::Error::StatusCode(403 | 404)) => return Ok(None),
+                Err(ureq::Error::StatusCode(code)) if (code == 429 || code >= 500) && attempt < 2 => {
+                    std::thread::sleep(wait);
+                    wait *= 2;
+                }
+                Err(ureq::Error::StatusCode(code)) => return Err(tr!("the server answered {code}", code)),
+                Err(_) if attempt < 2 => {
+                    std::thread::sleep(wait);
+                    wait *= 2;
+                }
+                Err(e) => {
+                    *self.offline_since.lock().expect("not poisoned") = Some(Instant::now());
+                    return Err(e.to_string());
+                }
+            }
+        }
+        Err(tr!("the server stayed busy").into())
+    }
+
+    /// The bytes kept at `path`, or fetched with `get` and kept there.
+    fn kept(&self, path: Option<PathBuf>, get: impl FnOnce() -> Result<Option<Vec<u8>>, String>) -> Result<Option<Vec<u8>>, String> {
+        if let Some(p) = &path
+            && let Ok(bytes) = std::fs::read(p)
+        {
+            return Ok((!bytes.is_empty()).then_some(bytes));
+        }
+        let got = get()?;
+        if let Some(p) = &path {
+            if let Some(dir) = p.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            // A file of no bytes: the tile is not on the server.
+            let tmp = p.with_extension(format!("{}.tmp", std::process::id()));
+            if std::fs::write(&tmp, got.as_deref().unwrap_or_default()).is_ok() {
+                let _ = std::fs::rename(&tmp, p);
+            }
+        }
+        Ok(got)
+    }
+
+    /// The land cover of ESA WorldCover over `bounds`, at a resolution
+    /// fit for `blocks_per_metre`: the squares of its tiles the area needs,
+    /// from the disk or the web (`progress` hears how many are had of
+    /// `total`; stops when `cancel` is set). An error when none of it
+    /// could be had.
+    pub fn land_cover(&self, bounds: &massif_core::real::Bounds, blocks_per_metre: f64, progress: &AtomicUsize, total: &AtomicUsize, cancel: &AtomicBool) -> Result<LandCover, String> {
+        use massif_core::landcover::{Cog, Raster, decode_square, tile_name, tile_url, tiles_over};
+        let level = Raster::level_for(bounds, blocks_per_metre, COVER_PX);
+        let mut raster = Raster::new(bounds, level);
+        let root = self.cover_dir();
+        let mut jobs: Vec<(String, (i32, i32), massif_core::landcover::Level, usize)> = Vec::new();
+        let mut why = None;
+        let mut failed = 0;
+        for corner in tiles_over(bounds) {
+            let name = tile_name(corner.0, corner.1);
+            let url = tile_url(&name);
+            let dir = root.as_ref().map(|r| r.join(&name));
+            let head = match self.kept(dir.as_ref().map(|d| d.join("head.bin")), || self.range(&url, 0, COG_HEAD)) {
+                Ok(Some(h)) => h,
+                // No tile: the sea.
+                Ok(None) => continue,
+                Err(e) => {
+                    why.get_or_insert(e);
+                    failed += 1;
+                    continue;
+                }
+            };
+            let mut read = |at: u64, len: usize| -> Result<Vec<u8>, String> {
+                if at as usize + len <= head.len() {
+                    return Ok(head[at as usize..at as usize + len].to_vec());
+                }
+                self.range(&url, at, len)?.ok_or_else(|| "a tile gone from the server".to_owned())
+            };
+            let cog = match Cog::read(&mut read) {
+                Ok(c) => c,
+                Err(e) => {
+                    why.get_or_insert(e);
+                    failed += 1;
+                    continue;
+                }
+            };
+            let Some(lv) = cog.levels.get(level as usize).or(cog.levels.last()) else { continue };
+            for k in raster.squares(corner, lv) {
+                jobs.push((name.clone(), corner, lv.clone(), k));
+            }
+        }
+        total.store(jobs.len(), Ordering::Relaxed);
+        let before = self.downloaded.load(Ordering::Relaxed);
+        let next = AtomicUsize::new(0);
+        let got = Mutex::new(Vec::new());
+        let errors = Mutex::new((failed, why));
+        std::thread::scope(|s| {
+            for _ in 0..AT_ONCE {
+                s.spawn(|| {
+                    loop {
+                        if cancel.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        let n = next.fetch_add(1, Ordering::Relaxed);
+                        let Some((name, corner, lv, k)) = jobs.get(n) else { return };
+                        let path = root.as_ref().map(|r| r.join(name).join(format!("{}-{k}.bin", lv.width)));
+                        let (at, len) = (lv.offsets[*k], lv.counts[*k] as usize);
+                        let bytes = if len == 0 {
+                            Ok(None)
+                        } else {
+                            self.kept(path, || {
+                                let b = self.range(&tile_url(name), at, len);
+                                if matches!(b, Ok(Some(_))) {
+                                    self.downloaded.fetch_add(1, Ordering::Relaxed);
+                                }
+                                b
+                            })
+                        };
+                        match bytes.and_then(|b| b.map(|b| decode_square(&b, lv.square)).transpose()) {
+                            Ok(Some(px)) => got.lock().expect("not poisoned").push((*corner, lv.clone(), *k, px)),
+                            Ok(None) => {}
+                            Err(e) => {
+                                let mut errors = errors.lock().expect("not poisoned");
+                                errors.0 += 1;
+                                errors.1.get_or_insert(e);
+                            }
+                        }
+                        progress.fetch_add(1, Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+        let squares = jobs.len();
+        for (corner, lv, k, px) in got.into_inner().expect("not poisoned") {
+            raster.put(corner, &lv, k, &px);
+        }
+        let (failed, why) = errors.into_inner().expect("not poisoned");
+        if raster.covered() == 0.0 && failed > 0 {
+            return Err(tr!("the land cover could not be had: {why}", why = why.unwrap_or_default()));
+        }
+        Ok(LandCover { raster, squares, downloaded: self.downloaded.load(Ordering::Relaxed) - before, failed, why })
+    }
+}
+
 /// A turn among the requests under way.
 struct Turn<'a>(&'a TileStore);
 
@@ -617,5 +800,31 @@ mod tests {
         assert!(offline.fetch(&keys, &AtomicUsize::new(0), &AtomicBool::new(false)).is_ok_and(|f| f.failed() == 0));
         eprintln!("{:?}", search("Mont Blanc").unwrap().first());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// ESA WorldCover, by hand: `cargo test -p massif-app -- --ignored real_land_cover`.
+    #[test]
+    #[ignore = "goes online"]
+    fn real_land_cover() {
+        use massif_core::real::Area;
+        let dir = std::env::temp_dir().join(format!("massif-cover-online-{}", std::process::id())).join("terrarium");
+        let store = TileStore::new(Some(dir.clone()), true);
+        // Hilo and the slopes of Mauna Kea, a block every 4 m.
+        let area = Area { lat: 19.75, lon: -155.3, blocks_per_metre: 0.25, width: 4096, depth: 4096 };
+        let started = Instant::now();
+        let (done, total) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let cover = store.land_cover(&area.bounds(), area.blocks_per_metre, &done, &total, &AtomicBool::new(false)).unwrap();
+        let mut counts = [0usize; 256];
+        for &c in &cover.raster.classes {
+            counts[c as usize] += 1;
+        }
+        let shares: Vec<(u8, f32)> = (0..=255u8).filter(|&c| counts[c as usize] > 0).map(|c| (c, counts[c as usize] as f32 / cover.raster.classes.len() as f32)).collect();
+        eprintln!("{} squares ({} downloaded) in {:.2} s, {}×{} px of {:.1} m: {shares:?}", cover.squares, cover.downloaded, started.elapsed().as_secs_f32(), cover.raster.width, cover.raster.height, cover.raster.deg * 111_320.0);
+        assert!(counts[10] > counts.iter().sum::<usize>() / 5, "Hawaii's wet side is wooded");
+        // Again from the disk, offline.
+        let offline = TileStore::new(Some(dir.clone()), false);
+        let again = offline.land_cover(&area.bounds(), area.blocks_per_metre, &done, &total, &AtomicBool::new(false)).unwrap();
+        assert_eq!(again.raster.classes, cover.raster.classes);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 }

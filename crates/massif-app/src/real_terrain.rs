@@ -106,6 +106,9 @@ pub struct RealJob {
     pub palette: BlockPalette,
     /// How smooth the coasts are (see [`massif_core::real::Samples::smooth`]).
     pub coast: f32,
+    /// The land's biomes and a vegetation layer from ESA WorldCover (see
+    /// [`massif_core::landcover`]), where the land is painted.
+    pub biomes: bool,
 }
 
 impl std::fmt::Debug for RealJob {
@@ -192,6 +195,8 @@ pub struct RealForm {
     /// (its painted biomes, covers and objects taken off), else its painted
     /// terrains kept.
     pub repaint: bool,
+    /// Real biomes and vegetation from the land cover (online only).
+    pub biomes: bool,
     /// The block palette chosen, the one the map has (a new world's
     /// default), and those to choose from (see `App::all_palettes`).
     pub palette: BlockPalette,
@@ -232,6 +237,7 @@ impl RealForm {
             keep_size: true,
             new_size: (area.width, area.depth),
             repaint: true,
+            biomes: true,
             map_palette: palette.clone(),
             palette,
             palettes,
@@ -362,6 +368,7 @@ impl RealForm {
             repaint: self.repaint,
             palette: self.palette.clone(),
             coast: self.coast,
+            biomes: self.biomes && self.online && (self.new_world() || self.repaint),
         }
     }
 
@@ -404,7 +411,18 @@ impl RealForm {
         ui.add_space(10.0);
         if self.online {
             head(ui, tr!("Place"));
-            well(ui, |ui| self.place_rows(ui));
+            well(ui, |ui| {
+                self.place_rows(ui);
+                let paints = self.new_world() || self.repaint;
+                row(ui, tr!("Real biomes and vegetation"), |ui| {
+                    ui.add_enabled_ui(paints, |ui| {
+                        let mut on = self.biomes && paints;
+                        if switch(ui, &mut on).on_hover_text(tr!("Biomes from ESA WorldCover's land cover and the climate (forest, jungle, savanna, desert, snow…), and a Vegetation layer that Populate follows: trees where real trees are, open land kept open")).changed() {
+                            self.biomes = on;
+                        }
+                    });
+                });
+            });
             ui.add_space(10.0);
         }
         if !self.new_world() {
@@ -740,7 +758,7 @@ impl RealForm {
         let pal = Palette::of(ui);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            let lead = if self.online { tr!("Elevation: Terrain Tiles by Mapzen on AWS Open Data, from SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM and others; place search: Nominatim, © OpenStreetMap contributors.") } else { tr!("Heights from your file.") };
+            let lead = if self.online { tr!("Elevation: Terrain Tiles by Mapzen on AWS Open Data, from SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM and others; land cover: ESA WorldCover 10 m 2021 (CC BY 4.0); place search: Nominatim, © OpenStreetMap contributors.") } else { tr!("Heights from your file.") };
             ui.label(RichText::new(lead).size(11.0).color(pal.weak));
             if self.online && ui.add(egui::Button::new(RichText::new(if self.sources { tr!("Hide the sources") } else { tr!("All the sources") }).size(11.0).color(pal.accent)).frame(false)).clicked() {
                 self.sources = !self.sources;

@@ -42,6 +42,7 @@ pub mod gradient;
 pub mod graph;
 pub mod heightmap;
 pub mod keep_away;
+pub mod landcover;
 pub mod history;
 pub mod level;
 pub mod mask;
