@@ -716,8 +716,8 @@ another side stops it too.
   8K, refined**. Settings ▸ Experimental ▸ Larger terrain graphs lets the
   terrain be up to 131,072 blocks a side rather than 32,768, for Apply,
   which makes it window by window at a sample a block; the viewer stays
-  at 32K at most. What a true 16K or 32K preview would take is in
-  [viewer-high-res.md](viewer-high-res.md).
+  at 32K at most. How a terrain gets a resolution finer than a sample a block is in
+  [terrain-resolution.md](terrain-resolution.md).
 - Whether the nodes' thumbnails are in clay or in colours is the graph's
   setting **Node thumbnails**, in Node Properties with no node selected.
 - The selected node's points or line (a range's spine, peaks) show over the
