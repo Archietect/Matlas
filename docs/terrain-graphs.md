@@ -691,7 +691,12 @@ another side stops it too.
   than the terrain says what it makes instead, as **8K asked · 2K made**
   over a terrain of 2,048 blocks, and a click on that line raises the
   Terrain size to match (mountains keep their size in blocks, so the
-  terrain grows around them). A level whose
+  terrain grows around them). A graph covers the whole map unless its Terrain
+  size says otherwise: an example opened over a map takes the map's
+  size, and a graph whose Terrain size is smaller than the map (Apply
+  would write only a square in its middle) says so on the viewer, where
+  **Fit to the map** makes it as large as the map in a click. To place a
+  graph in a part of the map, give it a graph area. A level whose
   memory is more than this computer can give (three quarters of its
   memory) is greyed out, and a map that kept one is made at the finest
   level that fits. The memory grows with the samples and with the

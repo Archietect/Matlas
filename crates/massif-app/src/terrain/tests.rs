@@ -3141,3 +3141,44 @@ fn a_level_finer_than_the_terrain_says_so_and_raises_its_size() {
     assert_eq!(h.state().panel.space.size, 8192);
     assert_eq!(h.state().panel.graph.terrain.size, Some(8192));
 }
+
+/// A graph applied to a map larger than its Terrain size covered only a
+/// square in the map's middle (an example's 2,048 blocks on a map of
+/// 4,096: the rest stayed as it was). An example opened over a map now
+/// takes the map's size, so that Apply changes the ground up to all four
+/// corners; a size of its own still covers only its square.
+#[test]
+fn an_example_applied_to_a_larger_map_covers_all_of_it() {
+    let blocks = crate::blocks::BlockLibrary::default();
+    let engine = Arc::new(Engine::new(Default::default()));
+    let corners = |graph: &Graph| {
+        // 32 × 32 tiles of 128: 4,096 blocks a side, flat.
+        let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 32, tiles_z: 32, landform: massif_core::generate::Landform::Flat, ..Default::default() });
+        let mut doc = crate::doc::Document::new(world, None, 1);
+        let at = |doc: &crate::doc::Document| {
+            let r = massif_terrain::world::map_rect(doc.dimension());
+            [(r.x0 + 5, r.z0 + 5), (r.x1 - 6, r.z0 + 5), (r.x0 + 5, r.z1 - 6), (r.x1 - 6, r.z1 - 6)].map(|(x, z)| massif_core::ops::height_at(doc.dimension(), 0, x, z, massif_core::ops::Surface::Top))
+        };
+        let before = at(&doc);
+        let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
+        let mut a = super::apply::Applying::start(engine.clone(), graph, &mut doc, env, 1, false, None).unwrap();
+        loop {
+            if let Some(r) = a.step(&mut doc, &blocks, None) {
+                r.unwrap();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let after = at(&doc);
+        before.iter().zip(&after).filter(|(b, a)| b != a).count()
+    };
+    let mut panel = super::TerrainPanel::new(engine.clone());
+    panel.map_side = Some(4096);
+    let example = Graph::from_json(r#"{ "terrain": { "size": 2048 }, "nodes": {
+        "land": { "type": "noise.fbm", "params": { "scale": 300, "height": 60, "base": 90 } },
+        "out": { "type": "output.map", "inputs": { "height": "land" } } } }"#).unwrap();
+    super::library::load_example(&mut panel, example.clone());
+    assert_eq!(panel.graph.terrain.size, None, "the example takes the map's size");
+    assert_eq!(corners(&panel.graph), 4, "every corner changed");
+    assert_eq!(corners(&example), 0, "a size of its own covers its square only");
+}

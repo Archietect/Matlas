@@ -161,6 +161,9 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
 /// A resolution finer than the terrain's size makes a sample a block: says
 /// so under the quick bar, and raises the Terrain size to match in a click.
 fn raise_size(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect) {
+    if fit_to_map(p, ui, pic) {
+        return;
+    }
     let (r, size) = (p.look.resolution, p.space.size);
     let made = made_at(r, size);
     if r == 0 || made >= r || pic.width() < 300.0 || pic.height() < 120.0 {
@@ -177,6 +180,28 @@ fn raise_size(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect) {
     if to > size && resp.clicked() {
         set_terrain_size(p, to);
     }
+}
+
+/// A terrain given a size of its own smaller than the map covers only its
+/// middle when applied: says so, and fits it to the whole map in a click.
+/// An area's graph covers its area, as asked. Whether it said so.
+fn fit_to_map(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect) -> bool {
+    let (Some(map), Some(size), None) = (p.map_side, p.graph.terrain.size, p.graph_area) else { return false };
+    if size >= map || pic.width() < 300.0 || pic.height() < 120.0 {
+        return false;
+    }
+    let text = t!("The terrain covers {size} of the map's {map} blocks · Fit to the map", size = crate::home::thousands(size as i32), map = crate::home::thousands(map as i32));
+    let y = if p.viewer.as_ref().is_some_and(|v| !v.1.sharp) { 74.0 } else { 46.0 };
+    let g = ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(11.0), Color32::WHITE);
+    let pad = ui.spacing().button_padding;
+    let rect = Align2::RIGHT_TOP.anchor_size(pic.right_top() + vec2(-10.0, y), g.size() + 2.0 * pad + vec2(2.0, 0.0));
+    let resp = ui.put(rect, egui::Button::new(egui::RichText::new(text).size(11.0).color(Color32::WHITE)).wrap_mode(egui::TextWrapMode::Extend).fill(Color32::from_black_alpha(190)).corner_radius(theme::PILL).stroke(Stroke::NONE));
+    if resp.on_hover_text(t!("The graph's Terrain size is smaller than the map: Apply writes only a square in its middle and leaves the rest of the map as it is. Fit to the map makes the terrain as large as the map; its mountains keep their size in blocks.")).clicked() {
+        p.edit().terrain.size = None;
+        p.end_edit();
+        p.space.size = map;
+    }
+    true
 }
 
 /// The view's settings, at hand on the picture's top right: relief, mask
@@ -518,6 +543,7 @@ pub fn size_for(r: u32, ctx: &egui::Context) -> u32 {
 /// Sets the graph's Terrain size, as Node Properties does.
 pub fn set_terrain_size(p: &mut TerrainPanel, size: u32) {
     p.edit().terrain.size = Some(size);
+    p.end_edit();
     p.space.size = size;
 }
 

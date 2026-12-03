@@ -403,6 +403,9 @@ pub struct TerrainPanel {
     /// its square is the graph's, Live and Apply write it only. `None`:
     /// the whole map.
     pub graph_area: Option<u32>,
+    /// The open map's longer side in blocks, when it has ground: what a
+    /// graph left at the map's size covers.
+    pub map_side: Option<u32>,
     /// Whose graph the panel holds: area `id`'s own, or (`None`) the map's.
     loaded: Option<Option<u32>>,
     /// The map's graph areas, as last seen.
@@ -588,6 +591,7 @@ impl TerrainPanel {
             magnet: None,
             written: None,
             graph_area: None,
+            map_side: None,
             loaded: None,
             area_seen: 0,
             areas: Vec::new(),
@@ -799,6 +803,10 @@ impl TerrainPanel {
         }
         self.space = space;
         let dim = doc.dimension();
+        self.map_side = dim.bounds().map(|_| {
+            let r = massif_terrain::world::map_rect(dim);
+            r.width().max(r.depth()).max(1) as u32
+        });
         self.y_range = (dim.min_y, dim.max_y);
         // Another change to the document than the panel's own: the map may
         // have changed under the graph's Map nodes.
