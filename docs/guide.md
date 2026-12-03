@@ -150,7 +150,7 @@ held down, they stop at 50 % and 300 %. The size is kept for the next time
 Massif opens.
 
 **Settings ▸ Appearance ▸ Compact mode**, the first setting of the page,
-or **View ▸ Compact mode** puts the top of the window on one row, for small screens: New, Open, Save and Export, the sides, the workspaces (scrolled sideways when the window is narrow), then the map's title as a menu (World Information, Save Point, Versions, Save As) and Versions. The favourite tools leave the bar for the Tools panel, Undo and Redo for the Edit menu and ⌘Z, and the hint about maximising and moving areas goes into the workspaces' tooltip. The gaps between the panels narrow too.
+or **View ▸ Compact mode** puts the top of the window on one row, for small screens: New, Open, Save and Export, the sides, the workspaces (scrolled sideways when the window is narrow), then the map's title as a menu (World Information, Save Point, Versions, Save As) and Versions. The favourite tools leave the bar for the Tools panel, Undo and Redo for the Edit menu and ⌘Z, and the hint about maximising and moving areas goes into the workspaces' tooltip. The panels are docked flush too: square, with no gap between them or at the window's edges, neighbours sharing one line, on the World side as on the Terrain side.
 
 ### Workspaces
 

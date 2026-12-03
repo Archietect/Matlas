@@ -60,7 +60,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     p.look.back = { let c = pal.well(); [c.r(), c.g(), c.b()] };
     let painter = ui.painter_at(pic);
     // Its corners follow the card's, INSET inside them.
-    painter.rect_filled(pic, theme::nested(theme::CARD_RADIUS, INSET), pal.well());
+    painter.rect_filled(pic, theme::nested(theme::card_radius(ui.ctx()), INSET), pal.well());
     if p.look.three_d {
         three_d(p, ui, pic, &pal);
         return;
@@ -125,7 +125,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             let size = vec2(picture.size[0] as f32, picture.size[1] as f32);
             let scale = (pic.width() / size.x).min(pic.height() / size.y);
             let r = Rect::from_center_size(pic.center(), size * scale);
-            egui::Image::new((tex.id(), r.size())).corner_radius(theme::nested(theme::CARD_RADIUS, INSET)).paint_at(ui, r);
+            egui::Image::new((tex.id(), r.size())).corner_radius(theme::nested(theme::card_radius(ui.ctx()), INSET)).paint_at(ui, r);
             legend(ui, &painter, pic, picture, &pal);
             if !picture.sharp {
                 chip(&painter, pic.right_top() + vec2(-10.0, 46.0), Align2::RIGHT_TOP, t!("refining…"));

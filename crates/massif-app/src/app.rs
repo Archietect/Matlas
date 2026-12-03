@@ -40,10 +40,13 @@ const PREFS_SECTION_GAP: f32 = 14.0;
 /// right of a row that has a note before its value.
 const PREFS_NAME_W: f32 = 140.0;
 const PREFS_VALUE_W: f32 = 64.0;
-/// The gap in compact mode.
-const COMPACT_GAP: f32 = 2.0;
+/// The gap in compact mode: none, the areas overlapping by their hairline
+/// so that neighbours share one line.
+const COMPACT_GAP: f32 = -1.0;
+/// Half the width a splitter takes the pointer over, at the least.
+const SPLITTER_HALF: f32 = 3.0;
 
-/// The gap between docked panels.
+/// The gap between docked panels (negative: they overlap).
 fn gap(compact: bool) -> f32 {
     if compact { COMPACT_GAP } else { GAP }
 }
@@ -157,7 +160,7 @@ struct Settings {
     /// terrains while a terrain one is (Settings ▸ Appearance).
     map_follows_tool: bool,
     /// Compact mode: the window's commands, sides and workspaces on one row
-    /// at the top, and narrower gaps between the panels.
+    /// at the top, and square panels docked flush, one line between them.
     compact: bool,
     /// The shared folders of the maps (see `collab::DepotState`), by map.
     depots: Vec<DepotLink>,
@@ -1592,7 +1595,7 @@ impl MassifApp {
             });
         });
         ui.add_space(4.0);
-        ui.add(egui::Label::new(RichText::new(tr!("Compact mode: one bar at the top and narrower gaps between the panels, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.")).size(11.5).color(pal.weak)).wrap());
+        ui.add(egui::Label::new(RichText::new(tr!("Compact mode: one bar at the top and square panels docked flush, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.")).size(11.5).color(pal.weak)).wrap());
         ui.add_space(PREFS_SECTION_GAP);
         crate::widgets::well(ui, |ui| {
             crate::widgets::row(ui, tr!("Language"), |ui| {
@@ -5708,7 +5711,7 @@ impl MassifApp {
             // The window takes every click on it, its editor's widgets over.
             ui.interact(rect, Id::unique(("massif floating back", id)), Sense::click());
             let shadow = egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(if ui.visuals().dark_mode { 110 } else { 46 }) };
-            ui.painter().add(shadow.as_shape(rect, theme::CARD_RADIUS));
+            ui.painter().add(shadow.as_shape(rect, theme::card_radius(ui.ctx())));
             self.area(ui, frame, id, editor, rect, shown, true);
             // Its size, by the bottom right corner.
             let grip = Rect::from_min_max(rect.max - vec2(16.0, 16.0), rect.max);
@@ -5738,8 +5741,10 @@ impl MassifApp {
             crate::tour::mark(ui.ctx(), crate::tour::Target::Editor(editor), rect);
         }
         let painter = ui.painter_at(rect.expand(1.0));
+        // Rounded, or square in compact mode.
+        let radius = theme::card_radius(ui.ctx());
         // A card: its title and commands along its top, on the card itself.
-        painter.rect_filled(rect, theme::CARD_RADIUS, pal.panel);
+        painter.rect_filled(rect, radius, pal.panel);
         let header = Rect::from_min_size(rect.min, vec2(rect.width(), HEADER));
         let content = Rect::from_min_max(pos2(rect.min.x + 1.0, header.bottom()), pos2(rect.max.x - 1.0, rect.max.y - 1.0));
         let maximized = self.layout.current().maximized == Some(id);
@@ -6267,8 +6272,10 @@ impl MassifApp {
         }
         // The card's rounded corners over what its editor drew square, and
         // its hairline over that.
-        round_off(&painter, rect, theme::CARD_RADIUS as f32, pal.app_bg);
-        painter.rect_stroke(rect, theme::CARD_RADIUS, Stroke::new(1.0, pal.border), StrokeKind::Inside);
+        if radius > 0 {
+            round_off(&painter, rect, radius as f32, pal.app_bg);
+        }
+        painter.rect_stroke(rect, radius, Stroke::new(1.0, pal.border), StrokeKind::Inside);
         // The Brushes panel called from 3D Sculpt's header: outlined for a
         // moment (still, then gone: no motion).
         if editor == EditorKind::Brushes
@@ -6276,7 +6283,7 @@ impl MassifApp {
         {
             let left = BRUSHES_CALL - (ui.input(|i| i.time) - called);
             if left > 0.0 {
-                painter.rect_stroke(rect, theme::CARD_RADIUS, Stroke::new(2.0, pal.accent), StrokeKind::Inside);
+                painter.rect_stroke(rect, radius, Stroke::new(2.0, pal.accent), StrokeKind::Inside);
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
             } else {
                 self.brushes_called = None;
@@ -8604,7 +8611,8 @@ impl MassifApp {
                 .frame(egui::Frame::new().fill(pal.app_bg).inner_margin(egui::Margin { left: 12, right: 16, top: 0, bottom: 2 }))
                 .show(ui, |ui| self.workspace_tabs(ui));
         }
-        let (side, top) = if compact { (4, 0) } else { (8, 4) };
+        // Compact mode: the areas reach the window's edges.
+        let (side, top) = if compact { (0, 0) } else { (8, 4) };
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(pal.app_bg).inner_margin(egui::Margin { left: side, right: side, top, bottom: side }))
             .show(ui, |ui| {
@@ -8733,6 +8741,8 @@ impl eframe::App for MassifApp {
             self.after_device_lost();
         }
         self.dev.begin();
+        // Compact mode's square, flush areas, for every side drawn below.
+        theme::set_square(ui.ctx(), self.settings.compact);
         // GitHub's answer about new versions, once it came.
         self.updates.poll();
         // A panic in the frame is stopped here, the map kept (see
@@ -8920,6 +8930,7 @@ fn glyph_in(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
 /// pointer and when chosen, HEADER_CONTROL_H tall, rounded to follow the
 /// card's corner at HEADER_INSET, their text PAD from the card's edge.
 fn header_style(ui: &mut Ui) {
+    let radius = if theme::square(ui.ctx()) { theme::nested(0, theme::HEADER_INSET) } else { theme::HEADER_CONTROL_RADIUS };
     ui.spacing_mut().item_spacing.x = 4.0;
     ui.spacing_mut().interact_size.y = theme::HEADER_CONTROL_H;
     ui.spacing_mut().button_padding = vec2(theme::PAD - theme::HEADER_INSET, 3.0);
@@ -8928,7 +8939,7 @@ fn header_style(ui: &mut Ui) {
     w.inactive.bg_fill = Color32::TRANSPARENT;
     for state in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open, &mut w.noninteractive] {
         state.bg_stroke = Stroke::NONE;
-        state.corner_radius = egui::CornerRadius::same(theme::HEADER_CONTROL_RADIUS);
+        state.corner_radius = egui::CornerRadius::same(radius);
     }
 }
 
@@ -9605,7 +9616,7 @@ fn compute(node: &Node, rect: Rect, gap: f32, path: &mut Vec<bool>, areas: &mut 
                     (
                         Rect::from_min_max(rect.min, pos2(x - gap / 2.0, rect.max.y)),
                         Rect::from_min_max(pos2(x + gap / 2.0, rect.min.y), rect.max),
-                        Rect::from_min_max(pos2(x - gap, rect.min.y), pos2(x + gap, rect.max.y)),
+                        Rect::from_min_max(pos2(x - gap.max(SPLITTER_HALF), rect.min.y), pos2(x + gap.max(SPLITTER_HALF), rect.max.y)),
                     )
                 }
                 Dir::Column => {
@@ -9613,7 +9624,7 @@ fn compute(node: &Node, rect: Rect, gap: f32, path: &mut Vec<bool>, areas: &mut 
                     (
                         Rect::from_min_max(rect.min, pos2(rect.max.x, y - gap / 2.0)),
                         Rect::from_min_max(pos2(rect.min.x, y + gap / 2.0), rect.max),
-                        Rect::from_min_max(pos2(rect.min.x, y - gap), pos2(rect.max.x, y + gap)),
+                        Rect::from_min_max(pos2(rect.min.x, y - gap.max(SPLITTER_HALF)), pos2(rect.max.x, y + gap.max(SPLITTER_HALF))),
                     )
                 }
             };
@@ -9701,17 +9712,23 @@ fn corner_split(ui: &Ui, painter: &egui::Painter, rect: Rect, id: AreaId, corner
     );
     let handle = ui.interact(zone, Id::unique(("area corner", id, corner as u8)), Sense::drag());
     if handle.hovered() || handle.dragged() {
-        // The quarter of the card's rounded corner.
-        let r = theme::CARD_RADIUS as f32;
-        let c = pos2(if corner.left() { rect.left() + r } else { rect.right() - r }, if corner.top() { rect.top() + r } else { rect.bottom() - r });
-        let start = match corner {
-            Corner::TopRight => -FRAC_PI_2,
-            Corner::BottomRight => 0.0,
-            Corner::BottomLeft => FRAC_PI_2,
-            Corner::TopLeft => PI,
-        };
-        let arc: Vec<egui::Pos2> = (0..=8).map(|k| c + egui::Vec2::angled(start + k as f32 / 8.0 * FRAC_PI_2) * (r - 1.0)).collect();
-        painter.add(egui::Shape::line(arc, Stroke::new(2.0, pal.accent)));
+        // The quarter of the card's rounded corner, or its square one.
+        let r = theme::card_radius(ui.ctx()) as f32;
+        if r > 0.0 {
+            let c = pos2(if corner.left() { rect.left() + r } else { rect.right() - r }, if corner.top() { rect.top() + r } else { rect.bottom() - r });
+            let start = match corner {
+                Corner::TopRight => -FRAC_PI_2,
+                Corner::BottomRight => 0.0,
+                Corner::BottomLeft => FRAC_PI_2,
+                Corner::TopLeft => PI,
+            };
+            let arc: Vec<egui::Pos2> = (0..=8).map(|k| c + egui::Vec2::angled(start + k as f32 / 8.0 * FRAC_PI_2) * (r - 1.0)).collect();
+            painter.add(egui::Shape::line(arc, Stroke::new(2.0, pal.accent)));
+        } else {
+            let (sx, sy) = (if corner.left() { 1.0 } else { -1.0 }, if corner.top() { 1.0 } else { -1.0 });
+            let c = pos2(if corner.left() { rect.left() + 1.0 } else { rect.right() - 1.0 }, if corner.top() { rect.top() + 1.0 } else { rect.bottom() - 1.0 });
+            painter.add(egui::Shape::line(vec![c + vec2(0.0, sy * SIDE), c, c + vec2(sx * SIDE, 0.0)], Stroke::new(2.0, pal.accent)));
+        }
         ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
     }
     let split = |p: egui::Pos2| -> Option<(Dir, bool, f32)> {

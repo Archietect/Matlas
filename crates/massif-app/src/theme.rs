@@ -124,6 +124,21 @@ pub const CONTROL_H: f32 = 26.0;
 /// its edge ([`CARD_INSET`]) and before its text ([`PAD`]).
 pub const CARD_INSET: f32 = 6.0;
 
+/// Whether the areas are square and flush, as compact mode draws them:
+/// no rounding, no gap, one hairline between neighbours. Set each frame.
+pub fn set_square(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("massif square areas"), on));
+}
+
+pub fn square(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(egui::Id::unique("massif square areas"))).unwrap_or(false)
+}
+
+/// The radius of an area (a card): [`CARD_RADIUS`], none when square.
+pub fn card_radius(ctx: &egui::Context) -> u8 {
+    if square(ctx) { 0 } else { CARD_RADIUS }
+}
+
 /// The radius of a corner `inset` points inside a corner of radius
 /// `outer`, so that the two follow each other (concentric): `outer` less
 /// the gap between them, never under [`MIN_RADIUS`].

@@ -4189,7 +4189,7 @@
  "Water in caves": "Agua en cuevas",
  "Map cache": "Caché del mapa",
  "No dry land: the whole map is under water.": "Sin tierra seca: todo el mapa está bajo el agua.",
- "Compact mode: one bar at the top and narrower gaps between the panels, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.": "Modo compacto: una sola barra arriba y huecos más estrechos entre los paneles, para pantallas pequeñas (también en Ver ▸ Modo compacto). Tamaño de la interfaz: todo más pequeño o más grande; ⌘+ y ⌘− lo cambian en cualquier parte, ⌘0 lo restablece.",
+ "Compact mode: one bar at the top and square panels docked flush, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.": "Modo compacto: una sola barra arriba y paneles cuadrados y juntos, sin huecos, para pantallas pequeñas (también en Ver ▸ Modo compacto). Tamaño de la interfaz: todo más pequeño o más grande; ⌘+ y ⌘− lo cambian en cualquier parte, ⌘0 lo restablece.",
  "Saved as": "Guardado como",
  "{fluid}: {percent} of the map, not in the chart": "{fluid}: {percent} del mapa, fuera del gráfico",
  "{tiles} tiles, {hot_tiles} hot": "{tiles} teselas, {hot_tiles} activas",

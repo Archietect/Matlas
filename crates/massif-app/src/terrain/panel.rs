@@ -2243,12 +2243,15 @@ impl TerrainPanel {
         let pal = Palette::of(ui);
         let full = ui.available_rect_before_wrap();
         ui.painter().rect_filled(full, 0.0, pal.app_bg);
-        let gap = 6.0;
+        // Compact mode: square cards that touch, sharing one hairline, and
+        // reach the window's edges.
+        let square = theme::square(ui.ctx());
+        let (edge, gap) = if square { (0.0, -1.0) } else { (6.0, 6.0) };
         let status_h = 22.0;
         let wide = full.width() >= 980.0;
         let lib_w = if wide { 214.0 } else { 0.0 };
         let props_w = if full.width() >= 700.0 { 300.0f32.min(full.width() * 0.3) } else { 0.0 };
-        let body = Rect::from_min_max(full.min + vec2(gap, gap), full.max - vec2(gap, gap + status_h));
+        let body = Rect::from_min_max(full.min + vec2(edge, edge), full.max - vec2(edge, edge + status_h));
         let lib = Rect::from_min_size(body.min, vec2(lib_w, body.height()));
         let props = Rect::from_min_max(pos2(body.right() - props_w, body.top()), body.max);
         let mid_left = if wide { lib.right() + gap } else { body.left() };
@@ -2266,10 +2269,11 @@ impl TerrainPanel {
             }
             (true, false) => (Rect::NOTHING, Some(below)),
         };
-        let status = Rect::from_min_max(pos2(full.left() + gap + 4.0, body.bottom() + 2.0), pos2(full.right() - gap, full.bottom()));
+        let status = Rect::from_min_max(pos2(body.left() + if square { theme::PAD - 4.0 } else { 4.0 }, body.bottom() + 2.0), pos2(full.right() - edge, full.bottom()));
 
         // The divider between the viewer and the graph, dragged.
-        let divider = Rect::from_min_max(pos2(mid.left(), viewer.bottom()), pos2(mid.right(), graph.top()));
+        let (line, grab) = ((viewer.bottom() + below.top()) / 2.0, (gap / 2.0).max(3.0));
+        let divider = Rect::from_min_max(pos2(mid.left(), line - grab), pos2(mid.right(), line + grab));
         let d = ui.interact(divider, ui.scope_id().with("terrain split"), egui::Sense::drag());
         if d.hovered() || d.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
@@ -2356,10 +2360,11 @@ pub fn lowered(doc: &Graph, crumbs: &[Crumb], what: &Shown) -> Option<Shown> {
     Some(Shown { node: s.node.to_owned(), port: s.output.map(str::to_owned) })
 }
 
-/// A card of the panel: the panel's fill, a hairline, rounded; `add` in it.
+/// A card of the panel: the panel's fill, a hairline, rounded (square in
+/// compact mode); `add` in it.
 pub fn card(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui)) {
     let pal = Palette::of(ui);
-    ui.painter().rect(rect, theme::CARD_RADIUS, pal.panel, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+    ui.painter().rect(rect, theme::card_radius(ui.ctx()), pal.panel, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
     child.set_clip_rect(rect.intersect(ui.clip_rect()));
     add(&mut child);

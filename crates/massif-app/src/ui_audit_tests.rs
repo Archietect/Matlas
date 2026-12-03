@@ -81,6 +81,14 @@ fn ui_audit() {
             h.run_steps(40);
             save(&mut h, &dir, &file, None);
         }
+        // The Terrain side: its own cards, viewer and status bar.
+        let file = format!("{mode}-side-terrain");
+        if wanted(&file) {
+            h.state_mut().layout.switch_side(true);
+            h.run_steps(40);
+            save(&mut h, &dir, &file, None);
+            h.state_mut().layout.switch_side(false);
+        }
         h.state_mut().layout.activate(0);
         h.run_steps(10);
         // Every page of Settings.

@@ -101,7 +101,7 @@ pub enum Command {
     FitMap,
     /// View ▸ Show Annotations: on the map and in 3D, or hidden.
     ShowAnnotations,
-    /// View ▸ Compact mode: one bar at the top and narrower gaps, or not.
+    /// View ▸ Compact mode: one bar at the top and square panels docked flush, or not.
     CompactMode,
     /// A report of a problem to save and send (see `report`).
     ReportProblem,

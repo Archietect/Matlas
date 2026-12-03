@@ -4164,7 +4164,7 @@
  "Water in caves": "Вода в пещерах",
  "Map cache": "Кэш карты",
  "No dry land: the whole map is under water.": "Суши нет: вся карта под водой.",
- "Compact mode: one bar at the top and narrower gaps between the panels, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.": "Компактный режим: одна панель сверху и более узкие промежутки между панелями — для маленьких экранов (также в меню Вид ▸ Компактный режим). Размер интерфейса: всё мельче или крупнее; ⌘+ и ⌘− меняют его где угодно, ⌘0 возвращает.",
+ "Compact mode: one bar at the top and square panels docked flush, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.": "Компактный режим: одна панель сверху и квадратные панели вплотную, без промежутков — для маленьких экранов (также в меню Вид ▸ Компактный режим). Размер интерфейса: всё мельче или крупнее; ⌘+ и ⌘− меняют его где угодно, ⌘0 возвращает.",
  "Saved as": "Сохранено как",
  "{fluid}: {percent} of the map, not in the chart": "{fluid}: {percent} карты, не на графике",
  "{tiles} tiles, {hot_tiles} hot": "{tiles} тайлов, {hot_tiles} активных",
