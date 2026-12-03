@@ -129,6 +129,33 @@ pub struct ViewData {
     /// ground where there is none): rivers and lakes. Empty: no water but
     /// the sea.
     pub water: Vec<f32>,
+    /// What the view works out from the rest, when it is made beforehand
+    /// ([`Self::prepare`], off the app's thread): the heights brought to
+    /// [`coarse_side`] (empty: worked out at the upload), and the lowest
+    /// and highest rock.
+    pub coarse: Vec<f32>,
+    pub extent: Option<(f32, f32)>,
+}
+
+impl ViewData {
+    /// Works out beforehand what the view would work out on the app's
+    /// thread as it is shown: at 8192 samples a side, tens of ms.
+    pub fn prepare(&mut self) {
+        self.coarse = coarse_heights(&self.heights, self.n).1;
+        self.extent = Some(self.find_extent());
+    }
+
+    fn find_extent(&self) -> (f32, f32) {
+        let (lo, mut hi) = self.heights.par_iter().fold(|| (f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v))).reduce(|| (f32::MAX, f32::MIN), |x, y| (x.0.min(y.0), x.1.max(y.1)));
+        for slab in &self.slabs {
+            for &[top, bottom] in &slab.top_bottom {
+                if top - bottom > 0.5 {
+                    hi = hi.max(top);
+                }
+            }
+        }
+        (lo, hi)
+    }
 }
 
 /// Rock between two heights over the ground, at the relief's resolution.
@@ -1191,6 +1218,69 @@ struct Target {
 }
 
 /// The relief on the GPU.
+/// Bytes of a relief written to the GPU a frame: a few ms of copying.
+const UPLOAD_BUDGET: u64 = 32 << 20;
+
+/// For the measures of before and after: the relief uploaded in one frame,
+/// what is prepared worked out as it is shown, as before 1.3.1.
+#[cfg(test)]
+pub static AS_BEFORE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn as_before() -> bool {
+    #[cfg(test)]
+    return AS_BEFORE.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(test))]
+    false
+}
+
+/// A relief on its way to the GPU: its textures, and the next rows to
+/// write ([`TerrainRenderer::upload_some`]).
+struct Uploading {
+    /// The relief's data, by address.
+    key: usize,
+    coarse: Vec<f32>,
+    textures: Vec<wgpu::Texture>,
+    part: usize,
+    row: u32,
+}
+
+/// One texture of a relief: its samples, as bytes, `side` a side.
+struct UploadPart<'a> {
+    label: &'static str,
+    format: wgpu::TextureFormat,
+    bytes: &'a [u8],
+    side: u32,
+    texel: u32,
+}
+
+/// The textures of a relief, in the order of the view's bindings 1 to 10
+/// (the sampler aside): heights, colours, light, two slabs and their
+/// colours, water, coarse heights. One empty is a texture of one sample,
+/// never read.
+fn upload_parts<'a>(data: &'a ViewData, coarse: &'a [f32]) -> Vec<UploadPart<'a>> {
+    const BLANK: [u8; 8] = [0; 8];
+    let part = |label: &'static str, format: wgpu::TextureFormat, bytes: &'a [u8], texel: u32, side: usize| match bytes.is_empty() {
+        true => UploadPart { label, format, bytes: &BLANK[..texel as usize], side: 1, texel },
+        false => UploadPart { label, format, bytes, side: side as u32, texel },
+    };
+    let n = data.n;
+    let slab = |k: usize| data.slabs.get(k).map_or((&[][..], &[][..]), |s| (bytemuck::cast_slice(&s.top_bottom), bytemuck::cast_slice(&s.colors)));
+    let (s0, s0c) = slab(0);
+    let (s1, s1c) = slab(1);
+    let m = coarse_side(n);
+    vec![
+        part("massif graph heights", wgpu::TextureFormat::R32Float, bytemuck::cast_slice(&data.heights), 4, n),
+        part("massif graph colours", wgpu::TextureFormat::Rgba8UnormSrgb, bytemuck::cast_slice(&data.colors), 4, n),
+        part("massif graph light", wgpu::TextureFormat::Rg8Unorm, bytemuck::cast_slice(&data.light), 2, n),
+        part("massif graph slab", wgpu::TextureFormat::Rg32Float, s0, 8, n),
+        part("massif graph slab colours", wgpu::TextureFormat::Rgba8UnormSrgb, s0c, 4, n),
+        part("massif graph slab", wgpu::TextureFormat::Rg32Float, s1, 8, n),
+        part("massif graph slab colours", wgpu::TextureFormat::Rgba8UnormSrgb, s1c, 4, n),
+        part("massif graph water", wgpu::TextureFormat::R32Float, bytemuck::cast_slice(&data.water), 4, n),
+        part("massif graph coarse heights", wgpu::TextureFormat::R32Float, bytemuck::cast_slice(coarse), 4, if coarse.len() == m * m { m } else { 2 }),
+    ]
+}
+
 struct Relief {
     n: usize,
     group: wgpu::BindGroup,
@@ -1226,6 +1316,8 @@ pub struct TerrainRenderer {
     uniforms: wgpu::Buffer,
     sampler: wgpu::Sampler,
     relief: Option<Relief>,
+    /// A relief on its way to the GPU ([`Self::upload_some`]).
+    uploading: Option<Uploading>,
     target: Option<Target>,
     /// Half as large, drawn while the view moves.
     small: Option<Target>,
@@ -1360,84 +1452,70 @@ impl TerrainRenderer {
             uniforms,
             sampler,
             relief: None,
+            uploading: None,
             target: None,
             small: None,
             copier: crate::view_image::Copier::new(device),
         }
     }
 
-    /// Put a relief on the GPU.
-    pub fn upload(&mut self, data: &ViewData) {
-        let texture = |label: &str, format: wgpu::TextureFormat, bytes: &[u8], texel: u32| {
-            // Empty: a texture of one sample, never read.
-            let n = if bytes.is_empty() { 1 } else { data.n as u32 };
-            let blank = vec![0u8; texel as usize];
-            let bytes = if bytes.is_empty() { &blank[..] } else { bytes };
-            let t = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d {
-                    width: n,
-                    height: n,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
+    /// Put a relief on the GPU, at once.
+    pub fn upload(&mut self, data: &Arc<ViewData>) {
+        while !self.upload_some(data, u64::MAX) {}
+    }
+
+    /// Puts a relief on the GPU, about `budget` bytes a call: its textures
+    /// made at the first call, their rows written band by band, the relief
+    /// drawn until then the one before. True once it is all there (the
+    /// relief drawn from then on). A relief of 8192 samples a side is
+    /// a gigabyte: written in one frame, it held the app for a second.
+    pub fn upload_some(&mut self, data: &Arc<ViewData>, budget: u64) -> bool {
+        let key = Arc::as_ptr(data) as usize;
+        if self.uploading.as_ref().is_none_or(|u| u.key != key) {
+            let coarse = if data.coarse.is_empty() || as_before() { coarse_heights(&data.heights, data.n).1 } else { data.coarse.clone() };
+            let textures = upload_parts(data, &coarse)
+                .iter()
+                .map(|part| {
+                    self.device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some(part.label),
+                        size: wgpu::Extent3d { width: part.side, height: part.side, depth_or_array_layers: 1 },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: part.format,
+                        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                        view_formats: &[],
+                    })
+                })
+                .collect();
+            self.uploading = Some(Uploading { key, coarse, textures, part: 0, row: 0 });
+        }
+        let up = self.uploading.as_mut().expect("made above");
+        let parts = upload_parts(data, &up.coarse);
+        let mut left = budget;
+        while up.part < parts.len() {
+            let part = &parts[up.part];
+            let row_bytes = (part.side * part.texel) as u64;
+            if left < row_bytes && left != budget {
+                return false;
+            }
+            let rows = ((left / row_bytes).max(1) as u32).min(part.side - up.row);
+            let at = up.row as usize * row_bytes as usize;
             self.queue.write_texture(
-                t.as_image_copy(),
-                bytes,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(n * texel),
-                    rows_per_image: Some(n),
-                },
-                wgpu::Extent3d {
-                    width: n,
-                    height: n,
-                    depth_or_array_layers: 1,
-                },
+                wgpu::TexelCopyTextureInfo { texture: &up.textures[up.part], mip_level: 0, origin: wgpu::Origin3d { x: 0, y: up.row, z: 0 }, aspect: wgpu::TextureAspect::All },
+                &part.bytes[at..at + rows as usize * row_bytes as usize],
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_bytes as u32), rows_per_image: Some(rows) },
+                wgpu::Extent3d { width: part.side, height: rows, depth_or_array_layers: 1 },
             );
-            t.create_view(&wgpu::TextureViewDescriptor::default())
-        };
-        let heights = texture("massif graph heights", wgpu::TextureFormat::R32Float, bytemuck::cast_slice(&data.heights), 4);
-        let colors = texture("massif graph colours", wgpu::TextureFormat::Rgba8UnormSrgb, bytemuck::cast_slice(&data.colors), 4);
-        let light = texture("massif graph light", wgpu::TextureFormat::Rg8Unorm, bytemuck::cast_slice(&data.light), 2);
-        let slab = |k: usize| {
-            let s = data.slabs.get(k);
-            let shape = s.map_or(&[][..], |s| bytemuck::cast_slice(&s.top_bottom));
-            let colors = s.map_or(&[][..], |s| bytemuck::cast_slice(&s.colors));
-            (
-                texture("massif graph slab", wgpu::TextureFormat::Rg32Float, shape, 8),
-                texture("massif graph slab colours", wgpu::TextureFormat::Rgba8UnormSrgb, colors, 4),
-            )
-        };
-        let (slab0, slab0_colors) = slab(0);
-        let (slab1, slab1_colors) = slab(1);
-        let water = texture("massif graph water", wgpu::TextureFormat::R32Float, bytemuck::cast_slice(&data.water), 4);
-        let coarse = {
-            let (m, h) = coarse_heights(&data.heights, data.n);
-            let t = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("massif graph coarse heights"),
-                size: wgpu::Extent3d { width: m as u32, height: m as u32, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::R32Float,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
-            self.queue.write_texture(
-                t.as_image_copy(),
-                bytemuck::cast_slice(&h),
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(m as u32 * 4), rows_per_image: Some(m as u32) },
-                wgpu::Extent3d { width: m as u32, height: m as u32, depth_or_array_layers: 1 },
-            );
-            t.create_view(&wgpu::TextureViewDescriptor::default())
-        };
+            left = left.saturating_sub(rows as u64 * row_bytes);
+            up.row += rows;
+            if up.row == part.side {
+                up.part += 1;
+                up.row = 0;
+            }
+        }
+        let up = self.uploading.take().expect("under way");
+        let views: Vec<wgpu::TextureView> = up.textures.iter().map(|t| t.create_view(&wgpu::TextureViewDescriptor::default())).collect();
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("massif graph view"),
             layout: &self.layout,
@@ -1448,15 +1526,15 @@ impl TerrainRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&heights),
+                    resource: wgpu::BindingResource::TextureView(&views[0]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&colors),
+                    resource: wgpu::BindingResource::TextureView(&views[1]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&light),
+                    resource: wgpu::BindingResource::TextureView(&views[2]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
@@ -1464,27 +1542,27 @@ impl TerrainRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
-                    resource: wgpu::BindingResource::TextureView(&slab0),
+                    resource: wgpu::BindingResource::TextureView(&views[3]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 6,
-                    resource: wgpu::BindingResource::TextureView(&slab0_colors),
+                    resource: wgpu::BindingResource::TextureView(&views[4]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 7,
-                    resource: wgpu::BindingResource::TextureView(&slab1),
+                    resource: wgpu::BindingResource::TextureView(&views[5]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 8,
-                    resource: wgpu::BindingResource::TextureView(&slab1_colors),
+                    resource: wgpu::BindingResource::TextureView(&views[6]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 9,
-                    resource: wgpu::BindingResource::TextureView(&water),
+                    resource: wgpu::BindingResource::TextureView(&views[7]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 10,
-                    resource: wgpu::BindingResource::TextureView(&coarse),
+                    resource: wgpu::BindingResource::TextureView(&views[8]),
                 },
             ],
         });
@@ -1522,6 +1600,12 @@ impl TerrainRenderer {
             slabs: data.slabs.len().min(MAX_SLABS) as u32,
             water: data.water.len() == data.n * data.n,
         });
+            true
+    }
+
+    /// Whether a relief is on the GPU to draw.
+    pub fn has_relief(&self) -> bool {
+        self.relief.is_some()
     }
 
     pub fn ensure_target(&mut self, size: [u32; 2]) -> bool {
@@ -1750,7 +1834,7 @@ const COARSE_MAX: usize = 2048;
 /// The heights `n` a side brought to [`coarse_side`]: each sample the
 /// highest of the block of samples it stands for, so that a peak still
 /// casts its shadow.
-fn coarse_heights(h: &[f32], n: usize) -> (usize, Vec<f32>) {
+pub fn coarse_heights(h: &[f32], n: usize) -> (usize, Vec<f32>) {
     if n <= 2 || h.len() != n * n {
         return (2, vec![0.0; 4]);
     }
@@ -1875,15 +1959,7 @@ impl Default for TerrainView {
 impl TerrainView {
     /// Show a new relief.
     pub fn set(&mut self, data: Arc<ViewData>) {
-        let (lo, mut hi) = data.heights.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-        for slab in &data.slabs {
-            for &[top, bottom] in &slab.top_bottom {
-                if top - bottom > 0.5 {
-                    hi = hi.max(top);
-                }
-            }
-        }
-        self.range = (lo, hi);
+        self.range = data.extent.filter(|_| !as_before()).unwrap_or_else(|| data.find_extent());
         self.data = Some(data);
         self.uploaded = None;
     }
@@ -2069,10 +2145,20 @@ impl TerrainView {
             self.renderer = Some(renderer);
             return false;
         };
+        // A new relief goes to the card a band a frame, the one before
+        // drawn meanwhile (none before: the backdrop alone).
         if self.uploaded != Some(Arc::as_ptr(&data) as usize) {
-            renderer.upload(&data);
-            self.uploaded = Some(Arc::as_ptr(&data) as usize);
-            fresh = true;
+            if renderer.upload_some(&data, if as_before() { u64::MAX } else { UPLOAD_BUDGET }) {
+                self.uploaded = Some(Arc::as_ptr(&data) as usize);
+                fresh = true;
+            } else {
+                ui.ctx().request_repaint();
+            }
+        }
+        if !renderer.has_relief() {
+            painter.rect_filled(rect, 0, pal.canvas);
+            self.renderer = Some(renderer);
+            return false;
         }
         let u = self.uniforms(&data, rect.width() / rect.height().max(1.0), quality);
         let key = (bytemuck::bytes_of(&u).to_vec(), self.render.sea);
@@ -2205,7 +2291,7 @@ mod tests {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: limits, ..Default::default() })).unwrap();
         for n in [2048usize, 4096, 8192] {
             let heights: Vec<f32> = (0..n * n).into_par_iter().map(|k| { let (x, z) = ((k % n) as f32 / n as f32, (k / n) as f32 / n as f32); 120.0 + 80.0 * (x * 9.0).sin() * (z * 7.0).cos() + 20.0 * (x * 61.0).sin() * (z * 53.0).sin() }).collect();
-            let data = Arc::new(ViewData { n, heights, colors: vec![[150, 140, 120, 255]; n * n], light: vec![[255, 255]; n * n], size: n as f32, exaggeration: 1.0, slabs: Vec::new(), water: Vec::new() });
+            let data = Arc::new(ViewData { n, heights, colors: vec![[150, 140, 120, 255]; n * n], light: vec![[255, 255]; n * n], size: n as f32, exaggeration: 1.0, slabs: Vec::new(), water: Vec::new(), coarse: Vec::new(), extent: None });
             let mut v = TerrainView { renderer: Some(TerrainRenderer::with_samples(&device, &queue, 1)), ..Default::default() };
             let t = Instant::now();
             v.set(data.clone());

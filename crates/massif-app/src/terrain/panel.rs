@@ -379,6 +379,9 @@ pub struct TerrainPanel {
     pub thumbs: HashMap<Shown, (TextureHandle, Picture)>,
     pub viewer: Option<(TextureHandle, Picture)>,
     asked: Option<Asked>,
+    /// The previews under way were dropped as the panel went out of
+    /// sight ([`Self::unseen`]): asked again when it is drawn.
+    stopped: bool,
     pub(super) asks: u64,
     pub events: Vec<Event>,
     /// The viewer's and the graph's share of the middle column's height.
@@ -490,6 +493,33 @@ pub enum Part {
     Properties,
 }
 
+/// The terrain engine's graphics: the app's device, so that the card
+/// takes the engine's passes and the app's frames in turn, in the order
+/// they come (on a device of its own, [`own_gpu`], the card ran the
+/// engine's passes for seconds before a frame of the app's). The engine
+/// waits for the card without holding the device ([`massif_terrain::gpu::Gpu`]'s
+/// waits), so that the app's frames never wait for it.
+pub fn engine_gpu(rs: &egui_wgpu::RenderState) -> Arc<massif_terrain::gpu::Gpu> {
+    massif_terrain::gpu::Gpu::from_device(rs.device.clone(), rs.queue.clone(), rs.adapter.get_info().name)
+}
+
+/// A device of the engine's own on the app's graphics card (measured
+/// against [`engine_gpu`]); the app's when the card gives no second one.
+pub fn own_gpu(rs: &egui_wgpu::RenderState) -> Arc<massif_terrain::gpu::Gpu> {
+    let name = rs.adapter.get_info().name;
+    let desc = wgpu::DeviceDescriptor { label: Some("massif-terrain"), required_limits: rs.adapter.limits(), ..Default::default() };
+    match pollster::block_on(rs.adapter.request_device(&desc)) {
+        Ok((device, queue)) => {
+            device.on_uncaptured_error(Arc::new(|e| log::error!("terrain GPU: {e}")));
+            massif_terrain::gpu::Gpu::from_device(device, queue, name)
+        }
+        Err(e) => {
+            log::warn!("terrain GPU: no device of its own ({e}); the app's is shared");
+            engine_gpu(rs)
+        }
+    }
+}
+
 impl TerrainPanel {
     pub fn new(engine: Arc<Engine>) -> Self {
         Self {
@@ -548,6 +578,7 @@ impl TerrainPanel {
             thumbs: HashMap::new(),
             viewer: None,
             asked: None,
+            stopped: false,
             asks: 0,
             events: Vec::new(),
             split: 0.42,
@@ -594,16 +625,11 @@ impl TerrainPanel {
         }
     }
 
-    /// The app's panel: its engine on the app's graphics card, so that
-    /// tiles and pictures stay where the views draw them; on the CPU when
-    /// the app draws without wgpu.
+    /// The app's panel: its engine on the app's graphics card ([`engine_gpu`]);
+    /// on the CPU when the app draws without wgpu.
     pub fn for_app(frame: &eframe::Frame, reg: &massif_core::registry::Registry) -> Self {
         let engine = match frame.wgpu_render_state() {
-            Some(rs) => {
-                let name = rs.adapter.get_info().name;
-                let gpu = massif_terrain::gpu::Gpu::from_device(rs.device.clone(), rs.queue.clone(), name);
-                Engine::with_gpu(gpu, Default::default())
-            }
+            Some(rs) => Engine::with_gpu(engine_gpu(rs), Default::default()),
             None => Engine::new(Default::default()),
         };
         let engine = Arc::new(engine);
@@ -1321,6 +1347,21 @@ impl TerrainPanel {
 
     pub fn status(&self) -> eval::Status {
         self.previews.as_ref().map(|p| p.status()).unwrap_or_default()
+    }
+
+    /// Called by the app at each frame before drawing: when no panel of the
+    /// generator was drawn in the last frame (the user went to another
+    /// side), the previews under way are dropped, so that the engine and
+    /// the graphics card are that side's; they are asked again when a
+    /// panel is drawn. Live's work goes on.
+    pub fn unseen(&mut self, ctx: &egui::Context) {
+        let drawn = self.pass.is_some_and(|p| p + 1 >= ctx.cumulative_pass_nr());
+        if !drawn && !self.stopped && self.asked.is_some() && !self.previews_idle() {
+            self.stopped = true;
+            if let Some(p) = &self.previews {
+                p.stop();
+            }
+        }
     }
 
     /// Whether the previews are all made (for tests).
@@ -2168,10 +2209,11 @@ impl TerrainPanel {
         }
         let nodes = self.graph.nodes.len();
         let key = (revision, viewers.clone(), self.thumb_surface, nodes, self.space, thumb_px, self.env_revision, self.scope_revision);
-        if self.asked.as_ref() == Some(&key) {
+        let resume = std::mem::take(&mut self.stopped);
+        if self.asked.as_ref() == Some(&key) && !resume {
             return;
         }
-        let graph_changed = self.asked.as_ref().is_none_or(|a| a.0 != revision || a.2 != self.thumb_surface || a.3 != nodes || a.4 != self.space || a.5 != thumb_px || a.6 != self.env_revision || a.7 != self.scope_revision);
+        let graph_changed = resume || self.asked.as_ref().is_none_or(|a| a.0 != revision || a.2 != self.thumb_surface || a.3 != nodes || a.4 != self.space || a.5 != thumb_px || a.6 != self.env_revision || a.7 != self.scope_revision);
         let doc_changed = self.asked.as_ref().is_none_or(|a| a.0 != revision || a.4 != self.space || a.6 != self.env_revision);
         self.asked = Some(key);
         if graph_changed {

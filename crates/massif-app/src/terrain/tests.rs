@@ -2837,3 +2837,277 @@ fn viewer_by_regions() {
         println!("{size}: {:.1} s, {regions:?} regions, resident {before:.0} MB before, {most:.0} MB at most", t0.elapsed().as_secs_f64());
     }
 }
+
+/// The panel as the app makes it, its engine on the app's graphics card:
+/// as before 1.3.1 (`shared`: on the app's own device, the relief uploaded
+/// at once, the previews going on when the panel is not drawn) or as now
+/// ([`super::panel::engine_gpu`]). `away` draws another side instead,
+/// as when the user goes to the World tab.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Setup {
+    /// As before 1.3.1: the app's device, waits blocking in wgpu, the
+    /// relief uploaded at once, the previews going on out of sight.
+    Before,
+    /// The app's device, as now.
+    Shared,
+    /// A device of the engine's own.
+    Own,
+}
+
+struct ComputingApp {
+    panel: Option<super::TerrainPanel>,
+    graph: massif_terrain::model::Graph,
+    setup: Setup,
+    look: super::eval::ViewerLook,
+    away: bool,
+}
+
+impl eframe::App for ComputingApp {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if self.panel.is_none() {
+            crate::theme::install(ui.ctx());
+            let rs = frame.wgpu_render_state().expect("a wgpu harness");
+            let gpu = match self.setup {
+                Setup::Own => super::panel::own_gpu(rs),
+                _ => Gpu::from_device(rs.device.clone(), rs.queue.clone(), "shared".into()),
+            };
+            gpu.set_blocking_waits(self.setup == Setup::Before);
+            let mut p = super::TerrainPanel::with_graph(Arc::new(Engine::with_gpu(gpu, Default::default())), self.graph.clone());
+            p.gpu_view = Some(rs.clone());
+            p.look = self.look;
+            p.split = 0.5;
+            self.panel = Some(p);
+        }
+        let p = self.panel.as_mut().expect("made");
+        if self.setup != Setup::Before {
+            p.unseen(ui.ctx());
+        }
+        if self.away {
+            ui.label("The World side");
+        } else {
+            p.ui(ui);
+        }
+    }
+}
+
+/// Times frames (the panel drawn and the picture rendered, as a frame
+/// presented) while the viewer zooms on a graph whose sharp picture takes
+/// seconds, then the frame that leaves for another side while it is
+/// computed. Gives the worst frame while zooming, the middle one, and the
+/// frame that leaves, in ms.
+fn frames_while_computing(name: &str, size: u32, resolution: u32, three_d: bool, setup: Setup) -> Option<(f64, f64, f64, f64)> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../massif-terrain/examples/graphs").join(format!("{name}.terrain.json"));
+    let mut graph = massif_terrain::model::Graph::from_json(&std::fs::read_to_string(&path).expect("the example graph")).expect("it reads");
+    graph.terrain.size = Some(size);
+    let look = super::eval::ViewerLook { three_d, resolution, ..Default::default() };
+    crate::terrain_view::AS_BEFORE.store(setup == Setup::Before, std::sync::atomic::Ordering::Relaxed);
+    let app = ComputingApp { panel: None, graph, setup, look, away: false };
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| app);
+    let frame = |h: &mut egui_kittest::Harness<'_, ComputingApp>| {
+        let t = std::time::Instant::now();
+        h.step();
+        let stepped = t.elapsed().as_secs_f64() * 1000.0;
+        let _ = h.render();
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        if ms > 100.0
+            && let Some(p) = h.state().panel.as_ref()
+        {
+            let st = p.status();
+            eprintln!("    a frame of {ms:.0} ms: drawn in {stepped:.0} ms, rendered in {:.0} ms; the previews {} ({})", ms - stepped, if st.busy { "busy" } else { "idle" }, st.doing);
+        }
+        ms
+    };
+    h.run_steps(3);
+    let t0 = std::time::Instant::now();
+    // The whole graph made, its simulations too, frame after frame.
+    let mut first = 0.0f64;
+    loop {
+        first = first.max(frame(&mut h));
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        let p = h.state().panel.as_ref()?;
+        let sharp = p.viewer.as_ref().is_some_and(|v| v.1.sharp) || p.viewer3d.as_ref().is_some_and(|v| v.sharp);
+        if (p.previews_idle() && sharp) || t0.elapsed().as_secs() > 300 {
+            break;
+        }
+    }
+    let mut times = Vec::new();
+    // Zooming: a step of the wheel every frame for a second and a half.
+    for _ in 0..30 {
+        if let Some(p) = h.state_mut().panel.as_mut() {
+            if three_d {
+                p.look.relief *= 1.02;
+            } else {
+                p.look.span *= 0.95;
+            }
+        }
+        times.push(frame(&mut h));
+        std::thread::sleep(std::time::Duration::from_millis(16));
+    }
+    // A last zoom, then the World tab while it is computed.
+    if let Some(p) = h.state_mut().panel.as_mut() {
+        if three_d {
+            p.look.relief *= 1.02;
+        } else {
+            p.look.span *= 0.9;
+        }
+    }
+    times.push(frame(&mut h));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let busy = !h.state().panel.as_ref()?.previews_idle();
+    h.state_mut().away = true;
+    let leave = frame(&mut h);
+    let _ = busy;
+    let n = times.len();
+    let worst = times.iter().cloned().fold(0.0, f64::max);
+    times.sort_by(|a, b| a.total_cmp(b));
+    let middle = times[n / 2];
+    // Let the work in flight end before the engine goes.
+    let t1 = std::time::Instant::now();
+    while !h.state().panel.as_ref()?.previews_idle() && t1.elapsed().as_secs() < 120 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let _ = n;
+    Some((worst, middle, leave, first))
+}
+
+/// What a frame costs while the Generator Viewer computes (MASSIF_PERF):
+/// zooming on Canyon country at 4096 and 8192 samples, and leaving for the
+/// World side, with the engine on the app's device (as before) and on one
+/// of its own. `MASSIF_PERF_RUNS` runs each (best of them printed).
+#[test]
+fn viewer_frames_while_computing() {
+    if std::env::var_os("MASSIF_PERF").is_none() || Gpu::headless().is_none() {
+        return;
+    }
+    let runs = std::env::var("MASSIF_PERF_RUNS").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
+    // MASSIF_PERF_SETUP: before, shared or own; all three by default.
+    let only = std::env::var("MASSIF_PERF_SETUP").ok();
+    let modes: Vec<Setup> = [Setup::Before, Setup::Shared, Setup::Own].into_iter().filter(|s| only.as_deref().is_none_or(|v| v.split(',').any(|w| w.eq_ignore_ascii_case(&format!("{s:?}"))))).collect();
+    // MASSIF_PERF_CASE: one case alone, as "4096 2D" (the machine's memory).
+    let case = std::env::var("MASSIF_PERF_CASE").ok();
+    for resolution in [4096, 8192] {
+        for three_d in [false, true] {
+            if case.as_deref().is_some_and(|c| c != format!("{resolution} {}", if three_d { "3D" } else { "2D" })) {
+                continue;
+            }
+            for &setup in &modes {
+                let mut best: Option<(f64, f64, f64, f64)> = None;
+                for _ in 0..runs {
+                    let Some(r) = frames_while_computing("canyon-country", resolution, resolution, three_d, setup) else { continue };
+                    eprintln!("  run: zooming worst {:.0} ms, middle {:.0} ms; leaving {:.0} ms; making the graph worst {:.0} ms", r.0, r.1, r.2, r.3);
+                    best = Some(match best {
+                        Some(b) => (b.0.min(r.0), b.1.min(r.1), b.2.min(r.2), b.3.min(r.3)),
+                        None => r,
+                    });
+                }
+                if let Some(b) = best {
+                    eprintln!("canyon-country {resolution} {} {:?}: zooming: worst frame {:.0} ms, middle {:.0} ms; leaving for World {:.0} ms; making the graph: worst frame {:.0} ms (best of {runs})", if three_d { "3D" } else { "2D" }, setup, b.0, b.1, b.2, b.3);
+                }
+            }
+        }
+    }
+}
+
+/// A deliberately slow node's work on the engine's graphics card, as a
+/// simulation does it: `passes` passes of `iterations` steps for each of
+/// 1,024 samples, submitted one after the other through the engine
+/// ([`Gpu::submit`]), then waited for. Gives how long it took.
+fn slow_passes(gpu: &Gpu, iterations: u32, passes: usize) -> std::time::Duration {
+    const SOURCE: &str = "@group(0) @binding(0) var<storage, read_write> v: array<f32>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    var x = v[id.x];
+    let n = u32(v[1024]);
+    for (var i = 0u; i < n; i++) { x = fract(x * 1.0001 + 0.37); }
+    v[id.x] = x;
+}";
+    use wgpu::util::DeviceExt;
+    let pipeline = gpu.compute("test slow pass", SOURCE, "main").expect("the card takes it");
+    let mut data = vec![0.5f32; 1025];
+    data[1024] = iterations as f32;
+    let buffer = gpu.device().create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("test slow pass"), contents: bytemuck::cast_slice(&data), usage: wgpu::BufferUsages::STORAGE });
+    let group = gpu.device().create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipeline.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }] });
+    let t = std::time::Instant::now();
+    for _ in 0..passes {
+        let mut enc = gpu.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("test slow pass") });
+        {
+            let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: None, timestamp_writes: None });
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.dispatch_workgroups(16, 1, 1);
+        }
+        gpu.submit(enc.finish());
+    }
+    gpu.wait();
+    t.elapsed()
+}
+
+/// The frames drawn while the engine's card runs about a second of a slow
+/// node's passes, 20 ms each, and its thread waits for them, as an
+/// evaluation of a heavy node does: how many, the longest, in ms, and how
+/// long the node's work took.
+fn frames_during_slow_pass(setup: Setup) -> Option<(usize, f64, f64)> {
+    let mut graph = example("m2-archipelago");
+    graph.terrain.size = Some(1024);
+    let look = super::eval::ViewerLook { three_d: false, ..Default::default() };
+    let app = ComputingApp { panel: None, graph, setup, look, away: false };
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| app);
+    h.run_steps(3);
+    let t0 = std::time::Instant::now();
+    while !h.state().panel.as_ref()?.previews_idle() && t0.elapsed().as_secs() < 60 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let gpu = h.state().panel.as_ref()?.engine()?.gpu()?.clone();
+    // Passes of about 20 ms, whatever the card: a second of them.
+    let probe = slow_passes(&gpu, 100_000, 1).as_secs_f64().max(1e-4);
+    let iterations = ((100_000.0 * 0.02 / probe) as u32).clamp(1_000, 50_000_000);
+    let busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (g, b) = (gpu.clone(), busy.clone());
+    let worker = std::thread::spawn(move || {
+        let took = slow_passes(&g, iterations, 50);
+        b.store(false, std::sync::atomic::Ordering::SeqCst);
+        took
+    });
+    let (mut frames, mut worst) = (0, 0.0f64);
+    while busy.load(std::sync::atomic::Ordering::SeqCst) {
+        if let Some(p) = h.state_mut().panel.as_mut() {
+            p.look.span *= 0.98;
+        }
+        let t = std::time::Instant::now();
+        h.step();
+        let _ = h.render();
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        // The frame the pass ended in is the pass's.
+        if busy.load(std::sync::atomic::Ordering::SeqCst) {
+            frames += 1;
+            worst = worst.max(ms);
+        }
+    }
+    let took = worker.join().ok()?.as_secs_f64() * 1000.0;
+    Some((frames, worst, took))
+}
+
+/// The UI's frame does not wait for an evaluation under way: while the
+/// engine's card runs a slow node's passes for about a second and the
+/// engine's thread waits for them, the panel keeps drawing frames, each
+/// well under the node's time. As before 1.3.1 (all the passes queued at
+/// once, the engine waiting for the card blocking in wgpu), a frame
+/// waited for the whole node.
+#[test]
+fn the_ui_frame_does_not_wait_on_a_running_evaluation() {
+    if Gpu::headless().is_none() {
+        return;
+    }
+    let Some((frames, worst, took)) = frames_during_slow_pass(Setup::Shared) else { return };
+    eprintln!("now: {frames} frames during a slow node of {took:.0} ms, the longest {worst:.0} ms");
+    if std::env::var_os("MASSIF_PERF").is_some() {
+        for setup in [Setup::Before, Setup::Own] {
+            if let Some((f, w, t)) = frames_during_slow_pass(setup) {
+                eprintln!("{setup:?}: {f} frames during a slow node of {t:.0} ms, the longest {w:.0} ms");
+            }
+        }
+    }
+    assert!(took > 300.0, "the node is slow enough to tell ({took:.0} ms)");
+    assert!(frames >= 5, "frames drawn during the node: {frames} in {took:.0} ms");
+    assert!(worst < 250.0, "the longest frame during the node: {worst:.0} ms (the node {took:.0} ms)");
+}

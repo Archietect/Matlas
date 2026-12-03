@@ -213,7 +213,7 @@ impl<'a> Kit<'a> {
     /// Submits what is recorded.
     pub fn flush(&mut self) {
         if let Some(enc) = self.enc.take() {
-            self.g.queue().submit([enc.finish()]);
+            self.g.submit(enc.finish());
         }
         self.queued = 0;
     }

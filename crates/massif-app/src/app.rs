@@ -8438,6 +8438,9 @@ impl MassifApp {
             p.view3d.camera = Default::default();
         }
         self.poll_terrain_apply(&ctx);
+        if let Some(p) = &mut self.terrain_panel {
+            p.unseen(&ctx);
+        }
         // A save point open read-only keeps as it is.
         if self.doc.take_back() {
             self.map_cache.invalidate_all();

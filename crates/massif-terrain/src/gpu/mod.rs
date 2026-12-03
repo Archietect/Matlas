@@ -23,6 +23,14 @@ pub const TILE_BYTES: u64 = (TILE * TILE * 4) as u64;
 /// Tile buffers kept for reuse at most, per size.
 const POOL_MAX: usize = 1024;
 
+/// Whether a readback's result came (a `Cell` cannot be looked into).
+fn got_some<T>(c: &std::cell::Cell<Option<T>>) -> bool {
+    let v = c.take();
+    let some = v.is_some();
+    c.set(v);
+    some
+}
+
 /// What a storage buffer the terrain makes can be used for.
 pub const STORAGE: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE.union(wgpu::BufferUsages::COPY_SRC).union(wgpu::BufferUsages::COPY_DST);
 
@@ -94,7 +102,17 @@ pub struct Gpu {
     stand_in: wgpu::Buffer,
     /// Uniform blocks are this many bytes apart.
     align: u64,
+    /// Waits for the card by blocking in wgpu, as before 1.3.1 (for the
+    /// measures of before and after): see [`Gpu::wait_for`].
+    blocking: std::sync::atomic::AtomicBool,
+    /// Submissions the card has not finished ([`Gpu::submit`]).
+    in_flight: Arc<std::sync::atomic::AtomicUsize>,
 }
+
+/// Submissions of the engine's on their way to the card at most: one
+/// running, one queued behind it, so that the card never waits for the
+/// engine and a frame of the app's waits for two at most.
+const IN_FLIGHT: usize = 2;
 
 impl std::fmt::Debug for Gpu {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -123,7 +141,7 @@ impl Gpu {
     pub fn from_device(device: wgpu::Device, queue: wgpu::Queue, name: String) -> Arc<Self> {
         let stand_in = device.create_buffer(&wgpu::BufferDescriptor { label: Some("terrain stand-in"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
         let align = device.limits().min_uniform_buffer_offset_alignment.max(16) as u64;
-        Arc::new(Self { device, queue, name, pipelines: Mutex::default(), refused: Mutex::default(), pool: Pool::default(), stand_in, align })
+        Arc::new(Self { device, queue, name, pipelines: Mutex::default(), refused: Mutex::default(), pool: Pool::default(), stand_in, align, blocking: Default::default(), in_flight: Default::default() })
     }
 
     pub fn name(&self) -> &str {
@@ -257,13 +275,19 @@ impl Gpu {
                 enc.copy_buffer_to_buffer(b, 0, &staging, at, b.size());
                 at += b.size();
             }
-            self.queue.submit([enc.finish()]);
+            self.submit(enc.finish());
             let (tx, rx) = std::sync::mpsc::channel();
             staging.map_async(wgpu::MapMode::Read, .., move |r| {
                 let _ = tx.send(r);
             });
-            let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
-            match rx.recv() {
+            let got = std::cell::Cell::new(None);
+            self.wait_for(|| {
+                if let Ok(r) = rx.try_recv() {
+                    got.set(Some(r));
+                }
+                got_some(&got)
+            });
+            match got.into_inner().or_else(|| rx.recv().ok()).ok_or(()) {
                 Ok(Ok(())) => {
                     let view = staging.get_mapped_range(..).expect("mapped");
                     let all: &[f32] = bytemuck::cast_slice(&view);
@@ -324,7 +348,7 @@ impl Gpu {
                 pass.dispatch_workgroups(TILE / 16, TILE / 16, 1);
             }
         }
-        self.queue.submit([enc.finish()]);
+        self.submit(enc.finish());
         if let Some(e) = pollster::block_on(scope.pop()) {
             self.refuse(name, e);
             return None;
@@ -332,8 +356,57 @@ impl Gpu {
         Some(made)
     }
 
-    /// Waits for what was submitted (for timings).
+    /// Submits work for the card, once fewer than [`IN_FLIGHT`] of the
+    /// engine's submissions are still on their way. On the app's device the
+    /// card runs one queue, in order: a simulation submitting all its steps
+    /// at once put seconds of work ahead of the app's next frame, which
+    /// waited for all of it. Use it rather than the queue's own `submit`.
+    pub fn submit(&self, work: wgpu::CommandBuffer) {
+        use std::sync::atomic::Ordering::SeqCst;
+        if !self.blocking.load(std::sync::atomic::Ordering::Relaxed) {
+            self.wait_for(|| self.in_flight.load(SeqCst) < IN_FLIGHT);
+        }
+        self.in_flight.fetch_add(1, SeqCst);
+        self.queue.submit([work]);
+        let left = self.in_flight.clone();
+        self.queue.on_submitted_work_done(move || {
+            left.fetch_sub(1, SeqCst);
+        });
+    }
+
+    /// Waits for what was submitted.
     pub fn wait(&self) {
-        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let d = done.clone();
+        self.queue.on_submitted_work_done(move || d.store(true, std::sync::atomic::Ordering::SeqCst));
+        self.wait_for(|| done.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    /// Waits until `done`, asking the card how it goes every fraction of a
+    /// millisecond. A wait in wgpu holds a lock of the device's for as
+    /// long as the card works, and on the app's device (the views'), that
+    /// lock is wanted by every frame as soon as a texture is let go: the
+    /// app stood still for as long as a simulation's pass ran. Asked this
+    /// way, the lock is held a moment at a time.
+    fn wait_for(&self, done: impl Fn() -> bool) {
+        if self.blocking.load(std::sync::atomic::Ordering::Relaxed) {
+            let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+            return;
+        }
+        let mut nap = std::time::Duration::from_micros(50);
+        loop {
+            // A card lost: nothing more will come.
+            if self.device.poll(wgpu::PollType::Poll).is_err() || done() {
+                return;
+            }
+            std::thread::sleep(nap);
+            nap = (nap * 2).min(std::time::Duration::from_micros(500));
+        }
+    }
+
+    /// Waits for the card blocking in wgpu, as before 1.3.1 (for the
+    /// measures of before and after).
+    pub fn set_blocking_waits(&self, on: bool) {
+        self.blocking.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 }

@@ -264,7 +264,7 @@ fn shade_gpu(gpu: &Gpu, relief: &Relief, overlay: Option<Overlay>, surface: Surf
         pass.set_bind_group(0, &bind, &[]);
         pass.dispatch_workgroups((size[0] as u32).div_ceil(16), (size[1] as u32).div_ceil(16), 1);
     }
-    gpu.queue().submit([enc.finish()]);
+    gpu.submit(enc.finish());
     let words = gpu.download_buffers(&[&out]).pop()?;
     let mut px = Vec::with_capacity(size[0] * size[1] * 4);
     for v in words.iter().take(size[0] * size[1]) {

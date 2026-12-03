@@ -482,7 +482,7 @@ fn thermal_gpu(g: &Gpu, ctx: &Ctx, inputs: &[Option<&GpuGrid>], cancel: &(dyn Fn
     // The input copied to `a`; then a → b, b → a…
     let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("thermal") });
     enc.copy_buffer_to_buffer(&src.buffer, 0, &a.buffer, 0, bytes);
-    g.queue().submit([enc.finish()]);
+    g.submit(enc.finish());
     let groups = [
         (group(&excess, &a.buffer, None), group(&gather, &a.buffer, Some(&b.buffer))),
         (group(&excess, &b.buffer, None), group(&gather, &b.buffer, Some(&a.buffer))),
@@ -507,7 +507,7 @@ fn thermal_gpu(g: &Gpu, ctx: &Ctx, inputs: &[Option<&GpuGrid>], cancel: &(dyn Fn
                 pass.dispatch_workgroups(wg, wg, 1);
             }
         }
-        g.queue().submit([enc.finish()]);
+        g.submit(enc.finish());
         done = (done + 16).min(iterations);
     }
     let worn = if iterations.is_multiple_of(2) { a } else { b };
@@ -522,7 +522,7 @@ fn thermal_gpu(g: &Gpu, ctx: &Ctx, inputs: &[Option<&GpuGrid>], cancel: &(dyn Fn
         pass.dispatch_workgroups(wg, wg, 1);
     }
     enc.copy_buffer_to_buffer(&shed, 0, &out_talus.buffer, 0, bytes);
-    g.queue().submit([enc.finish()]);
+    g.submit(enc.finish());
     if let Some(e) = pollster::block_on(scope.pop()) {
         g.refuse("erosion.thermal", e);
         return None;

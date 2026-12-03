@@ -125,7 +125,16 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             let size = vec2(picture.size[0] as f32, picture.size[1] as f32);
             let scale = (pic.width() / size.x).min(pic.height() / size.y);
             let r = Rect::from_center_size(pic.center(), size * scale);
-            egui::Image::new((tex.id(), r.size())).corner_radius(theme::nested(theme::card_radius(ui.ctx()), INSET)).paint_at(ui, r);
+            // Made for another window (a zoom or a move since): drawn where
+            // that part of the terrain now lies, until the new one comes.
+            let (made, now) = (picture.window, p.look.window);
+            let at = |m: f32, n0: f32, n1: f32, lo: f32, len: f32| lo + (m - n0) / (n1 - n0).max(1e-6) * len;
+            let placed = Rect::from_min_max(pos2(at(made[0], now[0], now[2], r.left(), r.width()), at(made[1], now[1], now[3], r.top(), r.height())), pos2(at(made[2], now[0], now[2], r.left(), r.width()), at(made[3], now[1], now[3], r.top(), r.height())));
+            let shown = placed.intersect(r);
+            if shown.is_positive() {
+                let uv = Rect::from_min_max(pos2((shown.left() - placed.left()) / placed.width(), (shown.top() - placed.top()) / placed.height()), pos2((shown.right() - placed.left()) / placed.width(), (shown.bottom() - placed.top()) / placed.height()));
+                egui::Image::new((tex.id(), shown.size())).uv(uv).corner_radius(theme::nested(theme::card_radius(ui.ctx()), INSET)).paint_at(ui, shown);
+            }
             legend(ui, &painter, pic, picture, &pal);
             if !picture.sharp {
                 chip(&painter, pic.right_top() + vec2(-10.0, 46.0), Align2::RIGHT_TOP, t!("refining…"));

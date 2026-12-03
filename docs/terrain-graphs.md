@@ -651,7 +651,11 @@ around it. **Clay** shows the shape alone, in neutral grey, as Gaea does;
 **Colours** shows the ground's colours (the Albedo reaching it, or tints
 by height when there is none). A mask shows in amber over the relief it
 comes from; a colour, a terrain or a biome as its colours on that relief.
-A picture comes coarse first, then sharp.
+A picture comes coarse first, then sharp. It is made beside the rest of
+Massif: the interface answers while it is computed, a zoom or a move in
+2D shows the last picture where that part of the terrain now lies until
+the new one comes, a newer view stops the work under way, and going to
+another side stops it too.
 
 - 2D: drag to move, scroll to zoom around the pointer, double-click to see
   the whole terrain again.

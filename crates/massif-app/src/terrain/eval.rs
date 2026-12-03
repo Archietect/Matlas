@@ -119,6 +119,10 @@ pub struct Picture {
     /// and the exaggeration it reads best at (times the look's relief).
     pub relief: Option<Arc<crate::terrain_view::ViewData>>,
     pub auto: f32,
+    /// In 2D, the part of the terrain the picture shows (the look's
+    /// window when it was asked for), so that it is drawn where it lies
+    /// while a newer one is made.
+    pub window: [f32; 4],
 }
 
 /// What a thread reports of its work.
@@ -171,6 +175,13 @@ impl Previews {
         self.shared.generation.store(req.revision, Ordering::SeqCst);
         *self.shared.job.lock().expect("lock") = Some(req);
         self.shared.wake.notify_one();
+    }
+
+    /// Drops what was asked: the work under way stops at its next node,
+    /// or as soon as the engine checks (a simulation between its steps).
+    pub fn stop(&self) {
+        self.shared.generation.store(u64::MAX - 1, Ordering::SeqCst);
+        *self.shared.job.lock().expect("lock") = None;
     }
 
     /// The pictures made since the last call.
@@ -276,10 +287,14 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
         }
         let t0 = Instant::now();
         let mut relief_x = 1.0;
+        let mut window = [0.0, 0.0, 1.0, 1.0];
         let (what, viewer, sharp, made) = match step {
             Step::Viewer { k, sharp } => {
                 let (slot, what, look) = req.viewers[k].clone();
                 relief_x = look.relief;
+                if !look.three_d {
+                    window = look.window;
+                }
                 let samples = match (sharp, look.resolution) {
                     (false, _) => 160,
                     (true, 0) => (look.size[0].max(look.size[1]) as u32).clamp(256, 1024),
@@ -298,7 +313,7 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                 {
                     let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / look.relief);
                     let ms = t0.elapsed().as_secs_f64() * 1000.0;
-                    made_for.push((what.clone(), look, samples, Picture { revision, what: what.clone(), viewer: None, sharp, size: *size, rgba: rgba.clone(), range: *range, kind: *kind, ms, relief: relief.clone(), auto }));
+                    made_for.push((what.clone(), look, samples, Picture { revision, what: what.clone(), viewer: None, sharp, size: *size, rgba: rgba.clone(), range: *range, kind: *kind, ms, relief: relief.clone(), auto, window }));
                 }
                 (what.clone(), Some(slot), sharp, made)
             }
@@ -316,7 +331,7 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 shared.status.lock().expect("lock").last_ms = ms;
                 let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / relief_x);
-                push(Picture { revision, what, viewer, sharp, size, rgba, range, kind, ms, relief, auto });
+                push(Picture { revision, what, viewer, sharp, size, rgba, range, kind, ms, relief, auto, window });
             }
             Ok(None) => {}
             Err(e) => {
@@ -648,7 +663,10 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
                 }
             }
         }
-        let data = relief_3d(&heights, colors.as_ref(), ov, surface, sea, c.space.size as f32, exaggeration, &extra);
+        let mut data = relief_3d(&heights, colors.as_ref(), ov, surface, sea, c.space.size as f32, exaggeration, &extra);
+        // What the view works out as it shows it, here rather than on the
+        // app's thread.
+        data.prepare();
         return Ok(Some(([0, 0], Vec::new(), range, Some(kind), Some(Arc::new(data)))));
     }
     let (size, shade_look) = match look {
@@ -794,6 +812,8 @@ fn relief_3d(heights: &Grid, colors: Option<&Grid>, overlay: Option<Overlay>, su
             .filter(|g| g.rect.w == heights.rect.w)
             .map(|g| (0..n * n).map(|i| { let k = (i / n) * w + i % n; if g.data[k] > heights.data[k] + 0.01 { g.data[k] } else { -1.0e4 } }).collect())
             .unwrap_or_default(),
+        coarse: Vec::new(),
+        extent: None,
     }
 }
 
