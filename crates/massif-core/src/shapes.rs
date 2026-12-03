@@ -548,6 +548,10 @@ pub struct Column {
     pub terrain: TerrainId,
     /// A slab chosen by hand (the Smoothing brush), whatever the block.
     pub block: Option<BlockId>,
+    /// The level of the water on the column ([`crate::tile::Tile::fluid`]):
+    /// a piece in a block under it is waterlogged, the shallowest step of
+    /// layered ground under a lake's waterline included.
+    pub water: i16,
 }
 
 /// The piece of a column, of the shapes it `may` use (those allowed and
@@ -695,7 +699,7 @@ pub fn plan_tile(dim: &Dimension, settings: &SmoothSettings, pos: TilePos) -> Ve
                     diag |= 1 << k;
                 }
             }
-            out.push(Column { cell: i as u16, y1, eighths, up, diag, cliff, terrain: TerrainId(here.terrain.get(i)), block });
+            out.push(Column { cell: i as u16, y1, eighths, up, diag, cliff, terrain: TerrainId(here.terrain.get(i)), block, water: here.fluid.get(i) });
         }
     }
     out
@@ -786,7 +790,7 @@ mod tests {
 
     #[test]
     fn the_shape_follows_the_precise_height() {
-        let c = |e: u8, up: u8, diag: u8, cliff: u8| Column { cell: 0, y1: 64, eighths: e, up, diag, cliff, terrain: TerrainId(0), block: None };
+        let c = |e: u8, up: u8, diag: u8, cliff: u8| Column { cell: 0, y1: 64, eighths: e, up, diag, cliff, terrain: TerrainId(0), block: None, water: crate::NO_FLUID };
         let layers = ShapeSet::of(&[Shape::Layers]);
         // Three eighths under the top block's top: three eighths in its place.
         assert_eq!(choose(&c(5, 0, 0, 0), layers, false), Some(Piece { y: 63, kind: Kind::Layers(5), replaces: true }));

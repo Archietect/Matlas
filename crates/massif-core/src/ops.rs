@@ -1697,6 +1697,16 @@ pub enum Flood {
     Lower(i16),
 }
 
+/// The height water floods a column from: the whole block under its
+/// precise height. A column whose top block is a piece of layers or a slab
+/// under the waterline (its height between a level's half block and the
+/// level) is under the water too: its piece is waterlogged when exported,
+/// so that the water reaches the shallowest step of layered ground. Within
+/// a sixteenth of a whole block counts as that block.
+pub fn wet_top(h: f32) -> i32 {
+    (h + 0.0625).floor() as i32
+}
+
 struct FloodTile {
     pos: TilePos,
     top: Vec<i32>,
@@ -1729,7 +1739,7 @@ impl FloodGrid<'_> {
             let tile = dim.ground().view(pos)?;
             tiles.push(FloodTile {
                 pos,
-                top: tile.top.dense().iter().map(|&h| block_top(h)).collect(),
+                top: tile.top.dense().iter().map(|&h| wet_top(h)).collect(),
                 fluid: tile.fluid.dense().into_owned(),
                 changed: false,
             });

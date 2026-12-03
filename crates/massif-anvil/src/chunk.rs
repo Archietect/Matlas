@@ -1769,7 +1769,9 @@ fn fill_chunk(
             if !ok {
                 continue;
             }
-            let wet = if piece.replaces { over == ctx.water } else { here == ctx.water } && !ctx.lava;
+            // In the water, or a piece in place of the top under the
+            // waterline of the water around (layered ground at a shore).
+            let wet = (if piece.replaces { over == ctx.water } else { here == ctx.water } || (c.water != massif_core::NO_FLUID && c.water as i32 > piece.y && free(over))) && !ctx.lava;
             let state = states[wet as usize];
             if state == UNSET {
                 continue;

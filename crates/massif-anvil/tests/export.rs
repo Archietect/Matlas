@@ -2433,6 +2433,74 @@ fn smooth_terrain_uses_the_mods_block_families() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Jack: Flood on layered terrain. A lake filled to y 63 over ground
+/// smoothed by eighths (Conquest's limestone slabs): the water reaches the
+/// shallowest step, the piece in place of the top block under the
+/// waterline (five eighths at y 62, the land at 62.7) waterlogged, as the
+/// piece lying in the water (at 62.3); the shore above it stays dry.
+#[test]
+fn flood_waterlogs_the_layers_under_its_waterline() {
+    use massif_core::registry::{Mix, Stratum, TerrainDef, TerrainId};
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    world.meta.smooth.on = true;
+    let stone = {
+        let reg = &mut world.registry;
+        let b = reg.intern_block("minecraft:stone", [128, 128, 128]);
+        reg.terrains.push(TerrainDef { name: "Limestone".into(), group: "Test".into(), color: [128, 128, 128], strata: vec![Stratum { blocks: vec![(b, 1)], depth: (3, 5), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        TerrainId((reg.terrains.len() - 1) as u16)
+    };
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+    for i in 0..massif_core::TILE_AREA {
+        let (lx, lz) = ((i % 128) as i32, (i / 128) as i32);
+        // A basin walled at 64: deep at its west end, then two steps of
+        // layers under the waterline, then a shore of layers over it.
+        let h = match lx {
+            _ if !(4..124).contains(&lz) || !(4..60).contains(&lx) => 64.0,
+            ..20 => 61.0,
+            20..30 => 62.25,
+            30..40 => 62.75,
+            40..50 => 63.25,
+            _ => 64.0,
+        };
+        tile.top.set(i, h);
+        tile.fluid.set(i, massif_core::NO_FLUID);
+        tile.terrain.set(i, stone.0);
+        tile.cover.set(i, 0);
+        tile.objects.set(i, 0);
+    }
+    let mut history = massif_core::History::new(4);
+    history.begin("flood", 0);
+    let filled = massif_core::ops::flood_fill(&mut history.edit(&mut world, 0), ox + 10, oz + 64, massif_core::ops::Flood::Fill(63), 1 << 20).unwrap();
+    history.commit();
+    assert_eq!(filled, 36 * 120, "the deep part and both steps under the waterline");
+    let mods: std::collections::HashMap<String, Vec<String>> = [("conquest:limestone_slab".to_owned(), vec!["layers".to_owned(), "type".to_owned(), "waterlogged".to_owned()])].into_iter().collect();
+    let names = [("minecraft:stone", "Limestone")];
+    let name_of = |id: &str| names.iter().find(|n| n.0 == id).map(|n| n.1.to_owned());
+    let families = massif_core::block_families::BlockFamilies::from_recipes([("minecraft:stone", "conquest:limestone_slab")], &name_of);
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), mod_blocks: std::sync::Arc::new(mods), families: std::sync::Arc::new(families), ..ExportOptions::default() };
+    let dir = temp_dir("flood-layers");
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    let z = oz + 64;
+    assert_eq!(r.block(ox + 10, 62, z), "minecraft:water");
+    // The reader leaves out whether a block is waterlogged: the states
+    // written say it (layers=6 only at the shallowest step, layers=2 in
+    // the water and on the dry shore).
+    assert!(r.state(ox + 25, 62, z).contains("layers=2"));
+    assert!(r.state(ox + 35, 62, z).contains("layers=6"));
+    assert_eq!(r.block(ox + 35, 63, z), "minecraft:air");
+    assert!(r.state(ox + 45, 63, z).contains("layers=2"));
+    let states = palette_set(&dir);
+    let slab = |n: u8, wet: bool| format!("conquest:limestone_slab[layers={n},type=bottom,waterlogged={wet}]");
+    assert!(states.contains(&slab(2, true)), "a piece lying in the water: {states:?}");
+    assert!(states.contains(&slab(6, true)) && !states.contains(&slab(6, false)), "the shallowest step, under the waterline: {states:?}");
+    assert!(states.contains(&slab(2, false)), "the shore over the waterline stays dry: {states:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Plants on a block of layers that is the terrain's own top (a cover of
 /// layers made the ground's, `ochre_soil_slab[layers=5]`): Conquest's
 /// meadow grass sits on its five eighths (`layers=5`), the game's ferns,
