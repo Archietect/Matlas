@@ -370,15 +370,20 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
             may = may.and(ShapeSet::of(&[Shape::Layers, Shape::Slab]));
         }
         let Some(piece) = choose(&c, may, f.slab_layers) else { continue };
+        // The ground's own span whose top is the column's, wherever the
+        // objects stand over it: a tree's crown over the column (its leaves,
+        // the blocks of an object beside) leaves the ground under it smooth,
+        // as the export does; only a block of an object right on the top
+        // (a trunk) keeps it whole.
         let (a, b) = (grid.offsets[cell] as usize, grid.offsets[cell + 1] as usize);
-        let Some(last) = grid.spans[a..b].last().copied() else { continue };
-        if last.y1 != c.y1 || last.color.is_some() {
+        let Some(k) = (a..b).rev().find(|&k| grid.spans[k].color.is_none() && grid.spans[k].y1 == c.y1) else { continue };
+        if grid.spans[k + 1..b].iter().any(|s| s.y0 <= piece.y.max(c.y1)) {
             continue;
         }
         if piece.replaces {
-            grid.spans[b - 1].y1 -= 1;
-            grid.spans[b - 1].top -= 1.0;
-            if grid.spans[b - 1].y1 <= grid.spans[b - 1].y0 {
+            grid.spans[k].y1 -= 1;
+            grid.spans[k].top -= 1.0;
+            if grid.spans[k].y1 <= grid.spans[k].y0 {
                 continue;
             }
         }
@@ -8175,6 +8180,29 @@ mod tests {
         let count = |id: u16| pieces.iter().filter(|p| p.5 == id).count();
         let counts: Vec<usize> = ids.iter().map(|&b| count(b)).collect();
         assert!(counts.iter().all(|&n| n > pieces.len() / 6), "every block of the mix has its pieces: {counts:?}");
+    }
+
+    /// Jack: "trees turn the layered ground around them into full blocks".
+    /// A tree's crown over a column (leaves from 3 blocks up) leaves the
+    /// ground under it smooth; a trunk standing on the top keeps it whole.
+    #[test]
+    fn crowns_leave_the_ground_under_them_smooth() {
+        let mut w = World::new(massif_core::world::WorldMeta::default());
+        let t = w.registry.terrain_by_name("Stone").unwrap();
+        let tile = TilePos::new(0, 0);
+        w.dims[0].ground_mut().insert(tile, massif_core::tile::Tile::ground(64.6, t.0, massif_core::NO_FLUID));
+        let settings = massif_core::shapes::SmoothSettings { on: true, terrains: [("Stone".to_owned(), massif_core::shapes::ShapeSet::of(&[massif_core::shapes::Shape::Slab]))].into() };
+        let mut grid = compose_area(&w.dims[0], -1, -1, 130, 130, MapMode::Terrain, false, massif_core::compose::Caves::Openings, None);
+        // Over (10, 10) a crown, over (20, 20) a trunk from the top.
+        for ((x, z), (y0, y1)) in [((10, 10), (68, 72)), ((20, 20), (65, 72))] {
+            let cell = (z + 1) as usize * grid.w + (x + 1) as usize;
+            let end = grid.offsets[cell + 1] as usize;
+            grid.spans.insert(end, CellSpan { y0, y1, terrain: 0, top: y1 as f32, color: Some([40, 120, 40]), mat: 0 });
+            grid.offsets[cell + 1..].iter_mut().for_each(|o| *o += 1);
+        }
+        let pieces = smooth_pieces(&w.dims[0], &w.registry, w.meta.seed, &settings, tile, &mut grid);
+        assert!(pieces.iter().any(|p| (p.0, p.1) == (10, 10)), "the ground under a crown is smooth");
+        assert!(!pieces.iter().any(|p| (p.0, p.1) == (20, 20)), "the ground under a trunk stays whole");
     }
 
     /// Columns of plain ground go to the tracer at their exact height; the
