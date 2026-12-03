@@ -706,5 +706,9 @@
   "{made}, shown at {shown}": "{made}, affiché en {shown}",
   "{made}, shown at {shown} unless zoomed in": "{made}, affiché en {shown} sauf en zoomant",
   "simulations {sims}, refined": "simulations {sims}, affinées",
-  "simulations {sims}": "simulations {sims}"
+  "simulations {sims}": "simulations {sims}",
+  "{asked} asked · {made} made: the terrain is {size} blocks a side, and is made at a sample a block at most. Raise its Terrain size to {asked} blocks for {asked} samples, in the viewer and in the height maps saved. ": "{asked} demandé · {made} calculé : le terrain fait {size} blocs de côté et est calculé à un échantillon par bloc au plus. Portez sa Taille du terrain à {asked} blocs pour {asked} échantillons, dans le visualiseur et dans les cartes de hauteur enregistrées. ",
+  "{asked} asked · {made} made · Terrain size to {to} blocks": "{asked} demandé · {made} calculé · Taille du terrain à {to} blocs",
+  "{asked} asked · {made} made": "{asked} demandé · {made} calculé",
+  "The terrain is {size} blocks a side and is made at a sample a block at most. Its Terrain size is also its resolution: the samples the viewer makes and the height maps saved for Blender and other tools have. Mountains keep their size in blocks.": "Le terrain fait {size} blocs de côté et est calculé à un échantillon par bloc au plus. Sa Taille du terrain est aussi sa résolution : les échantillons que calcule le visualiseur et ceux des cartes de hauteur enregistrées pour Blender et d'autres outils. Les montagnes gardent leur taille en blocs."
 }

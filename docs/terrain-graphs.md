@@ -683,9 +683,15 @@ another side stops it too.
   view's **Background** (plain **Dark**, as in Gaea, by default, or the
   **Sky**), the **Resolution** (Auto: as many samples as the picture
   needs, at most 1024 a side; or 1K, 2K, 4K or 8K, the last two heavy in
-  memory and slow, as the options say; or 16K and 32K). Only the levels
-  the terrain can give are offered: a terrain is made at a sample a block
-  at most, so a terrain of 8,192 blocks offers 8K at most. A level whose
+  memory and slow, as the options say; or 16K and 32K). A terrain is made
+  at a sample a block at most, so its **Terrain size** (the graph's
+  setting, in Node Properties with no node selected) is also its
+  resolution: the samples the viewer makes and those of the height maps
+  saved (16-bit PNG, OpenEXR) for Blender and other tools. A level finer
+  than the terrain says what it makes instead, as **8K asked · 2K made**
+  over a terrain of 2,048 blocks, and a click on that line raises the
+  Terrain size to match (mountains keep their size in blocks, so the
+  terrain grows around them). A level whose
   memory is more than this computer can give (three quarters of its
   memory) is greyed out, and a map that kept one is made at the finest
   level that fits. The memory grows with the samples and with the

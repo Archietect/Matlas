@@ -3111,3 +3111,33 @@ fn the_ui_frame_does_not_wait_on_a_running_evaluation() {
     assert!(frames >= 5, "frames drawn during the node: {frames} in {took:.0} ms");
     assert!(worst < 250.0, "the longest frame during the node: {worst:.0} ms (the node {took:.0} ms)");
 }
+
+/// 8K asked over a terrain of 2,048 blocks makes 2K: the viewer says so,
+/// and a click on that line raises the Terrain size to 8,192 blocks.
+/// Renders `viewer-raise-size.png` with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn a_level_finer_than_the_terrain_says_so_and_raises_its_size() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let graph = Graph::from_json(r#"{ "terrain": { "size": 2048 }, "nodes": { "m": { "type": "mountain.range", "params": { "height": 220 } }, "out": { "type": "output.map", "inputs": { "height": "m.height" } } } }"#).unwrap();
+    let mut panel = super::TerrainPanel::with_graph(engine, graph);
+    panel.look.resolution = 8192;
+    panel.look.three_d = false;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    h.run_steps(3);
+    let t0 = std::time::Instant::now();
+    while !(h.state().panel.previews_idle() && h.state().panel.viewer.as_ref().is_some_and(|v| v.1.sharp)) && t0.elapsed().as_secs() < 60 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.run_steps(3);
+    assert_eq!(h.state().panel.viewer.as_ref().map(|v| v.1.made), Some(2048), "made at a sample a block");
+    if let Some(dir) = snapshot_dir() {
+        h.render().unwrap().save(dir.join("viewer-raise-size.png")).unwrap();
+    }
+    use egui_kittest::kittest::Queryable;
+    h.get_by_label("8K asked · 2K made · Terrain size to 8,192 blocks").click();
+    h.run_steps(3);
+    assert_eq!(h.state().panel.space.size, 8192);
+    assert_eq!(h.state().panel.graph.terrain.size, Some(8192));
+}
