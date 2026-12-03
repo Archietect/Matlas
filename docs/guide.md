@@ -2068,6 +2068,15 @@ the mountains' height of Automatic rules and stop at the peaks'), its slope
 (no trees on slopes over 38°, no plants over 50°) and its water. Each family
 has a switch and a density, 100 % being as the game has it, up to 200 %.
 
+Arid land is a desert whatever biome it was painted: where half the dry
+ground or more within 48 blocks (coarse dirt aside, found on arid land as
+on green) is sand, red sand or terracotta, a column
+gets a desert's plants (more red sand and terracotta than sand: a
+badlands'), dead bushes and cacti, and no trees, even on its patches of
+coarse dirt or grass. A canyon coloured by SatMap's Badlands palette, whose
+climate the Terrain Generator gave as a savanna, or as a jungle by its
+river, stays bare.
+
 - **Over**: the whole map, or the selection by its weight (villages only
   where the whole village fits in it).
 - **Replace painted layers**: off, every column with a cover or trees

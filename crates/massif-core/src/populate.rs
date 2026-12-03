@@ -258,6 +258,11 @@ struct Recipe {
 
 const NONE: Recipe = Recipe { trees: None, bushes: 0.0, plants: &[], plant_share: 0.0, any_ground: false, water: Water::Seagrass, cold: false };
 
+/// Land is arid, a desert or a badlands for Populate whatever its biome,
+/// where this share of the dry ground around is sand, red sand or
+/// terracotta (see [`crate::auto::Facts::arid`]).
+const ARID_SHARE: f32 = 0.5;
+
 /// The recipe of a biome, by its id (`minecraft:forest`). A biome the
 /// game does not have (a mod's) grows grass, as a plain.
 fn recipe(id: &str) -> Recipe {
@@ -413,6 +418,9 @@ struct Chooser<'a> {
     sea: f32,
     /// The recipe of each biome of the registry, by its number.
     recipes: Vec<Recipe>,
+    /// A desert's and a badlands' recipes, for arid land whatever its
+    /// biome.
+    arid: [Recipe; 2],
     grounds: Vec<Ground>,
     kit: Kit,
     /// Where structures stand: no trees nor plants there.
@@ -435,6 +443,7 @@ impl<'a> Chooser<'a> {
             settings,
             sea: sea as f32,
             recipes: reg.biomes.iter().map(|b| recipe(&b.id)).collect(),
+            arid: [recipe("minecraft:desert"), recipe("minecraft:badlands")],
             grounds: Ground::of_terrains(reg),
             kit,
             taken: dim.structures.iter().map(|s| BlockRect::new(s.min[0] - 2, s.min[2] - 2, s.max[0] + 3, s.max[2] + 3)).collect(),
@@ -455,6 +464,11 @@ impl<'a> Chooser<'a> {
         let Some(f) = s.facts(x, z) else { return out };
         let biome = if f.biome != 0 { f.biome } else { self.reader.biome(s, x, z).map_or(0, |b| b.0) };
         let Some(r) = self.recipes.get(biome as usize) else { return out };
+        // Land mostly of sand, red sand and terracotta around is a desert
+        // or a badlands whatever biome it was painted (a Terrain graph's
+        // savanna on the coarse dirt of a canyon, a jungle by its river):
+        // what the game grows there, no trees.
+        let r = if f.arid >= ARID_SHARE { &self.arid[f.red as usize] } else { r };
         if self.taken.iter().any(|t| t.contains(x, z)) {
             return out;
         }

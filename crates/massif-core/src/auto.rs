@@ -202,17 +202,21 @@ impl Ground {
 
     /// Of every terrain of a registry, from the block on top of it.
     pub fn of_terrains(reg: &Registry) -> Vec<Ground> {
-        reg.terrains
-            .iter()
-            .map(|t| {
-                let top = t.strata.first().and_then(|s| s.blocks.iter().max_by_key(|b| b.1));
-                match top {
-                    Some((block, _)) => Ground::of_block(&reg.blocks[block.0 as usize].state),
-                    None => Ground::Rock,
-                }
-            })
-            .collect()
+        reg.terrains.iter().map(|t| top_block(reg, t).map_or(Ground::Rock, Ground::of_block)).collect()
     }
+}
+
+/// The block mostly on top of a terrain (`minecraft:coarse_dirt`).
+fn top_block<'r>(reg: &'r Registry, t: &crate::registry::TerrainDef) -> Option<&'r str> {
+    let top = t.strata.first().and_then(|s| s.blocks.iter().max_by_key(|b| b.1))?;
+    Some(reg.blocks[top.0.0 as usize].state.as_str())
+}
+
+/// Of every terrain of a registry, whether its ground is coarse dirt: the
+/// bare soil of a badlands' plateau and gullies as of an alpine slope or a
+/// savanna, which tells neither arid land nor green ([`Facts::arid`]).
+fn bare_soils(reg: &Registry) -> Vec<bool> {
+    reg.terrains.iter().map(|t| top_block(reg, t).is_some_and(|b| b.contains("coarse_dirt"))).collect()
 }
 
 /// The grounds a biome of the game agrees with, as bits of [`Ground`]:
@@ -554,6 +558,8 @@ pub struct Reader<'a> {
     rules: &'a AutoRules,
     sea: f32,
     grounds: Vec<Ground>,
+    /// Whether each terrain's ground is coarse dirt (see [`bare_soils`]).
+    bare: Vec<bool>,
     /// Biome of each kind of land (`None`: not in this world's registry).
     biome_of: Vec<Option<BiomeId>>,
     /// Ground, cliffs and underwater terrain of each biome of the registry.
@@ -633,9 +639,13 @@ pub struct Survey {
     river: Vec<bool>,
     water_near: Vec<f32>,
     /// Running sums over the grid (one row and one column more than it) of
-    /// the dry columns and of the sandy ones among them.
+    /// the dry columns, of the sandy ones and of those of red sand or
+    /// terracotta among them.
     dry_sum: Vec<u32>,
     sand_sum: Vec<u32>,
+    red_sum: Vec<u32>,
+    /// …and of those of coarse dirt.
+    bare_sum: Vec<u32>,
     /// Running sums of what the slope is fitted from (see
     /// [`Survey::slope`]): columns, `x`, `z`, height, `x·height`,
     /// `z·height`, the coordinates from the grid's corner.
@@ -655,6 +665,13 @@ pub struct Facts {
     pub level: f32,
     /// Its slope, in degrees.
     pub slope: f32,
+    /// The share of the dry ground around it (within a desert's reach)
+    /// that is sand, red sand or terracotta, coarse dirt left out: arid
+    /// land, whatever grows on the column itself.
+    pub arid: f32,
+    /// More of that arid ground is red sand and terracotta than sand: a
+    /// badlands rather than a desert.
+    pub red: bool,
 }
 
 /// Slopes (degrees) snow holds on: steeper, a snowy biome shows its cliffs.
@@ -687,6 +704,7 @@ impl<'a> Reader<'a> {
             rules,
             sea: sea as f32,
             grounds: Ground::of_terrains(reg),
+            bare: bare_soils(reg),
             biome_of,
             paint_of,
             agrees,
@@ -733,7 +751,7 @@ impl<'a> Reader<'a> {
 
     /// Read the columns of `rect`.
     pub fn survey(&self, dim: &Dimension, rect: BlockRect) -> Survey {
-        Survey::gather(dim, rect, self.margin(), self.rules.land.river_width.clamp(4, 64), &self.grounds)
+        Survey::gather(dim, rect, self.margin(), self.rules.land.river_width.clamp(4, 64), &self.grounds, &self.bare)
     }
 
     /// The kind of land of column `(x, z)`; `None` off the map.
@@ -894,7 +912,7 @@ impl<'a> Reader<'a> {
 }
 
 impl Survey {
-    fn gather(dim: &Dimension, rect: BlockRect, margin: i32, river_width: i32, grounds: &[Ground]) -> Self {
+    fn gather(dim: &Dimension, rect: BlockRect, margin: i32, river_width: i32, grounds: &[Ground], bare: &[bool]) -> Self {
         let outer = rect.expand(margin);
         let (w, d) = (outer.width() as usize, outer.depth() as usize);
         let mut cols: Vec<Option<Col>> = vec![None; w * d];
@@ -1025,16 +1043,21 @@ impl Survey {
         let row = w + 1;
         let mut dry_sum = vec![0u32; row * (d + 1)];
         let mut sand_sum = vec![0u32; row * (d + 1)];
+        let mut red_sum = vec![0u32; row * (d + 1)];
+        let mut bare_sum = vec![0u32; row * (d + 1)];
         let mut moments = vec![[0f64; 6]; row * (d + 1)];
         for z in 0..d {
-            let (mut dry_run, mut sand_run) = (0u32, 0u32);
+            let (mut dry_run, mut sand_run, mut red_run, mut bare_run) = (0u32, 0u32, 0u32, 0u32);
             let mut run = [0f64; 6];
             for x in 0..w {
                 if let Some(c) = &cols[z * w + x] {
                     if c.depth <= 0.0 {
                         dry_run += 1;
-                        if grounds.get(c.terrain as usize) == Some(&Ground::Sand) {
-                            sand_run += 1;
+                        match grounds.get(c.terrain as usize) {
+                            Some(Ground::Sand) => sand_run += 1,
+                            Some(Ground::RedSand) => red_run += 1,
+                            _ if bare.get(c.terrain as usize) == Some(&true) => bare_run += 1,
+                            _ => {}
                         }
                     }
                     let (fx, fz, h) = (x as f64, z as f64, c.height as f64);
@@ -1048,6 +1071,8 @@ impl Survey {
                 let (above, at) = (z * row + x + 1, (z + 1) * row + x + 1);
                 dry_sum[at] = dry_sum[above] + dry_run;
                 sand_sum[at] = sand_sum[above] + sand_run;
+                red_sum[at] = red_sum[above] + red_run;
+                bare_sum[at] = bare_sum[above] + bare_run;
                 let m = moments[above];
                 moments[at] = std::array::from_fn(|k| m[k] + run[k]);
             }
@@ -1060,6 +1085,8 @@ impl Survey {
             water_near,
             dry_sum,
             sand_sum,
+            red_sum,
+            bare_sum,
             moments,
         }
     }
@@ -1092,6 +1119,14 @@ impl Survey {
     /// The share of sand in the dry ground within [`DESERT_REACH`] blocks
     /// of `(x, z)` (as far as the survey reaches).
     fn sandy(&self, x: i32, z: i32) -> f32 {
+        let (dry, sand, ..) = self.around(x, z);
+        if dry == 0 { 0.0 } else { sand as f32 / dry as f32 }
+    }
+
+    /// The dry columns within [`DESERT_REACH`] blocks of `(x, z)` (as far
+    /// as the survey reaches), the sandy ones, and those of red sand or
+    /// terracotta, and those of coarse dirt.
+    fn around(&self, x: i32, z: i32) -> (u32, u32, u32, u32) {
         let r = &self.outer;
         let (w, d) = (r.width(), r.depth());
         let x0 = (x - DESERT_REACH - r.x0).clamp(0, w) as usize;
@@ -1100,15 +1135,18 @@ impl Survey {
         let z1 = (z + DESERT_REACH + 1 - r.z0).clamp(0, d) as usize;
         let row = w as usize + 1;
         let sum = |s: &[u32]| s[z1 * row + x1] + s[z0 * row + x0] - s[z0 * row + x1] - s[z1 * row + x0];
-        let dry = sum(&self.dry_sum);
-        if dry == 0 { 0.0 } else { sum(&self.sand_sum) as f32 / dry as f32 }
+        (sum(&self.dry_sum), sum(&self.sand_sum), sum(&self.red_sum), sum(&self.bare_sum))
     }
 
     /// What Edit ▸ Populate reads of column `(x, z)` (see
     /// [`crate::populate`]); `None` off the map.
     pub fn facts(&self, x: i32, z: i32) -> Option<Facts> {
         let c = self.col(x, z)?;
-        Some(Facts { height: c.height, terrain: c.terrain, biome: c.biome, depth: c.depth, level: c.level, slope: self.slope(x, z) })
+        let (dry, sand, red, bare) = self.around(x, z);
+        // Coarse dirt left out: on arid land as on green.
+        let told = dry - bare;
+        let arid = if told == 0 { 0.0 } else { (sand + red) as f32 / told as f32 };
+        Some(Facts { height: c.height, terrain: c.terrain, biome: c.biome, depth: c.depth, level: c.level, slope: self.slope(x, z), arid, red: red > sand })
     }
 
     #[inline]

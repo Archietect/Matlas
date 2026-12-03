@@ -193,3 +193,50 @@ fn preview_agrees_with_the_pass() {
     assert!(p.trees > 0.15 && p.trees < 0.5, "{p:?}");
     assert!(p.layers.iter().any(|l| l == "Oak and birch forest"), "{p:?}");
 }
+
+/// A canyon's arid land, as a Terrain graph writes it: red sand and
+/// terracotta with patches of coarse dirt and of grass, painted savanna,
+/// a jungle along its river; and a sea of sand left automatic. Populate
+/// with its settings as they come grows what the game grows in a
+/// badlands and a desert there (dead bushes, cacti): no trees. The same
+/// land of grass is wooded.
+#[test]
+fn deserts_get_no_trees() {
+    let land = |arid: bool| {
+        let mut world = World::new(WorldMeta::default());
+        let reg = world.registry.clone();
+        let t = |name: &str| reg.terrain_by_name(name).unwrap().0;
+        let b = |id: &str| reg.biome_by_id(id).unwrap().0;
+        let mut dim = Dimension::new(DimensionKind::Overworld, -64, 320);
+        for (tz, tx) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let mut tile = Tile::ground(90.0, t("Grass"), NO_FLUID);
+            for z in 0..128i32 {
+                for x in 0..128i32 {
+                    let i = local_index(x, z);
+                    let (gx, gz) = (tx * 128 + x, tz * 128 + z);
+                    // Patches 12 blocks wide: one in three of coarse dirt,
+                    // one in seven of grass, the rest red sand and
+                    // terracotta.
+                    let patch = (gx / 12 * 7 + gz / 12 * 3) % 21;
+                    let ground = if !arid { "Grass" } else if (tx, tz) == (1, 1) { "Sand" } else if patch % 3 == 0 { "Coarse Dirt" } else if patch % 7 == 1 { "Grass" } else if patch % 2 == 0 { "Red Sand" } else { "Terracotta" };
+                    tile.terrain.set(i, t(ground));
+                    let biome = if (tx, tz) == (1, 1) { 0 } else if (60..68).contains(&(gz % 128)) { b("minecraft:jungle") } else { b("minecraft:savanna") };
+                    tile.biome.set(i, biome);
+                }
+            }
+            dim.ground_mut().insert(TilePos::new(tx, tz), tile);
+        }
+        world.dims = vec![dim];
+        world
+    };
+    let mut desert = land(true);
+    let laid = run(&mut desert, &Settings::default(), None);
+    let trees = planes(&desert).iter().map(|p| p.2.iter().filter(|o| **o != 0).count()).sum::<usize>();
+    eprintln!("on arid land: {} columns of trees, {} of bushes, {} of plants, layers {:?}", laid.trees, laid.bushes, laid.covers, laid.layers);
+    assert_eq!((laid.trees, laid.bushes, trees), (0, 0, 0), "no trees in the desert");
+    assert!(laid.covers > 10_000, "dead bushes and cacti: {}", laid.covers);
+    let mut wooded = land(false);
+    let laid = run(&mut wooded, &Settings::default(), None);
+    eprintln!("on grass: {} columns of trees", laid.trees);
+    assert!(laid.trees > 1000, "the same land of grass is wooded: {}", laid.trees);
+}
