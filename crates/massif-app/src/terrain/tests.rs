@@ -1983,6 +1983,30 @@ fn a_flat_map_keeps_its_albedo() {
     assert!(r > g + 30.0 && r > b + 40.0, "Badlands' orange, not green and white: {r:.0} {g:.0} {b:.0}");
 }
 
+/// A choice of how to look made in a viewer (Sides, 2D) is the app's: kept
+/// as such, and shown by the next viewer drawn, of another map.
+#[test]
+fn a_viewers_choices_are_the_apps() {
+    use super::viewer_prefs;
+    use egui_kittest::kittest::Queryable;
+    viewer_prefs::set(None);
+    let mut p = cpu_panel();
+    p.set_graph(example("m4-alpine-colors"));
+    let mut h = two_viewers(p, 1.0);
+    h.run_steps(3);
+    h.get_all_by_label("Sides").next().expect("Sides, in 3D").click();
+    h.run_steps(2);
+    h.get_all_by_label("2D").next().expect("2D").click();
+    h.run_steps(2);
+    let kept = viewer_prefs::current().expect("kept");
+    assert!(!kept.sides && !kept.three_d, "{kept:?}");
+    let mut q = cpu_panel();
+    q.set_graph(example("m2-archipelago"));
+    q.use_slot(3);
+    assert!(!q.look.sides && !q.look.three_d, "the next viewer looks the same");
+    viewer_prefs::set(None);
+}
+
 /// Each viewer's view, its pin and its link are kept in the map and come
 /// back with it; a map of before keeps one viewer as it was.
 #[test]

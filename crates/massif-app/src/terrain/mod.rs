@@ -21,6 +21,7 @@ pub mod shape;
 pub mod shade;
 pub mod sockets;
 pub mod viewer;
+pub mod viewer_prefs;
 
 pub use panel::TerrainPanel;
 

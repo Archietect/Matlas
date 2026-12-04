@@ -478,11 +478,11 @@ const INTEL_AT: [u32; 6] = [1, 4, 16, 64, 256, 1024];
 fn title(ui: &mut Ui, text: &str) {
     let pal = Palette::of(ui);
     let id = ui.scope_id().with(("render fold", text));
-    let open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
+    let open = ui.data_mut(|d| d.get_persisted::<bool>(id)).unwrap_or(true);
     let arrow = if open { "▾" } else { "▸" };
     let response = ui.add(egui::Label::new(RichText::new(format!("{arrow} {text}")).size(12.0).color(pal.weak)).sense(Sense::click()));
     if response.clicked() {
-        ui.data_mut(|d| d.insert_temp(id, !open));
+        ui.data_mut(|d| d.insert_persisted(id, !open));
     }
     ui.data_mut(|d| d.insert_temp(egui::Id::unique("render fold next"), !open));
 }

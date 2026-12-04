@@ -1006,6 +1006,10 @@ impl TerrainPanel {
             if let Some(saved) = self.layout.viewers.get(&id.to_string()).cloned() {
                 self.restore_view(&saved);
             }
+            // How to look is the app's (Settings), not the map's.
+            if let Some(prefs) = super::viewer_prefs::current() {
+                prefs.apply(self);
+            }
             return;
         };
         if cur == id {
@@ -1025,6 +1029,9 @@ impl TerrainPanel {
         self.slot = Some(id);
         if let Some(saved) = self.layout.viewers.remove(&id.to_string()) {
             self.restore_view(&saved);
+            if let Some(prefs) = super::viewer_prefs::current() {
+                prefs.apply(self);
+            }
         }
     }
 
@@ -1189,7 +1196,13 @@ impl TerrainPanel {
         // and drags apart.
         let mut own = ui.new_child(egui::UiBuilder::new().id_salt(("generator viewer", id)).max_rect(ui.max_rect()).layout(egui::Layout::top_down(egui::Align::Min)));
         own.set_clip_rect(ui.clip_rect());
+        // A choice of how to look changed here is kept as the app's.
+        let before = super::viewer_prefs::ViewerPrefs::of(self);
         super::viewer::ui(self, &mut own);
+        let after = super::viewer_prefs::ViewerPrefs::of(self);
+        if after != before {
+            super::viewer_prefs::set(Some(after));
+        }
         if let Some(o) = partner {
             let cam = ViewerCamera::of(&self.look, &self.view3d.camera);
             self.set_camera(o, cam);

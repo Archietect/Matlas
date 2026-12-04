@@ -374,7 +374,7 @@ fn water_settings(ui: &mut Ui, tools: &mut ToolState, doc: &Document, tool: Tool
     // The height limit: apart, folded, its state in its title.
     ui.add_space(8.0);
     let id = egui::Id::unique("water limit open");
-    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let mut open = ui.data_mut(|d| d.get_persisted::<bool>(id)).unwrap_or(false);
     let pal = Palette::of(ui);
     let state = if tools.water_limit_on { tr!("y {water_limit}", water_limit = tools.water_limit) } else { tr!("Off").to_owned() };
     let response = ui
@@ -391,7 +391,7 @@ fn water_settings(ui: &mut Ui, tools: &mut ToolState, doc: &Document, tool: Tool
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, tr!("Height limit")));
     if response.clicked() {
         open = !open;
-        ui.data_mut(|d| d.insert_temp(id, open));
+        ui.data_mut(|d| d.insert_persisted(id, open));
     }
     if open {
         crate::widgets::checkbox(ui, &mut tools.water_limit_on, tr!("Limit the water's height"));
@@ -4080,7 +4080,7 @@ fn instance_list(ui: &mut Ui, blocks: &mut BlockLibrary) -> Option<massif_assets
             }
             shown_any = true;
             let id = ui.make_persistent_id(("instance mods open", &found.dir));
-            let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+            let mut open = ui.data_mut(|d| d.get_persisted::<bool>(id)).unwrap_or(false);
             // A search finding its mods shows them, those only.
             let searched = !hits.is_empty();
             let showing_open = open || searched;
@@ -4116,7 +4116,7 @@ fn instance_list(ui: &mut Ui, blocks: &mut BlockLibrary) -> Option<massif_assets
             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, showing_open, &found.name));
             if response.clicked() && !searched {
                 open = !open;
-                ui.data_mut(|d| d.insert_temp(id, open));
+                ui.data_mut(|d| d.insert_persisted(id, open));
             }
             if !showing_open {
                 continue;

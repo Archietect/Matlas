@@ -676,6 +676,11 @@ around it. **Clay** shows the shape alone, in neutral grey, as Gaea does;
 **Colours** shows the ground's colours (the Albedo reaching it, or tints
 by height when there is none). In 3D, **Sides** walls the relief down
 to its base, as a block; released, the surface shows alone, as a sheet.
+These choices of how to look (2D or 3D, Clay, Sides, the relief, the
+mask, contours, the background, the resolution, the sun, the clouds, the
+sea and the render settings, Live) are Massif's own, kept from one start
+to the next and shown by every map; the camera and the node pinned stay
+with the map.
 A mask shows in amber over the relief it
 comes from; a colour, a terrain or a biome as its colours on that relief.
 A picture comes coarse first, then sharp. It is made beside the rest of

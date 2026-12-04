@@ -194,6 +194,8 @@ struct Settings {
     wp_import: WpImportOptions,
     /// The names exports are offered under (Settings ▸ Export).
     file_names: crate::file_names::Naming,
+    /// How the Generator Viewer looks, as last chosen (none: its defaults).
+    viewer: Option<crate::terrain::viewer_prefs::ViewerPrefs>,
 }
 
 /// The options of a WorldPainter world's import, asked before it is read.
@@ -301,6 +303,7 @@ impl Default for Settings {
             overlays: Default::default(),
             wp_import: WpImportOptions::default(),
             file_names: Default::default(),
+            viewer: None,
         }
     }
 }
@@ -905,6 +908,7 @@ impl MassifApp {
         tools.settle();
         crate::i18n::set_language(settings.language);
         crate::file_names::set(&settings.file_names);
+        crate::terrain::viewer_prefs::set(settings.viewer);
         theme::set_accent(&cc.egui_ctx, settings.accent);
         crate::loader::set_pattern(&cc.egui_ctx, settings.loader);
         crate::icons::set_style(&cc.egui_ctx, settings.tool_icons);
@@ -8925,6 +8929,7 @@ impl eframe::App for MassifApp {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.settings.file_names = crate::file_names::current();
+        self.settings.viewer = crate::terrain::viewer_prefs::current();
         eframe::set_value(storage, LAYOUT_KEY, &self.layout);
         eframe::set_value(storage, "massif.settings", &self.settings);
         eframe::set_value(storage, "massif.tools", &self.tools);
@@ -12693,6 +12698,36 @@ mod tests {
             self.0.remove(key);
         }
         fn flush(&mut self) {}
+    }
+
+    /// The Generator Viewer's look is the app's: saved with the settings,
+    /// read back at the next start, and shown by a viewer of a map that
+    /// kept another look.
+    #[test]
+    fn the_viewers_look_is_kept_between_starts() {
+        use crate::terrain::viewer_prefs::{self, ViewerPrefs};
+        let mut prefs = ViewerPrefs { three_d: false, clay: true, sides: false, sky: false, contours: true, relief: 2.0, mask: 0.5, resolution: 2048, sun: [120.0, 22.0], live: true, ..Default::default() };
+        prefs.render.sea = false;
+        prefs.render.clouds = true;
+        prefs.render.haze = 0.6;
+        (prefs.render.sun_azimuth, prefs.render.sun_elevation) = (120.0, 22.0);
+        viewer_prefs::set(Some(prefs));
+        let mut app = MassifApp::for_tests(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 1, tiles_z: 1, ..Default::default() }));
+        let mut storage = MemoryStorage::default();
+        eframe::App::save(&mut app, &mut storage);
+        // Massif closed, started again: read as `new` reads it.
+        viewer_prefs::set(None);
+        let settings: Settings = eframe::get_value(&storage, "massif.settings").expect("the settings read back");
+        assert_eq!(settings.viewer, Some(prefs), "kept with the settings");
+        viewer_prefs::set(settings.viewer);
+        // A map whose viewer was left in 3D, with its sides and the sea.
+        let mut p = crate::terrain::TerrainPanel::new(std::sync::Arc::new(massif_terrain::engine::Engine::new(Default::default())));
+        p.use_slot(7);
+        let l = p.look;
+        assert!(!l.three_d && l.surface == crate::terrain::shade::Surface::Clay && !l.sides && !l.sky && l.contours && l.relief == 2.0 && l.overlay == 0.5 && l.resolution == 2048 && l.sun == [120.0, 22.0], "{l:?}");
+        assert!(!p.view3d.render.sea && p.view3d.render.clouds && p.view3d.render.haze == 0.6 && p.live_on);
+        assert_eq!(ViewerPrefs::of(&p), prefs);
+        viewer_prefs::set(None);
     }
 
     /// The rectangle of area `id` in the last frame.
