@@ -1975,6 +1975,12 @@ impl TerrainView {
         self.data.is_some()
     }
 
+    /// The relief shown, for the tests.
+    #[cfg(test)]
+    pub fn data(&self) -> Option<&ViewData> {
+        self.data.as_deref()
+    }
+
     fn uniforms(&self, data: &ViewData, aspect: f32, quality: Quality) -> Uniforms {
         let r = &self.render;
         let size = data.size.max(1.0);

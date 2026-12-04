@@ -1948,6 +1948,41 @@ fn two_viewers_are_independent() {
     assert_eq!(bottom.as_deref(), Some("alps"), "the bottom viewer follows the node viewed");
 }
 
+/// A map whose relief spans under 6 blocks (a strong Eroded noise, a
+/// Combine Max with a coast: 121–127 b) is shown with its Albedo: the
+/// viewer drew such a relief as a field and dropped SatMap's colours for
+/// its own green and white.
+#[test]
+fn a_flat_map_keeps_its_albedo() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let graph = Graph::from_json(r#"{ "nodes": {
+  "relief": { "type": "noise.fbm", "params": { "scale": 4344, "height": 5, "base": 121 } },
+  "sat": { "type": "color.satmap", "params": { "palette": "badlands" }, "inputs": { "height": "relief" } },
+  "out": { "type": "output.map", "inputs": { "height": "relief", "albedo": "sat.color" } } } }"#).unwrap();
+    let mut panel = super::TerrainPanel::with_graph(engine, graph);
+    panel.look.three_d = true;
+    panel.split = 0.62;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    h.run_steps(3);
+    let t0 = std::time::Instant::now();
+    while !(h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp)) && t0.elapsed().as_secs() < 60 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.run_steps(3);
+    if let Some(dir) = snapshot_dir() {
+        h.render().unwrap().save(dir.join("viewer3d-flat-map-albedo.png")).unwrap();
+    }
+    let picture = h.state().panel.viewer3d.as_ref().expect("the 3D picture");
+    assert!(picture.range.1 - picture.range.0 < 6.0, "a relief under 6 blocks: {:?}", picture.range);
+    let relief = h.state().panel.view3d.data().expect("the 3D relief");
+    let n = relief.colors.len() as f64;
+    let mean = |k: usize| relief.colors.iter().map(|c| c[k] as f64).sum::<f64>() / n;
+    let (r, g, b) = (mean(0), mean(1), mean(2));
+    assert!(r > g + 30.0 && r > b + 40.0, "Badlands' orange, not green and white: {r:.0} {g:.0} {b:.0}");
+}
+
 /// Each viewer's view, its pin and its link are kept in the map and come
 /// back with it; a map of before keeps one viewer as it was.
 #[test]

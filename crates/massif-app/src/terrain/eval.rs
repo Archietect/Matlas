@@ -625,26 +625,31 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
     // Heights that are not a relief (a mask kept as heights, all under the
     // sea, all flat) are shown as a field: stretched over a relief, dry.
     let field = kind == PortKind::Height && (range.1 - range.0 < 6.0 || range.1 < sea - 1.0);
+    // The map as a whole: its colours (its Albedo, as SatMap's own preview
+    // shows them), else the blocks Apply lays (its Terrain). The blocks'
+    // colours, drawn instead of SatMap's, washed its deep blues out to the
+    // pale greys of snow and ice.
+    let map_colors = || -> Result<Option<Grid>, String> {
+        if kind != PortKind::Height {
+            return Ok(None);
+        }
+        let blocks = if whole_map && c.output("albedo").is_none() { massif_terrain::world::terrain_source(c).map(|(t, _)| eval(t)).transpose()? } else { None };
+        Ok(match blocks {
+            Some(t) => Some(category_colors(&t, &cats.terrains)),
+            None if whole_map || what.port.as_deref() == Some("height") => c.output("albedo").map(eval).transpose()?,
+            None => None,
+        })
+    };
     let (heights, colors, overlay): Shading = match kind {
         PortKind::Height if field => {
             let side = c.space.size as f32;
             let span = (range.1 - range.0).max(1e-6);
             let lifted = Grid { data: main.data.iter().map(|h| sea + 2.0 + (h - range.0) / span * side * 0.02).collect(), ..main.clone() };
-            (lifted, None, None)
+            // A map whose relief spans a few blocks keeps its colours: a
+            // strong Eroded noise flattened to 121–127 lost SatMap's.
+            (lifted, map_colors()?, None)
         }
-        PortKind::Height => {
-            // The map as a whole: its colours (its Albedo, as SatMap's own
-            // preview shows them), else the blocks Apply lays (its Terrain).
-            // The blocks' colours, drawn instead of SatMap's, washed its
-            // deep blues out to the pale greys of snow and ice.
-            let blocks = if whole_map && c.output("albedo").is_none() { massif_terrain::world::terrain_source(c).map(|(t, _)| eval(t)).transpose()? } else { None };
-            let colors = match blocks {
-                Some(t) => Some(category_colors(&t, &cats.terrains)),
-                None if whole_map || what.port.as_deref() == Some("height") => c.output("albedo").map(eval).transpose()?,
-                None => None,
-            };
-            (main, colors, None)
-        }
+        PortKind::Height => (main, map_colors()?, None),
         PortKind::Mask => {
             let h = relief_of(c, src).map(eval).transpose()?.unwrap_or_else(|| shade::flat_like(&main, sea));
             let tint = super::sockets::color(PortKind::Mask).to_array();
