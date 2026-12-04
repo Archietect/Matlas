@@ -15,7 +15,7 @@
 //! packages folder's `covers/` for the next start, one per version. Without
 //! it the drawing is made from the package's id, the same each time.
 //!
-//! Hovered, a card shows the package's own first picture.
+//! Hovered, a card shows the package's own first picture in a popover beside it.
 
 use crate::theme::{self, Palette, WGHT};
 use egui::epaint::{Mesh, PathShape, Vertex};
@@ -145,7 +145,7 @@ pub struct Spec {
     /// The tree shown, a tree pack's (or its name and tags, to tell a
     /// conifer from a broadleaf).
     pub hint: String,
-    /// What the card says over the package's picture when hovered: the
+    /// What the card's popover says under the package's picture: the
     /// version, when it came out, its rating.
     pub about: Vec<String>,
     pub art: Source,
@@ -682,49 +682,14 @@ fn text(ui: &Ui, s: &str, size: f32, weight: f32, colour: Color32, spacing: f32,
 /// Draw the cover of `spec` in `card`, `outside` the colour around it (its
 /// round corners are cut in it), `data` its drawing's data once read. The
 /// cover's text and drawing take the card but its bottom `footer` points,
-/// left for the card's row of marks and action. Hovered with a `picture`,
-/// the card shows that picture instead.
-#[allow(clippy::too_many_arguments)]
-pub fn paint(ui: &Ui, card: Rect, footer: f32, spec: &Spec, data: Option<&Ready>, outside: Color32, hovered: bool, picture: Option<&TextureHandle>) {
+/// left for the card's row of marks and action.
+pub fn paint(ui: &Ui, card: Rect, footer: f32, spec: &Spec, data: Option<&Ready>, outside: Color32, hovered: bool) {
     let pal = Palette::of(ui);
     let ink = ink(&pal, spec.kind);
     let rect = Rect::from_min_size(card.min, vec2(card.width(), card.height() - footer));
     let l = Layout::of(rect.size());
     let p = ui.painter().with_clip_rect(card.intersect(ui.clip_rect()));
     p.rect_filled(card, 0.0, ink.bg);
-    if let Some(t) = picture {
-        // The package's picture, filling the card, its bottom darkened
-        // under the row.
-        let [w, h] = t.size().map(|v| v as f32);
-        let (ca, pa) = (card.width() / card.height(), w / h);
-        let uv = if pa > ca { let u = ca / pa; Rect::from_min_max(pos2(0.5 - u / 2.0, 0.0), pos2(0.5 + u / 2.0, 1.0)) } else { let v = pa / ca; Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0)) };
-        p.image(t.id(), card, uv, Color32::WHITE);
-        let band = Rect::from_min_max(pos2(card.left(), card.bottom() - footer * 1.6), card.max);
-        let mut m = Mesh::default();
-        let clear = Color32::from_rgba_unmultiplied(ink.bg.r(), ink.bg.g(), ink.bg.b(), 0);
-        let dark = Color32::from_rgba_unmultiplied(ink.bg.r(), ink.bg.g(), ink.bg.b(), 220);
-        for (q, c) in [(band.left_top(), clear), (band.right_top(), clear), (band.right_bottom(), dark), (band.left_bottom(), dark)] {
-            m.colored_vertex(q, c);
-        }
-        m.add_triangle(0, 1, 2);
-        m.add_triangle(0, 2, 3);
-        p.add(Shape::mesh(m));
-        // Its version, date and rating, in chips at the top.
-        let (mut x, y) = (card.left() + l.pad * 0.5, card.top() + l.pad * 0.5);
-        for f in &spec.about {
-            let g = text(ui, f, l.chip_size, 560.0, ink.title, 0.0, None);
-            let chip = Rect::from_min_size(pos2(x, y), vec2(g.size().x + l.chip_size * 1.1, l.chip_height));
-            if chip.right() > card.right() - l.pad * 0.5 {
-                break;
-            }
-            p.rect(chip, theme::PILL, ink.bg.gamma_multiply(0.85), Stroke::new(1.0, ink.chip_line), egui::StrokeKind::Inside);
-            p.galley(pos2(chip.left() + l.chip_size * 0.55, chip.center().y - g.size().y / 2.0), g, ink.title);
-            x = chip.right() + l.chip_size * 0.5;
-        }
-        corners(&p, card, theme::CARD_RADIUS as f32, outside);
-        p.rect_stroke(card, theme::CARD_RADIUS, Stroke::new(1.0, ink.accent.gamma_multiply(0.8)), egui::StrokeKind::Inside);
-        return;
-    }
     // The ghost word, cut by the bottom edge.
     let ghost = text(ui, ghost(spec.kind), l.ghost_size, 860.0, ink.ghost, -l.ghost_size * 0.02, None);
     p.galley(pos2(rect.left() + l.pad - l.ghost_size * 0.06, card.bottom() - l.ghost_size * 0.82), ghost, ink.ghost);
@@ -1218,7 +1183,7 @@ mod tests {
                         let at = pos2(gap + (k % cols) as f32 * (size.x + gap), gap + (k / cols) as f32 * (size.y + gap));
                         let ctx = ui.ctx().clone();
                         let data = covers.get(&ctx, spec);
-                        paint(ui, Rect::from_min_size(at, size), 0.0, spec, data, bg, false, None);
+                        paint(ui, Rect::from_min_size(at, size), 0.0, spec, data, bg, false);
                     }
                 },
                 Covers::default(),

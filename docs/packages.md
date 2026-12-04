@@ -103,7 +103,8 @@ The Workshop draws every package's card itself, from the manifest: a dark
 card in the kind's colour, the kind, the name, "by" the first author, up to
 three facts in chips, and on the right a drawing of the kind. Pictures of a
 package's own (`icon`, `previews`) are shown on its page, and its first
-picture on the card while it is hovered: every card has the same structure,
+picture in a popover beside its card when it is hovered, with its version,
+date and rating: every card has the same structure,
 and none promises more than the package holds. Brushes, maps, trees and
 structures are rendered by Massif from the package itself, once per version. The creator only picks what the drawing shows and the facts:
 
@@ -379,7 +380,7 @@ it, rebuilt every day by the repository:
 | `rate` | the issue's page, which the package's page links to as **Rate on GitHub** |
 
 The Workshop shows the rating once a package has five votes ("No votes yet"
-before), on a hovered card with its version and date, and sorts Browse by
+before), in a hovered card's popover with its version and date, and sorts Browse by
 **Featured**, **Updated** (latest version), **New** (`created`) or **Top
 rated**, or shows only the packages rated 70 % or more.
 

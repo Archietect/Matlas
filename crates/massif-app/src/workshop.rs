@@ -1102,13 +1102,18 @@ fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, local: bool, size: e
     if !ui.is_rect_visible(rect) {
         return;
     }
-    // The cover: drawn by Massif from what the package says of itself, the
-    // package's own picture while hovered (the action's hover counts).
+    // The cover: drawn by Massif from what the package says of itself (the
+    // action's hover counts). Hovered a moment, a popover beside the card
+    // shows the package's own picture, version, date and rating.
     let spec = w.cover_spec(p);
     let ctx = ui.ctx().clone();
     let hovered = ui.rect_contains_pointer(rect);
-    let (data, picture) = w.covers.get_hovered(&ctx, &spec, hovered);
-    crate::workshop_cover::paint(ui, rect, FOOTER, &spec, data, ui.visuals().window_fill, hovered, picture);
+    let shown = popover_due(ui, response.id, hovered);
+    let (data, picture) = w.covers.get_hovered(&ctx, &spec, shown);
+    crate::workshop_cover::paint(ui, rect, FOOTER, &spec, data, ui.visuals().window_fill, hovered);
+    if shown {
+        popover(ui, rect, &p.name, &spec.about, picture);
+    }
     // Its bottom row, inside it: the marks, then the action, as far from the
     // edges as the cover's text.
     let inset = crate::workshop_cover::Layout::of(vec2(size.x, size.y - FOOTER)).pad;
@@ -1127,6 +1132,53 @@ fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, local: bool, size: e
         w.preview = 0;
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
+}
+
+/// How long a card is hovered before its popover shows.
+const POPOVER_DELAY: f64 = 0.3;
+
+/// Whether the card `id`, `hovered` or not, has been so long enough for its
+/// popover.
+fn popover_due(ui: &Ui, id: egui::Id, hovered: bool) -> bool {
+    let key = id.with("hovered since");
+    let now = ui.input(|i| i.time);
+    if !hovered {
+        ui.data_mut(|d| d.remove::<f64>(key));
+        return false;
+    }
+    let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(key, || now));
+    let left = POPOVER_DELAY - (now - since);
+    if left > 0.0 {
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+    }
+    left <= 0.0
+}
+
+/// A card's popover, beside `card` (right, else left): the package's
+/// picture, its name, then its version, date and rating.
+fn popover(ui: &Ui, card: Rect, name: &str, about: &[String], picture: Option<&TextureHandle>) {
+    let pal = Palette::of(ui);
+    let width = 300.0;
+    let screen = ui.ctx().content_rect();
+    let gap = 10.0;
+    let x = if card.right() + gap + width + 16.0 <= screen.right() { card.right() + gap } else { card.left() - gap - width - 16.0 };
+    egui::Area::new(egui::Id::unique("workshop popover")).order(egui::Order::Tooltip).fixed_pos(egui::pos2(x, card.top())).interactable(false).show(ui.ctx(), |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.set_width(width);
+            if let Some(t) = picture {
+                let [w, h] = t.size().map(|v| v as f32);
+                let size = vec2(width, (width * h / w.max(1.0)).min(width));
+                let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+                // Cropped to the frame, round as the theme's inner radius.
+                let (fa, pa) = (size.x / size.y, w / h.max(1.0));
+                let uv = if pa > fa { let u = fa / pa; Rect::from_min_max(egui::pos2(0.5 - u / 2.0, 0.0), egui::pos2(0.5 + u / 2.0, 1.0)) } else { let v = pa / fa; Rect::from_min_max(egui::pos2(0.0, 0.5 - v / 2.0), egui::pos2(1.0, 0.5 + v / 2.0)) };
+                egui::Image::new((t.id(), size)).uv(uv).corner_radius(theme::GROUP_RADIUS).paint_at(ui, r);
+                ui.add_space(6.0);
+            }
+            ui.label(RichText::new(name).size(13.0).medium().color(pal.text));
+            ui.label(RichText::new(about.join("  ·  ")).size(12.0).color(pal.weak));
+        });
+    });
 }
 
 fn kind_icon(kind: Kind) -> Icon {
