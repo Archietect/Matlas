@@ -274,7 +274,12 @@ fn node_cards(ctx: &egui::Context, terrain: &crate::terrain::TerrainPanel) -> Ve
                 .nodes
                 .iter()
                 .map(|n| {
-                    let picture = n.picture.as_deref().and_then(|p| crate::terrain::library::custom_picture(ctx, p)).map(|t| t.id());
+                    // A palette shows itself: a patch of relief it colours.
+                    let picture = match n.kind.starts_with(crate::workshop::PALETTE_ENTRY) {
+                        true => palette_picture(ctx, &n.kind),
+                        false => n.picture.as_deref().and_then(|p| crate::terrain::library::custom_picture(ctx, p)),
+                    }
+                    .map(|t| t.id());
                     Card { picture, icon: Icon::Boxes, name: n.label.clone(), size: n.summary.clone(), open: Some(n.kind.clone()) }
                 })
                 .collect();
@@ -285,6 +290,22 @@ fn node_cards(ctx: &egui::Context, terrain: &crate::terrain::TerrainPanel) -> Ve
             Category { key: g.key, icon: if g.package.is_some() { Icon::Package } else { Icon::Boxes }, title: g.title, source, cards, own: None }
         })
         .collect()
+}
+
+/// The picture of the installed palette a Node Library entry `kind` adds:
+/// a patch of mountains coloured by it as SatMap colours them, made once.
+fn palette_picture(ctx: &egui::Context, kind: &str) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("palette picture", kind));
+    if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        return t;
+    }
+    const N: usize = 160;
+    let t = crate::workshop::palettes().into_iter().find(|q| q.library_id() == kind).map(|q| {
+        let rgba: Vec<u8> = q.colours().preview(N).into_iter().flat_map(|[r, g, b]| [r, g, b, 255]).collect();
+        ctx.load_texture(format!("palette {kind}"), egui::ColorImage::from_rgba_unmultiplied([N, N], &rgba), egui::TextureOptions::LINEAR)
+    });
+    ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+    t
 }
 
 /// Open node type `kind` for editing on the Terrain side: a node of it is

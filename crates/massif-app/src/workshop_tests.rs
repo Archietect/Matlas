@@ -748,3 +748,71 @@ fn package_palettes_are_satmap_entries() {
     }
     let _ = std::fs::remove_dir_all(site);
 }
+/// Installs Fjords (the Fjord composite and four palettes) and Winter
+/// Colours (three palettes alone); returns the site and the store's root.
+fn install_palette_packs(tag: &str) -> (PathBuf, PathBuf) {
+    let site = temp(&format!("{tag}-site"));
+    let palette = |label: &str, ground: [&str; 3]| serde_json::to_vec(&serde_json::json!({
+        "label": label, "help": "A palette.",
+        "ground": [{"at": 0.0, "color": ground[0]}, {"at": 0.5, "color": ground[1]}, {"at": 1.0, "color": ground[2]}],
+        "rock": [{"at": 0.0, "color": "#b9b9b6"}, {"at": 1.0, "color": "#dededa"}],
+        "sediment": "#8d8c87", "gully": "#3b3e42"
+    })).unwrap();
+    let mut composite = massif_terrain::components::offered()[0].2.clone();
+    composite.label = "Fjord".into();
+    let fjords: Vec<(&str, Vec<u8>)> = vec![
+        ("composites/fjord.json", serde_json::to_vec(&composite).unwrap()),
+        ("palettes/norway.json", palette("Norway", ["#3f5a3a", "#6f7d6a", "#e8eef0"])),
+        ("palettes/iceland.json", palette("Iceland", ["#4a4f45", "#7a7b70", "#f4f6f6"])),
+        ("palettes/patagonia.json", palette("Patagonia", ["#5d6b3c", "#9a8f6b", "#f0f2f2"])),
+        ("palettes/alaska.json", palette("Alaska", ["#2f4a3a", "#6b7466", "#fbfdfd"])),
+    ];
+    let winter: Vec<(&str, Vec<u8>)> = vec![
+        ("palettes/snowfield.json", palette("Snowfield", ["#56634a", "#8d8c87", "#fbfdfd"])),
+        ("palettes/taiga-night.json", palette("Taiga Night", ["#1f2d2a", "#3d4a52", "#c9d4e0"])),
+        ("palettes/frost.json", palette("Frost", ["#7a8c9a", "#b6c4cf", "#ffffff"])),
+    ];
+    let packages = vec![
+        publish(&site, "massif.fjords", "Fjords", "graph-template", "Fjords.", &fjords, ([60, 90, 120], [30, 40, 60])),
+        publish(&site, "massif.winter-colours", "Winter Colours", "graph-template", "Winter's colours.", &winter, ([200, 210, 230], [90, 110, 150])),
+    ];
+    let index_file = site.join("index.json");
+    std::fs::write(&index_file, serde_json::to_vec(&serde_json::json!({"format": 1, "generated": "2026-12-05T12:00:00Z", "packages": packages})).unwrap()).unwrap();
+    let index = massif_packages::Index::parse(&std::fs::read(&index_file).unwrap()).unwrap();
+    let root = temp(&format!("{tag}-root"));
+    let mut store = massif_packages::Store::open(root.clone()).unwrap();
+    let running = massif_core::package::parse_version("1.4.0").unwrap();
+    for i in 0..2 {
+        let plan = store.plan(&index, &index.packages[i].id, None, &running).unwrap();
+        store.install(&plan, &index_file.to_string_lossy(), &mut |_| {}).unwrap();
+    }
+    crate::workshop::refresh_installed(&store);
+    (site, root)
+}
+
+/// A palette's card in Asset Library ▸ Nodes shows the palette: a patch of
+/// relief it colours, not the composites' icon. Renders
+/// asset-library-palettes with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn palette_cards_show_their_relief() {
+    use crate::layout::EditorKind;
+    let (site, root) = install_palette_packs("palette-cards");
+    let mut h = harness_sized(vec2(900.0, 700.0));
+    h.state_mut().layout.show_side(crate::layout::Side::Terrain);
+    h.run_steps(3);
+    h.state_mut().tools.library_tab = crate::asset_library::Tab::Nodes;
+    h.state_mut().show_editor(EditorKind::AssetLibrary);
+    h.run_steps(3);
+    let areas: Vec<(crate::layout::AreaId, egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("massif areas"))).unwrap_or_default();
+    let id = areas.into_iter().map(|a| a.0).find(|id| h.state().layout.current().editor_of(*id) == Some(EditorKind::AssetLibrary)).expect("the library shown");
+    h.state_mut().layout.current_mut().maximized = Some(id);
+    h.run_steps(6);
+    let pictures = crate::workshop::palettes().iter().filter(|q| h.ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(egui::Id::unique(("palette picture", q.library_id().as_str())))).flatten().is_some()).count();
+    assert_eq!(pictures, 7, "every palette's card has its picture");
+    if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+        std::fs::create_dir_all(&dir).unwrap();
+        h.render().unwrap().save(dir.join("asset-library-palettes.png")).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(root);
+    let _ = std::fs::remove_dir_all(site);
+}
