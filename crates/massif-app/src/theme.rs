@@ -95,6 +95,33 @@ pub fn accent() -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
+#[cfg(not(test))]
+static SOFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+thread_local! {
+    // Each test its own: tests run side by side.
+    static SOFT_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the Soft tone is chosen (Settings ▸ Appearance ▸ Tone).
+pub fn soft() -> bool {
+    #[cfg(not(test))]
+    return SOFT.load(Ordering::Relaxed);
+    #[cfg(test)]
+    return SOFT_TEST.with(|c| c.get());
+}
+
+/// Use the Soft tone (greys) or the Deep one (black and white), everywhere.
+pub fn set_soft(ctx: &egui::Context, soft: bool) {
+    #[cfg(not(test))]
+    SOFT.store(soft, Ordering::Relaxed);
+    #[cfg(test)]
+    SOFT_TEST.with(|c| c.set(soft));
+    let high = high_contrast(ctx);
+    ctx.set_visuals_of(Theme::Light, Palette::themed(false, high).visuals());
+    ctx.set_visuals_of(Theme::Dark, Palette::themed(true, high).visuals());
+}
+
 /// Use `c` as the accent colour, everywhere.
 pub fn set_accent(ctx: &egui::Context, c: [u8; 3]) {
     ACCENT.store(pack(c), Ordering::Relaxed);
@@ -225,6 +252,9 @@ pub struct Palette {
     pub dark: bool,
     /// High contrast (Settings ▸ Accessibility).
     pub high: bool,
+    /// The Soft tone (Settings ▸ Appearance): greys rather than black or
+    /// white, the areas' title bars a shade apart from their body.
+    pub soft: bool,
     /// Behind the areas.
     pub app_bg: Color32,
     /// Area (card) background.
@@ -248,6 +278,7 @@ impl Palette {
     pub const LIGHT: Palette = Palette {
         dark: false,
         high: false,
+        soft: false,
         app_bg: Color32::from_rgb(228, 228, 231),
         panel: Color32::from_rgb(250, 250, 251),
         header: Color32::from_rgb(240, 240, 242),
@@ -265,6 +296,7 @@ impl Palette {
     pub const DARK: Palette = Palette {
         dark: true,
         high: false,
+        soft: false,
         app_bg: Color32::from_rgb(9, 9, 10),
         panel: Color32::from_rgb(20, 20, 21),
         header: Color32::from_rgb(29, 29, 31),
@@ -278,12 +310,50 @@ impl Palette {
         canvas: Color32::from_rgb(14, 14, 15),
     };
 
+    /// Soft, dark: dark greys rather than black, text still past 7 to 1
+    /// and muted text past 4.5 to 1 on the cards.
+    pub const SOFT_DARK: Palette = Palette {
+        dark: true,
+        high: false,
+        soft: true,
+        app_bg: Color32::from_rgb(24, 24, 26),
+        panel: Color32::from_rgb(36, 36, 38),
+        header: Color32::from_rgb(47, 47, 50),
+        border: Color32::from_rgb(56, 56, 60),
+        text: Color32::from_rgb(236, 236, 238),
+        weak: Color32::from_rgb(160, 160, 166),
+        accent: Color32::from_rgb(77, 144, 254),
+        accent_soft: Color32::from_rgb(60, 60, 64),
+        danger: Color32::from_rgb(244, 96, 96),
+        success: Color32::from_rgb(60, 205, 128),
+        canvas: Color32::from_rgb(30, 30, 32),
+    };
+
+    /// Soft, light: light greys rather than white, the same ratios.
+    pub const SOFT_LIGHT: Palette = Palette {
+        dark: false,
+        high: false,
+        soft: true,
+        app_bg: Color32::from_rgb(204, 204, 208),
+        panel: Color32::from_rgb(232, 232, 235),
+        header: Color32::from_rgb(221, 221, 225),
+        border: Color32::from_rgb(206, 206, 211),
+        text: Color32::from_rgb(23, 23, 25),
+        weak: Color32::from_rgb(92, 92, 99),
+        accent: Color32::from_rgb(37, 99, 235),
+        accent_soft: Color32::from_rgb(214, 214, 219),
+        danger: Color32::from_rgb(200, 30, 30),
+        success: Color32::from_rgb(18, 140, 64),
+        canvas: Color32::from_rgb(220, 220, 224),
+    };
+
     /// High contrast, light: black text, muted text still past 7 to 1 on
     /// the cards, lines that stand out (3 to 1 at least), white cards on a
     /// darker ground.
     pub const LIGHT_HIGH: Palette = Palette {
         dark: false,
         high: true,
+        soft: false,
         app_bg: Color32::from_rgb(204, 204, 210),
         panel: Color32::from_rgb(255, 255, 255),
         header: Color32::from_rgb(236, 236, 240),
@@ -301,6 +371,7 @@ impl Palette {
     pub const DARK_HIGH: Palette = Palette {
         dark: true,
         high: true,
+        soft: false,
         app_bg: Color32::from_rgb(0, 0, 0),
         panel: Color32::from_rgb(10, 10, 11),
         header: Color32::from_rgb(30, 30, 33),
@@ -318,15 +389,28 @@ impl Palette {
         Self::themed(ui.visuals().dark_mode, is_high(ui.visuals()))
     }
 
+    /// The fill of an area's title bar: in the Soft tone a shade apart from
+    /// its body (lighter in dark, darker in light), else the body's.
+    pub fn title_bar(&self) -> Color32 {
+        match (self.soft, self.dark) {
+            (false, _) => self.panel,
+            (true, true) => Color32::from_rgb(45, 45, 48),
+            (true, false) => Color32::from_rgb(222, 222, 226),
+        }
+    }
+
     /// The dark or light palette, in high contrast or not, with the accent
     /// of the settings (in high contrast, darkened or lightened until it
     /// reads on the cards).
     pub fn themed(dark: bool, high: bool) -> Palette {
-        let base = match (dark, high) {
-            (true, false) => Self::DARK,
-            (true, true) => Self::DARK_HIGH,
-            (false, false) => Self::LIGHT,
-            (false, true) => Self::LIGHT_HIGH,
+        // High contrast first: the Soft tone gives way to it.
+        let base = match (dark, high, soft()) {
+            (true, false, false) => Self::DARK,
+            (true, false, true) => Self::SOFT_DARK,
+            (true, true, _) => Self::DARK_HIGH,
+            (false, false, false) => Self::LIGHT,
+            (false, false, true) => Self::SOFT_LIGHT,
+            (false, true, _) => Self::LIGHT_HIGH,
         };
         let accent = if high { legible(accent(), base.panel, 4.5) } else { accent() };
         Palette { accent, ..base }
@@ -344,6 +428,9 @@ impl Palette {
 
     /// Fill of a control at rest.
     pub fn control(&self) -> Color32 {
+        if self.soft {
+            return if self.dark { Color32::from_rgb(50, 50, 53) } else { Color32::from_rgb(245, 245, 247) };
+        }
         match (self.dark, self.high) {
             (true, false) => Color32::from_rgb(33, 33, 35),
             (true, true) => Color32::from_rgb(22, 22, 24),
@@ -353,6 +440,9 @@ impl Palette {
 
     /// Fill of a well: what groups settings, a shade under the card.
     pub fn well(&self) -> Color32 {
+        if self.soft {
+            return if self.dark { Color32::from_rgb(29, 29, 31) } else { Color32::from_rgb(224, 224, 228) };
+        }
         match (self.dark, self.high) {
             (true, false) => Color32::from_rgb(14, 14, 15),
             (true, true) => Color32::from_rgb(0, 0, 0),
@@ -364,6 +454,9 @@ impl Palette {
     /// The hairline around a control: a little lighter than its fill (in
     /// high contrast, a line that stands out).
     pub fn control_border(&self) -> Color32 {
+        if self.soft {
+            return if self.dark { Color32::from_rgb(70, 70, 75) } else { Color32::from_rgb(196, 196, 202) };
+        }
         match (self.dark, self.high) {
             (true, false) => Color32::from_rgb(50, 50, 53),
             (true, true) => Color32::from_rgb(150, 150, 158),

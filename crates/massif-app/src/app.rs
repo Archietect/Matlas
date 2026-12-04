@@ -77,6 +77,9 @@ struct DepotLink {
 #[serde(default)]
 struct Settings {
     theme: ThemeChoice,
+    /// The Soft tone: greys rather than black or white (Settings ▸
+    /// Appearance ▸ Tone).
+    soft_tone: bool,
     /// New maps may be wider than 65,536 blocks (Settings ▸ Experimental).
     large_maps: bool,
     /// Brushes larger than 4,096 blocks in radius, Raise / Lower faster
@@ -255,6 +258,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: ThemeChoice::System,
+            soft_tone: false,
             large_maps: false,
             large_brushes: false,
             large_graphs: false,
@@ -910,6 +914,7 @@ impl MassifApp {
         crate::file_names::set(&settings.file_names);
         crate::terrain::viewer_prefs::set(settings.viewer);
         theme::set_accent(&cc.egui_ctx, settings.accent);
+        theme::set_soft(&cc.egui_ctx, settings.soft_tone);
         crate::loader::set_pattern(&cc.egui_ctx, settings.loader);
         crate::icons::set_style(&cc.egui_ctx, settings.tool_icons);
         crate::reticle::set(&cc.egui_ctx, settings.reticle);
@@ -1624,6 +1629,15 @@ impl MassifApp {
                 let on = choices.map(|c| c == self.settings.theme);
                 if let Some(k) = crate::widgets::button_group(ui, "theme", &[tr!("System"), tr!("Light"), tr!("Dark")], &on) {
                     self.settings.theme = choices[k];
+                }
+            });
+            // Deep: black and white; Soft: greys, the title bars a shade
+            // apart. High contrast, when on, keeps its own.
+            crate::widgets::row(ui, tr!("Tone"), |ui| {
+                let soft = self.settings.soft_tone;
+                if let Some(k) = crate::widgets::button_group(ui, "tone", &[tr!("Deep"), tr!("Soft")], &[!soft, soft]) {
+                    self.settings.soft_tone = k == 1;
+                    theme::set_soft(ui.ctx(), self.settings.soft_tone);
                 }
             });
             crate::widgets::row(ui, tr!("Accent"), |ui| {
@@ -5854,6 +5868,12 @@ impl MassifApp {
         // A card: its title and commands along its top, on the card itself.
         painter.rect_filled(rect, radius, pal.panel);
         let header = Rect::from_min_size(rect.min, vec2(rect.width(), HEADER));
+        // In the Soft tone, its title bar a shade apart from its body.
+        if pal.title_bar() != pal.panel {
+            let r = radius;
+            painter.rect_filled(header, egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 }, pal.title_bar());
+            painter.hline(header.x_range(), header.bottom(), Stroke::new(1.0, pal.border));
+        }
         let content = Rect::from_min_max(pos2(rect.min.x + 1.0, header.bottom()), pos2(rect.max.x - 1.0, rect.max.y - 1.0));
         let maximized = self.layout.current().maximized == Some(id);
         let single = self.layout.current().root.count() == 1;
@@ -11857,6 +11877,38 @@ mod tests {
         h.run_steps(5);
         let one = time(&mut h, "one 3D view");
         eprintln!("four / one: {:.2}", four / one);
+    }
+
+    /// The Soft tone: greys rather than black or white, text legible on
+    /// every surface, the areas' title bars a shade apart; high contrast
+    /// keeps its own. Renders of the app in Soft, dark and light, with
+    /// MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn the_soft_tone_is_grey_and_legible() {
+        for dark in [true, false] {
+            let p = Palette { accent: theme::accent(), ..if dark { Palette::SOFT_DARK } else { Palette::SOFT_LIGHT } };
+            for (what, bg) in [("card", p.panel), ("title bar", p.title_bar()), ("well", p.well()), ("header", p.header), ("control", p.control())] {
+                assert!(theme::contrast(p.text, bg) >= 7.0, "text on the {what} ({dark}): {}", theme::contrast(p.text, bg));
+                assert!(theme::contrast(p.weak, bg) >= 4.5, "muted text on the {what} ({dark}): {}", theme::contrast(p.weak, bg));
+            }
+            assert!(p.title_bar() != p.panel, "the title bar a shade apart");
+            let deep = if dark { Palette::DARK } else { Palette::LIGHT };
+            assert!(if dark { p.panel.r() > deep.panel.r() } else { p.panel.r() < deep.panel.r() }, "greyer than the Deep tone");
+        }
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        for (choice, tag) in [(ThemeChoice::Dark, "dark"), (ThemeChoice::Light, "light")] {
+            let mut h = harness(choice);
+            let ctx = h.ctx.clone();
+            h.state_mut().settings.soft_tone = true;
+            theme::set_soft(&ctx, true);
+            h.run_steps(6);
+            let dark = tag == "dark";
+            assert!(Palette::themed(dark, false).soft && !Palette::themed(dark, true).soft, "high contrast keeps its own");
+            if let Some(dir) = &dir {
+                h.render().unwrap().save(dir.join(format!("soft-tone-{tag}.png"))).unwrap();
+            }
+            theme::set_soft(&ctx, false);
+        }
     }
 
     fn harness(theme: ThemeChoice) -> egui_kittest::Harness<'static, MassifApp> {
