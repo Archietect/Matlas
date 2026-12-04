@@ -102,9 +102,10 @@ cannot agree if none does.
 The Workshop draws every package's card itself, from the manifest: a dark
 card in the kind's colour, the kind, the name, "by" the first author, up to
 three facts in chips, and on the right a drawing of the kind. Pictures of a
-package's own (`icon`, `previews`) are shown on its page, never on the card:
-every card has the same structure, and none promises more than the package
-holds. The creator only picks what the drawing shows and the facts:
+package's own (`icon`, `previews`) are shown on its page, and its first
+picture on the card while it is hovered: every card has the same structure,
+and none promises more than the package holds. Brushes, maps, trees and
+structures are rendered by Massif from the package itself, once per version. The creator only picks what the drawing shows and the facts:
 
 ```json
 "cover": { "show": "brushes/snowflake.png", "facts": ["6 brushes", "Sculpt + paint", "CC0"] }
@@ -112,12 +113,12 @@ holds. The creator only picks what the drawing shows and the facts:
 
 | Kind | Drawing | `show` |
 |---|---|---|
-| map | the stepped contour lines of its heights | a greyscale image of its heights (else the map's own picture is read) |
-| brush-pack | the brush as its stamp, white with a rim in the colour | one of its `brushes/` images (else the first) |
-| tree-pack | the tree in profile, a conifer or a broadleaf | the tree's name |
+| map | a diorama of its terrain and water, rendered from its `.massif` | (the map) |
+| brush-pack | the brush as a topographic map, its contour lines more opaque towards its top | one of its `brushes/` images (else the first) |
+| tree-pack | the tree block by block in three-quarter view | the tree's name (else its largest) |
 | material-pack | an isometric block with its texture | a square PNG texture (else a block in shades of the colour) |
 | graph-template | its nodes and wires (as many as its graph has, 3 to 6) | the graph or composite drawn (else the first) |
-| structure | the building in elevation | a schematic of the package |
+| structure | the structure block by block in three-quarter view | a schematic of the package (else its largest) |
 | preset, shader, extension | its sliders; a lit sphere; the first lines of its Luau | the script shown (else `entry`) |
 
 `facts` are short: up to 3, 1 to 24 characters each. Without them Massif
@@ -366,6 +367,21 @@ version (higher than the last published, the id unchanged), the licence, and
 for code a scan for what the sandbox refuses. Once the pull request is merged,
 the repository builds the zip, publishes it as a release asset and adds it to
 `index.json`, which Massif reads.
+
+Each package of the index also says when it came out and how people rate
+it, rebuilt every day by the repository:
+
+| Field | Meaning |
+|---|---|
+| `created` | when its first version was published (RFC 3339) |
+| `votes` | the 👍 and 👎 on its rating issue, an issue of the repository labelled `rating` whose title is the package's id, opened for every package |
+| `rating` | the share of 👍 among them, 0 to 1 (absent without votes) |
+| `rate` | the issue's page, which the package's page links to as **Rate on GitHub** |
+
+The Workshop shows the rating once a package has five votes ("No votes yet"
+before), on a hovered card with its version and date, and sorts Browse by
+**Featured**, **Updated** (latest version), **New** (`created`) or **Top
+rated**, or shows only the packages rated 70 % or more.
 
 Code is reviewed by hand on request: a reviewed version is marked
 **Certified**, and an update loses the mark until it is reviewed again.

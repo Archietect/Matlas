@@ -424,7 +424,7 @@ mod tests {
             generated: String::new(),
             packages: packages
                 .into_iter()
-                .map(|(id, versions)| IndexPackage { id: Id::parse(id).unwrap(), name: id.into(), summary: "A test.".into(), kind: Kind::GraphTemplate, authors: vec![], licence: "CC0-1.0".into(), tags: vec![], homepage: None, source: None, latest: versions[0].version.clone(), official: false, versions })
+                .map(|(id, versions)| IndexPackage { id: Id::parse(id).unwrap(), name: id.into(), summary: "A test.".into(), kind: Kind::GraphTemplate, authors: vec![], licence: "CC0-1.0".into(), tags: vec![], homepage: None, source: None, latest: versions[0].version.clone(), official: false, created: String::new(), rating: None, votes: 0, rate: None, versions })
                 .collect(),
         };
         let path = dir.join("index.json");

@@ -7,6 +7,7 @@ mod workshop;
 mod asset_sections;
 mod asset_library;
 mod workshop_cover;
+mod cover_render;
 mod file_names;
 mod inspect;
 mod streams_ui;

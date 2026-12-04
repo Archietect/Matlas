@@ -5,12 +5,17 @@
 //! bottom, and on the right a drawing of the kind that bleeds off the edge.
 //! The creator's own pictures stay on the package's page.
 //!
-//! What a drawing needs from the package (a brush's image, a map's heights,
-//! a material's texture, a node graph's size, an extension's first lines)
-//! is read on a thread, from the installed folder or from the file the index
-//! names beside the icon, and kept: in memory for the window, as a PNG in
-//! the packages folder's `covers/` for the next start. Without it the
-//! drawing is made from the package's id, the same each time.
+//! A brush, a map, a tree or a structure is rendered by Massif from the
+//! package itself (see `cover_render`): the brush as a topographic map, the
+//! map as a diorama of its terrain, the tree and the structure in
+//! three-quarter view. What a drawing needs (those, a material's texture, a
+//! node graph's size, an extension's first lines) is read on a thread, from
+//! the installed folder, the file the index names beside the icon, or the
+//! package's archive, and kept: in memory for the window, as a PNG in the
+//! packages folder's `covers/` for the next start, one per version. Without
+//! it the drawing is made from the package's id, the same each time.
+//!
+//! Hovered, a card shows the package's own first picture.
 
 use crate::theme::{self, Palette, WGHT};
 use egui::epaint::{Mesh, PathShape, Vertex};
@@ -23,12 +28,14 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 /// The design's size: the cover is drawn in these units, scaled to the card.
 pub const DESIGN: egui::Vec2 = vec2(1200.0, 675.0);
-/// The side of the images a cover keeps (a brush, a texture, heights).
-const ART_SIDE: u32 = 256;
-/// The side of a brush's stamp, larger: it is drawn large.
-const STAMP_SIDE: u32 = 448;
+/// The side of the pictures Massif renders (a brush, a map, a tree, a
+/// structure): they are drawn large.
+const RENDER_SIDE: u32 = 512;
+/// The most of a package's archive read for its cover, when it is not
+/// installed.
+const MAX_ARCHIVE: u64 = 64 << 20;
 /// Bumped when what is kept in `covers/` changes.
-const CACHE_FORMAT: u32 = 3;
+const CACHE_FORMAT: u32 = 5;
 
 // ------------------------------------------------------------------ kinds
 
@@ -138,6 +145,9 @@ pub struct Spec {
     /// The tree shown, a tree pack's (or its name and tags, to tell a
     /// conifer from a broadleaf).
     pub hint: String,
+    /// What the card says over the package's picture when hovered: the
+    /// version, when it came out, its rating.
+    pub about: Vec<String>,
     pub art: Source,
 }
 
@@ -150,8 +160,15 @@ pub struct Source {
     pub show: Option<String>,
     /// The file the index names (`cover.art`), resolved.
     pub url: Option<String>,
-    /// The package's icon, resolved: a brush pack's stamp when nothing else.
+    /// The package's icon, resolved: a brush pack's brush when nothing else.
     pub icon: Option<String>,
+    /// The package's archive, resolved, and its size: read for a cover
+    /// when the package is not installed.
+    pub archive: Option<String>,
+    pub archive_size: u64,
+    /// The package's first picture, resolved, shown when its card is
+    /// hovered (an installed package's own `previews/` first).
+    pub picture: Option<String>,
 }
 
 impl Spec {
@@ -178,11 +195,9 @@ pub fn facts(spec: &Spec, count: Option<&str>) -> Vec<String> {
 /// What the thread read for a drawing.
 #[derive(Default)]
 pub struct Prepared {
-    /// A brush's stamp (white, its rim in the colour) or a material's
-    /// texture.
+    /// What Massif rendered (a brush, a map, a tree, a structure) or a
+    /// material's texture.
     pub image: Option<ColorImage>,
-    /// A map's heights, 0 to 1, `side × side`.
-    pub heights: Option<Vec<f32>>,
     /// An extension's first lines.
     pub lines: Vec<String>,
     /// The nodes of a node graph's first graph.
@@ -199,8 +214,6 @@ enum State {
 /// A drawing's data, ready to draw.
 pub struct Ready {
     pub texture: Option<TextureHandle>,
-    pub contours: Vec<Vec<[Pos2; 2]>>,
-    pub peak: Option<Pos2>,
     pub lines: Vec<String>,
     pub nodes: usize,
     pub count: Option<String>,
@@ -212,47 +225,94 @@ pub struct Covers {
     /// Where the drawings are kept between starts (`<packages>/covers`).
     pub dir: Option<PathBuf>,
     states: HashMap<String, State>,
+    pictures: HashMap<String, Picture>,
+}
+
+/// A package's first picture, read the first time its card is hovered.
+enum Picture {
+    Loading(Receiver<Option<ColorImage>>),
+    Ready(Option<TextureHandle>),
 }
 
 impl Covers {
     /// The drawing's data for `spec`, read on a thread the first time.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn get(&mut self, ctx: &egui::Context, spec: &Spec) -> Option<&Ready> {
-        let state = self.states.entry(spec.key.clone()).or_insert_with(|| {
+        get(&mut self.states, self.dir.clone(), ctx, spec)
+    }
+
+    /// The drawing's data, and the package's first picture when `hovered`
+    /// (read the first time it is).
+    pub fn get_hovered(&mut self, ctx: &egui::Context, spec: &Spec, hovered: bool) -> (Option<&Ready>, Option<&TextureHandle>) {
+        if hovered && !self.pictures.contains_key(&spec.key) {
             let (tx, rx) = channel();
-            let (spec, dir, ctx) = (spec.clone(), self.dir.clone(), ctx.clone());
+            let (one, ctx2) = (spec.clone(), ctx.clone());
             std::thread::spawn(move || {
-                let _ = tx.send(prepare(&spec, dir.as_deref()));
-                ctx.request_repaint();
+                let _ = tx.send(picture(&one));
+                ctx2.request_repaint();
             });
-            State::Loading(rx)
-        });
-        if let State::Loading(rx) = state {
+            self.pictures.insert(spec.key.clone(), Picture::Loading(rx));
+        }
+        if let Some(state) = self.pictures.get_mut(&spec.key)
+            && let Picture::Loading(rx) = state
+        {
             match rx.try_recv() {
-                Ok(p) => *state = State::Ready(ready(ctx, spec, p)),
-                Err(TryRecvError::Disconnected) => *state = State::Ready(ready(ctx, spec, Prepared::default())),
+                Ok(img) => *state = Picture::Ready(img.map(|i| ctx.load_texture(format!("picture {}", spec.key), i, egui::TextureOptions::LINEAR))),
+                Err(TryRecvError::Disconnected) => *state = Picture::Ready(None),
                 Err(TryRecvError::Empty) => {}
             }
         }
-        match state {
-            State::Ready(r) => Some(r),
-            State::Loading(_) => None,
-        }
+        let picture = match self.pictures.get(&spec.key) {
+            Some(Picture::Ready(t)) if hovered => t.as_ref(),
+            _ => None,
+        };
+        (get(&mut self.states, self.dir.clone(), ctx, spec), picture)
     }
 
     /// Forget the drawings of `id` (installed or removed: read again).
     pub fn forget(&mut self, id: &str) {
         self.states.retain(|k, _| k.split('@').next() != Some(id));
+        self.pictures.retain(|k, _| k.split('@').next() != Some(id));
     }
+}
+
+fn get<'a>(states: &'a mut HashMap<String, State>, cache: Option<PathBuf>, ctx: &egui::Context, spec: &Spec) -> Option<&'a Ready> {
+    let state = states.entry(spec.key.clone()).or_insert_with(|| {
+        let (tx, rx) = channel();
+        let (spec, dir, ctx) = (spec.clone(), cache, ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(prepare(&spec, dir.as_deref()));
+            ctx.request_repaint();
+        });
+        State::Loading(rx)
+    });
+    if let State::Loading(rx) = state {
+        match rx.try_recv() {
+            Ok(p) => *state = State::Ready(ready(ctx, spec, p)),
+            Err(TryRecvError::Disconnected) => *state = State::Ready(ready(ctx, spec, Prepared::default())),
+            Err(TryRecvError::Empty) => {}
+        }
+    }
+    match state {
+        State::Ready(r) => Some(r),
+        State::Loading(_) => None,
+    }
+}
+
+/// The package's first picture, at most 1024 pixels wide: an installed
+/// package's own, else the index's.
+fn picture(spec: &Spec) -> Option<ColorImage> {
+    let own = spec.art.dir.as_ref().and_then(|d| first_file(&d.join("previews"), &["png", "jpg", "jpeg"])).and_then(|f| image::open(f).ok());
+    let img = own.or_else(|| spec.art.picture.as_deref().and_then(crate::workshop::fetch_picture).and_then(|b| image::load_from_memory(&b).ok()))?;
+    let img = if img.width() > 1024 { img.resize(1024, 1024, image::imageops::FilterType::Triangle) } else { img };
+    let rgba = img.to_rgba8();
+    Some(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
 }
 
 fn ready(ctx: &egui::Context, spec: &Spec, p: Prepared) -> Ready {
     let nearest = spec.kind == Kind::MaterialPack;
     let texture = p.image.map(|img| ctx.load_texture(format!("cover {}", spec.key), img, if nearest { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR }));
-    let (contours, peak) = match &p.heights {
-        Some(h) => contours(h, ART_SIDE as usize),
-        None => (Vec::new(), None),
-    };
-    Ready { texture, contours, peak, lines: p.lines, nodes: p.nodes, count: p.count }
+    Ready { texture, lines: p.lines, nodes: p.nodes, count: p.count }
 }
 
 // ------------------------------------------------------ reading, on a thread
@@ -274,57 +334,130 @@ pub fn prepare(spec: &Spec, cache: Option<&Path>) -> Prepared {
             _ => {}
         }
     }
-    if !matches!(spec.kind, Kind::BrushPack | Kind::MaterialPack | Kind::Map) {
+    if !matches!(spec.kind, Kind::BrushPack | Kind::MaterialPack | Kind::Map | Kind::TreePack | Kind::Structure) {
         return p;
     }
     // Kept from before?
     let kept = cache.map(|c| cache_file(c, spec));
     if let Some(img) = kept.as_ref().and_then(|f| image::open(f).ok()) {
-        place(&mut p, spec.kind, img);
+        place(&mut p, img);
         return p;
     }
-    let read = |rel: &str| dir.and_then(|d| image::open(d.join(rel)).ok());
-    let fetched = |url: &str| crate::workshop::fetch_picture(url).and_then(|b| image::load_from_memory(&b).ok());
-    let mut source = spec.art.show.as_deref().and_then(read);
-    if source.is_none()
-        && let Some(d) = dir
-    {
-        source = match spec.kind {
-            Kind::BrushPack => first_file(&d.join("brushes"), &["png", "jpg", "jpeg"]).and_then(|f| image::open(f).ok()),
-            Kind::Map => first_file(d, &["massif"]).and_then(|f| massif_format::read_thumbnail(&f).ok().flatten()).and_then(|b| image::load_from_memory(&b).ok()),
-            _ => first_file(&d.join("textures"), &["png"]).and_then(|f| image::open(f).ok()),
-        };
-    }
-    if source.is_none() {
-        source = spec.art.url.as_deref().and_then(fetched);
-    }
-    if source.is_none() && spec.kind == Kind::BrushPack {
-        source = spec.art.icon.as_deref().and_then(fetched);
-    }
-    let made = match (spec.kind, source) {
-        (Kind::BrushPack, Some(img)) => Some(if is_relief(&img) { relief(&img, accent(spec.kind)) } else { stamp(&img, accent(spec.kind)) }),
-        (Kind::MaterialPack, Some(img)) => Some(image::DynamicImage::ImageRgba8(img.resize_exact(16, 16, image::imageops::FilterType::Triangle).to_rgba8())),
-        (Kind::Map, Some(img)) => Some(image::DynamicImage::ImageLuma8(img.resize_exact(ART_SIDE, ART_SIDE, image::imageops::FilterType::Triangle).blur(1.5).to_luma8())),
-        _ => None,
+    let made = match spec.kind {
+        Kind::BrushPack => brush_source(spec).map(|img| {
+            let n = 192;
+            image::DynamicImage::ImageRgba8(crate::cover_render::topographic(&crate::cover_render::brush_heights(&img, n), n as usize, RENDER_SIDE, accent(spec.kind)))
+        }),
+        Kind::MaterialPack => {
+            let read = |rel: &str| dir.and_then(|d| image::open(d.join(rel)).ok());
+            spec.art.show.as_deref().and_then(read).or_else(|| dir.and_then(|d| first_file(&d.join("textures"), &["png"])).and_then(|f| image::open(f).ok())).or_else(|| spec.art.url.as_deref().and_then(fetched)).map(|img| image::DynamicImage::ImageRgba8(img.resize_exact(16, 16, image::imageops::FilterType::Triangle).to_rgba8()))
+        }
+        Kind::Map => map_world(spec).and_then(|w| crate::cover_render::columns(&w, 112)).map(|c| image::DynamicImage::ImageRgba8(crate::cover_render::diorama(&c, RENDER_SIDE))),
+        Kind::TreePack => tree(spec).map(|o| image::DynamicImage::ImageRgba8(crate::cover_render::object(&o, RENDER_SIDE))),
+        _ => structure(spec).map(|o| image::DynamicImage::ImageRgba8(crate::cover_render::object(&o, RENDER_SIDE))),
     };
     if let Some(img) = made {
         if let Some(f) = &kept {
             let _ = std::fs::create_dir_all(f.parent().expect("a folder"));
             let _ = img.save(f);
         }
-        place(&mut p, spec.kind, img);
+        place(&mut p, img);
     }
     p
 }
 
-fn place(p: &mut Prepared, kind: Kind, img: image::DynamicImage) {
-    if kind == Kind::Map {
-        let g = img.resize_exact(ART_SIDE, ART_SIDE, image::imageops::FilterType::Triangle).to_luma8();
-        p.heights = Some(g.as_raw().iter().map(|&v| v as f32 / 255.0).collect());
-    } else {
-        let rgba = img.to_rgba8();
-        p.image = Some(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()));
+fn fetched(url: &str) -> Option<image::DynamicImage> {
+    crate::workshop::fetch_picture(url).and_then(|b| image::load_from_memory(&b).ok())
+}
+
+/// The package's archive, when it is not installed and not too large.
+fn archive(spec: &Spec) -> Option<massif_assets::zip::Archive> {
+    let url = spec.art.archive.as_deref().filter(|_| spec.art.archive_size <= MAX_ARCHIVE)?;
+    let bytes = massif_packages::fetch::fetch(url, MAX_ARCHIVE, &mut |_| {}).ok()?;
+    massif_assets::zip::Archive::from_bytes(bytes).ok()
+}
+
+/// The files of the archive under `folder` (`""`: anywhere) with one of
+/// `exts`, sorted, read.
+fn archive_files(a: &massif_assets::zip::Archive, exts: &[&str]) -> Vec<(String, Vec<u8>)> {
+    let mut names: Vec<String> = a.names().filter(|n| n.rsplit('.').next().is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))).map(str::to_owned).collect();
+    names.sort();
+    names.into_iter().filter_map(|n| a.read(&n).and_then(Result::ok).map(|b| (n, b))).collect()
+}
+
+/// The brush a brush pack's cover shows: the one picked, its first, the
+/// index's, its icon.
+fn brush_source(spec: &Spec) -> Option<image::DynamicImage> {
+    let dir = spec.art.dir.as_deref();
+    let read = |rel: &str| dir.and_then(|d| image::open(d.join(rel)).ok());
+    spec.art.show.as_deref().and_then(read)
+        .or_else(|| dir.and_then(|d| first_file(&d.join("brushes"), &["png", "jpg", "jpeg"])).and_then(|f| image::open(f).ok()))
+        .or_else(|| spec.art.url.as_deref().and_then(fetched))
+        .or_else(|| spec.art.icon.as_deref().and_then(fetched))
+}
+
+/// A map package's map: installed, or read from its archive.
+fn map_world(spec: &Spec) -> Option<massif_core::World> {
+    if let Some(f) = spec.art.dir.as_deref().and_then(|d| first_file(d, &["massif"])) {
+        return massif_format::load(&f).ok();
     }
+    let a = archive(spec)?;
+    let (_, bytes) = archive_files(&a, &["massif"]).into_iter().next()?;
+    massif_format::read(&bytes).ok()
+}
+
+/// The tree a tree pack's cover shows: the one its creator named, else
+/// its largest.
+fn tree(spec: &Spec) -> Option<massif_core::objects::ObjectDef> {
+    let bytes = match spec.art.dir.as_deref() {
+        Some(d) => std::fs::read(first_file(d, &["massifpack"])?).ok()?,
+        None => archive_files(&archive(spec)?, &["massifpack"]).into_iter().next()?.1,
+    };
+    let pack = massif_core::pack_file::Pack::from_bytes(&bytes).ok()?;
+    let hint = spec.hint.trim().to_lowercase();
+    let objects = &pack.content.objects;
+    let size = |o: &&massif_core::pack_file::PackObject| o.blocks.iter().filter(|&&b| b != 0).count();
+    let named = objects.iter().filter(|o| !hint.is_empty() && { let n = o.name.to_lowercase(); n.contains(&hint) || hint.contains(&n) }).max_by_key(size);
+    let o = named.or_else(|| objects.iter().max_by_key(size))?;
+    let mut def = massif_core::objects::ObjectDef::new(&o.name, o.size, o.palette.clone(), o.blocks.clone());
+    def.colors = o.colors.clone();
+    Some(def)
+}
+
+/// The structure a structures package's cover shows: the one picked, the
+/// index's, else its largest.
+fn structure(spec: &Spec) -> Option<massif_core::objects::ObjectDef> {
+    let schematics = massif_objects::EXTENSIONS;
+    let largest = |files: Vec<(String, Vec<u8>)>| files.iter().filter_map(|(n, b)| massif_objects::read_bytes(n, b).ok()).map(|i| i.object).max_by_key(|o| o.count());
+    if let Some(d) = spec.art.dir.as_deref() {
+        if let Some(o) = spec.art.show.as_deref().and_then(|s| massif_objects::read(&d.join(s)).ok()) {
+            return Some(o.object);
+        }
+        let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+        for folder in [d.join("structures"), d.to_path_buf()] {
+            for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+                let path = e.path();
+                if path.extension().and_then(|x| x.to_str()).is_some_and(|x| schematics.iter().any(|w| x.eq_ignore_ascii_case(w))) && let Ok(b) = std::fs::read(&path) {
+                    files.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), b));
+                }
+            }
+        }
+        if let Some(o) = largest(files) {
+            return Some(o);
+        }
+    }
+    if let Some(url) = spec.art.url.as_deref()
+        && let Some(b) = massif_packages::fetch::fetch(url, 8 << 20, &mut |_| {}).ok()
+        && let Ok(i) = massif_objects::read_bytes(url.rsplit('/').next().unwrap_or(url), &b)
+    {
+        return Some(i.object);
+    }
+    largest(archive_files(&archive(spec)?, &schematics))
+}
+
+fn place(p: &mut Prepared, img: image::DynamicImage) {
+    let rgba = img.to_rgba8();
+    p.image = Some(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()));
 }
 
 fn first_file(dir: &Path, exts: &[&str]) -> Option<PathBuf> {
@@ -375,137 +508,6 @@ fn first_lines(dir: &Path, show: Option<&str>) -> Vec<String> {
     let file = show.map(str::to_owned).or_else(|| manifest.and_then(|m| m.entry));
     let Some(text) = file.and_then(|f| std::fs::read_to_string(dir.join(f)).ok()) else { return Vec::new() };
     text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("--")).take(7).map(|l| l.chars().take(40).collect()).collect()
-}
-
-/// Whether a brush is a landform rather than a shape: a greyscale image
-/// with a dark ground whose painted part is mostly in between black and
-/// white (a 16-bit heightfield, say). Its stamp would be a blur.
-pub fn is_relief(img: &image::DynamicImage) -> bool {
-    if img.color().has_alpha() || img.color().has_color() {
-        return false;
-    }
-    let g = img.resize_exact(64, 64, image::imageops::FilterType::Triangle).to_luma16();
-    let v: Vec<f32> = g.pixels().map(|p| p[0] as f32 / 65535.0).collect();
-    let dark = [0, 63, 64 * 63, 64 * 64 - 1].iter().all(|&i| v[i] < 0.1);
-    let painted = v.iter().filter(|&&x| x > 0.05).count();
-    let between = v.iter().filter(|&&x| x > 0.05 && x < 0.85).count();
-    dark && painted > 0 && between * 2 > painted
-}
-
-/// A landform brush as its relief, lit from the north-west as the packs'
-/// own sheets show it: its heights read at their full 16 bits, the lit
-/// slopes white, the shaded ones and the foot in `colour`, clear where it
-/// does not paint.
-pub fn relief(img: &image::DynamicImage, colour: Color32) -> image::DynamicImage {
-    let side = STAMP_SIDE as usize;
-    let inner = STAMP_SIDE * 7 / 8;
-    let off = ((STAMP_SIDE - inner) / 2) as usize;
-    let g = img.resize_exact(inner, inner, image::imageops::FilterType::CatmullRom).to_luma16();
-    let n = inner as usize;
-    let h = |x: usize, y: usize| g.get_pixel(x.min(n - 1) as u32, y.min(n - 1) as u32)[0] as f32 / 65535.0;
-    let light = { let (x, y, z) = (-1.0f32, -1.0, 1.3); let l = (x * x + y * y + z * z).sqrt(); (x / l, y / l, z / l) };
-    let relief = n as f32 * 0.3;
-    let mut out = image::RgbaImage::new(STAMP_SIDE, STAMP_SIDE);
-    let accent = [colour.r() as f32, colour.g() as f32, colour.b() as f32];
-    for y in 0..n {
-        for x in 0..n {
-            let v = h(x, y);
-            let a = ((v - 0.004) / 0.03).clamp(0.0, 1.0);
-            if a <= 0.0 {
-                continue;
-            }
-            let dx = (h(x + 1, y) - h(x.saturating_sub(1), y)) * 0.5 * relief;
-            let dy = (h(x, y + 1) - h(x, y.saturating_sub(1))) * 0.5 * relief;
-            let l = (dx * dx + dy * dy + 1.0).sqrt();
-            let lit = ((-dx * light.0 - dy * light.1 + light.2) / l).clamp(0.0, 1.0);
-            let bright = 0.18 + 0.82 * lit;
-            // Colour at the foot and in the shade, white on the heights in the light.
-            let t = (v * 1.6).min(1.0) * lit;
-            let px: Vec<u8> = (0..3).map(|k| ((accent[k] * (1.0 - t) + 255.0 * t) * bright).clamp(0.0, 255.0) as u8).collect();
-            out.put_pixel((x + off) as u32, (y + off) as u32, image::Rgba([px[0], px[1], px[2], (a * 255.0) as u8]));
-        }
-    }
-    let _ = side;
-    image::DynamicImage::ImageRgba8(out)
-}
-
-/// A brush as its stamp: white where it paints, its rim in `colour`, clear
-/// elsewhere. Pictures with a background of their own (an icon) are read
-/// against it; a light background is a dark brush.
-pub fn stamp(img: &image::DynamicImage, colour: Color32) -> image::DynamicImage {
-    let side = STAMP_SIDE as usize;
-    // The brush a little inside the square: room for its rim.
-    let inner = STAMP_SIDE * 7 / 8;
-    let small = img.resize_exact(inner, inner, image::imageops::FilterType::CatmullRom).to_rgba8();
-    let corner = *small.get_pixel(0, 0);
-    let mut rgba = image::RgbaImage::from_pixel(STAMP_SIDE, STAMP_SIDE, corner);
-    image::imageops::replace(&mut rgba, &small, ((STAMP_SIDE - inner) / 2) as i64, ((STAMP_SIDE - inner) / 2) as i64);
-    let lum = |p: &image::Rgba<u8>| (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0 * (p[3] as f32 / 255.0);
-    let corners = [small.get_pixel(0, 0), small.get_pixel(inner - 1, 0), small.get_pixel(0, inner - 1), small.get_pixel(inner - 1, inner - 1)];
-    let bg = corners.iter().map(|p| lum(p)).sum::<f32>() / 4.0;
-    let transparent = corners.iter().all(|p| p[3] < 16);
-    let mask: Vec<f32> = rgba
-        .pixels()
-        .map(|p| {
-            if transparent {
-                p[3] as f32 / 255.0 * if lum(p) * 255.0 / p[3].max(1) as f32 > 0.25 { 1.0 } else { 0.0 }
-            } else if bg > 0.5 {
-                ((bg - lum(p)) / bg.max(0.05)).clamp(0.0, 1.0)
-            } else {
-                ((lum(p) - bg) / (1.0 - bg).max(0.05)).clamp(0.0, 1.0)
-            }
-        })
-        .collect();
-    // The rim: how far each pixel is from the brush (two passes).
-    let mut dist: Vec<f32> = mask.iter().map(|&m| if m > 0.5 { 0.5 - m } else { f32::MAX / 2.0 }).collect();
-    let (a, d) = (1.0f32, std::f32::consts::SQRT_2);
-    for y in 0..side {
-        for x in 0..side {
-            let i = y * side + x;
-            let mut v = dist[i];
-            if x > 0 {
-                v = v.min(dist[i - 1] + a);
-            }
-            if y > 0 {
-                v = v.min(dist[i - side] + a);
-                if x > 0 {
-                    v = v.min(dist[i - side - 1] + d);
-                }
-                if x + 1 < side {
-                    v = v.min(dist[i - side + 1] + d);
-                }
-            }
-            dist[i] = v;
-        }
-    }
-    for y in (0..side).rev() {
-        for x in (0..side).rev() {
-            let i = y * side + x;
-            let mut v = dist[i];
-            if x + 1 < side {
-                v = v.min(dist[i + 1] + a);
-            }
-            if y + 1 < side {
-                v = v.min(dist[i + side] + a);
-                if x + 1 < side {
-                    v = v.min(dist[i + side + 1] + d);
-                }
-                if x > 0 {
-                    v = v.min(dist[i + side - 1] + d);
-                }
-            }
-            dist[i] = v;
-        }
-    }
-    let rim = side as f32 * 0.022;
-    let out = image::RgbaImage::from_fn(STAMP_SIDE, STAMP_SIDE, |x, y| {
-        let i = y as usize * side + x as usize;
-        let m = mask[i];
-        let r = (rim + 0.5 - dist[i]).clamp(0.0, 1.0).max(m);
-        let mix = |c: u8| (c as f32 + (255.0 - c as f32) * m) as u8;
-        image::Rgba([mix(colour.r()), mix(colour.g()), mix(colour.b()), (r * 255.0) as u8])
-    });
-    image::DynamicImage::ImageRgba8(out)
 }
 
 /// Heights the drawing makes up from the seed: a summit and its spurs.
@@ -677,17 +679,55 @@ fn text(ui: &Ui, s: &str, size: f32, weight: f32, colour: Color32, spacing: f32,
     ui.painter().layout_job(job)
 }
 
-/// Draw the cover of `spec` in `rect`, `outside` the colour around it (its
-/// round corners are cut in it), `data` its drawing's data once read.
-pub fn paint(ui: &Ui, rect: Rect, spec: &Spec, data: Option<&Ready>, outside: Color32, hovered: bool) {
+/// Draw the cover of `spec` in `card`, `outside` the colour around it (its
+/// round corners are cut in it), `data` its drawing's data once read. The
+/// cover's text and drawing take the card but its bottom `footer` points,
+/// left for the card's row of marks and action. Hovered with a `picture`,
+/// the card shows that picture instead.
+#[allow(clippy::too_many_arguments)]
+pub fn paint(ui: &Ui, card: Rect, footer: f32, spec: &Spec, data: Option<&Ready>, outside: Color32, hovered: bool, picture: Option<&TextureHandle>) {
     let pal = Palette::of(ui);
     let ink = ink(&pal, spec.kind);
+    let rect = Rect::from_min_size(card.min, vec2(card.width(), card.height() - footer));
     let l = Layout::of(rect.size());
-    let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    p.rect_filled(rect, 0.0, ink.bg);
+    let p = ui.painter().with_clip_rect(card.intersect(ui.clip_rect()));
+    p.rect_filled(card, 0.0, ink.bg);
+    if let Some(t) = picture {
+        // The package's picture, filling the card, its bottom darkened
+        // under the row.
+        let [w, h] = t.size().map(|v| v as f32);
+        let (ca, pa) = (card.width() / card.height(), w / h);
+        let uv = if pa > ca { let u = ca / pa; Rect::from_min_max(pos2(0.5 - u / 2.0, 0.0), pos2(0.5 + u / 2.0, 1.0)) } else { let v = pa / ca; Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0)) };
+        p.image(t.id(), card, uv, Color32::WHITE);
+        let band = Rect::from_min_max(pos2(card.left(), card.bottom() - footer * 1.6), card.max);
+        let mut m = Mesh::default();
+        let clear = Color32::from_rgba_unmultiplied(ink.bg.r(), ink.bg.g(), ink.bg.b(), 0);
+        let dark = Color32::from_rgba_unmultiplied(ink.bg.r(), ink.bg.g(), ink.bg.b(), 220);
+        for (q, c) in [(band.left_top(), clear), (band.right_top(), clear), (band.right_bottom(), dark), (band.left_bottom(), dark)] {
+            m.colored_vertex(q, c);
+        }
+        m.add_triangle(0, 1, 2);
+        m.add_triangle(0, 2, 3);
+        p.add(Shape::mesh(m));
+        // Its version, date and rating, in chips at the top.
+        let (mut x, y) = (card.left() + l.pad * 0.5, card.top() + l.pad * 0.5);
+        for f in &spec.about {
+            let g = text(ui, f, l.chip_size, 560.0, ink.title, 0.0, None);
+            let chip = Rect::from_min_size(pos2(x, y), vec2(g.size().x + l.chip_size * 1.1, l.chip_height));
+            if chip.right() > card.right() - l.pad * 0.5 {
+                break;
+            }
+            p.rect(chip, theme::PILL, ink.bg.gamma_multiply(0.85), Stroke::new(1.0, ink.chip_line), egui::StrokeKind::Inside);
+            p.galley(pos2(chip.left() + l.chip_size * 0.55, chip.center().y - g.size().y / 2.0), g, ink.title);
+            x = chip.right() + l.chip_size * 0.5;
+        }
+        corners(&p, card, theme::CARD_RADIUS as f32, outside);
+        p.rect_stroke(card, theme::CARD_RADIUS, Stroke::new(1.0, ink.accent.gamma_multiply(0.8)), egui::StrokeKind::Inside);
+        return;
+    }
     // The ghost word, cut by the bottom edge.
     let ghost = text(ui, ghost(spec.kind), l.ghost_size, 860.0, ink.ghost, -l.ghost_size * 0.02, None);
-    p.galley(pos2(rect.left() + l.pad - l.ghost_size * 0.06, rect.bottom() - l.ghost_size * 0.82), ghost, ink.ghost);
+    p.galley(pos2(rect.left() + l.pad - l.ghost_size * 0.06, card.bottom() - l.ghost_size * 0.82), ghost, ink.ghost);
     // The drawing, bleeding off the right edge.
     art(&p, rect, spec, data, &ink);
     // The text.
@@ -721,9 +761,9 @@ pub fn paint(ui: &Ui, rect: Rect, spec: &Spec, data: Option<&Ready>, outside: Co
         x += w + l.chip_size * 0.5;
     }
     // The round corners, then the frame.
-    corners(&p, rect, theme::CARD_RADIUS as f32, outside);
+    corners(&p, card, theme::CARD_RADIUS as f32, outside);
     let frame = if hovered { ink.accent.gamma_multiply(0.8) } else if pal.high { Color32::WHITE } else { Color32::from_gray(44) };
-    p.rect_stroke(rect, theme::CARD_RADIUS, Stroke::new(1.0, frame), egui::StrokeKind::Inside);
+    p.rect_stroke(card, theme::CARD_RADIUS, Stroke::new(1.0, frame), egui::StrokeKind::Inside);
 }
 
 /// Fill the outside of `rect`'s round corners with `colour`.
@@ -757,16 +797,21 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
     let mut rng = Rng(spec.seed() | 1);
     let c = ink.accent;
     match spec.kind {
+        Kind::Map | Kind::TreePack | Kind::Structure | Kind::BrushPack if data.and_then(|d| d.texture.as_ref()).is_some() => {
+            // What Massif rendered, bleeding off the right edge.
+            let t = data.and_then(|d| d.texture.as_ref()).expect("a render");
+            let (centre, side) = match spec.kind {
+                Kind::Map => (at(1010.0, 330.0), h * 1.5),
+                Kind::BrushPack => (at(1020.0, 360.0), h * 1.12),
+                Kind::TreePack => (at(1010.0, 320.0), h * 1.32),
+                _ => (at(1000.0, 360.0), h * 1.08),
+            };
+            p.image(t.id(), Rect::from_center_size(centre, vec2(side, side)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
         Kind::Map => {
             let area = Rect::from_min_max(at(500.0, -60.0), at(1260.0, 700.0));
-            let made;
-            let (levels, peak) = match data.filter(|d| !d.contours.is_empty()) {
-                Some(d) => (&d.contours, d.peak),
-                None => {
-                    made = contours(&made_up_heights(spec.seed(), 96), 96);
-                    (&made.0, made.1)
-                }
-            };
+            let made = contours(&made_up_heights(spec.seed(), 96), 96);
+            let (levels, peak) = (&made.0, made.1);
             let n = levels.len().max(1) as f32;
             for (k, segs) in levels.iter().enumerate() {
                 let stroke = Stroke::new(line(2.4), c.gamma_multiply(0.45 + 0.55 * (k as f32 + 1.0) / n));
@@ -783,18 +828,12 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
             }
         }
         Kind::BrushPack => {
-            let centre = at(1020.0, 390.0);
+            // A round brush's contours, more opaque up to its top.
+            let centre = at(1020.0, 360.0);
             let side = h * 1.12;
-            let r = Rect::from_center_size(centre, vec2(side, side));
-            match data.and_then(|d| d.texture.as_ref()) {
-                Some(t) => {
-                    p.image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-                }
-                None => {
-                    // A soft round brush, its rim in the colour.
-                    p.circle_filled(centre, side * 0.36, c);
-                    p.circle_filled(centre, side * 0.33, ink.line);
-                }
+            for k in 0..8 {
+                let t = k as f32 / 7.0;
+                p.circle_stroke(centre, side * 0.4 * (1.0 - t * 0.9), Stroke::new(line(2.5), mix(c, ink.line, t * t).gamma_multiply(0.4 + 0.6 * t)));
             }
         }
         Kind::TreePack => {
@@ -872,7 +911,7 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
         Kind::Structure | Kind::ArchitecturePack | Kind::VillagePack => building(p, rect, spec, ink, &mut rng),
         Kind::Preset => {
             for k in 0..5 {
-                let y = 150.0 + k as f32 * 96.0;
+                let y = 210.0 + k as f32 * 62.0;
                 let (x0, x1) = (845.0 + if k == 4 { 20.0 } else { 0.0 }, 1220.0);
                 let v = 0.2 + rng.f() * 0.8;
                 let knob = x0 + (x1 - x0) * v;
@@ -1035,7 +1074,7 @@ mod tests {
     use super::*;
 
     fn spec(kind: Kind) -> Spec {
-        Spec { key: "massif.test@1.0.0".into(), kind, title: "Winter Brushes".into(), creator: "Massif".into(), facts: Vec::new(), extra: vec!["Massif 1.4+".into(), "CC0".into()], hint: String::new(), art: Source::default() }
+        Spec { key: "massif.test@1.0.0".into(), kind, title: "Winter Brushes".into(), creator: "Massif".into(), facts: Vec::new(), extra: vec!["Massif 1.4+".into(), "CC0".into()], hint: String::new(), about: Vec::new(), art: Source::default() }
     }
 
     #[test]
@@ -1077,47 +1116,6 @@ mod tests {
     }
 
     #[test]
-    fn a_landform_brush_is_drawn_in_relief() {
-        // A 16-bit dome: a landform, drawn lit, not a blur.
-        let n = 128u32;
-        let dome = image::DynamicImage::ImageLuma16(image::ImageBuffer::from_fn(n, n, |x, y| {
-            let d = ((x as f32 - 64.0).powi(2) + (y as f32 - 64.0).powi(2)).sqrt() / 50.0;
-            image::Luma([((1.0 - d).max(0.0).powi(2) * 65535.0) as u16])
-        }));
-        assert!(is_relief(&dome));
-        let r = relief(&dome, accent(Kind::BrushPack)).to_rgba8();
-        let c = STAMP_SIDE / 2;
-        let (nw, se) = (r.get_pixel(c - 60, c - 60), r.get_pixel(c + 60, c + 60));
-        assert!(nw[3] == 255 && se[3] == 255);
-        assert!(nw[0] as u32 + nw[1] as u32 + nw[2] as u32 > 2 * (se[0] as u32 + se[1] as u32 + se[2] as u32), "lit from the north-west: {nw:?} {se:?}");
-        assert_eq!(r.get_pixel(2, 2)[3], 0, "clear where it does not paint");
-        // A hard-edged shape stays a stamp.
-        let disc = image::DynamicImage::ImageLuma8(image::ImageBuffer::from_fn(n, n, |x, y| image::Luma([if (x as i32 - 64).pow(2) + (y as i32 - 64).pow(2) < 40 * 40 { 255 } else { 0 }])));
-        assert!(!is_relief(&disc));
-    }
-
-    #[test]
-    fn a_brush_becomes_its_stamp_whatever_its_background() {
-        // A white disc on black, then the same on an icon's blue.
-        let disc = |bg: [u8; 3]| {
-            image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(64, 64, |x, y| {
-                let (dx, dy) = (x as f32 - 32.0, y as f32 - 32.0);
-                if dx * dx + dy * dy < 200.0 { image::Rgb([255, 255, 255]) } else { image::Rgb(bg) }
-            }))
-        };
-        for bg in [[0, 0, 0], [30, 60, 110]] {
-            let s = stamp(&disc(bg), accent(Kind::BrushPack)).to_rgba8();
-            let mid = s.get_pixel(STAMP_SIDE / 2, STAMP_SIDE / 2);
-            assert!(mid[3] == 255 && mid[0] > 240 && mid[2] > 240, "{bg:?}: white inside, {mid:?}");
-            assert_eq!(s.get_pixel(2, 2)[3], 0, "{bg:?}: clear outside");
-            // Just past the disc's edge, the rim in the colour.
-            let r = (200f32.sqrt() / 64.0 * (STAMP_SIDE * 7 / 8) as f32) as u32 + 7;
-            let rim = s.get_pixel(STAMP_SIDE / 2 + r, STAMP_SIDE / 2);
-            assert!(rim[3] > 200 && rim[0] as i32 > rim[2] as i32 + 60, "{bg:?}: an orange rim, {rim:?}");
-        }
-    }
-
-    #[test]
     fn contours_step_inwards_to_the_summit() {
         let side = 64;
         let heights = made_up_heights(7, side);
@@ -1149,7 +1147,7 @@ mod tests {
         let cache = d.join("covers");
         let p = prepare(&s, Some(&cache));
         assert_eq!(p.count.as_deref(), Some("3 brushes"));
-        assert_eq!(p.image.as_ref().map(|i| i.size), Some([STAMP_SIDE as usize; 2]));
+        assert_eq!(p.image.as_ref().map(|i| i.size), Some([RENDER_SIDE as usize; 2]));
         // Kept for the next start, read from there.
         assert!(cache_file(&cache, &s).is_file());
         std::fs::remove_dir_all(d.join("brushes")).unwrap();
@@ -1202,6 +1200,7 @@ mod tests {
             facts: facts.map(str::to_owned).to_vec(),
             extra: Vec::new(),
             hint: title.into(),
+            about: Vec::new(),
             art: Source { dir: (kind == Kind::BrushPack).then(|| brushes.clone()), ..Default::default() },
         })
         .collect();
@@ -1219,7 +1218,7 @@ mod tests {
                         let at = pos2(gap + (k % cols) as f32 * (size.x + gap), gap + (k / cols) as f32 * (size.y + gap));
                         let ctx = ui.ctx().clone();
                         let data = covers.get(&ctx, spec);
-                        paint(ui, Rect::from_min_size(at, size), spec, data, bg, false);
+                        paint(ui, Rect::from_min_size(at, size), 0.0, spec, data, bg, false, None);
                     }
                 },
                 Covers::default(),

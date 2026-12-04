@@ -240,6 +240,22 @@ fn workshop_live_renders() {
     h.state_mut().command(&ctx, crate::menu::Command::Workshop);
     settle(&mut h, 240);
     shot(&mut h, "02-workshop-browse");
+    // 2b. A card hovered: the package's own picture, its version, date and
+    // rating. 2c. Sorted by the newest.
+    h.get_by_label("Northern Woods").hover();
+    settle(&mut h, 200);
+    shot(&mut h, "02b-card-hovered");
+    h.state_mut().workshop.sort = crate::workshop::Sort::Created;
+    settle(&mut h, 30);
+    shot(&mut h, "02c-sorted-new");
+    h.state_mut().workshop.sort = crate::workshop::Sort::Featured;
+    // 2d. Structures, presets and materials, the cards below the fold.
+    for (kind, name) in [(Kind::Structure, "02d-structures"), (Kind::Preset, "02e-presets"), (Kind::MaterialPack, "02f-materials")] {
+        h.state_mut().workshop.kind = Some(kind);
+        settle(&mut h, 120);
+        shot(&mut h, name);
+    }
+    h.state_mut().workshop.kind = None;
     // 3. A category.
     h.state_mut().workshop.kind = Some(Kind::BrushPack);
     settle(&mut h, 60);
@@ -251,6 +267,9 @@ fn workshop_live_renders() {
         s.workshop.page = Some(Id::parse("massif.mountains-brushes").unwrap());
     }
     settle(&mut h, 240);
+    // The pointer over the page, so that its scroll bar shows.
+    h.get_by_label_contains("Six mountain brushes").hover();
+    settle(&mut h, 30);
     shot(&mut h, "04-package-page");
     // 5. Installing, then installed.
     h.get_all_by_label("Install").next().expect("Install").click();

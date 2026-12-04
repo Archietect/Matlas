@@ -36,6 +36,17 @@ pub struct IndexPackage {
     pub latest: String,
     #[serde(default)]
     pub official: bool,
+    /// When its first version was published (RFC 3339).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub created: String,
+    /// The share of 👍 among its votes on GitHub, 0 to 1 (none without
+    /// votes), the votes, and the page to vote on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f32>,
+    #[serde(default)]
+    pub votes: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<String>,
     pub versions: Vec<IndexVersion>,
 }
 

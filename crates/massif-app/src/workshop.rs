@@ -442,6 +442,44 @@ struct Cached {
     index: Index,
 }
 
+/// How Browse orders its cards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Sort {
+    /// As the index lists them.
+    #[default]
+    Featured,
+    /// Their latest version first.
+    Updated,
+    /// The newest packages first.
+    Created,
+    /// The best rated first, those without enough votes last.
+    Rating,
+}
+
+/// The fewest votes a rating is shown with.
+pub const MIN_VOTES: u32 = 5;
+
+/// A package's rating as a card and its page say it: `70 %`, or that it
+/// has too few votes.
+pub fn rating_text(p: &IndexPackage) -> String {
+    match p.rating.filter(|_| p.votes >= MIN_VOTES) {
+        Some(r) => format!("{} %", (r * 100.0).round() as u32),
+        None => tr!("No votes yet").to_owned(),
+    }
+}
+
+/// When a package came out: its first version's date (`2026-12-04`).
+pub fn created(p: &IndexPackage) -> String {
+    let first = p.versions.iter().map(|v| v.published.as_str()).filter(|d| !d.is_empty()).min().unwrap_or("");
+    let d = if p.created.is_empty() { first } else { &p.created };
+    d.chars().take(10).collect()
+}
+
+/// When a package's latest version came out.
+fn updated(p: &IndexPackage) -> &str {
+    p.versions.iter().find(|v| v.version == p.latest).or(p.versions.first()).map_or("", |v| v.published.as_str())
+}
+
 #[derive(Default)]
 pub struct Workshop {
     root: Option<PathBuf>,
@@ -461,6 +499,10 @@ pub struct Workshop {
     pub section: Section,
     pub kind: Option<Kind>,
     pub query: String,
+    /// How Browse orders the cards, and whether it shows only the well
+    /// rated.
+    pub sort: Sort,
+    pub well_rated: bool,
     /// The package whose page is shown.
     pub page: Option<Id>,
     preview: usize,
@@ -744,6 +786,12 @@ impl Workshop {
         if !p.licence.is_empty() {
             extra.push(short_licence(&p.licence));
         }
+        let mut about = vec![format!("v{version}")];
+        let made = created(p);
+        if !made.is_empty() {
+            about.push(made);
+        }
+        about.push(rating_text(p));
         let shown = mine.and_then(|c| c.show.clone()).or_else(|| index.and_then(|c| c.show.clone()));
         let hint = shown.clone().filter(|_| p.kind == Kind::TreePack).unwrap_or_else(|| format!("{} {}", p.name, p.tags.join(" ")));
         let resolve = |u: &String| fetch::resolve(u, &self.location);
@@ -755,11 +803,15 @@ impl Workshop {
             facts,
             extra,
             hint,
+            about,
             art: Source {
                 dir: entry.map(|e| e.dir.clone()),
                 show: mine.and_then(|c| c.show.clone()).filter(|_| massif_core::package::Cover::shows_file(p.kind)),
                 url: index.and_then(|c| c.art.as_ref()).map(resolve),
                 icon: v.and_then(|v| v.icon.as_ref()).map(resolve),
+                archive: v.map(|v| resolve(&v.url)),
+                archive_size: v.map_or(0, |v| v.size),
+                picture: v.and_then(|v| v.previews.first()).map(resolve),
             },
         }
     }
@@ -948,6 +1000,36 @@ fn browse_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
         empty(ui, body, text, false, w);
         return;
     }
+    // The order and the filter, in one compact bar.
+    let before = ui.cursor().top();
+    ui.horizontal(|ui| {
+        let sorts = [Sort::Featured, Sort::Updated, Sort::Created, Sort::Rating];
+        let labels = [tr!("Featured"), tr!("Updated"), tr!("New"), tr!("Top rated")];
+        let on: Vec<bool> = sorts.iter().map(|s| *s == w.sort).collect();
+        if let Some(k) = crate::widgets::button_group(ui, "workshop sort", &labels, &on) {
+            w.sort = sorts[k];
+        }
+        ui.add_space(8.0);
+        if let Some(k) = crate::widgets::button_group(ui, "workshop rated", &[tr!("All"), tr!("Rated 70 %+")], &[!w.well_rated, w.well_rated]) {
+            w.well_rated = k == 1;
+        }
+    });
+    ui.add_space(8.0);
+    let body = body - (ui.cursor().top() - before);
+    let mut shown: Vec<&IndexPackage> = shown.into_iter().filter(|p| !w.well_rated || p.rating.is_some_and(|r| r >= 0.7 && p.votes >= MIN_VOTES)).collect();
+    match w.sort {
+        Sort::Featured => {}
+        Sort::Updated => shown.sort_by(|a, b| updated(b).cmp(updated(a))),
+        Sort::Created => shown.sort_by_key(|p| std::cmp::Reverse(created(p))),
+        Sort::Rating => shown.sort_by(|a, b| {
+            let r = |p: &IndexPackage| p.rating.filter(|_| p.votes >= MIN_VOTES).unwrap_or(-1.0);
+            r(b).total_cmp(&r(a)).then(b.votes.cmp(&a.votes))
+        }),
+    }
+    if shown.is_empty() {
+        empty(ui, body, tr!("Nothing matches."), false, w);
+        return;
+    }
     let shown: Vec<(IndexPackage, bool)> = shown.into_iter().map(|p| (p.clone(), false)).collect();
     grid(ui, w, &shown, "extensions browse", body);
 }
@@ -958,7 +1040,7 @@ fn grid(ui: &mut Ui, w: &mut Workshop, shown: &[(IndexPackage, bool)], salt: &st
     let width = ui.available_width() - 12.0;
     let cols = (((width + gap) / (240.0 + gap)).floor() as usize).clamp(1, 4);
     let card_w = (width - gap * (cols - 1) as f32) / cols as f32;
-    let card_h = card_w * 9.0 / 16.0 + FOOTER;
+    let card_h = card_w * 9.0 / 16.0 + FOOTER * 0.75;
     egui::ScrollArea::vertical().id_salt(salt).max_height(body).show(ui, |ui| {
         for row in shown.chunks(cols) {
             ui.horizontal(|ui| {
@@ -972,8 +1054,8 @@ fn grid(ui: &mut Ui, w: &mut Workshop, shown: &[(IndexPackage, bool)], salt: &st
     });
 }
 
-/// Under a card's cover: its marks and its action.
-const FOOTER: f32 = 40.0;
+/// The bottom row of a card, inside it: its marks and its action.
+const FOOTER: f32 = 44.0;
 
 /// Small pills before the kind: Official, Certified, Needs mods.
 fn marks(p: &IndexPackage, v: Option<&IndexVersion>) -> Vec<&'static str> {
@@ -999,6 +1081,18 @@ fn pill(ui: &Ui, pos: egui::Pos2, text: &str) -> f32 {
     rect.width()
 }
 
+/// A mark on a card's bottom row, `pos` its left middle: light on the
+/// card's dark, as the cover's chips.
+fn card_pill(ui: &Ui, pos: egui::Pos2, text: &str) -> f32 {
+    let pal = Palette::of(ui);
+    let (fill, ink) = if pal.high { (Color32::BLACK, Color32::WHITE) } else { (Color32::from_gray(38), Color32::from_gray(214)) };
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(10.5), ink);
+    let rect = Rect::from_min_size(pos - vec2(0.0, (galley.size().y + 4.0) / 2.0), galley.size() + vec2(12.0, 4.0));
+    ui.painter().rect(rect, theme::PILL, fill, egui::Stroke::new(1.0, if pal.high { Color32::WHITE } else { Color32::from_gray(62) }), egui::StrokeKind::Inside);
+    ui.painter().galley(rect.min + vec2(6.0, 2.0), galley, ink);
+    rect.width()
+}
+
 fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, local: bool, size: egui::Vec2) {
     let pal = Palette::of(ui);
     let running = massif_packages::running();
@@ -1008,29 +1102,31 @@ fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, local: bool, size: e
     if !ui.is_rect_visible(rect) {
         return;
     }
-    // The cover: drawn by Massif from what the package says of itself.
-    let cover = Rect::from_min_size(rect.min, vec2(size.x, size.y - FOOTER));
+    // The cover: drawn by Massif from what the package says of itself, the
+    // package's own picture while hovered (the action's hover counts).
     let spec = w.cover_spec(p);
     let ctx = ui.ctx().clone();
-    let data = w.covers.get(&ctx, &spec);
-    crate::workshop_cover::paint(ui, cover, &spec, data, ui.visuals().window_fill, response.hovered());
-    // Its marks, then the action, under it.
-    let y = cover.bottom() + 9.0;
-    let mut x = rect.left() + 2.0;
+    let hovered = ui.rect_contains_pointer(rect);
+    let (data, picture) = w.covers.get_hovered(&ctx, &spec, hovered);
+    crate::workshop_cover::paint(ui, rect, FOOTER, &spec, data, ui.visuals().window_fill, hovered, picture);
+    // Its bottom row, inside it: the marks, then the action, as far from the
+    // edges as the cover's text.
+    let inset = crate::workshop_cover::Layout::of(vec2(size.x, size.y - FOOTER)).pad;
+    let row = Rect::from_min_max(egui::pos2(rect.left() + inset, rect.bottom() - FOOTER), egui::pos2(rect.right() - inset * 0.6, rect.bottom() - 6.0));
+    let mut x = row.left();
     for m in marks(p, best) {
-        x += pill(ui, egui::pos2(x, y + 3.0), m) + 4.0;
+        x += card_pill(ui, egui::pos2(x, row.center().y), m) + 4.0;
     }
     if local {
-        pill(ui, egui::pos2(x, y + 3.0), tr!("Local"));
+        card_pill(ui, egui::pos2(x, row.center().y), tr!("Local"));
     }
-    let action = Rect::from_min_max(egui::pos2(rect.left() + 2.0, cover.bottom() + 6.0), rect.max - vec2(0.0, 2.0));
-    let clicked_action = if local { false } else { action_ui(ui, w, p, action) };
+    let clicked_action = if local { false } else { action_ui(ui, w, p, row) };
     let _ = pal;
     if response.clicked() && !clicked_action {
         w.page = Some(p.id.clone());
         w.preview = 0;
     }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(&p.summary);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand);
 }
 
 fn kind_icon(kind: Kind) -> Icon {
@@ -1090,6 +1186,9 @@ fn back(ui: &mut Ui, w: &mut Workshop) {
     }
 }
 
+/// How far into the window's margin a package page's scroll bar goes.
+const PAGE_GUTTER: f32 = 18.0;
+
 fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
     let pal = Palette::of(ui);
     let from_index = w.index.as_ref().and_then(|i| i.find(id)).cloned();
@@ -1100,9 +1199,16 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
     };
     let running = massif_packages::running();
     let shown = p.best_for(&running).or(p.newest()).cloned();
-    egui::ScrollArea::vertical().id_salt(("extension page", id.as_str())).max_height(body).show(ui, |ui| {
-        // Clear of the scroll bar, every block of the page as wide.
-        ui.set_width(ui.available_width() - 16.0);
+    // The scroll bar in the window's margin, clear of the page; the page as
+    // wide as before.
+    let outer = ui.available_rect_before_wrap();
+    let width = outer.width() - 2.0;
+    let parent = ui;
+    let mut area = parent.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(outer.min, egui::pos2(outer.right() + PAGE_GUTTER, outer.bottom()))));
+    area.set_clip_rect(area.clip_rect().union(area.max_rect()));
+    egui::ScrollArea::vertical().id_salt(("extension page", id.as_str())).max_height(body).auto_shrink([false, true]).show(&mut area, |ui| {
+        // Every block of the page as wide.
+        ui.set_width(width);
         let mut indent = 34.0;
         // The Install button ends where the picture and the details do.
         let right = ui.cursor().min.x + ui.available_width();
@@ -1208,6 +1314,8 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
             }
         }
     });
+    let used = area.min_rect();
+    parent.advance_cursor_after_rect(used.with_max_x(used.right().min(outer.right())));
 }
 
 /// Where an installed package is used, and the one thing to do with it
@@ -1250,6 +1358,10 @@ fn index_like(e: &massif_packages::Entry) -> IndexPackage {
         source: m.source.clone(),
         latest: m.version.clone(),
         official: m.id.is_official(),
+        created: String::new(),
+        rating: None,
+        votes: 0,
+        rate: None,
         versions: Vec::new(),
     }
 }
@@ -1292,6 +1404,19 @@ fn details_ui(ui: &mut Ui, p: &IndexPackage, v: Option<&IndexVersion>, entry: Op
         }
         if !p.tags.is_empty() {
             row(ui, tr!("Tags"), |ui| weak(ui, p.tags.join(", ")));
+        }
+        if !p.versions.is_empty() {
+            let made = created(p);
+            if !made.is_empty() {
+                row(ui, tr!("Created"), |ui| weak(ui, made));
+            }
+            row(ui, tr!("Rating"), |ui| {
+                let votes = if p.votes >= MIN_VOTES { format!("{} ({})", rating_text(p), crate::i18n::fill(tr!("{n} votes"), &[("n", &p.votes)])) } else { rating_text(p) };
+                weak(ui, votes);
+                if let Some(url) = &p.rate {
+                    ui.hyperlink_to(tr!("Rate on GitHub"), url);
+                }
+            });
         }
         for (label, link) in [(tr!("Source"), &p.source), (tr!("Homepage"), &p.homepage)] {
             if let Some(url) = link {
