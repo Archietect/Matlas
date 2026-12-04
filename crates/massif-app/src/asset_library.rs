@@ -293,6 +293,10 @@ fn open_node(p: &mut crate::terrain::TerrainPanel, kind: &str) -> Result<String,
     p.close_to(0);
     let at = [40.0 - p.view.offset.x / p.view.zoom, 40.0 - p.view.offset.y / p.view.zoom];
     let id = p.add_kind(kind, at)?;
+    if kind.starts_with(crate::workshop::PALETTE_ENTRY) {
+        // A palette is a plain SatMap: nothing inside to open.
+        return Ok(tr!("Added a SatMap with the palette: Terrain ▸ the graph.").to_owned());
+    }
     p.open(&id);
     Ok(tr!("Opened the composite: Terrain ▸ the graph shows what it holds.").to_owned())
 }

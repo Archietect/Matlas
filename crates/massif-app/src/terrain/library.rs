@@ -51,6 +51,16 @@ pub fn custom_groups(doc: &Graph) -> Vec<CustomGroup> {
             None => groups.push(CustomGroup { key, title: c.package.clone(), package: Some(c.package_id.clone()), nodes: vec![node] }),
         }
     }
+    // The SatMap palettes of each package, after its composites: a pick
+    // adds a SatMap with the palette.
+    for pal in crate::workshop::palettes() {
+        let node = CustomNode { kind: pal.library_id(), label: palette_label(&pal.label), summary: pal.help.clone(), picture: None };
+        let key = format!("pkg:{}", pal.package_id);
+        match groups.iter_mut().find(|g| g.key == key) {
+            Some(g) => g.nodes.push(node),
+            None => groups.push(CustomGroup { key, title: pal.package.clone(), package: Some(pal.package_id.clone()), nodes: vec![node] }),
+        }
+    }
     let own: Vec<CustomNode> = doc
         .components
         .iter()
@@ -61,6 +71,11 @@ pub fn custom_groups(doc: &Graph) -> Vec<CustomGroup> {
         groups.push(CustomGroup { key: "doc".into(), title: t!("Your composites").to_owned(), package: None, nodes: own });
     }
     groups
+}
+
+/// How the Node Library names an installed SatMap palette.
+pub fn palette_label(label: &str) -> String {
+    format!("SatMap → {label}")
 }
 
 /// A custom node's picture, read once.
@@ -428,12 +443,8 @@ fn entry(p: &mut TerrainPanel, ui: &mut Ui, e: &Entry, graph_rect: Rect, pal: &P
         && !p.read_only()
     {
         let g = (q - rect.min - view.offset) / view.zoom;
-        if e.id.starts_with("workshop:") {
-            if let Err(err) = p.add_installed(&e.id, [g.x - 80.0, g.y - 40.0]) {
-                p.notice = Some((err, 0.0));
-            }
-        } else {
-            p.add_node(&e.id, [g.x - 80.0, g.y - 40.0]);
+        if let Err(err) = p.add_kind(&e.id, [g.x - 80.0, g.y - 40.0]) {
+            p.notice = Some((err, 0.0));
         }
     }
 }

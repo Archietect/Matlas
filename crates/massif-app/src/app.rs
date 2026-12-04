@@ -2262,6 +2262,28 @@ impl MassifApp {
                 }
             });
         });
+        // Quick exports (the Generator Viewer's PNG): straight into a
+        // folder, or ask every time.
+        ui.add_space(8.0);
+        crate::widgets::well(ui, |ui| {
+            crate::widgets::row(ui, tr!("Quick exports"), |ui| {
+                let labels = [tr!("To a folder"), tr!("Ask every time")];
+                if let Some(i) = crate::widgets::button_group(ui, "quick exports", &labels, &[!n.quick_ask, n.quick_ask]) {
+                    n.quick_ask = i == 1;
+                }
+            });
+            if !n.quick_ask {
+                let folder = crate::file_names::quick_folder(n);
+                crate::widgets::row(ui, tr!("Folder"), |ui| {
+                    if ui.button(tr!("Choose…")).clicked()
+                        && let Some(f) = rfd::FileDialog::new().set_directory(if folder.is_dir() { folder.clone() } else { std::env::home_dir().unwrap_or_default() }).pick_folder()
+                    {
+                        n.quick_folder = Some(f);
+                    }
+                    ui.add(egui::Label::new(RichText::new(folder.display().to_string()).size(11.5).color(pal.weak)).truncate());
+                });
+            }
+        });
         if *n != before {
             crate::file_names::configure(n);
         }
@@ -8729,8 +8751,8 @@ impl MassifApp {
             .show(ui, |ui| {
                 self.dock(ui, frame);
             });
-        if let Some((text, error)) = self.terrain_panel.as_mut().and_then(|p| p.said.take()) {
-            self.say(&ctx, text, error, None);
+        if let Some((text, error, reveal)) = self.terrain_panel.as_mut().and_then(|p| p.said.take().map(|(t, e)| (t, e, p.said_reveal.take()))) {
+            self.say(&ctx, text, error, reveal);
         }
         self.notices(&ctx);
 

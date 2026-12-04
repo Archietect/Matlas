@@ -226,8 +226,13 @@ A palette in `palettes/` is a SatMap palette: a `label`, a `help`, the
 `ground` and `rock` gradients as lists of `{"at": 0–1, "color": "#rrggbb"}`,
 the `sediment` and `gully` colours, and optionally the `blocks` Apply lays
 (one of SatMap's palettes, `volcanic` say; else the blocks nearest to the
-colours). Installed, it is in SatMap's Palette list under From the Workshop;
-picking it sets the node to Custom with those colours and blocks.
+colours), SatMap's `shift` (-1 to 1) and the slopes `rock_from` and
+`rock_to` (degrees) it is made for. Installed, it is in SatMap's Palette list
+under From the Workshop, and in the Node Library under its package as
+SatMap → its name; picking it there adds a SatMap set to it. Either way the
+node is set to Custom with those colours, blocks and settings. A colouring is
+better shipped as a palette than as a composite of a SatMap: it stays a
+plain node, every setting of SatMap at hand.
 
 A package brings landforms of its own as composite nodes, never as new
 settings of Massif's own nodes: two packages changing the same node would give

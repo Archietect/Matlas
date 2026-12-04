@@ -211,9 +211,61 @@ impl Lowering<'_> {
     }
 }
 
+/// The composites, at any depth, left without one of their inputs that
+/// is not optional, by unfolded id, with why: what inside reads that input
+/// cannot be evaluated, and the composite says so itself, rather than
+/// naming the node inside the error ends up at.
+pub fn unwired(graph: &Graph) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    unwired_in(graph, &graph.nodes, "", &[], 0, &mut out);
+    out
+}
+
+fn unwired_in(graph: &Graph, nodes: &BTreeMap<String, Node>, prefix: &str, unbound: &[String], depth: usize, out: &mut Vec<(String, String)>) {
+    if depth >= MAX_DEPTH {
+        return;
+    }
+    for (id, node) in nodes {
+        if node.bypass || !is_component_type(&node.kind) {
+            continue;
+        }
+        let Some(comp) = component(graph, &node.kind) else { continue };
+        // Wired, and not to an input of the composite around it that is
+        // itself left empty.
+        let wired = |name: &str| {
+            node.inputs.get(name).is_some_and(|src| {
+                let s = Source::parse(src);
+                !(s.node == INPUTS && !prefix.is_empty() && unbound.iter().any(|u| Some(u.as_str()) == s.output))
+            })
+        };
+        let me = format!("{prefix}{id}");
+        if let Some(p) = comp.inputs.iter().find(|p| !p.optional && !wired(&p.name)) {
+            out.push((me.clone(), format!("needs its input “{}”", if p.label.is_empty() { &p.name } else { &p.label })));
+        }
+        let empty: Vec<String> = comp.inputs.iter().filter(|p| !wired(&p.name)).map(|p| p.name.clone()).collect();
+        unwired_in(graph, &comp.nodes, &format!("{me}{SEP}"), &empty, depth + 1, out);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A composite left without its Height says so itself, inside a
+    /// composite too; wired, it says nothing.
+    #[test]
+    fn an_unwired_composite_names_its_input() {
+        let g: Graph = serde_json::from_str(
+            r#"{ "components": {
+                "project:tint": { "label": "Tint", "inputs": [{ "name": "height", "label": "Height", "type": "height" }, { "name": "flow", "type": "mask", "optional": true }],
+                    "outputs": [{ "name": "color", "from": "s.color" }], "nodes": { "s": { "type": "color.satmap", "inputs": { "height": "in.height" } } } },
+                "project:outer": { "label": "Outer", "inputs": [{ "name": "h", "type": "height", "optional": true }],
+                    "outputs": [{ "name": "color", "from": "t.color" }], "nodes": { "t": { "type": "project:tint", "inputs": { "height": "in.h" } } } } },
+              "nodes": { "n": { "type": "noise.fbm" }, "a": { "type": "project:tint" }, "b": { "type": "project:tint", "inputs": { "height": "n" } }, "c": { "type": "project:outer" } } }"#,
+        )
+        .unwrap();
+        assert_eq!(unwired(&g), vec![("a".to_owned(), "needs its input “Height”".to_owned()), ("c__t".to_owned(), "needs its input “Height”".to_owned())]);
+    }
 
     fn graph(text: &str) -> Graph {
         Graph::from_json(text).unwrap()

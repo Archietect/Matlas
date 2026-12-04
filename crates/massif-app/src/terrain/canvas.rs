@@ -2350,6 +2350,14 @@ pub fn entries(doc: &massif_terrain::model::Graph) -> Vec<Entry> {
         let summary = if comp.summary.is_empty() { c.package.clone() } else { format!("{} ({})", comp.summary, c.package) };
         out.push(Entry { id: c.key.clone(), label: comp.label.clone(), summary, family, keywords: vec![comp.label.to_lowercase(), c.package.to_lowercase(), t!("composite").to_owned()], spec: None, takes, category: comp.category.clone(), custom: true });
     }
+    // The SatMap palettes installed: a pick adds a SatMap set to one.
+    if let Some(satmap) = registry::latest("color.satmap") {
+        for pal in crate::workshop::palettes() {
+            let summary = if pal.help.is_empty() { pal.package.clone() } else { format!("{} ({})", pal.help, pal.package) };
+            let takes = satmap.inputs.iter().map(|i| i.kind).collect();
+            out.push(Entry { id: pal.library_id(), label: super::library::palette_label(&pal.label), summary, family: satmap.family, keywords: vec![pal.label.to_lowercase(), pal.package.to_lowercase(), "satmap".into(), t!("palette").to_owned()], spec: None, takes, category: String::new(), custom: true });
+        }
+    }
     out
 }
 
@@ -2493,7 +2501,10 @@ fn search_ui(p: &mut TerrainPanel, ui: &mut Ui, pal: &Palette) {
     });
     let clicked_out = ui.input(|i| i.pointer.any_pressed()) && !area.response.contains_pointer() && ui.input(|i| i.pointer.interact_pos()).is_some_and(|q| !area.response.rect.contains(q));
     if let Some(e) = chosen {
-        let id = p.add_node(&e.id, s.at);
+        let id = p.add_kind(&e.id, s.at).unwrap_or_else(|err| {
+            p.notice = Some((err, 0.0));
+            String::new()
+        });
         if !id.is_empty()
             && let Some((from, port)) = s.wire.clone()
         {

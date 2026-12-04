@@ -76,6 +76,9 @@ pub struct InstalledPalette {
     /// The package's name.
     #[serde(skip)]
     pub package: String,
+    /// The package's id: its group in the Node Library.
+    #[serde(skip)]
+    pub package_id: String,
     pub label: String,
     #[serde(default)]
     pub help: String,
@@ -90,6 +93,15 @@ pub struct InstalledPalette {
     /// ships), else those nearest to the colours.
     #[serde(default)]
     pub blocks: Option<String>,
+    /// SatMap's Shift it is made for (negative: snow lower), if any.
+    #[serde(default)]
+    pub shift: Option<f64>,
+    /// The slopes where rock starts to show and where only rock shows, in
+    /// degrees, if it sets them.
+    #[serde(default)]
+    pub rock_from: Option<f64>,
+    #[serde(default)]
+    pub rock_to: Option<f64>,
 }
 
 fn stops<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(f64, String)>, D::Error> {
@@ -107,13 +119,27 @@ impl InstalledPalette {
         massif_terrain::satmap::Colours { ground: &self.ground, rock: &self.rock, sediment: &self.sediment, gully: &self.gully }
     }
 
-    /// The SatMap settings that make it: Custom, its colours and blocks.
+    /// The SatMap settings that make it: Custom, its colours and blocks,
+    /// and the Shift and rock slopes it sets.
     pub fn settings(&self) -> Vec<(&'static str, serde_json::Value)> {
         let grad = |g: &[(f64, String)]| serde_json::Value::Array(g.iter().map(|(at, c)| serde_json::json!({ "at": at, "color": c })).collect());
         let blocks = self.blocks.clone().filter(|b| massif_terrain::satmap::blocks_of(b).is_some()).unwrap_or_else(|| "colours".into());
-        vec![("palette", "custom".into()), ("ground", grad(&self.ground)), ("rock", grad(&self.rock)), ("sediment", self.sediment.clone().into()), ("gully", self.gully.clone().into()), ("blocks", blocks.into())]
+        let mut out = vec![("palette", "custom".into()), ("ground", grad(&self.ground)), ("rock", grad(&self.rock)), ("sediment", self.sediment.clone().into()), ("gully", self.gully.clone().into()), ("blocks", blocks.into())];
+        out.extend(self.shift.filter(|s| s.is_finite()).map(|s| ("shift", s.clamp(-1.0, 1.0).into())));
+        out.extend(self.rock_from.filter(|s| s.is_finite()).map(|s| ("rock_from", s.clamp(0.0, 90.0).into())));
+        out.extend(self.rock_to.filter(|s| s.is_finite()).map(|s| ("rock_to", s.clamp(0.0, 90.0).into())));
+        out
+    }
+
+    /// What the Node Library adds for it: a SatMap with its settings.
+    pub fn library_id(&self) -> String {
+        format!("{PALETTE_ENTRY}{}", self.key)
     }
 }
+
+/// The start of a Node Library entry that adds a SatMap with an installed
+/// palette.
+pub const PALETTE_ENTRY: &str = "satmap-palette:";
 
 /// A whole terrain graph of an installed node-graph package, for the
 /// Library's examples.
@@ -192,6 +218,7 @@ fn read_palettes(items: &[Installed]) -> Vec<InstalledPalette> {
                 Ok(mut p) => {
                     p.key = format!("workshop:{}/{stem}", i.id);
                     p.package = i.name.clone();
+                    p.package_id = i.id.to_string();
                     out.push(p);
                 }
                 Err(e) => log::warn!("{}: {e}", f.display()),

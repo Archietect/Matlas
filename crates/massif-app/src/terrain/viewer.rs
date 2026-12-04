@@ -392,6 +392,51 @@ const BACKDROP: [u8; 3] = [20, 20, 21];
 /// Pixels of an image of the 3D view saved.
 const IMAGE_SIZE: [u32; 2] = [1920, 1080];
 
+/// The view as shown saved as a PNG, with no dialog unless the settings
+/// ask every time: in 2D the picture at the resolution it was made, in 3D
+/// the viewport rendered at its size. Named after the map, the node viewed
+/// and the moment; the message after it shows the file in Finder.
+fn quick_export(p: &mut TerrainPanel) {
+    let image = if p.look.three_d {
+        let [w, h] = p.look.size;
+        if p.viewer3d.is_some() && p.view3d.has_data() { p.view3d.render_image([w.max(64) as u32, h.max(64) as u32]) } else { None }
+    } else {
+        p.viewer.as_ref().map(|(_, pic)| pic).filter(|pic| pic.relief.is_none() && pic.rgba.len() == pic.size[0] * pic.size[1] * 4).map(|pic| (pic.size[0] as u32, pic.size[1] as u32, pic.rgba.clone()))
+    };
+    let Some((w, h, rgba)) = image else {
+        p.said = Some((t!("Nothing to export yet: the view is still being made").to_owned(), true));
+        return;
+    };
+    let map = if p.script.title.is_empty() { t!("Terrain").to_owned() } else { p.script.title.clone() };
+    let viewed = p.shown().map_or_else(
+        || t!("Map").to_owned(),
+        |s| {
+            let id = s.node.rsplit(massif_terrain::lower::SEP).next().unwrap_or(&s.node).to_owned();
+            p.shape(&id).map_or_else(|| id.clone(), |shape| super::canvas::node_title(p, &id, &shape))
+        },
+    );
+    let m = crate::file_names::Moment::now();
+    let stem = format!("{map} · {viewed} · {:04}-{:02}-{:02} {:02}-{:02}-{:02}", m.year, m.month, m.day, m.hour, m.minute, m.second);
+    let path = match crate::file_names::quick_path(&stem, "png") {
+        Ok(Some(path)) => path,
+        Ok(None) => return,
+        Err(e) => {
+            p.said = Some((t!("The image could not be saved: {e}", e = e), true));
+            return;
+        }
+    };
+    let mut png = Vec::new();
+    let encoded = image::write_buffer_with_format(&mut std::io::Cursor::new(&mut png), &rgba, w, h, image::ColorType::Rgba8, image::ImageFormat::Png);
+    match encoded.map_err(|e| e.to_string()).and_then(|()| massif_core::atomic::write(&path, &png, true).map_err(|e| massif_core::atomic::describe(&e, &path))) {
+        Ok(()) => {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            p.said = Some((t!("Saved {name}", name = name), false));
+            p.said_reveal = Some(path);
+        }
+        Err(e) => p.said = Some((t!("The image could not be saved: {e}", e = e), true)),
+    }
+}
+
 /// Renders the 3D view at full quality and saves it where the user says.
 fn save_image(p: &mut TerrainPanel) {
     let name = if p.script.title.is_empty() { t!("Terrain") } else { &p.script.title };
@@ -679,6 +724,10 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let r = ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::ChevronDown).to_string()).size(13.0).color(pal.text)).frame(false).min_size(vec2(20.0, 24.0))).on_hover_text(t!("More ways to write the terrain"));
         egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| map_options(p, ui));
+        let tip = if p.look.three_d { t!("Export as PNG: the view as shown, at the viewport's size, with no dialog") } else { t!("Export as PNG: the picture as shown, at the resolution it was made, with no dialog") };
+        if ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::ImageDown).to_string()).size(14.0).color(pal.text)).frame(false).min_size(vec2(24.0, 24.0))).on_hover_text(tip).clicked() {
+            quick_export(p);
+        }
         let (label, tip) = if p.graph_area.is_some() {
             (t!("Apply to area"), t!("Write the graph's result into its area, blended into the map around it, in one step you can undo"))
         } else {

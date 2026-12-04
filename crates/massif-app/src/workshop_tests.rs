@@ -633,3 +633,89 @@ fn custom_nodes_have_a_category_of_their_own() {
     let _ = std::fs::remove_dir_all(root);
     let _ = std::fs::remove_dir_all(site);
 }
+
+/// A SatMap palette of a package shows in the Node Library under its
+/// package as "SatMap → name", and adding it adds a plain SatMap set to it
+/// (colours, blocks, Shift) as one step to undo, not a composite. Renders
+/// `node-library-palettes-before` (the palettes shipped as composites, as
+/// Winter Colours 1.1.0 did) and `-after` with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn package_palettes_are_satmap_entries() {
+    use crate::layout::EditorKind;
+    let site = temp("palettes-site");
+    let palette = |label: &str, shift: f64| serde_json::to_vec(&serde_json::json!({
+        "label": label, "help": "Snow from a third of the height up.",
+        "ground": [{"at": 0.0, "color": "#56634a"}, {"at": 0.5, "color": "#8d8c87"}, {"at": 1.0, "color": "#fbfdfd"}],
+        "rock": [{"at": 0.0, "color": "#b9b9b6"}, {"at": 1.0, "color": "#dededa"}],
+        "sediment": "#8d8c87", "gully": "#3b3e42", "blocks": "dolomites", "shift": shift
+    })).unwrap();
+    // As Winter Colours 1.1.0 shipped them: a composite each.
+    let shipped = massif_terrain::components::offered();
+    let as_composite = |label: &str| {
+        let mut c = shipped[0].2.clone();
+        c.label = label.to_owned();
+        serde_json::to_vec(&c).unwrap()
+    };
+    let shot = |h: &mut H, name: &str| {
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            std::fs::create_dir_all(&dir).unwrap();
+            h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
+        }
+    };
+    for (tag, files) in [
+        ("before", vec![("composites/snowfield.json", as_composite("Snowfield")), ("composites/taiga-night.json", as_composite("Taiga Night"))]),
+        ("after", vec![("palettes/snowfield.json", palette("Snowfield", -0.42)), ("palettes/taiga-night.json", palette("Taiga Night", -0.04))]),
+    ] {
+        let site = site.join(tag);
+        std::fs::create_dir_all(&site).unwrap();
+        let files: Vec<(&str, Vec<u8>)> = files.iter().map(|(p, b)| (*p, b.clone())).collect();
+        let packages = vec![publish(&site, "massif.winter-colours", "Winter Colours", "graph-template", "Winter's colours.", &files, ([200, 210, 230], [90, 110, 150]))];
+        let index_file = site.join("index.json");
+        std::fs::write(&index_file, serde_json::to_vec(&serde_json::json!({"format": 1, "generated": "2026-12-04T12:00:00Z", "packages": packages})).unwrap()).unwrap();
+        let index = massif_packages::Index::parse(&std::fs::read(&index_file).unwrap()).unwrap();
+        let root = temp(&format!("palettes-root-{tag}"));
+        let mut store = massif_packages::Store::open(root.clone()).unwrap();
+        let running = massif_core::package::parse_version("1.4.0").unwrap();
+        let plan = store.plan(&index, &index.packages[0].id, None, &running).unwrap();
+        store.install(&plan, &index_file.to_string_lossy(), &mut |_| {}).unwrap();
+        crate::workshop::refresh_installed(&store);
+
+        let mut h = harness_sized(vec2(560.0, 900.0));
+        h.state_mut().layout.show_side(crate::layout::Side::Terrain);
+        h.run_steps(3);
+        h.state_mut().show_editor(EditorKind::GenLibrary);
+        h.run_steps(3);
+        let areas: Vec<(crate::layout::AreaId, egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("massif areas"))).unwrap_or_default();
+        let id = areas.into_iter().map(|a| a.0).find(|id| h.state().layout.current().editor_of(*id) == Some(EditorKind::GenLibrary)).expect("the library shown");
+        h.state_mut().layout.current_mut().maximized = Some(id);
+        h.run_steps(5);
+        shot(&mut h, &format!("node-library-palettes-{tag}"));
+        if tag == "before" {
+            continue;
+        }
+        let p = h.state_mut().terrain_panel.as_mut().expect("the Terrain panel");
+        let groups = crate::terrain::library::custom_groups(&p.graph);
+        let labels: Vec<&str> = groups.iter().filter(|g| g.title == "Winter Colours").flat_map(|g| g.nodes.iter().map(|n| n.label.as_str())).collect();
+        assert_eq!(labels, ["SatMap → Snowfield", "SatMap → Taiga Night"], "the palettes under their package");
+        let entry = crate::terrain::canvas::entries(&p.graph).into_iter().find(|e| e.label == "SatMap → Snowfield").expect("offered by the search too");
+        // A map whose Map Output takes its Height from a noise.
+        let noise = p.add_node("noise.fbm", [-300.0, 0.0]);
+        let out = p.active_output().expect("a Map Output");
+        p.connect(&noise, 0, &out, "height");
+        let before = p.graph.nodes.len();
+        let id = p.add_kind(&entry.id, [0.0, 0.0]).expect("added");
+        let n = &p.graph.nodes[&id];
+        assert!(n.kind.starts_with("color.satmap"), "a plain SatMap, not a composite: {}", n.kind);
+        assert!(p.graph.components.is_empty(), "no composite copied in");
+        assert_eq!(n.params["palette"], "custom");
+        assert_eq!(n.params["blocks"], "dolomites");
+        assert_eq!(n.params["shift"], -0.42);
+        assert_eq!(n.inputs.get("height"), p.graph.nodes[&out].inputs.get("height"), "its Height wired as the Map Output's");
+        let (_, diags) = massif_terrain::compile::compile(&p.graph, massif_terrain::space::Space::new(1024), 256);
+        assert!(diags.iter().all(|d| !d.path.starts_with(&format!("nodes.{id}"))), "the SatMap evaluates: {diags:?}");
+        p.undo();
+        assert!(!p.graph.nodes.contains_key(&id) && p.graph.nodes.len() < before + 1, "undone");
+        let _ = std::fs::remove_dir_all(root);
+    }
+    let _ = std::fs::remove_dir_all(site);
+}

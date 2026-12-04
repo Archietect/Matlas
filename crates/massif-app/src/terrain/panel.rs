@@ -346,6 +346,8 @@ pub struct TerrainPanel {
     /// What a command said (copied, saved, applied…, or why it failed): the
     /// app shows it as its usual message at the bottom right.
     pub said: Option<(String, bool)>,
+    /// The file what was said is about, shown in Finder from the message.
+    pub said_reveal: Option<std::path::PathBuf>,
     /// Apply was asked for: the app starts it at its next frame.
     pub apply_asked: bool,
     /// Apply under way.
@@ -569,6 +571,7 @@ impl TerrainPanel {
             exposing: None,
             notice: None,
             said: None,
+            said_reveal: None,
             apply_asked: false,
             applying: None,
             apply_over: false,
@@ -1814,7 +1817,35 @@ impl TerrainPanel {
     /// Add a node of `kind` at `at`: an installed composite (copied into
     /// the document first) or any other type.
     pub fn add_kind(&mut self, kind: &str, at: [f32; 2]) -> Result<String, String> {
-        if kind.starts_with("workshop:") { self.add_installed(kind, at) } else { Ok(self.add_node(kind, at)) }
+        if let Some(key) = kind.strip_prefix(crate::workshop::PALETTE_ENTRY) {
+            self.add_palette(key, at)
+        } else if kind.starts_with("workshop:") {
+            self.add_installed(kind, at)
+        } else {
+            Ok(self.add_node(kind, at))
+        }
+    }
+
+    /// A SatMap set to an installed palette (its colours, blocks and
+    /// Shift), its Height wired to the Map Output's, as one step to undo.
+    pub fn add_palette(&mut self, key: &str, at: [f32; 2]) -> Result<String, String> {
+        if self.read_only() {
+            return Err(t!("Massif's composites are read only: edit a copy").to_owned());
+        }
+        let Some(pal) = crate::workshop::palettes().into_iter().find(|p| p.key == key) else { return Err(t!("That palette is no longer installed").to_owned()) };
+        let kind = registry::latest("color.satmap").map_or_else(|| "color.satmap".to_owned(), |s| s.type_name());
+        let params = pal.settings().into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+        // Coloured at once: its Height wired to what the Map Output's is.
+        let mut inputs = BTreeMap::new();
+        if self.crumbs().is_empty()
+            && let Some(height) = self.active_output().and_then(|o| self.graph.nodes.get(&o)).and_then(|n| n.inputs.get("height")).cloned()
+        {
+            inputs.insert("height".to_owned(), height);
+        }
+        let id = self.op(massif_terrain::format::Op::Add { id: None, kind, params, inputs })?;
+        self.graph.ui.insert(id.clone(), NodeUi { pos: at, collapsed: false });
+        self.selected = vec![id.clone()];
+        Ok(id)
     }
 
     pub fn add_installed(&mut self, key: &str, at: [f32; 2]) -> Result<String, String> {

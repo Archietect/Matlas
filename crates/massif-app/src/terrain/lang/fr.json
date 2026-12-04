@@ -722,5 +722,10 @@
   "Network": "Réseau",
   "One course": "Un seul cours",
   "Tilt": "Inclinaison",
-  "Ruggedness": "Escarpement"
+  "Ruggedness": "Escarpement",
+  "palette": "palette",
+  "That palette is no longer installed": "Cette palette n'est plus installée",
+  "Export as PNG: the view as shown, at the viewport's size, with no dialog": "Exporter en PNG : la vue telle qu'elle est, à la taille de la fenêtre, sans boîte de dialogue",
+  "Export as PNG: the picture as shown, at the resolution it was made, with no dialog": "Exporter en PNG : l'image telle qu'elle est, à la résolution où elle a été faite, sans boîte de dialogue",
+  "Nothing to export yet: the view is still being made": "Rien à exporter pour l'instant : la vue est encore en cours"
 }

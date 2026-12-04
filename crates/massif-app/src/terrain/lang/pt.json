@@ -411,5 +411,10 @@
   "One course": "Um só curso",
   "Tilt": "Inclinação",
   "Ruggedness": "Escarpamento",
-  "Peak size": "Tamanho dos cumes"
+  "Peak size": "Tamanho dos cumes",
+  "palette": "paleta",
+  "That palette is no longer installed": "Essa paleta já não está instalada",
+  "Export as PNG: the view as shown, at the viewport's size, with no dialog": "Exportar como PNG: a vista tal como está, ao tamanho da janela, sem diálogo",
+  "Export as PNG: the picture as shown, at the resolution it was made, with no dialog": "Exportar como PNG: a imagem tal como está, à resolução calculada, sem diálogo",
+  "Nothing to export yet: the view is still being made": "Ainda nada para exportar: a vista ainda está a ser feita"
 }

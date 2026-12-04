@@ -1064,7 +1064,7 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                     let installed = crate::workshop::palettes();
                     let node = p.graph.nodes.get(id);
                     let given = |name: &str| node.and_then(|n| n.params.get(name)).cloned().unwrap_or(serde_json::Value::Null);
-                    let shown = if options.get(*i).is_some_and(|o| o.value == "custom") { installed.iter().position(|ip| ip.settings().iter().all(|(name, v)| *name == "palette" || given(name) == *v)) } else { None };
+                    let shown = if options.get(*i).is_some_and(|o| o.value == "custom") { installed.iter().position(|ip| ip.settings().iter().all(|(name, v)| matches!(*name, "palette" | "shift" | "rock_from" | "rock_to") || given(name) == *v)) } else { None };
                     match palette_combo(ui, &format!("terrain {id}.{}", q.name), &labels, options, *i, &installed, shown, width) {
                         Some(Pick::Choice(k)) if k != *i || shown.is_some() => set(p, id, q, &Value::Choice(k)),
                         Some(Pick::Installed(j)) => {

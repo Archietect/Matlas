@@ -280,6 +280,9 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
         let mut s = shared.status.lock().expect("lock");
         s.revision = revision;
         s.broken = c.nodes.iter().filter_map(|n| n.broken.clone().map(|b| (n.id.clone(), b))).collect();
+        // A composite without its Height says so, not the node inside the
+        // error ends up at.
+        s.broken.extend(massif_terrain::lower::unwired(&req.graph));
         s.diagnostics = diags.iter().map(|d| d.to_string()).collect();
         s.error = None;
     }

@@ -41,6 +41,11 @@ pub struct Naming {
     pub counter: u32,
     /// The folder the last export went to: the next dialogs open there.
     pub folder: Option<PathBuf>,
+    /// Quick exports (the Generator Viewer's PNG) ask where every time,
+    /// rather than going to `quick_folder`.
+    pub quick_ask: bool,
+    /// Where quick exports go; none for Pictures/Massif.
+    pub quick_folder: Option<PathBuf>,
 }
 
 /// The template offered first: the map's name, then what is exported.
@@ -54,7 +59,7 @@ pub const TOKENS: [&str; 8] = ["{name}", "{kind}", "{date}", "{time}", "{timesta
 
 impl Default for Naming {
     fn default() -> Self {
-        Self { template: DEFAULT_TEMPLATE.to_owned(), date: DateFormat::Iso, clock: Clock::H24, counter: 0, folder: None }
+        Self { template: DEFAULT_TEMPLATE.to_owned(), date: DateFormat::Iso, clock: Clock::H24, counter: 0, folder: None, quick_ask: false, quick_folder: None }
     }
 }
 
@@ -184,7 +189,32 @@ pub fn configure(naming: &Naming) {
         n.template.clone_from(&naming.template);
         n.date = naming.date;
         n.clock = naming.clock;
+        n.quick_ask = naming.quick_ask;
+        n.quick_folder.clone_from(&naming.quick_folder);
     }
+}
+
+/// Where quick exports go: the folder chosen, else Pictures/Massif.
+pub fn quick_folder(naming: &Naming) -> PathBuf {
+    naming.quick_folder.clone().unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join("Pictures").join("Massif"))
+}
+
+/// Where a quick export named `stem` goes as a `.ext` file: in the quick
+/// folder (made if missing) under a name not taken there, or where the
+/// user says when the settings ask every time (none if they cancel).
+pub fn quick_path(stem: &str, ext: &str) -> Result<Option<PathBuf>, String> {
+    let naming = current();
+    let folder = quick_folder(&naming);
+    let stem = sanitise(stem);
+    if naming.quick_ask {
+        let mut d = rfd::FileDialog::new().set_file_name(format!("{stem}.{ext}"));
+        if folder.is_dir() {
+            d = d.set_directory(&folder);
+        }
+        return Ok(d.save_file());
+    }
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    Ok(Some(folder.join(free_name(Some(&folder), &stem, ext))))
 }
 
 /// The settings as the exports left them (their counter and folder), to
