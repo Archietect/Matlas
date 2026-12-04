@@ -800,7 +800,7 @@
  "Edit": "Édition",
  "Edit the map: sculpt, paint, levels, 3D, export": "Modifier la carte : sculpter, peindre, niveaux, 3D, export",
  "Edit ▸ Ores: where, how many, how large": "Édition ▸ Minerais : où, combien, de quelle taille",
- "Elevation: Terrain Tiles by Mapzen on AWS Open Data, from SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM and others; place search: Nominatim, © OpenStreetMap contributors.": "Altitudes : Terrain Tiles de Mapzen sur AWS Open Data, d'après SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM et d'autres ; recherche de lieux : Nominatim, © les contributeurs d'OpenStreetMap.",
+ "Elevation: Terrain Tiles by Mapzen on AWS Open Data, from SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM and others; land cover: ESA WorldCover 10 m 2021 (CC BY 4.0); place search: Nominatim, © OpenStreetMap contributors.": "Altitudes : Terrain Tiles de Mapzen sur AWS Open Data, d'après SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM et d'autres ; occupation du sol : ESA WorldCover 10 m 2021 (CC BY 4.0) ; recherche de lieux : Nominatim, © les contributeurs d'OpenStreetMap.",
  "Ellipse selection": "Sélection elliptique",
  "Ember": "Braise",
  "Emerald": "Émeraude",

@@ -805,7 +805,7 @@
  "Edit": "Правка",
  "Edit the map: sculpt, paint, levels, 3D, export": "Редактировать карту: лепка, рисование, уровни, 3D, экспорт",
  "Edit ▸ Ores: where, how many, how large": "Правка ▸ Руды: где, сколько, какого размера",
- "Elevation: Terrain Tiles by Mapzen on AWS Open Data, from SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM and others; place search: Nominatim, © OpenStreetMap contributors.": "Высоты: Terrain Tiles от Mapzen на AWS Open Data, из SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM и других; поиск мест: Nominatim, © участники OpenStreetMap.",
+ "Elevation: Terrain Tiles by Mapzen on AWS Open Data, from SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM and others; land cover: ESA WorldCover 10 m 2021 (CC BY 4.0); place search: Nominatim, © OpenStreetMap contributors.": "Высоты: Terrain Tiles от Mapzen на AWS Open Data, из SRTM, GMTED2010, ETOPO1, 3DEP, EU-DEM и других; почвенный покров: ESA WorldCover 10 м 2021 (CC BY 4.0); поиск мест: Nominatim, © участники OpenStreetMap.",
  "Ellipse selection": "Эллиптическое выделение",
  "Ember": "Тлеющий уголь",
  "Emerald": "Изумруд",
