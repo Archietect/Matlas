@@ -208,6 +208,34 @@ pub const PALETTE_CHOICES: &[Choice] = &[
     Choice { value: "custom", label: "Custom", help: "The gradients and colours under Custom palette." },
 ];
 
+/// The blocks a Custom palette lays: those nearest to its colours, or
+/// those of one of the palettes Massif ships.
+pub const BLOCK_CHOICES: &[Choice] = &[
+    Choice { value: "colours", label: "Nearest to the colours", help: "The blocks whose colours are nearest to the palette's." },
+    Choice { value: "alpine", label: "Alpine", help: "The blocks Alpine lays." },
+    Choice { value: "olive", label: "Olive ridge", help: "The blocks Olive ridge lays." },
+    Choice { value: "ochre", label: "Ochre", help: "The blocks Ochre lays." },
+    Choice { value: "desert", label: "Desert", help: "The blocks Desert lays." },
+    Choice { value: "badlands", label: "Badlands", help: "The blocks Badlands lays." },
+    Choice { value: "highlands", label: "Highlands", help: "The blocks Highlands lays." },
+    Choice { value: "tundra", label: "Tundra", help: "The blocks Tundra lays." },
+    Choice { value: "volcanic", label: "Volcanic", help: "The blocks Volcanic lays." },
+    Choice { value: "stone", label: "Stone", help: "The blocks Stone lays." },
+    Choice { value: "tropical", label: "Tropical", help: "The blocks Tropical lays." },
+    Choice { value: "ice", label: "Ice", help: "The blocks Ice lays." },
+    Choice { value: "ultra_ice", label: "Ultra ice", help: "The blocks Ultra ice lays." },
+    Choice { value: "martian", label: "Martian", help: "The blocks Martian lays." },
+    Choice { value: "moon", label: "Moon", help: "The blocks Moon lays." },
+    Choice { value: "canyon", label: "Red rock canyon", help: "The blocks Red rock canyon lays." },
+    Choice { value: "iceland", label: "Icelandic moss", help: "The blocks Icelandic moss lays." },
+    Choice { value: "autumn", label: "Autumn forest", help: "The blocks Autumn forest lays." },
+    Choice { value: "savanna", label: "Savanna", help: "The blocks Savanna lays." },
+    Choice { value: "rainforest", label: "Mossy rainforest", help: "The blocks Mossy rainforest lays." },
+    Choice { value: "chalk", label: "Chalk cliffs", help: "The blocks Chalk cliffs lays." },
+    Choice { value: "salt_flats", label: "Salt flats", help: "The blocks Salt flats lays." },
+    Choice { value: "dolomites", label: "Dolomites", help: "The blocks Dolomites lays." },
+];
+
 /// The real blocks a palette lays, zone by zone: the ground's over the
 /// height (as its colours, from 0 to 1), the rock's, thin beds of rock by
 /// height in turn (badlands), and the blocks of scree, deposits and the
@@ -267,12 +295,22 @@ pub fn blocks_of(name: &str) -> Option<&'static Blocks> {
     PALETTE_BLOCKS.iter().find(|(n, _)| *n == name).map(|(_, b)| b)
 }
 
+/// The blocks a SatMap with settings `p` lays: its palette's, or for
+/// Custom those its Blocks names (none when it says the nearest to the
+/// colours).
+pub fn blocks_for(p: &crate::params::Params) -> Option<&'static Blocks> {
+    match p.choice("palette") {
+        "custom" => p.spec().param("blocks").and_then(|_| blocks_of(p.choice("blocks"))),
+        name => blocks_of(name),
+    }
+}
+
 pub static SATMAP: NodeSpec = NodeSpec {
     id: "color.satmap",
     label: "SatMap",
     family: Family::Color,
     summary: "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette.",
-    help: "Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom has none: the blocks nearest to its colours). The Rock output is a mask of where rock shows, for Terrain layers.",
+    help: "Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom lays those its Blocks names, by default the blocks nearest to its colours). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.",
     keywords: &["satmap", "satellite", "colour", "color", "albedo", "palette", "texture", "lut", "gradient", "colorize", "colourize"],
     inputs: &[
         PortSpec::new("height", "Height", PortKind::Height, "The relief to colour."),
@@ -310,6 +348,7 @@ pub static SATMAP: NodeSpec = NodeSpec {
         ParamSpec::gradient("rock", "Rock", &[(0.0, "#5c5850"), (0.5, "#74716a"), (0.8, "#8a8883"), (1.0, "#b4b7bb")], "The rock's colours over the height, when Palette is Custom.").section(Section::Advanced),
         ParamSpec::color("sediment", "Sediment", "#8b8170", "The colour of deposits, when Palette is Custom.").section(Section::Advanced),
         ParamSpec::color("gully", "Gully", "#36332e", "The colour hollows and the water's paths darken toward, when Palette is Custom.").section(Section::Advanced),
+        ParamSpec::choice("blocks", "Blocks", BLOCK_CHOICES, "colours", "The blocks Apply lays when Palette is Custom: those nearest to its colours, or those of one of Massif's palettes.").section(Section::Advanced),
     ],
     kernel: Kernel::Local { cpu: satmap_cpu, gpu: None, footprint: satmap_footprint },
     ..NodeSpec::BASE
@@ -557,8 +596,39 @@ fn srgb(c: [f32; 3]) -> [u8; 3] {
 /// The five main colours of palette `name` (sRGB), as its list shows
 /// them: its low, middle and high ground, its rock, its sediment.
 pub fn swatches(name: &str) -> Option<[[u8; 3]; 5]> {
-    let lut = Lut::from_palette(PALETTES.iter().find(|p| p.name == name)?);
-    Some([Lut::at(&lut.ground, 0.1), Lut::at(&lut.ground, 0.5), Lut::at(&lut.ground, 0.95), Lut::at(&lut.rock, 0.5), lut.sediment].map(srgb))
+    Some(swatches_lut(&Lut::from_palette(PALETTES.iter().find(|p| p.name == name)?)))
+}
+
+/// A palette given by its colours (as a Custom SatMap's settings: the
+/// ground's and the rock's gradients, sRGB stops, the sediment's and the
+/// gullies' colours), as an installed palette is.
+pub struct Colours<'a> {
+    pub ground: &'a [(f64, String)],
+    pub rock: &'a [(f64, String)],
+    pub sediment: &'a str,
+    pub gully: &'a str,
+}
+
+impl Colours<'_> {
+    fn lut(&self) -> Lut {
+        let lin = |c: &str| crate::params::linear(parse_color(c).unwrap_or([0.5; 3]));
+        let tab = |g: &[(f64, String)]| table(&g.iter().map(|(at, c)| (*at, parse_color(c).unwrap_or([0.5; 3]))).collect::<Vec<_>>());
+        Lut { ground: tab(self.ground), rock: tab(self.rock), sediment: lin(self.sediment), gully: lin(self.gully) }
+    }
+
+    /// Its five main colours, as [`swatches`].
+    pub fn swatches(&self) -> [[u8; 3]; 5] {
+        swatches_lut(&self.lut())
+    }
+
+    /// Its patch of mountains, as [`preview`].
+    pub fn preview(&self, n: usize) -> Vec<[u8; 3]> {
+        preview_lut(&self.lut(), n)
+    }
+}
+
+fn swatches_lut(lut: &Lut) -> [[u8; 3]; 5] {
+    [Lut::at(&lut.ground, 0.1), Lut::at(&lut.ground, 0.5), Lut::at(&lut.ground, 0.95), Lut::at(&lut.rock, 0.5), lut.sediment].map(srgb)
 }
 
 /// A patch of mountains `n` samples a side coloured by palette `name` as
@@ -566,7 +636,10 @@ pub fn swatches(name: &str) -> Option<[[u8; 3]; 5]> {
 /// darker, crests lighter), lit from the north-west: sRGB, row by row.
 /// The same relief for every palette, to compare them.
 pub fn preview(name: &str, n: usize) -> Option<Vec<[u8; 3]>> {
-    let lut = Lut::from_palette(PALETTES.iter().find(|p| p.name == name)?);
+    Some(preview_lut(&Lut::from_palette(PALETTES.iter().find(|p| p.name == name)?), n))
+}
+
+fn preview_lut(lut: &Lut, n: usize) -> Vec<[u8; 3]> {
     // Four blocks a sample: a ridge of a few hundred blocks.
     let spacing = 4.0f32;
     let ridges = Fbm::new(260.0, 5, 0.5, 0x5a7_3a9);
@@ -602,7 +675,7 @@ pub fn preview(name: &str, n: usize) -> Option<Vec<[u8; 3]>> {
             out.push(srgb(c.map(|q| q * (0.35 + 0.9 * light))));
         }
     }
-    Some(out)
+    out
 }
 
 /// A palette's blocks as terrain ids: the world's terrain of each block,
@@ -666,7 +739,7 @@ const BEDS: usize = 640;
 /// a block alike none of its four neighbours then takes its neighbours'.
 fn materials_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], lo: f32, span: f32, out: &mut [f32]) {
     let p = ctx.params;
-    let Some(blocks) = blocks_of(p.choice("palette")) else {
+    let Some(blocks) = blocks_for(p) else {
         // Custom: no blocks of its own (the Map Output matches colours).
         out.fill(0.0);
         return;

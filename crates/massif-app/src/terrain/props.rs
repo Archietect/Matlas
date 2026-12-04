@@ -1059,11 +1059,21 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                         set(p, id, q, &Value::Choice(k));
                     }
                 } else if massif_terrain::satmap::swatches(options[0].value).is_some() {
-                    // SatMap's palettes: each with its colours, a preview on hover.
-                    let mut k = *i;
-                    palette_combo(ui, &format!("terrain {id}.{}", q.name), &labels, options, &mut k, width);
-                    if k != *i {
-                        set(p, id, q, &Value::Choice(k));
+                    // SatMap's palettes: each with its colours, a preview on
+                    // hover; those installed from the Workshop after them.
+                    let installed = crate::workshop::palettes();
+                    let node = p.graph.nodes.get(id);
+                    let given = |name: &str| node.and_then(|n| n.params.get(name)).cloned().unwrap_or(serde_json::Value::Null);
+                    let shown = if options.get(*i).is_some_and(|o| o.value == "custom") { installed.iter().position(|ip| ip.settings().iter().all(|(name, v)| *name == "palette" || given(name) == *v)) } else { None };
+                    match palette_combo(ui, &format!("terrain {id}.{}", q.name), &labels, options, *i, &installed, shown, width) {
+                        Some(Pick::Choice(k)) if k != *i || shown.is_some() => set(p, id, q, &Value::Choice(k)),
+                        Some(Pick::Installed(j)) => {
+                            let ops = installed[j].settings().into_iter().map(|(param, value)| Op::Set { node: id.to_owned(), param: param.to_owned(), value }).collect();
+                            if let Err(e) = p.ops(ops) {
+                                p.say(e, 0.0);
+                            }
+                        }
+                        _ => {}
                     }
                 } else {
                     let mut k = *i;
@@ -1462,10 +1472,10 @@ pub(super) fn points_table(ui: &mut Ui, id: &str, fields: &'static [massif_terra
 const SWATCH: f32 = 9.0;
 const SWATCH_GAP: f32 = 2.0;
 
-/// The five colours of SatMap's palette `value` in a row from `at` (its
-/// left middle); nothing for Custom. Their right edge.
-fn swatches(ui: &Ui, value: &str, at: egui::Pos2) -> f32 {
-    let Some(colors) = massif_terrain::satmap::swatches(value) else { return at.x };
+/// Five colours in a row from `at` (its left middle); nothing for none.
+/// Their right edge.
+fn swatches(ui: &Ui, colors: Option<[[u8; 3]; 5]>, at: egui::Pos2) -> f32 {
+    let Some(colors) = colors else { return at.x };
     let pal = Palette::of(ui);
     let mut x = at.x;
     for c in colors {
@@ -1479,32 +1489,52 @@ fn swatches(ui: &Ui, value: &str, at: egui::Pos2) -> f32 {
 /// Side of a palette's preview, in points.
 const PREVIEW: f32 = 168.0;
 
-/// The picture of SatMap's palette `value` on its relief, made once and
-/// kept for the session.
-fn palette_preview(ctx: &egui::Context, value: &str) -> Option<egui::TextureHandle> {
-    let key = egui::Id::unique(("satmap palette preview", value));
-    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+/// A palette's picture on its relief, named `key`, made by `make` once
+/// and kept for the session.
+fn palette_preview(ctx: &egui::Context, key: &str, make: impl FnOnce(usize) -> Option<Vec<[u8; 3]>>) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("satmap palette preview", key));
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return Some(t);
     }
     let n = 112;
-    let pixels = massif_terrain::satmap::preview(value, n)?;
-    let rgb: Vec<u8> = pixels.into_iter().flatten().collect();
-    let tex = ctx.load_texture(format!("satmap {value}"), egui::ColorImage::from_rgb([n, n], &rgb), egui::TextureOptions::LINEAR);
-    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
+    let rgb: Vec<u8> = make(n)?.into_iter().flatten().collect();
+    let tex = ctx.load_texture(format!("satmap {key}"), egui::ColorImage::from_rgb([n, n], &rgb), egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
     Some(tex)
 }
 
+/// What SatMap's Palette list picked.
+enum Pick {
+    /// One of its own choices, by number.
+    Choice(usize),
+    /// A palette installed from the Workshop, by number.
+    Installed(usize),
+}
+
 /// SatMap's Palette: a list of the palettes, each name after its five main
-/// colours, the one pointed at shown on a patch of relief beside it.
-fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terrain::registry::Choice], k: &mut usize, width: f32) {
+/// colours, the one pointed at shown on a patch of relief beside it; the
+/// palettes installed from the Workshop under them. `shown` is the
+/// installed one the node's Custom colours are, if any.
+#[allow(clippy::too_many_arguments)]
+fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terrain::registry::Choice], k: usize, installed: &[crate::workshop::InstalledPalette], shown: Option<usize>, width: f32) -> Option<Pick> {
     let pal = Palette::of(ui);
-    // The choice shown with its colours too.
-    let current = options.get(*k).map_or("", |o| o.value);
-    let shown = labels.get(*k).copied().unwrap_or("");
+    // A row: its key, name, help and colours.
+    let row = |j: usize| -> (String, String, String, Option<[[u8; 3]; 5]>) {
+        if j < options.len() {
+            (options[j].value.to_owned(), labels[j].to_owned(), super::text::name(options[j].help).to_owned(), massif_terrain::satmap::swatches(options[j].value))
+        } else {
+            let p = &installed[j - options.len()];
+            (p.key.clone(), p.label.clone(), if p.help.is_empty() { p.package.clone() } else { format!("{} ({})", p.help, p.package) }, Some(p.colours().swatches()))
+        }
+    };
+    let rows = options.len() + installed.len();
+    let current = shown.map_or(k, |s| options.len() + s);
+    let (_, current_label, _, current_colours) = row(current.min(rows - 1));
+    let mut picked = None;
     let pointed_key = egui::Id::unique(("satmap palette pointed", id));
     // The combo's own scroll is never needed: only the list scrolls, below,
     // the preview staying in view beside it.
-    let inner = widgets::combo(id).width(width).height(f32::INFINITY).selected_text(egui::RichText::new(format!("{}{shown}", if massif_terrain::satmap::swatches(current).is_some() { "\u{2007}".repeat(9) } else { String::new() }))).show_ui(ui, |ui| {
+    let inner = widgets::combo(id).width(width).height(f32::INFINITY).selected_text(egui::RichText::new(format!("{}{current_label}", if current_colours.is_some() { "\u{2007}".repeat(9) } else { String::new() }))).show_ui(ui, |ui| {
         // Rows inside the menu's margin: their corners follow its own.
         let radius = theme::POPUP_RADIUS.saturating_sub(ui.spacing().menu_margin.left as u8);
         let row_w = width.max(170.0);
@@ -1515,19 +1545,25 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
         ui.horizontal_top(|ui| {
             egui::ScrollArea::vertical().id_salt(("satmap palette list", id)).max_height(room).show(ui, |ui| ui.vertical(|ui| {
                 ui.set_width(row_w);
-                for (j, l) in labels.iter().enumerate() {
+                for j in 0..rows {
+                    if j == options.len() {
+                        ui.add_space(6.0);
+                        ui.label(egui::RichText::new(t!("From the Workshop").to_uppercase()).size(10.5).color(pal.weak));
+                        ui.add_space(2.0);
+                    }
+                    let (_, label, _, colours) = row(j);
                     let (rect, r) = ui.allocate_exact_size(vec2(row_w, 24.0), egui::Sense::click());
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, j == *k, *l));
-                    let fill = if j == *k { pal.accent_soft } else if r.hovered() { ui.visuals().widgets.hovered.weak_bg_fill } else { egui::Color32::TRANSPARENT };
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, j == current, &label));
+                    let fill = if j == current { pal.accent_soft } else if r.hovered() { ui.visuals().widgets.hovered.weak_bg_fill } else { egui::Color32::TRANSPARENT };
                     ui.painter().rect_filled(rect, radius, fill);
-                    let after = swatches(ui, options[j].value, egui::pos2(rect.left() + 6.0, rect.center().y));
+                    let after = swatches(ui, colours, egui::pos2(rect.left() + 6.0, rect.center().y));
                     let x = if after > rect.left() + 6.0 { after + 8.0 } else { rect.left() + 6.0 };
-                    ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, *l, egui::FontId::proportional(13.0), pal.text);
+                    ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, &label, egui::FontId::proportional(13.0), pal.text);
                     if r.hovered() {
                         pointed = Some(j);
                     }
                     if r.clicked() {
-                        *k = j;
+                        picked = Some(if j < options.len() { Pick::Choice(j) } else { Pick::Installed(j - options.len()) });
                         ui.close();
                     }
                 }
@@ -1535,15 +1571,17 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
             // The palette pointed at (or the one chosen) on a patch of
             // mountains, and what it is, beside the list.
             let last = ui.ctx().data(|d| d.get_temp::<usize>(pointed_key));
-            let j = pointed.or(last).unwrap_or(*k).min(options.len() - 1);
+            let j = pointed.or(last).unwrap_or(current).min(rows - 1);
             ui.ctx().data_mut(|d| d.insert_temp(pointed_key, j));
+            let (key, label, help, _) = row(j);
             ui.add_space(4.0);
             ui.vertical(|ui| {
                 ui.set_width(PREVIEW);
                 // The combo lays its rows unwrapped; the description wraps
                 // to the preview's width instead of widening the popup.
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                match palette_preview(ui.ctx(), options[j].value) {
+                let tex = if j < options.len() { palette_preview(ui.ctx(), &key, |n| massif_terrain::satmap::preview(&key, n)) } else { palette_preview(ui.ctx(), &key, |n| Some(installed[j - options.len()].colours().preview(n))) };
+                match tex {
                     Some(tex) => {
                         ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(PREVIEW, PREVIEW)).corner_radius(radius));
                     }
@@ -1554,12 +1592,13 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
                     }
                 }
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(labels[j]).size(12.5).color(pal.text));
-                ui.label(egui::RichText::new(super::text::name(options[j].help)).size(11.5).color(pal.weak));
+                ui.label(egui::RichText::new(&label).size(12.5).color(pal.text));
+                ui.label(egui::RichText::new(&help).size(11.5).color(pal.weak));
             });
         });
     });
     // The current palette's colours over the closed list's left.
     let r = inner.response.rect;
-    swatches(ui, current, egui::pos2(r.left() + 8.0, r.center().y));
+    swatches(ui, current_colours, egui::pos2(r.left() + 8.0, r.center().y));
+    picked
 }

@@ -697,6 +697,17 @@ impl RenderSide {
         self.orbit = Some(Orbit::between(eye, target));
     }
 
+    /// Sets the sky by hand: the sun stands at `hour`, then `look` changes the
+    /// light (the sun's place too), and the view's field is `fov` degrees (tests).
+    #[cfg(test)]
+    pub fn set_look(&mut self, look: impl FnOnce(&mut Light), hour: f32, fov: f32) {
+        self.time.hour = hour;
+        self.light.set_time(self.time.hour, self.time.day, self.time.latitude, self.time.north);
+        look(&mut self.light);
+        self.fov = fov;
+        self.preset = usize::MAX;
+    }
+
     /// Whether the minimap has been drawn, and where it is (tests).
     #[cfg(test)]
     pub fn has_minimap(&self) -> bool {

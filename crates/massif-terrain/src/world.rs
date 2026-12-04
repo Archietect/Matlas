@@ -443,7 +443,7 @@ pub fn terrain_source(c: &Compiled) -> Option<((usize, u8), bool)> {
     let (n, _) = c.output("albedo")?;
     let node = c.nodes.get(n)?;
     let port = node.spec.outputs.iter().position(|o| o.name == "terrain" && o.kind == crate::registry::PortKind::Terrain)?;
-    if node.spec.param("palette").is_some() && crate::nodes::satmap::blocks_of(node.params.choice("palette")).is_none() {
+    if node.spec.param("palette").is_some() && crate::nodes::satmap::blocks_for(&node.params).is_none() {
         return None;
     }
     Some(((n, port as u8), true))

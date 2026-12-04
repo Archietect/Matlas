@@ -256,6 +256,22 @@ pub fn load_example(p: &mut TerrainPanel, g: Graph) {
     }
 }
 
+/// An installed composite's picture, read from its package once, at most
+/// 520 pixels wide.
+fn composite_picture(ui: &Ui, file: &std::path::Path) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("terrain composite picture", file));
+    if let Some(t) = ui.ctx().data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        return t;
+    }
+    let t = std::fs::read(file).ok().and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
+        let img = img.thumbnail(520, 520).to_rgba8();
+        let size = [img.width() as usize, img.height() as usize];
+        ui.ctx().load_texture(format!("composite {}", file.display()), egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR)
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(id, t.clone()));
+    t
+}
+
 fn entry(p: &mut TerrainPanel, ui: &mut Ui, e: &Entry, graph_rect: Rect, pal: &Palette) {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click_and_drag());
     if resp.hovered() || resp.dragged() {
@@ -267,7 +283,18 @@ fn entry(p: &mut TerrainPanel, ui: &mut Ui, e: &Entry, graph_rect: Rect, pal: &P
         ui.painter().circle_filled(r.left_center() + vec2(26.0, 0.0), 3.0, sockets::family(e.family));
     }
     ui.painter().with_clip_rect(r).text(r.left_center() + vec2(38.0, 0.0), Align2::LEFT_CENTER, &e.label, FontId::proportional(12.0), pal.text);
-    let resp = if e.summary.is_empty() { resp } else { resp.on_hover_text(&e.summary) };
+    // An installed composite shows its picture over what it makes.
+    let picture = if e.id.starts_with("workshop:") && resp.hovered() { crate::workshop::composites().into_iter().find(|c| c.key == e.id).and_then(|c| c.picture) } else { None };
+    let resp = match picture.and_then(|f| composite_picture(ui, &f)) {
+        Some(tex) => resp.on_hover_ui(|ui| {
+            ui.set_max_width(260.0);
+            ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(260.0, 260.0 * tex.size()[1] as f32 / tex.size()[0].max(1) as f32)).corner_radius(theme::TILE_RADIUS));
+            ui.add_space(4.0);
+            ui.label(&e.summary);
+        }),
+        None if e.summary.is_empty() => resp,
+        None => resp.on_hover_text(&e.summary),
+    };
     // A click adds it in the middle of the graph's view; a drag, where it
     // is let go.
     if resp.dragged() {

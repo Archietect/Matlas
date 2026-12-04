@@ -156,3 +156,119 @@ fn a_script_applied_and_rendered_close() {
         eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
     }
 }
+
+/// A Workshop package's whole graph (MASSIF_PACKAGE_GRAPH, a
+/// `.terrain.json`) on a map of 4096 blocks: applied, its heights told
+/// along a line through the middle, the Generator Viewer's 3D image and a
+/// path-traced still from above at a low sun, with haze (MASSIF_SNAPSHOT_DIR),
+/// as the package's pictures.
+#[test]
+fn a_package_graph_viewed_and_rendered() {
+    let Some(file) = std::env::var_os("MASSIF_PACKAGE_GRAPH").map(PathBuf::from) else {
+        return;
+    };
+    let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from).expect("MASSIF_SNAPSHOT_DIR");
+    std::fs::create_dir_all(&dir).unwrap();
+    let name = file.file_name().unwrap().to_string_lossy().trim_end_matches(".terrain.json").to_owned();
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let graph: massif_terrain::model::Graph = serde_json::from_value(value.clone()).expect("a graph");
+    let mut world = massif_core::generate::generate(&GenParams { tiles_x: 32, tiles_z: 32, ..GenParams::default() });
+    world.meta.terrain_graph = Some(value);
+    let mut h = harness(world);
+    match massif_assets::load_newest() {
+        Some(Ok(cat)) => h.state_mut().blocks.catalogue = Some(Arc::new(cat)),
+        _ => eprintln!("Minecraft is not installed here: Massif's terrains"),
+    }
+    let engine = Arc::new(massif_terrain::engine::Engine::new(Default::default()));
+    let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&h.state().doc.world, 0, 1, "."));
+    let started = std::time::Instant::now();
+    let mut blocks = crate::blocks::BlockLibrary::default();
+    blocks.catalogue = h.state().blocks.catalogue.clone();
+    let mut a = crate::terrain::apply::Applying::start(engine, &graph, &mut h.state_mut().doc, env, 1, false, None).unwrap();
+    loop {
+        if let Some(r) = a.step(&mut h.state_mut().doc, &blocks, None) {
+            r.unwrap();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert!(started.elapsed().as_secs() < 900, "Apply never finished");
+    }
+    eprintln!("applied in {:.1} s", started.elapsed().as_secs_f64());
+    let space = massif_terrain::world::space_of(&h.state().doc.world, 0, &graph);
+    let n = space.size as usize;
+    let (terrains, heights) = grids(&h.state().doc, space.x0, space.z0, space.size as i32);
+    let row = n / 2;
+    eprintln!("heights west to east through the middle: {}", (0..32).map(|k| format!("{:.0}", heights[row * n + k * n / 32])).collect::<Vec<_>>().join(" "));
+    let (shares, _) = census(&h.state().doc, &terrains, n);
+    for (t, s) in shares.iter().take(10) {
+        eprintln!("  {:5.1} %  {t}", s * 100.0);
+    }
+    // The Generator Viewer, in 3D.
+    h.state_mut().layout.show_generator();
+    h.run_steps(3);
+    {
+        let p = h.state_mut().terrain_panel.as_mut().expect("the Terrain panel");
+        p.look.resolution = 2048;
+        p.viewed = None;
+    }
+    let started = std::time::Instant::now();
+    loop {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let p = h.state().terrain_panel.as_ref().unwrap();
+        if p.viewer3d.as_ref().is_some_and(|v| v.sharp) && p.previews_idle() && started.elapsed().as_secs_f32() > 1.0 {
+            break;
+        }
+        assert!(started.elapsed().as_secs() < 600, "the viewer's relief did not come");
+    }
+    h.run_steps(10);
+    for (tag, yaw, pitch, distance) in [("viewer", 0.6f32, 0.62f32, 1.15f32), ("viewer-top", 0.3, 1.2, 1.05)] {
+        let p = h.state_mut().terrain_panel.as_mut().unwrap();
+        p.view3d.camera = crate::terrain_view::OrbitCamera { yaw, pitch, distance, target: [0.0, 0.0, 0.0] };
+        let (w, hgt, rgba) = p.view3d.render_image([1600, 1000]).expect("an image");
+        image::save_buffer(dir.join(format!("{name}-{tag}.png")), &rgba, w, hgt, image::ColorType::Rgba8).unwrap();
+    }
+    // The Render side: from high above the rim, the sun low in the
+    // west-north-west, haze in the valleys.
+    let (cx, cz) = (space.x0 as f64 + space.size as f64 / 2.0, space.z0 as f64 + space.size as f64 / 2.0);
+    let top = |x: f64, z: f64| heights[((z - space.z0 as f64).clamp(0.0, n as f64 - 1.0) as usize) * n + (x - space.x0 as f64).clamp(0.0, n as f64 - 1.0) as usize] as f64;
+    let valley = heights.iter().copied().fold(f32::MAX, f32::min);
+    h.state_mut().layout.show_side(crate::layout::Side::Render);
+    h.run_steps(3);
+    h.state_mut().render_side.set_look(
+        |l| {
+            l.sun_azimuth = 292f32.to_radians();
+            l.sun_elevation = 9f32.to_radians();
+            l.haze = 3.0;
+            l.fog = 3.912 / 2400.0;
+            l.fog_height = valley + 90.0;
+            l.fog_falloff = 30.0;
+            l.fog_g = 0.7;
+            l.shafts = true;
+            l.real_water = true;
+            l.water_clarity = 0.6;
+            l.exposure = 2.2;
+        },
+        19.0,
+        40.0,
+    );
+    for (tag, eye, target) in [
+        ("render", [cx - 1700.0, top(cx, cz) + 1900.0, cz + 2300.0], [cx, top(cx, cz), cz - 150.0]),
+        ("render-low", [cx + 1500.0, top(cx, cz) + 700.0, cz + 1300.0], [cx - 100.0, top(cx, cz) + 20.0, cz]),
+    ] {
+        h.state_mut().render_side.set_view(eye, target);
+        let started = std::time::Instant::now();
+        while h.state().render_side.building() && started.elapsed().as_secs() < 600 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let out = dir.join(format!("{name}-{tag}.png"));
+        let _ = std::fs::remove_file(&out);
+        h.state_mut().render_side.save_still(out.clone(), [1600, 1000], 64);
+        let started = std::time::Instant::now();
+        while h.state().render_side.saving() && started.elapsed().as_secs() < 900 {
+            h.step();
+        }
+        eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
+    }
+}

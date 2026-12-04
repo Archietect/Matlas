@@ -4170,7 +4170,7 @@
     },
     "color.satmap": {
       "additionalProperties": false,
-      "description": "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom has none: the blocks nearest to its colours). The Rock output is a mask of where rock shows, for Terrain layers.",
+      "description": "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom lays those its Blocks names, by default the blocks nearest to its colours). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.",
       "properties": {
         "bypass": {
           "description": "Left out of the graph: what it feeds takes its first input instead.",
@@ -4232,6 +4232,154 @@
               "title": "Auto",
               "type": "boolean",
               "x-section": "main"
+            },
+            "blocks": {
+              "default": "colours",
+              "description": "The blocks Apply lays when Palette is Custom: those nearest to its colours, or those of one of Massif's palettes.",
+              "enum": [
+                "colours",
+                "alpine",
+                "olive",
+                "ochre",
+                "desert",
+                "badlands",
+                "highlands",
+                "tundra",
+                "volcanic",
+                "stone",
+                "tropical",
+                "ice",
+                "ultra_ice",
+                "martian",
+                "moon",
+                "canyon",
+                "iceland",
+                "autumn",
+                "savanna",
+                "rainforest",
+                "chalk",
+                "salt_flats",
+                "dolomites"
+              ],
+              "title": "Blocks",
+              "x-options": [
+                {
+                  "help": "The blocks whose colours are nearest to the palette's.",
+                  "label": "Nearest to the colours",
+                  "value": "colours"
+                },
+                {
+                  "help": "The blocks Alpine lays.",
+                  "label": "Alpine",
+                  "value": "alpine"
+                },
+                {
+                  "help": "The blocks Olive ridge lays.",
+                  "label": "Olive ridge",
+                  "value": "olive"
+                },
+                {
+                  "help": "The blocks Ochre lays.",
+                  "label": "Ochre",
+                  "value": "ochre"
+                },
+                {
+                  "help": "The blocks Desert lays.",
+                  "label": "Desert",
+                  "value": "desert"
+                },
+                {
+                  "help": "The blocks Badlands lays.",
+                  "label": "Badlands",
+                  "value": "badlands"
+                },
+                {
+                  "help": "The blocks Highlands lays.",
+                  "label": "Highlands",
+                  "value": "highlands"
+                },
+                {
+                  "help": "The blocks Tundra lays.",
+                  "label": "Tundra",
+                  "value": "tundra"
+                },
+                {
+                  "help": "The blocks Volcanic lays.",
+                  "label": "Volcanic",
+                  "value": "volcanic"
+                },
+                {
+                  "help": "The blocks Stone lays.",
+                  "label": "Stone",
+                  "value": "stone"
+                },
+                {
+                  "help": "The blocks Tropical lays.",
+                  "label": "Tropical",
+                  "value": "tropical"
+                },
+                {
+                  "help": "The blocks Ice lays.",
+                  "label": "Ice",
+                  "value": "ice"
+                },
+                {
+                  "help": "The blocks Ultra ice lays.",
+                  "label": "Ultra ice",
+                  "value": "ultra_ice"
+                },
+                {
+                  "help": "The blocks Martian lays.",
+                  "label": "Martian",
+                  "value": "martian"
+                },
+                {
+                  "help": "The blocks Moon lays.",
+                  "label": "Moon",
+                  "value": "moon"
+                },
+                {
+                  "help": "The blocks Red rock canyon lays.",
+                  "label": "Red rock canyon",
+                  "value": "canyon"
+                },
+                {
+                  "help": "The blocks Icelandic moss lays.",
+                  "label": "Icelandic moss",
+                  "value": "iceland"
+                },
+                {
+                  "help": "The blocks Autumn forest lays.",
+                  "label": "Autumn forest",
+                  "value": "autumn"
+                },
+                {
+                  "help": "The blocks Savanna lays.",
+                  "label": "Savanna",
+                  "value": "savanna"
+                },
+                {
+                  "help": "The blocks Mossy rainforest lays.",
+                  "label": "Mossy rainforest",
+                  "value": "rainforest"
+                },
+                {
+                  "help": "The blocks Chalk cliffs lays.",
+                  "label": "Chalk cliffs",
+                  "value": "chalk"
+                },
+                {
+                  "help": "The blocks Salt flats lays.",
+                  "label": "Salt flats",
+                  "value": "salt_flats"
+                },
+                {
+                  "help": "The blocks Dolomites lays.",
+                  "label": "Dolomites",
+                  "value": "dolomites"
+                }
+              ],
+              "x-section": "advanced"
             },
             "cavity": {
               "default": 0.8,

@@ -58,6 +58,59 @@ pub struct InstalledComposite {
     /// The package's name, shown in its summary.
     pub package: String,
     pub component: massif_terrain::model::Component,
+    /// Its picture: `composites/<stem>.png` or `.jpg` beside it, else the
+    /// package's first preview.
+    pub picture: Option<PathBuf>,
+}
+
+/// A SatMap palette of an installed node-graph package
+/// (`palettes/<stem>.json`), offered in SatMap's Palette list: picking it
+/// sets the node to Custom with its colours and its blocks.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct InstalledPalette {
+    /// `workshop:<package id>/<file stem>`.
+    #[serde(skip)]
+    pub key: String,
+    /// The package's name.
+    #[serde(skip)]
+    pub package: String,
+    pub label: String,
+    #[serde(default)]
+    pub help: String,
+    /// The ground's and the rock's gradients over the height, sRGB stops.
+    #[serde(deserialize_with = "stops")]
+    pub ground: Vec<(f64, String)>,
+    #[serde(deserialize_with = "stops")]
+    pub rock: Vec<(f64, String)>,
+    pub sediment: String,
+    pub gully: String,
+    /// The blocks Apply lays: one of SatMap's Blocks (a palette Massif
+    /// ships), else those nearest to the colours.
+    #[serde(default)]
+    pub blocks: Option<String>,
+}
+
+fn stops<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(f64, String)>, D::Error> {
+    #[derive(serde::Deserialize)]
+    struct Stop {
+        at: f64,
+        color: String,
+    }
+    let v: Vec<Stop> = serde::Deserialize::deserialize(d)?;
+    Ok(v.into_iter().map(|s| (s.at, s.color)).collect())
+}
+
+impl InstalledPalette {
+    pub fn colours(&self) -> massif_terrain::satmap::Colours<'_> {
+        massif_terrain::satmap::Colours { ground: &self.ground, rock: &self.rock, sediment: &self.sediment, gully: &self.gully }
+    }
+
+    /// The SatMap settings that make it: Custom, its colours and blocks.
+    pub fn settings(&self) -> Vec<(&'static str, serde_json::Value)> {
+        let grad = |g: &[(f64, String)]| serde_json::Value::Array(g.iter().map(|(at, c)| serde_json::json!({ "at": at, "color": c })).collect());
+        let blocks = self.blocks.clone().filter(|b| massif_terrain::satmap::blocks_of(b).is_some()).unwrap_or_else(|| "colours".into());
+        vec![("palette", "custom".into()), ("ground", grad(&self.ground)), ("rock", grad(&self.rock)), ("sediment", self.sediment.clone().into()), ("gully", self.gully.clone().into()), ("blocks", blocks.into())]
+    }
 }
 
 /// A whole terrain graph of an installed node-graph package, for the
@@ -82,6 +135,7 @@ struct Snapshot {
     items: Vec<Installed>,
     extensions: Vec<InstalledExtension>,
     composites: Vec<InstalledComposite>,
+    palettes: Vec<InstalledPalette>,
     graphs: Vec<InstalledGraph>,
     /// The Pattern tool's grounds of the preset packages, by package name.
     patterns: Vec<(String, Vec<crate::tools::PatternPreset>)>,
@@ -105,7 +159,7 @@ fn snapshot() -> Snapshot {
 }
 
 /// The composites of the node-graph packages in `items`.
-fn read_composites(items: &[Installed]) -> Vec<InstalledComposite> {
+fn read_composites(items: &[Installed], pictures: &HashMap<String, PathBuf>) -> Vec<InstalledComposite> {
     let mut out = Vec::new();
     for i in items.iter().filter(|i| i.kind == Kind::GraphTemplate) {
         let Ok(read) = std::fs::read_dir(i.dir.join("composites")) else { continue };
@@ -114,7 +168,30 @@ fn read_composites(items: &[Installed]) -> Vec<InstalledComposite> {
         for f in files {
             let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("composite").to_owned();
             match std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<massif_terrain::model::Component>(&b).map_err(|e| e.to_string())) {
-                Ok(component) => out.push(InstalledComposite { key: format!("workshop:{}/{stem}", i.id), package: i.name.clone(), component }),
+                Ok(component) => {
+                    let own = ["png", "jpg"].iter().map(|x| f.with_extension(x)).find(|p| p.is_file());
+                    let picture = own.or_else(|| pictures.get(i.id.as_str()).cloned());
+                    out.push(InstalledComposite { key: format!("workshop:{}/{stem}", i.id), package: i.name.clone(), component, picture })
+                }
+                Err(e) => log::warn!("{}: {e}", f.display()),
+            }
+        }
+    }
+    out
+}
+
+/// The SatMap palettes of the node-graph packages installed.
+fn read_palettes(items: &[Installed]) -> Vec<InstalledPalette> {
+    let mut out = Vec::new();
+    for i in items.iter().filter(|i| i.kind == Kind::GraphTemplate) {
+        for f in json_files(&i.dir.join("palettes"), ".json") {
+            let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("palette").to_owned();
+            match std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<InstalledPalette>(&b).map_err(|e| e.to_string())) {
+                Ok(mut p) => {
+                    p.key = format!("workshop:{}/{stem}", i.id);
+                    p.package = i.name.clone();
+                    out.push(p);
+                }
                 Err(e) => log::warn!("{}: {e}", f.display()),
             }
         }
@@ -201,7 +278,8 @@ pub fn refresh_installed(store: &Store) {
             export_hooks: e.record.permissions.contains(&massif_core::package::Permission::ExportHooks),
         })
         .collect();
-    let snap = Snapshot { composites: read_composites(&items), graphs: read_graphs(&entries), patterns: read_patterns(&items), items, extensions };
+    let pictures: HashMap<String, PathBuf> = entries.iter().filter_map(|e| e.manifest.previews.first().or(e.manifest.icon.as_ref()).map(|p| (e.manifest.id.as_str().to_owned(), e.dir.join(p)))).filter(|(_, p)| p.is_file()).collect();
+    let snap = Snapshot { composites: read_composites(&items, &pictures), palettes: read_palettes(&items), graphs: read_graphs(&entries), patterns: read_patterns(&items), items, extensions };
     #[cfg(not(test))]
     {
         *INSTALLED.write().unwrap_or_else(|e| e.into_inner()) = Some(snap);
@@ -261,6 +339,11 @@ pub fn installed(kind: Kind) -> Vec<Installed> {
 /// The composite nodes of the node graphs installed.
 pub fn composites() -> Vec<InstalledComposite> {
     snapshot().composites
+}
+
+/// The SatMap palettes of the node graphs installed.
+pub fn palettes() -> Vec<InstalledPalette> {
+    snapshot().palettes
 }
 
 /// The whole graphs of the node graphs installed.

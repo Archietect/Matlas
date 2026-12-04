@@ -2651,6 +2651,73 @@ fn a_composite_installed_from_the_workshop_is_copied_into_the_graph() {
 
 const SNOWFIELD: &str = r##"{"label": "Snowfield", "category": "Color", "summary": "Green only at the very bottom, snow from a third of the height up, pale rock: SatMap with the Snowfield colours.", "inputs": [{"name": "height", "label": "Height", "type": "height", "help": "The relief to colour."}, {"name": "flow", "label": "Flow", "type": "mask", "optional": true, "help": "Where water runs (an Erosion node's Flow): darkened toward the gully colour."}, {"name": "wear", "label": "Wear", "type": "mask", "optional": true, "help": "Where the ground was worn away: rock shows."}, {"name": "deposition", "label": "Deposition", "type": "mask", "optional": true, "help": "Where sediment settled: the sediment colour."}], "outputs": [{"name": "color", "label": "Colour", "from": "satmap.color"}, {"name": "rock", "label": "Rock", "from": "satmap.rock"}], "exposed": [{"name": "shift", "label": "Shift", "help": "Moves every colour up (negative) or down the slopes: snow lower, grass higher.", "targets": ["satmap.shift"]}, {"name": "rock_from", "label": "Rock from", "help": "The slope where the rock starts to show.", "targets": ["satmap.rock_from"]}, {"name": "variation", "label": "Variation", "help": "How much the colours and the rock's edge vary from place to place.", "targets": ["satmap.variation"]}, {"name": "seed", "label": "Seed", "help": "Another seed gives another variation of the same colours.", "targets": ["satmap.seed"]}], "nodes": {"satmap": {"type": "color.satmap", "inputs": {"height": "in.height", "flow": "in.flow", "wear": "in.wear", "deposition": "in.deposition"}, "params": {"palette": "custom", "ground": [{"at": 0.0, "color": "#56634a"}, {"at": 0.22, "color": "#7d8270"}, {"at": 0.38, "color": "#d9dee3"}, {"at": 0.7, "color": "#eef2f5"}, {"at": 1.0, "color": "#fbfdff"}], "rock": [{"at": 0.0, "color": "#4f5054"}, {"at": 0.55, "color": "#6b6d73"}, {"at": 1.0, "color": "#9fa4ab"}], "sediment": "#c8cfd6", "gully": "#33363b"}}}}"##;
 
+/// A SatMap palette of a node graph installed from the Workshop
+/// (`palettes/*.json`) is in SatMap's Palette list, under the palettes
+/// Massif ships, with its colours and its preview: picking it sets the node
+/// to Custom with its colours and its blocks (Apply lays them), and the
+/// list then names it. The package's composites carry its picture, shown in
+/// the Node Library (MASSIF_SNAPSHOT_DIR: the list open on it).
+#[test]
+fn a_palette_installed_from_the_workshop_is_in_satmaps_list() {
+    use egui_kittest::kittest::Queryable;
+    let root = std::env::temp_dir().join(format!("massif-installed-palette-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let dev = root.join("massif.caldera/dev");
+    std::fs::create_dir_all(dev.join("palettes")).unwrap();
+    std::fs::create_dir_all(dev.join("composites")).unwrap();
+    std::fs::create_dir_all(dev.join("previews")).unwrap();
+    std::fs::write(dev.join("massif-package.json"), r#"{"format":1,"id":"massif.caldera","name":"Caldera","version":"1.0.0","kind":"graph-template","summary":"A caldera.","authors":[{"name":"Massif"}],"licence":"CC0-1.0","massif":">=1.4.0","previews":["previews/1.png"]}"#).unwrap();
+    std::fs::write(dev.join("README.md"), "# Caldera").unwrap();
+    image::RgbImage::from_pixel(64, 40, image::Rgb([30, 60, 90])).save(dev.join("previews/1.png")).unwrap();
+    std::fs::write(dev.join("composites/snowfield.json"), SNOWFIELD).unwrap();
+    std::fs::write(dev.join("palettes/volcanic-night.json"), VOLCANIC_NIGHT).unwrap();
+    let store = massif_packages::Store::open(root.clone()).unwrap();
+    assert!(store.problems.is_empty(), "{:?}", store.problems);
+    crate::workshop::refresh_installed(&store);
+    let palettes = crate::workshop::palettes();
+    assert_eq!(palettes.len(), 1);
+    assert_eq!((palettes[0].label.as_str(), palettes[0].key.as_str()), ("Volcanic Night", "workshop:massif.caldera/volcanic-night"));
+    assert!(crate::workshop::composites()[0].picture.as_ref().is_some_and(|p| p.ends_with("previews/1.png")), "the composite's picture: the package's");
+    let graph = Graph::from_json(r#"{ "nodes": {
+  "relief": { "type": "noise.fbm", "params": { "style": "ridged" } },
+  "sat": { "type": "color.satmap", "inputs": { "height": "relief" } },
+  "out": { "type": "output.map", "inputs": { "height": "relief", "albedo": "sat.color" } } } }"#).unwrap();
+    let mut panel = cpu_panel();
+    super::library::load_example(&mut panel, graph);
+    panel.selected = vec!["sat".to_owned()];
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    // The installed snapshot is the test thread's: the harness runs on it.
+    h.run_steps(3);
+    let y = h.get_by_label("Palette").rect().center().y;
+    let list = h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox)).find(|n| (n.rect().center().y - y).abs() < 8.0).expect("the Palette list");
+    list.click();
+    h.run_steps(3);
+    h.get_by_label("Volcanic Night").hover();
+    h.run_steps(6);
+    if let Some(dir) = snapshot_dir() {
+        h.render().unwrap().save(dir.join("satmap-installed-palette-list.png")).unwrap();
+    }
+    // Picked, its settings are set on the node as one edit (what the row's
+    // click does: the harness cannot click inside the popup's scroll area).
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    let sat = h.state().panel.graph.nodes.iter().find(|(_, n)| n.kind == "color.satmap").map(|(k, _)| k.clone()).expect("the SatMap node");
+    let ops = palettes[0].settings().into_iter().map(|(param, value)| massif_terrain::format::Op::Set { node: sat.clone(), param: param.to_owned(), value }).collect();
+    h.state_mut().panel.ops(ops).unwrap();
+    h.run_steps(3);
+    let doc = h.state().panel.document();
+    let params = &doc.nodes.values().find(|n| n.kind == "color.satmap").expect("the SatMap node").params;
+    assert_eq!((params["palette"].as_str(), params["blocks"].as_str(), params["sediment"].as_str()), (Some("custom"), Some("volcanic"), Some("#2f4a52")));
+    let (c, diags) = massif_terrain::compile::compile(&doc, massif_terrain::space::Space::new(512), 256);
+    assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{diags:?}");
+    assert!(massif_terrain::world::terrain_source(&c).is_some_and(|(_, own)| own), "Apply lays the palette's blocks");
+    // Closed, the list names it.
+    assert!(h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox)).any(|n| n.value().is_some_and(|v| v.contains("Volcanic Night"))), "the list names the palette picked");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+const VOLCANIC_NIGHT: &str = r##"{"label": "Volcanic Night", "help": "Navy and petrol-blue rock, a turquoise lake bed.", "ground": [{"at": 0.0, "color": "#145a60"}, {"at": 0.15, "color": "#3cbfb0"}, {"at": 0.19, "color": "#132036"}, {"at": 1.0, "color": "#2f566a"}], "rock": [{"at": 0.0, "color": "#0f1828"}, {"at": 1.0, "color": "#2c4c62"}], "sediment": "#2f4a52", "gully": "#0a1018", "blocks": "volcanic"}"##;
+
 /// Two Generator Graph panels side by side, in areas 21 and 22.
 fn two_graphs(panel: super::TerrainPanel, ppp: f32, gpu: bool) -> egui_kittest::Harness<'static, super::TerrainPanel> {
     let b = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).with_pixels_per_point(ppp).with_accessibility_check(false);
