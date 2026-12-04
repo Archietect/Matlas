@@ -26,6 +26,7 @@ pub mod placed;
 pub mod pool;
 pub mod processor;
 pub mod rng;
+pub mod schematic;
 pub mod source;
 pub mod template;
 #[doc(hidden)]

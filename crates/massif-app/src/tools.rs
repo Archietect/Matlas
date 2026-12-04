@@ -327,7 +327,7 @@ impl Tool {
             Tool::CaveBiome => tr!("Paint a biome at some heights only: between two heights, or above the ground, following it (a forest in the tree tops over a desert). Right button: rub it out."),
             Tool::Layer => tr!("Edit the map layer by layer: the map shows the blocks cut at a height (PageUp, PageDown), and the brush digs, fills with a block, pours water or lava, or paints a cave biome on that layer, or on the layers around it. Right button: fill back with the column's rock."),
             Tool::Combined => tr!("Paint several layers at once: a terrain, a biome, a ground cover, trees, pockets, each over its share. Right button: rub out what it paints."),
-            Tool::Structure => tr!("Villages and the game's structures: pick one in Tool Settings, click on the map to place it or drag a rectangle for a village. Click one placed to select it: drag it to move it, its corners to resize it. Right button: take it away."),
+            Tool::Structure => tr!("Villages, the game's structures and schematics: pick one in Tool Settings, click on the map to place it or drag a rectangle for a village. Click one placed to select it: drag it to move it, its corners to resize it. Right button: take it away."),
             Tool::Building => tr!("One building of a village placed from a pack: click it to select it, drag it to move it (a path leads to its door), R turns it, Delete takes it away; Tool Settings swaps it for another of the pack or draws it again. Kept when the village is built again."),
             Tool::Village => tr!("Click in the selection: fill it with a village of a theme — the game's own, or a builder's pack. Its size follows the selection's."),
             Tool::AutoBiome => {
@@ -800,6 +800,17 @@ pub struct ToolState {
     pub structure: crate::structure_tool::StructureSettings,
     /// The village brush: its theme, walls and density.
     pub village: crate::structure_tool::VillageSettings,
+    /// The order of the Brushes panel's sections, and those folded.
+    pub brush_sections: crate::asset_sections::SectionPrefs,
+    /// The same for the Structure tool's list.
+    pub structure_sections: crate::asset_sections::SectionPrefs,
+    /// The same for trees and object layers (the Asset Library's).
+    pub tree_sections: crate::asset_sections::SectionPrefs,
+    /// The Asset Library's tab shown.
+    pub library_tab: crate::asset_library::Tab,
+    /// A tool asked for the Asset Library, at this tab.
+    #[serde(skip)]
+    pub open_library: Option<crate::asset_library::Tab>,
     /// The Building tool: the building selected, a move under way.
     #[serde(skip)]
     pub building: crate::building_tool::BuildingState,
@@ -1535,6 +1546,11 @@ impl Default for ToolState {
             select_near: None,
             structure: Default::default(),
             village: Default::default(),
+            brush_sections: Default::default(),
+            structure_sections: Default::default(),
+            tree_sections: Default::default(),
+            library_tab: Default::default(),
+            open_library: None,
             building: Default::default(),
         }
     }

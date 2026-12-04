@@ -164,7 +164,7 @@ A workspace is made of **areas**, as in Blender. Each area shows one panel, and 
 |---|---|
 | **View** | **Map** (the map from above, to paint and shape), **Diorama** (Beta: the map from above as the game shows it, block by block, and its caves), **3D View** (the whole map in 3D, block by block), **3D Sculpt** (build, dig and smooth in 3D, or walk it as a player) |
 | **World** | **Info** (what is under the cursor), **Versions** (the map's save points: restore, open or compare them) |
-| **Tools** | **Tools** (every tool, a row for each theme), **Tool Settings** (the options of the tool in hand), **Brushes** (shapes for the brush, and stamps of terrain), **Custom Brushes** (brushes from greyscale images, yours and WorldPainter's), **Brush Settings** (size, intensity, rotation and where the brush paints) |
+| **Tools** | **Tools** (every tool, a row for each theme), **Tool Settings** (the options of the tool in hand), **Brushes** (every brush, in sections: shapes, terrain stamps, the Workshop's brush packs, yours and WorldPainter's), **Brush Settings** (size, intensity, rotation and where the brush paints), **Asset Library** (every brush, structure and tree by category, in the order the tools show them) |
 | **Paint** | **Terrain** (the block on top of the ground), **Layers** (ground covers, objects and terrain mixes), **Packs** (ready-made trees, plants and mixes of blocks), **Blocks** (every block of the game and its mods), **Biomes** (the game's and its mods'), **Levels** (levels that add rock over the ground or carve it away) |
 | **Terrain** | **Generator Graph**, **Generator Viewer**, **Node Library**, **Node Properties** (see [the Terrain Generator](terrain-graphs.md)) |
 | **Render** | **Render Viewport**, **Sun and Sky**, **Camera**, **Render Output**, **Timeline** |
@@ -399,6 +399,18 @@ a rotation:
 - **Custom brushes**: greyscale images (white paints, black does not),
   stretched over the brush. Massif reads its own `brushes` folder (every
   sub-folder is a group) and WorldPainter's brushes folders, in place.
+- **Brush packs** installed from the Workshop: a section each, under the
+  package's name.
+
+The Brushes panel shows all of them in sections; a click on a title folds
+it. The **Asset Library** (Tools ▸ Asset Library, or **Assets** on the
+toolbar) arranges them: a tab per kind (Brushes, Structures, Trees), each
+category with its items' pictures, sizes and source. Drag a category's
+title, or use its **⋯** menu (Move to the top, Move up, Move down, Move to
+the bottom, Hide from the tools), to choose which comes first and which
+the tools show; your own groups rename and delete from the same menu. The
+Brushes panel and the Structure tool's list follow that order, kept from
+one session to the next.
 
 Brush operations run tile by tile in parallel, so even a brush 8,000 blocks
 across stays responsive and light on memory.
@@ -2010,7 +2022,7 @@ height beside it.
 
 ## Structures and villages
 
-The **Structures** tool (Decor group) places villages and the game's own structures, read from your own Minecraft and mods and assembled the way the game does. In Tool Settings, pick what to place: under **Villages**, a theme (the game's plains, desert, savanna, taiga, snowy, or a builder's pack added with **Add a pack…**); under **The game's structures**, a pillager outpost, the desert and jungle temples, a witch hut, an igloo, a shipwreck, ocean ruins, an Ancient City, Trial Chambers, a stronghold, trail ruins, a bastion remnant. Then click the map to place it there, or, for a village, drag a rectangle that it fills. With a selection, **Fill the selection** builds a village in it.
+The **Structures** tool (Decor group) places villages and the game's own structures, read from your own Minecraft and mods and assembled the way the game does. In Tool Settings, pick what to place: under **Villages**, a theme (the game's plains, desert, savanna, taiga, snowy, or a builder's pack added with **Add a pack…**); under **Structures…**, the game's own (a pillager outpost, the desert and jungle temples, a witch hut, an igloo, a shipwreck, ocean ruins, an Ancient City, Trial Chambers, a stronghold, trail ruins, a bastion remnant), each structures package installed from the Workshop in a section of its own, and your own schematics (**Add structures…** copies them into Massif's `structures` folder; each folder in it is a section). The sections order and fold as the Brushes panel's do. A schematic is centred on the click, its bottom layer set into the ground, turned and with the land under it levelled as you choose. Then click the map to place it there, or, for a village, drag a rectangle that it fills. With a selection, **Fill the selection** builds a village in it.
 
 Click a structure placed to select it: drag it to move it, drag its corners to resize a village, change its theme, seed, roads, walls and density in Tool Settings; the right button takes it away. Villages lay their roads into the land, level their plots and can be walled.
 

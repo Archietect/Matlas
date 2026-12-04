@@ -906,6 +906,28 @@ impl Job {
         })
     }
 
+    /// A schematic placed by the Structure tool (`recipe`, numbered `id`)
+    /// on dimension `dim` of a snapshot of the document.
+    #[allow(clippy::too_many_arguments)]
+    pub fn schematic(ctx: &egui::Context, snapshot: World, dim: usize, id: u32, replace: Option<u32>, old_ground: Vec<(i32, i32, f32)>, recipe: massif_structures::placed::Recipe) -> Job {
+        let massif_structures::placed::Recipe::Schematic { file, at, turn, seed, flatten } = recipe.clone() else { unreachable!("schematics only") };
+        let file = std::path::PathBuf::from(file);
+        let name = crate::structure_tool::schematic_name(&file);
+        Job::spawn(JobKind::Structure, tr!("Placing {name}", name = name.as_str()), None, ctx, move || {
+            let def = match crate::structure_tool::schematic_def(&file) {
+                Ok(d) => d,
+                Err(e) => return Outcome::Failed(tr!("{name} could not be placed: {e}", name = name.as_str(), e)),
+            };
+            let map = massif_structures::ground::MapGround::new(&snapshot, dim);
+            let ground = massif_structures::vanilla::Adapted { inner: &map, heights: old_ground.iter().map(|&(x, z, h)| ((x, z), h.round() as i32)).collect() };
+            let turn = crate::structure_tool::schematic_turn(turn, seed);
+            match massif_structures::schematic::build(&def, &ground, [at[0], at[2]], turn, flatten, id, seed, 0) {
+                Ok(built) => Outcome::Structure { built: Box::new(built), at: (at[0], at[2]), replace, dim, recipe },
+                Err(e) => Outcome::Failed(tr!("{name} could not be placed: {e}", name = name.as_str(), e)),
+            }
+        })
+    }
+
     /// A village of `theme` filling `selection` on dimension `dim` of a
     /// snapshot of the document (`lib`: the game's files, for its own
     /// themes).

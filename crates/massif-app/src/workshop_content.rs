@@ -567,7 +567,7 @@ fn winter_colours_colour_and_apply() {
 /// the extensions repository's `massif_pkg.py index --local`) installs through
 /// the store as Massif 1.4.0 and does what its page says: the brushes are
 /// listed, the packs read, the Pattern grounds offered, the composites and
-/// graphs compile, the map opens and the structures come in an object layer.
+/// graphs compile, the map opens and the structures are in the Structure tool's list.
 #[test]
 fn published_packages_install_and_work() {
     use massif_core::package::Kind;
@@ -626,12 +626,16 @@ fn published_packages_install_and_work() {
             Kind::Structure => {
                 let files = crate::workshop::schematics_of(&dir);
                 assert!(!files.is_empty(), "{id}");
-                let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Flat, ..Default::default() });
-                let mut doc = crate::doc::Document::new(world, None, 1);
-                let mut tools = crate::tools::ToolState::default();
-                let before = doc.world.registry.object_layers.len();
-                let said = crate::panels::import_objects(&mut doc, &mut tools, &files, None, None);
-                assert_eq!(doc.world.registry.object_layers.len(), before + 1, "{id}: {said}");
+                // In the Structure tool's list, each placing as a structure.
+                crate::structure_tool::refresh_list();
+                let list = crate::structure_tool::list_sections();
+                let sec = list.iter().find(|s| s.key == format!("pkg:{id}")).unwrap_or_else(|| panic!("{id}: not in the Structure tool's list"));
+                assert_eq!(sec.files.len(), files.len(), "{id}");
+                let ground = massif_structures::ground::Flat { height: 64, water: None };
+                for f in &files {
+                    let def = crate::structure_tool::schematic_def(f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+                    massif_structures::schematic::build(&def, &ground, [0, 0], 0, true, 1, 1, 0).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+                }
             }
             k => panic!("{id}: {k:?} is not published in 1.4"),
         }

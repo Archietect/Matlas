@@ -4029,19 +4029,10 @@ impl MassifApp {
     }
 
     /// File ▸ Share Image…: its pictures drawn from a copy of the map.
-    /// Put a package installed from the Workshop to use: open its map,
-    /// read its structures into a new object layer.
+    /// Put a package installed from the Workshop to use: open its map.
     fn use_package(&mut self, ctx: &egui::Context, wanted: crate::workshop::Use) {
         match wanted {
             crate::workshop::Use::OpenMap(path) => self.request(ctx, Pending::Open(Some(path))),
-            crate::workshop::Use::Structures(files) => {
-                if !self.has_map {
-                    self.say(ctx, tr!("Open or create a map first, then add the structures to it"), true, None);
-                    return;
-                }
-                let note = crate::panels::import_objects(&mut self.doc, &mut self.tools, &files, None, self.blocks.catalogue.as_deref());
-                self.say(ctx, note, false, None);
-            }
         }
     }
 
@@ -4972,6 +4963,9 @@ impl MassifApp {
                 if versions_pill(ui, &label, branch, dot).on_hover_text(tip).clicked() {
                     self.show_editor(EditorKind::Versions);
                 }
+            }
+            if bar_pill(ui, Icon::LayoutGrid, tr!("Assets"), None).on_hover_text(tr!("The Asset Library: every brush, structure and tree you have, by category")).clicked() {
+                self.show_editor(EditorKind::AssetLibrary);
             }
             // The Workshop, beside Versions: a dot when an update waits.
             let updates = self.workshop.update_count();
@@ -6201,13 +6195,6 @@ impl MassifApp {
                     self.feedback = feedback;
                 }
             }
-            EditorKind::CustomBrushes => {
-                let mut feedback = None;
-                scrolled(&mut cui, &mut |ui| feedback = panels::custom_brushes_panel(ui, &mut self.tools, &mut self.brushes));
-                if feedback.is_some() {
-                    self.feedback = feedback;
-                }
-            }
             EditorKind::Terrain => {
                 let (mut solo_changed, mut edited) = (false, false);
                 let solo_before = self.doc.world.registry.solo.clone();
@@ -6256,6 +6243,13 @@ impl MassifApp {
             EditorKind::Biomes => {
                 let catalogue = self.blocks.catalogue.clone();
                 scrolled(&mut cui, &mut |ui| panels::biome_panel(ui, &mut self.tools, &mut self.doc.world.registry, catalogue.as_deref(), &mut self.biome_search));
+            }
+            EditorKind::AssetLibrary => {
+                let mut said = None;
+                scrolled(&mut cui, &mut |ui| said = crate::asset_library::panel(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, &mut self.layers_ui.library));
+                if said.is_some() {
+                    self.feedback = said;
+                }
             }
             EditorKind::Packs => {
                 let mut said = None;
@@ -6456,9 +6450,12 @@ impl MassifApp {
                 let snapshot = self.doc.world.snapshot();
                 let id = massif_core::structures::next_id(&self.doc.dimension().structures);
                 let old = replace.and_then(|r| self.doc.dimension().structures.iter().find(|s| s.id == r)).map(|s| s.ground.clone()).unwrap_or_default();
-                match crate::structure_tool::request_of(&recipe, id) {
-                    Some(req) => self.jobs.push(Job::structure(ctx, snapshot, self.doc.dim, lib, req, replace, old, recipe).on(self.doc.generation)),
-                    None => self.tools.structure.rt.done(None, Some(tr!("That structure is not known here").to_owned())),
+                match (crate::structure_tool::request_of(&recipe, id), lib) {
+                    (Some(req), Some(lib)) => self.jobs.push(Job::structure(ctx, snapshot, self.doc.dim, lib, req, replace, old, recipe).on(self.doc.generation)),
+                    (None, _) if matches!(recipe, massif_structures::placed::Recipe::Schematic { .. }) => {
+                        self.jobs.push(Job::schematic(ctx, snapshot, self.doc.dim, id, replace, old, recipe).on(self.doc.generation));
+                    }
+                    _ => self.tools.structure.rt.done(None, Some(tr!("That structure is not known here").to_owned())),
                 }
             }
         }
@@ -6497,6 +6494,10 @@ impl MassifApp {
                     }
                 }
             }
+        }
+        if let Some(tab) = self.tools.open_library.take() {
+            self.tools.library_tab = tab;
+            self.show_editor(EditorKind::AssetLibrary);
         }
         if std::mem::take(&mut self.tools.grow_trees) {
             self.dialog = Some(Dialog::GrowTrees(Box::new(crate::grow_trees::GrowForm::new())));
@@ -8572,6 +8573,7 @@ impl MassifApp {
             self.brushes = BrushLibrary::installed();
             self.brushes.load_in_background(&ctx);
             self.layers_ui.library = crate::pack_share::PackLibrary::installed();
+            crate::structure_tool::refresh_list();
         }
         step("the brushes and the game's blocks, if loaded");
         if self.brushes.poll() {
@@ -24045,7 +24047,7 @@ mod tests {
                 }
                 save(&mut h, &format!("{tool:?}"));
             }
-            for editor in [EditorKind::Blocks, EditorKind::Info, EditorKind::Levels, EditorKind::Layers, EditorKind::Terrain, EditorKind::Biomes, EditorKind::Brushes, EditorKind::CustomBrushes, EditorKind::Packs, EditorKind::Versions, EditorKind::Tools, EditorKind::BrushSettings, EditorKind::GenLibrary, EditorKind::GenProps] {
+            for editor in [EditorKind::Blocks, EditorKind::Info, EditorKind::Levels, EditorKind::Layers, EditorKind::Terrain, EditorKind::Biomes, EditorKind::Brushes, EditorKind::Packs, EditorKind::Versions, EditorKind::Tools, EditorKind::BrushSettings, EditorKind::GenLibrary, EditorKind::GenProps] {
                 // An editor shown twice clashes with itself: each checked once.
                 if h.state().layout.current().root.shows(editor) {
                     continue;

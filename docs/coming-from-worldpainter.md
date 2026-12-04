@@ -50,7 +50,7 @@ top left.
 | The Layers palette (Frost, trees, plants, Resources…) | The **Layers** panel and the Decor tools: Ground cover, Objects, Tree sizes, Underground pockets, Combined layer | Right of the WorldPainter workspace |
 | Custom layers, Import layer (`.layer`) | **Import WorldPainter layer…** | Top of the Layers panel |
 | Custom terrains and materials | Every block of the game and of your mods; block palettes; a terrain's settings (Noise, Blobs, Layers) | Blocks panel; Terrain panel ▸ right-click ▸ Settings…; Settings for mods |
-| Brushes, custom brushes folder | **Brushes**, **Custom Brushes** (WorldPainter's brushes folders are read in place) | Brushes panel |
+| Brushes, custom brushes folder | **Brushes**, in sections (WorldPainter's brushes folders are read in place) | Brushes panel |
 | Brush intensity `1`–`0`, rotation `⌥3` `⌥4` `⌥9` | The same keys | Brush Settings |
 | Flood (`⌥F`) | **Flood** | Tools ▸ Water |
 | Sponge | **Flood** with `Shift` and the right button, or **Water brush**'s right button | Tools ▸ Water |

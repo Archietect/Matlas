@@ -16,6 +16,9 @@ pub enum Recipe {
     /// One of the game's structures (`kind`: Massif's key of it,
     /// `ancient_city`), at a column (and a height for those placed at one).
     Game { kind: String, at: [i32; 3], turn: Option<u8>, seed: u64, flatten: bool },
+    /// A schematic file (a Workshop package's or the user's) centred on a
+    /// column (see [`crate::schematic`]).
+    Schematic { file: String, at: [i32; 3], turn: Option<u8>, seed: u64, flatten: bool },
 }
 
 impl Recipe {
@@ -34,13 +37,13 @@ impl Recipe {
                 let (w, h) = (size[0].max(16), size[1].max(16));
                 Some(BlockRect::new(centre[0] - w / 2, centre[1] - h / 2, centre[0] - w / 2 + w, centre[1] - h / 2 + h))
             }
-            Recipe::Game { .. } => None,
+            Recipe::Game { .. } | Recipe::Schematic { .. } => None,
         }
     }
 
     pub fn seed(&self) -> u64 {
         match self {
-            Recipe::Village { seed, .. } | Recipe::Game { seed, .. } => *seed,
+            Recipe::Village { seed, .. } | Recipe::Game { seed, .. } | Recipe::Schematic { seed, .. } => *seed,
         }
     }
 
@@ -48,7 +51,7 @@ impl Recipe {
     pub fn with_seed(&self, s: u64) -> Recipe {
         let mut r = self.clone();
         match &mut r {
-            Recipe::Village { seed, .. } | Recipe::Game { seed, .. } => *seed = s,
+            Recipe::Village { seed, .. } | Recipe::Game { seed, .. } | Recipe::Schematic { seed, .. } => *seed = s,
         }
         r
     }
@@ -72,7 +75,7 @@ impl Recipe {
         let mut r = self.clone();
         match &mut r {
             Recipe::Village { centre, .. } => *centre = [centre[0] + dx, centre[1] + dz],
-            Recipe::Game { at, .. } => *at = [at[0] + dx, at[1], at[2] + dz],
+            Recipe::Game { at, .. } | Recipe::Schematic { at, .. } => *at = [at[0] + dx, at[1], at[2] + dz],
         }
         r
     }
@@ -101,7 +104,7 @@ mod tests {
         let r = Recipe::Village { pack: String::new(), theme: "Plains".into(), centre: [0, 0], size: [192, 192], params: Params { density: 0.6, ..Params::default() }, seed: 1 };
         let houses = |r: &Recipe| match r {
             Recipe::Village { params, .. } => params.houses.unwrap(),
-            Recipe::Game { .. } => 0,
+            Recipe::Game { .. } | Recipe::Schematic { .. } => 0,
         };
         let small = houses(&r.over(BlockRect::new(0, 0, 192, 192)));
         let big = houses(&r.over(BlockRect::new(0, 0, 384, 192)));

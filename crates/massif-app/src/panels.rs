@@ -860,29 +860,144 @@ fn add_brushes(library: &mut BrushLibrary, group: Option<&std::path::Path>, ctx:
     })
 }
 
-/// The built-in brushes, the terrain stamps and the commands for your own.
-pub fn brushes_panel(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLibrary, new_group: &mut Option<String>) -> Option<String> {
-    let mut feedback = None;
-    let named = |library: &BrushLibrary, list: &[BrushSource]| -> Vec<(BrushSource, String)> {
-        list.iter().map(|s| (s.clone(), library.name(s))).collect()
-    };
-    section(ui, Icon::Circle, tr!("Basic"));
-    let basic = named(library, &BrushSource::BASIC);
-    brush_grid(ui, tools, library, &basic, None);
-    section(ui, Icon::Shapes, tr!("More shapes"));
-    let more = named(library, &BrushSource::MORE);
-    brush_grid(ui, tools, library, &more, None);
-    for family in Family::ALL {
-        section(ui, Icon::MountainSnow, crate::i18n::tr_name(family.label()));
-        let stamps: Vec<(BrushSource, String)> = Stamp::ALL
-            .iter()
-            .filter(|s| s.family() == family)
-            .map(|s| (BrushSource::Stamp(*s), crate::i18n::tr_name(s.label()).to_owned()))
-            .collect();
-        brush_grid(ui, tools, library, &stamps, None);
-    }
+/// A category of brushes: built-in, a brush pack installed from the
+/// Workshop, a group of the user's or a WorldPainter folder.
+pub struct BrushCategory {
+    pub key: String,
+    pub icon: Icon,
+    pub title: String,
+    pub source: crate::asset_library::Source,
+    pub brushes: Vec<(BrushSource, String)>,
+    /// The folder of a group of images; whether it is one of Massif's.
+    pub dir: Option<(std::path::PathBuf, bool)>,
+}
 
-    section(ui, Icon::Images, tr!("Your brushes"));
+impl BrushCategory {
+    /// A group of the user's below their brushes folder: it renames and
+    /// deletes.
+    pub fn own_group(&self, library: &BrushLibrary) -> bool {
+        self.dir.as_ref().is_some_and(|(dir, w)| *w && library.own_dir.as_ref().is_some_and(|o| o != dir && dir.starts_with(o)))
+    }
+}
+
+/// Every category of brushes, in their own order: the shapes, the terrain
+/// stamps by family, then the library's groups (Workshop packs, the
+/// user's, WorldPainter's).
+pub fn brush_categories(library: &BrushLibrary) -> Vec<BrushCategory> {
+    use crate::asset_library::Source;
+    let named = |list: &[BrushSource]| -> Vec<(BrushSource, String)> { list.iter().map(|s| (s.clone(), library.name(s))).collect() };
+    let mut out = vec![
+        BrushCategory { key: "basic".into(), icon: Icon::Circle, title: tr!("Basic").to_owned(), source: Source::BuiltIn, brushes: named(&BrushSource::BASIC), dir: None },
+        BrushCategory { key: "more".into(), icon: Icon::Shapes, title: tr!("More shapes").to_owned(), source: Source::BuiltIn, brushes: named(&BrushSource::MORE), dir: None },
+    ];
+    for family in Family::ALL {
+        let brushes = Stamp::ALL.iter().filter(|s| s.family() == family).map(|s| (BrushSource::Stamp(*s), crate::i18n::tr_name(s.label()).to_owned())).collect();
+        out.push(BrushCategory { key: format!("stamps:{}", family.label()), icon: Icon::MountainSnow, title: crate::i18n::tr_name(family.label()).to_owned(), source: Source::BuiltIn, brushes, dir: None });
+    }
+    let packs = crate::workshop::installed(massif_core::package::Kind::BrushPack);
+    for g in &library.groups {
+        let pack = packs.iter().find(|p| g.dir.starts_with(&p.dir));
+        let (icon, source) = match pack {
+            Some(p) => (Icon::Package, Source::Workshop { id: p.id.to_string(), name: p.name.clone() }),
+            None if g.writable => (Icon::Folder, Source::Folder(g.dir.clone())),
+            None => (Icon::FolderOpen, Source::Folder(g.dir.clone())),
+        };
+        let brushes = g.entries.iter().map(|e| (e.source.clone(), e.name.clone())).collect();
+        // Massif's brushes folder itself.
+        let title = if library.own_dir.as_ref() == Some(&g.dir) { tr!("Your brushes").to_owned() } else { g.name.clone() };
+        out.push(BrushCategory { key: format!("dir:{}", g.dir.display()), icon, title, source, brushes, dir: Some((g.dir.clone(), g.writable)) });
+    }
+    out
+}
+
+/// Every brush, in the categories the Asset Library arranges (its order,
+/// those hidden left out), each folding here; then the commands for your
+/// own.
+pub fn brushes_panel(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLibrary, new_group: &mut Option<String>) -> Option<String> {
+    use crate::asset_sections::{Header, header};
+    let secs = brush_categories(library);
+    let keys: Vec<String> = secs.iter().map(|s| s.key.clone()).collect();
+    let shown = tools.brush_sections.arrange(&keys);
+    // Massif's own groups, to move a brush to.
+    let own: Vec<(String, std::path::PathBuf)> = library.groups.iter().filter(|g| g.writable).map(|g| (g.name.clone(), g.dir.clone())).collect();
+    let mut moves: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
+    let (mut feedback, mut changed) = (None, None);
+    for (at, key) in shown.iter().enumerate() {
+        let Some(sec) = secs.iter().find(|s| s.key == *key) else { continue };
+        if tools.brush_sections.is_hidden(key) {
+            continue;
+        }
+        let h = Header { key, icon: sec.icon, title: &sec.title, count: sec.brushes.len(), renamable: false, deletable: false, arrange: false };
+        let top = ui.cursor().top();
+        header(ui, "brushes", &h, at, shown.len(), &mut tools.brush_sections);
+        if !tools.brush_sections.is_open(key) {
+            continue;
+        }
+        match &sec.dir {
+            None => brush_grid(ui, tools, library, &sec.brushes, None),
+            Some((dir, writable)) => {
+                let mut add = false;
+                custom_brush_grid(ui, tools, library, &sec.brushes, writable.then_some(&mut add), &own, &mut moves);
+                if add {
+                    feedback = add_brushes(library, Some(dir), ui.ctx());
+                }
+                // A brush let go over one of Massif's groups goes into it.
+                if *writable {
+                    let whole = Rect::from_min_max(pos2(ui.min_rect().left(), top), pos2(ui.min_rect().right(), ui.cursor().top()));
+                    if let Some(held) = egui::DragAndDrop::payload::<DraggedBrush>(ui.ctx())
+                        && ui.ctx().pointer_latest_pos().is_some_and(|p| whole.contains(p))
+                    {
+                        if ui.input(|i| i.pointer.any_released()) {
+                            egui::DragAndDrop::clear_payload(ui.ctx());
+                            moves.push((held.0.clone(), dir.clone()));
+                        } else {
+                            let pal = Palette::of(ui);
+                            ui.painter().rect_stroke(whole.expand(2.0), theme::TILE_RADIUS, Stroke::new(1.5, pal.accent), StrokeKind::Inside);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (file, to) in moves {
+        changed = Some(match library.move_brush(&file, &to) {
+            Ok(new) => {
+                if tools.brush_source == BrushSource::Image(file.clone()) {
+                    tools.brush_source = BrushSource::Image(new);
+                }
+                tr!("Moved the brush").to_owned()
+            }
+            Err(e) => tr!("Could not move the brush: {e}", e),
+        });
+    }
+    if let Some(said) = changed {
+        library.load_in_background(ui.ctx());
+        feedback = Some(said);
+    }
+    if !library.is_loaded() {
+        ui.horizontal_wrapped(|ui| {
+            crate::loader::loader(ui, 16.0);
+            hint(ui, tr!("Loading the brushes…"));
+        });
+    }
+    if !library.errors.is_empty() {
+        let pal = Palette::of(ui);
+        ui.label(RichText::new(tr!("{n} image(s) could not be read", n = library.errors.len())).color(pal.danger).size(11.5)).on_hover_text(library.errors.join("\n"));
+    }
+    if let Some(f) = own_brush_commands(ui, library, new_group) {
+        feedback = Some(f);
+    }
+    if crate::widgets::button(ui, theme::with_icon(Icon::LayoutGrid, tr!("Asset Library…"))).on_hover_text(tr!("Order, hide and rename these sections")).clicked() {
+        tools.open_library = Some(crate::asset_library::Tab::Brushes);
+    }
+    feedback
+}
+
+/// The commands for your own brushes: add, make a group, open the
+/// folder, read them again.
+fn own_brush_commands(ui: &mut Ui, library: &mut BrushLibrary, new_group: &mut Option<String>) -> Option<String> {
+    let mut feedback = None;
+    ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         if crate::widgets::button(ui, theme::with_icon(Icon::Plus, tr!("Add brushes…"))).clicked() {
             feedback = add_brushes(library, None, ui.ctx());
@@ -987,142 +1102,6 @@ fn custom_brush_grid(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLibr
             *add |= r.clicked();
         }
     });
-}
-
-/// The groups of brushes made from images: Massif's own groups are its
-/// brush palettes, folders of its brushes folder that fold, rename,
-/// delete, and take brushes dragged onto them.
-pub fn custom_brushes_panel(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLibrary) -> Option<String> {
-    let mut feedback = None;
-    if !library.is_loaded() {
-        ui.horizontal_wrapped(|ui| {
-            crate::loader::loader(ui, 16.0);
-            hint(ui, tr!("Loading the brushes…"));
-        });
-        return None;
-    }
-    if library.groups.is_empty() {
-        hint(ui, tr!("No custom brushes yet."));
-        if crate::widgets::button(ui, theme::with_icon(Icon::Plus, tr!("Add brushes…"))).clicked() {
-            feedback = add_brushes(library, None, ui.ctx());
-        }
-        return feedback;
-    }
-    type Group = (String, std::path::PathBuf, bool, Vec<(BrushSource, String)>);
-    let groups: Vec<Group> = library
-        .groups
-        .iter()
-        .map(|g| {
-            let entries = g.entries.iter().map(|e| (e.source.clone(), e.name.clone())).collect();
-            (g.name.clone(), g.dir.clone(), g.writable, entries)
-        })
-        .collect();
-    // Massif's own groups, to move a brush to.
-    let own: Vec<(String, std::path::PathBuf)> = groups.iter().filter(|g| g.2).map(|g| (g.0.clone(), g.1.clone())).collect();
-    let mut moves: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
-    let mut changed = None;
-    for (name, dir, writable, entries) in groups {
-        // A group that folds: its title opens and closes it; its menu
-        // renames or deletes one made in Massif.
-        let id = egui::Id::unique(("brush group open", &dir));
-        let mut open = ui.ctx().data_mut(|d| *d.get_persisted_mut_or_insert_with(id, || true));
-        let renaming = egui::Id::unique(("brush group rename", &dir));
-        let mut text: Option<String> = ui.ctx().data(|d| d.get_temp(renaming));
-        let deletable = writable && library.own_dir.as_ref().is_some_and(|o| *o != dir && dir.starts_with(o));
-        let header = ui.horizontal(|ui| {
-            let caret = if open { Icon::ChevronDown } else { Icon::ChevronRight };
-            match &mut text {
-                Some(t) => {
-                    ui.label(RichText::new(theme::glyph(Icon::Folder).to_string()).size(11.0));
-                    let r = ui.add(egui::TextEdit::singleline(t).desired_width(160.0));
-                    if r.lost_focus() {
-                        if ui.input(|i| !i.key_pressed(egui::Key::Escape)) {
-                            changed = Some(match library.rename_group(&dir, t) {
-                                Ok(_) => tr!("Renamed the group “{trim}”", trim = t.trim()),
-                                Err(e) => tr!("Could not rename the group: {e}", e),
-                            });
-                        }
-                        ui.ctx().data_mut(|d| d.remove::<String>(renaming));
-                    } else {
-                        r.request_focus();
-                        ui.ctx().data_mut(|d| d.insert_temp(renaming, t.clone()));
-                    }
-                    None
-                }
-                None => {
-                    let pal = Palette::of(ui);
-                    let label = format!("{}  {}  {}  ·  {}", theme::glyph(caret), theme::glyph(if writable { Icon::Folder } else { Icon::FolderOpen }), name.to_uppercase(), entries.len());
-                    Some(ui.add(egui::Label::new(RichText::new(label).size(10.5).strong().color(pal.weak)).sense(Sense::click()).truncate()))
-                }
-            }
-        });
-        if let Some(r) = header.inner {
-            if r.clicked() {
-                open = !open;
-                ui.ctx().data_mut(|d| d.insert_persisted(id, open));
-            }
-            if deletable {
-                r.context_menu(|ui| {
-                    if crate::widgets::button(ui, theme::with_icon(Icon::Pencil, tr!("Rename"))).clicked() {
-                        ui.ctx().data_mut(|d| d.insert_temp(renaming, name.clone()));
-                        ui.close();
-                    }
-                    let pal = Palette::of(ui);
-                    if crate::widgets::button(ui, RichText::new(theme::with_icon(Icon::Trash2, tr!("Delete the group"))).color(pal.danger)).on_hover_text(tr!("Its brushes go to Custom Brushes; none is deleted")).clicked() {
-                        changed = Some(match library.delete_group(&dir) {
-                            Ok(n) => trn!("Deleted the group; {n} brush moved to Custom Brushes", "Deleted the group; {n} brushes moved to Custom Brushes", n = n),
-                            Err(e) => tr!("Could not delete the group: {e}", e),
-                        });
-                        ui.close();
-                    }
-                });
-            }
-        }
-        // A brush let go over the group goes into it.
-        let top = header.response.rect.top();
-        if open {
-            let mut add = false;
-            custom_brush_grid(ui, tools, library, &entries, writable.then_some(&mut add), &own, &mut moves);
-            if add {
-                feedback = add_brushes(library, Some(&dir), ui.ctx());
-            }
-        }
-        if writable {
-            let whole = Rect::from_min_max(pos2(ui.min_rect().left(), top), pos2(ui.min_rect().right(), ui.min_rect().bottom()));
-            if let Some(held) = egui::DragAndDrop::payload::<DraggedBrush>(ui.ctx())
-                && ui.ctx().pointer_latest_pos().is_some_and(|p| whole.contains(p))
-            {
-                if ui.input(|i| i.pointer.any_released()) {
-                    egui::DragAndDrop::clear_payload(ui.ctx());
-                    moves.push((held.0.clone(), dir.clone()));
-                } else {
-                    let pal = Palette::of(ui);
-                    ui.painter().rect_stroke(whole.expand(2.0), theme::TILE_RADIUS, Stroke::new(1.5, pal.accent), StrokeKind::Inside);
-                }
-            }
-        }
-    }
-    for (file, to) in moves {
-        changed = Some(match library.move_brush(&file, &to) {
-            Ok(new) => {
-                if tools.brush_source == BrushSource::Image(file.clone()) {
-                    tools.brush_source = BrushSource::Image(new);
-                }
-                tr!("Moved the brush").to_owned()
-            }
-            Err(e) => tr!("Could not move the brush: {e}", e),
-        });
-    }
-    if let Some(said) = changed {
-        library.load_in_background(ui.ctx());
-        feedback = Some(said);
-    }
-    if !library.errors.is_empty() {
-        let pal = Palette::of(ui);
-        ui.label(RichText::new(tr!("{n} image(s) could not be read", n = library.errors.len())).color(pal.danger).size(11.5))
-            .on_hover_text(library.errors.join("\n"));
-    }
-    feedback
 }
 
 /// Size, intensity and rotation of the brush, with a preview, then the

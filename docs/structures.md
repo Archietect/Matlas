@@ -15,7 +15,15 @@ the game does. Nothing of Minecraft ships with Massif.
    pack…**); under **The game's structures**, a pillager outpost, the
    desert and jungle temples, a witch hut, an igloo, a shipwreck, ocean
    ruins, an Ancient City, Trial Chambers, a stronghold, trail ruins, a
-   bastion remnant.
+   bastion remnant. **Structures…** lists them with the structures
+   packages installed from the Workshop (a section each, Winter Outpost's
+   six for one) and your own schematics (**Add structures…** copies
+   `.schem`, `.schematic`, `.nbt` or `.litematic` files into Massif's
+   `structures` folder, each folder in it a section). The **Asset Library**
+   (its Structures tab) puts the sections in your order and hides those
+   you do not want; a click on a title folds one. A schematic is centred on the click, its bottom layer set
+   into the ground, turned by **Turn**, the land under it levelled with
+   **Flatten the land under it**.
 3. On the map:
    - **click** to place it there — a village of the size chosen, centred on
      the click;

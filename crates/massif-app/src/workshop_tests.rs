@@ -291,7 +291,7 @@ fn workshop_live_renders() {
     h.state_mut().dialog = None;
     h.state_mut().brushes = crate::brushes::BrushLibrary::new(None, crate::workshop::brush_dirs());
     h.state_mut().brushes.load_now();
-    h.state_mut().show_editor(crate::layout::EditorKind::CustomBrushes);
+    h.state_mut().show_editor(crate::layout::EditorKind::Brushes);
     settle(&mut h, 30);
     shot(&mut h, "06-brushes-panel");
     // 7. Winter Colours in the Node Library, then in a graph.
@@ -365,4 +365,156 @@ fn settings_list_extensions_and_switch_them_off() {
     h.run_steps(2);
     assert_eq!(h.state().settings.extensions_off, vec!["massif.water-levels".to_owned()]);
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// What is installed from the Workshop shows where it is used: a brush
+/// pack as a section of the Brushes panel, a structures package (Winter
+/// Outpost) as a section of the Structure tool's list, whose schematics
+/// place as the game's structures do. The sections' order, changed, is
+/// kept with the tool settings across a restart. Renders both panels with
+/// MASSIF_SNAPSHOT_DIR.
+#[test]
+fn installed_packages_show_in_their_panels() {
+    use crate::layout::EditorKind;
+    let site = temp("panels-site");
+    let brush = picture(256, 256, [0, 0, 0], [40, 40, 40]);
+    let outpost: Vec<(String, Vec<u8>)> = super::workshop_content::winter_outpost().into_iter().map(|(stem, _, bytes)| (format!("structures/{stem}.schem"), bytes)).collect();
+    let outpost: Vec<(&str, Vec<u8>)> = outpost.iter().map(|(p, b)| (p.as_str(), b.clone())).collect();
+    let mut packages = Vec::new();
+    for (id, name) in [("massif.mesa-badlands-brushes", "Mesa & Badlands"), ("massif.volcanic-brushes", "Volcanic"), ("massif.winter-brushes", "Winter"), ("massif.mountains-brushes", "Mountains")] {
+        packages.push(publish(&site, id, name, "brush-pack", "Brushes.", &[("brushes/one.png", brush.clone()), ("brushes/two.png", brush.clone())], ([22, 34, 58], [60, 80, 120])));
+    }
+    packages.push(publish(&site, "massif.winter-outpost", "Winter Outpost", "structure", "Six snowbound structures.", &outpost, ([22, 34, 58], [60, 80, 120])));
+    let index_file = site.join("index.json");
+    std::fs::write(&index_file, serde_json::to_vec(&serde_json::json!({"format": 1, "generated": "2026-12-04T12:00:00Z", "packages": packages})).unwrap()).unwrap();
+    let index = massif_packages::Index::parse(&std::fs::read(&index_file).unwrap()).unwrap();
+    let root = temp("panels-root");
+    let mut store = massif_packages::Store::open(root.clone()).unwrap();
+    let running = massif_core::package::parse_version("1.4.0").unwrap();
+    for p in &index.packages {
+        let plan = store.plan(&index, &p.id, None, &running).unwrap();
+        store.install(&plan, &index_file.to_string_lossy(), &mut |_| {}).unwrap();
+    }
+    crate::workshop::refresh_installed(&store);
+    crate::structure_tool::refresh_list();
+
+    let mut h = harness_sized(vec2(560.0, 1200.0));
+    // The panel of `kind` alone in the window, to render it.
+    let only = |h: &mut H, kind: EditorKind| {
+        h.state_mut().layout.current_mut().maximized = None;
+        h.state_mut().show_editor(kind);
+        h.run_steps(3);
+        let areas: Vec<(crate::layout::AreaId, egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("massif areas"))).unwrap_or_default();
+        let id = areas.into_iter().map(|a| a.0).find(|id| h.state().layout.current().editor_of(*id) == Some(kind)).expect("the panel shown");
+        h.state_mut().layout.current_mut().maximized = Some(id);
+        h.run_steps(5);
+    };
+    let shot = |h: &mut H, name: &str| {
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            std::fs::create_dir_all(&dir).unwrap();
+            h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
+        }
+    };
+    // The brush packs: a section each in the one Brushes panel.
+    {
+        let s = h.state_mut();
+        s.brushes = crate::brushes::BrushLibrary::new(None, crate::workshop::brush_dirs());
+        s.brushes.load_now();
+    }
+    only(&mut h, EditorKind::Brushes);
+    for name in ["MESA & BADLANDS", "VOLCANIC", "WINTER", "MOUNTAINS", "BASIC"] {
+        assert!(h.query_all_by_label_contains(name).next().is_some(), "the section {name}");
+    }
+    assert_eq!(h.state().brushes.groups.len(), 4);
+    shot(&mut h, "brushes-panel");
+
+    // The packs first: the order chosen holds across a restart.
+    let keys: Vec<String> = {
+        let s = h.state();
+        let mut keys = vec!["basic".to_owned(), "more".to_owned()];
+        keys.extend(massif_core::stamps::Family::ALL.iter().map(|f| format!("stamps:{}", f.label())));
+        keys.extend(s.brushes.groups.iter().map(|g| format!("dir:{}", g.dir.display())));
+        keys
+    };
+    {
+        let s = h.state_mut();
+        let shown = s.tools.brush_sections.arrange(&keys);
+        let last = shown.len() - 1;
+        s.tools.brush_sections.move_to(&shown, last, 0);
+        s.tools.brush_sections.toggle("basic");
+    }
+    let saved = serde_json::to_string(&h.state().tools).unwrap();
+    let again: crate::tools::ToolState = serde_json::from_str(&saved).unwrap();
+    assert_eq!(again.brush_sections, h.state().tools.brush_sections);
+    assert_eq!(again.brush_sections.arrange(&keys)[0], *keys.last().unwrap());
+    assert!(!again.brush_sections.is_open("basic"));
+    h.run_steps(5);
+    shot(&mut h, "brushes-panel-reordered");
+
+    // Hidden in the Asset Library: out of the Brushes panel, still in the
+    // library.
+    {
+        let s = h.state_mut();
+        let mesa = s.brushes.groups.iter().find(|g| g.name == "Mesa & Badlands").expect("the Mesa pack").dir.clone();
+        s.tools.brush_sections.toggle_hidden(&format!("dir:{}", mesa.display()));
+    }
+    h.run_steps(5);
+    assert!(h.query_all_by_label_contains("MESA & BADLANDS").next().is_none(), "hidden from the Brushes panel");
+    h.state_mut().tools.library_tab = crate::asset_library::Tab::Brushes;
+    only(&mut h, EditorKind::AssetLibrary);
+    assert!(h.query_all_by_label_contains("MESA & BADLANDS").next().is_some(), "listed in the library");
+    assert!(h.query_all_by_label_contains("Workshop · Mesa & Badlands").next().is_some());
+    shot(&mut h, "asset-library-brushes");
+
+    // Winter Outpost: its six structures in the Structure tool's list.
+    let list = crate::structure_tool::list_sections();
+    let outpost = list.iter().find(|s| s.key == "pkg:massif.winter-outpost").expect("Winter Outpost's section");
+    assert_eq!(outpost.title, "Winter Outpost");
+    assert_eq!(outpost.files.len(), 6);
+    let names: Vec<String> = outpost.files.iter().map(|f| crate::structure_tool::schematic_name(f)).collect();
+    assert!(names.contains(&"Trapper's cabin".to_owned()), "{names:?}");
+    let cabin = outpost.files.iter().find(|f| f.ends_with("trapper-cabin.schem")).unwrap().clone();
+    {
+        let s = h.state_mut();
+        s.tools.tool = crate::tools::Tool::Structure;
+        s.tools.structure.village = false;
+        s.tools.structure.schematic = Some(cabin);
+        s.tools.structure.turn = Some(1);
+        // Winter Outpost first, as the user may put it.
+        let keys: Vec<String> = list.iter().map(|l| l.key.clone()).collect();
+        let shown = s.tools.structure_sections.arrange(&keys);
+        let at = shown.iter().position(|k| k == "pkg:massif.winter-outpost").unwrap();
+        s.tools.structure_sections.move_to(&shown, at, 0);
+    }
+    only(&mut h, EditorKind::ToolSettings);
+    assert!(h.query_all_by_label_contains("WINTER OUTPOST").next().is_some());
+    assert!(h.query_all_by_label_contains("Watchtower").next().is_some());
+    shot(&mut h, "structure-tool-list");
+    h.state_mut().tools.library_tab = crate::asset_library::Tab::Structures;
+    only(&mut h, EditorKind::AssetLibrary);
+    assert!(h.query_all_by_label_contains("Trapper's cabin").next().is_some());
+    shot(&mut h, "asset-library-structures");
+    only(&mut h, EditorKind::ToolSettings);
+
+    // A click places it, as the game's structures are.
+    {
+        let s = h.state_mut();
+        let feedback = crate::structure_tool::click(&mut s.doc, &mut s.tools, 40, 40, false);
+        assert!(feedback.is_some());
+    }
+    for _ in 0..600 {
+        h.step();
+        if !h.state().doc.dimension().structures.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let placed = &h.state().doc.dimension().structures;
+    assert_eq!(placed.len(), 1, "the cabin placed");
+    assert_eq!(placed[0].name, "Trapper's cabin");
+    assert!(matches!(crate::structure_tool::recipe_of(&placed[0]), Some(massif_structures::placed::Recipe::Schematic { .. })));
+    // Turned a quarter: 7 across, 9 long.
+    assert_eq!((placed[0].max[0] - placed[0].min[0] + 1, placed[0].max[2] - placed[0].min[2] + 1), (7, 9));
+    let _ = std::fs::remove_dir_all(root);
+    let _ = std::fs::remove_dir_all(site);
 }

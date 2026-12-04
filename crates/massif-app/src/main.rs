@@ -4,6 +4,8 @@
 #[macro_use]
 mod i18n;
 mod workshop;
+mod asset_sections;
+mod asset_library;
 mod workshop_cover;
 mod file_names;
 mod inspect;

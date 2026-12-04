@@ -200,8 +200,9 @@ palette WorldPainter sorted it into, in its place there; a palette
 hidden in WorldPainter stays hidden, and a soloed one stays alone.
 
 Your own **brushes** have palettes of their own: the groups of the
-Brushes panel, each a folder of Massif's brushes folder. They fold,
-rename and delete (their brushes go to Custom Brushes), and a brush moves
+Brushes panel, each a folder of Massif's brushes folder. They fold there,
+and rename, delete (their brushes go to Your brushes) and order in the
+Asset Library, and a brush moves
 to another one when it is dragged there or by its menu.
 
 ## Settings

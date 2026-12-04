@@ -24,8 +24,9 @@ pub enum EditorKind {
     Tools,
     ToolSettings,
     BrushSettings,
+    /// Every brush, in sections; old layouts' Custom Brushes open it too.
+    #[serde(alias = "CustomBrushes")]
     Brushes,
-    CustomBrushes,
     Terrain,
     /// Every real block of the game, to paint.
     Blocks,
@@ -35,6 +36,8 @@ pub enum EditorKind {
     Layers,
     /// Ready-made trees, plants and mixes of blocks, to add and paint.
     Packs,
+    /// Every asset by kind, its categories arranged (`crate::asset_library`).
+    AssetLibrary,
     Levels,
     Info,
     /// The terrain generator of 1.2 in one area, as before layout version
@@ -89,8 +92,8 @@ impl EditorKind {
                 EditorKind::Tools,
                 EditorKind::ToolSettings,
                 EditorKind::Brushes,
-                EditorKind::CustomBrushes,
                 EditorKind::BrushSettings,
+                EditorKind::AssetLibrary,
             ],
         )],
         &[(tn!("Paint"), &[EditorKind::Terrain, EditorKind::Layers, EditorKind::Packs, EditorKind::Blocks, EditorKind::Biomes, EditorKind::Levels])],
@@ -118,13 +121,13 @@ impl EditorKind {
             EditorKind::Tools => tr!("Every tool, a row for each theme"),
             EditorKind::ToolSettings => tr!("The options of the tool in hand"),
             EditorKind::BrushSettings => tr!("Size, intensity, rotation and where the brush paints"),
-            EditorKind::Brushes => tr!("Shapes for the brush, and stamps of terrain"),
-            EditorKind::CustomBrushes => tr!("Brushes from greyscale images, yours and WorldPainter's"),
+            EditorKind::Brushes => tr!("Shapes, terrain stamps, brush packs and your own brushes"),
             EditorKind::Terrain => tr!("The block on top of the ground, to paint"),
             EditorKind::Blocks => tr!("Every block of the game, to paint as a terrain"),
             EditorKind::Biomes => tr!("The biomes of the game and its mods, to paint over the automatic ones"),
             EditorKind::Layers => tr!("Ground covers, objects and terrain mixes: paint, show or hide them"),
             EditorKind::Packs => tr!("Ready-made trees, plants and mixes of blocks to paint"),
+            EditorKind::AssetLibrary => tr!("Every brush, structure and tree you have, by category: order, hide and rename them"),
             EditorKind::Levels => tr!("Levels that add rock over the ground or carve it away"),
             EditorKind::Info => tr!("What is under the cursor: height, water, terrain, biome and every layer painted there"),
             EditorKind::TerrainGraph => crate::terrain::text::t("The new terrain generator: nodes, lit previews and the Map Output"),
@@ -153,12 +156,12 @@ impl EditorKind {
             EditorKind::ToolSettings => tr!("Tool Settings"),
             EditorKind::BrushSettings => tr!("Brush Settings"),
             EditorKind::Brushes => tr!("Brushes"),
-            EditorKind::CustomBrushes => tr!("Custom Brushes"),
             EditorKind::Terrain => tr!("Terrain"),
             EditorKind::Blocks => tr!("Blocks"),
             EditorKind::Biomes => tr!("Biomes"),
             EditorKind::Layers => tr!("Layers"),
             EditorKind::Packs => tr!("Packs"),
+            EditorKind::AssetLibrary => tr!("Asset Library"),
             EditorKind::Levels => tr!("Levels"),
             EditorKind::Info => tr!("Info"),
             EditorKind::TerrainGraph => crate::terrain::text::t("Terrain Generator"),
@@ -192,12 +195,12 @@ impl EditorKind {
             EditorKind::ToolSettings => Icon::SlidersHorizontal,
             EditorKind::BrushSettings => Icon::Settings2,
             EditorKind::Brushes => Icon::Brush,
-            EditorKind::CustomBrushes => Icon::Images,
             EditorKind::Terrain => Icon::Mountain,
             EditorKind::Blocks => Icon::Blocks,
             EditorKind::Biomes => Icon::Trees,
             EditorKind::Layers => Icon::Layers2,
             EditorKind::Packs => Icon::Package,
+            EditorKind::AssetLibrary => Icon::LayoutGrid,
             EditorKind::Levels => Icon::Layers,
             EditorKind::Info => Icon::Info,
             EditorKind::TerrainGraph | EditorKind::GenGraph => Icon::Network,
@@ -804,9 +807,8 @@ impl Default for Layout {
         };
         let right = {
             let view = b.area(View3d);
-            let (brushes, custom) = (b.area(Brushes), b.area(CustomBrushes));
-            let lower = b.column(0.6, brushes, custom);
-            b.column(0.45, view, lower)
+            let brushes = b.area(Brushes);
+            b.column(0.45, view, brushes)
         };
         let map = b.area(Map);
         let views = b.row(0.7, map, right);

@@ -312,7 +312,7 @@ impl BrushLibrary {
     }
 
     /// Delete the group of folder `dir`: its brushes go to Massif's own
-    /// group (Custom Brushes), under names not taken there, then its
+    /// group (Your brushes), under names not taken there, then its
     /// folder goes. Returns how many brushes moved.
     pub fn delete_group(&self, dir: &Path) -> std::io::Result<usize> {
         let own = self.own_subfolder(dir)?;
@@ -348,7 +348,7 @@ impl BrushLibrary {
     }
 
     /// Massif's brushes folder, when `dir` is a folder below it (not the
-    /// folder itself, which is the group Custom Brushes).
+    /// folder itself, which is the group Your brushes).
     fn own_subfolder(&self, dir: &Path) -> std::io::Result<PathBuf> {
         let own = self.own_dir.clone().ok_or_else(|| std::io::Error::other("no folder for brushes"))?;
         if dir == own || !dir.starts_with(&own) {
@@ -603,7 +603,7 @@ fn load(own: Option<&Path>, foreign: &[(String, PathBuf)]) -> Loaded {
     let mut groups = Vec::new();
     let mut errors = Vec::new();
     if let Some(own) = own {
-        load_group(own, "Custom Brushes".to_owned(), true, false, "", &mut groups, &mut errors);
+        load_group(own, "Your brushes".to_owned(), true, false, "", &mut groups, &mut errors);
     }
     for (label, dir) in foreign {
         load_group(dir, label.clone(), false, false, &format!(" ({label})"), &mut groups, &mut errors);
@@ -784,7 +784,7 @@ mod tests {
         lib.load_now();
         assert!(lib.errors.is_empty(), "{:?}", lib.errors);
         let names: Vec<&str> = lib.groups.iter().map(|g| g.name.as_str()).collect();
-        assert_eq!(names, ["Custom Brushes", "Empty", "Rocks", "WorldPainter"]);
+        assert_eq!(names, ["Your brushes", "Empty", "Rocks", "WorldPainter"]);
         let own_group = &lib.groups[0];
         assert!(own_group.writable);
         let brushes: Vec<&str> = own_group.entries.iter().map(|e| e.name.as_str()).collect();

@@ -61,6 +61,9 @@ pub struct StructureSettings {
     /// What a click places: a village of the village settings' theme, or
     /// the game's structure `kind`.
     pub village: bool,
+    /// A schematic placed rather than the game's structure `kind`: a
+    /// Workshop package's or the user's own.
+    pub schematic: Option<PathBuf>,
     /// The structure placed that is selected on the map (its number).
     #[serde(skip)]
     pub selected: Option<u32>,
@@ -70,7 +73,7 @@ pub struct StructureSettings {
 
 impl Default for StructureSettings {
     fn default() -> Self {
-        Self { kind: "stronghold".into(), seed: 1, turn: None, depths: Vec::new(), flatten: true, village: true, selected: None, rt: Runtime::default() }
+        Self { kind: "stronghold".into(), seed: 1, turn: None, depths: Vec::new(), flatten: true, village: true, schematic: None, selected: None, rt: Runtime::default() }
     }
 }
 
@@ -102,11 +105,55 @@ impl StructureSettings {
         vanilla::Request { kind, at: [x, y, z], turn: self.turn, seed: self.seed, flatten: self.flatten && kind.flattens, id }
     }
 
-    /// The recipe of the game's structure a click at `(x, z)` places.
+    /// The recipe of the game's structure (or the schematic) a click at
+    /// `(x, z)` places.
     pub fn recipe(&self, x: i32, z: i32) -> Recipe {
+        if let Some(file) = &self.schematic {
+            return Recipe::Schematic { file: file.to_string_lossy().into_owned(), at: [x, 0, z], turn: self.turn, seed: self.seed, flatten: self.flatten };
+        }
         let kind = self.kind();
         Recipe::Game { kind: kind.id.to_owned(), at: [x, self.depth(kind).unwrap_or(0), z], turn: self.turn, seed: self.seed, flatten: self.flatten && kind.flattens }
     }
+}
+
+/// The quarter turns a schematic is placed at: the one set, else drawn.
+pub fn schematic_turn(turn: Option<u8>, seed: u64) -> u8 {
+    turn.unwrap_or((seed % 4) as u8)
+}
+
+/// A schematic's name: the one it gives itself, else its file's
+/// (`trapper-cabin.schem` is "Trapper cabin").
+pub fn schematic_name(file: &std::path::Path) -> String {
+    match schematic_def(file) {
+        Ok(d) if !d.name.is_empty() => d.name.clone(),
+        _ => file_name_of(file),
+    }
+}
+
+fn file_name_of(file: &std::path::Path) -> String {
+    let stem = file.file_stem().map(|s| s.to_string_lossy().replace(['-', '_'], " ")).unwrap_or_default();
+    let mut c = stem.trim().chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// The schematic of `file`, read once and kept.
+pub fn schematic_def(file: &std::path::Path) -> Result<Arc<massif_core::objects::ObjectDef>, String> {
+    static CACHE: Mutex<Vec<(PathBuf, Arc<massif_core::objects::ObjectDef>)>> = Mutex::new(Vec::new());
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, d)) = cache.iter().find(|(p, _)| p == file) {
+        return Ok(d.clone());
+    }
+    let mut def = massif_objects::read(file).map_err(|e| e.to_string())?.object;
+    // Named after its file when it does not name itself.
+    if file.file_stem().is_some_and(|s| s.to_string_lossy() == def.name) || def.name.is_empty() {
+        def.name = file_name_of(file);
+    }
+    let def = Arc::new(def);
+    if cache.len() > 64 {
+        cache.remove(0);
+    }
+    cache.push((file.to_path_buf(), def.clone()));
+    Ok(def)
 }
 
 /// What a recipe of the game's structure asks for, numbered `id`.
@@ -225,10 +272,13 @@ impl Runtime {
 
     /// The click waiting to be built, once the game's files are read and
     /// nothing else is being built.
-    pub fn take_pending(&self) -> Option<(Recipe, Option<u32>, Arc<Library>)> {
+    pub fn take_pending(&self) -> Option<(Recipe, Option<u32>, Option<Arc<Library>>)> {
         let mut inner = self.lock();
-        let lib = inner.library.clone()?;
         if inner.busy {
+            return None;
+        }
+        let lib = inner.library.clone();
+        if lib.is_none() && !matches!(inner.pending, Some((Recipe::Schematic { .. }, _))) {
             return None;
         }
         let (recipe, replace) = inner.pending.take()?;
@@ -292,6 +342,10 @@ impl Runtime {
     /// around the column clicked: worked out on flat land on another
     /// thread, `None` until they are.
     fn layout(&self, ctx: &egui::Context, settings: &StructureSettings) -> Option<Arc<Vec<BBox>>> {
+        if let Some(file) = &settings.schematic {
+            let def = schematic_def(file).ok()?;
+            return Some(Arc::new(vec![massif_structures::schematic::footprint(&def, schematic_turn(settings.turn, settings.seed))]));
+        }
         let kind = settings.kind();
         let key: LayoutKey = (kind.id.to_owned(), settings.seed, settings.turn, settings.depth(kind));
         let mut inner = self.lock();
@@ -396,6 +450,11 @@ fn place(doc: &Document, tools: &mut ToolState, x: i32, z: i32, rect: Option<mas
         return Some(tr!("Building the village…").to_owned());
     }
     let settings = &tools.structure;
+    if let Some(file) = &settings.schematic {
+        let name = schematic_name(file);
+        settings.rt.lock().pending = Some((settings.recipe(x, z), None));
+        return Some(tr!("Placing {name}…", name));
+    }
     let kind = settings.kind();
     let mut inner = settings.rt.lock();
     if let Some(e) = &inner.error {
@@ -420,7 +479,7 @@ pub fn fill_selection(doc: &Document, tools: &mut ToolState) -> Feedback {
 pub fn redo(tools: &mut ToolState, id: u32, recipe: Recipe) {
     match &recipe {
         Recipe::Village { .. } => tools.village.rt.ask(VillageJob { recipe, mask: None, replace: Some(id) }),
-        Recipe::Game { .. } => tools.structure.rt.lock().pending = Some((recipe, Some(id))),
+        Recipe::Game { .. } | Recipe::Schematic { .. } => tools.structure.rt.lock().pending = Some((recipe, Some(id))),
     }
 }
 
@@ -946,7 +1005,7 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
                 let seed = r.seed().wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(1) % 1_000_000;
                 match r {
                     Recipe::Village { .. } => tools.structure.rt.regenerate(s.id, r.with_seed(seed)),
-                    Recipe::Game { .. } => redo(tools, s.id, r.with_seed(seed)),
+                    Recipe::Game { .. } | Recipe::Schematic { .. } => redo(tools, s.id, r.with_seed(seed)),
                 }
             }
             if button(ui, theme::with_icon(Icon::Trash2, tr!("Take it away"))).clicked() {
@@ -983,7 +1042,7 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
                 }
                 hint(ui, tr!("Drag it to move it, its corners to resize it: it is built again."));
             }
-            Some(Recipe::Game { .. }) => hint(ui, tr!("Drag it to move it.")),
+            Some(Recipe::Game { .. } | Recipe::Schematic { .. }) => hint(ui, tr!("Drag it to move it.")),
             None => hint(ui, tr!("Placed before it could be moved: take it away and place it again to move it.")),
         }
     }
@@ -1034,23 +1093,11 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
     // The other list folded away while a village is picked, so that its
     // settings come close under the list.
     if village_now {
-        if button(ui, theme::with_icon(Icon::Castle, tr!("The game's structures…"))).clicked() {
+        if button(ui, theme::with_icon(Icon::Castle, tr!("Structures…"))).clicked() {
             tools.structure.village = false;
         }
     } else {
-        section(ui, Icon::Castle, tr!("The game's structures"));
-        well(ui, |ui| {
-        for (group, title) in [(Group::Surface, tn!("On the land")), (Group::Water, tn!("In the water")), (Group::Underground, tn!("Underground")), (Group::Nether, tn!("From the Nether"))] {
-            ui.label(egui::RichText::new(crate::i18n::tr_name(title)).small().weak());
-            for k in KINDS.iter().filter(|k| k.group == group) {
-                let on = !tools.structure.village && k.id == tools.structure.kind;
-                if ui.add(egui::Button::selectable(on, crate::i18n::tr_name(k.name)).frame_when_inactive(false).truncate()).clicked() {
-                    tools.structure.village = false;
-                    tools.structure.kind = k.id.to_owned();
-                }
-            }
-        }
-        });
+        structure_list(ui, tools);
     }
 
     // How: the settings of what a click places.
@@ -1079,6 +1126,23 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
                 tools.structure.rt.say(n);
             }
         }
+    } else if tools.structure.schematic.is_some() {
+        let s = &mut tools.structure;
+        well(ui, |ui| {
+            row(ui, tr!("Turn"), |ui| {
+                let label = |t: Option<u8>| t.map_or_else(|| tr!("Any").to_owned(), |t| format!("{}°", t as u32 * 90));
+                combo("schematic turn").selected_text(label(s.turn)).width((ui.available_width() * 0.62).min(190.0)).show_ui(ui, |ui| {
+                    for t in [None, Some(0), Some(1), Some(2), Some(3)] {
+                        if ui.selectable_label(s.turn == t, label(t)).clicked() {
+                            s.turn = t;
+                        }
+                    }
+                });
+            });
+        });
+        checkbox(ui, &mut s.flatten, tr!("Flatten the land under it"));
+        hint(ui, tr!("Placed on the land clicked, its bottom layer set into the ground."));
+        hint(ui, tr!("Click on the map or in the 3D view to place it."));
     } else {
         let s = &mut tools.structure;
         let kind = s.kind();
@@ -1125,7 +1189,7 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
         (inner.loading, inner.error.clone(), inner.busy || inner.pending.is_some(), inner.note.clone())
     };
     let village_busy = tools.village.rt.is_busy() || tools.structure.rt.regen_waiting();
-    let needs_game = !tools.structure.village || tools.village.theme.0.is_empty();
+    let needs_game = if tools.structure.village { tools.village.theme.0.is_empty() } else { tools.structure.schematic.is_none() };
     if loading && needs_game {
         hint(ui, tr!("Reading the game's structures…"));
     }
@@ -1171,6 +1235,214 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
             }
         });
     }
+}
+
+/// A section of the Structure tool's list: some of the game's structures,
+/// a structures package installed from the Workshop, or a folder of the
+/// user's own schematics.
+pub struct ListSection {
+    pub key: String,
+    pub icon: Icon,
+    pub title: String,
+    /// The game's structures (by key) or the schematics (files).
+    pub game: Vec<&'static Kind>,
+    pub files: Vec<PathBuf>,
+    /// A folder of the user's own, below their structures folder.
+    pub own: Option<PathBuf>,
+}
+
+/// The user's own structures: schematics put in Massif's `structures`
+/// folder, each folder in it a section of its own.
+pub fn own_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("MASSIF_STRUCTURES_DIR") {
+        return Some(PathBuf::from(d));
+    }
+    eframe::storage_dir("massif").map(|d| d.join("structures"))
+}
+
+fn is_schematic(p: &std::path::Path) -> bool {
+    p.extension().and_then(|x| x.to_str()).is_some_and(|x| massif_objects::EXTENSIONS.contains(&x.to_ascii_lowercase().as_str()))
+}
+
+/// The schematics directly in `dir`, by name.
+fn schematics_in(dir: &std::path::Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file() && is_schematic(p)).collect();
+    out.sort_by_key(|p| p.to_string_lossy().to_lowercase());
+    out
+}
+
+/// Every section of the list, in their own order: the game's, then the
+/// Workshop's packages, then the user's folders. Read from the disk at
+/// most every two seconds.
+pub fn list_sections() -> Arc<Vec<ListSection>> {
+    if let Some((at, list)) = LIST.with(|l| l.borrow().clone())
+        && at.elapsed() < std::time::Duration::from_secs(2)
+    {
+        return list;
+    }
+    let mut out = Vec::new();
+    for (group, title) in [(Group::Surface, tn!("On the land")), (Group::Water, tn!("In the water")), (Group::Underground, tn!("Underground")), (Group::Nether, tn!("From the Nether"))] {
+        let game = KINDS.iter().filter(|k| k.group == group).collect();
+        out.push(ListSection { key: format!("game:{title}"), icon: Icon::Castle, title: crate::i18n::tr_name(title).to_owned(), game, files: Vec::new(), own: None });
+    }
+    for p in crate::workshop::installed(massif_core::package::Kind::Structure) {
+        let files = crate::workshop::schematics_of(&p.dir);
+        out.push(ListSection { key: format!("pkg:{}", p.id), icon: Icon::Package, title: p.name.clone(), game: Vec::new(), files, own: None });
+    }
+    if let Some(root) = own_dir() {
+        let files = schematics_in(&root);
+        if !files.is_empty() {
+            out.push(ListSection { key: "own".into(), icon: Icon::Folder, title: tr!("Your structures").to_owned(), game: Vec::new(), files, own: None });
+        }
+        let mut subs: Vec<PathBuf> = std::fs::read_dir(&root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        subs.sort_by_key(|p| p.to_string_lossy().to_lowercase());
+        for d in subs {
+            let title = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            out.push(ListSection { key: format!("dir:{title}"), icon: Icon::Folder, title, game: Vec::new(), files: schematics_in(&d), own: Some(d) });
+        }
+    }
+    let list = Arc::new(out);
+    LIST.with(|l| *l.borrow_mut() = Some((std::time::Instant::now(), list.clone())));
+    list
+}
+
+thread_local! {
+    /// The list as last read, and when (the interface reads it on its one
+    /// thread; tests side by side keep their own).
+    #[allow(clippy::type_complexity)]
+    static LIST: std::cell::RefCell<Option<(std::time::Instant, Arc<Vec<ListSection>>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Read the list from the disk again at its next use (a package
+/// installed or removed, structures added).
+pub fn refresh_list() {
+    LIST.with(|l| *l.borrow_mut() = None);
+}
+
+/// What a click places, in sections the user orders and folds: the
+/// game's structures, each structures package installed from the
+/// Workshop, the user's own schematics; then the commands for these.
+fn structure_list(ui: &mut Ui, tools: &mut ToolState) {
+    use crate::asset_sections::{Header, header};
+    use crate::panels::hint;
+    use crate::widgets::{button, well};
+    let list = list_sections();
+    let keys: Vec<String> = list.iter().map(|s| s.key.clone()).collect();
+    let shown = tools.structure_sections.arrange(&keys);
+    let mut note = None;
+    for (at, key) in shown.iter().enumerate() {
+        let Some(sec) = list.iter().find(|s| s.key == *key) else { continue };
+        if tools.structure_sections.is_hidden(key) {
+            continue;
+        }
+        let h = Header { key, icon: sec.icon, title: &sec.title, count: sec.game.len() + sec.files.len(), renamable: false, deletable: false, arrange: false };
+        header(ui, "structures", &h, at, shown.len(), &mut tools.structure_sections);
+        if !tools.structure_sections.is_open(key) {
+            continue;
+        }
+        well(ui, |ui| {
+            for k in &sec.game {
+                let on = !tools.structure.village && tools.structure.schematic.is_none() && k.id == tools.structure.kind;
+                if ui.add(egui::Button::selectable(on, crate::i18n::tr_name(k.name)).frame_when_inactive(false).truncate()).clicked() {
+                    tools.structure.village = false;
+                    tools.structure.schematic = None;
+                    tools.structure.kind = k.id.to_owned();
+                }
+            }
+            for f in &sec.files {
+                let on = !tools.structure.village && tools.structure.schematic.as_ref() == Some(f);
+                if ui.add(egui::Button::selectable(on, schematic_name(f)).frame_when_inactive(false).truncate()).clicked() {
+                    tools.structure.village = false;
+                    tools.structure.schematic = Some(f.clone());
+                }
+            }
+            if sec.game.is_empty() && sec.files.is_empty() {
+                hint(ui, tr!("No schematics here yet."));
+            }
+        });
+    }
+    ui.horizontal_wrapped(|ui| {
+        if button(ui, theme::with_icon(Icon::LayoutGrid, tr!("Asset Library…"))).on_hover_text(tr!("Order, hide and rename these sections")).clicked() {
+            tools.open_library = Some(crate::asset_library::Tab::Structures);
+        }
+        if button(ui, theme::with_icon(Icon::Plus, tr!("Add structures…"))).on_hover_text(tr!("Schematics (.schem, .schematic, .nbt, .litematic…), copied into your structures folder")).clicked()
+            && let Some(files) = rfd::FileDialog::new().set_title(tr!("Add structures")).add_filter(tr!("Schematics"), &massif_objects::EXTENSIONS).pick_files()
+        {
+            note = Some(match add_files(&files) {
+                Ok(n) => trn!("Added {n} structure", "Added {n} structures", n = n),
+                Err(e) => tr!("Could not add the structures: {e}", e),
+            });
+        }
+        if button(ui, theme::with_icon(Icon::FolderOpen, tr!("Open the folder"))).clicked()
+            && let Some(dir) = own_dir()
+        {
+            let _ = std::fs::create_dir_all(&dir);
+            if let Err(e) = crate::jobs::open_folder(&dir) {
+                note = Some(tr!("Could not open the structures folder: {e}", e));
+            }
+        }
+    });
+    if let Some(n) = note {
+        refresh_list();
+        tools.structure.rt.say(n);
+    }
+}
+
+/// Copy schematics into the user's structures folder, under names not
+/// taken there.
+fn add_files(files: &[PathBuf]) -> std::io::Result<usize> {
+    let dir = own_dir().ok_or_else(|| std::io::Error::other("no folder for structures"))?;
+    std::fs::create_dir_all(&dir)?;
+    let mut n = 0;
+    for f in files.iter().filter(|f| is_schematic(f)) {
+        let Some(name) = f.file_name() else { continue };
+        let mut to = dir.join(name);
+        let mut k = 2;
+        while to.exists() {
+            let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let ext = f.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            to = dir.join(format!("{stem} {k}.{ext}"));
+            k += 1;
+        }
+        std::fs::copy(f, &to)?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+pub fn rename_folder(dir: &std::path::Path, name: &str) -> std::io::Result<PathBuf> {
+    let name = name.trim();
+    if name.is_empty() || name.contains(['/', '\\', ':']) || name.starts_with('.') {
+        return Err(std::io::Error::other(tr!("a folder name cannot be empty or contain / \\ :")));
+    }
+    let to = dir.with_file_name(name);
+    if to.exists() {
+        return Err(std::io::Error::other(tr!("there is already a folder called “{name}”", name)));
+    }
+    std::fs::rename(dir, &to)?;
+    Ok(to)
+}
+
+/// Delete one of the user's folders: its schematics go up into their
+/// structures folder first, none is deleted.
+pub fn delete_folder(dir: &std::path::Path) -> std::io::Result<usize> {
+    let up = dir.parent().ok_or_else(|| std::io::Error::other("no folder above"))?.to_path_buf();
+    let files = schematics_in(dir);
+    let n = files.len();
+    for f in files {
+        let Some(name) = f.file_name() else { continue };
+        let mut to = up.join(name);
+        let mut k = 2;
+        while to.exists() {
+            let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let ext = f.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            to = up.join(format!("{stem} {k}.{ext}"));
+            k += 1;
+        }
+        std::fs::rename(&f, &to)?;
+    }
+    std::fs::remove_dir(dir)?;
+    Ok(n)
 }
 
 /// Draw over the map: each structure placed (the selected one with its
@@ -1268,8 +1540,11 @@ pub fn draw(ctx: &egui::Context, painter: &egui::Painter, canvas: Rect, screen: 
     if let Some(a) = all {
         let r = rect_of(&a, x, z);
         painter.rect_stroke(r, 0.0, Stroke::new(1.5, Color32::from_black_alpha(140)), StrokeKind::Outside);
-        let kind = tools.structure.kind();
-        let size = format!("{} · {} × {} × {}", crate::i18n::tr_name(kind.name), a.span(0), a.span(2), a.span(1));
+        let name = match &tools.structure.schematic {
+            Some(file) => schematic_name(file),
+            None => crate::i18n::tr_name(tools.structure.kind().name).to_owned(),
+        };
+        let size = format!("{} · {} × {} × {}", name, a.span(0), a.span(2), a.span(1));
         label(painter, pos2(r.left(), r.bottom() + 4.0), &size);
     }
     let _ = zoom;

@@ -325,8 +325,6 @@ enum Readme {
 pub enum Use {
     /// Open a copy of a map package's map.
     OpenMap(PathBuf),
-    /// Read a structures package's schematics into a new object layer.
-    Structures(Vec<PathBuf>),
 }
 
 /// The schematics of a structures package, sorted.
@@ -1130,35 +1128,25 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
 }
 
 /// Where an installed package is used, and the one thing to do with it
-/// from here when there is one: open a map, add structures.
+/// from here when there is one: open a map.
 fn use_ui(ui: &mut Ui, w: &mut Workshop, e: &massif_packages::Entry) {
     let pal = Palette::of(ui);
     let m = &e.manifest;
     let where_ = match m.kind {
-        Kind::BrushPack => crate::i18n::fill(tr!("In World’s brushes, in the group “{name}”."), &[("name", &m.name)]),
+        Kind::BrushPack => crate::i18n::fill(tr!("In the Brushes panel, in the section “{name}”."), &[("name", &m.name)]),
         Kind::TreePack | Kind::MaterialPack => tr!("In World ▸ Packs: add its layers and terrains to the map.").to_owned(),
         Kind::Preset => tr!("In World ▸ Pattern ▸ Preset, under its name.").to_owned(),
         Kind::GraphTemplate => tr!("On the Terrain side: its composites in the Node Library, its graphs among the Library’s examples, From the Workshop.").to_owned(),
         Kind::Map => tr!("Opened as a copy: the package stays as it was installed.").to_owned(),
-        Kind::Structure => tr!("Its schematics go into a new object layer, to place on the map with the Objects tool.").to_owned(),
+        Kind::Structure => crate::i18n::fill(tr!("In the Structure tool’s list, in the section “{name}”: pick one and click on the map."), &[("name", &m.name)]),
         _ => return,
     };
     ui.horizontal_wrapped(|ui| {
-        match m.kind {
-            Kind::Map => {
-                let file = e.dir.join("map.massif");
-                if ui.add_enabled(file.is_file(), theme::primary_button(ui, tr!("Open the map"))).clicked() {
-                    w.wanted = Some(Use::OpenMap(file));
-                }
+        if m.kind == Kind::Map {
+            let file = e.dir.join("map.massif");
+            if ui.add_enabled(file.is_file(), theme::primary_button(ui, tr!("Open the map"))).clicked() {
+                w.wanted = Some(Use::OpenMap(file));
             }
-            Kind::Structure => {
-                let files = schematics_of(&e.dir);
-                let label = crate::i18n::fill(tr!("Add {n} structures to the map"), &[("n", &files.len())]);
-                if ui.add_enabled(!files.is_empty(), theme::primary_button(ui, &label)).clicked() {
-                    w.wanted = Some(Use::Structures(files));
-                }
-            }
-            _ => {}
         }
         ui.label(RichText::new(where_).size(12.0).color(pal.weak));
     });
