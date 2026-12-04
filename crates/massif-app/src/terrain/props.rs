@@ -1076,16 +1076,43 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                         _ => {}
                     }
                 } else {
+                    // A node's kind or style: the presets installed for it
+                    // from the Workshop after its own choices.
+                    let node = p.graph.nodes.get(id);
+                    let presets = match (q.name, node) {
+                        ("kind" | "style" | "preset", Some(n)) => crate::workshop::presets(base_kind(&n.kind)),
+                        _ => Vec::new(),
+                    };
+                    let shown = presets.iter().position(|pr| pr.params.iter().all(|(name, v)| node.and_then(|n| n.params.get(name)) == Some(v)));
                     let mut k = *i;
-                    widgets::combo(format!("terrain {id}.{}", q.name)).width(width).selected_text(labels.get(*i).copied().unwrap_or("")).show_ui(ui, |ui| {
+                    let (mut chose, mut preset) = (false, None);
+                    let current = shown.map_or_else(|| labels.get(*i).copied().unwrap_or("").to_owned(), |s| presets[s].label.clone());
+                    widgets::combo(format!("terrain {id}.{}", q.name)).width(width).selected_text(current).show_ui(ui, |ui| {
                         for (j, l) in labels.iter().enumerate() {
                             let r = ui.selectable_value(&mut k, j, *l);
+                            chose |= r.clicked();
                             if !options[j].help.is_empty() {
                                 r.on_hover_text(super::text::name(options[j].help));
                             }
                         }
+                        if !presets.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(egui::RichText::new(t!("From the Workshop").to_uppercase()).size(10.5).color(pal.weak));
+                            for (j, pr) in presets.iter().enumerate() {
+                                let r = ui.selectable_label(shown == Some(j), &pr.label);
+                                let tip = if pr.help.is_empty() { pr.package.clone() } else { format!("{}\n{}", pr.help, pr.package) };
+                                if r.on_hover_text(tip).clicked() {
+                                    preset = Some(j);
+                                }
+                            }
+                        }
                     });
-                    if k != *i {
+                    if let Some(j) = preset {
+                        let ops = presets[j].params.iter().map(|(name, value)| Op::Set { node: id.to_owned(), param: name.clone(), value: value.clone() }).collect();
+                        if let Err(e) = p.ops(ops) {
+                            p.say(e, 0.0);
+                        }
+                    } else if k != *i || (chose && shown.is_some()) {
                         set(p, id, q, &Value::Choice(k));
                     }
                 }

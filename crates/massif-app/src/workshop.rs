@@ -92,6 +92,27 @@ pub struct InstalledPalette {
     pub blocks: Option<String>,
 }
 
+/// A preset of an installed node-graph package (`presets/<stem>.json`):
+/// named settings of one of Massif's nodes, offered in that node's first
+/// list (Volcano's Kind, say) under the package's name; picking it sets
+/// them all as one edit.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct InstalledPreset {
+    /// `workshop:<package id>/<file stem>`.
+    #[serde(skip)]
+    pub key: String,
+    /// The package's name.
+    #[serde(skip)]
+    pub package: String,
+    /// The node's type, as `family.name`.
+    pub node: String,
+    pub label: String,
+    #[serde(default)]
+    pub help: String,
+    /// The settings it sets, by name.
+    pub params: serde_json::Map<String, serde_json::Value>,
+}
+
 fn stops<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(f64, String)>, D::Error> {
     #[derive(serde::Deserialize)]
     struct Stop {
@@ -138,6 +159,7 @@ struct Snapshot {
     extensions: Vec<InstalledExtension>,
     composites: Vec<InstalledComposite>,
     palettes: Vec<InstalledPalette>,
+    presets: Vec<InstalledPreset>,
     graphs: Vec<InstalledGraph>,
     /// The Pattern tool's grounds of the preset packages, by package name.
     patterns: Vec<(String, Vec<crate::tools::PatternPreset>)>,
@@ -189,6 +211,25 @@ fn read_palettes(items: &[Installed]) -> Vec<InstalledPalette> {
         for f in json_files(&i.dir.join("palettes"), ".json") {
             let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("palette").to_owned();
             match std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<InstalledPalette>(&b).map_err(|e| e.to_string())) {
+                Ok(mut p) => {
+                    p.key = format!("workshop:{}/{stem}", i.id);
+                    p.package = i.name.clone();
+                    out.push(p);
+                }
+                Err(e) => log::warn!("{}: {e}", f.display()),
+            }
+        }
+    }
+    out
+}
+
+/// The node presets of the node-graph packages installed.
+fn read_presets(items: &[Installed]) -> Vec<InstalledPreset> {
+    let mut out = Vec::new();
+    for i in items.iter().filter(|i| i.kind == Kind::GraphTemplate) {
+        for f in json_files(&i.dir.join("presets"), ".json") {
+            let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("preset").to_owned();
+            match std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<InstalledPreset>(&b).map_err(|e| e.to_string())) {
                 Ok(mut p) => {
                     p.key = format!("workshop:{}/{stem}", i.id);
                     p.package = i.name.clone();
@@ -281,7 +322,7 @@ pub fn refresh_installed(store: &Store) {
         })
         .collect();
     let pictures: HashMap<String, PathBuf> = entries.iter().filter_map(|e| e.manifest.previews.first().or(e.manifest.icon.as_ref()).map(|p| (e.manifest.id.as_str().to_owned(), e.dir.join(p)))).filter(|(_, p)| p.is_file()).collect();
-    let snap = Snapshot { composites: read_composites(&items, &pictures), palettes: read_palettes(&items), graphs: read_graphs(&entries), patterns: read_patterns(&items), items, extensions };
+    let snap = Snapshot { composites: read_composites(&items, &pictures), palettes: read_palettes(&items), presets: read_presets(&items), graphs: read_graphs(&entries), patterns: read_patterns(&items), items, extensions };
     #[cfg(not(test))]
     {
         *INSTALLED.write().unwrap_or_else(|e| e.into_inner()) = Some(snap);
@@ -346,6 +387,11 @@ pub fn composites() -> Vec<InstalledComposite> {
 /// The SatMap palettes of the node graphs installed.
 pub fn palettes() -> Vec<InstalledPalette> {
     snapshot().palettes
+}
+
+/// The presets installed for nodes of type `node`.
+pub fn presets(node: &str) -> Vec<InstalledPreset> {
+    snapshot().presets.into_iter().filter(|p| p.node == node).collect()
 }
 
 /// The whole graphs of the node graphs installed.

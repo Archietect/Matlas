@@ -30,6 +30,7 @@ const KINDS: &[Choice] = &[
     Choice { value: "shield", label: "Shield", help: "Broad and gentle, its top a wide dome with a pit: Mauna Loa." },
     Choice { value: "caldera", label: "Caldera", help: "A volcano whose top fell in: a wide, flat-floored crater ringed by cliffs: Crater Lake." },
     Choice { value: "cinder", label: "Cinder cone", help: "A small, straight-sided cone with a deep crater." },
+    Choice { value: "collapsed", label: "Collapsed caldera", help: "A caldera worn by time: an irregular, notched rim, steep walls down to a flat floor, deep gullies between sharp ridges outside." },
 ];
 
 pub static VOLCANO: NodeSpec = NodeSpec {
@@ -40,16 +41,19 @@ pub static VOLCANO: NodeSpec = NodeSpec {
     help: "Place each volcano on the viewer with its height and radius. The kind sets its profile; Crater is the crater's width as a share of the radius (a caldera's is wider), Crater depth how far below the rim its floor lies. Gullies are the channels old flows cut down the flanks; Cones adds smaller vents on them. On an island, take the Max with the sea floor.",
     keywords: &["volcano", "crater", "caldera", "cone", "lava", "shield", "fuji", "etna"],
     inputs: &[],
-    outputs: &[height_out("The volcanoes over Base."), MASK_OUT],
+    outputs: &[height_out("The volcanoes over Base."), MASK_OUT, PortSpec::new("water", "Water", PortKind::Height, "The crater lake's surface where Lake fills it, in blocks; well under the ground elsewhere.")],
     params: &[
         ParamSpec::points("volcanoes", "Volcanoes", VOLCANO_FIELDS, 16, "The volcanoes, placed on the viewer, each with its height and radius."),
         ParamSpec::choice("kind", "Kind", KINDS, "strato", "The kind of volcano: its profile and its crater."),
         BASE,
+        ParamSpec::float("size", "Size", Unit::Ratio, 1.0, 0.05, 4.0, "How large every volcano is drawn: its radius times this.").soft(0.1, 1.5),
         ParamSpec::float("crater", "Crater", Unit::Ratio, 0.1, 0.0, 0.6, "How wide the crater is, as a share of the radius (a caldera's is at least 0.3).").section(Section::Shape),
         ParamSpec::float("crater_depth", "Crater depth", Unit::Blocks, 35.0, 0.0, 1024.0, "How far below the rim the crater's floor lies, in blocks.").soft(0.0, 200.0).section(Section::Shape),
         ParamSpec::float("gullies", "Gullies", Unit::Ratio, 0.5, 0.0, 1.0, "How deeply channels cut the flanks.").section(Section::Shape),
         ParamSpec::int("gully_count", "Gully count", 14, 3, 96, "How many channels run down each volcano.").section(Section::Shape),
         ParamSpec::int("cones", "Cones", 3, 0, 16, "How many smaller cones stand on each volcano's flanks.").section(Section::Shape),
+        ParamSpec::float("erosion", "Erosion", Unit::Ratio, 0.0, 0.0, 1.0, "How worn the flanks are: deeper gullies and sharper ridges between them.").section(Section::Shape),
+        ParamSpec::float("lake", "Lake", Unit::Blocks, 0.0, 0.0, 1024.0, "How deep the water stands over the crater's floor, in blocks (0: dry); its surface comes out of Water, for the Map's Water.").soft(0.0, 120.0).section(Section::Shape),
         ROUGHNESS,
         ParamSpec::seed(),
     ],
@@ -67,6 +71,76 @@ fn volcano_profile(kind: &str, u: f32) -> f32 {
     }
 }
 
+/// Noise read round a circle `cells` cells long at angle `a`: closes on
+/// itself where the angle wraps.
+fn round_noise(a: f64, cells: f64, s: u32) -> f32 {
+    let turn = cells / std::f64::consts::TAU;
+    noise2(turn * a.cos(), turn * a.sin() + 0.37, s)
+}
+
+/// A caldera's height (0–1 of its height) at `(dx, dz)` from its centre,
+/// in radii, and how far out it lies (0 centre, 1 foot): an irregular rim
+/// round a crater `crater` radii wide, its walls falling steeply to a flat
+/// floor `floor` high, talus at their feet; outer slopes cut by gullies
+/// that branch up toward the rim, sharp ridges between them. Made to look
+/// eroded with no Erosion node after it.
+fn caldera_at(dx: f64, dz: f64, crater: f32, floor: f32, gullies: f32, count: f32, s: u32) -> (f32, f32) {
+    let a = dz.atan2(dx);
+    let dist = dx.hypot(dz) as f32;
+    // The rim's outline: lobes and bays, not a circle.
+    let lobes = 0.11 * round_noise(a, 5.0, s ^ 0x11) + 0.06 * round_noise(a, 11.0, s ^ 0x12) + 0.025 * round_noise(a, 29.0, s ^ 0x13);
+    let cr = (crater * (1.0 + lobes)).clamp(0.05, 0.9);
+    // The rim's height: higher and lower stretches, a few notches.
+    let notch = smoothstep(0.45, 0.85, round_noise(a, 4.0, s ^ 0x21));
+    let rim = 1.0 - 0.09 * (0.5 + 0.5 * round_noise(a, 7.0, s ^ 0x22)) - 0.05 * (0.5 + 0.5 * round_noise(a, 19.0, s ^ 0x23)) - 0.12 * notch;
+    let floor = floor.min(rim - 0.02);
+    // Gullies: streaks along the slope, octave over octave, each finer one
+    // starting nearer the rim; read round the circle so that they close.
+    let gully_at = |base: f32, from: f32, to: f32, sharp: f32, salt: u32| -> f32 {
+        let mut g = 0.0;
+        let mut weight = 0.0;
+        let mut cells = base as f64;
+        let mut amp = 1.0f32;
+        for o in 0..5u32 {
+            let so = s ^ salt ^ o.wrapping_mul(0x9e37);
+            let wobble = 0.5 * noise1(dist as f64 * (5.0 + 4.0 * o as f64), so ^ 0x77) as f64 / (cells / std::f64::consts::TAU);
+            let n = round_noise(a + wobble, cells, so);
+            let streak = (1.0 - n.abs()).powf(sharp);
+            // Where along the slope this octave runs: the finest from
+            // nearer the top.
+            let reach = if to > from { smoothstep(from, to - (to - from) * 0.15 * o as f32, dist) } else { 1.0 };
+            g += amp * streak * reach;
+            weight += amp;
+            cells *= 2.0;
+            amp *= 0.62;
+        }
+        g / weight
+    };
+    if dist >= cr {
+        // Outside: concave slopes from the rim to the foot.
+        let t = ((dist - cr) / (1.0 - cr)).clamp(0.0, 1.0);
+        let mut v = rim * (1.0 - t).powf(1.7);
+        // Gullies deepest down the upper and middle slope.
+        // Few, wide valleys in V, sharp ridges between them.
+        let g = gully_at(count.max(8.0) * 0.6, cr, cr + 0.12, 1.6, 0x31);
+        let depth = gullies * 0.4 * t.powf(0.35) * (1.0 - t).powf(1.1);
+        v -= depth * g * rim;
+        (v.max(0.0), dist)
+    } else {
+        // Inside: the wall, from the rim down to the floor over a narrow
+        // band, steepest at the top, with talus at its foot; chutes cut it.
+        let wall = (0.13 + 0.05 * round_noise(a, 13.0, s ^ 0x41)) * cr;
+        let q = ((cr - dist) / wall).clamp(0.0, 1.0);
+        let mut v = floor + (rim - floor) * (1.0 - q).powf(2.4);
+        let chutes = gully_at(count.max(8.0) * 3.0, 0.0, 0.0, 5.0, 0x51);
+        v -= gullies * 0.35 * (rim - floor) * chutes * q.min(1.0 - q) * 2.0;
+        // Slumped blocks on the floor near the wall.
+        let slump = smoothstep(1.0, 1.6, (cr - dist) / wall) * (1.0 - smoothstep(1.6, 2.6, (cr - dist) / wall));
+        v += slump * 0.03 * (0.5 + 0.5 * round_noise(a, 23.0, s ^ 0x61)).powf(3.0);
+        (v.max(floor), dist)
+    }
+}
+
 fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let p = ctx.params;
     let seed = ctx.seed;
@@ -76,24 +150,27 @@ fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let given = p.points("volcanoes");
     let list: Vec<Point> = if given.is_empty() { vec![Point { x: 0.5, z: 0.5, values: vec![180.0, 800.0] }] } else { given.to_vec() };
     let crater = match kind {
-        "caldera" => p.f("crater").max(0.3),
+        "caldera" | "collapsed" => p.f("crater").max(0.3),
         "cinder" => p.f("crater").max(0.22),
         _ => p.f("crater"),
     };
     let depth = p.f("crater_depth");
-    let (gullies, count) = (p.f("gullies"), p.int("gully_count") as f32);
+    let erosion = p.f("erosion");
+    let (gullies, count) = ((p.f("gullies") * (1.0 + 2.0 * erosion)).min(3.0), p.int("gully_count") as f32);
+    let (scale, lake) = (p.f("size") as f64, p.f("lake"));
     let cones = p.int("cones") as u32;
     let roughness = p.f("roughness");
     let (x0, z0, x1, z1) = bounds(ctx);
     let near: Vec<(usize, f64, f64, f32, f64)> = list
         .iter()
         .enumerate()
-        .map(|(i, v)| (i, v.x * size, v.z * size, v.value(0) as f32, v.value(1)))
+        .map(|(i, v)| (i, v.x * size, v.z * size, v.value(0) as f32, v.value(1) * scale))
         .filter(|&(_, x, z, _, r)| x + r >= x0 && x - r <= x1 && z + r >= z0 && z - r <= z1)
         .collect();
     let relief = Relief::new(400.0, 0.5, 0.3, finest(ctx), seed);
+    let warps: Vec<Warp> = list.iter().enumerate().map(|(i, v)| Warp::new(v.value(1) * scale * 0.45, v.value(1) * scale * 0.035, mix32(seed ^ i as u32) ^ 0x3a1d)).collect();
     for (k, x, z) in samples(ctx) {
-        let (mut best, mut mask) = (0.0f32, 0.0f32);
+        let (mut best, mut mask, mut surface) = (0.0f32, 0.0f32, f32::NEG_INFINITY);
         for &(i, cx, cz, h, r) in &near {
             let s = mix32(seed ^ i as u32);
             let (dx, dz) = ((x - cx) / r, (z - cz) / r);
@@ -102,6 +179,22 @@ fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
                 continue;
             }
             let u = 1.0 - dist;
+            if kind == "collapsed" {
+                // Its own shape: an irregular rim, steep walls, a flat
+                // floor, gullied slopes (see `caldera_at`), its outline
+                // pushed about so that nothing in it is round.
+                let (wx, wz) = warps[i].at(x, z);
+                let floor = 1.0 - depth / h.max(1.0);
+                let (v, _) = caldera_at((wx - cx) / r, (wz - cz) / r, crater, floor, gullies, count, s);
+                best = best.max(h * v);
+                if lake > 0.0 && dist < crater * 1.2 {
+                    // The floor as `caldera_at` keeps it: under the rim's
+                    // lowest notch.
+                    surface = surface.max(base + h * floor.clamp(0.0, 0.72) + lake);
+                }
+                mask = mask.max(u);
+                continue;
+            }
             let mut v = volcano_profile(kind, u);
             // The crater: steep inner walls down to a flat floor.
             if crater > 0.0 && dist < crater * 1.15 {
@@ -110,6 +203,9 @@ fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
                 let inside = smoothstep(crater * 0.55, crater, dist);
                 let lip = if dist > crater { volcano_profile(kind, u).min(rim) } else { floor + (rim - floor) * inside };
                 v = lip;
+                if lake > 0.0 {
+                    surface = surface.max(base + h * floor.max(0.0) + lake);
+                }
             }
             // Channels down the flanks, strongest halfway down: noise read
             // round a circle `count` cells long, so that it closes on itself
@@ -136,6 +232,8 @@ fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         // mask of 0: exactly `best`), and is not made.
         out[0][k] = if mask > 0.0 { base + best * (1.0 + roughness * 0.3 * (relief.at(x, z) - 0.5) * mask) } else { base + best };
         out[1][k] = mask;
+        // The lake over the floor, where the ground is under its surface.
+        out[2][k] = if surface > out[0][k] { surface } else { out[0][k] - 64.0 };
     }
 }
 

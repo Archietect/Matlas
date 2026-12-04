@@ -12145,6 +12145,20 @@
               ],
               "x-unit": "blocks"
             },
+            "erosion": {
+              "default": 0.0,
+              "description": "How worn the flanks are: deeper gullies and sharper ridges between them.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Erosion",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
             "gullies": {
               "default": 0.5,
               "description": "How deeply channels cut the flanks.",
@@ -12175,7 +12189,8 @@
                 "strato",
                 "shield",
                 "caldera",
-                "cinder"
+                "cinder",
+                "collapsed"
               ],
               "title": "Kind",
               "x-options": [
@@ -12198,9 +12213,28 @@
                   "help": "A small, straight-sided cone with a deep crater.",
                   "label": "Cinder cone",
                   "value": "cinder"
+                },
+                {
+                  "help": "A caldera worn by time: an irregular, notched rim, steep walls down to a flat floor, deep gullies between sharp ridges outside.",
+                  "label": "Collapsed caldera",
+                  "value": "collapsed"
                 }
               ],
               "x-section": "main"
+            },
+            "lake": {
+              "default": 0.0,
+              "description": "How deep the water stands over the crater's floor, in blocks (0: dry); its surface comes out of Water, for the Map's Water. Usually 0 to 120.",
+              "maximum": 1024.0,
+              "minimum": 0.0,
+              "title": "Lake",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                120.0
+              ],
+              "x-unit": "blocks"
             },
             "roughness": {
               "default": 0.4,
@@ -12223,6 +12257,20 @@
               "title": "Seed",
               "type": "integer",
               "x-section": "detail"
+            },
+            "size": {
+              "default": 1.0,
+              "description": "How large every volcano is drawn: its radius times this. Usually 0.1 to 1.5.",
+              "maximum": 4.0,
+              "minimum": 0.05,
+              "title": "Size",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.1,
+                1.5
+              ],
+              "x-unit": "ratio"
             },
             "volcanoes": {
               "default": [],

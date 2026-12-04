@@ -600,17 +600,21 @@ Outputs:
 
 - `height` (height) — The volcanoes over Base.
 - `mask` (mask) — 1 on the landform, 0 around it.
+- `water` (height) — The crater lake's surface where Lake fills it, in blocks; well under the ground elsewhere.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
 | `volcanoes` | points | none | up to 16; each `x`, `z`, `height`, `radius` | The volcanoes, placed on the viewer, each with its height and radius. |
-| `kind` | choice | `strato` | `strato`, `shield`, `caldera`, `cinder` | The kind of volcano: its profile and its crater. `strato`: Steep and concave, a small crater at the top: Fuji, Etna. `shield`: Broad and gentle, its top a wide dome with a pit: Mauna Loa. `caldera`: A volcano whose top fell in: a wide, flat-floored crater ringed by cliffs: Crater Lake. `cinder`: A small, straight-sided cone with a deep crater. |
+| `kind` | choice | `strato` | `strato`, `shield`, `caldera`, `cinder`, `collapsed` | The kind of volcano: its profile and its crater. `strato`: Steep and concave, a small crater at the top: Fuji, Etna. `shield`: Broad and gentle, its top a wide dome with a pit: Mauna Loa. `caldera`: A volcano whose top fell in: a wide, flat-floored crater ringed by cliffs: Crater Lake. `cinder`: A small, straight-sided cone with a deep crater. `collapsed`: A caldera worn by time: an irregular, notched rim, steep walls down to a flat floor, deep gullies between sharp ridges outside. |
 | `base` | number | 70 | -2048 to 4096 blocks | The height of the ground around it, in blocks (0 to add it to another relief). Usually -64 to 320. |
+| `size` | number | 1 | 0.05 to 4 | How large every volcano is drawn: its radius times this. Usually 0.1 to 1.5. |
 | `crater` | number | 0.1 | 0 to 0.6 | How wide the crater is, as a share of the radius (a caldera's is at least 0.3). |
 | `crater_depth` | number | 35 | 0 to 1024 blocks | How far below the rim the crater's floor lies, in blocks. Usually 0 to 200. |
 | `gullies` | number | 0.5 | 0 to 1 | How deeply channels cut the flanks. |
 | `gully_count` | integer | 14 | 3 to 96 | How many channels run down each volcano. |
 | `cones` | integer | 3 | 0 to 16 | How many smaller cones stand on each volcano's flanks. |
+| `erosion` | number | 0 | 0 to 1 | How worn the flanks are: deeper gullies and sharper ridges between them. |
+| `lake` | number | 0 | 0 to 1024 blocks | How deep the water stands over the crater's floor, in blocks (0: dry); its surface comes out of Water, for the Map's Water. Usually 0 to 120. |
 | `roughness` | number | 0.4 | 0 to 1 | How much small relief it carries. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
