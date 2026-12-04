@@ -545,6 +545,11 @@ pub struct Column {
     pub up: u8,
     pub diag: u8,
     pub cliff: u8,
+    /// The neighbours whose land lies under its top block's top (bit k for
+    /// side k): the sides of its top block that show; `down2`, under the
+    /// top of the block under it.
+    pub down: u8,
+    pub down2: u8,
     pub terrain: TerrainId,
     /// A slab chosen by hand (the Smoothing brush), whatever the block.
     pub block: Option<BlockId>,
@@ -564,9 +569,18 @@ pub fn choose(c: &Column, may: ShapeSet, slab_layers: bool) -> Option<Piece> {
         8 => None,
         _ => Some(Piece { y: c.y1, kind: kind((e - 8).min(7)), replaces: false }),
     };
-    let height = if may.has(Shape::Layers) {
-        by_eighths(Kind::Layers)
-    } else if may.has(Shape::Slab) && slab_layers {
+    // By eighths, the piece of its own height is the land's surface: the
+    // top block's floor plus its eighths, one continuous surface with its
+    // neighbours'. Nothing of a step beside raises it (half a block of
+    // layers at a step's foot made bands across every slope), and a column
+    // whole to the eighth stays whole.
+    // A slab by eighths likewise keeps its own height, a step's stair
+    // only where the column is whole to the eighth.
+    if may.has(Shape::Layers) {
+        return by_eighths(Kind::Layers);
+    }
+    let eighths = may.has(Shape::Slab) && slab_layers;
+    let height = if eighths {
         by_eighths(Kind::Slab)
     } else if may.has(Shape::Slab) {
         // By halves: under its middle, a slab in its place; a quarter
@@ -596,8 +610,6 @@ pub fn choose(c: &Column, may: ShapeSet, slab_layers: bool) -> Option<Piece> {
             }
         } else if may.has(Shape::Slab) {
             on(Kind::Slab(4))
-        } else if may.has(Shape::Layers) {
-            on(Kind::Layers(4))
         } else {
             None
         }
@@ -619,10 +631,25 @@ pub fn choose(c: &Column, may: ShapeSet, slab_layers: bool) -> Option<Piece> {
     // A piece of its own height wins, unless it lies on the column where a
     // step's piece would (the step shapes the foot better).
     match (height, step) {
-        (Some(h), Some(s)) if !h.replaces => Some(s.max_by_height(h)),
+        (Some(h), Some(s)) if !h.replaces && !eighths => Some(s.max_by_height(h)),
         (Some(h), _) => Some(h),
         (None, s) => s,
     }
+}
+
+/// The whole blocks of a column smoothed with layers made eight layers
+/// (`Kind::Layers(8)`, a whole block of them), from the top: its top block
+/// where a side of it shows (the land beside lower) and its own layers do
+/// not take its place, the block under it where a side of that one shows.
+/// The layers then wrap the step as well as cover its top, as WorldPainter
+/// lays its smooth covers (up to a block and a half of them on a gentle
+/// slope), and no side of a whole block shows a band at every whole block
+/// of a slope.
+pub fn sheath(c: &Column, may: ShapeSet) -> [Option<i32>; 2] {
+    if !may.has(Shape::Layers) {
+        return [None, None];
+    }
+    [(c.down != 0 && c.eighths >= 8).then_some(c.y1 - 1), (c.down2 != 0).then_some(c.y1 - 2)]
 }
 
 impl Piece {
@@ -689,35 +716,42 @@ pub fn plan_tile(dim: &Dimension, settings: &SmoothSettings, pos: TilePos) -> Ve
             let h = here.top.get(i);
             let y1 = crate::compose::block_top(h);
             let eighths = ((h - (y1 - 1) as f32) * 8.0).round().clamp(4.0, 12.0) as u8;
-            let (mut up, mut diag, mut cliff) = (0u8, 0u8, 0u8);
+            let (mut up, mut diag, mut cliff, mut down, mut down2) = (0u8, 0u8, 0u8, 0u8, 0u8);
             for (k, side) in Side::ALL.into_iter().enumerate() {
                 let (dx, dz) = side.step();
-                match neighbour_top(ground, &here, pos, &mut near, lx + dx, lz + dz) {
+                let n = neighbour_height(ground, &here, pos, &mut near, lx + dx, lz + dz);
+                match n.map(crate::compose::block_top) {
                     Some(t) if t == y1 + 1 => up |= 1 << k,
                     Some(t) if t >= y1 + 2 => cliff |= 1 << k,
                     _ => {}
                 }
+                // A side shows where the land beside lies under its top by
+                // more than half an eighth.
+                if let Some(n) = n {
+                    down |= ((n < y1 as f32 - 1.0 / 16.0) as u8) << k;
+                    down2 |= ((n < (y1 - 1) as f32 - 1.0 / 16.0) as u8) << k;
+                }
                 let (ex, ez) = Side::ALL[(k + 1) % 4].step();
-                if neighbour_top(ground, &here, pos, &mut near, lx + dx + ex, lz + dz + ez) == Some(y1 + 1) {
+                if neighbour_height(ground, &here, pos, &mut near, lx + dx + ex, lz + dz + ez).map(crate::compose::block_top) == Some(y1 + 1) {
                     diag |= 1 << k;
                 }
             }
-            out.push(Column { cell: i as u16, y1, eighths, up, diag, cliff, terrain: TerrainId(here.terrain.get(i)), block, water: here.fluid.get(i) });
+            out.push(Column { cell: i as u16, y1, eighths, up, diag, cliff, down, down2, terrain: TerrainId(here.terrain.get(i)), block, water: here.fluid.get(i) });
         }
     }
     out
 }
 
-/// The block top of the ground at `(lx, lz)` from tile `pos`'s corner,
-/// in `here` or a tile around it (read once into `near`).
-fn neighbour_top<'a>(ground: &'a crate::level::Level, here: &crate::tile::Tile, pos: TilePos, near: &mut HashMap<(i32, i32), Option<TileRef<'a>>>, lx: i32, lz: i32) -> Option<i32> {
+/// The height of the ground at `(lx, lz)` from tile `pos`'s corner, in
+/// `here` or a tile around it (read once into `near`).
+fn neighbour_height<'a>(ground: &'a crate::level::Level, here: &crate::tile::Tile, pos: TilePos, near: &mut HashMap<(i32, i32), Option<TileRef<'a>>>, lx: i32, lz: i32) -> Option<f32> {
     if (0..TILE_SIZE).contains(&lx) && (0..TILE_SIZE).contains(&lz) {
-        return Some(crate::compose::block_top(here.top.get(local_index(lx, lz))));
+        return Some(here.top.get(local_index(lx, lz)));
     }
     let (tx, tz) = (lx.div_euclid(TILE_SIZE), lz.div_euclid(TILE_SIZE));
     let tile = near.entry((tx, tz)).or_insert_with(|| ground.view(pos.offset(tx, tz)));
     let (ox, oz) = pos.origin();
-    tile.as_ref().map(|t| crate::compose::block_top(t.top.get(local_index(ox + lx, oz + lz))))
+    tile.as_ref().map(|t| t.top.get(local_index(ox + lx, oz + lz)))
 }
 
 /// Paint the whole map's slabs plane with `value` (FOLLOW clears it),
@@ -793,7 +827,7 @@ mod tests {
 
     #[test]
     fn the_shape_follows_the_precise_height() {
-        let c = |e: u8, up: u8, diag: u8, cliff: u8| Column { cell: 0, y1: 64, eighths: e, up, diag, cliff, terrain: TerrainId(0), block: None, water: crate::NO_FLUID };
+        let c = |e: u8, up: u8, diag: u8, cliff: u8| Column { cell: 0, y1: 64, eighths: e, up, diag, cliff, down: 0, down2: 0, terrain: TerrainId(0), block: None, water: crate::NO_FLUID };
         let layers = ShapeSet::of(&[Shape::Layers]);
         // Three eighths under the top block's top: three eighths in its place.
         assert_eq!(choose(&c(5, 0, 0, 0), layers, false), Some(Piece { y: 63, kind: Kind::Layers(5), replaces: true }));
@@ -813,20 +847,32 @@ mod tests {
         assert_eq!(choose(&c(8, 0b0001, 0, 0), rock, false).map(|p| p.kind), Some(Kind::Stairs(Side::North, StairShape::Straight)));
         assert_eq!(choose(&c(8, 0b0011, 0, 0), rock, false).map(|p| p.kind), Some(Kind::Stairs(Side::North, StairShape::InnerRight)));
         assert_eq!(choose(&c(8, 0, 0b0010, 0), rock, false).map(|p| p.kind), Some(Kind::Stairs(Side::East, StairShape::OuterRight)));
-        assert_eq!(choose(&c(8, 0, 0b0010, 0), all, false).map(|p| p.kind), Some(Kind::Corner(Side::East)));
+        let pieces = ShapeSet::of(&[Shape::Slab, Shape::Stairs, Shape::VerticalSlab, Shape::Corner]);
+        assert_eq!(choose(&c(8, 0, 0b0010, 0), pieces, false).map(|p| p.kind), Some(Kind::Corner(Side::East)));
         assert_eq!(choose(&c(8, 0, 0, 0b0100), ShapeSet::of(&[Shape::VerticalSlab]), false).map(|p| p.kind), Some(Kind::VerticalSlab(Side::South)));
-        // Grass: layers at the foot of a step, when its height asks none.
-        assert_eq!(choose(&c(8, 0b0001, 0, 0), layers, false).map(|p| p.kind), Some(Kind::Layers(4)));
+        // By eighths, its own height whatever rises beside (testers: half a
+        // block of layers at the foot of every step made bands on slopes).
+        for (up, cliff) in [(0b0001, 0), (0, 0b0001), (0b0011, 0b0100)] {
+            assert_eq!(choose(&c(8, up, 0, cliff), layers, false), None);
+            assert_eq!(choose(&c(10, up, 0, cliff), layers, false), Some(Piece { y: 64, kind: Kind::Layers(2), replaces: false }));
+            assert_eq!(choose(&c(12, up, 0, cliff), all, false), Some(Piece { y: 64, kind: Kind::Layers(4), replaces: false }));
+            assert_eq!(choose(&c(5, up, 0, cliff), layers, false), Some(Piece { y: 63, kind: Kind::Layers(5), replaces: true }));
+            assert_eq!(choose(&c(9, up, 0, cliff), ShapeSet::of(&[Shape::Slab, Shape::Stairs]), true).map(|p| p.kind), Some(Kind::Slab(1)));
+        }
         assert_eq!(choose(&c(8, 0b0001, 0, 0), ShapeSet::NONE, false), None);
-        // A steep slope, the land two blocks higher beside: its foot filled
-        // as at a step (layers, or the larger of them and its own height, a
-        // stair facing it), a vertical slab where allowed.
-        assert_eq!(choose(&c(8, 0, 0, 0b0001), layers, false).map(|p| p.kind), Some(Kind::Layers(4)));
-        assert_eq!(choose(&c(10, 0, 0, 0b0001), layers, false).map(|p| (p.y, p.kind)), Some((64, Kind::Layers(4))));
-        assert_eq!(choose(&c(12, 0, 0, 0b0001), layers, false).map(|p| (p.y, p.kind)), Some((64, Kind::Layers(4))));
-        assert_eq!(choose(&c(5, 0, 0, 0b0001), layers, false), Some(Piece { y: 63, kind: Kind::Layers(5), replaces: true }), "its own height under the top first");
+        // The top block eight layers where a side of it shows, under layers
+        // of its own over it or none.
+        let low = |e: u8| Column { down: 0b0100, ..c(e, 0, 0, 0) };
+        assert_eq!(sheath(&low(8), layers), [Some(63), None]);
+        assert_eq!(sheath(&low(12), layers), [Some(63), None]);
+        assert_eq!(sheath(&low(7), layers), [None, None]);
+        assert_eq!(sheath(&Column { down2: 1, ..low(5) }, layers), [None, Some(62)]);
+        assert_eq!(sheath(&c(10, 0, 0, 0), layers), [None, None]);
+        assert_eq!(sheath(&low(10), ShapeSet::of(&[Shape::Slab])), [None, None]);
+        // A steep slope, the land two blocks higher beside: a stair facing
+        // it, a vertical slab where allowed.
         assert_eq!(choose(&c(8, 0, 0, 0b0100), rock, false).map(|p| p.kind), Some(Kind::Stairs(Side::South, StairShape::Straight)));
-        assert_eq!(choose(&c(8, 0, 0, 0b0100), all, false).map(|p| p.kind), Some(Kind::VerticalSlab(Side::South)));
+        assert_eq!(choose(&c(8, 0, 0, 0b0100), pieces, false).map(|p| p.kind), Some(Kind::VerticalSlab(Side::South)));
     }
 
     #[test]

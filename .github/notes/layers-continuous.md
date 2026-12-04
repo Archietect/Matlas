@@ -1,0 +1,3 @@
+**Layered slopes without bands**
+
+Smoothing with layers (Conquest Reforged's grass and soil layers, snow layers) now follows the land's height to the nearest eighth on every slope. Before, a column next to a higher one got half a block of layers whatever its own height, which left flat bands and small jumps at regular heights; the surface now rises one eighth at a time. Where the side of a whole block would show beside lower land, that block is made a full block of layers, so the layers wrap each step as WorldPainter's smooth covers do and no grass or dirt side shows along the slope. With the Water Levels extension, layers on a bank under water of a part of a block are waterlogged, and that water is no longer taken away at the bank.

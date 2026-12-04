@@ -573,7 +573,9 @@ impl<'a> ExportContext<'a> {
                     }
                     let mut kinds: Vec<Kind> = Vec::new();
                     if f.layers.is_some() {
-                        kinds.extend((1..8).map(Kind::Layers));
+                        // Eight: a whole block of them, the top block wrapped
+                        // where a side of it shows (shapes::sheathed).
+                        kinds.extend((1..=8).map(Kind::Layers));
                     }
                     if f.slab.is_some() {
                         if f.slab_layers { kinds.extend((1..8).map(Kind::Slab)) } else { kinds.push(Kind::Slab(4)) }
@@ -1609,6 +1611,12 @@ fn fill_chunk(
                     if s.y < min_y || s.y >= max_y || ctx.ice.is_some_and(|ice| blocks[at(s.y)] == ice) || blocks[at(s.y)] == ctx.cave_fluids[1] {
                         continue;
                     }
+                    // The block a part of which is water, written whole for
+                    // a mod (round_water_up): the game's flow, which knows
+                    // whole blocks only, takes none of it away.
+                    if ctx.round_water_up && !s.block.is_water() && s.y as i16 == stack.ground().fluid.get(cell) && stack.ground().fluid_eighths.get(cell) > 0 {
+                        continue;
+                    }
                     blocks[at(s.y)] = match s.block.level() {
                         _ if !s.block.is_water() => 0,
                         0 => ctx.water,
@@ -1748,6 +1756,19 @@ fn fill_chunk(
                 }
                 may = may.and(ShapeSet::of(&[Shape::Layers, Shape::Slab]));
             }
+            // A side of the top block shows: a whole block of its layers in
+            // its place, so the layers wrap the step (dry: no water stands
+            // in a whole block).
+            if let Some(&[full, _]) = pieces.states.get(&massif_core::shapes::Kind::Layers(8))
+                && full != UNSET
+            {
+                for y in massif_core::shapes::sheath(c, may).into_iter().flatten() {
+                    // Of the ground only, never what stands in it.
+                    if y > min_y && (y == c.y1 - 1 && blocks[at(y)] == top_block || y < c.y1 - 1 && blocks[at(y)] != 0 && blocks[at(y)] != ctx.water && blocks[at(y)] < ctx.first_extra) {
+                        blocks[at(y)] = full;
+                    }
+                }
+            }
             let Some(piece) = choose(c, may, pieces.family.slab_layers) else { continue };
             let Some(states) = pieces.states.get(&piece.kind) else { continue };
             // Where it goes must be air or still water; in place of the top,
@@ -1786,7 +1807,17 @@ fn fill_chunk(
             }
             // In the water, or a piece in place of the top under the
             // waterline of the water around (layered ground at a shore).
-            let wet = (if piece.replaces { over == ctx.water } else { here == ctx.water } || (c.water != massif_core::NO_FLUID && c.water as i32 > piece.y && free(over))) && !ctx.lava;
+            // Water of a part of a block, written whole for a mod (Water
+            // Levels), in the block of a piece in place of the top: the
+            // piece is waterlogged when the water's eighths are over its
+            // own (a bank of layers under a pond's surface), the mod then
+            // told how high the water stands in it.
+            let partial = ctx.round_water_up && c.water as i32 == piece.y && piece.replaces && {
+                let cell = c.cell as usize;
+                let e = stack.ground().fluid_eighths.get(cell).min(7) as u8;
+                e > 0 && e > piece.kind.eighths() && free(over)
+            };
+            let wet = (if piece.replaces { over == ctx.water } else { here == ctx.water } || (c.water != massif_core::NO_FLUID && c.water as i32 > piece.y && free(over)) || partial) && !ctx.lava;
             let state = states[wet as usize];
             if state == UNSET {
                 continue;

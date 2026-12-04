@@ -2176,7 +2176,7 @@ fn smooth_terrain_follows_the_painted_terrain() {
     // The game's grass, with the mod's layers: five layers in its place.
     let s = r.state(-70, 63, 25);
     assert!(has(&s, &["conquest:grass_block_layer", "layers=5"]), "{s}");
-    assert_eq!(r.block(-1, 64, 25), "conquest:grass_block_layer", "half a block of layers at the step's foot");
+    assert_ne!(r.block(-1, 64, 25), "conquest:grass_block_layer", "no half block of layers at the step's foot: the land's own height");
     // The mod's rock: its slab by eighths, its stairs.
     let s = r.state(-70, 63, 5);
     assert!(has(&s, &["conquest:gray_limestone_slab", "layers=5", "type=bottom"]), "{s}");
@@ -2875,6 +2875,205 @@ fn selections_are_extracted_as_the_export_writes_them() {
         let back = massif_objects::read_bytes("x", &bytes).unwrap();
         assert_eq!(back.object.count(), v.count(), "{format:?}");
         assert_eq!(back.object.size.map(|s| s as usize), [sw, sh, sl], "{format:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The height of the land's surface in column `(x, z)` as exported: the
+/// top of its highest block, a block of layers as high as its layers.
+fn surface_at(r: &mut Reader, x: i32, z: i32, from: i32) -> f32 {
+    for y in (0..from).rev() {
+        let s = r.state(x, y, z);
+        if s.starts_with("minecraft:air") {
+            continue;
+        }
+        let n = s.split(['|', ',', '[', ']']).find_map(|p| p.strip_prefix("layers=")).and_then(|n| n.parse::<f32>().ok());
+        return y as f32 + n.map_or(1.0, |n| n / 8.0);
+    }
+    f32::NAN
+}
+
+/// Testers (Alexei, Jack): a slope smoothed with Conquest's grass layers
+/// showed bands. On a ramp, the surface as exported follows the land's
+/// height to the nearest eighth and rises one eighth at a time.
+#[test]
+fn a_layered_slope_rises_by_eighths_with_no_bands() {
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    world.meta.smooth.on = true;
+    let grass = world.registry.terrain_by_name("Grass").unwrap();
+    let snow = {
+        use massif_core::registry::{Mix, Stratum, TerrainDef};
+        let reg = &mut world.registry;
+        let b = reg.intern_block("minecraft:snow_block", [250, 250, 250]);
+        reg.terrains.push(TerrainDef { name: "Deep snow".into(), group: "Test".into(), color: [250, 250, 250], strata: vec![Stratum { blocks: vec![(b, 1)], depth: (3, 5), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        TerrainId((reg.terrains.len() - 1) as u16)
+    };
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    // Rows of ramps: 1 block over 20 columns, then 0.37 of a block a
+    // column (a steep one under snow), then a ramp across both axes.
+    let height = |x: i32, z: i32| match z {
+        ..40 => 61.03 + 0.05 * x as f32,
+        40..60 => 50.2 + 0.37 * (x as f32 * 0.5),
+        60..80 => 40.2 + 0.37 * x as f32,
+        _ => 58.0 + 0.031 * x as f32 + 0.047 * (z - 80) as f32,
+    };
+    let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+    for i in 0..massif_core::TILE_AREA {
+        let (x, z) = ((i % 128) as i32, (i / 128) as i32);
+        tile.top.set(i, height(x, z));
+        tile.fluid.set(i, massif_core::NO_FLUID);
+        tile.terrain.set(i, if (60..80).contains(&z) { snow.0 } else { grass.0 });
+        tile.cover.set(i, 0);
+        tile.objects.set(i, 0);
+    }
+    let mods: HashMap<String, Vec<String>> = [("conquest:grass_block_layer", vec!["layers".to_owned()])].into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+    let families = massif_core::block_families::BlockFamilies::from_recipes([("minecraft:grass_block", "conquest:grass_block_layer")], &|_: &str| None);
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), mod_blocks: std::sync::Arc::new(mods), families: std::sync::Arc::new(families), ..ExportOptions::default() };
+    // MASSIF_LAYERS_KEEP=<dir>: the export kept there, with the blocks
+    // of the slope's surface listed in probes.txt (x y z state), for the
+    // game to confirm.
+    let keep = std::env::var_os("MASSIF_LAYERS_KEEP").map(PathBuf::from);
+    let dir = keep.clone().unwrap_or_else(|| temp_dir("layered-slope"));
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    let (mut worst, mut worst_jump, mut report) = (0f32, 0f32, String::new());
+    for z in [10, 50, 70, 100] {
+        let mut last: Option<f32> = None;
+        for x in 2..126 {
+            let h = height(x, z);
+            let s = surface_at(&mut r, ox + x, oz + z, 90);
+            let off = (s - h).abs();
+            if off > worst {
+                worst = off;
+            }
+            if let Some(l) = last {
+                let step = (s - l) - (h - height(x - 1, z));
+                worst_jump = worst_jump.max(step.abs());
+            }
+            if std::env::var("MASSIF_LAYERS_PROFILE").is_ok() {
+                report.push_str(&format!("z {z} x {x}: h {h:.3} surface {s:.3} off {:+.3}\n", s - h));
+            }
+            last = Some(s);
+        }
+    }
+    // The sides of whole blocks that show on the slope (beside air, water
+    // or fewer than eight layers), along it, per hundred columns: the
+    // bands testers saw at every whole block.
+    let full = |s: &str| !s.starts_with("minecraft:air") && !s.starts_with("minecraft:water") && !s.contains("layers=");
+    let open = |s: &str| s.starts_with("minecraft:air") || s.starts_with("minecraft:water") || (s.contains("layers=") && !s.contains("layers=8"));
+    let (mut faces, mut columns) = (0usize, 0usize);
+    for z in [10, 50, 70, 100] {
+        for x in 2..126 {
+            columns += 1;
+            let top = height(x, z).floor() as i32;
+            for y in top - 2..=top + 1 {
+                if full(&r.state(ox + x, y, oz + z)) {
+                    faces += [-1, 1].iter().filter(|&&d| open(&r.state(ox + x + d, y, oz + z))).count();
+                }
+            }
+        }
+    }
+    eprint!("{report}");
+    eprintln!("worst offset {worst:.3}, worst jump beyond the slope {worst_jump:.3}, sides of whole blocks showing {:.1} per 100 columns", faces as f32 * 100.0 / columns as f32);
+    let snowy = (40..80).any(|x| r.state(ox + x, height(x, 70) as i32, oz + 70).starts_with("minecraft:snow|"));
+    if keep.is_some() {
+        let mut probes = String::new();
+        for z in [10, 50, 70, 100] {
+            for x in 2..126 {
+                let top = height(x, z).floor() as i32;
+                for y in top - 2..=top + 1 {
+                    let s = r.state(ox + x, y, oz + z);
+                    let (name, props) = s.split_once('|').unwrap_or((&s, ""));
+                    let state = if props.is_empty() { name.to_owned() } else { format!("{name}[{props}]") };
+                    probes.push_str(&format!("{} {y} {} {state}\n", ox + x, oz + z));
+                }
+            }
+        }
+        std::fs::write(dir.join("probes.txt"), probes).unwrap();
+    } else {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    assert!(snowy, "the steep ramp under snow is of snow layers");
+    // To the nearest eighth, and never more than an eighth past the land's
+    // own rise from one column to the next.
+    assert!(worst <= 1.0 / 16.0 + 3e-3, "the surface is off the land by {worst} blocks");
+    assert!(worst_jump <= 1.0 / 8.0 + 3e-3, "the surface jumps {worst_jump} blocks past the slope");
+    assert_eq!(faces, 0, "no side of a whole block shows on the slope");
+}
+
+/// Water Levels (water to an eighth of a block, written whole for the mod)
+/// on a bank smoothed by eighths (Conquest's limestone slabs, which may be
+/// waterlogged): a piece in the block the pond's surface lies in is
+/// waterlogged where the water stands over it, dry where it stands over the
+/// water, and the game's flow takes none of that water away.
+#[test]
+fn a_layered_bank_under_water_of_eighths_is_waterlogged() {
+    struct Round;
+    impl massif_anvil::hooks::ChunkHook for Round {
+        fn name(&self) -> &str {
+            "round"
+        }
+        fn round_water_up(&self) -> bool {
+            true
+        }
+        fn chunk(&self, _: &massif_anvil::hooks::ChunkView) -> Result<Vec<(String, massif_anvil::hooks::Tag)>, String> {
+            Ok(Vec::new())
+        }
+    }
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    world.meta.smooth.on = true;
+    let stone = {
+        use massif_core::registry::{Mix, Stratum, TerrainDef};
+        let reg = &mut world.registry;
+        let b = reg.intern_block("minecraft:stone", [128, 128, 128]);
+        reg.terrains.push(TerrainDef { name: "Limestone".into(), group: "Test".into(), color: [128, 128, 128], strata: vec![Stratum { blocks: vec![(b, 1)], depth: (3, 5), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        TerrainId((reg.terrains.len() - 1) as u16)
+    };
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    // A pond whose surface is at 62 and six eighths, two blocks deep, then
+    // a bank rising from 62.3 by a tenth of a block a column.
+    let height = |x: i32| if x < 10 { 60.0 } else { 62.2 + 0.1 * (x - 9) as f32 };
+    let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+    for i in 0..massif_core::TILE_AREA {
+        tile.top.set(i, height((i % 128) as i32).min(66.0));
+        tile.fluid.set(i, 62);
+        tile.fluid_eighths.set(i, 6);
+        tile.terrain.set(i, stone.0);
+        tile.cover.set(i, 0);
+        tile.objects.set(i, 0);
+    }
+    let mods: HashMap<String, Vec<String>> = [("conquest:limestone_slab", vec!["layers".to_owned(), "type".to_owned(), "waterlogged".to_owned()])].into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+    let families = massif_core::block_families::BlockFamilies::from_recipes([("minecraft:stone", "conquest:limestone_slab")], &|id: &str| (id == "minecraft:stone").then(|| "Limestone".to_owned()));
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), mod_blocks: std::sync::Arc::new(mods), families: std::sync::Arc::new(families), hooks: massif_anvil::hooks::Hooks(vec![std::sync::Arc::new(Round)]), ..ExportOptions::default() };
+    let dir = temp_dir("layered-bank");
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    let z = oz + 20;
+    let mut seen = String::new();
+    for x in 10..17 {
+        let h = height(x);
+        let s = r.state(ox + x, 62, z);
+        seen.push_str(&format!("x {x}: h {h:.2}, block 62 {s}\n"));
+    }
+    eprint!("{seen}");
+    assert!(r.block(ox + 5, 62, z) == "minecraft:water", "the pond's top block is water");
+    for x in 10..17 {
+        let h = height(x);
+        let s = r.state(ox + x, 62, z);
+        let n = s.split(['|', ',']).find_map(|p| p.strip_prefix("layers=")).and_then(|n| n.parse::<u8>().ok()).unwrap_or_else(|| panic!("layers in the bank's block at {x}: {s}"));
+        assert_eq!(n, ((h - 62.0) * 8.0).round() as u8, "its height at {x}");
+    }
+    // The reader leaves out whether a block is waterlogged: the states
+    // written say it (the bank's heights come again dry higher up, but no
+    // piece over the water's six eighths is ever waterlogged).
+    let states = palette_set(&dir);
+    let slab = |n: u8, wet: bool| format!("conquest:limestone_slab[layers={n},type=bottom,waterlogged={wet}]");
+    for n in 2..=7 {
+        assert_eq!(states.contains(&slab(n, true)), n < 6, "{n} eighths under the water's six: waterlogged; {states:?}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }

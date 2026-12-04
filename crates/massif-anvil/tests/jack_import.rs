@@ -345,3 +345,69 @@ fn export_tile(world: &massif_core::world::World, m: &Mods, pos: massif_core::co
     }
     out
 }
+
+/// Jack and Alexei: bands on slopes smoothed with layers. Jack's map as
+/// saved by Massif (`MASSIF_JACK_MASSIF`, with `MASSIF_CONQUEST_INSTANCE`):
+/// a few of its sloping tiles exported, and on them, per hundred columns,
+/// the sides of whole blocks that show beside air, water or fewer than
+/// eight layers, and the columns whose surface is off the land's height by
+/// more than half an eighth.
+#[test]
+fn jacks_slopes_show_no_bands() {
+    let (Ok(path), Ok(inst)) = (std::env::var("MASSIF_JACK_MASSIF"), std::env::var("MASSIF_CONQUEST_INSTANCE")) else {
+        eprintln!("MASSIF_JACK_MASSIF and MASSIF_CONQUEST_INSTANCE not set: skipping");
+        return;
+    };
+    let mut world = massif_format::load(std::path::Path::new(&path)).expect("the map");
+    world.meta.smooth.on = true;
+    let m = mods(&inst);
+    let dim = &world.dims[0];
+    // The tiles with the most columns beside a step, every 5th tile.
+    let mut tiles: Vec<(usize, massif_core::coords::TilePos)> = dim.ground().positions().step_by(5).map(|p| (massif_core::shapes::plan_tile(dim, &world.meta.smooth, p).iter().filter(|c| c.up | c.down != 0).count(), p)).collect();
+    tiles.sort_by_key(|t| (std::cmp::Reverse(t.0), t.1.x, t.1.z));
+    let (mut faces, mut off, mut columns) = (0usize, 0usize, 0usize);
+    for &(_, pos) in tiles.iter().take(3) {
+        let dir = std::env::temp_dir().join(format!("massif-jack-bands-{}-{}", pos.x, pos.z));
+        let _ = std::fs::remove_dir_all(&dir);
+        let options = massif_anvil::ExportOptions { area: Some((pos, pos)), target: m.target.clone(), mod_blocks: std::sync::Arc::new(m.mods.clone()), families: std::sync::Arc::new(m.families.clone()), ..Default::default() };
+        massif_anvil::export(&world, &dir, &options, &Default::default()).expect("the export");
+        let mut chunks: HashMap<(i32, i32), fastanvil::JavaChunk> = HashMap::new();
+        let mut state = |x: i32, y: i32, z: i32| -> String {
+            use fastanvil::Chunk;
+            let (cx, cz) = (x >> 4, z >> 4);
+            let chunk = chunks.entry((cx, cz)).or_insert_with(|| {
+                let file = std::fs::File::open(dir.join("region").join(format!("r.{}.{}.mca", cx >> 5, cz >> 5))).unwrap();
+                let data = fastanvil::Region::from_stream(file).unwrap().read_chunk((cx & 31) as usize, (cz & 31) as usize).unwrap().unwrap();
+                fastanvil::JavaChunk::from_bytes(&data).unwrap()
+            });
+            chunk.block((x & 15) as usize, y as isize, (z & 15) as usize).map_or_else(String::new, |b| b.encoded_description().to_owned())
+        };
+        let tile = world.dims[0].ground().view(pos).unwrap();
+        let (ox, oz) = pos.origin();
+        let ground = |s: &str| !s.is_empty() && !s.starts_with("minecraft:air") && !s.starts_with("minecraft:water") && !s.contains("leaves") && !s.contains("log");
+        let open = |s: &str| s.is_empty() || s.starts_with("minecraft:air") || s.starts_with("minecraft:water") || (s.contains("layers=") && !s.contains("layers=8"));
+        for i in 0..massif_core::TILE_AREA {
+            let (lx, lz) = ((i % 128) as i32, (i / 128) as i32);
+            if lx == 0 || lz == 0 || lx == 127 || lz == 127 || tile.fluid.get(i) as f32 > tile.top.get(i) || tile.objects.get(i) != 0 || tile.cover.get(i) != 0 {
+                continue;
+            }
+            let (x, z) = (ox + lx, oz + lz);
+            let h = tile.top.get(i);
+            let top = h.floor() as i32;
+            // Its surface: its highest block of the ground, by its layers.
+            let Some((y, s)) = (top - 2..=top + 1).rev().map(|y| (y, state(x, y, z))).find(|(_, s)| ground(s)) else { continue };
+            columns += 1;
+            let n = s.split(['|', ',']).find_map(|p| p.strip_prefix("layers=")).and_then(|n| n.parse::<f32>().ok()).filter(|_| !s.contains("_slab") || s.contains("type=bottom"));
+            let surface = y as f32 + n.map_or(1.0, |n| n / 8.0);
+            off += ((surface - h).abs() > 1.0 / 16.0 + 1e-3) as usize;
+            for y in top - 2..=top {
+                let s = state(x, y, z);
+                if ground(&s) && !s.contains("layers=") {
+                    faces += [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().filter(|(dx, dz)| open(&state(x + dx, y, z + dz))).count();
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    eprintln!("Jack's slopes: {columns} columns; sides of whole blocks showing {:.1} per 100 columns; surface off the land {:.1} %", faces as f64 * 100.0 / columns.max(1) as f64, off as f64 * 100.0 / columns.max(1) as f64);
+}

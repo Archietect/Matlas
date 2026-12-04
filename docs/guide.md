@@ -1237,7 +1237,12 @@ each column takes the pieces of the block painted there, and repainting
 grass as sand makes the smoothing follow.
 
 - **Layers** (eighths of a block, as snow's): the land's height between two
-  blocks picks how many, in place of the top block or over it.
+  blocks picks how many, in place of the top block or over it, so that the
+  surface follows the land to the nearest eighth, one continuous slope with
+  no band at each whole block. Where a side of a whole block would show
+  beside lower land, that block is made eight layers too, so the layers wrap
+  each step as WorldPainter's smooth covers do (up to a block and a half of
+  them on a gentle slope).
 - **Slabs**: a half step, by the same height — by eighths for a mod's slabs
   that have them (Conquest Reforged's). A block whose slab goes by eighths
   but has no layers (Conquest's brown moss, dark mud) takes its slab where
@@ -1248,8 +1253,9 @@ grass as sand makes the smoothing follow.
   it; **Corners**, corner pieces at the outer corners of steps.
 
 On a steep slope, where the land beside a column is two blocks or more
-higher, its foot is filled as at a step of one block (half a block of
-layers, or a stair facing the slope) unless vertical slabs are allowed.
+higher, its foot is filled as at a step of one block (a stair facing the
+slope) unless vertical slabs are allowed. Layers, and slabs by eighths, keep
+the column's own height there too.
 
 The page lists the terrains painted on the map (**Every terrain** shows them
 all), each with the pieces it may use: a box per kind, greyed where its top
