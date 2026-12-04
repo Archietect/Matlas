@@ -77,6 +77,8 @@ pub struct ViewerSaved {
     pub resolution: u32,
     #[serde(default = "yes")]
     pub sky: bool,
+    #[serde(default = "yes")]
+    pub sides: bool,
     #[serde(default)]
     pub contours: bool,
     #[serde(default)]
@@ -113,6 +115,7 @@ fn saved_of(look: &ViewerLook, view3d: &crate::terrain_view::TerrainView, pin: &
         mask: look.overlay,
         resolution: look.resolution,
         sky: look.sky,
+        sides: look.sides,
         contours: look.contours,
         sun: Some(look.sun),
         clouds: view3d.render.clouds,
@@ -961,6 +964,7 @@ impl TerrainPanel {
         // 64K and 128K, offered for a while, come back as 32K.
         self.look.resolution = if super::viewer::RESOLUTIONS.contains(&s.resolution) { s.resolution } else if s.resolution > super::eval::MAX_RESOLUTION { super::eval::MAX_RESOLUTION } else { 0 };
         self.look.sky = s.sky;
+        self.look.sides = s.sides;
         self.look.contours = s.contours;
         if let Some([a, e]) = s.sun.filter(|v| v.iter().all(|x| x.is_finite())) {
             self.look.sun = [a.rem_euclid(360.0), e.clamp(4.0, 85.0)];

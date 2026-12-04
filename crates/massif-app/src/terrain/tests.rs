@@ -135,12 +135,14 @@ fn the_viewer_renders_in_3d() {
         ("m4-alpine-colors", Light, "light", true, Surface::Colour, true),
         ("m2-archipelago", Light, "light-clay", true, Surface::Clay, true),
         ("m2-archipelago", Dark, "dark-sea", true, Surface::Colour, true),
+        ("m4-alpine-colors", Dark, "dark-sheet", true, Surface::Colour, false),
     ];
     for (name, theme, tag, sky, surface, sea) in cases {
         let mut panel = super::TerrainPanel::with_graph(engine.clone(), example(name));
         panel.look.three_d = true;
         panel.look.sky = sky;
         panel.look.surface = surface;
+        panel.look.sides = !tag.ends_with("sheet");
         panel.split = 0.62;
         panel.view3d.render.sea = sea;
         panel.view3d.render.clouds = tag == "dark-sea";
@@ -1486,18 +1488,19 @@ fn the_graph_opens_composites_and_boxes_as_blender_does() {
     assert_eq!(chosen(&h), ["m", "out", "worn"]);
 }
 
-/// The viewer as it stands, in 2D and 3D, and with the map's commands
-/// open: `viewer-options-*.png`.
+/// The viewer as it stands, in 2D and 3D (with its sides and without),
+/// and with the map's commands open: `viewer-options-*.png`.
 #[test]
 fn the_viewer_options_render() {
     let Some(dir) = snapshot_dir() else { return };
     let Some(gpu) = Gpu::headless() else { return };
     let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
     let map = crate::theme::glyph(crate::theme::Icon::ChevronDown).to_string();
-    for (which, three_d, click) in [("2d", false, None), ("3d", true, None), ("map", false, Some(map.clone()))] {
+    for (which, three_d, sides, click) in [("2d", false, true, None), ("3d", true, true, None), ("3d-sheet", true, false, None), ("map", false, true, Some(map.clone()))] {
         for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
             let mut panel = super::TerrainPanel::with_graph(engine.clone(), example("m4-alpine-colors"));
             panel.look.three_d = three_d;
+            panel.look.sides = sides;
             let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(760.0, 520.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
                 move |ui, p: &mut super::TerrainPanel| {
                     if ui.ctx().cumulative_pass_nr() == 0 {
@@ -1553,6 +1556,10 @@ fn the_viewer_settings_are_in_one_place() {
     h.get_by_label(&crate::theme::glyph(icon).to_string()).click();
     h.run_steps(2);
     assert_eq!(h.state().look.sky, !sky);
+    assert!(h.state().look.three_d && h.state().look.sides, "3D, with its sides, at first");
+    h.get_by_label("Sides").click();
+    h.run_steps(2);
+    assert!(!h.state().look.sides, "Sides released: the surface alone");
 }
 
 /// The CPU time this process has used, user and system, in seconds.

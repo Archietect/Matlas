@@ -346,6 +346,7 @@ fn three_d(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
     v.render.exaggeration = auto * p.look.relief;
     v.sea_level = p.space.sea_level;
     v.backdrop = if p.look.sky { None } else { Some(BACKDROP) };
+    v.sides = p.look.sides;
     if p.viewer3d.is_some() && v.has_data() {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pic).layout(egui::Layout::top_down(egui::Align::Min)));
         child.set_clip_rect(pic.intersect(ui.clip_rect()));
@@ -597,6 +598,11 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
     let clay = p.look.surface == Surface::Clay;
     if widgets::toggle_button(ui, t!("Clay"), clay).on_hover_text(t!("The relief alone, in one colour, rather than its colours")).clicked() {
         p.look.surface = if clay { Surface::Colour } else { Surface::Clay };
+    }
+    // Sides pressed walls the relief down to its base, as a block; released,
+    // its surface alone.
+    if p.look.three_d && widgets::toggle_button(ui, t!("Sides"), p.look.sides).on_hover_text(t!("The relief's sides down to its base, or its surface alone")).clicked() {
+        p.look.sides = !p.look.sides;
     }
     // What is viewed, in the room the commands on the right leave (none
     // when the viewer is too narrow: the node stays selected in the graph).

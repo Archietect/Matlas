@@ -401,5 +401,7 @@
   "The terrain covers {size} of the map's {map} blocks · Fit to the map": "Das Gelände deckt {size} der {map} Blöcke der Karte · An die Karte anpassen",
   "The graph's Terrain size is smaller than the map: Apply writes only a square in its middle and leaves the rest of the map as it is. Fit to the map makes the terrain as large as the map; its mountains keep their size in blocks.": "Die Geländegröße des Graphen ist kleiner als die Karte: Anwenden schreibt nur ein Quadrat in ihrer Mitte und lässt den Rest der Karte, wie er ist. An die Karte anpassen macht das Gelände so groß wie die Karte; seine Berge behalten ihre Größe in Blöcken.",
   "Custom nodes": "Eigene Knoten",
-  "Structures": "Bauwerke"
+  "Structures": "Bauwerke",
+  "Sides": "Seiten",
+  "The relief's sides down to its base, or its surface alone": "Die Seiten des Reliefs bis zu seiner Basis, oder nur seine Oberfläche"
 }

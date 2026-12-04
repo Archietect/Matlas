@@ -254,7 +254,7 @@ struct Uniforms {
     sea: [f32; 4],
     /// Cloud base and top (drawn heights), cover, density.
     clouds: [f32; 4],
-    /// Cloud size, offset of the seed, shown.
+    /// Cloud size, offset of the seed, shown; the relief's sides drawn.
     clouds2: [f32; 4],
     /// tan(fov/2) × aspect, tan(fov/2).
     cam: [f32; 4],
@@ -1286,6 +1286,8 @@ struct Relief {
     group: wgpu::BindGroup,
     indices: wgpu::Buffer,
     count: u32,
+    /// The triangles of the top alone, before its sides.
+    top: u32,
     /// The triangles of a slab (its top, then its underside), and how many
     /// slabs to draw.
     slab_indices: wgpu::Buffer,
@@ -1595,6 +1597,7 @@ impl TerrainRenderer {
             group,
             indices,
             count,
+            top: ((mesh_side(data.n) - 1) * (mesh_side(data.n) - 1) * 6) as u32,
             slab_indices,
             slab_count,
             slabs: data.slabs.len().min(MAX_SLABS) as u32,
@@ -1712,7 +1715,7 @@ impl TerrainRenderer {
                 for (relief_pipeline, slab_pipeline) in passes.into_iter().skip(if cfg!(target_os = "macos") { 1 } else { 0 }) {
                     pass.set_pipeline(relief_pipeline);
                     pass.set_index_buffer(relief.indices.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..relief.count, 0, 0..1);
+                    pass.draw_indexed(0..if u.clouds2[3] > 0.5 { relief.count } else { relief.top }, 0, 0..1);
                     if relief.slabs > 0 {
                         pass.set_pipeline(slab_pipeline);
                         pass.set_index_buffer(relief.slab_indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -1935,6 +1938,9 @@ pub struct TerrainView {
     shows_small: bool,
     /// A plain backdrop (sRGB) in place of the sky behind the relief.
     pub backdrop: Option<[u8; 3]>,
+    /// The sides of the relief, down to its base (else its top alone, a
+    /// sheet).
+    pub sides: bool,
 }
 
 impl Default for TerrainView {
@@ -1952,6 +1958,7 @@ impl Default for TerrainView {
             moved: None,
             shows_small: false,
             backdrop: None,
+            sides: true,
         }
     }
 }
@@ -2035,7 +2042,7 @@ impl TerrainView {
             sea: [self.sea_level * ex, r.sea as u8 as f32, data.slabs.len().min(MAX_SLABS) as f32, mesh_side(data.n) as f32],
             clouds: [r.cloud_base * ex, (r.cloud_base + r.cloud_thickness.max(1.0)) * ex, r.cloud_cover.clamp(0.0, 1.0), r.cloud_density.max(0.0)],
             // Clouds left out by Settings ▸ Graphics, except in saved images.
-            clouds2: [r.cloud_size.max(10.0), (r.cloud_seed % 1000) as f32 * 7.31, (r.clouds && (quality == Quality::Final || crate::graphics::get().clouds)) as u8 as f32, 0.0],
+            clouds2: [r.cloud_size.max(10.0), (r.cloud_seed % 1000) as f32 * 7.31, (r.clouds && (quality == Quality::Final || crate::graphics::get().clouds)) as u8 as f32, self.sides as u8 as f32],
             cam: [tan * aspect, tan, 0.0, 0.0],
             cam_f: [fwd.x, fwd.y, fwd.z, 0.0],
             cam_s: [s.x, s.y, s.z, 0.0],

@@ -658,7 +658,9 @@ render: a sun from the north-west, soft shadows, light from the sky in
 the hollows. **2D** shows it from above; **3D** from a camera turning
 around it. **Clay** shows the shape alone, in neutral grey, as Gaea does;
 **Colours** shows the ground's colours (the Albedo reaching it, or tints
-by height when there is none). A mask shows in amber over the relief it
+by height when there is none). In 3D, **Sides** walls the relief down
+to its base, as a block; released, the surface shows alone, as a sheet.
+A mask shows in amber over the relief it
 comes from; a colour, a terrain or a biome as its colours on that relief.
 A picture comes coarse first, then sharp. It is made beside the rest of
 Massif: the interface answers while it is computed, a zoom or a move in

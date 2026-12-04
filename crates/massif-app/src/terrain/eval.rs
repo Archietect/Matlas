@@ -55,6 +55,8 @@ pub struct ViewerLook {
     pub span: f32,
     /// In 3D, the sky beyond the terrain; else the plain `back`, as in Gaea.
     pub sky: bool,
+    /// In 3D, the relief's sides down to its base; else its surface alone.
+    pub sides: bool,
     /// Samples a side the viewer's terrain is made with when sharp: 0 for
     /// as many as its pixels need (at most 1024), else this many (up to
     /// 8192, slow and heavy).
@@ -63,7 +65,7 @@ pub struct ViewerLook {
 
 impl Default for ViewerLook {
     fn default() -> Self {
-        Self { three_d: true, surface: Surface::Colour, sun: [315.0, 40.0], yaw: 25.0, pitch: 34.0, distance: 1.0, relief: 1.0, contours: false, overlay: 0.85, size: [640, 400], back: [20, 20, 21], window: [0.0, 0.0, 1.0, 1.0], center: [0.5, 0.5], span: 1.0, sky: true, resolution: 0 }
+        Self { three_d: true, surface: Surface::Colour, sun: [315.0, 40.0], yaw: 25.0, pitch: 34.0, distance: 1.0, relief: 1.0, contours: false, overlay: 0.85, size: [640, 400], back: [20, 20, 21], window: [0.0, 0.0, 1.0, 1.0], center: [0.5, 0.5], span: 1.0, sky: true, sides: true, resolution: 0 }
     }
 }
 
