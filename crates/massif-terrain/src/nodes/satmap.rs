@@ -333,6 +333,7 @@ pub static SATMAP: NodeSpec = NodeSpec {
         ParamSpec::float("shift", "Shift", Unit::Ratio, 0.0, -1.0, 1.0, "Moves every colour up (negative) or down the slopes: snow lower, grass higher."),
         ParamSpec::float("rock_from", "Rock from", Unit::Degrees, 32.0, 0.0, 90.0, "The slope where the rock starts to show.").section(Section::Shape),
         ParamSpec::float("rock_to", "Rock at", Unit::Degrees, 48.0, 0.0, 90.0, "The slope where only rock shows.").section(Section::Shape),
+        ParamSpec::float("follow", "Follow ground", Unit::Ratio, 0.0, 0.0, 1.0, "How much the ground's colours follow its shape rather than its height alone: grass climbing the valleys, snow lying on flats and crests but off steep slopes and more on north faces, the rock showing sooner, along an irregular edge.").section(Section::Shape),
         ParamSpec::float("cavity", "Cavity", Unit::Ratio, 0.8, 0.0, 2.0, "How much hollows darken and crests lighten.").section(Section::Shape),
         ParamSpec::float("cavity_size", "Cavity size", Unit::Blocks, 10.0, 1.0, 64.0, "The size of the hollows and crests measured.").section(Section::Shape),
         ParamSpec::float("detail", "Detail", Unit::Ratio, 0.6, 0.0, 2.0, "How much the finest hollows and crests, a block or two across, darken and lighten: every rill and rib.").section(Section::Shape),
@@ -354,6 +355,55 @@ pub static SATMAP: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
+/// The ground's colours moved along the gradient by the ground's shape:
+/// lower in hollows (grass climbs the valleys), higher on crests, lower
+/// on steep slopes (snow does not hold there), higher on north faces,
+/// along an edge that wavers.
+struct Follow {
+    k: f32,
+    r: i32,
+    edge: Fbm,
+    fine: Fbm,
+}
+
+impl Follow {
+    /// Blocks around the valleys and crests are measured over.
+    const REACH: f64 = 48.0;
+    /// Blocks under the ground around where a hollow counts in full.
+    const DEPTH: f32 = 14.0;
+
+    fn radius(params: &Params, lod: u8) -> u32 {
+        if params.f("follow") > 0.0 { ((Self::REACH / Space::spacing(lod)).round() as u32).clamp(2, 48) } else { 0 }
+    }
+
+    fn new(ctx: &Ctx) -> Option<Self> {
+        let k = ctx.params.f("follow");
+        (k > 0.0).then(|| Self {
+            k,
+            r: Self::radius(ctx.params, ctx.lod) as i32,
+            edge: Fbm::new(36.0, 3, 0.5, ctx.seed ^ 0x0f01_10e5),
+            fine: Fbm::new(7.0, 2, 0.5, ctx.seed ^ 0x0f01_f14e),
+        })
+    }
+
+    /// How far along the gradient the colours move at `(x, z)`, of
+    /// height `v`, with the slope's gradient `(dx, dz)`.
+    fn shift(&self, heights: &Boxed, x: i32, z: i32, v: f32, (dx, dz): (f32, f32), (wx, wz): (f64, f64)) -> f32 {
+        let d = ((v - heights.mean(x, z, self.r)) / Self::DEPTH).clamp(-1.0, 1.0);
+        let g = (dx * dx + dz * dz).sqrt();
+        let slope = g.atan().to_degrees();
+        // A face turned north (to -z) rises toward +z.
+        let north = if g > 1e-4 { dz / g } else { 0.0 } * smoothstep(6.0, 25.0, slope);
+        let wave = 0.7 * self.edge.at(wx, wz) + 0.3 * self.fine.at(wx, wz);
+        self.k * (0.16 * d - 0.10 * smoothstep(14.0, 38.0, slope) + 0.04 * north + 0.06 * wave)
+    }
+
+    /// Degrees the rock's edge comes down by.
+    fn rock(&self) -> f32 {
+        6.0 * self.k
+    }
+}
+
 /// Samples a side the cavity is measured over at `lod`.
 fn cavity_radius(params: &Params, lod: u8) -> u32 {
     ((params.f("cavity_size") as f64 / Space::spacing(lod)).round() as u32).clamp(1, 12)
@@ -363,7 +413,7 @@ fn satmap_footprint(params: &Params, lod: u8, input: usize) -> Footprint {
     // The erosion's masks come from a coarser simulation: read a little
     // around, to smooth its steps.
     // Blocks are chosen a sample around too, to drop lone ones.
-    let halo = if input == 0 { cavity_radius(params, lod).max(3) } else { MASK_RADIUS as u32 + 2 };
+    let halo = if input == 0 { cavity_radius(params, lod).max(3).max(Follow::radius(params, lod)) } else { MASK_RADIUS as u32 + 2 };
     Footprint { lod, halo, map: None }
 }
 
@@ -494,6 +544,7 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
     let spacing = ctx.spacing() as f32;
     let fine_depth = spacing * 0.75;
     let r = cavity_radius(p, ctx.lod) as i32;
+    let follow = Follow::new(ctx);
     let heights = Boxed::new(h);
     let masks: Vec<Option<Boxed>> = inputs[1..6].iter().map(|m| m.map(Boxed::new)).collect();
     let mask = |m: usize, x: i32, z: i32| masks[m].as_ref().map(|b| b.mean(x, z, MASK_RADIUS).clamp(0.0, 1.0));
@@ -512,13 +563,17 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
         let v = h.at(x, z);
         let (wx, wz) = ctx.world(x, z);
         let (pv, gv) = if var > 0.0 { (patches.at(wx, wz), grain.at(wx, wz)) } else { (0.0, 0.0) };
-        let t = (v - lo) / span - shift + var * 0.06 * pv;
+        let mut t = (v - lo) / span - shift + var * 0.06 * pv;
         let dx = (h.at(x + 1, z) - h.at(x - 1, z)) / (2.0 * spacing);
         let dz = (h.at(x, z + 1) - h.at(x, z - 1)) / (2.0 * spacing);
         let slope = (dx * dx + dz * dz).sqrt().atan().to_degrees();
         // The rock's edge frays: some grass holds on steep ledges, some
         // rock shows through gentle ground.
-        let jitter = var * (9.0 * pv + 6.0 * gv);
+        let mut jitter = var * (9.0 * pv + 6.0 * gv);
+        if let Some(f) = &follow {
+            t += f.shift(&heights, x, z, v, (dx, dz), (wx, wz));
+            jitter += f.rock();
+        }
         let mut rock = smoothstep(rock_from, rock_to, slope + jitter);
         if let Some(wear) = mask(1, x, z) {
             rock = rock.max(wear * wear_k);
@@ -757,6 +812,7 @@ fn materials_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], lo: f32, span: f32, out: &
     let grain = Fbm::new(p.f("variation_size").max(1.0) as f64 * 0.15, 2, 0.5, ctx.seed ^ 0x5a7e_11a5);
     let wave = Fbm::new(40.0, 2, 0.5, ctx.seed ^ 0x0bed_5eed);
     let edge = Fbm::new(7.0, 2, 0.5, ctx.seed ^ 0x00ed_6e5a);
+    let follow = Follow::new(ctx);
     let strata: Vec<u8> = if blocks.strata.is_empty() { Vec::new() } else { beds(blocks.strata, ctx.seed).into_iter().map(|k| ids.of(blocks.strata[k as usize])).collect() };
     let spacing = ctx.spacing() as f32;
     let (scree, sediment, gully) = (ids.of(blocks.scree), ids.of(blocks.sediment), ids.of(blocks.gully));
@@ -778,14 +834,16 @@ fn materials_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], lo: f32, span: f32, out: &
             let dx = (mean(1, 0) - mean(-1, 0)) / (2.0 * spacing);
             let dz = (mean(0, 1) - mean(0, -1)) / (2.0 * spacing);
             let slope = (dx * dx + dz * dz).sqrt().atan().to_degrees();
-            let mut rock = smoothstep(rock_from, rock_to, slope + var * (9.0 * pv + 6.0 * gv));
+            let lifted = follow.as_ref().map_or(0.0, Follow::rock);
+            let mut rock = smoothstep(rock_from, rock_to, slope + var * (9.0 * pv + 6.0 * gv) + lifted);
             if let Some(wear) = mask(1, x, z) {
                 rock = rock.max(wear * wear_k);
             }
             if let Some(cl) = mask(4, x, z) {
                 rock = rock.max(cl);
             }
-            let t = (v - lo) / span - shift + var * 0.06 * pv + 0.02 * fray;
+            let followed = follow.as_ref().map_or(0.0, |f| f.shift(&heights, x, z, v, (dx, dz), (wx, wz)));
+            let t = (v - lo) / span - shift + var * 0.06 * pv + 0.02 * fray + followed;
             let sc = mask(3, x, z).map_or(0.0, |m| m * scree_k);
             let dep = mask(2, x, z).map_or(0.0, |m| m * dep_k * (1.0 - 0.6 * rock));
             let on_slope = 0.3 + 0.7 * smoothstep(4.0, 20.0, slope);

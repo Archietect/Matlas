@@ -222,7 +222,7 @@ fn a_package_graph_viewed_and_rendered() {
         assert!(started.elapsed().as_secs() < 600, "the viewer's relief did not come");
     }
     h.run_steps(10);
-    for (tag, yaw, pitch, distance) in [("viewer", 0.6f32, 0.62f32, 1.15f32), ("viewer-top", 0.3, 1.2, 1.05)] {
+    for (tag, yaw, pitch, distance) in [("viewer", 0.6f32, 0.62f32, 1.15f32), ("viewer-top", 0.3, 1.2, 1.05), ("viewer-side", 1.571, 0.04, 1.0)] {
         let p = h.state_mut().terrain_panel.as_mut().unwrap();
         p.view3d.camera = crate::terrain_view::OrbitCamera { yaw, pitch, distance, target: [0.0, 0.0, 0.0] };
         let (w, hgt, rgba) = p.view3d.render_image([1600, 1000]).expect("an image");

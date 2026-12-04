@@ -2669,6 +2669,7 @@ Outputs:
 | `shift` | number | 0 | -1 to 1 | Moves every colour up (negative) or down the slopes: snow lower, grass higher. |
 | `rock_from` | number | 32 | 0 to 90 degrees | The slope where the rock starts to show. In degrees. |
 | `rock_to` | number | 48 | 0 to 90 degrees | The slope where only rock shows. In degrees. |
+| `follow` | number | 0 | 0 to 1 | How much the ground's colours follow its shape rather than its height alone: grass climbing the valleys, snow lying on flats and crests but off steep slopes and more on north faces, the rock showing sooner, along an irregular edge. |
 | `cavity` | number | 0.8 | 0 to 2 | How much hollows darken and crests lighten. |
 | `cavity_size` | number | 10 | 1 to 64 blocks | The size of the hollows and crests measured. In blocks. |
 | `detail` | number | 0.6 | 0 to 2 | How much the finest hollows and crests, a block or two across, darken and lighten: every rill and rib. |

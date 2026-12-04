@@ -657,9 +657,9 @@ fn crowns(xz: vec2<f32>, size: f32) -> vec4<f32> {
             let c = cell + vec2<f32>(f32(dx), f32(dz));
             let h1 = hash3(vec3<f32>(c, 7.0));
             let h2 = hash3(vec3<f32>(c, 19.0));
-            // Crowns of different sizes, here and there.
-            let r = 0.55 + 0.4 * hash3(vec3<f32>(c, 31.0));
-            let centre = c + vec2<f32>(0.15 + 0.7 * h1, 0.15 + 0.7 * h2);
+            // Crowns of very different sizes, anywhere in their cell.
+            let r = 0.35 + 0.65 * hash3(vec3<f32>(c, 31.0));
+            let centre = c + vec2<f32>(h1, h2);
             let v = (p - centre) / r;
             let d = dot(v, v);
             if (d < best) {
@@ -765,13 +765,15 @@ fn surface(base: vec3<f32>, wide: vec3<f32>, world: vec3<f32>, smooth_n: vec3<f3
     // Crowns a pixel cannot hold fade into the mottle.
     let canopy = select(0.0, forest * (1.0 - smoothstep(0.5, 1.6, footprint)), full);
     if (canopy > 0.001) {
-        let c = crowns(p.xz, 2.8);
+        // Small crowns on a wavering grid, so that no rows or rings show.
+        let warp = vec2<f32>(noise3(vec3<f32>(p.x * 0.11, 4.3, p.z * 0.11)), noise3(vec3<f32>(p.x * 0.11, 9.1, p.z * 0.11))) - 0.5;
+        let c = crowns(p.xz + warp * 2.4, 1.6);
         // Each crown a shade of its own, some yellower, the gaps between
-        // them dark.
-        let crown_tint = mix(vec3<f32>(0.72), vec3<f32>(1.25, 1.2, 0.8), c.w);
-        let crowned = base * crown_tint * (0.42 + 0.72 * sqrt(c.x));
-        ground = mix(ground, crowned, canopy);
-        g_ground += vec3<f32>(c.y, 0.0, c.z) * 0.45 * canopy;
+        // them a little darker.
+        let crown_tint = mix(vec3<f32>(0.86), vec3<f32>(1.12, 1.1, 0.9), c.w);
+        let crowned = base * crown_tint * (0.68 + 0.4 * sqrt(c.x));
+        ground = mix(ground, crowned, canopy * 0.8);
+        g_ground += vec3<f32>(c.y, 0.0, c.z) * 0.18 * canopy;
     }
 
     s.albedo = mix(ground, rock_albedo, rock);
@@ -1158,6 +1160,8 @@ struct WaterOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) depth: f32,
+    /// 1 on the water's sides, which face sideways.
+    @location(2) side: f32,
 };
 
 /// The water of rivers and lakes: the grid again, at the water's level
@@ -1177,6 +1181,51 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WaterOut {
     out.clip = u.view_proj * vec4<f32>(p, 1.0);
     out.world = p;
     out.depth = depth;
+    out.side = 0.0;
+    return out;
+}
+
+/// The water's sides at the relief's edges, from the ground up to the
+/// water (rivers, lakes, the sea when shown): seen from the side, the water
+/// stands on the ground rather than floating over a gap. Four edges of
+/// n - 1 quads.
+@vertex
+fn vs_water_side(@builtin(vertex_index) vi: u32) -> WaterOut {
+    let n = i32(u.grid.x);
+    let spacing = u.grid.y / f32(n);
+    let per = 6u * u32(n - 1);
+    let s = vi / per;
+    let q = vi % per;
+    let corner = q % 6u;
+    let along = i32(q / 6u) + select(0, 1, corner == 1u || corner == 3u || corner == 4u);
+    let top = corner == 0u || corner == 1u || corner == 3u;
+    let e = n - 1;
+    var i: i32;
+    var j: i32;
+    switch s {
+        case 0u: { i = along; j = 0; }
+        case 1u: { i = e; j = along; }
+        case 2u: { i = along; j = e; }
+        default: { i = 0; j = along; }
+    }
+    let ground_y = height_at(i, j);
+    // No rivers or lakes: a texture of one sample.
+    var level = -1.0e9;
+    if (i32(textureDimensions(water).x) == n) {
+        level = textureLoad(water, vec2<i32>(i, j), 0).r * u.grid.z;
+    }
+    if (u.sea.y > 0.5) {
+        level = max(level, u.sea.x);
+    }
+    let depth = max(level - ground_y, 0.0) / max(u.grid.z, 0.01);
+    let half = u.grid.y * 0.5;
+    let y = select(ground_y, max(level, ground_y), top);
+    let p = vec3<f32>((f32(i) + 0.5) * spacing - half, y, (f32(j) + 0.5) * spacing - half);
+    var out: WaterOut;
+    out.clip = u.view_proj * vec4<f32>(p, 1.0);
+    out.world = p;
+    out.depth = depth;
+    out.side = 1.0;
     return out;
 }
 
@@ -1188,7 +1237,8 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let v = u.eye.xyz - in.world;
     let dist = length(v);
     let to_eye = v / dist;
-    let fresnel = 0.02 + 0.98 * pow(1.0 - max(to_eye.y, 0.0), 5.0);
+    // A side is seen through, nearly face on: little of the sky in it.
+    let fresnel = select(0.02 + 0.98 * pow(1.0 - max(to_eye.y, 0.0), 5.0), 0.06, in.side > 0.5);
     let r = reflect(-to_eye, vec3<f32>(0.0, 1.0, 0.0));
     let reflected = sky_color(r) + sun_disc(r);
     let lit = u.sun_color.rgb * max(u.sun.y, 0.0) * cloud_shadow(in.world) * relief_shadow(in.world + vec3<f32>(0.0, 0.3, 0.0)) * 0.35
@@ -1346,6 +1396,7 @@ pub struct TerrainRenderer {
     sky_pipeline: wgpu::RenderPipeline,
     sea_pipeline: wgpu::RenderPipeline,
     water_pipeline: wgpu::RenderPipeline,
+    water_side_pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     uniforms: wgpu::Buffer,
     sampler: wgpu::Sampler,
@@ -1457,6 +1508,7 @@ impl TerrainRenderer {
         let sky_pipeline = pipeline("massif graph sky", "vs_sky", "fs_sky", replace, false, wgpu::CompareFunction::LessEqual, true);
         let sea_pipeline = pipeline("massif graph sea", "vs_sea", "fs_sea", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Less, true);
         let water_pipeline = pipeline("massif graph water", "vs_water", "fs_water", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Less, true);
+        let water_side_pipeline = pipeline("massif graph water sides", "vs_water_side", "fs_water", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Less, true);
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("massif graph view"),
             size: size_of::<Uniforms>() as u64,
@@ -1482,6 +1534,7 @@ impl TerrainRenderer {
             sky_pipeline,
             sea_pipeline,
             water_pipeline,
+            water_side_pipeline,
             layout,
             uniforms,
             sampler,
@@ -1765,6 +1818,10 @@ impl TerrainRenderer {
                     pass.set_pipeline(&self.water_pipeline);
                     pass.set_index_buffer(relief.slab_indices.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(0..relief.slab_count / 2, 0, 0..1);
+                }
+                if relief.water || sea {
+                    pass.set_pipeline(&self.water_side_pipeline);
+                    pass.draw(0..24 * (relief.n as u32 - 1), 0..1);
                 }
             }
         }
@@ -2319,6 +2376,32 @@ impl TerrainView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Seen from the side, a lake over the ground stands on it: its sides at
+    /// the relief's edges reach down to the ground rather than leaving the
+    /// sky seen between the water and the ground.
+    #[test]
+    fn the_water_stands_on_the_ground_seen_from_the_side() {
+        let instance = wgpu::Instance::default();
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else { return };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let n = 64;
+        let centre = |water: Vec<f32>| {
+            let data = Arc::new(ViewData { n, heights: vec![40.0; n * n], colors: vec![[90, 140, 60, 255]; n * n], light: vec![[255, 255]; n * n], size: n as f32, exaggeration: 1.0, slabs: Vec::new(), water, coarse: Vec::new(), extent: None });
+            let mut v = TerrainView { renderer: Some(TerrainRenderer::with_samples(&device, &queue, 1)), ..Default::default() };
+            v.set(data);
+            v.camera = OrbitCamera { yaw: std::f32::consts::FRAC_PI_2, pitch: 0.0, distance: 1.6, target: [0.0, 0.0, 0.0] };
+            // Looked at level, halfway between the ground and the water.
+            v.camera.target[1] = 50.0 - (v.range.0 + v.range.1) * 0.5;
+            let (w, h, rgba) = v.render_image([160, 160]).expect("an image");
+            let k = ((h / 2 * w + w / 2) * 4) as usize;
+            [rgba[k] as i32, rgba[k + 1] as i32, rgba[k + 2] as i32]
+        };
+        let dry = centre(Vec::new());
+        let wet = centre(vec![60.0; n * n]);
+        let apart: i32 = (0..3).map(|q| (dry[q] - wet[q]).abs()).sum();
+        assert!(apart > 30, "the water's side is not drawn: {dry:?} (sky) and {wet:?} (water) look alike");
+    }
 
     /// Frame times of the view of an 8192² relief, as it is shown and while
     /// it turns: `MASSIF_PERF=1 cargo test --release -p massif-app

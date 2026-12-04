@@ -4451,6 +4451,20 @@
               ],
               "x-unit": "ratio"
             },
+            "follow": {
+              "default": 0.0,
+              "description": "How much the ground's colours follow its shape rather than its height alone: grass climbing the valleys, snow lying on flats and crests but off steep slopes and more on north faces, the rock showing sooner, along an irregular edge.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Follow ground",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
             "ground": {
               "default": [
                 {
