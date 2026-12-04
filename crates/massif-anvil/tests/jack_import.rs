@@ -376,8 +376,13 @@ fn jacks_slopes_show_no_bands() {
     tiles.sort_by_key(|t| (std::cmp::Reverse(t.0), t.1.x, t.1.z));
     let (mut faces, mut off, mut columns) = (0usize, 0usize, 0usize);
     let mut by: HashMap<String, usize> = HashMap::new();
-    for &(_, pos) in tiles.iter().take(3) {
-        let dir = std::env::temp_dir().join(format!("massif-jack-bands-{}-{}", pos.x, pos.z));
+    // MASSIF_LAYERS_KEEP=<dir>: the first tile's export kept there, its
+    // layered columns' blocks listed in probes.txt for the game.
+    let keep = std::env::var_os("MASSIF_LAYERS_KEEP").map(std::path::PathBuf::from);
+    for (n, &(_, pos)) in tiles.iter().take(3).enumerate() {
+        let kept = keep.as_ref().filter(|_| n == 0);
+        let dir = kept.cloned().unwrap_or_else(|| std::env::temp_dir().join(format!("massif-jack-bands-{}-{}", pos.x, pos.z)));
+        let mut probes = String::new();
         let _ = std::fs::remove_dir_all(&dir);
         let options = massif_anvil::ExportOptions { area: Some((pos, pos)), target: m.target.clone(), mod_blocks: std::sync::Arc::new(m.mods.clone()), families: std::sync::Arc::new(m.families.clone()), ..Default::default() };
         massif_anvil::export(&world, &dir, &options, &Default::default()).expect("the export");
@@ -411,6 +416,13 @@ fn jacks_slopes_show_no_bands() {
                 continue;
             }
             columns += 1;
+            if kept.is_some() {
+                for y in top - 2..=top + 1 {
+                    let s = state(x, y, z);
+                    let (name, props) = s.split_once('|').unwrap_or((&s, ""));
+                    probes.push_str(&format!("{x} {y} {z} {}\n", if props.is_empty() { name.to_owned() } else { format!("{name}[{props}]") }));
+                }
+            }
             let n = s.split(['|', ',']).find_map(|p| p.strip_prefix("layers=")).and_then(|n| n.parse::<f32>().ok()).filter(|_| !s.contains("_slab") || s.contains("type=bottom"));
             let surface = y as f32 + n.map_or(1.0, |n| n / 8.0);
             off += ((surface - h).abs() > 1.0 / 16.0 + 1e-3) as usize;
@@ -428,7 +440,11 @@ fn jacks_slopes_show_no_bands() {
                 }
             }
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        if kept.is_some() {
+            std::fs::write(dir.join("probes.txt"), probes).unwrap();
+        } else {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
     let mut by: Vec<_> = by.into_iter().collect();
     by.sort_by_key(|b| std::cmp::Reverse(b.1));
