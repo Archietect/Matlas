@@ -775,15 +775,8 @@ fn check_kind(rep: &mut Report, dir: &Path, m: &Manifest, files: &[String]) {
             let graphs: Vec<_> = under("graphs").into_iter().filter(|f| f.ends_with(".terrain.json")).collect();
             let composites: Vec<_> = under("composites").into_iter().filter(|f| f.ends_with(".json")).collect();
             let palettes: Vec<_> = under("palettes").into_iter().filter(|f| f.ends_with(".json")).collect();
-            let presets: Vec<_> = under("presets").into_iter().filter(|f| f.ends_with(".json")).collect();
-            if graphs.is_empty() && composites.is_empty() && palettes.is_empty() && presets.is_empty() {
-                rep.error("node graphs are graphs under graphs/ (*.terrain.json), composites under composites/, SatMap palettes under palettes/ or node presets under presets/ (*.json)");
-            }
-            for f in &presets {
-                let ok = std::fs::read(dir.join(f)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|v| v.get("node").is_some_and(|n| n.is_string()) && v.get("label").is_some_and(|l| l.is_string()) && v.get("params").is_some_and(|p| p.is_object()));
-                if !ok {
-                    rep.error_in(f, "is not a node preset: a node, a label and its params");
-                }
+            if graphs.is_empty() && composites.is_empty() && palettes.is_empty() {
+                rep.error("node graphs are graphs under graphs/ (*.terrain.json), composites under composites/ or SatMap palettes under palettes/ (*.json)");
             }
             for f in &palettes {
                 let ok = std::fs::read(dir.join(f)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|v| v.get("label").is_some_and(|l| l.is_string()) && v.get("ground").is_some_and(|g| g.is_array()) && v.get("rock").is_some_and(|r| r.is_array()));

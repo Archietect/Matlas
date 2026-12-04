@@ -212,8 +212,6 @@ composites/
   snowfield.json
 palettes/
   volcanic-night.json
-presets/
-  caldera.json
 ```
 
 Graphs as the Terrain Generator saves them, and composite nodes written as
@@ -231,15 +229,10 @@ the `sediment` and `gully` colours, and optionally the `blocks` Apply lays
 colours). Installed, it is in SatMap's Palette list under From the Workshop;
 picking it sets the node to Custom with those colours and blocks.
 
-A preset in `presets/` is named settings of one of Massif's own nodes: the
-`node` type (`mountain.volcano`), a `label`, a `help`, and the `params` it
-sets, by name, as the graph file writes them. Installed, it is listed after
-the node's own choices in its Kind (or Style) list, under From the Workshop,
-the package named when pointed at; picking it sets all its settings as one
-edit, and the list then names it. A node with no such list (Ice valleys, say) gets a
-Preset list of its own above its settings. Settings it leaves out keep their values.
-A package may hold presets of any node with such a list: a mountain range's,
-an erosion's.
+A package brings landforms of its own as composite nodes, never as new
+settings of Massif's own nodes: two packages changing the same node would give
+strange results. A composite may use any of Massif's nodes inside it (Caldera
+is a Collapsed caldera Volcano with its own Size, Depth, Lake and Erosion).
 
 ### preset
 
