@@ -1502,13 +1502,18 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
     let current = options.get(*k).map_or("", |o| o.value);
     let shown = labels.get(*k).copied().unwrap_or("");
     let pointed_key = egui::Id::unique(("satmap palette pointed", id));
-    let inner = widgets::combo(id).width(width).height(640.0).selected_text(egui::RichText::new(format!("{}{shown}", if massif_terrain::satmap::swatches(current).is_some() { "\u{2007}".repeat(9) } else { String::new() }))).show_ui(ui, |ui| {
+    // The combo's own scroll is never needed: only the list scrolls, below,
+    // the preview staying in view beside it.
+    let inner = widgets::combo(id).width(width).height(f32::INFINITY).selected_text(egui::RichText::new(format!("{}{shown}", if massif_terrain::satmap::swatches(current).is_some() { "\u{2007}".repeat(9) } else { String::new() }))).show_ui(ui, |ui| {
         // Rows inside the menu's margin: their corners follow its own.
         let radius = theme::POPUP_RADIUS.saturating_sub(ui.spacing().menu_margin.left as u8);
         let row_w = width.max(170.0);
         let mut pointed = None;
+        // The list as tall as it is, or as the room left below the popup's
+        // top allows (16 pt kept at the window's bottom).
+        let room = (ui.ctx().content_rect().bottom() - ui.cursor().top() - 16.0 - ui.spacing().menu_margin.bottom as f32).clamp(120.0, 640.0);
         ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
+            egui::ScrollArea::vertical().id_salt(("satmap palette list", id)).max_height(room).show(ui, |ui| ui.vertical(|ui| {
                 ui.set_width(row_w);
                 for (j, l) in labels.iter().enumerate() {
                     let (rect, r) = ui.allocate_exact_size(vec2(row_w, 24.0), egui::Sense::click());
@@ -1526,7 +1531,7 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
                         ui.close();
                     }
                 }
-            });
+            }));
             // The palette pointed at (or the one chosen) on a patch of
             // mountains, and what it is, beside the list.
             let last = ui.ctx().data(|d| d.get_temp::<usize>(pointed_key));
@@ -1535,6 +1540,9 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
             ui.add_space(4.0);
             ui.vertical(|ui| {
                 ui.set_width(PREVIEW);
+                // The combo lays its rows unwrapped; the description wraps
+                // to the preview's width instead of widening the popup.
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 match palette_preview(ui.ctx(), options[j].value) {
                     Some(tex) => {
                         ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(PREVIEW, PREVIEW)).corner_radius(radius));
