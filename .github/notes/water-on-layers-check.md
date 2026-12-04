@@ -1,0 +1,1 @@
+**Raised trees land on the layers.** Trees raised by a block, as WorldPainter's Conquest Reforged trees are (an offset of 1, to stand over a cover's layer), now stand on ground smoothed with layers instead of floating a block over it, and a plant of a ground cover no longer sits under the foot of a trunk.

@@ -261,7 +261,7 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
     }
     let bases = object_bases(reg);
     let area = massif_core::BlockRect::new(x0, z0, x0 + w as i32, z0 + d as i32);
-    let mat = Materializer::new(reg, s.seed, dim.min_y);
+    let mat = Materializer::new(reg, s.seed, dim.min_y).with_smooth(&smooth_settings());
     let mut placed = Vec::new();
     for t in area.expand(max_reach(reg)).tiles().filter(|_| objects) {
         let Some(stack) = TileStack::from_above(dim, t, false) else { continue };

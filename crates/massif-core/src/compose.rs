@@ -784,6 +784,9 @@ pub struct Materializer<'a> {
     reg: &'a Registry,
     seed: u64,
     min_y: i32,
+    /// Per terrain, whether Smooth terrain lays it in layers (see
+    /// [`Self::with_smooth`]); empty when smoothing is off.
+    layered: Vec<bool>,
 }
 
 impl<'a> Materializer<'a> {
@@ -792,7 +795,24 @@ impl<'a> Materializer<'a> {
             reg,
             seed: seed as u64,
             min_y,
+            layered: Vec::new(),
         }
+    }
+
+    /// The same, knowing which terrains Smooth terrain lays in layers, for
+    /// the objects standing on them (see [`Self::layered_top`]).
+    pub fn with_smooth(mut self, settings: &crate::shapes::SmoothSettings) -> Self {
+        if settings.on {
+            self.layered = (0..self.reg.terrains.len()).map(|t| settings.shapes_of(self.reg, TerrainId(t as u16)).has(crate::shapes::Shape::Layers)).collect();
+        }
+        self
+    }
+
+    /// Whether `span`'s top is laid in layers no higher than its top block
+    /// (its layers in place of that block, or eight of them): the block
+    /// over it is free, where a raised object stands on the layers.
+    pub fn layered_top(&self, span: &Span) -> bool {
+        self.layered.get(span.terrain.index()).copied().unwrap_or(false) && ((span.top - (span.y1 - 1) as f32) * 8.0).round() <= 8.0
     }
 
     /// Natural rock at a position: bedrock floor, deepslate below zero with a

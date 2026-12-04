@@ -1283,7 +1283,10 @@ stays whole. A piece only goes in the air or in still water over the top block
 (in water it is waterlogged), never under an object, but for a trunk whose
 foot reaches down into the block under it (a mod's `down=true`, as Conquest
 Reforged's trees): it stands on the layers, its foot meeting them, as in
-WorldPainter; the game's trunks keep a whole block under them. Under a ground cover's
+WorldPainter; the game's trunks keep a whole block under them. An object
+raised by a block (WorldPainter's offset of 1, which lifts Conquest trees over
+a cover's layer) stands on the layers too where the ground is laid in them,
+not a block over them, and a plant under its foot gives way to the layers. Under a ground cover's
 plants (or snow), the land keeps its height in layers or slabs and the plants
 stand on them, as on WorldPainter's layers.
 

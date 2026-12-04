@@ -478,10 +478,12 @@ fn jacks_trunks_stand_on_the_layers() {
     let dim = &world.dims[0];
     use massif_core::shapes::Shape;
     let layered: Vec<bool> = (0..world.registry.terrains.len()).map(|t| world.meta.smooth.shapes_of(&world.registry, massif_core::registry::TerrainId(t as u16)).has(Shape::Layers)).collect();
-    // Wooded (a quarter of its columns under a tree layer), with water.
-    let pos = dim
-        .ground()
-        .positions()
+    // Wooded (a quarter of its columns under a tree layer), with water;
+    // every 3rd tile in a fixed order (the map keeps its tiles unordered).
+    let mut all: Vec<massif_core::coords::TilePos> = dim.ground().positions().collect();
+    all.sort_by_key(|p| (p.z, p.x));
+    let pos = all
+        .into_iter()
         .step_by(3)
         .filter(|&p| {
             dim.ground().view(p).is_some_and(|t| {
@@ -492,6 +494,14 @@ fn jacks_trunks_stand_on_the_layers() {
         })
         .max_by_key(|&p| (massif_core::shapes::plan_tile(dim, &world.meta.smooth, p).iter().filter(|c| c.up != 0 && layered.get(c.terrain.index()) == Some(&true)).count(), std::cmp::Reverse((p.x, p.z))))
         .expect("a wooded tile with water");
+    let mut lifts: HashMap<(i16, u16, bool), usize> = HashMap::new();
+    for l in world.registry.object_layers.iter().filter(|l| !l.removed) {
+        for o in &l.objects {
+            let def = &world.registry.objects[o.0 as usize];
+            *lifts.entry((def.rules.as_ref().map_or(0, |r| r.offset), def.anchor[1], def.rules.as_ref().is_some_and(|r| r.fixed_height))).or_insert(0) += 1;
+        }
+    }
+    eprintln!("Jack's objects by (offset, anchor y, fixed height): {lifts:?}; sinks {:?}", world.registry.object_layers.iter().map(|l| l.sink).collect::<std::collections::BTreeSet<_>>());
     let show = std::env::var_os("MASSIF_JACK_SHOW").map(std::path::PathBuf::from);
     let dir = show.clone().unwrap_or_else(|| std::env::temp_dir().join("massif-jack-trunks"));
     let _ = std::fs::remove_dir_all(&dir);
@@ -546,7 +556,35 @@ fn jacks_trunks_stand_on_the_layers() {
     for (w, n) in why.iter().take(12) {
         eprintln!("  {n:5} on {w}");
     }
+    // The water over the layered ground: each block from the top block to
+    // the water's surface is water or a piece waterlogged; a piece left dry
+    // under the surface is counted.
+    let (mut wet, mut dry, mut water) = (0, 0, 0);
+    let mut probes = String::new();
+    for i in 0..massif_core::TILE_AREA {
+        let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+        let f = tile.fluid.get(i) as i32;
+        let y1 = massif_core::compose::block_top(tile.top.get(i));
+        if f == massif_core::NO_FLUID as i32 || f < y1 - 1 || !layered.get(tile.terrain.get(i) as usize).copied().unwrap_or(false) {
+            continue;
+        }
+        for y in y1 - 1..=f.min(y1 + 1) {
+            let s = state(x, y, z);
+            let (name, props) = s.split_once('|').unwrap_or((s.as_str(), ""));
+            if name == "minecraft:water" {
+                water += 1;
+                probes.push_str(&format!("{x} {y} {z} minecraft:water\n"));
+            } else if props.contains("waterlogged=true") {
+                wet += 1;
+                probes.push_str(&format!("{x} {y} {z} {name}[waterlogged=true]\n"));
+            } else if props.contains("waterlogged=false") && y < f {
+                dry += 1;
+            }
+        }
+    }
+    eprintln!("Jack's water on layers: blocks of water {water}, pieces waterlogged {wet}, pieces dry under the surface {dry}");
     if show.is_some() {
         std::fs::write(dir.join("trunks.txt"), list).unwrap();
+        std::fs::write(dir.join("water.txt"), probes).unwrap();
     }
 }

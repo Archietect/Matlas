@@ -1321,7 +1321,11 @@ pub fn tile_placements(reg: &Registry, mat: &Materializer, seed: u64, lava: bool
             let ground = if floor { top.y1 } else { liquid.map_or(top.y1, |f| f.1) };
             let v = rules.variation as i32;
             let lift = if v > 0 { (c.lift % (v as u32 + 1)) as i32 - (v + 1) / 2 } else { 0 };
-            let y = if rules.fixed_height { rules.offset as i32 + lift } else { ground + rules.offset as i32 + lift - layer.sink as i32 };
+            // Raised to stand over a layer of WorldPainter's (its offset), on
+            // ground laid in layers: the layers are the ground's own now,
+            // so it stands on them rather than a block over them.
+            let lower = i32::from(floor && !wet && rules.offset >= 1 && mat.layered_top(&top));
+            let y = if rules.fixed_height { rules.offset as i32 + lift } else { ground + rules.offset as i32 + lift - layer.sink as i32 - lower };
             // Floating over the ground only when it may stand on air.
             if rules.fixed_height && y > ground && !rules.on_air {
                 continue;

@@ -699,7 +699,7 @@ impl<'a> ExportContext<'a> {
             w.item_string(name);
             w.into_bytes()
         }));
-        let mat = Materializer::new(reg, world.meta.seed, dim.min_y);
+        let mat = Materializer::new(reg, world.meta.seed, dim.min_y).with_smooth(&world.meta.smooth);
         let bands = mat.substrate_bands().map(|(y0, y1, b)| (y0, y1, b.map(|b| b.0)));
         let eighths = states.iter().map(|(name, props)| state_eighths(name, props)).collect();
         Ok(Self {
@@ -1808,14 +1808,20 @@ fn fill_chunk(
                 while t < max_y && grown(blocks[at(t)]) {
                     t += 1;
                 }
-                if t + 1 >= max_y || !(blocks[at(t)] == 0 || lies(blocks[at(t)])) {
+                // A plant under the foot of a trunk reaching down into it
+                // gives way to the layers the trunk stands on.
+                if t == c.y1 + 1 && ctx.reaching.contains(&blocks[at(t)]) {
+                    blocks[at(c.y1)] = 0;
+                    true
+                } else if t + 1 >= max_y || !(blocks[at(t)] == 0 || lies(blocks[at(t)])) {
                     continue;
+                } else {
+                    for y in (c.y1..t).rev() {
+                        blocks[at(y + 1)] = blocks[at(y)];
+                    }
+                    top = top.max(t + 1);
+                    true
                 }
-                for y in (c.y1..t).rev() {
-                    blocks[at(y + 1)] = blocks[at(y)];
-                }
-                top = top.max(t + 1);
-                true
             } else {
                 free(here)
             };

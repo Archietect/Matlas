@@ -2625,7 +2625,11 @@ fn conquest_trunks_stand_on_the_layers() {
     let trunk = |name: &str, foot: &str, log: &str| ObjectDef::new(name, [1, 3, 1], ["minecraft:air", foot, log].map(str::to_owned).to_vec(), vec![1, 2, 2]);
     w.registry.objects.push(trunk("Alder", "conquest:alder_log_pillar[down=true,layer=3]", "conquest:alder_log[axis=y]"));
     w.registry.objects.push(trunk("Oak", "minecraft:oak_log[axis=y]", "minecraft:oak_log[axis=y]"));
-    let mut layer = ObjectLayerDef::new("Trunks", &[k, k + 1], &w.registry);
+    // Raised by one, as WorldPainter's Conquest trees stand over a layer:
+    // on ground laid in layers, it stands on them all the same.
+    w.registry.objects.push(trunk("Raised alder", "conquest:alder_log_pillar[down=true,layer=3]", "conquest:alder_log[axis=y]"));
+    w.registry.objects[k as usize + 2].rules = Some(Box::new(massif_core::objects::ObjectRules { offset: 1, ..massif_core::objects::ObjectRules::default() }));
+    let mut layer = ObjectLayerDef::new("Trunks", &[k, k + 1, k + 2], &w.registry);
     (layer.spacing, layer.density, layer.soil_only) = (6, 1.0, false);
     let n = w.registry.add_object_layer(layer);
     let pos = w.dims[0].ground().positions().next().unwrap();
@@ -2661,7 +2665,13 @@ fn conquest_trunks_stand_on_the_layers() {
             }
         }
     }
-    assert!(conquest > 20 && oaks > 20, "{conquest} Conquest trunks, {oaks} oaks");
+    assert!(conquest > 40 && oaks > 20, "{conquest} Conquest trunks, {oaks} oaks");
+    // None floats a block up.
+    for z in oz + 4..oz + 124 {
+        for x in ox + 4..ox + 124 {
+            assert_ne!(r.block(x, 65, z), "conquest:alder_log_pillar", "a raised trunk a block over the layers at ({x}, {z})");
+        }
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
