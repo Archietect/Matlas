@@ -414,12 +414,11 @@
   "Peak size": "Gipfelgröße",
   "palette": "Palette",
   "That palette is no longer installed": "Diese Palette ist nicht mehr installiert",
-  "The view as shown, at the viewport's size, saved with no dialog.": "Die Ansicht wie gezeigt, in Fenstergröße, ohne Dialog gespeichert.",
-  "The picture as shown, at the resolution it was made, saved with no dialog.": "Das Bild wie gezeigt, in der berechneten Auflösung, ohne Dialog gespeichert.",
   "Nothing to export yet: the view is still being made": "Noch nichts zu exportieren: die Ansicht entsteht noch",
-  "Export as PNG": "Als PNG exportieren",
   "Light": "Licht",
   "Sun": "Sonne",
   "Studio": "Studio",
-  "Shadows": "Schatten"
+  "Shadows": "Schatten",
+  "Save the picture as an image, at the resolution it was made": "Das Bild speichern, in der Auflösung, in der es erstellt wurde",
+  "Save the view as an image, at full quality ({w} × {h})": "Die Ansicht als Bild speichern, in voller Qualität ({w} × {h})"
 }

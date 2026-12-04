@@ -414,12 +414,11 @@
   "Peak size": "Tamaño de las cumbres",
   "palette": "paleta",
   "That palette is no longer installed": "Esa paleta ya no está instalada",
-  "The view as shown, at the viewport's size, saved with no dialog.": "La vista tal como se ve, al tamaño de la ventana, guardada sin diálogo.",
-  "The picture as shown, at the resolution it was made, saved with no dialog.": "La imagen tal como se ve, a la resolución calculada, guardada sin diálogo.",
   "Nothing to export yet: the view is still being made": "Aún no hay nada que exportar: la vista se está haciendo",
-  "Export as PNG": "Exportar como PNG",
   "Light": "Luz",
   "Sun": "Sol",
   "Studio": "Estudio",
-  "Shadows": "Sombras"
+  "Shadows": "Sombras",
+  "Save the picture as an image, at the resolution it was made": "Guardar la imagen, a la resolución con la que se hizo",
+  "Save the view as an image, at full quality ({w} × {h})": "Guardar la vista como imagen, a calidad completa ({w} × {h})"
 }

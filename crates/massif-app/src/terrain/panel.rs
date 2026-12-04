@@ -135,7 +135,6 @@ pub struct ViewerSlot {
     pub viewer3d: Option<Picture>,
     pub viewer_px: [usize; 2],
     pub render_open: bool,
-    pub saved: Option<Result<String, String>>,
     pub pin: Option<(Vec<Crumb>, Shown)>,
     pub sync: Option<u64>,
     /// The pass it was last drawn in.
@@ -471,7 +470,6 @@ pub struct TerrainPanel {
     pub gpu_view: Option<egui_wgpu::RenderState>,
     /// The 3D view's render settings shown; the last image saved.
     pub render_open: bool,
-    pub saved: Option<Result<String, String>>,
     /// The node this viewer shows whatever is selected, in the scope it
     /// was pinned in.
     pub pin: Option<(Vec<Crumb>, Shown)>,
@@ -621,7 +619,6 @@ impl TerrainPanel {
             viewer3d: None,
             gpu_view: None,
             render_open: false,
-            saved: None,
             pin: None,
             sync: None,
             drawn: None,
@@ -990,7 +987,6 @@ impl TerrainPanel {
         std::mem::swap(&mut self.viewer3d, &mut s.viewer3d);
         std::mem::swap(&mut self.viewer_px, &mut s.viewer_px);
         std::mem::swap(&mut self.render_open, &mut s.render_open);
-        std::mem::swap(&mut self.saved, &mut s.saved);
         std::mem::swap(&mut self.pin, &mut s.pin);
         std::mem::swap(&mut self.sync, &mut s.sync);
         std::mem::swap(&mut self.drawn, &mut s.drawn);
@@ -2197,13 +2193,14 @@ impl TerrainPanel {
                     *viewer3d = Some(p);
                     continue;
                 }
+                // Its pixels kept, for the camera button to save as shown.
                 let image = egui::ColorImage::from_rgba_unmultiplied(p.size, &p.rgba);
                 match viewer {
                     Some((tex, old)) => {
                         tex.set(image, egui::TextureOptions::LINEAR);
-                        *old = Picture { rgba: Vec::new(), ..p };
+                        *old = p;
                     }
-                    None => *viewer = Some((ctx.load_texture(format!("terrain viewer {slot}"), image, egui::TextureOptions::LINEAR), Picture { rgba: Vec::new(), ..p })),
+                    None => *viewer = Some((ctx.load_texture(format!("terrain viewer {slot}"), image, egui::TextureOptions::LINEAR), p)),
                 }
                 continue;
             }

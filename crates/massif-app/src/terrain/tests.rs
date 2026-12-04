@@ -2049,6 +2049,51 @@ fn a_viewers_choices_are_the_apps() {
     viewer_prefs::set(None);
 }
 
+/// The camera at the view's foot saves it at once, in 2D and in 3D, under
+/// a name of its own in the quick exports' folder, and says so in a message
+/// of the app's (which goes by itself) rather than a line kept in the bar.
+#[test]
+fn the_camera_saves_the_view_at_once() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let folder = std::env::temp_dir().join(format!("massif-camera-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let before = crate::file_names::current();
+    crate::file_names::set(&crate::file_names::Naming { quick_ask: false, quick_folder: Some(folder.clone()), ..before.clone() });
+    let camera = crate::theme::glyph(crate::theme::Icon::Camera).to_string();
+    for three_d in [false, true] {
+        let mut panel = super::TerrainPanel::with_graph(engine.clone(), example("m4-alpine-colors"));
+        panel.look.three_d = three_d;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        h.run_steps(3);
+        let t0 = std::time::Instant::now();
+        while !(h.state().panel.previews_idle() && (h.state().panel.viewer.as_ref().is_some_and(|v| v.1.sharp) || h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp))) && t0.elapsed().as_secs() < 60 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        h.run_steps(3);
+        use egui_kittest::kittest::Queryable;
+        h.get_by_label(&camera).click();
+        h.run_steps(3);
+        let said = h.state_mut().panel.said.take();
+        assert!(said.as_ref().is_some_and(|(text, error)| text.starts_with("Saved ") && !error), "3D {three_d}: {said:?}");
+        let file = h.state_mut().panel.said_reveal.take().expect("the file, to show in Finder");
+        assert!(file.starts_with(&folder) && file.extension().is_some_and(|e| e == "png"), "{file:?}");
+        let img = image::open(&file).unwrap();
+        if three_d {
+            assert_eq!((img.width(), img.height()), (1920, 1080), "at full quality");
+        } else {
+            let size = h.state().panel.viewer.as_ref().unwrap().1.size;
+            assert_eq!((img.width() as usize, img.height() as usize), (size[0], size[1]), "as the picture was made");
+        }
+        if let Some(dir) = snapshot_dir() {
+            h.render().unwrap().save(dir.join(format!("viewer-camera-{}.png", if three_d { "3d" } else { "2d" }))).unwrap();
+        }
+    }
+    crate::file_names::set(&before);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// Each viewer's view, its pin and its link are kept in the map and come
 /// back with it; a map of before keeps one viewer as it was.
 #[test]

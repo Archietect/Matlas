@@ -135,7 +135,8 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
                 let uv = Rect::from_min_max(pos2((shown.left() - placed.left()) / placed.width(), (shown.top() - placed.top()) / placed.height()), pos2((shown.right() - placed.left()) / placed.width(), (shown.bottom() - placed.top()) / placed.height()));
                 egui::Image::new((tex.id(), shown.size())).uv(uv).corner_radius(theme::nested(theme::card_radius(ui.ctx()), INSET)).paint_at(ui, shown);
             }
-            legend(ui, &painter, pic, picture, &pal);
+            // Over the bar at the picture's foot, as in 3D.
+            legend(ui, &painter, Rect::from_min_max(pic.min, pos2(pic.max.x, pic.max.y - 44.0)), picture, &pal);
             if !picture.sharp {
                 chip(&painter, pic.right_top() + vec2(-10.0, 46.0), Align2::RIGHT_TOP, t!("refining…"));
             }
@@ -326,23 +327,15 @@ fn foot_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette, three_d
             if ui.add(egui::Button::new(icon(if sky { Icon::CloudSun } else { Icon::Moon }))).on_hover_text(if sky { t!("Background: sky. Click for a plain dark background") } else { t!("Background: plain dark. Click for the sky") }).clicked() {
                 p.look.sky = !sky;
             }
-            if three_d {
-                if ui.button(icon(Icon::Focus)).on_hover_text(t!("Frame the relief")).clicked() {
-                    p.view3d.camera = Default::default();
-                }
-                let [w, h] = IMAGE_SIZE;
-                if ui.button(icon(Icon::Camera)).on_hover_text(t!("Save the view as an image, at full quality ({w} × {h})", w = w, h = h)).clicked() {
-                    save_image(p);
-                }
-                match &p.saved {
-                    Some(Ok(name)) => {
-                        ui.label(egui::RichText::new(t!("Saved {name}", name = name)).size(11.5).color(pal.weak));
-                    }
-                    Some(Err(e)) => {
-                        ui.label(egui::RichText::new(e).size(11.5).color(pal.danger));
-                    }
-                    None => {}
-                }
+            if three_d && ui.button(icon(Icon::Focus)).on_hover_text(t!("Frame the relief")).clicked() {
+                p.view3d.camera = Default::default();
+            }
+            // Saved at once, under a name of its own (Settings ▸ Export ▸
+            // Quick exports), said by a message that goes by itself.
+            let [w, h] = IMAGE_SIZE;
+            let tip = if three_d { t!("Save the view as an image, at full quality ({w} × {h})", w = w, h = h) } else { t!("Save the picture as an image, at the resolution it was made").to_owned() };
+            if ui.button(icon(Icon::Camera)).on_hover_text(tip).clicked() {
+                quick_export(p);
             }
         });
     });
@@ -409,12 +402,12 @@ const IMAGE_SIZE: [u32; 2] = [1920, 1080];
 
 /// The view as shown saved as a PNG, with no dialog unless the settings
 /// ask every time: in 2D the picture at the resolution it was made, in 3D
-/// the viewport rendered at its size. Named after the map, the node viewed
-/// and the moment; the message after it shows the file in Finder.
+/// the view rendered at full quality ([`IMAGE_SIZE`]). Named after the map,
+/// the node viewed and the moment; the message after it, which goes by
+/// itself, shows the file in Finder. The camera button at the view's foot.
 fn quick_export(p: &mut TerrainPanel) {
     let image = if p.look.three_d {
-        let [w, h] = p.look.size;
-        if p.viewer3d.is_some() && p.view3d.has_data() { p.view3d.render_image([w.max(64) as u32, h.max(64) as u32]) } else { None }
+        if p.viewer3d.is_some() && p.view3d.has_data() { p.view3d.render_image(IMAGE_SIZE) } else { None }
     } else {
         p.viewer.as_ref().map(|(_, pic)| pic).filter(|pic| pic.relief.is_none() && pic.rgba.len() == pic.size[0] * pic.size[1] * 4).map(|pic| (pic.size[0] as u32, pic.size[1] as u32, pic.rgba.clone()))
     };
@@ -450,25 +443,6 @@ fn quick_export(p: &mut TerrainPanel) {
         }
         Err(e) => p.said = Some((t!("The image could not be saved: {e}", e = e), true)),
     }
-}
-
-/// Renders the 3D view at full quality and saves it where the user says.
-fn save_image(p: &mut TerrainPanel) {
-    let name = if p.script.title.is_empty() { t!("Terrain") } else { &p.script.title };
-    let Some(path) = crate::file_names::dialog(crate::file_names::Export { name, kind: t!("Image"), size: Some(IMAGE_SIZE) }, "png").add_filter(t!("PNG image"), &["png"]).save_file().map(crate::file_names::saved) else {
-        return;
-    };
-    let Some((w, h, rgba)) = p.view3d.render_image(IMAGE_SIZE) else {
-        p.saved = Some(Err(t!("Nothing to render yet").to_owned()));
-        return;
-    };
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut png = Vec::new();
-    let encoded = image::write_buffer_with_format(&mut std::io::Cursor::new(&mut png), &rgba, w, h, image::ColorType::Rgba8, image::ImageFormat::Png);
-    p.saved = Some(match encoded.map_err(|e| e.to_string()).and_then(|()| massif_core::atomic::write(&path, &png, true).map_err(|e| massif_core::atomic::describe(&e, &path))) {
-        Ok(()) => Ok(name),
-        Err(e) => Err(t!("The image could not be saved: {e}", e = e)),
-    });
 }
 
 fn chip(painter: &egui::Painter, at: Pos2, align: Align2, text: &str) {
@@ -852,19 +826,6 @@ fn map_options(p: &mut TerrainPanel, ui: &mut Ui) {
             }
         });
         ui.add(egui::Label::new(egui::RichText::new(t!("A 16-bit PNG of the terrain, or an OpenEXR of its heights in blocks, a block a sample. The map is left as it is.")).size(11.0).color(pal.weak)).wrap());
-        ui.add_space(4.0);
-    });
-    ui.add_space(8.0);
-    // The view as shown, in one click: to compare palettes or settings.
-    widgets::well(ui, |ui| {
-        widgets::row(ui, t!("View"), |ui| {
-            if ui.button(t!("Export as PNG")).clicked() {
-                quick_export(p);
-                ui.close();
-            }
-        });
-        let said = if p.look.three_d { t!("The view as shown, at the viewport's size, saved with no dialog.") } else { t!("The picture as shown, at the resolution it was made, saved with no dialog.") };
-        ui.add(egui::Label::new(egui::RichText::new(said).size(11.0).color(pal.weak)).wrap());
         ui.add_space(4.0);
     });
 }
