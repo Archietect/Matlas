@@ -2866,7 +2866,8 @@ A world, or a part of one, from the relief of a real place on the Earth.
 - **Map size.** Over the whole map (no selection), the dialog's **Map**
   section says plainly that the map's land is replaced, and its **Size**
   can be kept or changed: **Change it** takes a new width and depth in
-  blocks, made whole tiles of 128 once typed, up to 32,768 a side (the
+  blocks, made whole tiles of 128 once typed, up to 32,768 a side, or
+  262,144 with **Settings ▸ Experimental ▸ Larger maps** (the
   chain between them keeps them equal until it is clicked, as in every
   size of a map: New map, a new world of a real place). The
   map is cut or grown around its middle, and the place's heights fill all
@@ -2892,7 +2893,10 @@ A world, or a part of one, from the relief of a real place on the Earth.
   zoom.
 - **Scale.** **Blocks a metre** is the horizontal scale: 1 makes a block
   a metre, 0.1 ten metres. A new world has the **Width** and **Depth**
-  you give it, up to 32,768 blocks a side, the area following (rounded up
+  you give it, up to 32,768 blocks a side (262,144 with **Settings ▸
+  Experimental ▸ Larger maps**: past 32,768 a line under the size says it
+  is experimental, to plan for more than 7 GB of memory, and what the map
+  takes, in red when the computer cannot spare it), the area following (rounded up
   to whole tiles of 128 blocks, each read from the data); in a map, the
   area is the map's (or the selection's) and the scale sets how much of
   the Earth it covers. A world of 16,384 blocks a side takes about half a
@@ -4033,7 +4037,8 @@ their own:
   computer makes. Both apply at once, and only in developer mode.
 - **Experimental**: features that work but are not yet fast or tried on
   every computer. **Larger maps** lets a new map be up to 262,144 blocks a
-  side rather than 65,536. A map takes about 12 KB of memory for every tile
+  side rather than 65,536, and a real place (a new world of one, or a map
+  resized to one) up to 262,144 rather than 32,768. A map takes about 12 KB of memory for every tile
   of 128 × 128 blocks, compressed: 131,072 blocks a side is about 12 GB,
   262,144 about 47 GB. Under the size, the home screen says what the map
   will take, in red when it is more than half the computer's memory. Making

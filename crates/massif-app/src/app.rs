@@ -3575,7 +3575,12 @@ impl MassifApp {
             (None, Target::NewWorld) => massif_core::materials::Palette::vanilla(),
             _ => self.doc.world.meta.palette.clone(),
         };
-        let form = RealForm::new(target, sea, self.real, crate::tiles::TileStore::global(), palette, self.all_palettes());
+        let mut form = RealForm::new(target, sea, self.real, crate::tiles::TileStore::global(), palette, self.all_palettes());
+        // Larger than 32,768 blocks a side with Settings ▸ Experimental ▸
+        // Larger maps, as a new map.
+        if self.settings.large_maps {
+            form.max_side = *crate::home::LARGE_MAP_SIDES.end();
+        }
         self.dialog = Some(Dialog::Real(Box::new(form)));
     }
 
@@ -21590,6 +21595,34 @@ mod tests {
         h.run_steps(3);
         let nm = &h.state().home.as_ref().unwrap().new_map;
         assert_eq!((nm.width, nm.depth), (65_536, 65_536), "back within the limit");
+    }
+
+    /// Alexei: a real place larger than 32,768 blocks a side. Settings ▸
+    /// Experimental ▸ Larger maps lets the real place's dialog make one as a
+    /// new map may be, saying under its size that it is experimental and the
+    /// memory it takes; without the setting, 32,768 at most.
+    #[test]
+    fn larger_maps_let_a_real_place_be_larger() {
+        use egui_kittest::kittest::Queryable;
+        // The dialog fetches tiles into the shared store: not while relief_of_a_real_place fills it.
+        let _store = crate::real_terrain::tests::STORE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut h = harness(ThemeChoice::Dark);
+        h.state_mut().has_map = false;
+        h.state_mut().open_real(true);
+        let Some(Dialog::Real(form)) = &h.state().dialog else { panic!("the dialog") };
+        assert_eq!(form.max_side, massif_core::real::MAX_SIZE, "32,768 without the setting");
+        h.state_mut().dialog = None;
+        h.state_mut().settings.large_maps = true;
+        h.state_mut().open_real(true);
+        if let Some(Dialog::Real(form)) = &mut h.state_mut().dialog {
+            assert_eq!(form.max_side, 262_144);
+            (form.area.width, form.area.depth) = (65_536, 65_536);
+        }
+        h.run_steps(3);
+        if let Some(Dialog::Real(form)) = &h.state().dialog {
+            assert_eq!((form.area.width, form.area.depth), (65_536, 65_536), "kept");
+        }
+        h.get_by_label_contains("Experimental: plan for more than 7 GB of memory");
     }
 
     /// Massif opens on the home screen: no map, the ways in, the settings of

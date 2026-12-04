@@ -149,6 +149,35 @@ pub(crate) fn whole_tiles(v: i32) -> i32 {
     ((v as f64 / 128.0).round() as i32 * 128).clamp(128, MAX_SIZE)
 }
 
+/// The same with Settings ▸ Experimental ▸ Larger maps on.
+fn whole_tiles_large(v: i32) -> i32 {
+    ((v as f64 / 128.0).round() as i32 * 128).clamp(128, *crate::home::LARGE_MAP_SIDES.end())
+}
+
+/// What a map `w` × `d` takes in memory, with `was` tiles of the map it
+/// replaces and the import's work, said under its size: past 32,768
+/// blocks a side, that it is experimental; in red when the computer
+/// cannot spare it.
+fn memory_note(ui: &mut Ui, w: i32, d: i32, was: u64) {
+    let pal = Palette::of(ui);
+    let tiles = (w / massif_core::TILE_SIZE) as u64 * (d / massif_core::TILE_SIZE) as u64;
+    let needs = (tiles + was) * TILE_BYTES + WORK_BYTES;
+    let size = crate::panels::human(needs);
+    let ram = crate::report::ram_bytes();
+    let short = ram.is_some_and(|ram| needs > ram / 2);
+    if w.max(d) > MAX_SIZE {
+        let text = match ram {
+            Some(ram) if short => tr!("Experimental: plan for more than 7 GB of memory. A real place this large takes about {size} once made, more than this computer's {ram} can spare: Massif may slow to a crawl or close.", size, ram = crate::panels::human(ram)),
+            _ => tr!("Experimental: plan for more than 7 GB of memory. A real place this large takes about {size} once made, many minutes to download and make, and the editor is slower over it.", size),
+        };
+        note(ui, &text, if short { pal.danger } else { pal.weak });
+    } else if let Some(ram) = ram.filter(|_| short) {
+        note(ui, &tr!("This computer has {ram} of memory: a map this large may not fit, and Massif may slow down or close.", ram = crate::panels::human(ram)), pal.danger);
+    } else if w.max(d) > LARGE_SIDE {
+        note(ui, tr!("A map this large takes a few minutes to make, and the editor is slower over it."), pal.weak);
+    }
+}
+
 /// Samples a side of the preview.
 /// A real height at the map's sea level over this many metres is a lake's
 /// shore, the map's water standing at it (see
@@ -191,6 +220,9 @@ pub struct RealForm {
     /// made, in blocks.
     pub keep_size: bool,
     pub new_size: (i32, i32),
+    /// The widest and deepest map it makes, in blocks: 32,768, or more with
+    /// Settings ▸ Experimental ▸ Larger maps.
+    pub max_side: i32,
     /// Into the map: whether its land is painted again from the new relief
     /// (its painted biomes, covers and objects taken off), else its painted
     /// terrains kept.
@@ -236,6 +268,7 @@ impl RealForm {
             online: true,
             keep_size: true,
             new_size: (area.width, area.depth),
+            max_side: MAX_SIZE,
             repaint: true,
             biomes: true,
             map_palette: palette.clone(),
@@ -498,8 +531,8 @@ impl RealForm {
     fn fit_file(&mut self) {
         if let Some(f) = &self.file {
             let (e, s) = (f.map.width as f64 * f.metres_per_px, f.map.height as f64 * f.metres_per_px);
-            self.area.width = (e * self.area.blocks_per_metre).round().clamp(128.0, MAX_SIZE as f64) as i32;
-            self.area.depth = (s * self.area.blocks_per_metre).round().clamp(128.0, MAX_SIZE as f64) as i32;
+            self.area.width = (e * self.area.blocks_per_metre).round().clamp(128.0, self.max_side as f64) as i32;
+            self.area.depth = (s * self.area.blocks_per_metre).round().clamp(128.0, self.max_side as f64) as i32;
         }
     }
 
@@ -560,8 +593,8 @@ impl RealForm {
     fn set_bounds(&mut self, b: Bounds) {
         let keep_size = !self.new_world();
         let mut area = self.area.fit_bounds(b, keep_size);
-        area.width = area.width.clamp(128, MAX_SIZE);
-        area.depth = area.depth.clamp(128, MAX_SIZE);
+        area.width = area.width.clamp(128, self.max_side);
+        area.depth = area.depth.clamp(128, self.max_side);
         self.area = area;
     }
 
@@ -615,9 +648,6 @@ impl RealForm {
     /// made, with what that takes.
     fn map_rows(&mut self, ui: &mut Ui) {
         let pal = Palette::of(ui);
-        let note = |ui: &mut Ui, text: &str, colour: Color32| {
-            ui.add(egui::Label::new(RichText::new(text).size(11.0).color(colour)).wrap());
-        };
         row(ui, tr!("Terrains"), |ui| {
             if let Some(k) = button_group(ui, "real repaint", &[tr!("Repaint"), tr!("Keep")], &[self.repaint, !self.repaint]) {
                 self.repaint = k == 0;
@@ -640,7 +670,8 @@ impl RealForm {
         if !self.keep_size {
             let (mut w, mut d) = self.new_size;
             row(ui, tr!("New size"), |ui| {
-                crate::widgets::size_pair(ui, "real map new size", &mut w, &mut d, 128..=MAX_SIZE, whole_tiles, tr!("whole tiles of 128 blocks"));
+                let snap = if self.max_side > MAX_SIZE { whole_tiles_large } else { whole_tiles };
+                crate::widgets::size_pair(ui, "real map new size", &mut w, &mut d, 128..=self.max_side, snap, tr!("whole tiles of 128 blocks"));
             });
             self.new_size = (w, d);
         }
@@ -672,12 +703,7 @@ impl RealForm {
             },
             pal.weak,
         );
-        let needs = (tiles + was) * TILE_BYTES + WORK_BYTES;
-        match crate::report::ram_bytes() {
-            Some(ram) if needs > ram / 2 => note(ui, &tr!("This computer has {ram} of memory: a map this large may not fit, and Massif may slow down or close.", ram = crate::panels::human(ram)), pal.danger),
-            _ if w.max(d) > LARGE_SIDE => note(ui, tr!("A map this large takes a few minutes to make, and the editor is slower over it."), pal.weak),
-            _ => {}
-        }
+        memory_note(ui, w, d, was);
     }
 
     fn scale_rows(&mut self, ui: &mut Ui) {
@@ -688,8 +714,9 @@ impl RealForm {
                 ui.add(egui::TextEdit::singleline(&mut self.name).hint_text(tr!("Real place")).desired_width(f32::INFINITY));
             });
             row(ui, tr!("Size"), |ui| {
-                crate::widgets::size_pair(ui, "real place size", &mut self.area.width, &mut self.area.depth, 128..=MAX_SIZE, |v| v, "");
+                crate::widgets::size_pair(ui, "real place size", &mut self.area.width, &mut self.area.depth, 128..=self.max_side, |v| v, "");
             });
+            memory_note(ui, self.area.width, self.area.depth, 0);
         }
         row(ui, tr!("Blocks a metre"), |ui| {
             ui.add(Field::new(&mut self.area.blocks_per_metre, MIN_SCALE..=MAX_SCALE).logarithmic(true).max_decimals(3));
@@ -1011,6 +1038,11 @@ fn ground_picture(s: &Samples, fit: &Fit, water: Color32) -> ColorImage {
         }
     }
     ColorImage::new([nx, nz], pixels)
+}
+
+/// A small note under a setting, in `colour`.
+fn note(ui: &mut Ui, text: &str, colour: Color32) {
+    ui.add(egui::Label::new(RichText::new(text).size(11.0).color(colour)).wrap());
 }
 
 #[cfg(test)]
