@@ -724,10 +724,6 @@ fn controls(p: &mut TerrainPanel, ui: &mut Ui) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let r = ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::ChevronDown).to_string()).size(13.0).color(pal.text)).frame(false).min_size(vec2(20.0, 24.0))).on_hover_text(t!("More ways to write the terrain"));
         egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| map_options(p, ui));
-        let tip = if p.look.three_d { t!("Export as PNG: the view as shown, at the viewport's size, with no dialog") } else { t!("Export as PNG: the picture as shown, at the resolution it was made, with no dialog") };
-        if ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::ImageDown).to_string()).size(14.0).color(pal.text)).frame(false).min_size(vec2(24.0, 24.0))).on_hover_text(tip).clicked() {
-            quick_export(p);
-        }
         let (label, tip) = if p.graph_area.is_some() {
             (t!("Apply to area"), t!("Write the graph's result into its area, blended into the map around it, in one step you can undo"))
         } else {
@@ -841,6 +837,19 @@ fn map_options(p: &mut TerrainPanel, ui: &mut Ui) {
             }
         });
         ui.add(egui::Label::new(egui::RichText::new(t!("A 16-bit PNG of the terrain, or an OpenEXR of its heights in blocks, a block a sample. The map is left as it is.")).size(11.0).color(pal.weak)).wrap());
+        ui.add_space(4.0);
+    });
+    ui.add_space(8.0);
+    // The view as shown, in one click: to compare palettes or settings.
+    widgets::well(ui, |ui| {
+        widgets::row(ui, t!("View"), |ui| {
+            if ui.button(t!("Export as PNG")).clicked() {
+                quick_export(p);
+                ui.close();
+            }
+        });
+        let said = if p.look.three_d { t!("The view as shown, at the viewport's size, saved with no dialog.") } else { t!("The picture as shown, at the resolution it was made, saved with no dialog.") };
+        ui.add(egui::Label::new(egui::RichText::new(said).size(11.0).color(pal.weak)).wrap());
         ui.add_space(4.0);
     });
 }
