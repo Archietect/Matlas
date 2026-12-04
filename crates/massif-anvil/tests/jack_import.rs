@@ -453,3 +453,100 @@ fn jacks_slopes_show_no_bands() {
     }
     eprintln!("Jack's slopes: {columns} columns; sides of whole blocks showing {:.1} per 100 columns; surface off the land {:.1} %", faces as f64 * 100.0 / columns.max(1) as f64, off as f64 * 100.0 / columns.max(1) as f64);
 }
+
+/// Jack: Conquest Reforged's trees on layered ground. Jack's map as saved
+/// by Massif (`MASSIF_JACK_MASSIF`, with `MASSIF_CONQUEST_INSTANCE`): the
+/// wooded tile with the most layered columns beside a step and some water
+/// exported, and the feet of its Conquest trunks (down=true) counted: on
+/// layers, on a whole block, or sunk into the ground. With
+/// `MASSIF_JACK_SHOW=<dir>`, the 3 × 3 tiles around it are kept there as a
+/// world for the game, and the trunks on layers are listed in trunks.txt.
+#[test]
+fn jacks_trunks_stand_on_the_layers() {
+    let (Ok(path), Ok(inst)) = (std::env::var("MASSIF_JACK_MASSIF"), std::env::var("MASSIF_CONQUEST_INSTANCE")) else {
+        eprintln!("MASSIF_JACK_MASSIF and MASSIF_CONQUEST_INSTANCE not set: skipping");
+        return;
+    };
+    let mut world = massif_format::load(std::path::Path::new(&path)).expect("the map");
+    let m = mods(&inst);
+    let vanilla = |id: &str| id.strip_prefix("minecraft:").is_some_and(|s| m.target.has_block(s));
+    let known = Known { vanilla: &vanilla, mods: &m.mods, families: &m.families };
+    let found = surface_covers(&world.registry, &known);
+    let g = to_ground(&world.dims[0], &world.meta, &world.registry, &found);
+    (world.dims[0], world.meta, world.registry) = (g.dimension, g.meta, g.registry);
+    world.meta.smooth.on = true;
+    let dim = &world.dims[0];
+    use massif_core::shapes::Shape;
+    let layered: Vec<bool> = (0..world.registry.terrains.len()).map(|t| world.meta.smooth.shapes_of(&world.registry, massif_core::registry::TerrainId(t as u16)).has(Shape::Layers)).collect();
+    // Wooded (a quarter of its columns under a tree layer), with water.
+    let pos = dim
+        .ground()
+        .positions()
+        .step_by(3)
+        .filter(|&p| {
+            dim.ground().view(p).is_some_and(|t| {
+                let trees = (0..massif_core::TILE_AREA).filter(|&i| t.objects.get(i) != 0).count();
+                let wet = (0..massif_core::TILE_AREA).filter(|&i| t.fluid.get(i) as f32 > t.top.get(i)).count();
+                trees > massif_core::TILE_AREA / 4 && wet > 50
+            })
+        })
+        .max_by_key(|&p| (massif_core::shapes::plan_tile(dim, &world.meta.smooth, p).iter().filter(|c| c.up != 0 && layered.get(c.terrain.index()) == Some(&true)).count(), std::cmp::Reverse((p.x, p.z))))
+        .expect("a wooded tile with water");
+    let show = std::env::var_os("MASSIF_JACK_SHOW").map(std::path::PathBuf::from);
+    let dir = show.clone().unwrap_or_else(|| std::env::temp_dir().join("massif-jack-trunks"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let area = if show.is_some() { (massif_core::coords::TilePos::new(pos.x - 1, pos.z - 1), massif_core::coords::TilePos::new(pos.x + 1, pos.z + 1)) } else { (pos, pos) };
+    let options = massif_anvil::ExportOptions { area: Some(area), target: m.target.clone(), mod_blocks: std::sync::Arc::new(m.mods.clone()), families: std::sync::Arc::new(m.families.clone()), ..Default::default() };
+    massif_anvil::export(&world, &dir, &options, &Default::default()).expect("the export");
+    let mut chunks: HashMap<(i32, i32), fastanvil::JavaChunk> = HashMap::new();
+    let mut state = |x: i32, y: i32, z: i32| -> String {
+        use fastanvil::Chunk;
+        let (cx, cz) = (x >> 4, z >> 4);
+        let chunk = chunks.entry((cx, cz)).or_insert_with(|| {
+            let file = std::fs::File::open(dir.join("region").join(format!("r.{}.{}.mca", cx >> 5, cz >> 5))).unwrap();
+            let data = fastanvil::Region::from_stream(file).unwrap().read_chunk((cx & 31) as usize, (cz & 31) as usize).unwrap().unwrap();
+            fastanvil::JavaChunk::from_bytes(&data).unwrap()
+        });
+        chunk.block((x & 15) as usize, y as isize, (z & 15) as usize).map_or_else(String::new, |b| b.encoded_description().to_owned())
+    };
+    let (ox, oz) = pos.origin();
+    let tile = dim.ground().view(pos).unwrap();
+    let (mut on_layers, mut whole, mut sunk) = (0, 0, 0);
+    let mut list = String::new();
+    let mut why: HashMap<String, usize> = HashMap::new();
+    for i in 0..massif_core::TILE_AREA {
+        let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+        let y1 = massif_core::compose::block_top(tile.top.get(i));
+        // The lowest block reaching down over the ground's top, from a
+        // block under it to two over.
+        for y in y1 - 1..=y1 + 1 {
+            let s = state(x, y, z);
+            let wood = ["_log", "stump", "_wood", "trunk"].iter().any(|w| s.split('|').next().unwrap_or("").contains(w));
+            if s.starts_with("minecraft:") || !s.contains("down=true") || !wood {
+                continue;
+            }
+            let under = state(x, y - 1, z);
+            let name = under.split('|').next().unwrap_or("").to_owned();
+            if y < y1 {
+                sunk += 1;
+            } else if name.contains("_layer") || name == "minecraft:snow" {
+                on_layers += 1;
+                list.push_str(&format!("{x} {y} {z} {s} on {under}\n"));
+            } else if !name.ends_with("air") {
+                whole += 1;
+                let e = ((tile.top.get(i) - (y1 - 1) as f32) * 8.0).round() as i32;
+                *why.entry(format!("{} e{}", name, if e < 8 { "<8" } else if e == 8 { "=8" } else { ">8" })).or_insert(0) += 1;
+            }
+            break;
+        }
+    }
+    eprintln!("Jack's trunks on tile {pos:?} (origin {ox}, {oz}): Conquest feet (down=true) on layers {on_layers}, on a whole block {whole}, sunk {sunk}");
+    let mut why: Vec<_> = why.into_iter().collect();
+    why.sort_by_key(|w| std::cmp::Reverse(w.1));
+    for (w, n) in why.iter().take(12) {
+        eprintln!("  {n:5} on {w}");
+    }
+    if show.is_some() {
+        std::fs::write(dir.join("trunks.txt"), list).unwrap();
+    }
+}

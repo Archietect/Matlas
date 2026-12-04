@@ -218,6 +218,13 @@ pub fn object_bases(reg: &Registry) -> Vec<u32> {
         .collect()
 }
 
+/// Whether a block's model reaches down into the block under it: a mod's
+/// `down=true`, as Conquest Reforged's trunks' feet (the game's `down` is
+/// a face, as a mushroom stem's).
+fn reaches_down(state: &str) -> bool {
+    !state.starts_with("minecraft:") && state.split_once('[').is_some_and(|(_, props)| props.trim_end_matches(']').split(',').any(|p| p.trim() == "down=true"))
+}
+
 /// A material as faces carry it: none past the last that fits (it keeps its
 /// colour).
 fn material(n: u32) -> u16 {
@@ -344,6 +351,14 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
     let (cx, cz) = tile.origin();
     let n = TILE_SIZE as usize;
     let mut out = Vec::new();
+    // The objects' blocks whose model reaches down into the block under
+    // them (Conquest Reforged's down=true, a trunk's foot), by material.
+    let reaching: std::collections::HashSet<u16> = object_bases(reg)
+        .into_iter()
+        .zip(&reg.objects)
+        .flat_map(|(base, o)| o.palette.iter().enumerate().filter(|(_, s)| reaches_down(s)).map(move |(k, _)| material(base + k as u32)))
+        .filter(|&m| m != 0)
+        .collect();
     for c in plan {
         let (i, j) = (c.cell as usize % n, c.cell as usize / n);
         let (x, z) = (cx + i as i32, cz + j as i32);
@@ -374,10 +389,12 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
         // objects stand over it: a tree's crown over the column (its leaves,
         // the blocks of an object beside) leaves the ground under it smooth,
         // as the export does; only a block of an object right on the top
-        // (a trunk) keeps it whole.
+        // (a trunk) keeps it whole, but for a trunk's foot reaching down
+        // into the block under it, which stands on the layers.
         let (a, b) = (grid.offsets[cell] as usize, grid.offsets[cell + 1] as usize);
         let Some(k) = (a..b).rev().find(|&k| grid.spans[k].color.is_none() && grid.spans[k].y1 == c.y1) else { continue };
-        if grid.spans[k + 1..b].iter().any(|s| s.y0 <= piece.y.max(c.y1)) {
+        let stands = |s: &CellSpan| piece.replaces && s.y0 == c.y1 && s.color.is_some() && reaching.contains(&s.mat);
+        if grid.spans[k + 1..b].iter().any(|s| s.y0 <= piece.y.max(c.y1) && !stands(s)) {
             continue;
         }
         if piece.replaces {
@@ -8190,7 +8207,8 @@ mod tests {
 
     /// Jack: "trees turn the layered ground around them into full blocks".
     /// A tree's crown over a column (leaves from 3 blocks up) leaves the
-    /// ground under it smooth; a trunk standing on the top keeps it whole.
+    /// ground under it smooth; a trunk standing on the top keeps it whole,
+    /// but for a Conquest trunk whose foot reaches down (down=true).
     #[test]
     fn crowns_leave_the_ground_under_them_smooth() {
         let mut w = World::new(massif_core::world::WorldMeta::default());
@@ -8199,16 +8217,21 @@ mod tests {
         w.dims[0].ground_mut().insert(tile, massif_core::tile::Tile::ground(64.6, t.0, massif_core::NO_FLUID));
         let settings = massif_core::shapes::SmoothSettings { on: true, terrains: [("Stone".to_owned(), massif_core::shapes::ShapeSet::of(&[massif_core::shapes::Shape::Slab]))].into() };
         let mut grid = compose_area(&w.dims[0], -1, -1, 130, 130, MapMode::Terrain, false, massif_core::compose::Caves::Openings, None);
-        // Over (10, 10) a crown, over (20, 20) a trunk from the top.
-        for ((x, z), (y0, y1)) in [((10, 10), (68, 72)), ((20, 20), (65, 72))] {
+        // A Conquest trunk whose foot reaches down into the block under it.
+        w.registry.objects.push(massif_core::objects::ObjectDef::new("Alder", [1, 7, 1], vec!["minecraft:air".into(), "conquest:alder_log_pillar[down=true,layer=3]".into()], vec![1; 7]));
+        let trunk = material(object_bases(&w.registry)[0] + 1);
+        // Over (10, 10) a crown, over (20, 20) a trunk from the top, over
+        // (30, 30) a Conquest trunk from the top.
+        for ((x, z), (y0, y1), mat) in [((10, 10), (68, 72), 0), ((20, 20), (65, 72), 0), ((30, 30), (65, 72), trunk)] {
             let cell = (z + 1) as usize * grid.w + (x + 1) as usize;
             let end = grid.offsets[cell + 1] as usize;
-            grid.spans.insert(end, CellSpan { y0, y1, terrain: 0, top: y1 as f32, color: Some([40, 120, 40]), mat: 0 });
+            grid.spans.insert(end, CellSpan { y0, y1, terrain: 0, top: y1 as f32, color: Some([40, 120, 40]), mat });
             grid.offsets[cell + 1..].iter_mut().for_each(|o| *o += 1);
         }
         let pieces = smooth_pieces(&w.dims[0], &w.registry, w.meta.seed, &settings, tile, &mut grid);
         assert!(pieces.iter().any(|p| (p.0, p.1) == (10, 10)), "the ground under a crown is smooth");
         assert!(!pieces.iter().any(|p| (p.0, p.1) == (20, 20)), "the ground under a trunk stays whole");
+        assert!(pieces.iter().any(|p| (p.0, p.1) == (30, 30)), "a trunk reaching down stands on the layers");
     }
 
     /// Columns of plain ground go to the tracer at their exact height; the

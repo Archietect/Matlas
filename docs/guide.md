@@ -1280,7 +1280,10 @@ half slab (stone is smoothed by eighths of limestone slab when Conquest is
 read). Only a block's own shapes count: a recipe that cuts sand into grass and
 sand layers makes another block, not sand's layers. A block without a piece
 stays whole. A piece only goes in the air or in still water over the top block
-(in water it is waterlogged), never under an object. Under a ground cover's
+(in water it is waterlogged), never under an object, but for a trunk whose
+foot reaches down into the block under it (a mod's `down=true`, as Conquest
+Reforged's trees): it stands on the layers, its foot meeting them, as in
+WorldPainter; the game's trunks keep a whole block under them. Under a ground cover's
 plants (or snow), the land keeps its height in layers or slabs and the plants
 stand on them, as on WorldPainter's layers.
 

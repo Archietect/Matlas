@@ -2605,6 +2605,66 @@ fn layers_win_over_objects_lying_on_the_ground() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Jack: Conquest Reforged's trees stand on the layers, the foot of their
+/// trunk (down=true) reaching down into the block under it. On land
+/// smoothed with layers, the layers stay under such a trunk; under a trunk
+/// of the game's, the ground stays whole as before.
+#[test]
+fn conquest_trunks_stand_on_the_layers() {
+    use massif_core::registry::{Mix, Stratum, TerrainDef};
+    use massif_core::shapes::{Shape, ShapeSet};
+    let mut w = generate(&GenParams { tiles_x: 1, tiles_z: 1, seed: 5, ..GenParams::default() });
+    w.meta.ores.on = false;
+    let snow = w.registry.intern_block("minecraft:snow_block", [240, 240, 240]);
+    w.registry.terrains.push(TerrainDef { name: "Snowfield".into(), group: "Test".into(), color: [240, 240, 240], strata: vec![Stratum { blocks: vec![(snow, 1)], depth: (3, 3), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+    let terrain = (w.registry.terrains.len() - 1) as u16;
+    w.meta.smooth.on = true;
+    w.meta.smooth.terrains.insert("Snowfield".into(), ShapeSet::of(&[Shape::Layers]));
+    // A Conquest trunk, its foot reaching down, and a trunk of the game's.
+    let k = w.registry.objects.len() as u32;
+    let trunk = |name: &str, foot: &str, log: &str| ObjectDef::new(name, [1, 3, 1], ["minecraft:air", foot, log].map(str::to_owned).to_vec(), vec![1, 2, 2]);
+    w.registry.objects.push(trunk("Alder", "conquest:alder_log_pillar[down=true,layer=3]", "conquest:alder_log[axis=y]"));
+    w.registry.objects.push(trunk("Oak", "minecraft:oak_log[axis=y]", "minecraft:oak_log[axis=y]"));
+    let mut layer = ObjectLayerDef::new("Trunks", &[k, k + 1], &w.registry);
+    (layer.spacing, layer.density, layer.soil_only) = (6, 1.0, false);
+    let n = w.registry.add_object_layer(layer);
+    let pos = w.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    {
+        let tile = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            // Five eighths over the top block at 63.
+            tile.top.set(i, 63.625);
+            tile.fluid.set(i, massif_core::NO_FLUID);
+            tile.terrain.set(i, terrain);
+            tile.cover.set(i, 0);
+            tile.objects.set(i, n);
+        }
+    }
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), ..ExportOptions::default() };
+    let dir = temp_dir("conquest-trunks");
+    export(&w.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    let (mut conquest, mut oaks) = (0, 0);
+    for z in oz + 4..oz + 124 {
+        for x in ox + 4..ox + 124 {
+            match r.block(x, 64, z).as_str() {
+                "conquest:alder_log_pillar" => {
+                    conquest += 1;
+                    assert_eq!(r.state(x, 63, z), "minecraft:snow|layers=5", "the layers under a Conquest trunk at ({x}, {z})");
+                }
+                "minecraft:oak_log" => {
+                    oaks += 1;
+                    assert_eq!(r.block(x, 63, z), "minecraft:snow_block", "the ground whole under the game's trunk at ({x}, {z})");
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(conquest > 20 && oaks > 20, "{conquest} Conquest trunks, {oaks} oaks");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A smooth ground cover of WorldPainter's (Jack's Conquest Reforged
 /// "Forest Floor": a mix of layers and small stones, one block thick) on a
 /// slope is laid as WorldPainter lays it: from the top block, the precise
