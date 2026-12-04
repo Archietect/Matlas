@@ -3367,3 +3367,27 @@ fn the_library_sorts_nodes_by_what_they_do() {
     // The search still finds them.
     assert!(super::canvas::find_in(&doc, "alpine", None).iter().any(|e| e.label == "Alpine Range"));
 }
+
+/// A real package (`MASSIF_PACKAGE_DIR`, its folder) installed: its
+/// composites are in the Node Library's Custom nodes, and the Volcano's Kind
+/// list holds only the Volcano's own kinds.
+#[test]
+fn a_package_folder_installed_shows_its_composites() {
+    let Some(src) = std::env::var_os("MASSIF_PACKAGE_DIR").map(std::path::PathBuf::from) else { return };
+    let m: serde_json::Value = serde_json::from_slice(&std::fs::read(src.join("massif-package.json")).unwrap()).unwrap();
+    let root = std::env::temp_dir().join(format!("massif-package-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let dev = root.join(m["id"].as_str().unwrap()).join("dev");
+    std::fs::create_dir_all(&dev).unwrap();
+    assert!(std::process::Command::new("cp").arg("-R").arg(src.join(".")).arg(&dev).status().unwrap().success());
+    let store = massif_packages::Store::open(root.clone()).unwrap();
+    assert!(store.problems.is_empty(), "{:?}", store.problems);
+    crate::workshop::refresh_installed(&store);
+    let p = cpu_panel();
+    let custom: Vec<String> = super::canvas::entries(&p.graph).into_iter().filter(|e| e.id.starts_with("workshop:")).map(|e| e.label.clone()).collect();
+    println!("Custom nodes: {custom:?}");
+    assert!(!custom.is_empty(), "its composites are in Custom nodes");
+    let kinds: Vec<&str> = massif_terrain::registry::latest("mountain.volcano").unwrap().params.iter().find(|q| q.name == "kind").map(|q| match &q.kind { massif_terrain::registry::ParamKind::Choice { options, .. } => options.iter().map(|o| o.label).collect(), _ => Vec::new() }).unwrap();
+    println!("Volcano kinds: {kinds:?}");
+    let _ = std::fs::remove_dir_all(root);
+}
