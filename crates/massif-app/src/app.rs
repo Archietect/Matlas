@@ -4979,8 +4979,14 @@ impl MassifApp {
             {
                 self.stop_recording(ctx);
             }
-            // The map's versions: the one it stands on, its branch, and a
-            // dot when a contribution waits or is under review.
+            // The Workshop, the Asset Library and the map's Versions: one
+            // group, a pill with hairlines between its parts. The Workshop
+            // shows a dot when an update waits; Versions the version the
+            // map stands on, its branch, and a dot when a contribution waits
+            // or is under review.
+            let updates = self.workshop.update_count();
+            let workshop_tip = if updates > 0 { trn!("{n} installed item has an update", "{n} installed items have an update", n = updates) } else { tr!("Village packs, structures, brushes, trees and more, made by the community").to_owned() };
+            let mut parts = vec![(Icon::Hammer, tr!("Workshop").to_owned(), (updates > 0).then_some(pal.accent), workshop_tip), (Icon::LayoutGrid, tr!("Assets").to_owned(), None, tr!("The Asset Library: every brush, structure and tree you have, by category").to_owned())];
             if self.has_map {
                 let points = &self.doc.world.points;
                 let head = self.doc.world.meta.head.and_then(|h| points.iter().find(|p| p.id == h));
@@ -5000,18 +5006,14 @@ impl MassifApp {
                     tr!("The map's versions, branches and contributions").to_owned()
                 };
                 let branch = head.is_some_and(|p| !p.branch.is_empty());
-                if versions_pill(ui, &label, branch, dot).on_hover_text(tip).clicked() {
-                    self.show_editor(EditorKind::Versions);
-                }
+                parts.push((if branch { Icon::GitBranch } else { Icon::History }, label, dot, tip));
             }
-            if bar_pill(ui, Icon::LayoutGrid, tr!("Assets"), None).on_hover_text(tr!("The Asset Library: every brush, structure and tree you have, by category")).clicked() {
-                self.show_editor(EditorKind::AssetLibrary);
-            }
-            // The Workshop, beside Versions: a dot when an update waits.
-            let updates = self.workshop.update_count();
-            let tip = if updates > 0 { trn!("{n} installed item has an update", "{n} installed items have an update", n = updates) } else { tr!("Village packs, structures, brushes, trees and more, made by the community").to_owned() };
-            if bar_pill(ui, Icon::Hammer, tr!("Workshop"), (updates > 0).then_some(pal.accent)).on_hover_text(tip).clicked() {
-                self.command(ctx, Command::Workshop);
+            let clicked = bar_group(ui, &parts);
+            match clicked {
+                Some(0) => self.command(ctx, Command::Workshop),
+                Some(1) => self.show_editor(EditorKind::AssetLibrary),
+                Some(2) => self.show_editor(EditorKind::Versions),
+                _ => {}
             }
             if let Some(version) = self.update_offer().map(|r| r.tag_name.trim_start_matches('v').to_owned())
                 && update_pill(ui, &version).clicked()
@@ -9021,29 +9023,52 @@ fn bar_button(ui: &mut Ui, tip: &str, enabled: bool, selected: bool, paint: impl
 
 /// The top bar's Versions button: a glyph (a branch on a branch), the
 /// version the map stands on, cut short, and a dot in `dot`'s colour.
-fn versions_pill(ui: &mut Ui, label: &str, branch: bool, dot: Option<Color32>) -> egui::Response {
-    bar_pill(ui, if branch { Icon::GitBranch } else { Icon::History }, label, dot)
-}
-
-/// A pill of the top bar's right end: an icon, a label, and a dot when
-/// something waits there.
-fn bar_pill(ui: &mut Ui, icon: Icon, label: &str, dot: Option<Color32>) -> egui::Response {
+/// The top bar's group at its right end: parts (an icon, a label, a dot
+/// when something waits there, a tooltip) side by side in one pill, a
+/// hairline between two, each hovered as a whole, its outer corners
+/// following the pill's. The part clicked, by its index.
+fn bar_group(ui: &mut Ui, parts: &[(Icon, String, Option<Color32>, String)]) -> Option<usize> {
+    const H: f32 = 24.0;
     let pal = Palette::of(ui);
-    let glyph = theme::glyph(icon);
-    let short: String = if label.chars().count() > 24 { format!("{}…", label.chars().take(23).collect::<String>()) } else { label.to_owned() };
-    let text = ui.painter().layout_no_wrap(format!("{glyph}  {short}"), FontId::proportional(12.0), pal.text);
-    let extra = if dot.is_some() { 12.0 } else { 0.0 };
-    let (rect, response) = ui.allocate_exact_size(vec2(text.size().x + 20.0 + extra, 24.0), Sense::click());
-    let fill = if response.hovered() { theme::mix(pal.app_bg, pal.text, 0.08) } else { theme::mix(pal.app_bg, pal.text, 0.04) };
-    ui.painter().rect(rect, theme::PILL, fill, Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
-    ui.painter().galley(pos2(rect.left() + 10.0, rect.center().y - text.size().y / 2.0), text, pal.text);
-    if let Some(c) = dot {
-        ui.painter().circle_filled(pos2(rect.right() - 11.0, rect.center().y), 3.5, c);
+    let texts: Vec<_> = parts
+        .iter()
+        .map(|(icon, label, _, _)| {
+            let short: String = if label.chars().count() > 24 { format!("{}…", label.chars().take(23).collect::<String>()) } else { label.clone() };
+            ui.painter().layout_no_wrap(format!("{}  {short}", theme::glyph(*icon)), FontId::proportional(12.0), pal.text)
+        })
+        .collect();
+    let widths: Vec<f32> = texts.iter().zip(parts).map(|(t, p)| t.size().x + 20.0 + if p.2.is_some() { 12.0 } else { 0.0 }).collect();
+    let (rect, _) = ui.allocate_exact_size(vec2(widths.iter().sum(), H), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, theme::PILL, theme::mix(pal.app_bg, pal.text, 0.04));
+    // Inside the pill's 1-point line, its corners nested in the pill's.
+    let inner = theme::nested((H / 2.0) as u8, 1.0);
+    let mut clicked = None;
+    let mut x = rect.left();
+    for (k, ((text, w), part)) in texts.into_iter().zip(&widths).zip(parts).enumerate() {
+        let seg = Rect::from_min_size(pos2(x, rect.top()), vec2(*w, H));
+        let response = ui.interact(seg, ui.make_persistent_id(("bar group", k)), Sense::click());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &part.1));
+        if response.hovered() {
+            let (first, last) = (k == 0, k + 1 == parts.len());
+            let r = egui::CornerRadius { nw: if first { inner } else { 0 }, sw: if first { inner } else { 0 }, ne: if last { inner } else { 0 }, se: if last { inner } else { 0 } };
+            painter.rect_filled(seg.shrink(1.0), r, theme::mix(pal.app_bg, pal.text, 0.09));
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        painter.galley(pos2(seg.left() + 10.0, seg.center().y - text.size().y / 2.0), text, pal.text);
+        if let Some(c) = part.2 {
+            painter.circle_filled(pos2(seg.right() - 11.0, seg.center().y), 3.5, c);
+        }
+        if k > 0 {
+            painter.vline(seg.left(), rect.y_range().shrink(5.0), Stroke::new(1.0, pal.border));
+        }
+        if response.on_hover_text(&part.3).clicked() {
+            clicked = Some(k);
+        }
+        x += w;
     }
-    if response.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    response
+    painter.rect_stroke(rect, theme::PILL, Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+    clicked
 }
 
 /// The top bar's red dot while a performance recording is on: how long,
@@ -11908,6 +11933,31 @@ mod tests {
                 h.render().unwrap().save(dir.join(format!("soft-tone-{tag}.png"))).unwrap();
             }
             theme::set_soft(&ctx, false);
+        }
+    }
+
+    /// Workshop, Assets and Versions are one group at the bar's right end:
+    /// one pill, each part a button of its own. Renders the bar's right end,
+    /// dark and light, with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn the_bars_group_renders() {
+        use egui_kittest::kittest::Queryable;
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        for (choice, tag) in [(ThemeChoice::Dark, "dark"), (ThemeChoice::Light, "light")] {
+            let mut h = harness_with(choice, 2.0);
+            h.run_steps(4);
+            let parts: Vec<Rect> = ["Workshop", "Assets", "Versions"].iter().map(|n| h.get_by_label(n).rect()).collect();
+            for w in parts.windows(2) {
+                assert!((w[0].right() - w[1].left()).abs() < 0.5 && w[0].height() == w[1].height(), "side by side, one height: {w:?}");
+            }
+            h.get_by_label("Assets").hover();
+            h.run_steps(2);
+            if let Some(dir) = &dir {
+                let full = h.render().unwrap();
+                let ppp = 2.0;
+                let (w, hh) = ((520.0 * ppp) as u32, (40.0 * ppp) as u32);
+                image::imageops::crop_imm(&full, full.width() - w, 0, w, hh).to_image().save(dir.join(format!("bar-group-{tag}.png"))).unwrap();
+            }
         }
     }
 
