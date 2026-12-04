@@ -317,6 +317,37 @@ fn node_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str) {
     }
     let Some(params) = decoded(p, &id) else { return };
     let expose_on = p.scope_kind().filter(|k| p.graph.components.contains_key(base_kind(k))).is_some() && !read_only;
+    // Presets from the Workshop of a node with no Kind or Style list to
+    // hold them: a Preset list of their own, above its settings.
+    if !read_only && !spec.params.iter().any(|q| matches!(q.kind, ParamKind::Choice { .. }) && matches!(q.name, "kind" | "style" | "preset")) {
+        let presets = p.graph.nodes.get(&id).map(|n| crate::workshop::presets(base_kind(&n.kind))).unwrap_or_default();
+        if !presets.is_empty() {
+            let node = p.graph.nodes.get(&id);
+            let shown = presets.iter().position(|pr| pr.params.iter().all(|(name, v)| node.and_then(|n| n.params.get(name)) == Some(v)));
+            let mut pick = None;
+            ui.add_space(12.0);
+            widgets::well(ui, |ui| {
+                widgets::row(ui, t!("Preset"), |ui| {
+                    let current = shown.map_or_else(|| t!("Your own settings").to_string(), |s| presets[s].label.clone());
+                    widgets::combo(format!("terrain {id}.workshop preset")).width(ui.available_width().min(220.0)).selected_text(current).show_ui(ui, |ui| {
+                        ui.label(egui::RichText::new(t!("From the Workshop").to_uppercase()).size(10.5).color(pal.weak));
+                        for (j, pr) in presets.iter().enumerate() {
+                            let tip = if pr.help.is_empty() { pr.package.clone() } else { format!("{}\n{}", pr.help, pr.package) };
+                            if ui.selectable_label(shown == Some(j), &pr.label).on_hover_text(tip).clicked() {
+                                pick = Some(j);
+                            }
+                        }
+                    });
+                });
+            });
+            if let Some(j) = pick {
+                let ops = presets[j].params.iter().map(|(name, value)| Op::Set { node: id.clone(), param: name.clone(), value: value.clone() }).collect();
+                if let Err(e) = p.ops(ops) {
+                    p.say(e, 0.0);
+                }
+            }
+        }
+    }
     for section in [Section::Main, Section::Shape, Section::Detail, Section::Advanced] {
         let list: Vec<(usize, &'static ParamSpec)> = spec.params.iter().enumerate().filter(|(_, q)| q.section == section).collect();
         if list.is_empty() {

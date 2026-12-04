@@ -1,0 +1,1 @@
+**Presets for any node.** A preset installed from the Workshop for a node that has no Kind or Style list, such as Ice valleys, now appears in a Preset list above that node's settings. Before, such presets had nowhere to show.

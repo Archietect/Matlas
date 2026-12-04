@@ -235,8 +235,23 @@ fn a_package_graph_viewed_and_rendered() {
     let valley = heights.iter().copied().fold(f32::MAX, f32::min);
     h.state_mut().layout.show_side(crate::layout::Side::Render);
     h.run_steps(3);
+    // MASSIF_PACKAGE_LOOK=day: a clear day, the sun high in the south-west,
+    // for packages pictured in daylight.
+    let day = std::env::var("MASSIF_PACKAGE_LOOK").is_ok_and(|v| v == "day");
     h.state_mut().render_side.set_look(
         |l| {
+            if day {
+                l.sun_azimuth = 220f32.to_radians();
+                l.sun_elevation = 38f32.to_radians();
+                l.haze = 0.25;
+                l.fog = 3.912 / 40000.0;
+                l.fog_height = valley + 200.0;
+                l.fog_falloff = 80.0;
+                l.real_water = true;
+                l.water_clarity = 0.5;
+                l.exposure = 1.0;
+                return;
+            }
             l.sun_azimuth = 292f32.to_radians();
             l.sun_elevation = 9f32.to_radians();
             l.haze = 3.0;
@@ -249,7 +264,7 @@ fn a_package_graph_viewed_and_rendered() {
             l.water_clarity = 0.6;
             l.exposure = 2.2;
         },
-        19.0,
+        if day { 13.0 } else { 19.0 },
         40.0,
     );
     for (tag, eye, target) in [

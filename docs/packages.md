@@ -236,7 +236,8 @@ A preset in `presets/` is named settings of one of Massif's own nodes: the
 sets, by name, as the graph file writes them. Installed, it is listed after
 the node's own choices in its Kind (or Style) list, under From the Workshop,
 the package named when pointed at; picking it sets all its settings as one
-edit, and the list then names it. Settings it leaves out keep their values.
+edit, and the list then names it. A node with no such list (Ice valleys, say) gets a
+Preset list of its own above its settings. Settings it leaves out keep their values.
 A package may hold presets of any node with such a list: a mountain range's,
 an erosion's.
 
