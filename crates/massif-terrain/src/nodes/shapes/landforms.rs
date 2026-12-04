@@ -141,7 +141,7 @@ fn caldera_at(dx: f64, dz: f64, crater: f32, floor: f32, gullies: f32, count: f3
     }
 }
 
-fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
+pub(super) fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let p = ctx.params;
     let seed = ctx.seed;
     let base = p.f("base");

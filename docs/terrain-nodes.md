@@ -592,9 +592,9 @@ Outputs:
 }
 ```
 
-### Volcano — `mountain.volcano`
+### Volcano — `mountain.volcano@2`
 
-Volcanoes placed by hand: steep stratovolcanoes, broad shields, calderas or cinder cones, with a crater, gullies down their flanks and smaller cones on them. Place each volcano on the viewer with its height and radius. The kind sets its profile; Crater is the crater's width as a share of the radius (a caldera's is wider), Crater depth how far below the rim its floor lies. Gullies are the channels old flows cut down the flanks; Cones adds smaller vents on them. On an island, take the Max with the sea floor.
+Volcanoes placed by hand, worn as real ones are: ravines and gullies down their flanks, lava flows standing over them, a crater with a broken rim, smaller cones on their sides. Place each volcano on the viewer with its height and radius; with none placed, one stands in the middle of the terrain. The kind sets its profile. Crater is the crater's width as a share of the radius, Crater depth how far below the rim its floor lies; Breach how deeply its rim is broken on one side. Gullies is how deeply ravines cut the flanks and Gully count how many run down each volcano; Lava flows how many young flows stand over them; Cones the smaller vents on the flanks; Erosion wears the flanks further. Size scales every radius; Lake fills the crater with water, its surface out of Water. It looks worn with no Erosion node after it. On an island, take the Max with the sea floor.
 
 Outputs:
 
@@ -605,16 +605,18 @@ Outputs:
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
 | `volcanoes` | points | none | up to 16; each `x`, `z`, `height`, `radius` | The volcanoes, placed on the viewer, each with its height and radius. |
-| `kind` | choice | `strato` | `strato`, `shield`, `caldera`, `cinder`, `collapsed` | The kind of volcano: its profile and its crater. `strato`: Steep and concave, a small crater at the top: Fuji, Etna. `shield`: Broad and gentle, its top a wide dome with a pit: Mauna Loa. `caldera`: A volcano whose top fell in: a wide, flat-floored crater ringed by cliffs: Crater Lake. `cinder`: A small, straight-sided cone with a deep crater. `collapsed`: A caldera worn by time: an irregular, notched rim, steep walls down to a flat floor, deep gullies between sharp ridges outside. |
+| `kind` | choice | `strato` | `strato`, `shield`, `cinder`, `collapsed` | The kind of volcano: its profile and its crater. `strato`: Steep and concave, a small crater at the top, ravines down its flanks: Fuji, Mayon, Etna. `shield`: Broad and gentle, its top a wide dome with a pit, lava flows down its sides: Mauna Loa. `cinder`: A small, straight-sided cone with a deep crater. `collapsed`: A caldera worn by time: an irregular, notched rim, steep walls down to a flat floor, deep gullies between sharp ridges outside. |
 | `base` | number | 70 | -2048 to 4096 blocks | The height of the ground around it, in blocks (0 to add it to another relief). Usually -64 to 320. |
 | `size` | number | 1 | 0.05 to 4 | How large every volcano is drawn: its radius times this. Usually 0.1 to 1.5. |
-| `crater` | number | 0.1 | 0 to 0.6 | How wide the crater is, as a share of the radius (a caldera's is at least 0.3). |
-| `crater_depth` | number | 35 | 0 to 1024 blocks | How far below the rim the crater's floor lies, in blocks. Usually 0 to 200. |
-| `gullies` | number | 0.5 | 0 to 1 | How deeply channels cut the flanks. |
-| `gully_count` | integer | 14 | 3 to 96 | How many channels run down each volcano. |
-| `cones` | integer | 3 | 0 to 16 | How many smaller cones stand on each volcano's flanks. |
+| `crater` | number | 0.1 | 0 to 0.6 | How wide the crater is, as a share of the radius. |
+| `crater_depth` | number | 30 | 0 to 1024 blocks | How far below the rim the crater's floor lies, in blocks. Usually 0 to 200. |
+| `breach` | number | 0.5 | 0 to 1 | How deeply the crater's rim is broken on one side, a ravine running down from the gap. |
+| `gullies` | number | 0.6 | 0 to 1 | How deeply ravines and gullies cut the flanks. |
+| `gully_count` | integer | 18 | 3 to 96 | How many ravines run down each volcano; finer gullies branch between them. |
+| `flows` | integer | 3 | 0 to 16 | How many young lava flows stand over the flanks of each volcano. |
 | `erosion` | number | 0 | 0 to 1 | How worn the flanks are: deeper gullies and sharper ridges between them. |
 | `lake` | number | 0 | 0 to 1024 blocks | How deep the water stands over the crater's floor, in blocks (0: dry); its surface comes out of Water, for the Map's Water. Usually 0 to 120. |
+| `cones` | integer | 4 | 0 to 16 | How many smaller cones stand on each volcano's flanks. |
 | `roughness` | number | 0.4 | 0 to 1 | How much small relief it carries. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
@@ -623,7 +625,7 @@ Outputs:
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "volcano" } },
-    "volcano": { "type": "mountain.volcano", "params": { "volcanoes": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } }
+    "volcano": { "type": "mountain.volcano@2", "params": { "volcanoes": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } }
   }
 }
 ```
@@ -664,9 +666,9 @@ Outputs:
 }
 ```
 
-### Canyon — `valley.canyon`
+### Canyon — `valley.canyon@2`
 
-A canyon cut into the relief: along a line drawn on the terrain, or a network of them winding across it, with a flat floor and stepped walls. Draw the Path on the viewer for one canyon (each point can make it deeper or wider there), or leave it empty for a network of canyons, Scale apart, winding across the terrain with side canyons (Branches). Width is the canyon's width at the rim, Floor the share of it that is flat bottom, Steps how many ledges the rock beds make in its walls. Feed it a plateau (a Mesas node, a Constant) through Height.
+A canyon cut into the relief: along a line drawn on the terrain, or a network of them winding across it, with a flat floor and stepped walls. Draw the Path on the viewer for one canyon (each point can make it deeper or wider there). Left empty, Layout makes a network of canyons, Scale apart, winding across the terrain with side canyons (Branches), or one canyon whose course the seed sets. Width is the canyon's width at the rim, Floor the share of it that is flat bottom, Steps how many ledges the rock beds make in its walls. Feed it a plateau (a Mesas node, a Constant) through Height.
 
 Inputs:
 
@@ -679,7 +681,8 @@ Outputs:
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `path` | curve | none | each `x`, `z`, `depth`, `width` | The canyon's course, drawn on the viewer; a network when not drawn. |
+| `path` | curve | none | each `x`, `z`, `depth`, `width` | The canyon's course, drawn on the viewer; when not drawn, as Layout says. |
+| `layout` | choice | `network` | `network`, `course` | With no Path drawn: a network of canyons, or one whose course the seed sets. `network`: Canyons winding across the whole terrain, Scale apart, with side canyons. `course`: One canyon winding across the terrain, its course and the sides it runs between set by the seed. |
 | `depth` | number | 55 | 0 to 2048 blocks | How deep the canyon is, in blocks. Usually 0 to 200. A field connected to the input `@depth` drives it place by place. |
 | `width` | number | 260 | 4 to 16000 blocks | How wide the canyon is at its rim, in blocks. Usually 10 to 2000. |
 | `floor` | number | 0.22 | 0 to 0.95 | The share of the width that is flat floor. |
@@ -687,6 +690,7 @@ Outputs:
 | `meander` | number | 0.4 | 0 to 1 | How much the canyon winds. |
 | `scale` | number | 1600 | 64 to 32000 blocks | How far apart the canyons of a network are, in blocks. Usually 200 to 8000. |
 | `branches` | number | 0.4 | 0 to 1 | How many side canyons a network has. |
+| `tilt` | number | 0 | -2048 to 2048 blocks | How much higher the ground stands at the end of the canyon's course than at its start, in blocks: negative for a river running towards the end. With no course, nothing. Usually -200 to 200. |
 | `base` | number | 140 | -2048 to 4096 blocks | The height of the ground cut into when Height is unconnected, in blocks. Usually -64 to 320. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
@@ -694,7 +698,7 @@ Outputs:
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "canyon": { "type": "valley.canyon", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } },
+    "canyon": { "type": "valley.canyon@2", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } },
     "out": { "type": "output.map", "inputs": { "height": "canyon" } }
   }
 }

@@ -11,6 +11,7 @@ mod coasts;
 mod landforms;
 mod mountains;
 mod valleys;
+mod volcano;
 
 use crate::kernel::Ctx;
 use crate::noise::Fbm;
@@ -24,8 +25,10 @@ pub static NODES: &[&NodeSpec] = &[
     &mountains::FULL_RANGE,
     &mountains::RANGE,
     &mountains::PEAKS,
+    &volcano::VOLCANO_2,
     &landforms::VOLCANO,
     &landforms::MESA,
+    &valleys::CANYON_2,
     &valleys::CANYON,
     &valleys::GLACIAL,
     &valleys::FAULT,

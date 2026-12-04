@@ -240,7 +240,7 @@ fn range_style(style: &str) -> RangeStyle {
 /// `(gx, gz)` around points scattered one per cell of `cell` blocks,
 /// blended over the cells about. From about −1 to 1, with its gradient
 /// per block.
-fn gullies(x: f64, z: f64, gx: f32, gz: f32, cell: f64, flat: f32, seed: u32) -> (f32, f32, f32) {
+pub(super) fn gullies(x: f64, z: f64, gx: f32, gz: f32, cell: f64, flat: f32, seed: u32) -> (f32, f32, f32) {
     let len = gx.hypot(gz);
     // Where the slope fades (crests, saddles, floors) its direction turns
     // fast: the stripes fade with it, so that they never jump.

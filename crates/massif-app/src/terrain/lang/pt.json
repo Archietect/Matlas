@@ -403,5 +403,13 @@
   "Custom nodes": "Nós próprios",
   "Structures": "Estruturas",
   "Sides": "Lados",
-  "The relief's sides down to its base, or its surface alone": "Os lados do relevo até à sua base, ou só a sua superfície"
+  "The relief's sides down to its base, or its surface alone": "Os lados do relevo até à sua base, ou só a sua superfície",
+  "Breach": "Brecha",
+  "Lava flows": "Escoadas de lava",
+  "Layout": "Disposição",
+  "Network": "Rede",
+  "One course": "Um só curso",
+  "Tilt": "Inclinação",
+  "Ruggedness": "Escarpamento",
+  "Peak size": "Tamanho dos cumes"
 }

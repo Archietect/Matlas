@@ -403,5 +403,13 @@
   "Custom nodes": "Eigene Knoten",
   "Structures": "Bauwerke",
   "Sides": "Seiten",
-  "The relief's sides down to its base, or its surface alone": "Die Seiten des Reliefs bis zu seiner Basis, oder nur seine Oberfläche"
+  "The relief's sides down to its base, or its surface alone": "Die Seiten des Reliefs bis zu seiner Basis, oder nur seine Oberfläche",
+  "Breach": "Bresche",
+  "Lava flows": "Lavaströme",
+  "Layout": "Anordnung",
+  "Network": "Netz",
+  "One course": "Ein Lauf",
+  "Tilt": "Neigung",
+  "Ruggedness": "Schroffheit",
+  "Peak size": "Gipfelgröße"
 }

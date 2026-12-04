@@ -12362,6 +12362,315 @@
       "title": "Volcano",
       "type": "object"
     },
+    "mountain.volcano@2": {
+      "additionalProperties": false,
+      "description": "Volcanoes placed by hand, worn as real ones are: ravines and gullies down their flanks, lava flows standing over them, a crater with a broken rim, smaller cones on their sides. Place each volcano on the viewer with its height and radius; with none placed, one stands in the middle of the terrain. The kind sets its profile. Crater is the crater's width as a share of the radius, Crater depth how far below the rim its floor lies; Breach how deeply its rim is broken on one side. Gullies is how deeply ravines cut the flanks and Gully count how many run down each volcano; Lava flows how many young flows stand over them; Cones the smaller vents on the flanks; Erosion wears the flanks further. Size scales every radius; Lake fills the crater with water, its surface out of Water. It looks worn with no Erosion node after it. On an island, take the Max with the sea floor.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "default": 70.0,
+              "description": "The height of the ground around it, in blocks (0 to add it to another relief). Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -2048.0,
+              "title": "Base",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "breach": {
+              "default": 0.5,
+              "description": "How deeply the crater's rim is broken on one side, a ravine running down from the gap.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Breach",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "cones": {
+              "default": 4,
+              "description": "How many smaller cones stand on each volcano's flanks.",
+              "maximum": 16,
+              "minimum": 0,
+              "title": "Cones",
+              "type": "integer",
+              "x-section": "shape"
+            },
+            "crater": {
+              "default": 0.1,
+              "description": "How wide the crater is, as a share of the radius.",
+              "maximum": 0.6,
+              "minimum": 0.0,
+              "title": "Crater",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                0.6
+              ],
+              "x-unit": "ratio"
+            },
+            "crater_depth": {
+              "default": 30.0,
+              "description": "How far below the rim the crater's floor lies, in blocks. Usually 0 to 200.",
+              "maximum": 1024.0,
+              "minimum": 0.0,
+              "title": "Crater depth",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                200.0
+              ],
+              "x-unit": "blocks"
+            },
+            "erosion": {
+              "default": 0.0,
+              "description": "How worn the flanks are: deeper gullies and sharper ridges between them.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Erosion",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "flows": {
+              "default": 3,
+              "description": "How many young lava flows stand over the flanks of each volcano.",
+              "maximum": 16,
+              "minimum": 0,
+              "title": "Lava flows",
+              "type": "integer",
+              "x-section": "shape"
+            },
+            "gullies": {
+              "default": 0.6,
+              "description": "How deeply ravines and gullies cut the flanks.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Gullies",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "gully_count": {
+              "default": 18,
+              "description": "How many ravines run down each volcano; finer gullies branch between them.",
+              "maximum": 96,
+              "minimum": 3,
+              "title": "Gully count",
+              "type": "integer",
+              "x-section": "shape"
+            },
+            "kind": {
+              "default": "strato",
+              "description": "The kind of volcano: its profile and its crater.",
+              "enum": [
+                "strato",
+                "shield",
+                "cinder",
+                "collapsed"
+              ],
+              "title": "Kind",
+              "x-options": [
+                {
+                  "help": "Steep and concave, a small crater at the top, ravines down its flanks: Fuji, Mayon, Etna.",
+                  "label": "Stratovolcano",
+                  "value": "strato"
+                },
+                {
+                  "help": "Broad and gentle, its top a wide dome with a pit, lava flows down its sides: Mauna Loa.",
+                  "label": "Shield",
+                  "value": "shield"
+                },
+                {
+                  "help": "A small, straight-sided cone with a deep crater.",
+                  "label": "Cinder cone",
+                  "value": "cinder"
+                },
+                {
+                  "help": "A caldera worn by time: an irregular, notched rim, steep walls down to a flat floor, deep gullies between sharp ridges outside.",
+                  "label": "Collapsed caldera",
+                  "value": "collapsed"
+                }
+              ],
+              "x-section": "main"
+            },
+            "lake": {
+              "default": 0.0,
+              "description": "How deep the water stands over the crater's floor, in blocks (0: dry); its surface comes out of Water, for the Map's Water. Usually 0 to 120.",
+              "maximum": 1024.0,
+              "minimum": 0.0,
+              "title": "Lake",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                120.0
+              ],
+              "x-unit": "blocks"
+            },
+            "roughness": {
+              "default": 0.4,
+              "description": "How much small relief it carries.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Roughness",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "size": {
+              "default": 1.0,
+              "description": "How large every volcano is drawn: its radius times this. Usually 0.1 to 1.5.",
+              "maximum": 4.0,
+              "minimum": 0.05,
+              "title": "Size",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.1,
+                1.5
+              ],
+              "x-unit": "ratio"
+            },
+            "volcanoes": {
+              "default": [],
+              "description": "The volcanoes, placed on the viewer, each with its height and radius.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "height": {
+                        "default": 180.0,
+                        "description": "How high the volcano rises over Base, in blocks. In blocks.",
+                        "maximum": 4096.0,
+                        "minimum": 0.0,
+                        "title": "Height",
+                        "type": "number"
+                      },
+                      "radius": {
+                        "default": 420.0,
+                        "description": "How far its flanks reach, in blocks. In blocks.",
+                        "maximum": 32000.0,
+                        "minimum": 32.0,
+                        "title": "Radius",
+                        "type": "number"
+                      },
+                      "x": {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      "z": {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "z"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 4,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "default": 180.0,
+                        "description": "How high the volcano rises over Base, in blocks. In blocks.",
+                        "maximum": 4096.0,
+                        "minimum": 0.0,
+                        "title": "Height",
+                        "type": "number"
+                      },
+                      {
+                        "default": 420.0,
+                        "description": "How far its flanks reach, in blocks. In blocks.",
+                        "maximum": 32000.0,
+                        "minimum": 32.0,
+                        "title": "Radius",
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "maxItems": 16,
+              "title": "Volcanoes",
+              "type": "array",
+              "x-section": "main"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "mountain.volcano@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Volcano",
+      "type": "object"
+    },
     "node": {
       "allOf": [
         {
@@ -12608,6 +12917,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "mountain.volcano@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/mountain.volcano@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "mountain.volcano"
               }
             },
@@ -12632,6 +12956,21 @@
           },
           "then": {
             "$ref": "#/$defs/plateau.mesa"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "valley.canyon@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/valley.canyon@2"
           }
         },
         {
@@ -14232,8 +14571,10 @@
                 "mountain.full_range",
                 "mountain.range",
                 "mountain.peaks",
+                "mountain.volcano@2",
                 "mountain.volcano",
                 "plateau.mesa",
+                "valley.canyon@2",
                 "valley.canyon",
                 "valley.glacial",
                 "fault.scarp",
@@ -16441,6 +16782,282 @@
         },
         "type": {
           "const": "valley.canyon"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Canyon",
+      "type": "object"
+    },
+    "valley.canyon@2": {
+      "additionalProperties": false,
+      "description": "A canyon cut into the relief: along a line drawn on the terrain, or a network of them winding across it, with a flat floor and stepped walls. Draw the Path on the viewer for one canyon (each point can make it deeper or wider there). Left empty, Layout makes a network of canyons, Scale apart, winding across the terrain with side canyons (Branches), or one canyon whose course the seed sets. Width is the canyon's width at the rim, Floor the share of it that is flat bottom, Steps how many ledges the rock beds make in its walls. Feed it a plateau (a Mesas node, a Constant) through Height.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "@depth": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Depth”: each place takes the value it has there."
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief to cut into (a ground at Base when unconnected). (height)",
+              "title": "Height"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "default": 140.0,
+              "description": "The height of the ground cut into when Height is unconnected, in blocks. Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -2048.0,
+              "title": "Base",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "branches": {
+              "default": 0.4,
+              "description": "How many side canyons a network has.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Branches",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "depth": {
+              "default": 55.0,
+              "description": "How deep the canyon is, in blocks. Usually 0 to 200. A field connected to the input `@depth` drives it place by place.",
+              "maximum": 2048.0,
+              "minimum": 0.0,
+              "title": "Depth",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                200.0
+              ],
+              "x-unit": "blocks"
+            },
+            "floor": {
+              "default": 0.22,
+              "description": "The share of the width that is flat floor.",
+              "maximum": 0.95,
+              "minimum": 0.0,
+              "title": "Floor",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                0.95
+              ],
+              "x-unit": "ratio"
+            },
+            "layout": {
+              "default": "network",
+              "description": "With no Path drawn: a network of canyons, or one whose course the seed sets.",
+              "enum": [
+                "network",
+                "course"
+              ],
+              "title": "Layout",
+              "x-options": [
+                {
+                  "help": "Canyons winding across the whole terrain, Scale apart, with side canyons.",
+                  "label": "Network",
+                  "value": "network"
+                },
+                {
+                  "help": "One canyon winding across the terrain, its course and the sides it runs between set by the seed.",
+                  "label": "One course",
+                  "value": "course"
+                }
+              ],
+              "x-section": "main"
+            },
+            "meander": {
+              "default": 0.4,
+              "description": "How much the canyon winds.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Meander",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "path": {
+              "default": [],
+              "description": "The canyon's course, drawn on the viewer; when not drawn, as Layout says.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "depth": {
+                        "default": 1.0,
+                        "description": "How deep it is here, as a share of Depth.",
+                        "maximum": 3.0,
+                        "minimum": 0.0,
+                        "title": "Depth",
+                        "type": "number"
+                      },
+                      "width": {
+                        "default": 1.0,
+                        "description": "How wide it is here, as a share of Width.",
+                        "maximum": 3.0,
+                        "minimum": 0.1,
+                        "title": "Width",
+                        "type": "number"
+                      },
+                      "x": {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      "z": {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "z"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 4,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "default": 1.0,
+                        "description": "How deep it is here, as a share of Depth.",
+                        "maximum": 3.0,
+                        "minimum": 0.0,
+                        "title": "Depth",
+                        "type": "number"
+                      },
+                      {
+                        "default": 1.0,
+                        "description": "How wide it is here, as a share of Width.",
+                        "maximum": 3.0,
+                        "minimum": 0.1,
+                        "title": "Width",
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "title": "Path",
+              "type": "array",
+              "x-closed": false,
+              "x-section": "main"
+            },
+            "scale": {
+              "default": 1600.0,
+              "description": "How far apart the canyons of a network are, in blocks. Usually 200 to 8000.",
+              "maximum": 32000.0,
+              "minimum": 64.0,
+              "title": "Scale",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                200.0,
+                8000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "steps": {
+              "default": 3,
+              "description": "How many ledges the walls make.",
+              "maximum": 16,
+              "minimum": 0,
+              "title": "Steps",
+              "type": "integer",
+              "x-section": "shape"
+            },
+            "tilt": {
+              "default": 0.0,
+              "description": "How much higher the ground stands at the end of the canyon's course than at its start, in blocks: negative for a river running towards the end. With no course, nothing. Usually -200 to 200.",
+              "maximum": 2048.0,
+              "minimum": -2048.0,
+              "title": "Tilt",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                -200.0,
+                200.0
+              ],
+              "x-unit": "blocks"
+            },
+            "width": {
+              "default": 260.0,
+              "description": "How wide the canyon is at its rim, in blocks. Usually 10 to 2000.",
+              "maximum": 16000.0,
+              "minimum": 4.0,
+              "title": "Width",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                10.0,
+                2000.0
+              ],
+              "x-unit": "blocks"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "valley.canyon@2"
         }
       },
       "required": [

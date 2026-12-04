@@ -243,6 +243,12 @@ impl Params {
         self.spec.param(name).unwrap_or_else(|| panic!("{} has no setting {name}", self.spec.id)).0
     }
 
+    /// Whether the node's type has setting `name` (one version may add
+    /// settings another has not).
+    pub fn has(&self, name: &str) -> bool {
+        self.spec.param(name).is_some()
+    }
+
     /// A number setting.
     pub fn num(&self, name: &str) -> f64 {
         match self.values[self.index(name)] {

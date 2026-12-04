@@ -1,0 +1,50 @@
+{
+  "label": "Canyon Lands",
+  "category": "Shapes",
+  "summary": "A high plateau cut by its rivers into canyons: one main gorge, deep and wide, its side canyons narrowing up into the tables, walls stepped by hard beds of rock, scree at their feet, buttes left standing.",
+  "outputs": [
+    {"name": "height", "label": "Height", "from": "slide.height"},
+    {"name": "flow", "label": "Flow", "from": "carve.flow"},
+    {"name": "canyons", "label": "Canyons", "from": "carve.wear"},
+    {"name": "talus", "label": "Talus", "from": "benches.talus"},
+    {"name": "scree", "label": "Scree", "from": "slide.scree"},
+    {"name": "rock", "label": "Rock", "from": "slide.rock"}
+  ],
+  "exposed": [
+    {"name": "path", "label": "Course", "help": "The main canyon's course, drawn on the terrain: it is cut deepest and widest, its side canyons narrowing up into the plateau on either side. Each point can make it deeper or wider there. Left empty, the seed sets its course.", "targets": ["basin.path", "guide.path"], "default": [], "category": "Shape"},
+    {"name": "seed", "label": "Seed", "help": "Another seed gives other canyons of the same kind, and the main canyon another course unless one is drawn.", "targets": ["plateau.seed", "crust.seed", "basin.seed", "guide.seed", "carve.seed", "micro.seed", "rills.seed", "benches.seed", "slide.seed"]},
+    {"name": "plateau", "label": "Plateau", "help": "The height of the plateau's rim, in blocks.", "targets": ["plateau.base"], "default": 240, "min": -64, "max": 2000, "soft": [100, 320], "unit": "blocks", "category": "Shape"},
+    {"name": "fall", "label": "Fall", "help": "How much the plateau falls along the main canyon towards where its river leaves, in blocks.", "targets": ["basin.tilt"], "default": -40, "min": -1000, "max": 1000, "soft": [-200, 200], "unit": "blocks", "category": "Shape"},
+    {"name": "width", "label": "Width", "help": "How wide the main canyon is at its rim, in blocks.", "targets": ["guide.width"], "default": 200, "min": 16, "max": 16000, "soft": [60, 1500], "unit": "blocks", "category": "Shape"},
+    {"name": "depth", "label": "Depth", "help": "How deep the main canyon's course is marked before the rivers cut it, in blocks: a few dozen are enough, the rivers do the rest.", "targets": ["guide.depth"], "default": 25, "min": 0, "max": 2000, "soft": [0, 200], "unit": "blocks", "category": "Shape"},
+    {"name": "erosion", "label": "Erosion", "help": "How long the rivers have cut: longer, deeper canyons and more side canyons reaching into the tables.", "targets": ["carve.duration"], "default": 8, "min": 0, "max": 20, "soft": [0, 8], "category": "Erosion"},
+    {"name": "strata", "label": "Strata", "help": "The thickness of the beds of rock, in blocks: hard beds stand as cliffs, soft ones between crumble into benches. 0: one rock throughout.", "targets": ["benches.strata"], "default": 24, "min": 0, "max": 128, "soft": [0, 48], "unit": "blocks", "category": "Erosion"},
+    {"name": "scree", "label": "Scree", "help": "How much rock the cliffs shed into scree at their feet, in blocks of retreat.", "targets": ["slide.amount"], "default": 8, "min": 0, "max": 200, "soft": [0, 24], "unit": "blocks", "category": "Erosion"}
+  ],
+  "nodes": {
+    "plateau": {"type": "noise.fbm", "params": {"scale": 3000, "height": 20, "base": 240}},
+    "crust": {"type": "noise.fbm", "params": {"style": "ridged", "scale": 500, "height": 14}},
+    "bowl": {"type": "adjust.blur", "inputs": {"in": "basin.height"}, "params": {"radius": 300}},
+    "rough": {"type": "combine.blend", "inputs": {"a": "bowl", "b": "crust"}, "params": {"mode": "add"}},
+    "basin": {"type": "valley.canyon@2", "inputs": {"height": "plateau"}, "params": {"path": [], "depth": 120, "width": 1800, "floor": 0, "steps": 0, "meander": 0, "layout": "course", "tilt": -40}},
+    "guide": {"type": "valley.canyon@2", "inputs": {"height": "rough"}, "params": {"path": [], "depth": 25, "width": 200, "floor": 0.25, "steps": 0, "scale": 1200, "branches": 0.5, "layout": "course"}},
+    "carve": {"type": "erosion.stream@3", "inputs": {"height": "guide.height"}, "params": {"duration": 8, "scale": 96, "downcutting": 0.95, "removal": 0.9, "talus": 70, "base": 70}},
+    "micro": {"type": "erosion.micro", "inputs": {"height": "carve.height"}, "params": {"scale": 12, "strength": 1.5}},
+    "benches": {"type": "erosion.thermal", "inputs": {"height": "micro.height"}, "params": {"angle": 30, "iterations": 80, "strata": 24, "strata_hardness": 0.9, "strata_share": 0.3, "strata_warp": 0.4}},
+    "rills": {"type": "erosion.micro", "inputs": {"height": "benches.height"}, "params": {"scale": 10, "strength": 0.8, "talus": 80}},
+    "slide": {"type": "erosion.rockslide", "inputs": {"height": "rills.height"}, "params": {"angle": 52, "talus": 34, "amount": 8}}
+  },
+  "ui": {
+    "plateau": {"pos": [0, 0]},
+    "crust": {"pos": [240, 220]},
+    "rough": {"pos": [480, 120]},
+    "basin": {"pos": [600, 300]},
+    "bowl": {"pos": [600, 440]},
+    "guide": {"pos": [720, 120]},
+    "carve": {"pos": [960, 120]},
+    "micro": {"pos": [1200, 120]},
+    "benches": {"pos": [1440, 120]},
+    "rills": {"pos": [1680, 120]},
+    "slide": {"pos": [1920, 120]}
+  }
+}

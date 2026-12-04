@@ -182,6 +182,19 @@ over a wider patch. Graphs made before keep version 1 of both. The **Alpine Rang
 version 3 adds them too, with Glaciers and Gullies exposed; maps made
 before keep version 2.
 
+Version 4 of the **Alpine Range** composite is sharp at every scale: a
+Mountain range node set to Alpine stands on the drawn crest's mass, so
+that knife-edge crests, horns and arêtes rise from it before its rivers
+cut their valleys and the ice its troughs and cirques. **Ruggedness** is
+how high those crests stand over the mass, **Peak size** how large they
+are; its defaults fill a terrain of 1024 to 2048 blocks. Version 2 of the
+**Volcano** node wears a stratovolcano as time does, with no Erosion node
+after it: a lobed outline, ravines branching down every flank with
+gullies between them, young lava flows standing over them (**Lava
+flows**), a crater whose rim is broken on one side (**Breach**) and
+parasitic cones; with none placed, one fills the middle of the terrain.
+Maps made before keep version 3 of Alpine Range and version 1 of Volcano.
+
 ### SatMap
 
 **SatMap** (in the Colour family) colours the ground as satellite pictures
@@ -297,7 +310,10 @@ Erosion with high downcutting carves the gorges and their side canyons,
 Micro erosion textures the tables, Thermal erosion with **Strata** leaves
 hard beds standing as cliffs over benches of the soft ones, and Rock
 slide piles scree at the cliffs' feet. Its outputs give the canyons, the
-talus, the scree and the bare rock as masks. A map of 2048 × 2048 blocks
+talus, the scree and the bare rock as masks. In version 2 the seed sets the main
+canyon's course too, when none is drawn: another seed, another course
+across the terrain, the plateau falling along it (Canyon version 2's
+**Layout** One course and **Tilt**). Maps made before keep version 1. A map of 2048 × 2048 blocks
 is made in about 5 s. On the relief bench it stands at 0.32 from the
 Grand Canyon (drainage 0.03, ridges 0.03), where the Canyon node alone
 stands at 1.39.

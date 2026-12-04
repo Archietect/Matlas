@@ -715,5 +715,12 @@
   "The graph's Terrain size is smaller than the map: Apply writes only a square in its middle and leaves the rest of the map as it is. Fit to the map makes the terrain as large as the map; its mountains keep their size in blocks.": "La Taille du terrain du graphe est plus petite que la carte : Appliquer n'écrit qu'un carré en son milieu et laisse le reste de la carte tel quel. Ajuster à la carte rend le terrain aussi grand que la carte ; ses montagnes gardent leur taille en blocs.",
   "Custom nodes": "Nœuds personnalisés",
   "Structures": "Structures",
-  "The relief's sides down to its base, or its surface alone": "Les côtés du relief jusqu'à sa base, ou sa surface seule"
+  "The relief's sides down to its base, or its surface alone": "Les côtés du relief jusqu'à sa base, ou sa surface seule",
+  "Breach": "Brèche",
+  "Lava flows": "Coulées de lave",
+  "Layout": "Disposition",
+  "Network": "Réseau",
+  "One course": "Un seul cours",
+  "Tilt": "Inclinaison",
+  "Ruggedness": "Escarpement"
 }

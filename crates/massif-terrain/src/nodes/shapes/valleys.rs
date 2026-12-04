@@ -6,7 +6,8 @@ use crate::kernel::Ctx;
 use crate::nodes::height_out;
 use crate::noise::Fbm;
 use crate::params::Point;
-use crate::registry::{Family, Field, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, Section, Unit};
+use crate::util::mix32;
+use crate::registry::{Choice, Family, Field, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, Section, Unit};
 
 const HEIGHT_IN: PortSpec = PortSpec::new("height", "Height", PortKind::Height, "The relief to cut into (a ground at Base when unconnected).").optional();
 const BASE: ParamSpec = ParamSpec::float("base", "Base", Unit::Blocks, 140.0, -2048.0, 4096.0, "The height of the ground cut into when Height is unconnected, in blocks.").soft(-64.0, 320.0);
@@ -91,6 +92,59 @@ pub static CANYON: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
+const LAYOUTS: &[Choice] = &[
+    Choice { value: "network", label: "Network", help: "Canyons winding across the whole terrain, Scale apart, with side canyons." },
+    Choice { value: "course", label: "One course", help: "One canyon winding across the terrain, its course and the sides it runs between set by the seed." },
+];
+
+/// Version 2: Layout chooses, when no Path is drawn, between a network
+/// (as version 1) and one canyon whose course the seed sets.
+pub static CANYON_2: NodeSpec = NodeSpec {
+    version: 2,
+    help: "Draw the Path on the viewer for one canyon (each point can make it deeper or wider there). Left empty, Layout makes a network of canyons, Scale apart, winding across the terrain with side canyons (Branches), or one canyon whose course the seed sets. Width is the canyon's width at the rim, Floor the share of it that is flat bottom, Steps how many ledges the rock beds make in its walls. Feed it a plateau (a Mesas node, a Constant) through Height.",
+    params: &[
+        ParamSpec::curve("path", "Path", PATH_FIELDS, false, "The canyon's course, drawn on the viewer; when not drawn, as Layout says."),
+        ParamSpec::choice("layout", "Layout", LAYOUTS, "network", "With no Path drawn: a network of canyons, or one whose course the seed sets."),
+        ParamSpec::float("depth", "Depth", Unit::Blocks, 55.0, 0.0, 2048.0, "How deep the canyon is, in blocks.").soft(0.0, 200.0).drivable(),
+        ParamSpec::float("width", "Width", Unit::Blocks, 260.0, 4.0, 16000.0, "How wide the canyon is at its rim, in blocks.").soft(10.0, 2000.0),
+        ParamSpec::float("floor", "Floor", Unit::Ratio, 0.22, 0.0, 0.95, "The share of the width that is flat floor.").section(Section::Shape),
+        ParamSpec::int("steps", "Steps", 3, 0, 16, "How many ledges the walls make.").section(Section::Shape),
+        ParamSpec::float("meander", "Meander", Unit::Ratio, 0.4, 0.0, 1.0, "How much the canyon winds.").section(Section::Shape),
+        ParamSpec::float("scale", "Scale", Unit::Blocks, 1600.0, 64.0, 32000.0, "How far apart the canyons of a network are, in blocks.").soft(200.0, 8000.0).section(Section::Shape),
+        ParamSpec::float("branches", "Branches", Unit::Ratio, 0.4, 0.0, 1.0, "How many side canyons a network has.").section(Section::Shape),
+        ParamSpec::float("tilt", "Tilt", Unit::Blocks, 0.0, -2048.0, 2048.0, "How much higher the ground stands at the end of the canyon's course than at its start, in blocks: negative for a river running towards the end. With no course, nothing.").soft(-200.0, 200.0).section(Section::Shape),
+        BASE,
+        ParamSpec::seed(),
+    ],
+    ..CANYON
+};
+
+/// A course across the terrain from the seed: in at one side, out at
+/// another, winding between; each point deeper and wider downstream, as
+/// the default course of Canyon Lands. In shares of the terrain's side.
+pub(crate) fn seeded_course(seed: u32) -> Vec<Point> {
+    let r = |k: u32| (mix32(seed ^ mix32(k.wrapping_mul(0x9e37_79b9))) & 0xffff) as f64 / 65535.0;
+    // The course's main direction, and how far off the centre it passes.
+    let a = r(1) * std::f64::consts::TAU;
+    let (ux, uz) = (a.cos(), a.sin());
+    let (nx, nz) = (-uz, ux);
+    let off = (r(2) - 0.5) * 0.3;
+    // Where the line through the centre meets the square's sides.
+    let reach = 0.5 / ux.abs().max(uz.abs());
+    let n = 6;
+    (0..n)
+        .map(|i| {
+            let t = i as f64 / (n - 1) as f64;
+            let along = (t * 2.0 - 1.0) * reach;
+            // Bends: larger in the middle, none at the ends.
+            let bend = if i == 0 || i == n - 1 { 0.0 } else { (r(10 + i) - 0.5) * 0.26 };
+            let (x, z) = (0.5 + ux * along + nx * (off + bend), 0.5 + uz * along + nz * (off + bend));
+            let down = t;
+            Point { x: x.clamp(0.0, 1.0), z: z.clamp(0.0, 1.0), values: vec![0.6 + 0.6 * down, 0.7 + 0.9 * down] }
+        })
+        .collect()
+}
+
 fn canyon_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let p = ctx.params;
     let seed = ctx.seed;
@@ -100,14 +154,27 @@ fn canyon_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let steps = p.int("steps") as f32;
     let wander = p.num("meander") * width * 1.5;
     let warp = Warp::new(width * 4.0, wander, seed);
-    let drawn = p.points("path").len() >= 2;
-    let near = if drawn { Near::new(ctx, p.points("path"), false, width, width * 3.0 * 0.5, wander) } else { None };
+    let seeded = (p.points("path").len() < 2 && p.has("layout") && p.choice("layout") == "course").then(|| seeded_course(seed));
+    let drawn = p.points("path").len() >= 2 || seeded.is_some();
+    let path = seeded.as_deref().unwrap_or(p.points("path"));
+    let near = if drawn { Near::new(ctx, path, false, width, width * 3.0 * 0.5, wander) } else { None };
     let scale = p.num("scale");
     let network = Fbm::down_to(scale, finest(ctx).max(scale / 8.0), 0.5, seed ^ 0x6a);
     let side = Fbm::down_to(scale * 0.4, finest(ctx).max(scale / 16.0), 0.5, seed ^ 0x6b);
     let branches = p.f("branches");
+    // The fall along the course: from its first point to its last.
+    let fall = if p.has("tilt") && drawn { p.f("tilt") } else { 0.0 };
+    let size = ctx.space.size as f64;
+    let (ax, az, bx, bz) = match (path.first(), path.last()) {
+        (Some(a), Some(b)) => (a.x * size, a.z * size, b.x * size, b.z * size),
+        _ => (0.0, 0.0, 1.0, 0.0),
+    };
+    let chord = ((bx - ax).powi(2) + (bz - az).powi(2)).max(1.0);
     for (k, x, z) in samples(ctx) {
-        let ground = inputs[0].map_or(base, |h| h[k]);
+        let mut ground = inputs[0].map_or(base, |h| h[k]);
+        if fall != 0.0 {
+            ground += fall * (((x - ax) * (bx - ax) + (z - az) * (bz - az)) / chord).clamp(0.0, 1.0) as f32;
+        }
         let (wx, wz) = warp.at(x, z);
         // Distance to the canyon's axis, in widths, and how deep it is.
         let (u, deep, wide) = if drawn {
