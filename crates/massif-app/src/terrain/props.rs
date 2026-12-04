@@ -1554,7 +1554,7 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
                     let (_, label, _, colours) = row(j);
                     let (rect, r) = ui.allocate_exact_size(vec2(row_w, 24.0), egui::Sense::click());
                     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, j == current, &label));
-                    let fill = if j == current { pal.accent_soft } else if r.hovered() { ui.visuals().widgets.hovered.weak_bg_fill } else { egui::Color32::TRANSPARENT };
+                    let fill = widgets::menu_row_fill(ui, j == current, r.hovered());
                     ui.painter().rect_filled(rect, radius, fill);
                     let after = swatches(ui, colours, egui::pos2(rect.left() + 6.0, rect.center().y));
                     let x = if after > rect.left() + 6.0 { after + 8.0 } else { rect.left() + 6.0 };

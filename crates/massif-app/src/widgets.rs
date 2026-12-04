@@ -875,14 +875,90 @@ pub fn search_with<'t>(ui: &mut Ui, text: &'t mut String, hint: &str, width: f32
     edit
 }
 
-/// A combo box with a chevron rather than egui's triangle.
-pub fn combo(id: impl egui::AsIdSalt) -> egui::ComboBox<'static> {
-    egui::ComboBox::from_id_salt(id).icon(chevron)
+/// A select: a pill naming the choice, a chevron at its right, opening a
+/// menu of rows. Every select of the app is made here, so they share their
+/// padding and their menu's look.
+pub fn combo(id: impl egui::AsIdSalt) -> Combo {
+    Combo(egui::ComboBox::from_id_salt(id).icon(chevron).popup_style(egui::style::StyleModifier::from(menu_rows)))
 }
 
+/// Side padding of a select's pill: the label and the chevron as far from
+/// its ends as the label's capitals are from its top and bottom (13-point
+/// text in a 26-point pill: 8.3 points, the ends' curve taking about one).
+pub const SELECT_PAD_X: f32 = 10.0;
+
+/// [`egui::ComboBox`] with the app's padding (see [`combo`]).
+pub struct Combo(egui::ComboBox<'static>);
+
+impl Combo {
+    pub fn width(self, width: f32) -> Self {
+        Self(self.0.width(width))
+    }
+    pub fn height(self, height: f32) -> Self {
+        Self(self.0.height(height))
+    }
+    pub fn selected_text(self, text: impl egui::IntoAtoms<'static>) -> Self {
+        Self(self.0.selected_text(text))
+    }
+    pub fn truncate(self) -> Self {
+        Self(self.0.truncate())
+    }
+    pub fn show_ui<R>(self, ui: &mut Ui, menu: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
+        let pad = ui.spacing().button_padding;
+        let inner = ui.scope(|ui| {
+            ui.spacing_mut().button_padding.x = SELECT_PAD_X;
+            self.0.show_ui(ui, |ui| {
+                ui.spacing_mut().button_padding = pad;
+                menu(ui)
+            })
+        });
+        inner.inner
+    }
+}
+
+/// The rows of a select's menu: flat until pointed at, then a faint neutral
+/// fill, the chosen one a little stronger, their corners nested in the
+/// menu's at its margin.
+fn menu_rows(style: &mut egui::Style) {
+    let radius = CornerRadius::same(theme::nested(theme::POPUP_RADIUS, style.spacing.menu_margin.leftf()));
+    let ink = style.visuals.widgets.noninteractive.fg_stroke.color;
+    let high = style.visuals.selection.stroke.width > 1.5;
+    let (hover, chosen) = if high { (0.16, 0.24) } else { (0.07, 0.11) };
+    let w = &mut style.visuals.widgets;
+    for (v, fill) in [(&mut w.inactive, None), (&mut w.hovered, Some(hover)), (&mut w.active, Some(chosen)), (&mut w.open, Some(hover))] {
+        v.corner_radius = radius;
+        v.bg_stroke = Stroke::NONE;
+        if let Some(a) = fill {
+            v.weak_bg_fill = ink.gamma_multiply(a);
+            v.bg_fill = ink.gamma_multiply(a);
+        }
+    }
+    style.visuals.selection.bg_fill = ink.gamma_multiply(chosen);
+    if !high {
+        style.visuals.selection.stroke.color = ink;
+    }
+}
+
+/// The fill of a row of a select's menu drawn by hand, as [`menu_rows`]
+/// makes egui's.
+pub fn menu_row_fill(ui: &Ui, chosen: bool, pointed: bool) -> Color32 {
+    let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
+    let high = ui.visuals().selection.stroke.width > 1.5;
+    let (hover, sel) = if high { (0.16, 0.24) } else { (0.07, 0.11) };
+    if chosen {
+        ink.gamma_multiply(sel)
+    } else if pointed {
+        ink.gamma_multiply(hover)
+    } else {
+        Color32::TRANSPARENT
+    }
+}
+
+/// egui's chevron place, its right tip on the icon's right edge: the
+/// chevron as far from the pill's end as the label from its start.
 fn chevron(ui: &Ui, rect: Rect, visuals: &egui::style::WidgetVisuals, _open: bool) {
-    let c = rect.center();
     let s = rect.height().min(rect.width()) * 0.28;
+    let c = pos2(rect.right() - s, rect.center().y);
     let stroke = Stroke::new(1.4, visuals.fg_stroke.color.gamma_multiply(0.75));
     ui.painter().line(vec![c + vec2(-s, -s * 0.45), c + vec2(0.0, s * 0.55), c + vec2(s, -s * 0.45)], stroke);
 }

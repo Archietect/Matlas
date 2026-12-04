@@ -89,6 +89,26 @@ fn ui_audit() {
             save(&mut h, &dir, &file, None);
             h.state_mut().layout.switch_side(false);
         }
+        // The Generator Viewer's resolution list open, an item pointed at:
+        // the pill that opens a select and the menu's rows, close up.
+        let file = format!("{mode}-select-resolution");
+        if wanted(&file) {
+            use egui_kittest::kittest::Queryable;
+            h.state_mut().layout.switch_side(true);
+            h.run_steps(40);
+            let pill = h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox)).find(|n| n.value().is_some_and(|v| v == "Auto" || v.ends_with('K'))).map(|n| n.rect());
+            if let Some(pill) = pill {
+                h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox)).find(|n| n.rect() == pill).unwrap().click();
+                h.run_steps(6);
+                if let Some(row) = h.query_all(egui_kittest::kittest::by().label("1K")).next() {
+                    row.hover();
+                }
+                h.run_steps(6);
+                let r = Rect::from_min_size(pill.left_top() - vec2(140.0, 12.0), vec2(320.0, 260.0));
+                save(&mut h, &dir, &file, Some(r));
+            }
+            h.state_mut().layout.switch_side(false);
+        }
         h.state_mut().layout.activate(0);
         h.run_steps(10);
         // The settings of the newer tools, in the first workspace.
