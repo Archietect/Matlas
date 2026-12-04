@@ -4276,5 +4276,6 @@
  "soft edge": "borda suave",
  "Massif could not draw in its window with {api_name}: its driver says the window's surface isn't supported.\n\nMassif starts again with {next}, which it will keep to on this computer.{where_logged}": "O Massif não conseguiu desenhar na sua janela com {api_name}: o driver diz que a superfície da janela não é suportada.\n\nO Massif reinicia com {next}, que manterá neste computador.{where_logged}",
  "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.\n\nA copy of your map was kept: Massif offers it back when it starts.": "O driver da placa gráfica parou e foi reiniciado, e o Massif já não consegue desenhar com ela: ele reinicia.\n\nUma cópia do seu mapa foi guardada: o Massif oferece-a ao iniciar.",
- "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.": "O driver da placa gráfica parou e foi reiniciado, e o Massif já não consegue desenhar com ela: ele reinicia."
+ "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.": "O driver da placa gráfica parou e foi reiniciado, e o Massif já não consegue desenhar com ela: ele reinicia.",
+  "The height the map is cut at, in blocks: slide or type it. PageUp and PageDown move it a layer, Shift 8": "A altura em que o mapa é cortado, em blocos: deslize ou digite-a. PageUp e PageDown movem-na uma camada, Shift 8"
 }

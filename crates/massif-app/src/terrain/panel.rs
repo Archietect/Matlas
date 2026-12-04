@@ -307,6 +307,9 @@ pub struct TerrainPanel {
     pub viewed: Option<(Vec<Crumb>, Shown)>,
     pub view: View,
     pub wiring: Option<Wiring>,
+    /// The wire a lone node carried over it would go onto when dropped:
+    /// its input, as (node, input).
+    pub wire_drop: Option<(String, String)>,
     pub search: Option<Search>,
     pub library_query: String,
     pub library_open: BTreeSet<&'static str>,
@@ -541,9 +544,10 @@ impl TerrainPanel {
             viewed: None,
             view: View::default(),
             wiring: None,
+            wire_drop: None,
             search: None,
             library_query: String::new(),
-            library_open: BTreeSet::from(["Composites", "Shapes"]),
+            library_open: BTreeSet::from([super::library::CUSTOM, "Shapes"]),
             marquee: None,
             box_by_key: false,
             grab: None,

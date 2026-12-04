@@ -180,11 +180,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             }
             return;
         }
-        let all = super::canvas::entries(&p.graph);
-        let composites: Vec<Entry> = all.iter().filter(|e| e.is_composite()).cloned().collect();
-        let mut sections: Vec<(&'static str, Family, Vec<Entry>)> = Family::ALL.into_iter().map(|f| (f.label(), f, all.iter().filter(|e| !e.is_composite() && e.family == f).cloned().collect())).collect();
-        // Composites, Massif's and the document's, in a section of their own.
-        sections.insert(0, ("Composites", Family::Shape, composites));
+        let sections = sections(&super::canvas::entries(&p.graph));
         for (label, family, specs) in sections {
             if specs.is_empty() {
                 continue;
@@ -196,7 +192,11 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             }
             let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
             ui.painter().text(r.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, theme::glyph(chevron).to_string(), FontId::proportional(10.5), pal.weak);
-            let icon = if label == "Composites" { Icon::Boxes } else { sockets::family_icon(family) };
+            let icon = match label {
+                CUSTOM => Icon::Boxes,
+                STRUCTURES => Icon::Castle,
+                _ => sockets::family_icon(family),
+            };
             ui.painter().text(r.left_center() + vec2(22.0, 0.0), Align2::LEFT_CENTER, theme::glyph(icon).to_string(), FontId::proportional(12.0), sockets::family(family));
             ui.painter().text(r.left_center() + vec2(40.0, 0.0), Align2::LEFT_CENTER, super::text::name(label), FontId::proportional(12.5), pal.text);
             // How many it holds, in a pill.
@@ -223,6 +223,30 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
         ui.add_space(4.0);
         quick_start_list(p, ui, &pal);
     });
+}
+
+/// The library's section of the user's own composites: the document's and
+/// those installed from the Workshop.
+pub const CUSTOM: &str = "Custom nodes";
+/// The library's section of the structures (Village Generator).
+pub const STRUCTURES: &str = "Structures";
+
+/// The library's sections, by what their nodes do: the user's own
+/// composites first, then a section a family (Massif's composites in their
+/// topic's, before its nodes: Alpine Range with the shapes), the
+/// structures before the outputs.
+pub fn sections(all: &[Entry]) -> Vec<(&'static str, Family, Vec<Entry>)> {
+    let structure = |e: &Entry| !e.custom && super::shape::is_structure_category(&e.category);
+    let mut out: Vec<(&'static str, Family, Vec<Entry>)> = vec![(CUSTOM, Family::Shape, all.iter().filter(|e| e.custom).cloned().collect())];
+    for f in Family::ALL {
+        if f == Family::Output {
+            out.push((STRUCTURES, Family::Volume, all.iter().filter(|e| structure(e)).cloned().collect()));
+        }
+        let mut v: Vec<Entry> = all.iter().filter(|e| !e.custom && !structure(e) && e.family == f).cloned().collect();
+        v.sort_by_key(|e| !e.is_composite());
+        out.push((f.label(), f, v));
+    }
+    out
 }
 
 /// Replaces the graph with an example, as one step that can be undone.

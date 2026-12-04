@@ -598,12 +598,12 @@ impl MapView {
             self.cut = under.then_some(self.cut_y);
         }
         if let Some(y) = &mut self.cut {
-            // The slider where the header has room; the field always.
-            if ui.available_width() > 150.0 {
-                let slider = egui::Slider::new(y, -64..=319).show_value(false).clamping(egui::SliderClamping::Never);
-                ui.add_sized([72.0, 16.0], slider).on_hover_text(tr!("The height of the cut: PageUp and PageDown move it a layer, Shift 8"));
-            }
-            ui.add(crate::widgets::Field::new(y, -2032..=2031).suffix(" y")).on_hover_text(tr!("The height of the cut"));
+            // One control for the height of the cut: slid over the game's
+            // usual heights, or typed (any height of the map).
+            let width = if ui.available_width() > 190.0 { 150.0 } else { 84.0 };
+            ui.add(crate::widgets::Field::new(y, -64..=319).clamping(egui::SliderClamping::Never).width(width).suffix(" y"))
+                .on_hover_text(tr!("The height the map is cut at, in blocks: slide or type it. PageUp and PageDown move it a layer, Shift 8"));
+            *y = (*y).clamp(-2032, 2031);
             self.cut_y = *y;
         }
     }

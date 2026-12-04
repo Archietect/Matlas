@@ -402,6 +402,8 @@ enum Act {
     Select(String, bool),
     Move(Vec2),
     Dropped,
+    /// Takes a node out of its chain (Alt-drag).
+    PullOut(String),
     View(String),
     Open(String),
     ToggleCollapse(String),
@@ -576,7 +578,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     };
     for (k, w) in wires.iter().enumerate() {
         let near = p.selected.contains(&w.from) || p.selected.contains(&w.to);
-        let hot = hot_wire.is_some_and(|h| h.0 == k);
+        let hot = hot_wire.is_some_and(|h| h.0 == k) || p.wire_drop.as_ref().is_some_and(|d| d.0 == w.to && d.1 == w.input);
         let conv = w.kind.conversion(w.target);
         let base = sockets::color_on(w.kind, &pal);
         let bypassed = p.graph.nodes.get(&w.from).is_some_and(|n| n.bypass);
@@ -590,7 +592,7 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             base.gamma_multiply(0.55)
         };
         let color = if bypassed { color.gamma_multiply(0.45) } else { color };
-        let width = if near || hot { 2.4 } else { 1.8 } * zoom.max(0.6);
+        let width = if p.wire_drop.as_ref().is_some_and(|d| d.0 == w.to && d.1 == w.input) { 3.6 } else if near || hot { 2.4 } else { 1.8 } * zoom.max(0.6);
         for c in &w.curves {
             painter.add(egui::epaint::CubicBezierShape::from_points_stroke(*c, false, Color32::TRANSPARENT, Stroke::new(width, color)));
         }
@@ -703,9 +705,27 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     // the nodes' own clicks and drags wait, and so do the keys.
     let busy = p.grab.is_some() || p.box_by_key || p.swallow_click;
     if p.grab.is_some() || p.box_by_key || p.swallow_click || p.marquee.is_some() {
-        acts.retain(|a| !matches!(a, Act::Select(..) | Act::Move(_) | Act::Dropped | Act::StartWire(..) | Act::Detach(..) | Act::View(_) | Act::Open(_)));
+        acts.retain(|a| !matches!(a, Act::Select(..) | Act::Move(_) | Act::Dropped | Act::PullOut(_) | Act::StartWire(..) | Act::Detach(..) | Act::View(_) | Act::Open(_)));
     }
     grab_ui(p, ui, pointer, &mut acts);
+    // A lone node without wires carried over a wire: the wire lights up,
+    // and the node goes onto it when dropped.
+    let carried = p.selected.len() == 1 && !read_only && (p.grab.is_some() || acts.iter().any(|a| matches!(a, Act::Move(_))));
+    if carried {
+        let id = p.selected[0].clone();
+        p.wire_drop = match pointer {
+            Some(q) if p.is_unwired(&id) => wires
+                .iter()
+                .filter(|w| w.from != id && w.to != id)
+                .map(|w| (w, distance_to(&w.curves, q).0))
+                .filter(|(w, d)| *d < 12.0 && p.source_of(&w.to, &w.input).is_some_and(|(node, port)| p.insertion_ports(&id, &node, port, &w.to, &w.input).is_some()))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(w, _)| (w.to.clone(), w.input.clone())),
+            _ => None,
+        };
+    } else if !acts.iter().any(|a| matches!(a, Act::Dropped)) {
+        p.wire_drop = None;
+    }
     // B: the next press anywhere starts a box.
     if p.box_by_key {
         ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
@@ -1457,6 +1477,10 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
         if handle.drag_started_by(egui::PointerButton::Primary) && !picked {
             acts.push(Act::Select(n.id.clone(), ui.input(|i| i.modifiers.shift || i.modifiers.command)));
         }
+        // Alt-drag: the node leaves its chain, its neighbours joined.
+        if handle.drag_started_by(egui::PointerButton::Primary) && ui.input(|i| i.modifiers.alt) && !read_only {
+            acts.push(Act::PullOut(n.id.clone()));
+        }
         if handle.clicked() {
             acts.push(Act::Select(n.id.clone(), ui.input(|i| i.modifiers.shift || i.modifiers.command)));
         }
@@ -1916,8 +1940,12 @@ fn apply(p: &mut TerrainPanel, ui: &Ui, acts: Vec<Act>, origin: Pos2, now: f64) 
                 let ids = p.selected.clone();
                 p.snap(&ids);
                 p.refile(&ids);
+                if let (Some((to, input)), [id]) = (p.wire_drop.take(), ids.as_slice()) {
+                    p.insert_on_wire(id, &to, &input);
+                }
                 p.end_edit();
             }
+            Act::PullOut(id) => p.pull_out(&id),
             Act::View(id) => {
                 p.viewed = Some((p.crumbs(), super::eval::Shown { node: id, port: None }));
             }
@@ -2269,6 +2297,11 @@ pub struct Entry {
     pub spec: Option<&'static NodeSpec>,
     /// The types its inputs take.
     pub takes: Vec<PortKind>,
+    /// A composite's category, as it names it (`Shapes`, `Structures`).
+    pub category: String,
+    /// A composite of the user's: the document's own, or installed from
+    /// the Workshop (the library's Custom nodes).
+    pub custom: bool,
 }
 
 impl Entry {
@@ -2277,13 +2310,17 @@ impl Entry {
         if let Some(o) = s.open_inputs {
             takes.push(o.kind);
         }
-        Entry { id: s.id.to_owned(), label: super::text::name(s.label).to_owned(), summary: super::text::name(s.summary).to_owned(), family: s.family, keywords: s.keywords.iter().map(|k| (*k).to_owned()).collect(), spec: Some(s), takes }
+        Entry { id: s.id.to_owned(), label: super::text::name(s.label).to_owned(), summary: super::text::name(s.summary).to_owned(), family: s.family, keywords: s.keywords.iter().map(|k| (*k).to_owned()).collect(), spec: Some(s), takes, category: String::new(), custom: false }
     }
 
     fn composite(doc: &massif_terrain::model::Graph, kind: &str) -> Option<Self> {
         let shape = NodeShape::composite_of(doc, kind)?;
         let english = massif_terrain::lower::component(doc, kind).map(|c| c.label.to_lowercase()).unwrap_or_default();
-        Some(Entry { id: kind.to_owned(), label: shape.label.clone(), summary: shape.summary.clone(), family: shape.family, keywords: vec![english, t!("composite").to_owned()], spec: None, takes: shape.inputs.iter().map(|i| i.kind).collect() })
+        let category = match &shape.body {
+            shape::Body::Composite { comp, .. } => comp.category.clone(),
+            _ => String::new(),
+        };
+        Some(Entry { id: kind.to_owned(), label: shape.label.clone(), summary: shape.summary.clone(), family: shape.family, keywords: vec![english, t!("composite").to_owned()], spec: None, takes: shape.inputs.iter().map(|i| i.kind).collect(), category, custom: doc.components.contains_key(kind) })
     }
 
     pub fn is_composite(&self) -> bool {
@@ -2308,10 +2345,10 @@ pub fn entries(doc: &massif_terrain::model::Graph) -> Vec<Entry> {
         if doc.components.values().any(|d| d.label == comp.label && d.nodes == comp.nodes) {
             continue;
         }
-        let family = Family::ALL.into_iter().find(|f| f.label().eq_ignore_ascii_case(&comp.category)).unwrap_or(Family::Shape);
+        let family = super::shape::family_of_category(&comp.category);
         let takes = comp.inputs.iter().map(|i| PortKind::from_id(&i.kind).unwrap_or(PortKind::Height)).collect();
         let summary = if comp.summary.is_empty() { c.package.clone() } else { format!("{} ({})", comp.summary, c.package) };
-        out.push(Entry { id: c.key.clone(), label: comp.label.clone(), summary, family, keywords: vec![comp.label.to_lowercase(), c.package.to_lowercase(), t!("composite").to_owned()], spec: None, takes });
+        out.push(Entry { id: c.key.clone(), label: comp.label.clone(), summary, family, keywords: vec![comp.label.to_lowercase(), c.package.to_lowercase(), t!("composite").to_owned()], spec: None, takes, category: comp.category.clone(), custom: true });
     }
     out
 }

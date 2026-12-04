@@ -812,6 +812,85 @@ impl TerrainPanel {
         }
     }
 
+    /// Whether `id` has no wire in or out: a node free to be dropped onto a
+    /// wire.
+    pub fn is_unwired(&self, id: &str) -> bool {
+        let Some(n) = self.graph.nodes.get(id) else { return false };
+        n.inputs.is_empty() && !self.graph.nodes.values().any(|m| m.inputs.values().any(|s| Source::parse(s).node == id))
+    }
+
+    /// The input and output of `id` a wire from `node`'s `port` to `to`'s
+    /// `input` would go through: the first of each of the same type, else
+    /// the first that converts.
+    pub fn insertion_ports(&self, id: &str, node: &str, port: u8, to: &str, input: &str) -> Option<(String, u8)> {
+        if id == node || id == to || self.is_column(id) {
+            return None;
+        }
+        let shape = self.shape(id)?;
+        let from = self.out_kind(node, port)?;
+        let target = self.shape(to).and_then(|s| s.input_kind(input)).unwrap_or(from);
+        let inputs = || shape.inputs.iter().filter(|i| !i.name.starts_with('@'));
+        let i = inputs().find(|i| i.kind == from).or_else(|| inputs().find(|i| from.conversion(i.kind).is_some()))?;
+        let o = shape.outputs.iter().position(|o| o.kind == target).or_else(|| shape.outputs.iter().position(|o| o.kind.conversion(target).is_some()))?;
+        Some((i.name.clone(), o as u8))
+    }
+
+    /// Puts `id` on the wire feeding `to`'s `input`, as Blender does when a
+    /// node is dropped onto one: what fed the input feeds the node, and the
+    /// node feeds the input. False when nothing fits, the graph unchanged.
+    pub fn insert_on_wire(&mut self, id: &str, to: &str, input: &str) -> bool {
+        let Some((node, port)) = self.source_of(to, input) else { return false };
+        let Some((into, out)) = self.insertion_ports(id, &node, port, to, input) else { return false };
+        self.connect(&node, port, id, &into);
+        self.connect(id, out, to, input);
+        true
+    }
+
+    /// Takes `id` out of the chain it is in, keeping it: its wires go, and
+    /// what it fed is fed from what fed it, as a removal with reconnect
+    /// would do. Blender's Alt-drag.
+    pub fn pull_out(&mut self, id: &str) {
+        let Some(shape) = self.shape(id) else { return };
+        let Some((node, port)) = shape.inputs.iter().find_map(|i| self.source_of(id, &i.name)) else {
+            // Nothing feeds it: only its wires out go.
+            let fed: Vec<(String, String)> = self.fed_by(id);
+            for (to, input) in fed {
+                self.disconnect(&to, &input);
+            }
+            return;
+        };
+        let from = self.out_kind(&node, port);
+        let fed = self.fed_by(id);
+        let inputs: Vec<String> = self.graph.nodes.get(id).map(|n| n.inputs.keys().cloned().collect()).unwrap_or_default();
+        for input in inputs {
+            self.disconnect(id, &input);
+        }
+        for (to, input) in fed {
+            let fits = match (from, self.shape(&to).and_then(|sh| sh.input_kind(&input))) {
+                (Some(a), Some(b)) => a.conversion(b).is_some(),
+                _ => false,
+            };
+            if fits {
+                self.connect(&node, port, &to, &input);
+            } else {
+                self.disconnect(&to, &input);
+            }
+        }
+    }
+
+    /// The inputs `id` feeds, as (node, input).
+    fn fed_by(&self, id: &str) -> Vec<(String, String)> {
+        let mut v = Vec::new();
+        for (to, n) in &self.graph.nodes {
+            for (input, src) in &n.inputs {
+                if Source::parse(src).node == id {
+                    v.push((to.clone(), input.clone()));
+                }
+            }
+        }
+        v
+    }
+
     /// Adds to the selection the nodes feeding it (`upstream`), or those it
     /// feeds, one wire away: Blender's L and Shift+L.
     pub fn select_linked(&mut self, upstream: bool) {

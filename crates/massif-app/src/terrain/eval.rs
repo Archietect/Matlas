@@ -576,9 +576,12 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
             want(relief_of(c, r), Reduce::Mean);
         }
         if whole_map {
-            match massif_terrain::world::terrain_source(c) {
-                Some((t, _)) => want(Some(t), Reduce::Pick),
-                None => want(c.output("albedo"), Reduce::Mean),
+            // Its colours as given (SatMap's, as its preview shows them),
+            // else the blocks Apply lays.
+            match (c.output("albedo"), massif_terrain::world::terrain_source(c)) {
+                (Some(a), _) => want(Some(a), Reduce::Mean),
+                (None, Some((t, _))) => want(Some(t), Reduce::Pick),
+                (None, None) => {}
             }
             want(c.output("water"), Reduce::Water);
             for k in 1..=crate::terrain_view::MAX_SLABS + 2 {
@@ -625,9 +628,11 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
             (lifted, None, None)
         }
         PortKind::Height => {
-            // The map as a whole: the blocks Apply lays (its Terrain, or the
-            // palette's colouring its Albedo), else its colours.
-            let blocks = if whole_map { massif_terrain::world::terrain_source(c).map(|(t, _)| eval(t)).transpose()? } else { None };
+            // The map as a whole: its colours (its Albedo, as SatMap's own
+            // preview shows them), else the blocks Apply lays (its Terrain).
+            // The blocks' colours, drawn instead of SatMap's, washed its
+            // deep blues out to the pale greys of snow and ice.
+            let blocks = if whole_map && c.output("albedo").is_none() { massif_terrain::world::terrain_source(c).map(|(t, _)| eval(t)).transpose()? } else { None };
             let colors = match blocks {
                 Some(t) => Some(category_colors(&t, &cats.terrains)),
                 None if whole_map || what.port.as_deref() == Some("height") => c.output("albedo").map(eval).transpose()?,

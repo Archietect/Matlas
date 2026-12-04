@@ -128,7 +128,7 @@ impl NodeShape {
                 Port { name: o.name.clone(), label: label_or(&o.label, &o.name), kind: kind.unwrap_or(PortKind::Height), optional: false, default: String::new(), help: String::new() }
             })
             .collect();
-        let family = Family::ALL.into_iter().find(|f| f.label().eq_ignore_ascii_case(&comp.category)).unwrap_or(Family::Shape);
+        let family = family_of_category(&comp.category);
         let editable = doc.components.contains_key(kind.split('@').next().unwrap_or(kind));
         Some(NodeShape { label: super::text::name_owned(&comp.label), summary: super::text::name_owned(&comp.summary), family, inputs, outputs, body: Body::Composite { kind: kind.to_owned(), comp: Box::new(comp), editable } })
     }
@@ -254,4 +254,39 @@ pub fn exposed_spec(base: &'static ParamSpec, e: &Exposed) -> &'static ParamSpec
 fn unit_of(id: &str) -> Option<registry::Unit> {
     use registry::Unit;
     [Unit::None, Unit::Blocks, Unit::Fraction, Unit::Degrees, Unit::Ratio, Unit::Count, Unit::Celsius, Unit::Percent].into_iter().find(|u| u.id() == id)
+}
+
+/// The family a composite's category puts it in, by what it does: a
+/// mountain range with the shapes, a colouring with the colours, an
+/// erosion with the simulations (`Shapes`, `Colour`, `Erosion`, `Caves`…,
+/// in any case, singular or plural, English or the registry's labels).
+/// Structures (a village) have no family of their own: they are drawn as
+/// volumes.
+pub fn family_of_category(category: &str) -> Family {
+    let c = category.trim().to_lowercase();
+    if let Some(f) = Family::ALL.into_iter().find(|f| f.label().eq_ignore_ascii_case(&c)) {
+        return f;
+    }
+    let c = c.trim_end_matches('s');
+    match c {
+        "shape" | "mountain" | "terrain" | "landform" | "relief" => Family::Shape,
+        "color" | "colour" | "palette" | "texture" | "satmap" => Family::Color,
+        "erosion" | "simulate" | "simulation" | "weather" | "water" => Family::Simulate,
+        "mask" | "selector" => Family::Mask,
+        "climate" | "biome" | "snow" | "vegetation" => Family::Climate,
+        "adjust" | "filter" | "modifier" => Family::Adjust,
+        "combine" | "blend" | "mix" => Family::Combine,
+        "geometry" | "path" | "road" | "river" => Family::Geometry,
+        "underground" | "cave" | "volume" | "structure" | "village" | "building" => Family::Volume,
+        "input" | "source" => Family::Input,
+        "primitive" | "noise" => Family::Primitive,
+        "output" => Family::Output,
+        _ => Family::Shape,
+    }
+}
+
+/// Whether a composite's category puts it with the structures (a
+/// village, buildings) in the library, which has a section for them.
+pub fn is_structure_category(category: &str) -> bool {
+    matches!(category.trim().to_lowercase().trim_end_matches('s'), "structure" | "village" | "building")
 }

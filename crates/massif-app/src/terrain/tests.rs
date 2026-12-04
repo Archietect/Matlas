@@ -3249,3 +3249,114 @@ fn an_example_applied_to_a_larger_map_covers_all_of_it() {
     assert_eq!(corners(&panel.graph), 4, "every corner changed");
     assert_eq!(corners(&example), 0, "a size of its own covers its square only");
 }
+
+/// A node dropped onto a wire goes on it, as in Blender: what fed the
+/// input feeds the node, the node feeds the input, one undo step; Alt-drag
+/// takes it out again, its neighbours joined.
+#[test]
+fn a_node_dropped_on_a_wire_goes_on_it() {
+    let mut p = cpu_panel();
+    p.set_graph(super::TerrainPanel::starter());
+    let fbm = p.add_node("noise.fbm", [0.0, 0.0]);
+    p.connect(&fbm, 0, "out", "height");
+    p.end_edit();
+    let lv = p.add_node("adjust.levels", [200.0, 0.0]);
+    p.end_edit();
+    assert!(p.is_unwired(&lv));
+    assert_eq!(p.source_of("out", "height").map(|s| s.0), Some(fbm.clone()));
+    assert_eq!(p.insertion_ports(&lv, &fbm, 0, "out", "height"), Some(("in".to_owned(), 0)));
+    // Nothing goes onto a wire it is an end of.
+    assert_eq!(p.insertion_ports(&fbm, &fbm, 0, "out", "height"), None);
+    assert!(p.insert_on_wire(&lv, "out", "height"));
+    p.end_edit();
+    assert_eq!(p.graph.nodes[&lv].inputs["in"], fbm);
+    assert_eq!(p.graph.nodes["out"].inputs["height"], lv);
+    assert!(!p.is_unwired(&lv));
+    // One step undone: the wire as it was.
+    assert!(p.undo());
+    assert_eq!(p.graph.nodes["out"].inputs["height"], fbm);
+    assert!(p.graph.nodes[&lv].inputs.is_empty());
+    assert!(p.redo());
+    // Alt-drag: out of the chain, kept, the wire joined again.
+    p.pull_out(&lv);
+    p.end_edit();
+    assert!(p.graph.nodes.contains_key(&lv) && p.is_unwired(&lv));
+    assert_eq!(p.graph.nodes["out"].inputs["height"], fbm);
+}
+
+/// The map seen as a whole in 3D shows SatMap's colours as its preview
+/// does, not the blocks they turn into (which washed Volcanic Night's deep
+/// blues out to snow and ice). MASSIF_SNAPSHOT_DIR: Volcanic Night on a
+/// volcano and SatMap's Alpine on an Alpine Range.
+#[test]
+fn the_3d_view_shows_satmaps_colours() {
+    let night: serde_json::Value = serde_json::from_str(VOLCANIC_NIGHT).unwrap();
+    let mut volcano: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../massif-terrain/examples/graphs/m2-volcano.json")).unwrap()).unwrap();
+    let out = volcano["nodes"].as_object().unwrap().iter().find(|(_, n)| n["type"] == "output.map").map(|(k, _)| k.clone()).unwrap();
+    let relief = volcano["nodes"][&out]["inputs"]["height"].clone();
+    let mut params = serde_json::json!({ "palette": "custom" });
+    for k in ["ground", "rock", "sediment", "gully", "blocks"] {
+        params[k] = night[k].clone();
+    }
+    volcano["nodes"]["sat"] = serde_json::json!({ "type": "color.satmap", "inputs": { "height": relief }, "params": params });
+    volcano["nodes"][&out]["inputs"]["albedo"] = "sat.color".into();
+    let alpine = serde_json::json!({ "terrain": { "size": 2048, "seed": 3 }, "nodes": {
+        "range": { "type": "mountain.alpine" },
+        "sat": { "type": "color.satmap", "inputs": { "height": "range.height" } },
+        "out": { "type": "output.map", "inputs": { "height": "range.height", "albedo": "sat.color" } } } });
+    for (name, json) in [("volcanic-night", volcano), ("alpine", alpine)] {
+        let graph = Graph::from_json(&json.to_string()).unwrap();
+        let (_, diags) = massif_terrain::compile::compile(&graph, massif_terrain::space::Space::new(512), 256);
+        assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{name}: {diags:?}");
+        let Some(dir) = snapshot_dir() else { continue };
+        let Some(gpu) = Gpu::headless() else { return };
+        let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+        let mut panel = super::TerrainPanel::with_graph(engine, graph);
+        panel.look.three_d = true;
+        panel.look.sky = true;
+        panel.look.surface = Surface::Colour;
+        panel.split = 0.62;
+        panel.selected = vec!["sat".into()];
+        let theme = egui::Theme::Dark;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme });
+        h.run_steps(3);
+        let t0 = std::time::Instant::now();
+        loop {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if (h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp) && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 60 {
+                break;
+            }
+        }
+        h.run_steps(5);
+        h.render().unwrap().save(dir.join(format!("satmap-3d-{name}.png"))).unwrap();
+    }
+}
+
+/// The library sorts nodes by what they do: Massif's composites in their
+/// topic's section (Alpine Range with the shapes, the Village Generator
+/// with the structures), the user's own in Custom nodes, no Composites bin;
+/// a pack's colouring (category `Color`) with the colours.
+#[test]
+fn the_library_sorts_nodes_by_what_they_do() {
+    use super::shape::family_of_category;
+    use massif_terrain::registry::Family;
+    assert_eq!(family_of_category("Color"), Family::Color);
+    assert_eq!(family_of_category("Colours"), Family::Color);
+    assert_eq!(family_of_category("Shapes"), Family::Shape);
+    assert_eq!(family_of_category("Erosion"), Family::Simulate);
+    assert_eq!(family_of_category("Underground"), Family::Volume);
+    let mut doc = Graph::default();
+    doc.components.insert("project:snowfield".into(), serde_json::from_str(SNOWFIELD).unwrap());
+    let sections = super::library::sections(&super::canvas::entries(&doc));
+    let section_of = |label: &str| sections.iter().find(|s| s.2.iter().any(|e| e.label == label)).map(|s| s.0);
+    assert!(sections.iter().all(|s| s.0 != "Composites"));
+    assert_eq!(section_of("Alpine Range"), Some("Shapes"));
+    assert_eq!(section_of("Village Generator"), Some(super::library::STRUCTURES));
+    assert_eq!(section_of("Cave System"), Some("Volumes"));
+    assert_eq!(section_of("Snowfield"), Some(super::library::CUSTOM));
+    let shapes = &sections.iter().find(|s| s.0 == "Shapes").unwrap().2;
+    assert!(shapes[0].is_composite(), "Massif's composites first in their section");
+    // The search still finds them.
+    assert!(super::canvas::find_in(&doc, "alpine", None).iter().any(|e| e.label == "Alpine Range"));
+}

@@ -4351,5 +4351,6 @@
  "soft edge": "bord doux",
  "Massif could not draw in its window with {api_name}: its driver says the window's surface isn't supported.\n\nMassif starts again with {next}, which it will keep to on this computer.{where_logged}": "Massif n'a pas pu dessiner dans sa fenêtre avec {api_name} : son pilote dit que la surface de la fenêtre n'est pas prise en charge.\n\nMassif redémarre avec {next}, qu'il gardera sur cet ordinateur.{where_logged}",
  "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.\n\nA copy of your map was kept: Massif offers it back when it starts.": "Le pilote de la carte graphique s'est arrêté et a été réinitialisé, et Massif ne peut plus dessiner avec : il redémarre.\n\nUne copie de votre carte a été gardée : Massif vous la propose au démarrage.",
- "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.": "Le pilote de la carte graphique s'est arrêté et a été réinitialisé, et Massif ne peut plus dessiner avec : il redémarre."
+ "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.": "Le pilote de la carte graphique s'est arrêté et a été réinitialisé, et Massif ne peut plus dessiner avec : il redémarre.",
+  "The height the map is cut at, in blocks: slide or type it. PageUp and PageDown move it a layer, Shift 8": "La hauteur où la carte est coupée, en blocs : glissez ou tapez-la. Page préc. et Page suiv. la déplacent d'une couche, Maj 8"
 }

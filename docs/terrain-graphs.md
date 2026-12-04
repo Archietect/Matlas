@@ -20,7 +20,7 @@ Follow the connections beneath the preview to see how each node contributes to t
 
 The four panels are laid out as one, and like every panel of Massif each can be moved, swapped, put in tabs, floated in a window of its own or closed, and chosen again from any area's panel chooser, in its **Terrain** section:
 
-- **Node Library**, on the left: the generator's nodes by category, to search and add. A node clicked lands in the middle of the graph's view; dragged, where it is dropped. Composites are listed under **Composites**.
+- **Node Library**, on the left: the generator's nodes by category, to search and add. A node clicked lands in the middle of the graph's view; dragged, where it is dropped. Nodes are sorted by what they do (Shapes, Simulate, Colours, Masks, Structures, Outputs…); Massif's composites stand first in their topic's section, marked with the composite icon (Alpine Range with the Shapes, the Village Generator with the Structures), and the world's own composites and those installed from the Workshop under **Custom nodes**.
 - **Generator Viewer**, top middle: the selected node's terrain, or the Map Output's, lit, in 2D or 3D, with **Live** and **Apply to map** (see [The Generator Viewer](#the-generator-viewer)).
 - **Generator Graph**, below it: the nodes and their wires, with the **Script** pane (MassifScript) and a status line at its foot: what is computing, how long the last picture took, the graphics card, the cache (see [The generator graph](#the-generator-graph)).
 - **Node Properties**, on the right: the selected node's settings, or the graph's own when no node is selected (see [Node settings](#node-settings)).
@@ -227,7 +227,9 @@ The colours are the preview's: what Apply lays are **blocks**, and each
 palette names its own for each zone. SatMap's **Terrain** output gives every
 place the palette's block for its zone, and the Map Output takes it by
 itself when its Terrain input is left empty: connecting the Colour to
-Albedo is enough.
+Albedo is enough. The Generator Viewer shows the map in the Albedo's
+colours, as SatMap's own preview does; the blocks show on the World side's
+map once applied.
 
 | Palette | Ground (low → high) | Rock | Scree · deposits · water's paths |
 |---|---|---|---|
@@ -465,6 +467,12 @@ builds a graph into a world.
   JSON, with the wires among them, their frames and the composites they are
   made of, so that they paste into another world too. **⌘D** duplicates
   beside them; **Shift D** duplicates and moves the copies with the pointer.
+- **Drop a node onto a wire** to put it there, as in Blender: dragged
+  over a wire (a node with no wire of its own), the wire lights up, and let
+  go, what fed the wire feeds the node's first input that takes it, and the
+  node's first output that fits feeds what the wire fed, in one step to
+  undo. **Alt-drag** a node to take it out of its chain: its wires go, and
+  what it fed is fed from what fed it.
 - **Remove and reconnect** (⌘X, as Blender's Ctrl X, or a node's menu):
   the selected nodes go, and what they fed is wired from what fed them, by
   their first wired input, when what it carries fits.
@@ -523,8 +531,9 @@ plateau cut by its rivers into stepped canyons), **Cave System** and
   its name, its group in the library, its inputs and outputs (add or
   remove them) and its exposed settings.
 
-Composites are listed in the library under **Composites** and found by the
-search like any node. They are saved with the world.
+Composites are listed in the library in the section of what they do, marked
+with the composite icon (the world's own and the Workshop's under **Custom
+nodes**), and found by the search like any node. They are saved with the world.
 
 ![The Alpine Range composite opened: the breadcrumb Graph › Alpine Range, its outputs as a column](images/generator-composite.png)
 
