@@ -78,7 +78,7 @@ struct Category {
 }
 
 /// The Asset Library panel. Returns what to tell the user.
-pub fn panel(ui: &mut Ui, tools: &mut ToolState, brushes: &mut BrushLibrary, reg: &massif_core::registry::Registry, packs: &mut crate::pack_share::PackLibrary, terrain: &mut crate::terrain::TerrainPanel) -> Option<String> {
+pub fn panel(ui: &mut Ui, tools: &mut ToolState, brushes: &mut BrushLibrary, reg: &massif_core::registry::Registry, packs: &mut crate::pack_share::PackLibrary, terrain: &mut crate::terrain::TerrainPanel, catalogue: Option<std::sync::Arc<massif_assets::Catalogue>>) -> Option<String> {
     let tabs = [Tab::Brushes, Tab::Structures, Tab::Trees, Tab::Nodes];
     let labels = [tr!("Brushes"), tr!("Structures"), tr!("Trees"), tr!("Nodes")];
     let on: Vec<bool> = tabs.iter().map(|t| *t == tools.library_tab).collect();
@@ -90,7 +90,7 @@ pub fn panel(ui: &mut Ui, tools: &mut ToolState, brushes: &mut BrushLibrary, reg
     let tab = tools.library_tab;
     let cats = match tab {
         Tab::Brushes => brush_cards(ui, brushes),
-        Tab::Structures => structure_cards(),
+        Tab::Structures => structure_cards(ui.ctx(), tools.structure.rt.library(), catalogue),
         Tab::Trees => tree_cards(reg, packs),
         Tab::Nodes => node_cards(ui.ctx(), terrain),
     };
@@ -224,17 +224,32 @@ fn brush_cards(ui: &Ui, library: &mut BrushLibrary) -> Vec<Category> {
         .collect()
 }
 
-fn structure_cards() -> Vec<Category> {
+/// The structures' cards, each with its picture once made: the game's
+/// assembled from its files (`library`, when read), the schematics from
+/// their own blocks, drawn with the game's textures (`catalogue`).
+fn structure_cards(ctx: &egui::Context, library: Option<std::sync::Arc<massif_structures::Library>>, catalogue: Option<std::sync::Arc<massif_assets::Catalogue>>) -> Vec<Category> {
+    use crate::structure_pictures::{Subject, picture};
+    let version = library.as_ref().map(|l| l.version.clone()).unwrap_or_default();
     crate::structure_tool::list_sections()
         .iter()
         .map(|s| {
-            let mut cards: Vec<Card> = s.game.iter().map(|k| Card { picture: None, icon: Icon::Castle, name: crate::i18n::tr_name(k.name).to_owned(), size: tr!("Assembled by the game").to_owned(), open: None }).collect();
+            let mut cards: Vec<Card> = s
+                .game
+                .iter()
+                .map(|k| {
+                    // Assembled once the game's files are read.
+                    let picture = library.as_ref().and_then(|lib| picture(ctx, &format!("game:{version}:{}", k.id), || Some(Subject::Game { kind: k, library: lib.clone() }), catalogue.clone()));
+                    (k, picture)
+                })
+                .map(|(k, picture)| Card { picture, icon: Icon::Castle, name: crate::i18n::tr_name(k.name).to_owned(), size: tr!("Assembled by the game").to_owned(), open: None }).collect();
             for f in &s.files {
                 let size = match crate::structure_tool::schematic_def(f) {
                     Ok(d) => format!("{} × {} × {}", d.size[0], d.size[2], d.size[1]),
                     Err(_) => tr!("Unreadable").to_owned(),
                 };
-                cards.push(Card { picture: None, icon: Icon::Box, name: crate::structure_tool::schematic_name(f), size, open: None });
+                let stamp = std::fs::metadata(f).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+                let picture = picture(ctx, &format!("file:{}:{stamp}", f.display()), || Some(Subject::File(f.clone())), catalogue.clone());
+                cards.push(Card { picture, icon: Icon::Box, name: crate::structure_tool::schematic_name(f), size, open: None });
             }
             let source = if s.key.starts_with("game:") {
                 Source::BuiltIn

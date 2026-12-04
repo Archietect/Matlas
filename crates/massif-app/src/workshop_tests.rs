@@ -816,3 +816,34 @@ fn palette_cards_show_their_relief() {
     let _ = std::fs::remove_dir_all(root);
     let _ = std::fs::remove_dir_all(site);
 }
+
+/// Asset Library ▸ Structures pictures each structure, the game's and the
+/// schematics', from its blocks with the game's textures, made off the
+/// interface's thread: the cards show their icon until then. With the game
+/// installed (render asset-library-structure-pictures with
+/// MASSIF_SNAPSHOT_DIR; skipped otherwise).
+#[test]
+fn structure_cards_show_their_picture() {
+    use crate::layout::EditorKind;
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) else { return };
+    let Some(jar) = massif_assets::find_jars().into_iter().next() else { return };
+    let mut h = harness_sized(vec2(1000.0, 1400.0));
+    h.state_mut().tools.structure.rt.set_library(std::sync::Arc::new(massif_structures::Library::open(&jar.path, &jar.version, &[]).unwrap()));
+    h.state_mut().blocks.catalogue = massif_assets::load(&jar.path, &jar.version).ok().map(std::sync::Arc::new);
+    h.state_mut().tools.library_tab = crate::asset_library::Tab::Structures;
+    h.state_mut().show_editor(EditorKind::AssetLibrary);
+    h.run_steps(3);
+    let areas: Vec<(crate::layout::AreaId, egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("massif areas"))).unwrap_or_default();
+    let id = areas.into_iter().map(|a| a.0).find(|id| h.state().layout.current().editor_of(*id) == Some(EditorKind::AssetLibrary)).expect("the library shown");
+    h.state_mut().layout.current_mut().maximized = Some(id);
+    let t0 = std::time::Instant::now();
+    h.run_steps(3);
+    while !crate::structure_pictures::idle() && t0.elapsed().as_secs() < 120 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    eprintln!("pictures made in {:?}", t0.elapsed());
+    h.run_steps(4);
+    std::fs::create_dir_all(&dir).unwrap();
+    h.render().unwrap().save(dir.join("asset-library-structure-pictures.png")).unwrap();
+}

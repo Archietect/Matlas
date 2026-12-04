@@ -6295,7 +6295,12 @@ impl MassifApp {
             EditorKind::AssetLibrary => {
                 let mut said = None;
                 let terrain = self.terrain_panel.get_or_insert_with(|| crate::terrain::TerrainPanel::for_app(frame, &self.doc.world.registry));
-                scrolled(&mut cui, &mut |ui| said = crate::asset_library::panel(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, &mut self.layers_ui.library, terrain));
+                // The game's structures are pictured from its files.
+                if self.tools.library_tab == crate::asset_library::Tab::Structures {
+                    self.tools.structure.rt.ensure_library(ui.ctx(), self.settings.minecraft_jar.clone(), self.settings.mod_jars.clone());
+                }
+                let catalogue = self.blocks.catalogue.clone();
+                scrolled(&mut cui, &mut |ui| said = crate::asset_library::panel(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, &mut self.layers_ui.library, terrain, catalogue.clone()));
                 if said.is_some() {
                     self.feedback = said;
                 }

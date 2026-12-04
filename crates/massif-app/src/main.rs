@@ -6,6 +6,7 @@ mod i18n;
 mod workshop;
 mod asset_sections;
 mod asset_library;
+mod structure_pictures;
 mod workshop_cover;
 mod cover_render;
 mod file_names;
