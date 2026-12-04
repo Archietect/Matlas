@@ -57,6 +57,8 @@ pub struct InstalledComposite {
     pub key: String,
     /// The package's name, shown in its summary.
     pub package: String,
+    /// The package's id: the Asset Library's category.
+    pub package_id: String,
     pub component: massif_terrain::model::Component,
     /// Its picture: `composites/<stem>.png` or `.jpg` beside it, else the
     /// package's first preview.
@@ -171,7 +173,7 @@ fn read_composites(items: &[Installed], pictures: &HashMap<String, PathBuf>) -> 
                 Ok(component) => {
                     let own = ["png", "jpg"].iter().map(|x| f.with_extension(x)).find(|p| p.is_file());
                     let picture = own.or_else(|| pictures.get(i.id.as_str()).cloned());
-                    out.push(InstalledComposite { key: format!("workshop:{}/{stem}", i.id), package: i.name.clone(), component, picture })
+                    out.push(InstalledComposite { key: format!("workshop:{}/{stem}", i.id), package: i.name.clone(), package_id: i.id.to_string(), component, picture })
                 }
                 Err(e) => log::warn!("{}: {e}", f.display()),
             }

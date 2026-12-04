@@ -537,3 +537,99 @@ fn installed_packages_show_in_their_panels() {
     let _ = std::fs::remove_dir_all(root);
     let _ = std::fs::remove_dir_all(site);
 }
+
+/// The composites installed from the Workshop have a category of their
+/// own in the Node Library, Custom nodes, by pack, beside Massif's
+/// Composites; the Asset Library's Nodes tab orders, hides and renames
+/// those packs, and opens a composite on the Terrain side. Renders both
+/// with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn custom_nodes_have_a_category_of_their_own() {
+    use crate::layout::EditorKind;
+    let site = temp("nodes-site");
+    let shipped = massif_terrain::components::offered();
+    let composite = |label: &str, summary: &str, from: usize| {
+        let mut c = shipped[from % shipped.len()].2.clone();
+        c.label = label.to_owned();
+        c.summary = summary.to_owned();
+        serde_json::to_vec(&c).unwrap()
+    };
+    let winter = [("composites/snowfield.json", composite("Snowfield", "Snow where the land is flat and high.", 0)), ("composites/frost-tint.json", composite("Frost tint", "A cold tint over the slopes.", 1))];
+    let caldera = [("composites/caldera.json", composite("Caldera", "A volcano's sunken crater.", 2))];
+    let winter: Vec<(&str, Vec<u8>)> = winter.iter().map(|(p, b)| (*p, b.clone())).collect();
+    let caldera: Vec<(&str, Vec<u8>)> = caldera.iter().map(|(p, b)| (*p, b.clone())).collect();
+    let packages = vec![
+        publish(&site, "massif.winter-colours", "Winter Colours", "graph-template", "Winter's colours, as nodes.", &winter, ([200, 210, 230], [90, 110, 150])),
+        publish(&site, "massif.caldera", "Caldera", "graph-template", "A caldera, as a node.", &caldera, ([60, 30, 20], [180, 80, 40])),
+    ];
+    let index_file = site.join("index.json");
+    std::fs::write(&index_file, serde_json::to_vec(&serde_json::json!({"format": 1, "generated": "2026-12-04T12:00:00Z", "packages": packages})).unwrap()).unwrap();
+    let index = massif_packages::Index::parse(&std::fs::read(&index_file).unwrap()).unwrap();
+    let root = temp("nodes-root");
+    let mut store = massif_packages::Store::open(root.clone()).unwrap();
+    let running = massif_core::package::parse_version("1.4.0").unwrap();
+    for p in &index.packages {
+        let plan = store.plan(&index, &p.id, None, &running).unwrap();
+        store.install(&plan, &index_file.to_string_lossy(), &mut |_| {}).unwrap();
+    }
+    crate::workshop::refresh_installed(&store);
+    assert_eq!(crate::workshop::composites().len(), 3);
+
+    let mut h = harness_sized(vec2(560.0, 1200.0));
+    let only = |h: &mut H, kind: EditorKind| {
+        h.state_mut().layout.current_mut().maximized = None;
+        h.state_mut().show_editor(kind);
+        h.run_steps(3);
+        let areas: Vec<(crate::layout::AreaId, egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("massif areas"))).unwrap_or_default();
+        let id = areas.into_iter().map(|a| a.0).find(|id| h.state().layout.current().editor_of(*id) == Some(kind)).expect("the panel shown");
+        h.state_mut().layout.current_mut().maximized = Some(id);
+        h.run_steps(5);
+    };
+    let shot = |h: &mut H, name: &str| {
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            std::fs::create_dir_all(&dir).unwrap();
+            h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
+        }
+    };
+    let count = |h: &H, text: &str| h.query_all_by_label_contains(text).count();
+
+    // The Node Library: Custom nodes, a pack each; none among Composites.
+    h.state_mut().layout.show_side(crate::layout::Side::Terrain);
+    h.run_steps(3);
+    only(&mut h, EditorKind::GenLibrary);
+    // (The library is painted: what it lists is checked on its data.)
+    {
+        let p = h.state().terrain_panel.as_ref().expect("the Terrain panel");
+        let groups = crate::terrain::library::custom_groups(&p.graph);
+        let titles: Vec<&str> = groups.iter().map(|g| g.title.as_str()).collect();
+        assert_eq!(titles, ["Caldera", "Winter Colours"]);
+        assert_eq!(groups[1].nodes.len(), 2);
+        assert!(groups[0].nodes[0].picture.is_some(), "the pack's picture");
+        let all = crate::terrain::canvas::entries(&p.graph);
+        let snow = all.iter().find(|e| e.label == "Snowfield").expect("Snowfield offered");
+        assert!(groups.iter().any(|g| g.nodes.iter().any(|n| n.kind == snow.id)), "Snowfield among the custom nodes, so not among Composites");
+    }
+    shot(&mut h, "node-library");
+
+    // Arranged in the Asset Library: Caldera hidden, Winter Colours renamed.
+    {
+        let t = &mut h.state_mut().tools;
+        t.node_sections.toggle_hidden("pkg:massif.caldera");
+        t.node_sections.names.insert("pkg:massif.winter-colours".into(), "My winter nodes".into());
+    }
+    h.run_steps(5);
+    shot(&mut h, "node-library-arranged");
+    h.state_mut().tools.library_tab = crate::asset_library::Tab::Nodes;
+    only(&mut h, EditorKind::AssetLibrary);
+    assert!(count(&h, "Workshop · Caldera") == 1 && count(&h, "Snowfield") == 1, "the library lists every pack");
+    shot(&mut h, "asset-library-nodes");
+
+    // Open: the composite added to the graph and opened.
+    h.get_all_by_label("Open").next().expect("an Open button").click();
+    h.run_steps(5);
+    assert_eq!(h.state().layout.side(), crate::layout::Side::Terrain);
+    let p = h.state().terrain_panel.as_ref().unwrap();
+    assert_eq!(p.outer.len(), 1, "a composite open");
+    let _ = std::fs::remove_dir_all(root);
+    let _ = std::fs::remove_dir_all(site);
+}

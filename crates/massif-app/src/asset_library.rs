@@ -28,6 +28,8 @@ pub enum Tab {
     Brushes,
     Structures,
     Trees,
+    /// The composite nodes installed from the Workshop and the map's own.
+    Nodes,
 }
 
 /// Where a category comes from.
@@ -60,6 +62,8 @@ struct Card {
     icon: Icon,
     name: String,
     size: String,
+    /// A node type its Open button opens for editing.
+    open: Option<String>,
 }
 
 /// A category as the library shows it.
@@ -74,25 +78,27 @@ struct Category {
 }
 
 /// The Asset Library panel. Returns what to tell the user.
-pub fn panel(ui: &mut Ui, tools: &mut ToolState, brushes: &mut BrushLibrary, reg: &massif_core::registry::Registry, packs: &mut crate::pack_share::PackLibrary) -> Option<String> {
-    let tabs = [Tab::Brushes, Tab::Structures, Tab::Trees];
-    let labels = [tr!("Brushes"), tr!("Structures"), tr!("Trees")];
+pub fn panel(ui: &mut Ui, tools: &mut ToolState, brushes: &mut BrushLibrary, reg: &massif_core::registry::Registry, packs: &mut crate::pack_share::PackLibrary, terrain: &mut crate::terrain::TerrainPanel) -> Option<String> {
+    let tabs = [Tab::Brushes, Tab::Structures, Tab::Trees, Tab::Nodes];
+    let labels = [tr!("Brushes"), tr!("Structures"), tr!("Trees"), tr!("Nodes")];
     let on: Vec<bool> = tabs.iter().map(|t| *t == tools.library_tab).collect();
     if let Some(i) = crate::widgets::button_group(ui, "asset library tabs", &labels, &on) {
         tools.library_tab = tabs[i];
     }
-    hint(ui, tr!("Drag a category's title, or use the menu beside it, to order, hide or rename it: the Brushes panel and the Structure tool show them so."));
+    hint(ui, tr!("Drag a category's title, or use the menu beside it, to order, hide or rename it: the Brushes panel, the Structure tool and the Node Library show them so."));
     ui.add_space(4.0);
     let tab = tools.library_tab;
     let cats = match tab {
         Tab::Brushes => brush_cards(ui, brushes),
         Tab::Structures => structure_cards(),
         Tab::Trees => tree_cards(reg, packs),
+        Tab::Nodes => node_cards(ui.ctx(), terrain),
     };
     let prefs: &mut SectionPrefs = match tab {
         Tab::Brushes => &mut tools.brush_sections,
         Tab::Structures => &mut tools.structure_sections,
         Tab::Trees => &mut tools.tree_sections,
+        Tab::Nodes => &mut tools.node_sections,
     };
     let keys: Vec<String> = cats.iter().map(|c| c.key.clone()).collect();
     let shown = prefs.arrange(&keys);
@@ -100,13 +106,20 @@ pub fn panel(ui: &mut Ui, tools: &mut ToolState, brushes: &mut BrushLibrary, reg
         Tab::Brushes => "library brushes",
         Tab::Structures => "library structures",
         Tab::Trees => "library trees",
+        Tab::Nodes => "library nodes",
     };
-    let (mut moved, mut note) = (None, None);
+    let (mut moved, mut note, mut open) = (None, None, None);
     for (at, key) in shown.iter().enumerate() {
         let Some(cat) = cats.iter().find(|c| c.key == *key) else { continue };
-        let h = Header { key, icon: cat.icon, title: &cat.title, count: cat.cards.len(), renamable: cat.own.is_some(), deletable: cat.own.is_some(), arrange: true };
+        // A pack of nodes is renamed here only: its package keeps its name.
+        let aliased = tab == Tab::Nodes;
+        let title = prefs.title_of(key, &cat.title);
+        let h = Header { key, icon: cat.icon, title: &title, count: cat.cards.len(), renamable: cat.own.is_some() || aliased, deletable: cat.own.is_some(), arrange: true };
         match header(ui, list, &h, at, shown.len(), prefs) {
             Action::Move { from, to } => moved = Some((from, to)),
+            Action::Renamed(name) if aliased => {
+                prefs.names.insert(key.clone(), name);
+            }
             Action::Renamed(name) => note = cat.own.as_ref().map(|dir| rename(tab, brushes, prefs, key, dir, &name)),
             Action::Delete => note = cat.own.as_ref().map(|dir| delete(tab, brushes, dir)),
             Action::None => {}
@@ -116,10 +129,22 @@ pub fn panel(ui: &mut Ui, tools: &mut ToolState, brushes: &mut BrushLibrary, reg
         }
         let pal = Palette::of(ui);
         ui.label(RichText::new(cat.source.label()).size(11.0).color(pal.weak));
-        cards(ui, &cat.cards);
+        if let Some(kind) = cards(ui, &cat.cards) {
+            open = Some(kind);
+        }
     }
+
     if let Some((from, to)) = moved {
         prefs.move_to(&shown, from, to);
+    }
+    if let Some(kind) = open {
+        note = Some(match open_node(terrain, &kind) {
+            Ok(said) => {
+                tools.show_terrain = true;
+                said
+            }
+            Err(e) => e,
+        });
     }
     if note.is_some() {
         brushes.load_in_background(ui.ctx());
@@ -129,21 +154,26 @@ pub fn panel(ui: &mut Ui, tools: &mut ToolState, brushes: &mut BrushLibrary, reg
 }
 
 /// The cards of a category, in rows.
-fn cards(ui: &mut Ui, cards: &[Card]) {
+fn cards(ui: &mut Ui, cards: &[Card]) -> Option<String> {
     let pal = Palette::of(ui);
     // As many cards to a row as the panel's width holds.
     const CARD: f32 = 96.0 + 2.0 * 6.0;
     let per_row = (((ui.available_width() + 6.0) / (CARD + 6.0)).floor() as usize).max(1);
+    let mut open = None;
     for row in cards.chunks(per_row) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            row_of(ui, row, &pal);
+            if let Some(k) = row_of(ui, row, &pal) {
+                open = Some(k);
+            }
         });
         ui.add_space(6.0);
     }
+    open
 }
 
-fn row_of(ui: &mut Ui, cards: &[Card], pal: &Palette) {
+fn row_of(ui: &mut Ui, cards: &[Card], pal: &Palette) -> Option<String> {
+    let mut open = None;
     for c in cards {
         egui::Frame::new().fill(pal.header).corner_radius(theme::TILE_RADIUS).inner_margin(6.0).show(ui, |ui| {
             ui.set_width(96.0);
@@ -159,9 +189,15 @@ fn row_of(ui: &mut Ui, cards: &[Card], pal: &Palette) {
                 }
                 ui.add(egui::Label::new(RichText::new(&c.name).size(11.5).color(pal.text)).truncate());
                 ui.add(egui::Label::new(RichText::new(&c.size).size(10.5).color(pal.weak)).truncate());
+                if let Some(kind) = &c.open
+                    && crate::widgets::button(ui, tr!("Open")).clicked()
+                {
+                    open = Some(kind.clone());
+                }
             });
         });
     }
+    open
 }
 
 fn brush_cards(ui: &Ui, library: &mut BrushLibrary) -> Vec<Category> {
@@ -179,7 +215,7 @@ fn brush_cards(ui: &Ui, library: &mut BrushLibrary) -> Vec<Category> {
                         Some(m) => format!("{} × {} px", m.width, m.height),
                         None => tr!("Drawn").to_owned(),
                     };
-                    Card { picture: library.thumbnail(&ctx, source, dark), icon: Icon::Brush, name: name.clone(), size }
+                    Card { picture: library.thumbnail(&ctx, source, dark), icon: Icon::Brush, name: name.clone(), size, open: None }
                 })
                 .collect();
             let own = c.dir.as_ref().map(|d| d.0.clone()).filter(|d| own_dirs.contains(d));
@@ -192,13 +228,13 @@ fn structure_cards() -> Vec<Category> {
     crate::structure_tool::list_sections()
         .iter()
         .map(|s| {
-            let mut cards: Vec<Card> = s.game.iter().map(|k| Card { picture: None, icon: Icon::Castle, name: crate::i18n::tr_name(k.name).to_owned(), size: tr!("Assembled by the game").to_owned() }).collect();
+            let mut cards: Vec<Card> = s.game.iter().map(|k| Card { picture: None, icon: Icon::Castle, name: crate::i18n::tr_name(k.name).to_owned(), size: tr!("Assembled by the game").to_owned(), open: None }).collect();
             for f in &s.files {
                 let size = match crate::structure_tool::schematic_def(f) {
                     Ok(d) => format!("{} × {} × {}", d.size[0], d.size[2], d.size[1]),
                     Err(_) => tr!("Unreadable").to_owned(),
                 };
-                cards.push(Card { picture: None, icon: Icon::Box, name: crate::structure_tool::schematic_name(f), size });
+                cards.push(Card { picture: None, icon: Icon::Box, name: crate::structure_tool::schematic_name(f), size, open: None });
             }
             let source = if s.key.starts_with("game:") {
                 Source::BuiltIn
@@ -214,18 +250,51 @@ fn structure_cards() -> Vec<Category> {
 
 fn tree_cards(reg: &massif_core::registry::Registry, packs: &mut crate::pack_share::PackLibrary) -> Vec<Category> {
     let mut out = Vec::new();
-    let layers: Vec<Card> = reg.object_layers.iter().map(|l| Card { picture: None, icon: Icon::TreePine, name: l.name.clone(), size: crate::i18n::fill(tr!("{n} objects"), &[("n", &l.objects.len())]) }).collect();
+    let layers: Vec<Card> = reg.object_layers.iter().map(|l| Card { picture: None, icon: Icon::TreePine, name: l.name.clone(), size: crate::i18n::fill(tr!("{n} objects"), &[("n", &l.objects.len())]), open: None }).collect();
     out.push(Category { key: "map".into(), icon: Icon::Map, title: tr!("This map").to_owned(), source: Source::Map, cards: layers, own: None });
     packs.ensure_loaded();
     for p in &packs.packs {
         if p.pack.content.object_layers.is_empty() {
             continue;
         }
-        let cards = p.pack.content.object_layers.iter().map(|l| Card { picture: None, icon: Icon::TreePine, name: l.name.clone(), size: crate::i18n::fill(tr!("{n} objects"), &[("n", &l.objects.len())]) }).collect();
+        let cards = p.pack.content.object_layers.iter().map(|l| Card { picture: None, icon: Icon::TreePine, name: l.name.clone(), size: crate::i18n::fill(tr!("{n} objects"), &[("n", &l.objects.len())]), open: None }).collect();
         let source = if crate::workshop::is_installed_file(&p.file) { Source::Workshop { id: String::new(), name: p.pack.name.clone() } } else { Source::Folder(p.file.clone()) };
         out.push(Category { key: format!("pack:{}", p.file.display()), icon: Icon::Package, title: p.pack.name.clone(), source, cards, own: None });
     }
     out
+}
+
+fn node_cards(ctx: &egui::Context, terrain: &crate::terrain::TerrainPanel) -> Vec<Category> {
+    // The document's composites are beside the nodes of whatever scope is
+    // open.
+    crate::terrain::library::custom_groups(&terrain.graph)
+        .into_iter()
+        .map(|g| {
+            let cards = g
+                .nodes
+                .iter()
+                .map(|n| {
+                    let picture = n.picture.as_deref().and_then(|p| crate::terrain::library::custom_picture(ctx, p)).map(|t| t.id());
+                    Card { picture, icon: Icon::Boxes, name: n.label.clone(), size: n.summary.clone(), open: Some(n.kind.clone()) }
+                })
+                .collect();
+            let source = match &g.package {
+                Some(id) => Source::Workshop { id: id.clone(), name: g.title.clone() },
+                None => Source::Map,
+            };
+            Category { key: g.key, icon: if g.package.is_some() { Icon::Package } else { Icon::Boxes }, title: g.title, source, cards, own: None }
+        })
+        .collect()
+}
+
+/// Open node type `kind` for editing on the Terrain side: a node of it is
+/// added to the graph (one step to undo) and opened.
+fn open_node(p: &mut crate::terrain::TerrainPanel, kind: &str) -> Result<String, String> {
+    p.close_to(0);
+    let at = [40.0 - p.view.offset.x / p.view.zoom, 40.0 - p.view.offset.y / p.view.zoom];
+    let id = p.add_kind(kind, at)?;
+    p.open(&id);
+    Ok(tr!("Opened the composite: Terrain ▸ the graph shows what it holds.").to_owned())
 }
 
 /// Rename the user's folder `dir` of category `key`: its place follows.

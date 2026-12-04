@@ -6246,7 +6246,8 @@ impl MassifApp {
             }
             EditorKind::AssetLibrary => {
                 let mut said = None;
-                scrolled(&mut cui, &mut |ui| said = crate::asset_library::panel(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, &mut self.layers_ui.library));
+                let terrain = self.terrain_panel.get_or_insert_with(|| crate::terrain::TerrainPanel::for_app(frame, &self.doc.world.registry));
+                scrolled(&mut cui, &mut |ui| said = crate::asset_library::panel(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry, &mut self.layers_ui.library, terrain));
                 if said.is_some() {
                     self.feedback = said;
                 }
@@ -6316,7 +6317,11 @@ impl MassifApp {
             EditorKind::Timeline => {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(theme::PAD as i8 - 1, 8)).show(&mut cui, |ui| self.render_side.timeline_ui(ui, &mut self.doc));
             }
-            EditorKind::TerrainGraph => self.terrain_panel.get_or_insert_with(|| crate::terrain::TerrainPanel::for_app(frame, &self.doc.world.registry)).ui_in(&mut cui, &mut self.doc),
+            EditorKind::TerrainGraph => {
+                let p = self.terrain_panel.get_or_insert_with(|| crate::terrain::TerrainPanel::for_app(frame, &self.doc.world.registry));
+                p.node_sections.clone_from(&self.tools.node_sections);
+                p.ui_in(&mut cui, &mut self.doc)
+            }
             EditorKind::GenLibrary | EditorKind::GenViewer | EditorKind::GenGraph | EditorKind::GenProps => {
                 use crate::terrain::panel::Part;
                 let part = match editor {
@@ -6325,7 +6330,9 @@ impl MassifApp {
                     EditorKind::GenGraph => Part::Graph,
                     _ => Part::Properties,
                 };
-                self.terrain_panel.get_or_insert_with(|| crate::terrain::TerrainPanel::for_app(frame, &self.doc.world.registry)).part_in(&mut cui, &mut self.doc, part, id);
+                let p = self.terrain_panel.get_or_insert_with(|| crate::terrain::TerrainPanel::for_app(frame, &self.doc.world.registry));
+                p.node_sections.clone_from(&self.tools.node_sections);
+                p.part_in(&mut cui, &mut self.doc, part, id);
             }
             EditorKind::Developer => {
                 if self.settings.developer {
@@ -6494,6 +6501,9 @@ impl MassifApp {
                     }
                 }
             }
+        }
+        if std::mem::take(&mut self.tools.show_terrain) {
+            self.layout.show_side(crate::layout::Side::Terrain);
         }
         if let Some(tab) = self.tools.open_library.take() {
             self.tools.library_tab = tab;

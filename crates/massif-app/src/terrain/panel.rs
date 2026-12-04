@@ -313,6 +313,9 @@ pub struct TerrainPanel {
     pub search: Option<Search>,
     pub library_query: String,
     pub library_open: BTreeSet<&'static str>,
+    /// How the Asset Library arranges the custom nodes' packs (the app's
+    /// tool settings, mirrored here each frame).
+    pub node_sections: crate::asset_sections::SectionPrefs,
     pub marquee: Option<egui::Pos2>,
     /// The box started with B: it follows the pointer until a click.
     pub box_by_key: bool,
@@ -548,6 +551,7 @@ impl TerrainPanel {
             search: None,
             library_query: String::new(),
             library_open: BTreeSet::from([super::library::CUSTOM, "Shapes"]),
+            node_sections: Default::default(),
             marquee: None,
             box_by_key: false,
             grab: None,
@@ -1803,6 +1807,12 @@ impl TerrainPanel {
     /// its own (`project:`), the same copy taken again if it is there
     /// already, and a node of it added at `at`; one step to undo. The graph
     /// then works where the package is not installed.
+    /// Add a node of `kind` at `at`: an installed composite (copied into
+    /// the document first) or any other type.
+    pub fn add_kind(&mut self, kind: &str, at: [f32; 2]) -> Result<String, String> {
+        if kind.starts_with("workshop:") { self.add_installed(kind, at) } else { Ok(self.add_node(kind, at)) }
+    }
+
     pub fn add_installed(&mut self, key: &str, at: [f32; 2]) -> Result<String, String> {
         if self.read_only() {
             return Err(t!("Massif's composites are read only: edit a copy").to_owned());

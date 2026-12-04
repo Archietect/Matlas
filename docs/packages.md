@@ -147,7 +147,7 @@ and architecture packs are not listed in 1.4 at all.
 | `tree-pack` | Trees | Object layers of trees, as a `.massifpack` | World ▸ Packs panel |
 | `material-pack` | Materials | Terrains, mixes and ground covers, as a `.massifpack` | World ▸ Packs panel |
 | `preset` | Presets | Grounds of the Pattern tool | World ▸ Pattern tool's presets, a group per package |
-| `graph-template` | Node graphs | Terrain graphs to start from, composite nodes | Terrain ▸ Library (*From the Workshop*), Node Library ▸ Composites |
+| `graph-template` | Node graphs | Terrain graphs to start from, composite nodes | Terrain ▸ Library (*From the Workshop*), Node Library ▸ Custom nodes |
 | `shader` | Shaders (*later*) | Shaders of the Render side | Render |
 | `extension` | Extensions | Luau code that adds export steps (nodes and tools later) | Where it registers them |
 | `map` | Maps | A complete `.massif` map | Its page ▸ Open the map |
@@ -215,7 +215,7 @@ composites/
 Graphs as the Terrain Generator saves them, and composite nodes written as
 Massif's own are (`crates/massif-terrain/components/*.json`: a label, a
 category, inputs, outputs, exposed settings and the nodes inside). Installed,
-each composite is in the Node Library's Composites; picking one copies it into
+each composite is in the Node Library's Custom nodes, under its package; picking one copies it into
 the graph as one of its own (`project:`), so that the graph works on a
 computer without the package. Winter Colours, for example, is three SatMap
 nodes set to Custom with their own colour ramps.

@@ -25,6 +25,9 @@ pub struct SectionPrefs {
     /// The keys of the sections hidden from the tools (the Asset Library
     /// still lists them).
     pub hidden: Vec<String>,
+    /// The names given to sections that are not folders (a package's
+    /// composites), by key.
+    pub names: std::collections::BTreeMap<String, String>,
 }
 
 impl SectionPrefs {
@@ -56,6 +59,11 @@ impl SectionPrefs {
         let gone: Vec<String> = self.order.iter().filter(|o| !order.contains(o)).cloned().collect();
         order.extend(gone);
         self.order = order;
+    }
+
+    /// The title section `key` shows: the name given it, else `own`.
+    pub fn title_of(&self, key: &str, own: &str) -> String {
+        self.names.get(key).cloned().unwrap_or_else(|| own.to_owned())
     }
 
     pub fn is_hidden(&self, key: &str) -> bool {

@@ -806,11 +806,15 @@ pub struct ToolState {
     pub structure_sections: crate::asset_sections::SectionPrefs,
     /// The same for trees and object layers (the Asset Library's).
     pub tree_sections: crate::asset_sections::SectionPrefs,
+    pub node_sections: crate::asset_sections::SectionPrefs,
     /// The Asset Library's tab shown.
     pub library_tab: crate::asset_library::Tab,
     /// A tool asked for the Asset Library, at this tab.
     #[serde(skip)]
     pub open_library: Option<crate::asset_library::Tab>,
+    /// The Asset Library opened a composite: show the Terrain side.
+    #[serde(skip)]
+    pub show_terrain: bool,
     /// The Building tool: the building selected, a move under way.
     #[serde(skip)]
     pub building: crate::building_tool::BuildingState,
@@ -1549,8 +1553,10 @@ impl Default for ToolState {
             brush_sections: Default::default(),
             structure_sections: Default::default(),
             tree_sections: Default::default(),
+            node_sections: Default::default(),
             library_tab: Default::default(),
             open_library: None,
+            show_terrain: false,
             building: Default::default(),
         }
     }

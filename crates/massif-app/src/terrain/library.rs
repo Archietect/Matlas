@@ -11,6 +11,73 @@ use massif_terrain::model::Graph;
 use super::canvas::Entry;
 use massif_terrain::registry::Family;
 
+/// A composite of the user's: one installed from the Workshop, or one of
+/// the document's own.
+#[derive(Debug, Clone)]
+pub struct CustomNode {
+    /// What a pick adds: `workshop:<package>/<stem>` (copied in first) or
+    /// the document's `project:<name>`.
+    pub kind: String,
+    pub label: String,
+    pub summary: String,
+    pub picture: Option<std::path::PathBuf>,
+}
+
+/// The user's composites by pack: each package installed from the
+/// Workshop (`pkg:<id>`), then the document's own (`doc`).
+#[derive(Debug, Clone)]
+pub struct CustomGroup {
+    pub key: String,
+    pub title: String,
+    /// The package's id; none for the document's.
+    pub package: Option<String>,
+    pub nodes: Vec<CustomNode>,
+}
+
+/// The custom nodes of `doc`'s Node Library, by pack. An installed
+/// composite already copied into the document is listed once, as the
+/// document's copy, under its package.
+pub fn custom_groups(doc: &Graph) -> Vec<CustomGroup> {
+    let mut groups: Vec<CustomGroup> = Vec::new();
+    let mut claimed: Vec<&str> = Vec::new();
+    for c in crate::workshop::composites() {
+        let comp = &c.component;
+        let copy = doc.components.iter().find(|(_, d)| d.label == comp.label && d.nodes == comp.nodes).map(|(k, _)| k.as_str());
+        claimed.extend(copy);
+        let node = CustomNode { kind: copy.map_or_else(|| c.key.clone(), str::to_owned), label: comp.label.clone(), summary: comp.summary.clone(), picture: c.picture.clone() };
+        let key = format!("pkg:{}", c.package_id);
+        match groups.iter_mut().find(|g| g.key == key) {
+            Some(g) => g.nodes.push(node),
+            None => groups.push(CustomGroup { key, title: c.package.clone(), package: Some(c.package_id.clone()), nodes: vec![node] }),
+        }
+    }
+    let own: Vec<CustomNode> = doc
+        .components
+        .iter()
+        .filter(|(k, d)| !claimed.contains(&k.as_str()) && !d.hidden)
+        .map(|(k, d)| CustomNode { kind: k.clone(), label: d.label.clone(), summary: d.summary.clone(), picture: None })
+        .collect();
+    if !own.is_empty() {
+        groups.push(CustomGroup { key: "doc".into(), title: t!("Your composites").to_owned(), package: None, nodes: own });
+    }
+    groups
+}
+
+/// A custom node's picture, read once.
+pub fn custom_picture(ctx: &egui::Context, path: &std::path::Path) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("custom node picture", path));
+    if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        return t;
+    }
+    let t = std::fs::read(path).ok().and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
+        let img = img.thumbnail(128, 128).to_rgba8();
+        let size = [img.width() as usize, img.height() as usize];
+        ctx.load_texture(format!("custom node {}", path.display()), egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR)
+    });
+    ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+    t
+}
+
 /// An example graph to start from: what it is called, the kind of
 /// landscape it makes, what it shows in a line, the graph and its picture.
 pub struct Example {
@@ -180,7 +247,21 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             }
             return;
         }
-        let sections = sections(&super::canvas::entries(&p.graph));
+        let mut sections = sections(&super::canvas::entries(&p.graph));
+        // The custom nodes by pack, as the Asset Library arranges them:
+        // those of a hidden pack left out.
+        let groups = custom_groups(&p.graph);
+        let prefs = p.node_sections.clone();
+        let keys: Vec<String> = groups.iter().map(|g| g.key.clone()).collect();
+        let packs: Vec<(String, Vec<Entry>)> = prefs
+            .arrange(&keys)
+            .iter()
+            .filter(|k| !prefs.is_hidden(k))
+            .filter_map(|k| groups.iter().find(|g| g.key == *k))
+            .map(|g| (prefs.title_of(&g.key, &g.title), g.nodes.iter().filter_map(|n| sections[0].2.iter().find(|e| e.id == n.kind).cloned()).collect::<Vec<Entry>>()))
+            .filter(|(_, v)| !v.is_empty())
+            .collect();
+        sections[0].2 = packs.iter().flat_map(|(_, v)| v.iter().cloned()).collect();
         for (label, family, specs) in sections {
             if specs.is_empty() {
                 continue;
@@ -211,7 +292,15 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
                     p.library_open.insert(label);
                 }
             }
-            if open {
+            if open && label == CUSTOM {
+                for (title, nodes) in &packs {
+                    category(ui, &pal, title);
+                    for e in nodes {
+                        entry(p, ui, e, graph_rect, &pal);
+                    }
+                }
+                ui.add_space(4.0);
+            } else if open {
                 for e in &specs {
                     entry(p, ui, e, graph_rect, &pal);
                 }
