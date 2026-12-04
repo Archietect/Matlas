@@ -359,13 +359,23 @@ fn jacks_slopes_show_no_bands() {
         return;
     };
     let mut world = massif_format::load(std::path::Path::new(&path)).expect("the map");
-    world.meta.smooth.on = true;
     let m = mods(&inst);
+    // His covers of layers made the ground's own, as the app offers.
+    let vanilla = |id: &str| id.strip_prefix("minecraft:").is_some_and(|s| m.target.has_block(s));
+    let known = Known { vanilla: &vanilla, mods: &m.mods, families: &m.families };
+    let found = surface_covers(&world.registry, &known);
+    let g = to_ground(&world.dims[0], &world.meta, &world.registry, &found);
+    (world.dims[0], world.meta, world.registry) = (g.dimension, g.meta, g.registry);
+    world.meta.smooth.on = true;
     let dim = &world.dims[0];
-    // The tiles with the most columns beside a step, every 5th tile.
-    let mut tiles: Vec<(usize, massif_core::coords::TilePos)> = dim.ground().positions().step_by(5).map(|p| (massif_core::shapes::plan_tile(dim, &world.meta.smooth, p).iter().filter(|c| c.up | c.down != 0).count(), p)).collect();
+    // The tiles with the most columns smoothed with layers beside a step,
+    // every 5th tile.
+    use massif_core::shapes::Shape;
+    let layered: Vec<bool> = (0..world.registry.terrains.len()).map(|t| world.meta.smooth.shapes_of(&world.registry, massif_core::registry::TerrainId(t as u16)).has(Shape::Layers)).collect();
+    let mut tiles: Vec<(usize, massif_core::coords::TilePos)> = dim.ground().positions().step_by(5).map(|p| (massif_core::shapes::plan_tile(dim, &world.meta.smooth, p).iter().filter(|c| c.up != 0 && layered.get(c.terrain.index()) == Some(&true)).count(), p)).collect();
     tiles.sort_by_key(|t| (std::cmp::Reverse(t.0), t.1.x, t.1.z));
     let (mut faces, mut off, mut columns) = (0usize, 0usize, 0usize);
+    let mut by: HashMap<String, usize> = HashMap::new();
     for &(_, pos) in tiles.iter().take(3) {
         let dir = std::env::temp_dir().join(format!("massif-jack-bands-{}-{}", pos.x, pos.z));
         let _ = std::fs::remove_dir_all(&dir);
@@ -396,6 +406,10 @@ fn jacks_slopes_show_no_bands() {
             let top = h.floor() as i32;
             // Its surface: its highest block of the ground, by its layers.
             let Some((y, s)) = (top - 2..=top + 1).rev().map(|y| (y, state(x, y, z))).find(|(_, s)| ground(s)) else { continue };
+            // Only the columns smoothed with layers.
+            if !(top - 2..=top + 1).any(|y| state(x, y, z).contains("layers=")) || !s.contains("_layer") && !s.starts_with("minecraft:snow") && !(top - 2..=top).any(|y| state(x, y, z).contains("_layer")) {
+                continue;
+            }
             columns += 1;
             let n = s.split(['|', ',']).find_map(|p| p.strip_prefix("layers=")).and_then(|n| n.parse::<f32>().ok()).filter(|_| !s.contains("_slab") || s.contains("type=bottom"));
             let surface = y as f32 + n.map_or(1.0, |n| n / 8.0);
@@ -403,11 +417,23 @@ fn jacks_slopes_show_no_bands() {
             for y in top - 2..=top {
                 let s = state(x, y, z);
                 if ground(&s) && !s.contains("layers=") {
-                    faces += [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().filter(|(dx, dz)| open(&state(x + dx, y, z + dz))).count();
+                    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        if open(&state(x + dx, y, z + dz)) {
+                            faces += 1;
+                            let j = (lz + dz) as usize * 128 + (lx + dx) as usize;
+                            let drop = (h - tile.top.get(j)).floor() as i32;
+                            *by.entry(format!("{} (drop {})", s.split('|').next().unwrap_or(""), drop.min(3))).or_default() += 1;
+                        }
+                    }
                 }
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    let mut by: Vec<_> = by.into_iter().collect();
+    by.sort_by_key(|b| std::cmp::Reverse(b.1));
+    for (k, n) in by.iter().take(15) {
+        eprintln!("  {n:>6} {k}");
     }
     eprintln!("Jack's slopes: {columns} columns; sides of whole blocks showing {:.1} per 100 columns; surface off the land {:.1} %", faces as f64 * 100.0 / columns.max(1) as f64, off as f64 * 100.0 / columns.max(1) as f64);
 }

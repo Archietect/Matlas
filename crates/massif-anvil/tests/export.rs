@@ -2980,7 +2980,7 @@ fn a_layered_slope_rises_by_eighths_with_no_bands() {
     let snowy = (40..80).any(|x| r.state(ox + x, height(x, 70) as i32, oz + 70).starts_with("minecraft:snow|"));
     if keep.is_some() {
         let mut probes = String::new();
-        for z in [10, 50, 70, 100] {
+        for z in [10, 50, 70].into_iter().chain(84..100) {
             for x in 2..126 {
                 let top = height(x, z).floor() as i32;
                 for y in top - 2..=top + 1 {
