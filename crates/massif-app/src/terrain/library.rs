@@ -254,8 +254,15 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
         let query = p.library_query.trim().to_owned();
         if !query.is_empty() {
             let hits = super::canvas::find_in(&p.graph, &query, None);
+            let palettes = crate::workshop::palettes();
+            let groups = custom_groups(&p.graph);
             for e in hits.iter().take(40) {
-                entry(p, ui, e, graph_rect, &pal);
+                // What it finds of a pack opens the pack's fold, for when
+                // the search is cleared.
+                if let Some(g) = groups.iter().find(|g| g.nodes.iter().any(|n| n.kind == e.id)) {
+                    ui.ctx().data_mut(|d| d.insert_persisted(pack_fold(&g.key), true));
+                }
+                entry_with(p, ui, e, graph_rect, &pal, palettes.iter().find(|q| q.library_id() == e.id), None);
             }
             if hits.is_empty() {
                 ui.label(egui::RichText::new(t!("No node matches.")).size(12.0).color(pal.weak));
@@ -268,15 +275,15 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
         let groups = custom_groups(&p.graph);
         let prefs = p.node_sections.clone();
         let keys: Vec<String> = groups.iter().map(|g| g.key.clone()).collect();
-        let packs: Vec<(String, Vec<Entry>)> = prefs
+        let packs: Vec<(String, String, Vec<Entry>)> = prefs
             .arrange(&keys)
             .iter()
             .filter(|k| !prefs.is_hidden(k))
             .filter_map(|k| groups.iter().find(|g| g.key == *k))
-            .map(|g| (prefs.title_of(&g.key, &g.title), g.nodes.iter().filter_map(|n| sections[0].2.iter().find(|e| e.id == n.kind).cloned()).collect::<Vec<Entry>>()))
-            .filter(|(_, v)| !v.is_empty())
+            .map(|g| (g.key.clone(), prefs.title_of(&g.key, &g.title), g.nodes.iter().filter_map(|n| sections[0].2.iter().find(|e| e.id == n.kind).cloned()).collect::<Vec<Entry>>()))
+            .filter(|(_, _, v)| !v.is_empty())
             .collect();
-        sections[0].2 = packs.iter().flat_map(|(_, v)| v.iter().cloned()).collect();
+        sections[0].2 = packs.iter().flat_map(|(_, _, v)| v.iter().cloned()).collect();
         for (label, family, specs) in sections {
             if specs.is_empty() {
                 continue;
@@ -308,11 +315,9 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
                 }
             }
             if open && label == CUSTOM {
-                for (title, nodes) in &packs {
-                    category(ui, &pal, title);
-                    for e in nodes {
-                        entry(p, ui, e, graph_rect, &pal);
-                    }
+                let palettes = crate::workshop::palettes();
+                for (key, title, nodes) in &packs {
+                    pack(p, ui, &pal, graph_rect, key, title, nodes, &palettes);
                 }
                 ui.add_space(4.0);
             } else if open {
@@ -400,17 +405,90 @@ fn composite_picture(ui: &Ui, file: &std::path::Path) -> Option<egui::TextureHan
     t
 }
 
+/// Where a pack's fold is kept open, in egui's memory.
+fn pack_fold(pack: &str) -> egui::Id {
+    egui::Id::unique(("library pack", pack))
+}
+
+/// A pack in Custom nodes: one fold, closed until opened, its title and
+/// how many it holds; opened, its nodes and its SatMap palettes (each with
+/// its colours), a row each.
+#[allow(clippy::too_many_arguments)]
+fn pack(p: &mut TerrainPanel, ui: &mut Ui, pal: &Palette, graph_rect: Rect, key: &str, title: &str, nodes: &[Entry], palettes: &[crate::workshop::InstalledPalette]) {
+    let id = pack_fold(key);
+    let mut open = ui.ctx().data_mut(|d| d.get_persisted::<bool>(id)).unwrap_or(false);
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    if resp.hovered() {
+        ui.painter().rect_filled(r, theme::TILE_RADIUS, pal.accent_soft);
+    }
+    let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
+    ui.painter().text(r.left_center() + vec2(22.0, 0.0), Align2::CENTER_CENTER, theme::glyph(chevron).to_string(), FontId::proportional(10.0), pal.weak);
+    // How many it holds, in a pill, as a section says.
+    let g = ui.painter().layout_no_wrap(nodes.len().to_string(), FontId::proportional(10.5), pal.weak);
+    let pill = Rect::from_center_size(r.right_center() - vec2(8.0 + (g.size().x + 12.0) / 2.0, 0.0), vec2(g.size().x + 12.0, 17.0));
+    ui.painter().rect_filled(pill, theme::PILL, pal.well());
+    ui.painter().galley(pill.center() - g.size() / 2.0, g, pal.weak);
+    let named = Rect::from_min_max(r.min, egui::pos2(pill.left() - 6.0, r.max.y));
+    ui.painter().with_clip_rect(named).text(r.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, title, FontId::proportional(12.0), pal.text);
+    if resp.clicked() {
+        open = !open;
+        ui.ctx().data_mut(|d| d.insert_persisted(id, open));
+    }
+    if open {
+        for e in nodes {
+            match palettes.iter().find(|q| q.library_id() == e.id) {
+                Some(q) => entry_with(p, ui, e, graph_rect, pal, Some(q), Some((q.label.as_str(), 12.0))),
+                None => entry_with(p, ui, e, graph_rect, pal, None, Some((e.label.as_str(), 12.0))),
+            }
+        }
+    }
+}
+
+/// Side of a palette's swatches in the library, and the gap between them.
+const SWATCH: f32 = 12.0;
+const SWATCH_GAP: f32 = 2.0;
+
+/// A palette's five main colours (as SatMap's palette list shows them) in
+/// small squares from `at` (their left middle), a hairline round each so
+/// that a dark one shows on the panel. Their right edge.
+fn swatches(painter: &egui::Painter, pal: &Palette, at: egui::Pos2, q: &crate::workshop::InstalledPalette) -> f32 {
+    let mut x = at.x;
+    for c in q.colours().swatches() {
+        let r = Rect::from_min_size(egui::pos2(x, at.y - SWATCH / 2.0), vec2(SWATCH, SWATCH));
+        painter.rect(r, theme::nested(theme::MIN_RADIUS, 1.0), egui::Color32::from_rgb(c[0], c[1], c[2]), egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+        x += SWATCH + SWATCH_GAP;
+    }
+    x - SWATCH_GAP
+}
+
 fn entry(p: &mut TerrainPanel, ui: &mut Ui, e: &Entry, graph_rect: Rect, pal: &Palette) {
+    entry_with(p, ui, e, graph_rect, pal, None, None);
+}
+
+/// A row of the library: `palette` draws its colours at the row's right,
+/// `named` its name and how far it stands in (inside a pack's fold).
+fn entry_with(p: &mut TerrainPanel, ui: &mut Ui, e: &Entry, graph_rect: Rect, pal: &Palette, palette: Option<&crate::workshop::InstalledPalette>, named: Option<(&str, f32)>) {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click_and_drag());
     if resp.hovered() || resp.dragged() {
         ui.painter().rect_filled(r, theme::TILE_RADIUS, pal.accent_soft);
     }
-    if e.is_composite() {
-        ui.painter().text(r.left_center() + vec2(26.0, 0.0), Align2::CENTER_CENTER, theme::glyph(Icon::Boxes).to_string(), FontId::proportional(10.5), sockets::family(e.family));
-    } else {
-        ui.painter().circle_filled(r.left_center() + vec2(26.0, 0.0), 3.0, sockets::family(e.family));
-    }
-    ui.painter().with_clip_rect(r).text(r.left_center() + vec2(38.0, 0.0), Align2::LEFT_CENTER, &e.label, FontId::proportional(12.0), pal.text);
+    let (label, x) = named.unwrap_or((&e.label, 0.0));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let r = r.translate(vec2(x, 0.0));
+    // A palette shows its colours where a node shows its dot, its name after.
+    let text_x = match palette {
+        Some(q) => swatches(ui.painter(), pal, r.left_center() + vec2(20.0, 0.0), q) + 8.0 - r.left(),
+        None => {
+            if e.is_composite() && !e.id.starts_with(crate::workshop::PALETTE_ENTRY) {
+                ui.painter().text(r.left_center() + vec2(26.0, 0.0), Align2::CENTER_CENTER, theme::glyph(Icon::Boxes).to_string(), FontId::proportional(10.5), sockets::family(e.family));
+            } else {
+                ui.painter().circle_filled(r.left_center() + vec2(26.0, 0.0), 3.0, sockets::family(e.family));
+            }
+            38.0
+        }
+    };
+    ui.painter().with_clip_rect(r).text(r.left_center() + vec2(text_x, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(12.0), pal.text);
     // An installed composite shows its picture over what it makes.
     let picture = if e.id.starts_with("workshop:") && resp.hovered() { crate::workshop::composites().into_iter().find(|c| c.key == e.id).and_then(|c| c.picture) } else { None };
     let resp = match picture.and_then(|f| composite_picture(ui, &f)) {

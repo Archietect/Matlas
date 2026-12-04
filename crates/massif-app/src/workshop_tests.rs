@@ -748,6 +748,7 @@ fn package_palettes_are_satmap_entries() {
     }
     let _ = std::fs::remove_dir_all(site);
 }
+
 /// Installs Fjords (the Fjord composite and four palettes) and Winter
 /// Colours (three palettes alone); returns the site and the store's root.
 fn install_palette_packs(tag: &str) -> (PathBuf, PathBuf) {
@@ -846,4 +847,55 @@ fn structure_cards_show_their_picture() {
     h.run_steps(4);
     std::fs::create_dir_all(&dir).unwrap();
     h.render().unwrap().save(dir.join("asset-library-structure-pictures.png")).unwrap();
+}
+
+/// The Node Library shows each pack as one fold, closed until opened;
+/// opened, its node and its palettes, each palette with its colours, adding
+/// a SatMap; a search finds a palette and opens its pack. Renders
+/// node-library-folds-closed, -open and -search with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn package_palettes_fold_under_their_node() {
+    use crate::layout::EditorKind;
+    use egui_kittest::kittest::Queryable;
+    let (site, root) = install_palette_packs("folds");
+    let shot = |h: &mut H, name: &str| {
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            std::fs::create_dir_all(&dir).unwrap();
+            h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
+        }
+    };
+    let mut h = harness_sized(vec2(420.0, 700.0));
+    h.state_mut().layout.show_side(crate::layout::Side::Terrain);
+    h.run_steps(3);
+    h.state_mut().show_editor(EditorKind::GenLibrary);
+    h.run_steps(3);
+    let areas: Vec<(crate::layout::AreaId, egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("massif areas"))).unwrap_or_default();
+    let id = areas.into_iter().map(|a| a.0).find(|id| h.state().layout.current().editor_of(*id) == Some(EditorKind::GenLibrary)).expect("the library shown");
+    h.state_mut().layout.current_mut().maximized = Some(id);
+    h.run_steps(5);
+    shot(&mut h, "node-library-folds-closed");
+    assert!(h.query_by_label("Fjords").is_some() && h.query_by_label("Winter Colours").is_some(), "a fold a pack");
+    assert!(h.query_by_label("Fjord").is_none() && h.query_by_label("Norway").is_none() && h.query_by_label("Snowfield").is_none(), "closed at first");
+    h.get_by_label("Fjords").click();
+    h.run_steps(3);
+    shot(&mut h, "node-library-folds-open");
+    assert!(["Fjord", "Norway", "Iceland", "Patagonia", "Alaska"].iter().all(|n| h.query_by_label(n).is_some()), "opened, its node and its palettes");
+    assert!(h.query_by_label("Snowfield").is_none(), "the other pack stays closed");
+    // A palette inside the fold adds a SatMap with it.
+    let before = h.state().terrain_panel.as_ref().unwrap().graph.nodes.len();
+    h.get_by_label("Norway").click();
+    h.run_steps(3);
+    let g = &h.state().terrain_panel.as_ref().unwrap().graph;
+    assert_eq!(g.nodes.len(), before + 1, "added from inside the fold");
+    assert!(g.nodes.values().any(|n| n.kind.starts_with("color.satmap") && n.params.get("palette").is_some_and(|v| v == "custom")), "a SatMap with the palette");
+    // A search finds a palette of a closed fold, and opens it.
+    h.state_mut().terrain_panel.as_mut().unwrap().library_query = "Taiga".into();
+    h.run_steps(3);
+    shot(&mut h, "node-library-folds-search");
+    assert!(h.query_by_label("SatMap → Taiga Night").is_some(), "found");
+    h.state_mut().terrain_panel.as_mut().unwrap().library_query.clear();
+    h.run_steps(3);
+    assert!(h.query_by_label("Snowfield").is_some(), "its fold open once the search is cleared");
+    let _ = std::fs::remove_dir_all(root);
+    let _ = std::fs::remove_dir_all(site);
 }
