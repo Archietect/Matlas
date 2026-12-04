@@ -78,8 +78,15 @@ fn round_noise(a: f64, cells: f64, s: u32) -> f32 {
     noise2(turn * a.cos(), turn * a.sin() + 0.37, s)
 }
 
+/// The highest a collapsed caldera's floor stands, and its lake's surface,
+/// as shares of its height: under the rim's lowest notch (0.74, less a
+/// tenth that Roughness may take off), so that the lake stays inside its
+/// walls whatever Depth.
+const FLOOR_TOP: f32 = 0.58;
+const LAKE_TOP: f32 = 0.64;
+
 /// A caldera's height (0–1 of its height) at `(dx, dz)` from its centre,
-/// in radii, and how far out it lies (0 centre, 1 foot): an irregular rim
+/// in radii, and how far inside its rim it lies (in radii, below 0 outside): an irregular rim
 /// round a crater `crater` radii wide, its walls falling steeply to a flat
 /// floor `floor` high, talus at their feet; outer slopes cut by gullies
 /// that branch up toward the rim, sharp ridges between them. Made to look
@@ -93,7 +100,8 @@ fn caldera_at(dx: f64, dz: f64, crater: f32, floor: f32, gullies: f32, count: f3
     // The rim's height: higher and lower stretches, a few notches.
     let notch = smoothstep(0.45, 0.85, round_noise(a, 4.0, s ^ 0x21));
     let rim = 1.0 - 0.09 * (0.5 + 0.5 * round_noise(a, 7.0, s ^ 0x22)) - 0.05 * (0.5 + 0.5 * round_noise(a, 19.0, s ^ 0x23)) - 0.12 * notch;
-    let floor = floor.min(rim - 0.02);
+    // Flat everywhere, under the rim's lowest notch, whatever Depth.
+    let floor = floor.min(FLOOR_TOP);
     // Gullies: streaks along the slope, octave over octave, each finer one
     // starting nearer the rim; read round the circle so that they close.
     let gully_at = |base: f32, from: f32, to: f32, sharp: f32, salt: u32| -> f32 {
@@ -125,7 +133,7 @@ fn caldera_at(dx: f64, dz: f64, crater: f32, floor: f32, gullies: f32, count: f3
         let g = gully_at(count.max(8.0) * 0.6, cr, cr + 0.12, 1.6, 0x31);
         let depth = gullies * 0.4 * t.powf(0.35) * (1.0 - t).powf(1.1);
         v -= depth * g * rim;
-        (v.max(0.0), dist)
+        (v.max(0.0), cr - dist)
     } else {
         // Inside: the wall, from the rim down to the floor over a narrow
         // band, steepest at the top, with talus at its foot; chutes cut it.
@@ -137,7 +145,7 @@ fn caldera_at(dx: f64, dz: f64, crater: f32, floor: f32, gullies: f32, count: f3
         // Slumped blocks on the floor near the wall.
         let slump = smoothstep(1.0, 1.6, (cr - dist) / wall) * (1.0 - smoothstep(1.6, 2.6, (cr - dist) / wall));
         v += slump * 0.03 * (0.5 + 0.5 * round_noise(a, 23.0, s ^ 0x61)).powf(3.0);
-        (v.max(floor), dist)
+        (v.max(floor), cr - dist)
     }
 }
 
@@ -171,6 +179,9 @@ pub(super) fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>])
     let warps: Vec<Warp> = list.iter().enumerate().map(|(i, v)| Warp::new(v.value(1) * scale * 0.45, v.value(1) * scale * 0.035, mix32(seed ^ i as u32) ^ 0x3a1d)).collect();
     for (k, x, z) in samples(ctx) {
         let (mut best, mut mask, mut surface) = (0.0f32, 0.0f32, f32::NEG_INFINITY);
+        // How much Roughness counts: none on a collapsed caldera's floor,
+        // which stays flat under its lake.
+        let mut calm = 1.0f32;
         for &(i, cx, cz, h, r) in &near {
             let s = mix32(seed ^ i as u32);
             let (dx, dz) = ((x - cx) / r, (z - cz) / r);
@@ -185,12 +196,15 @@ pub(super) fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>])
                 // pushed about so that nothing in it is round.
                 let (wx, wz) = warps[i].at(x, z);
                 let floor = 1.0 - depth / h.max(1.0);
-                let (v, _) = caldera_at((wx - cx) / r, (wz - cz) / r, crater, floor, gullies, count, s);
+                let (v, inside) = caldera_at((wx - cx) / r, (wz - cz) / r, crater, floor, gullies, count, s);
+                calm = calm.min(1.0 - smoothstep(0.0, 0.08, inside));
                 best = best.max(h * v);
-                if lake > 0.0 && dist < crater * 1.2 {
+                // Only inside the rim: water on the flanks outside would
+                // spill the lake down them.
+                if lake > 0.0 && inside > 0.0 {
                     // The floor as `caldera_at` keeps it: under the rim's
                     // lowest notch.
-                    surface = surface.max(base + h * floor.clamp(0.0, 0.72) + lake);
+                    surface = surface.max(base + (h * floor.clamp(0.0, FLOOR_TOP) + lake).min(h * LAKE_TOP));
                 }
                 mask = mask.max(u);
                 continue;
@@ -203,8 +217,9 @@ pub(super) fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>])
                 let inside = smoothstep(crater * 0.55, crater, dist);
                 let lip = if dist > crater { volcano_profile(kind, u).min(rim) } else { floor + (rim - floor) * inside };
                 v = lip;
-                if lake > 0.0 {
-                    surface = surface.max(base + h * floor.max(0.0) + lake);
+                // Inside the rim only, its surface a block under it.
+                if lake > 0.0 && dist <= crater {
+                    surface = surface.max(base + (h * floor.max(0.0) + lake).min(h * rim - 1.0));
                 }
             }
             // Channels down the flanks, strongest halfway down: noise read
@@ -230,10 +245,14 @@ pub(super) fn volcano_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>])
         }
         // Away from the volcanoes the relief counts for nothing (times a
         // mask of 0: exactly `best`), and is not made.
-        out[0][k] = if mask > 0.0 { base + best * (1.0 + roughness * 0.3 * (relief.at(x, z) - 0.5) * mask) } else { base + best };
+        out[0][k] = if mask > 0.0 { base + best * (1.0 + roughness * calm * 0.3 * (relief.at(x, z) - 0.5) * mask) } else { base + best };
         out[1][k] = mask;
-        // The lake over the floor, where the ground is under its surface.
-        out[2][k] = if surface > out[0][k] { surface } else { out[0][k] - 64.0 };
+        // The lake's surface over the whole crater, the walls above it
+        // included (dry there, being under their ground): Apply takes the
+        // ground under a block from the samples about it, lower than a
+        // steep wall's own, and water stopping short of the wall would
+        // find a way out there and drain the lake down to it.
+        out[2][k] = if surface.is_finite() { surface } else { out[0][k] - 64.0 };
     }
 }
 
