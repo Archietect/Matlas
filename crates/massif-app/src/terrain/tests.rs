@@ -163,6 +163,48 @@ fn the_viewer_renders_in_3d() {
     }
 }
 
+/// Studio lighting: no sun disc in the sky or on the water, an even light.
+/// The same view of a river valley by the sea, in Sun then Studio, from
+/// four sides (renders viewer3d-light-<side>-<sun|studio>.png with
+/// MASSIF_SNAPSHOT_DIR); the studio kept in the viewer's choices.
+#[test]
+fn studio_lighting_hides_the_sun() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let dir = snapshot_dir();
+    for side in 0..4 {
+        let mut pictures = Vec::new();
+        for studio in [false, true] {
+            let mut panel = super::TerrainPanel::with_graph(engine.clone(), example("river-valley.terrain"));
+            panel.look.three_d = true;
+            panel.look.sun = [300.0, 22.0];
+            panel.split = 0.62;
+            panel.view3d.render.sea = true;
+            panel.view3d.render.studio = studio;
+            panel.view3d.camera.yaw = side as f32 * std::f32::consts::FRAC_PI_2;
+            panel.view3d.camera.pitch = 0.32;
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+            h.run_steps(3);
+            let t0 = std::time::Instant::now();
+            while !(h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp)) && t0.elapsed().as_secs() < 60 {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            h.run_steps(5);
+            let img = h.render().unwrap();
+            if studio {
+                let prefs = super::viewer_prefs::ViewerPrefs::of(&h.state().panel);
+                assert!(prefs.render.studio, "kept in the viewer's choices");
+            }
+            if let Some(dir) = &dir {
+                img.save(dir.join(format!("viewer3d-light-{side}-{}.png", if studio { "studio" } else { "sun" }))).unwrap();
+            }
+            pictures.push(img);
+        }
+        assert!(pictures[0].as_raw() != pictures[1].as_raw(), "the studio lights otherwise");
+    }
+}
+
 fn cpu_panel() -> super::TerrainPanel {
     super::TerrainPanel::new(Arc::new(Engine::new(Default::default())))
 }

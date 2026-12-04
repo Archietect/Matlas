@@ -712,7 +712,9 @@ another side stops it too.
 - **View** options, the sliders beside 2D/3D and Clay/Colours: they
   change only what the viewer shows, never the map. How much the relief is
   exaggerated, contour lines, the mask's opacity, the sun's height, the 3D
-  view's **Background** (plain **Dark**, as in Gaea, by default, or the
+  view's **Light** (the badge at its top left: **Sun**, the sky's sun and
+  its shadows, or **Studio**, an even light with no sun disc, shadows
+  optional, to show a relief plainly), the 3D view's **Background** (plain **Dark**, as in Gaea, by default, or the
   **Sky**), the **Resolution** (Auto: as many samples as the picture
   needs, at most 1024 a side; or 1K, 2K, 4K or 8K, the last two heavy in
   memory and slow, as the options say; or 16K and 32K). A terrain is made

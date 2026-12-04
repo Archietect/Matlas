@@ -417,5 +417,9 @@
   "The view as shown, at the viewport's size, saved with no dialog.": "Die Ansicht wie gezeigt, in Fenstergröße, ohne Dialog gespeichert.",
   "The picture as shown, at the resolution it was made, saved with no dialog.": "Das Bild wie gezeigt, in der berechneten Auflösung, ohne Dialog gespeichert.",
   "Nothing to export yet: the view is still being made": "Noch nichts zu exportieren: die Ansicht entsteht noch",
-  "Export as PNG": "Als PNG exportieren"
+  "Export as PNG": "Als PNG exportieren",
+  "Light": "Licht",
+  "Sun": "Sonne",
+  "Studio": "Studio",
+  "Shadows": "Schatten"
 }

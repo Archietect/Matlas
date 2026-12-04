@@ -27,6 +27,9 @@ use std::time::{Duration, Instant};
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const FOV_Y: f32 = 40.0 * std::f32::consts::PI / 180.0;
+/// How high the studio's light stands, in degrees.
+const STUDIO_ELEVATION: f32 = 55.0;
+
 /// Views narrower than this (width over height) see as wide as it.
 const WIDE: f32 = 1.9;
 
@@ -57,6 +60,11 @@ pub struct RenderSettings {
     /// Show the sea at the world's sea level.
     pub sea: bool,
     pub exposure: f32,
+    /// Studio lighting: an even white light from high up, a neutral sky,
+    /// no sun to be seen in the sky or on the water; the relief's shadows
+    /// only when `studio_shadows`.
+    pub studio: bool,
+    pub studio_shadows: bool,
 }
 
 impl Default for RenderSettings {
@@ -76,6 +84,8 @@ impl Default for RenderSettings {
             haze: 0.3,
             sea: false,
             exposure: 1.0,
+            studio: false,
+            studio_shadows: false,
         }
     }
 }
@@ -83,7 +93,9 @@ impl Default for RenderSettings {
 impl RenderSettings {
     /// The direction toward the sun.
     pub fn sun_dir(&self) -> Vec3 {
-        let (a, e) = (self.sun_azimuth.to_radians(), self.sun_elevation.to_radians());
+        // In the studio, the light stands high, from the sun's bearing.
+        let e = if self.studio { STUDIO_ELEVATION } else { self.sun_elevation };
+        let (a, e) = (self.sun_azimuth.to_radians(), e.to_radians());
         // Azimuth 0: north (−z), 90: east (+x).
         Vec3::new(a.sin() * e.cos(), e.sin(), -a.cos() * e.cos()).normalize()
     }
@@ -92,6 +104,11 @@ impl RenderSettings {
     /// sunlight, for the sun's height: blue by day, warm low on the horizon,
     /// dark at night.
     fn sky(&self) -> ([f32; 3], [f32; 3], [f32; 3]) {
+        if self.studio {
+            // Neutral greys and a white light: the land's own colours.
+            let w = 1.25 * self.sun_intensity;
+            return ([0.30, 0.31, 0.33], [0.56, 0.57, 0.59], [w, w, w]);
+        }
         let s = self.sun_elevation.to_radians().sin();
         let smooth = |a: f32, b: f32, x: f32| {
             let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
@@ -407,7 +424,7 @@ fn sky_color(d: vec3<f32>) -> vec3<f32> {
     let up = max(d.y, 0.0);
     var c = mix(u.horizon.rgb, u.zenith.rgb, pow(up, 0.45));
     // A glow around the sun, wide and warm when it is low.
-    let mu = max(dot(d, u.sun.xyz), 0.0);
+    let mu = max(dot(d, u.sun.xyz), 0.0) * step(u.sun.w, 0.5);
     c += u.sun_color.rgb * (pow(mu, 6.0) * 0.08 + pow(mu, 48.0) * 0.18);
     if (d.y < 0.0) {
         c = mix(c, u.horizon.rgb * 0.75, clamp(-d.y * 3.0, 0.0, 1.0));
@@ -416,6 +433,10 @@ fn sky_color(d: vec3<f32>) -> vec3<f32> {
 }
 
 fn sun_disc(d: vec3<f32>) -> vec3<f32> {
+    // No sun to be seen in the studio, in the sky or on the water.
+    if (u.sun.w > 0.5) {
+        return vec3<f32>(0.0);
+    }
     return u.sun_color.rgb * smoothstep(0.99982, 0.99994, dot(d, u.sun.xyz)) * 24.0;
 }
 
@@ -764,6 +785,10 @@ fn relief_shadow(p: vec3<f32>) -> f32 {
     if (u.sun.y <= 0.0) {
         return 0.0;
     }
+    // The studio without its shadows.
+    if (u.sun.w > 0.5 && u.sun.w < 1.5) {
+        return 1.0;
+    }
     let spacing = u.grid.y / u.grid.x;
     let far = u.grid.y / u.detail.w;
     let half = u.grid.y * 0.5;
@@ -799,6 +824,13 @@ fn relief_shadow(p: vec3<f32>) -> f32 {
 /// below.
 fn lighting(albedo: vec3<f32>, n: vec3<f32>, sun_seen: f32, open: f32) -> vec3<f32> {
     let lum = vec3<f32>(0.2126, 0.7152, 0.0722);
+    if (u.sun.w > 0.5) {
+        // The studio: a soft key light wrapped round the forms, and an even
+        // light from all around, a little more from above.
+        let key = u.sun_color.rgb * (max(dot(n, u.sun.xyz), 0.0) * 0.7 + 0.15) * mix(0.55, 1.0, sun_seen);
+        let fill = vec3<f32>(0.46) * (0.7 + 0.3 * n.y) * mix(0.6, 1.0, open);
+        return albedo * (key * 0.7 + fill);
+    }
     let direct = u.sun_color.rgb * max(dot(n, u.sun.xyz), 0.0) * sun_seen;
     // The sky's light, less blue than the sky looks: shadows stay grey.
     let sky = mix(u.horizon.rgb, u.zenith.rgb, 0.55);
@@ -2040,7 +2072,8 @@ impl TerrainView {
         Uniforms {
             view_proj: (proj * view).to_cols_array_2d(),
             eye: [eye.x, eye.y, eye.z, cloud_steps],
-            sun: [sun.x, sun.y, sun.z, 0.0],
+            // w: 0 the sun; the studio's light, 1 without shadows, 2 with.
+            sun: [sun.x, sun.y, sun.z, if r.studio { if r.studio_shadows { 2.0 } else { 1.0 } } else { 0.0 }],
             sun_color: [sun_color[0], sun_color[1], sun_color[2], shadow_steps],
             grid: [data.n as f32, size, ex, lo * ex - size * 0.03],
             zenith: [zenith[0], zenith[1], zenith[2], haze],

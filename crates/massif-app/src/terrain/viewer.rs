@@ -268,11 +268,26 @@ fn sun_badge(p: &mut TerrainPanel, ui: &mut Ui, painter: &egui::Painter, pic: Re
     let a = p.look.sun[0].to_radians();
     let reach = 9.0 * (1.0 - p.look.sun[1] / 100.0);
     let s = sun_at + vec2(a.sin(), -a.cos()) * reach;
-    painter.circle_filled(s, 3.2, Color32::from_rgb(255, 214, 120));
+    painter.circle_filled(s, 3.2, if p.view3d.render.studio { Color32::WHITE } else { Color32::from_rgb(255, 214, 120) });
     let sun_hit = ui.interact(Rect::from_center_size(sun_at, vec2(26.0, 26.0)), ui.scope_id().with("sun"), Sense::click());
     let sun_hit = sun_hit.on_hover_text(t!("Sun: {bearing}° bearing, {height}° high. Shift + drag on the picture turns it; click for its height.", bearing = format!("{:.0}", p.look.sun[0]), height = format!("{:.0}", p.look.sun[1])));
     egui::Popup::menu(&sun_hit).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         widgets::well(ui, |ui| {
+            // Sun: the light of a day at its height, its glow and its disc
+            // in the sky and on the water. Studio: an even white light, no
+            // sun to be seen.
+            widgets::row(ui, t!("Light"), |ui| {
+                let studio = p.view3d.render.studio;
+                if let Some(k) = widgets::button_group(ui, "viewer light", &[t!("Sun"), t!("Studio")], &[!studio, studio]) {
+                    p.view3d.render.studio = k == 1;
+                }
+            });
+            if p.view3d.render.studio {
+                widgets::row(ui, t!("Shadows"), |ui| {
+                    widgets::switch(ui, &mut p.view3d.render.studio_shadows);
+                });
+                return;
+            }
             widgets::row(ui, t!("Sun height"), |ui| {
                 let mut v = p.look.sun[1] as f64;
                 if ui.add(widgets::Field::new(&mut v, 4.0..=85.0).suffix("°").max_decimals(0).width(110.0)).changed() {
