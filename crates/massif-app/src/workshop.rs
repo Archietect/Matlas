@@ -540,7 +540,7 @@ pub struct Workshop {
     /// What to tell the user: the text, whether it is an error.
     messages: Vec<(String, bool)>,
     /// The cards' covers, drawn from the packages' metadata.
-    covers: crate::workshop_cover::Covers,
+    pub(crate) covers: crate::workshop_cover::Covers,
     /// What the user asked to do with a package installed.
     pub wanted: Option<Use>,
 }
@@ -832,6 +832,7 @@ impl Workshop {
             facts,
             extra,
             hint,
+            blurb: if p.summary.trim().is_empty() { v.and_then(|v| v.description.clone()).unwrap_or_default() } else { p.summary.clone() },
             about,
             art: Source {
                 dir: entry.map(|e| e.dir.clone()),
@@ -1141,7 +1142,7 @@ fn card_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage, local: bool, size: e
     let (data, picture) = w.covers.get_hovered(&ctx, &spec, shown);
     crate::workshop_cover::paint(ui, rect, FOOTER, &spec, data, ui.visuals().window_fill, hovered);
     if shown {
-        popover(ui, rect, &p.name, &spec.about, picture);
+        popover(ui, rect, &p.name, &spec.blurb, &spec.about, picture);
     }
     // Its bottom row, inside it: the marks, then the action, as far from the
     // edges as the cover's text.
@@ -1183,11 +1184,12 @@ fn popover_due(ui: &Ui, id: egui::Id, hovered: bool) -> bool {
     left <= 0.0
 }
 
-/// A card's popover, beside `card` (right, else left): the package's
-/// picture, its name, then its version, date and rating.
-fn popover(ui: &Ui, card: Rect, name: &str, about: &[String], picture: Option<&TextureHandle>) {
+/// A card's popover, beside `card` (right, else left) and about as wide:
+/// the package's picture (a brush pack's brushes), its name, its summary in
+/// three lines at most, then its version, date and rating.
+fn popover(ui: &Ui, card: Rect, name: &str, blurb: &str, about: &[String], picture: Option<&TextureHandle>) {
     let pal = Palette::of(ui);
-    let width = 300.0;
+    let width = card.width().clamp(260.0, 400.0);
     let screen = ui.ctx().content_rect();
     let gap = 10.0;
     let x = if card.right() + gap + width + 16.0 <= screen.right() { card.right() + gap } else { card.left() - gap - width - 16.0 };
@@ -1205,6 +1207,15 @@ fn popover(ui: &Ui, card: Rect, name: &str, about: &[String], picture: Option<&T
                 ui.add_space(6.0);
             }
             ui.label(RichText::new(name).size(13.0).medium().color(pal.text));
+            if !blurb.trim().is_empty() {
+                let mut job = egui::text::LayoutJob::simple(blurb.trim().to_owned(), egui::FontId::proportional(12.0), pal.text.gamma_multiply(0.85), width);
+                job.wrap.max_rows = 3;
+                job.wrap.break_anywhere = false;
+                let galley = ui.painter().layout_job(job);
+                let (r, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
+                ui.painter().galley(r.min, galley, pal.text);
+                ui.add_space(2.0);
+            }
             ui.label(RichText::new(about.join("  ·  ")).size(12.0).color(pal.weak));
         });
     });

@@ -15,7 +15,9 @@
 //! packages folder's `covers/` for the next start, one per version. Without
 //! it the drawing is made from the package's id, the same each time.
 //!
-//! Hovered, a card shows the package's own first picture in a popover beside it.
+//! Hovered, a card shows the package's own first picture in a popover beside
+//! it (a brush pack's brushes, three a row), read as soon as the card shows
+//! and kept in `covers/` too, so that it is there when the card is hovered.
 
 use crate::theme::{self, Palette, WGHT};
 use egui::epaint::{Mesh, PathShape, Vertex};
@@ -145,8 +147,9 @@ pub struct Spec {
     /// The tree shown, a tree pack's (or its name and tags, to tell a
     /// conifer from a broadleaf).
     pub hint: String,
-    /// What the card's popover says under the package's picture: the
-    /// version, when it came out, its rating.
+    /// What the card's popover says under the package's name: its
+    /// summary, then the version, when it came out, its rating.
+    pub blurb: String,
     pub about: Vec<String>,
     pub art: Source,
 }
@@ -228,7 +231,7 @@ pub struct Covers {
     pictures: HashMap<String, Picture>,
 }
 
-/// A package's first picture, read the first time its card is hovered.
+/// A package's first picture, read the first time its card shows.
 enum Picture {
     Loading(Receiver<Option<ColorImage>>),
     Ready(Option<TextureHandle>),
@@ -242,13 +245,13 @@ impl Covers {
     }
 
     /// The drawing's data, and the package's first picture when `hovered`
-    /// (read the first time it is).
+    /// (read as soon as the card shows, so that it is ready when hovered).
     pub fn get_hovered(&mut self, ctx: &egui::Context, spec: &Spec, hovered: bool) -> (Option<&Ready>, Option<&TextureHandle>) {
-        if hovered && !self.pictures.contains_key(&spec.key) {
+        if !self.pictures.contains_key(&spec.key) {
             let (tx, rx) = channel();
-            let (one, ctx2) = (spec.clone(), ctx.clone());
+            let (one, ctx2, dir) = (spec.clone(), ctx.clone(), self.dir.clone());
             std::thread::spawn(move || {
-                let _ = tx.send(picture(&one));
+                let _ = tx.send(picture(&one, dir.as_deref()));
                 ctx2.request_repaint();
             });
             self.pictures.insert(spec.key.clone(), Picture::Loading(rx));
@@ -267,6 +270,15 @@ impl Covers {
             _ => None,
         };
         (get(&mut self.states, self.dir.clone(), ctx, spec), picture)
+    }
+
+    /// The popover's picture of the package `id`, once read: its size.
+    #[cfg(test)]
+    pub fn picture_size(&self, id: &str) -> Option<[usize; 2]> {
+        self.pictures.iter().find(|(k, _)| k.split('@').next() == Some(id)).and_then(|(_, p)| match p {
+            Picture::Ready(Some(t)) => Some(t.size()),
+            _ => None,
+        })
     }
 
     /// Forget the drawings of `id` (installed or removed: read again).
@@ -299,14 +311,76 @@ fn get<'a>(states: &'a mut HashMap<String, State>, cache: Option<PathBuf>, ctx: 
     }
 }
 
-/// The package's first picture, at most 1024 pixels wide: an installed
-/// package's own, else the index's.
-fn picture(spec: &Spec) -> Option<ColorImage> {
+/// The widest a popover's picture is kept: twice the popover's width.
+const PICTURE_WIDTH: u32 = 800;
+/// The most brushes a brush pack's popover shows, and how many a row.
+pub const POPOVER_BRUSHES: usize = 6;
+pub const BRUSHES_A_ROW: usize = 3;
+
+/// The popover's picture, at most [`PICTURE_WIDTH`] pixels wide: a brush
+/// pack's brushes, three a row; else an installed package's own first
+/// picture, else the index's. Kept in `cache` (`covers/`) when read from
+/// the network, so that the next start shows it at once.
+fn picture(spec: &Spec, cache: Option<&Path>) -> Option<ColorImage> {
+    let kept = cache.map(|c| c.join("pictures").join(cache_file(Path::new(""), spec)));
     let own = spec.art.dir.as_ref().and_then(|d| first_file(&d.join("previews"), &["png", "jpg", "jpeg"])).and_then(|f| image::open(f).ok());
-    let img = own.or_else(|| spec.art.picture.as_deref().and_then(crate::workshop::fetch_picture).and_then(|b| image::load_from_memory(&b).ok()))?;
-    let img = if img.width() > 1024 { img.resize(1024, 1024, image::imageops::FilterType::Triangle) } else { img };
+    let img = match kept.as_ref().filter(|_| spec.art.dir.is_none()).and_then(|f| image::open(f).ok()) {
+        Some(img) => img,
+        None => {
+            let grid = (spec.kind == Kind::BrushPack).then(|| brush_grid(&popover_brushes(spec))).flatten();
+            let img = grid.or(own).or_else(|| spec.art.picture.as_deref().and_then(crate::workshop::fetch_picture).and_then(|b| image::load_from_memory(&b).ok()))?;
+            let img = if img.width() > PICTURE_WIDTH { img.resize(PICTURE_WIDTH, PICTURE_WIDTH, image::imageops::FilterType::Triangle) } else { img };
+            if let Some(f) = kept.as_ref().filter(|_| spec.art.dir.is_none()) {
+                let _ = std::fs::create_dir_all(f.parent().expect("a folder"));
+                let _ = img.save(f);
+            }
+            img
+        }
+    };
     let rgba = img.to_rgba8();
     Some(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
+}
+
+/// The first brushes of a brush pack, at most [`POPOVER_BRUSHES`]: its
+/// installed folder's, else its archive's.
+fn popover_brushes(spec: &Spec) -> Vec<image::DynamicImage> {
+    let exts = ["png", "jpg", "jpeg"];
+    if let Some(dir) = spec.art.dir.as_deref() {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join("brushes")).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.iter().any(|w| x.eq_ignore_ascii_case(w)))).collect()).unwrap_or_default();
+        files.sort();
+        return files.iter().take(POPOVER_BRUSHES).filter_map(|f| image::open(f).ok()).collect();
+    }
+    let Some(a) = archive(spec) else { return Vec::new() };
+    archive_files(&a, &exts).into_iter().filter(|(n, _)| n.split('/').any(|part| part == "brushes")).take(POPOVER_BRUSHES).filter_map(|(_, b)| image::load_from_memory(&b).ok()).collect()
+}
+
+/// Brushes side by side, [`BRUSHES_A_ROW`] a row: each as white on a dark
+/// square, as the brushes panel shows them. None for fewer than two.
+pub fn brush_grid(brushes: &[image::DynamicImage]) -> Option<image::DynamicImage> {
+    if brushes.len() < 2 {
+        return None;
+    }
+    let (tile, gap) = (256u32, 12u32);
+    let cols = brushes.len().min(BRUSHES_A_ROW) as u32;
+    let rows = brushes.len().div_ceil(BRUSHES_A_ROW) as u32;
+    let mut out = image::RgbaImage::new(cols * tile + (cols - 1) * gap, rows * tile + (rows - 1) * gap);
+    for (k, b) in brushes.iter().enumerate() {
+        let (x0, y0) = ((k % BRUSHES_A_ROW) as u32 * (tile + gap), (k / BRUSHES_A_ROW) as u32 * (tile + gap));
+        let b = b.resize_exact(tile - 24, tile - 24, image::imageops::FilterType::Triangle).to_luma_alpha8();
+        for y in 0..tile {
+            for x in 0..tile {
+                let v = if (12..tile - 12).contains(&x) && (12..tile - 12).contains(&y) {
+                    let p = b.get_pixel(x - 12, y - 12);
+                    p[0] as f32 / 255.0 * p[1] as f32 / 255.0
+                } else {
+                    0.0
+                };
+                let g = (30.0 + v * 205.0) as u8;
+                out.put_pixel(x0 + x, y0 + y, image::Rgba([g, g, g, 255]));
+            }
+        }
+    }
+    Some(image::DynamicImage::ImageRgba8(out))
 }
 
 fn ready(ctx: &egui::Context, spec: &Spec, p: Prepared) -> Ready {
@@ -1039,7 +1113,7 @@ mod tests {
     use super::*;
 
     fn spec(kind: Kind) -> Spec {
-        Spec { key: "massif.test@1.0.0".into(), kind, title: "Winter Brushes".into(), creator: "Massif".into(), facts: Vec::new(), extra: vec!["Massif 1.4+".into(), "CC0".into()], hint: String::new(), about: Vec::new(), art: Source::default() }
+        Spec { key: "massif.test@1.0.0".into(), kind, title: "Winter Brushes".into(), creator: "Massif".into(), facts: Vec::new(), extra: vec!["Massif 1.4+".into(), "CC0".into()], hint: String::new(), blurb: String::new(), about: Vec::new(), art: Source::default() }
     }
 
     #[test]
@@ -1078,6 +1152,18 @@ mod tests {
         assert_eq!(colours.len(), Kind::ALL.len());
         assert!(Kind::ALL.iter().all(|&k| !label(k).is_empty() && !ghost(k).is_empty() && ghost(k) == ghost(k).to_uppercase()));
         assert_eq!(accent(Kind::Map), Color32::from_rgb(0x58, 0xB3, 0x9A));
+    }
+
+    #[test]
+    fn brushes_are_three_a_row() {
+        let brush = image::DynamicImage::ImageLuma8(image::GrayImage::from_fn(64, 64, |x, y| image::Luma([if (x as i32 - 32).pow(2) + (y as i32 - 32).pow(2) < 400 { 255 } else { 0 }])));
+        assert!(brush_grid(std::slice::from_ref(&brush)).is_none(), "one brush: the picture instead");
+        let two = brush_grid(&vec![brush.clone(); 2]).unwrap();
+        assert_eq!((two.width(), two.height()), (2 * 256 + 12, 256));
+        let six = brush_grid(&vec![brush; 6]).unwrap();
+        assert_eq!((six.width(), six.height()), (3 * 256 + 2 * 12, 2 * 256 + 12), "three a row, two rows");
+        let px = six.to_rgba8();
+        assert!(px.get_pixel(128, 128)[0] > 200 && px.get_pixel(20, 20)[0] < 40, "white on dark");
     }
 
     #[test]
@@ -1165,6 +1251,7 @@ mod tests {
             facts: facts.map(str::to_owned).to_vec(),
             extra: Vec::new(),
             hint: title.into(),
+            blurb: String::new(),
             about: Vec::new(),
             art: Source { dir: (kind == Kind::BrushPack).then(|| brushes.clone()), ..Default::default() },
         })

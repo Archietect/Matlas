@@ -199,6 +199,35 @@ fn extensions_browse_install_page_and_offline() {
     let _ = std::fs::remove_dir_all(index.parent().unwrap());
 }
 
+/// A card's popover: its picture read as soon as the card shows (before it
+/// is hovered), the package's summary under its name, a brush pack's
+/// brushes side by side, and the popover about as wide as the card.
+#[test]
+fn popovers_are_ready_with_the_summary_and_brushes() {
+    let index = site();
+    let root = temp("popovers");
+    let mut h = harness();
+    {
+        let ctx = h.ctx.clone();
+        let s = h.state_mut();
+        s.workshop.open_at(Some(root.clone()), &index.to_string_lossy());
+        s.workshop.refresh(&ctx);
+        s.command(&ctx, crate::menu::Command::Workshop);
+    }
+    wait(&mut h, |s| h_index_read(s) && s.workshop.covers.picture_size("massif.winter-range").is_some() && s.workshop.covers.picture_size("massif.winter-brushes").is_some());
+    let [w, hh] = h.state().workshop.covers.picture_size("massif.winter-range").unwrap();
+    assert_eq!((w, hh), (640, 360), "the preview read before any hover");
+    let [w, hh] = h.state().workshop.covers.picture_size("massif.winter-brushes").unwrap();
+    assert_eq!((w, hh), (2 * 256 + 12, 256), "the two brushes side by side");
+    for (name, shot) in [("Winter Range", "workshop-popover-graph"), ("Winter Brushes", "workshop-popover-brushes")] {
+        h.get_all_by_label(name).next().expect("the card").hover();
+        h.run_steps(30);
+        save(&mut h, shot);
+    }
+    let _ = std::fs::remove_dir_all(root);
+    let _ = std::fs::remove_dir_all(index.parent().unwrap());
+}
+
 fn h_index_read(s: &MassifApp) -> bool {
     s.workshop.has_index()
 }

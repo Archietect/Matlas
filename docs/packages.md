@@ -103,8 +103,11 @@ The Workshop draws every package's card itself, from the manifest: a dark
 card in the kind's colour, the kind, the name, "by" the first author, up to
 three facts in chips, and on the right a drawing of the kind. Pictures of a
 package's own (`icon`, `previews`) are shown on its page, and its first
-picture in a popover beside its card when it is hovered, with its version,
-date and rating: every card has the same structure,
+picture in a popover beside its card when it is hovered, about as wide as
+the card, with its `summary` (three lines at most), then its version, date
+and rating; a brush pack's popover shows its first brushes instead, three a
+row. The popover's picture is read as soon as the card shows and kept in
+`covers/`, so it is there at once when the card is hovered: every card has the same structure,
 and none promises more than the package holds. Brushes, maps, trees and
 structures are rendered by Massif from the package itself, once per version. The creator only picks what the drawing shows and the facts:
 
