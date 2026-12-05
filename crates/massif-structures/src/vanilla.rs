@@ -101,6 +101,27 @@ pub fn kind(id: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|k| k.id == id)
 }
 
+/// Whether the game `lib` was read from has the structure `kind`: one
+/// assembled from the game's files may be newer than it (Trial Chambers
+/// came with 1.21).
+pub fn in_game(lib: &Library, kind: &Kind) -> bool {
+    match kind.recipe {
+        Recipe::Jigsaw(id) => lib.json(FileKind::Structure, id).is_some(),
+        _ => true,
+    }
+}
+
+/// The version of the game a structure came with, for those newer than
+/// the games Massif reads.
+pub fn since(kind: &Kind) -> Option<&'static str> {
+    match kind.id {
+        "trial_chambers" => Some("1.21"),
+        "trail_ruins" => Some("1.20"),
+        "ancient_city" => Some("1.19"),
+        _ => None,
+    }
+}
+
 /// What to place.
 #[derive(Debug, Clone)]
 pub struct Request {
@@ -602,6 +623,17 @@ fn ocean_ruin(lib: &Library, ground: &dyn Ground, req: &Request, warm: bool, rng
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A game without a structure's files says so, and when it came: the
+    /// Trial Chambers are not in 1.20.1.
+    #[test]
+    fn a_structure_newer_than_the_game_is_known_missing() {
+        let lib = crate::testing::village();
+        assert!(in_game(&lib, kind("village_plains").unwrap()));
+        let trial = kind("trial_chambers").unwrap();
+        assert!(!in_game(&lib, trial));
+        assert_eq!(since(trial), Some("1.21"));
+    }
 
     #[test]
     fn every_kind_is_unique_and_known() {

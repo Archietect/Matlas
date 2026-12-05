@@ -4286,5 +4286,7 @@
  "Ruined portal": "Portalruine",
  "Buried treasure": "Vergrabener Schatz",
  "Nether fossil": "Netherfossil",
- "Nether ruined portal": "Netherportalruine"
+ "Nether ruined portal": "Netherportalruine",
+ "Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.": "Nicht in Minecraft {version}, dem in Blöcke gewählten Spiel: kam mit {since}.",
+ "Not in Minecraft {version}, the game chosen in Blocks.": "Nicht in Minecraft {version}, dem in Blöcke gewählten Spiel."
 }

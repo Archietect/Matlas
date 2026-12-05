@@ -1344,9 +1344,19 @@ fn structure_list(ui: &mut Ui, tools: &mut ToolState) {
         if !tools.structure_sections.is_open(key) {
             continue;
         }
+        let lib = tools.structure.rt.library();
         well(ui, |ui| {
             for k in &sec.game {
                 let on = !tools.structure.village && tools.structure.schematic.is_none() && k.id == tools.structure.kind;
+                // Greyed out when the game chosen is older than it.
+                if let Some(lib) = lib.as_ref().filter(|l| !vanilla::in_game(l, k)) {
+                    let why = match vanilla::since(k) {
+                        Some(since) => tr!("Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.", version = lib.version.clone(), since),
+                        None => tr!("Not in Minecraft {version}, the game chosen in Blocks.", version = lib.version.clone()),
+                    };
+                    ui.add_enabled(false, egui::Button::selectable(on, crate::i18n::tr_name(k.name)).frame_when_inactive(false).truncate()).on_disabled_hover_text(why);
+                    continue;
+                }
                 if ui.add(egui::Button::selectable(on, crate::i18n::tr_name(k.name)).frame_when_inactive(false).truncate()).clicked() {
                     tools.structure.village = false;
                     tools.structure.schematic = None;

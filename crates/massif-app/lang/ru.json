@@ -4264,5 +4264,7 @@
  "Ruined portal": "Разрушенный портал",
  "Buried treasure": "Зарытое сокровище",
  "Nether fossil": "Окаменелость Незера",
- "Nether ruined portal": "Разрушенный портал Незера"
+ "Nether ruined portal": "Разрушенный портал Незера",
+ "Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.": "Нет в Minecraft {version}, игре, выбранной в «Блоках»: появилось в {since}.",
+ "Not in Minecraft {version}, the game chosen in Blocks.": "Нет в Minecraft {version}, игре, выбранной в «Блоках»."
 }
