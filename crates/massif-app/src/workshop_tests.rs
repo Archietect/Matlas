@@ -930,6 +930,18 @@ fn workshop_themes_render() {
         h.state_mut().command(&ctx, crate::menu::Command::Workshop);
         settle(&mut h, 300);
         h.render().unwrap().save(dir.join(format!("workshop-cards-{name}.png"))).unwrap();
+        // A tree pack's sheet in its popover; the brush, extension and
+        // node-graph cards.
+        h.get_by_label("Northern Woods").hover();
+        settle(&mut h, 200);
+        h.render().unwrap().save(dir.join(format!("workshop-hover-{name}.png"))).unwrap();
+        h.event(egui::Event::PointerGone);
+        for (kind, tag) in [(Kind::BrushPack, "brushes"), (Kind::Extension, "extensions"), (Kind::GraphTemplate, "graphs")] {
+            h.state_mut().workshop.kind = Some(kind);
+            settle(&mut h, 200);
+            h.render().unwrap().save(dir.join(format!("workshop-{tag}-{name}.png"))).unwrap();
+        }
+        h.state_mut().workshop.kind = None;
         h.state_mut().workshop.page = Some(Id::parse("massif.northern-woods").unwrap());
         settle(&mut h, 400);
         h.render().unwrap().save(dir.join(format!("workshop-trees-{name}.png"))).unwrap();

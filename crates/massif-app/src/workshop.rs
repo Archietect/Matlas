@@ -1151,7 +1151,7 @@ fn browse_ui(ui: &mut Ui, w: &mut Workshop, body: f32) {
             w.sort = sorts[k];
         }
         ui.add_space(8.0);
-        if let Some(k) = crate::widgets::button_group(ui, "workshop rated", &[tr!("All"), tr!("Rated 70 %+")], &[!w.well_rated, w.well_rated]) {
+        if let Some(k) = crate::widgets::button_group(ui, "workshop rated", &[tr!("All"), tr!("Well rated")], &[!w.well_rated, w.well_rated]) {
             w.well_rated = k == 1;
         }
     });

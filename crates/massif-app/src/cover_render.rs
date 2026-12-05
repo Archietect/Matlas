@@ -15,61 +15,6 @@ const SUPER: u32 = 2;
 
 // ------------------------------------------------------------- brushes
 
-/// A brush as a topographic map, `side` pixels: its heights (`h`, `n × n`,
-/// any range) cut in ten levels, each level's area filled in `colour` a
-/// little more opaque than the one below and drawn round with a line that
-/// is too, the highest white.
-pub fn topographic(h: &[f32], n: usize, side: u32, colour: Color32) -> RgbaImage {
-    let max = h.iter().copied().fold(0.0f32, f32::max).max(1e-6);
-    let levels = 10.0f32;
-    // The brush a little inside the square, sampled smoothly.
-    let inner = side as f32 * 0.9;
-    let off = (side as f32 - inner) / 2.0;
-    let at = |x: f32, y: f32| -> f32 {
-        let (u, v) = ((x - off) / inner * n as f32 - 0.5, (y - off) / inner * n as f32 - 0.5);
-        if u < -0.5 || v < -0.5 || u > n as f32 - 0.5 || v > n as f32 - 0.5 {
-            return 0.0;
-        }
-        let (x0, y0) = (u.floor().max(0.0) as usize, v.floor().max(0.0) as usize);
-        let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
-        let (fx, fy) = ((u - x0 as f32).clamp(0.0, 1.0), (v - y0 as f32).clamp(0.0, 1.0));
-        let g = |x: usize, y: usize| h[y * n + x] / max;
-        let top = g(x0, y0) * (1.0 - fx) + g(x1, y0) * fx;
-        let bottom = g(x0, y1) * (1.0 - fx) + g(x1, y1) * fx;
-        top * (1.0 - fy) + bottom * fy
-    };
-    let c = [colour.r() as f32, colour.g() as f32, colour.b() as f32];
-    let width = (side as f32 / 300.0).max(1.0);
-    RgbaImage::from_fn(side, side, |x, y| {
-        let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-        let v = at(fx, fy);
-        // How far the pixel is from the nearest contour, in pixels.
-        let (gx, gy) = ((at(fx + 1.0, fy) - at(fx - 1.0, fy)) * 0.5, (at(fx, fy + 1.0) - at(fx, fy - 1.0)) * 0.5);
-        let grad = (gx * gx + gy * gy).sqrt() * levels;
-        // The foot of the brush is its first contour.
-        let l = v * levels + 0.92;
-        let band = l.floor();
-        let frac = l - band;
-        let dist = frac.min(1.0 - frac) / grad.max(1e-5);
-        let line = (1.0 - (dist - width * 0.5).max(0.0)).clamp(0.0, 1.0);
-        if v <= 0.0 && line <= 0.0 {
-            return Rgba([0, 0, 0, 0]);
-        }
-        let t = ((band - 0.0) / levels).clamp(0.0, 1.0);
-        // The fill: clear at the foot, more and more opaque up the brush.
-        let fill = if v > 0.0 { 0.06 + 0.5 * t * t } else { 0.0 };
-        // The lines: the colour at the foot, white near the top.
-        let line_a = line * (0.45 + 0.55 * t);
-        let line_c: Vec<f32> = c.iter().map(|&k| k + (255.0 - k) * (t * t)).collect();
-        let a = line_a + fill * (1.0 - line_a);
-        if a <= 0.0 {
-            return Rgba([0, 0, 0, 0]);
-        }
-        let px: Vec<u8> = (0..3).map(|k| ((line_c[k] * line_a + c[k] * fill * (1.0 - line_a)) / a).clamp(0.0, 255.0) as u8).collect();
-        Rgba([px[0], px[1], px[2], (a * 255.0) as u8])
-    })
-}
-
 /// A brush image's heights, `n × n`, read at their full 16 bits: a
 /// picture with a clear ground reads its opacity, one with a light ground
 /// is a dark brush.
@@ -379,17 +324,6 @@ pub fn diorama(c: &Columns, side: u32) -> RgbaImage {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn topographic_brush_is_clear_outside_and_opaque_on_top() {
-        let n = 64;
-        let h: Vec<f32> = (0..n * n).map(|i| { let (x, y) = ((i % n) as f32 - 32.0, (i / n) as f32 - 32.0); (1.0 - (x * x + y * y).sqrt() / 24.0).max(0.0) }).collect();
-        let img = topographic(&h, n, 128, Color32::from_rgb(240, 138, 60));
-        assert_eq!(img.get_pixel(2, 2)[3], 0);
-        let summit = img.get_pixel(64, 64)[3];
-        let foot = img.pixels().filter(|p| p[3] > 0).map(|p| p[3]).min().unwrap();
-        assert!(summit > foot, "the top is more opaque than the foot: {summit} vs {foot}");
-    }
 
     #[test]
     fn an_object_fills_its_middle_and_leaves_its_corners_clear() {

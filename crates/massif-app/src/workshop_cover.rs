@@ -37,7 +37,7 @@ const RENDER_SIDE: u32 = 512;
 /// installed.
 const MAX_ARCHIVE: u64 = 64 << 20;
 /// Bumped when what is kept in `covers/` changes.
-const CACHE_FORMAT: u32 = 5;
+const CACHE_FORMAT: u32 = 6;
 
 // ------------------------------------------------------------------ kinds
 
@@ -203,8 +203,6 @@ pub struct Prepared {
     pub image: Option<ColorImage>,
     /// An extension's first lines.
     pub lines: Vec<String>,
-    /// The nodes of a node graph's first graph.
-    pub nodes: usize,
     /// What the package holds, counted: `6 brushes`.
     pub count: Option<String>,
 }
@@ -218,7 +216,6 @@ enum State {
 pub struct Ready {
     pub texture: Option<TextureHandle>,
     pub lines: Vec<String>,
-    pub nodes: usize,
     pub count: Option<String>,
 }
 
@@ -329,6 +326,9 @@ fn picture(spec: &Spec, cache: Option<&Path>) -> Option<ColorImage> {
         None => {
             let grid = (spec.kind == Kind::BrushPack).then(|| brush_grid(&popover_brushes(spec))).flatten();
             let img = grid.or(own).or_else(|| spec.art.picture.as_deref().and_then(crate::workshop::fetch_picture).and_then(|b| image::load_from_memory(&b).ok()))?;
+            // A tree pack's sheet on a plain ground: the ground made clear,
+            // the popover's own colour behind it in either theme.
+            let img = if spec.kind == Kind::TreePack { clear_ground(img) } else { img };
             let img = if img.width() > PICTURE_WIDTH { img.resize(PICTURE_WIDTH, PICTURE_WIDTH, image::imageops::FilterType::Triangle) } else { img };
             if let Some(f) = kept.as_ref().filter(|_| spec.art.dir.is_none()) {
                 let _ = std::fs::create_dir_all(f.parent().expect("a folder"));
@@ -339,6 +339,80 @@ fn picture(spec: &Spec, cache: Option<&Path>) -> Option<ColorImage> {
     };
     let rgba = img.to_rgba8();
     Some(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
+}
+
+/// A brush pack's cover: its first brushes (up to four, two a row) as
+/// small shaded reliefs lit from the top left, in the pack's accent, on
+/// a clear ground, so that each pack shows its own shapes.
+fn brush_tiles(brushes: &[image::DynamicImage], colour: Color32) -> Option<image::DynamicImage> {
+    let n = brushes.len().min(4);
+    if n == 0 {
+        return None;
+    }
+    let cols = if n == 1 { 1 } else { 2 };
+    let rows = n.div_ceil(cols);
+    let side = RENDER_SIDE as usize;
+    let gap = side / 24;
+    let tile = (side - gap * (cols - 1)) / cols;
+    let top = (side - (tile * rows + gap * (rows - 1))) / 2;
+    let mut out = image::RgbaImage::new(RENDER_SIDE, RENDER_SIDE);
+    let [cr, cg, cb, _] = colour.to_array();
+    for (k, b) in brushes.iter().take(n).enumerate() {
+        let h = crate::cover_render::brush_heights(b, tile as u32);
+        let at = |x: usize, y: usize| h[y.min(tile - 1) * tile + x.min(tile - 1)];
+        let (x0, y0) = ((k % cols) * (tile + gap), top + (k / cols) * (tile + gap));
+        let radius = tile as f32 * 0.12;
+        for y in 0..tile {
+            for x in 0..tile {
+                // The tile's round corners.
+                let (dx, dy) = ((radius - x as f32).max(x as f32 + 1.0 - (tile as f32 - radius)).max(0.0), (radius - y as f32).max(y as f32 + 1.0 - (tile as f32 - radius)).max(0.0));
+                if dx * dx + dy * dy > radius * radius {
+                    continue;
+                }
+                let v = at(x, y);
+                let (gx, gy) = (at(x + 1, y) - at(x.saturating_sub(1), y), at(x, y + 1) - at(x, y.saturating_sub(1)));
+                let light = (0.75 - (gx + gy) * tile as f32 * 0.35).clamp(0.0, 1.0);
+                let lift = 0.25 + 0.75 * v;
+                let mixc = |c: u8| ((c as f32 * lift * (0.55 + 0.45 * light)) + 255.0 * (1.0 - lift) * 0.12).min(255.0) as u8;
+                let alpha = (70.0 + 185.0 * v.sqrt()).min(255.0) as u8;
+                out.put_pixel((x0 + x) as u32, (y0 + y) as u32, image::Rgba([mixc(cr), mixc(cg), mixc(cb), alpha]));
+            }
+        }
+    }
+    Some(image::DynamicImage::ImageRgba8(out))
+}
+
+/// `img` with its plain ground made clear: the pixels joined to its edges
+/// that are of the corners' colour (within a few levels).
+fn clear_ground(img: image::DynamicImage) -> image::DynamicImage {
+    let mut rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    if w < 2 || h < 2 {
+        return image::DynamicImage::ImageRgba8(rgba);
+    }
+    let ground = *rgba.get_pixel(0, 0);
+    if [rgba.get_pixel(w - 1, 0), rgba.get_pixel(0, h - 1), rgba.get_pixel(w - 1, h - 1)].iter().any(|p| near(p, &ground) > 24) {
+        return image::DynamicImage::ImageRgba8(rgba);
+    }
+    let mut seen = vec![false; (w * h) as usize];
+    let mut stack: Vec<(u32, u32)> = (0..w).flat_map(|x| [(x, 0), (x, h - 1)]).chain((0..h).flat_map(|y| [(0, y), (w - 1, y)])).collect();
+    while let Some((x, y)) = stack.pop() {
+        let i = (y * w + x) as usize;
+        if seen[i] || near(rgba.get_pixel(x, y), &ground) > 24 {
+            continue;
+        }
+        seen[i] = true;
+        rgba.get_pixel_mut(x, y)[3] = 0;
+        if x > 0 { stack.push((x - 1, y)); }
+        if y > 0 { stack.push((x, y - 1)); }
+        if x + 1 < w { stack.push((x + 1, y)); }
+        if y + 1 < h { stack.push((x, y + 1)); }
+    }
+    image::DynamicImage::ImageRgba8(rgba)
+}
+
+fn near(a: &image::Rgba<u8>, b: &image::Rgba<u8>) -> u32 {
+    (0..3).map(|k| (a[k] as i32 - b[k] as i32).unsigned_abs()).max().unwrap_or(0)
 }
 
 /// The first brushes of a brush pack, at most [`POPOVER_BRUSHES`]: its
@@ -386,7 +460,7 @@ pub fn brush_grid(brushes: &[image::DynamicImage]) -> Option<image::DynamicImage
 fn ready(ctx: &egui::Context, spec: &Spec, p: Prepared) -> Ready {
     let nearest = spec.kind == Kind::MaterialPack;
     let texture = p.image.map(|img| ctx.load_texture(format!("cover {}", spec.key), img, if nearest { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR }));
-    Ready { texture, lines: p.lines, nodes: p.nodes, count: p.count }
+    Ready { texture, lines: p.lines, count: p.count }
 }
 
 // ------------------------------------------------------ reading, on a thread
@@ -403,7 +477,6 @@ pub fn prepare(spec: &Spec, cache: Option<&Path>) -> Prepared {
     if let Some(dir) = dir {
         p.count = count(spec.kind, dir);
         match spec.kind {
-            Kind::GraphTemplate => p.nodes = graph_nodes(dir, spec.art.show.as_deref()),
             Kind::Extension | Kind::ArchitecturePack => p.lines = first_lines(dir, spec.art.show.as_deref()),
             _ => {}
         }
@@ -418,10 +491,13 @@ pub fn prepare(spec: &Spec, cache: Option<&Path>) -> Prepared {
         return p;
     }
     let made = match spec.kind {
-        Kind::BrushPack => brush_source(spec).map(|img| {
-            let n = 192;
-            image::DynamicImage::ImageRgba8(crate::cover_render::topographic(&crate::cover_render::brush_heights(&img, n), n as usize, RENDER_SIDE, accent(spec.kind)))
-        }),
+        Kind::BrushPack => {
+            let mut brushes = popover_brushes(spec);
+            if brushes.is_empty() {
+                brushes.extend(brush_source(spec));
+            }
+            brush_tiles(&brushes, accent(spec.kind))
+        }
         Kind::MaterialPack => {
             let read = |rel: &str| dir.and_then(|d| image::open(d.join(rel)).ok());
             spec.art.show.as_deref().and_then(read).or_else(|| dir.and_then(|d| first_file(&d.join("textures"), &["png"])).and_then(|f| image::open(f).ok())).or_else(|| spec.art.url.as_deref().and_then(fetched)).map(|img| image::DynamicImage::ImageRgba8(img.resize_exact(16, 16, image::imageops::FilterType::Triangle).to_rgba8()))
@@ -586,14 +662,6 @@ fn count(kind: Kind, dir: &Path) -> Option<String> {
     (n > 0).then_some(text)
 }
 
-/// The nodes of the graph shown (or the package's first graph).
-fn graph_nodes(dir: &Path, show: Option<&str>) -> usize {
-    let file = show.map(|s| dir.join(s)).filter(|p| p.is_file()).or_else(|| first_file(&dir.join("composites"), &["json"])).or_else(|| first_file(&dir.join("graphs"), &["json"]));
-    let Some(v) = file.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return 0 };
-    let nodes = |v: &serde_json::Value| v.get("nodes").map_or(0, |n| n.as_object().map_or_else(|| n.as_array().map_or(0, Vec::len), serde_json::Map::len));
-    nodes(&v).max(v.get("graph").map_or(0, nodes))
-}
-
 /// The first lines of the script shown (or the package's entry).
 fn first_lines(dir: &Path, show: Option<&str>) -> Vec<String> {
     let manifest = std::fs::read(dir.join(massif_core::package::MANIFEST)).ok().and_then(|b| massif_core::package::Manifest::parse(&b).ok());
@@ -742,12 +810,14 @@ struct Ink {
     ghost: Color32,
     line: Color32,
     accent: Color32,
+    /// The dark card (the code panel's colours follow it).
+    dark: bool,
 }
 
 fn ink(pal: &Palette, kind: Kind) -> Ink {
     if !pal.dark {
         if pal.high {
-            return Ink { bg: Color32::WHITE, title: Color32::BLACK, credit: Color32::BLACK, chip: Color32::BLACK, chip_line: Color32::BLACK, ghost: Color32::from_gray(228), line: Color32::BLACK, accent: accent(kind) };
+            return Ink { bg: Color32::WHITE, title: Color32::BLACK, credit: Color32::BLACK, chip: Color32::BLACK, chip_line: Color32::BLACK, ghost: Color32::from_gray(228), line: Color32::BLACK, accent: accent(kind), dark: false };
         }
         return Ink {
             bg: pal.panel,
@@ -758,10 +828,11 @@ fn ink(pal: &Palette, kind: Kind) -> Ink {
             ghost: Color32::from_gray(238),
             line: Color32::from_gray(44),
             accent: accent(kind),
+            dark: false,
         };
     }
     if pal.high {
-        return Ink { bg: Color32::BLACK, title: Color32::WHITE, credit: Color32::WHITE, chip: Color32::WHITE, chip_line: Color32::WHITE, ghost: Color32::from_gray(34), line: Color32::WHITE, accent: accent(kind) };
+        return Ink { bg: Color32::BLACK, title: Color32::WHITE, credit: Color32::WHITE, chip: Color32::WHITE, chip_line: Color32::WHITE, ghost: Color32::from_gray(34), line: Color32::WHITE, accent: accent(kind), dark: true };
     }
     Ink {
         bg: Color32::from_rgb(18, 18, 19),
@@ -772,6 +843,7 @@ fn ink(pal: &Palette, kind: Kind) -> Ink {
         ghost: Color32::from_gray(27),
         line: Color32::from_gray(236),
         accent: accent(kind),
+        dark: true,
     }
 }
 
@@ -821,12 +893,20 @@ pub fn paint(ui: &Ui, card: Rect, footer: f32, spec: &Spec, data: Option<&Ready>
     let h = g.size().y;
     p.galley(pos2(left, y), g, ink.credit);
     y += h + l.gap * 1.2;
+    // The chips, on a second row when the first is full (never past the
+    // card's edge).
     let mut x = left;
+    let mut row = 0;
     for f in facts(spec, data.and_then(|d| d.count.as_deref())) {
         let g = text(ui, &f, l.chip_size, 500.0, ink.chip, 0.0, None);
         let w = g.size().x + l.chip_size * 1.1;
         if x + w > rect.right() - l.pad * 0.5 {
-            break;
+            if row == 1 || x == left {
+                break;
+            }
+            row += 1;
+            x = left;
+            y += l.chip_height + l.chip_size * 0.4;
         }
         let chip = Rect::from_min_size(pos2(x, y), vec2(w, l.chip_height));
         p.rect(chip, theme::PILL, ink.bg, Stroke::new(1.0, ink.chip_line), egui::StrokeKind::Inside);
@@ -883,7 +963,7 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
             let t = data.and_then(|d| d.texture.as_ref()).expect("a render");
             let (centre, side) = match spec.kind {
                 Kind::Map => (at(1010.0, 330.0), h * 1.5),
-                Kind::BrushPack => (at(1020.0, 360.0), h * 1.12),
+                Kind::BrushPack => (at(950.0, 330.0), h * 0.6),
                 Kind::TreePack => (at(1010.0, 320.0), h * 1.32),
                 _ => (at(1000.0, 360.0), h * 1.08),
             };
@@ -910,8 +990,8 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
         }
         Kind::BrushPack => {
             // A round brush's contours, more opaque up to its top.
-            let centre = at(1020.0, 360.0);
-            let side = h * 1.12;
+            let centre = at(1000.0, 330.0);
+            let side = h * 0.7;
             for k in 0..8 {
                 let t = k as f32 / 7.0;
                 p.circle_stroke(centre, side * 0.4 * (1.0 - t * 0.9), Stroke::new(line(2.5), mix(c, ink.line, t * t).gamma_multiply(0.4 + 0.6 * t)));
@@ -967,25 +1047,20 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
             }
         }
         Kind::GraphTemplate => {
-            let n = data.map_or(0, |d| d.nodes).clamp(3, 6);
-            let slots = [(830.0, 130.0), (1015.0, 70.0), (1015.0, 300.0), (860.0, 460.0), (1030.0, 520.0), (1180.0, 230.0)];
-            let size = vec2(200.0 * s, 130.0 * s);
-            let rects: Vec<Rect> = slots[..n].iter().map(|&(x, y)| Rect::from_min_size(at(x, y), size)).collect();
+            // Three nodes in a row, two straight wires between them.
+            let size = vec2(140.0 * s, 96.0 * s);
+            let rects: Vec<Rect> = [735.0, 905.0, 1075.0].iter().map(|&x| Rect::from_center_size(at(x, 330.0), size)).collect();
             let wire = Stroke::new(line(3.0), mix(c, ink.bg, 0.15));
-            for (a, b) in [(0usize, 1usize), (0, 2), (3, 4), (2, 5), (1, 5), (3, 2)] {
-                if a < n && b < n {
-                    let (from, to) = (rects[a].right_center(), rects[b].left_center());
-                    let mid = (to.x - from.x).abs().max(20.0 * s) * 0.5;
-                    let pts = [from, from + vec2(mid, 0.0), to - vec2(mid, 0.0), to];
-                    p.add(egui::epaint::CubicBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, wire));
-                }
+            for pair in rects.windows(2) {
+                p.add(Shape::line_segment([pair[0].right_center(), pair[1].left_center()], wire));
             }
             for r in &rects {
                 p.rect(*r, 10.0 * s, ink.bg, Stroke::new(line(2.5), ink.line), egui::StrokeKind::Inside);
                 p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 9.0 * s)), egui::CornerRadius { nw: (10.0 * s) as u8, ne: (10.0 * s) as u8, sw: 0, se: 0 }, c);
-                p.rect_filled(Rect::from_min_size(r.min + vec2(24.0 * s, 34.0 * s), vec2(r.width() * 0.5, 7.0 * s)), 4.0 * s, Color32::from_gray(120));
+                p.rect_filled(Rect::from_min_size(r.min + vec2(20.0 * s, 32.0 * s), vec2(r.width() * 0.5, 7.0 * s)), 4.0 * s, mix(ink.bg, ink.line, 0.4));
+                p.rect_filled(Rect::from_min_size(r.min + vec2(20.0 * s, 56.0 * s), vec2(r.width() * 0.35, 7.0 * s)), 4.0 * s, mix(ink.bg, ink.line, 0.25));
                 for q in [r.left_center(), r.right_center()] {
-                    p.circle(q, 9.0 * s, ink.bg, Stroke::new(line(2.5), ink.line));
+                    p.circle(q, 8.0 * s, ink.bg, Stroke::new(line(2.5), c));
                 }
             }
         }
@@ -1004,7 +1079,10 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
         Kind::Shader => sphere(p, at(1060.0, 330.0), 300.0 * s, c, ink.bg),
         Kind::Extension => {
             let panel = Rect::from_min_max(at(870.0, 125.0), at(1260.0, 640.0));
-            p.rect(panel, 18.0 * s, mix(ink.bg, Color32::BLACK, 0.3), Stroke::new(line(2.0), Color32::from_gray(52)), egui::StrokeKind::Inside);
+            // A code panel in the card's theme: dark ink on a light panel
+            // in the light theme.
+            let (fill, edge, plain) = if ink.dark { (mix(ink.bg, Color32::BLACK, 0.3), Color32::from_gray(52), Color32::from_gray(190)) } else { (mix(ink.bg, Color32::BLACK, 0.035), ink.chip_line, Color32::from_gray(58)) };
+            p.rect(panel, 18.0 * s, fill, Stroke::new(line(2.0), edge), egui::StrokeKind::Inside);
             let default = ["function on_brush(pos)", "  local b = map:block(pos)", "  if b.slab then", "    map:layer(pos, \"cliff\")", "  end", "end"];
             let lines: Vec<String> = match data.filter(|d| !d.lines.is_empty()) {
                 Some(d) => d.lines.clone(),
@@ -1014,7 +1092,7 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
             let pp = p.with_clip_rect(panel.shrink(1.0).intersect(p.clip_rect()));
             for (k, l) in lines.iter().enumerate() {
                 let keyword = ["function", "end", "local", "if", "return", "for"].iter().any(|w| l.trim_start().starts_with(w));
-                let colour = if keyword { c } else { Color32::from_gray(190) };
+                let colour = if keyword { c } else { plain };
                 pp.text(at(905.0, 165.0 + k as f32 * 68.0), egui::Align2::LEFT_TOP, l, FontId::monospace(size), colour);
             }
         }
@@ -1329,4 +1407,33 @@ mod tests {
         shoot(vec2(256.0, 144.0), 4, specs, "covers-cards.png");
         let _ = std::fs::remove_dir_all(brushes);
     }
+
+    /// A tree sheet's plain ground is made clear, the trees kept.
+    #[test]
+    fn a_sheet_ground_is_made_clear() {
+        let mut img = image::RgbaImage::from_pixel(32, 32, image::Rgba([20, 20, 22, 255]));
+        for y in 10..20 {
+            for x in 12..18 {
+                img.put_pixel(x, y, image::Rgba([40, 120, 50, 255]));
+            }
+        }
+        let out = clear_ground(image::DynamicImage::ImageRgba8(img)).to_rgba8();
+        assert_eq!(out.get_pixel(0, 0)[3], 0);
+        assert_eq!(out.get_pixel(15, 15)[3], 255);
+    }
+
+    /// A brush pack's cover shows its brushes, two a row, on a clear
+    /// ground.
+    #[test]
+    fn brush_tiles_show_each_brush() {
+        let dome = image::DynamicImage::ImageLuma8(image::GrayImage::from_fn(64, 64, |x, y| {
+            let d = ((x as f32 - 32.0).powi(2) + (y as f32 - 32.0).powi(2)).sqrt();
+            image::Luma([(255.0 * (1.0 - d / 30.0).max(0.0)) as u8])
+        }));
+        let img = brush_tiles(&[dome.clone(), dome.clone(), dome.clone(), dome], Color32::from_rgb(240, 138, 60)).expect("tiles").to_rgba8();
+        let side = RENDER_SIDE;
+        assert_eq!(img.get_pixel(side / 2, side / 2)[3], 0, "the gap between the tiles");
+        assert!(img.get_pixel(side / 4, side / 4)[3] > 200, "a brush's top");
+    }
 }
+
