@@ -207,6 +207,9 @@ pub struct Prepared {
     pub lines: Vec<String>,
     /// What the package holds, counted: `6 brushes`.
     pub count: Option<String>,
+    /// A node graph's palettes, when it has no node of its own: each one's
+    /// colours.
+    pub palettes: Vec<Vec<Color32>>,
 }
 
 enum State {
@@ -219,6 +222,7 @@ pub struct Ready {
     pub texture: Option<TextureHandle>,
     pub lines: Vec<String>,
     pub count: Option<String>,
+    pub palettes: Vec<Vec<Color32>>,
 }
 
 /// The covers' drawings, read once each.
@@ -462,7 +466,7 @@ pub fn brush_grid(brushes: &[image::DynamicImage]) -> Option<image::DynamicImage
 fn ready(ctx: &egui::Context, spec: &Spec, p: Prepared) -> Ready {
     let nearest = spec.kind == Kind::MaterialPack;
     let texture = p.image.map(|img| ctx.load_texture(format!("cover {}", spec.key), img, if nearest { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR }));
-    Ready { texture, lines: p.lines, count: p.count }
+    Ready { texture, lines: p.lines, count: p.count, palettes: p.palettes }
 }
 
 // ------------------------------------------------------ reading, on a thread
@@ -482,6 +486,9 @@ pub fn prepare(spec: &Spec, cache: Option<&Path>) -> Prepared {
             Kind::Extension | Kind::ArchitecturePack => p.lines = first_lines(dir, spec.art.show.as_deref()),
             _ => {}
         }
+    }
+    if spec.kind == Kind::GraphTemplate && spec.art.show.is_none() && spec.art.url.is_none() {
+        p.palettes = palettes(spec);
     }
     if !matches!(spec.kind, Kind::BrushPack | Kind::MaterialPack | Kind::Map | Kind::TreePack | Kind::Structure | Kind::GraphTemplate) {
         return p;
@@ -522,6 +529,55 @@ pub fn prepare(spec: &Spec, cache: Option<&Path>) -> Prepared {
         place(&mut p, img);
     }
     p
+}
+
+/// The palettes of a node graph that has no node of its own (its folder or
+/// archive holds no composite), each one's colours in the order its file
+/// names them, once each (sixteen at most); four palettes at most.
+fn palettes(spec: &Spec) -> Vec<Vec<Color32>> {
+    let files: Vec<Vec<u8>> = match spec.art.dir.as_deref() {
+        Some(d) => {
+            if files_in(&d.join("composites"), &["json"]) > 0 {
+                return Vec::new();
+            }
+            let mut names: Vec<PathBuf> = std::fs::read_dir(d.join("palettes")).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect()).unwrap_or_default();
+            names.sort();
+            names.iter().filter_map(|f| std::fs::read(f).ok()).collect()
+        }
+        None => {
+            let Some(a) = archive(spec) else { return Vec::new() };
+            let files = archive_files(&a, &["json"]);
+            if files.iter().any(|(n, _)| n.contains("composites/")) {
+                return Vec::new();
+            }
+            files.into_iter().filter(|(n, _)| n.contains("palettes/")).map(|(_, b)| b).collect()
+        }
+    };
+    fn colours(v: &serde_json::Value, out: &mut Vec<Color32>) {
+        match v {
+            serde_json::Value::Object(m) => {
+                for (k, v) in m {
+                    if k == "color"
+                        && let Some(c) = v.as_str().and_then(|s| Color32::from_hex(s).ok())
+                    {
+                        if !out.contains(&c) {
+                            out.push(c);
+                        }
+                    } else {
+                        colours(v, out);
+                    }
+                }
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|v| colours(v, out)),
+            _ => {}
+        }
+    }
+    files.iter().filter_map(|b| serde_json::from_slice::<serde_json::Value>(b).ok()).map(|v| {
+        let mut out = Vec::new();
+        colours(&v, &mut out);
+        out.truncate(16);
+        out
+    }).filter(|c| !c.is_empty()).take(4).collect()
 }
 
 fn fetched(url: &str) -> Option<image::DynamicImage> {
@@ -879,12 +935,12 @@ pub fn paint(ui: &Ui, card: Rect, footer: f32, spec: &Spec, data: Option<&Ready>
     let p = ui.painter().with_clip_rect(card.intersect(ui.clip_rect()));
     p.rect_filled(card, 0.0, ink.bg);
     // A node graph's picture, the whole card's backdrop; the ghost word,
-    // cut by the bottom edge, on the others.
+    // cut by the bottom edge, on the others but a pack of palettes.
     if spec.kind == Kind::GraphTemplate
         && let Some(t) = data.and_then(|d| d.texture.as_ref())
     {
         backdrop(&p, card, t, &ink, pal.high);
-    } else {
+    } else if !data.is_some_and(|d| !d.palettes.is_empty()) {
         let ghost = text(ui, ghost(spec.kind), l.ghost_size, 860.0, ink.ghost, -l.ghost_size * 0.02, None);
         p.galley(pos2(rect.left() + l.pad - l.ghost_size * 0.06, card.bottom() - l.ghost_size * 0.82), ghost, ink.ghost);
     }
@@ -1023,6 +1079,33 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
         }
         Kind::GraphTemplate if data.and_then(|d| d.texture.as_ref()).is_some() => {
             // The picture is the card's backdrop (see `backdrop`).
+        }
+        Kind::GraphTemplate if data.is_some_and(|d| !d.palettes.is_empty()) => {
+            // A pack of palettes: a column for each, side by side, all as
+            // tall, shared evenly between the palette's colours.
+            let rows = &data.expect("palettes").palettes;
+            let margin = (96.0 * s).max(14.0);
+            let n = rows.len() as f32;
+            let gap = margin * 0.6;
+            let (top, bottom) = (rect.top() + margin, rect.bottom() - margin * 0.5);
+            let right = rect.right() - margin;
+            let wide = (rect.width() * 0.3).min((bottom - top) * 0.42 * n + gap * (n - 1.0));
+            let col = (wide - gap * (n - 1.0)) / n;
+            // Each its own tile, well apart from the next.
+            let radius = (theme::TILE_RADIUS as f32).min(col / 3.0);
+            for (k, colours) in rows.iter().enumerate() {
+                let x = right - wide + k as f32 * (col + gap);
+                let column = Rect::from_min_max(pos2(x, top), pos2(x + col, bottom));
+                let step = column.height() / colours.len() as f32;
+                let last = colours.len() - 1;
+                for (i, c) in colours.iter().enumerate() {
+                    let band = Rect::from_min_max(pos2(column.left(), top + i as f32 * step), pos2(column.right(), if i == last { bottom } else { top + (i + 1) as f32 * step + 0.5 }));
+                    let r = radius as u8;
+                    let corners = egui::CornerRadius { nw: if i == 0 { r } else { 0 }, ne: if i == 0 { r } else { 0 }, sw: if i == last { r } else { 0 }, se: if i == last { r } else { 0 } };
+                    p.rect_filled(band, corners, *c);
+                }
+                p.rect_stroke(column, radius, Stroke::new(1.0, ink.chip_line), egui::StrokeKind::Inside);
+            }
         }
         Kind::Map => {
             let area = Rect::from_min_max(at(500.0, -60.0), at(1260.0, 700.0));
