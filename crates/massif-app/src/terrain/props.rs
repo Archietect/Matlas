@@ -978,6 +978,16 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
             };
             p.exposing = Some(Exposing { target: format!("{id}.{}", q.name), name, label: label.clone(), help: String::new(), category: section_label(q.section).to_owned(), advanced: q.section == Section::Advanced, range, error: None });
         }
+        // A seed fills the value column to the row's inset, as the Name
+        // field does: no field drives it, and its reset is the dice.
+        if let (ParamKind::Seed, Value::Seed(s)) = (q.kind, v) {
+            let width = (ui.available_width() - 70.0).clamp(90.0, 170.0) + 30.0;
+            let mut x = *s as f64;
+            if widgets::seed(ui, &mut x, 99_999.0, width) {
+                set(p, id, q, &Value::Seed(x.max(0.0) as u32));
+            }
+            return;
+        }
         // ◇: driven by a field over the map.
         if q.drivable {
             let on = driven.is_some() || exposed;
@@ -1092,12 +1102,6 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                     set(p, id, q, &Value::Color(rgb.map(|b| b as f32 / 255.0)));
                 }
                 ui.label(egui::RichText::new(color_hex(*c)).size(11.5).color(pal.weak).monospace());
-            }
-            (ParamKind::Seed, Value::Seed(s)) => {
-                let mut x = *s as f64;
-                if widgets::seed(ui, &mut x, 99_999.0, width) {
-                    set(p, id, q, &Value::Seed(x.max(0.0) as u32));
-                }
             }
             (ParamKind::Text { .. }, Value::Text(s)) => {
                 let mut s = s.clone();
