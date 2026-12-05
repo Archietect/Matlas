@@ -3575,3 +3575,35 @@ fn a_package_folder_installed_shows_its_composites() {
     println!("Volcano kinds: {kinds:?}");
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// The family's pixels on nodes' headers, on a small graph, dark and
+/// light (MASSIF_SNAPSHOT_DIR).
+#[test]
+fn node_headers_render() {
+    let Some(dir) = snapshot_dir() else { return };
+    let graph = Graph::from_json(r#"{"terrain": {"size": 2048, "seed": 3}, "nodes": {"caldera": {"type": "mountain.volcano", "params": {"kind": "caldera"}}, "satmap": {"type": "color.satmap", "inputs": {"height": "caldera"}}, "out": {"type": "output.map", "inputs": {"height": "caldera", "albedo": "satmap"}}}}"#).unwrap();
+    {
+        let name = "pixels-sweep";
+        super::canvas::SWEEP_AT.with(|t| t.set(Some(0.4)));
+        for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
+            let mut panel = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), graph.clone());
+            panel.selected = vec!["satmap".to_owned()];
+            // At zoom 1, as the app opens a graph.
+            panel.fit_pending = false;
+            panel.view = super::panel::View { offset: egui::vec2(40.0, 30.0), zoom: 1.0 };
+            let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(2.0);
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(940.0, 680.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+                move |ui, p: &mut super::TerrainPanel| {
+                    if ui.ctx().cumulative_pass_nr() == 0 {
+                        crate::theme::install(ui.ctx());
+                    }
+                    ui.ctx().set_theme(theme);
+                    super::canvas::ui(p, ui);
+                },
+                panel,
+            );
+            h.run_steps(4);
+            h.render().unwrap().save(dir.join(format!("node-header-{name}-{tag}-zoom1.png"))).unwrap();
+        }
+    }
+}

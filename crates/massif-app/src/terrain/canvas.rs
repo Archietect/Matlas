@@ -15,7 +15,9 @@ use std::rc::Rc;
 
 pub const WIDTH: f32 = 176.0;
 pub const OUTPUT_WIDTH: f32 = 236.0;
-const HEADER: f32 = 28.0;
+const HEADER: f32 = 34.0;
+/// The top of a node's header that its family's pixels take, above the title.
+const BAND: f32 = 10.0;
 const ROW: f32 = 20.0;
 const THUMB_H: f32 = 104.0;
 const PAD: f32 = 8.0;
@@ -1589,20 +1591,22 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
         // A column of an opened composite: a quiet band on the ground.
         painter.rect(rect, round, theme::mix(pal.panel, family, 0.06), Stroke::new(1.0, family.gamma_multiply(0.5)), StrokeKind::Inside);
     } else {
-        // A composite stands on a second card, as a stack.
+        // A composite stands on a second card, as a stack: narrower, it
+        // shows below the card only, never past its sides.
         if n.shape.is_composite() {
-            let back = rect.translate(vec2(4.0, 4.0) * z);
+            let back = Rect::from_min_max(pos2(rect.left() + 6.0 * z, rect.top()), pos2(rect.right() - 6.0 * z, rect.bottom() + 5.0 * z));
             painter.rect(back, round, if pal.dark { theme::mix(pal.panel, pal.text, 0.02) } else { theme::mix(pal.panel, pal.app_bg, 0.5) }, Stroke::new(1.0, pal.border), StrokeKind::Inside);
         }
-        // A soft shadow under the node.
-        painter.rect_filled(rect.translate(vec2(0.0, 2.0 * z)).expand(1.0), round, Color32::from_black_alpha(if pal.dark { 70 } else { 22 }));
+        // A soft shadow under the node, as wide as the card: below it only.
+        painter.rect_filled(rect.translate(vec2(0.0, 2.0 * z)), round, Color32::from_black_alpha(if pal.dark { 70 } else { 22 }));
         let fill = if pal.dark { theme::mix(pal.panel, pal.text, 0.035) } else { pal.panel };
-        painter.rect(rect, round, fill, Stroke::new(if primary { 2.0 } else if picked { 1.5 } else { 1.0 }, border), StrokeKind::Inside);
-        let band = Rect::from_min_size(rect.min, vec2(rect.width(), (3.0 * z).max(2.0)));
-        painter.with_clip_rect(band.intersect(painter.clip_rect())).rect_filled(rect, round, if bypassed { pal.weak } else { family });
+        let width = if primary { 2.0 } else if picked { 1.5 } else { 1.0 };
+        painter.rect_filled(rect, round, fill);
+        header_mark(painter, rect, round, width, z, pal, if bypassed { pal.weak } else { family }, if primary { sweep(ui) } else { None });
+        painter.rect_stroke(rect, round, Stroke::new(width, border), StrokeKind::Inside);
     }
     let text_on = z >= 0.45;
-    let header = Rect::from_min_size(rect.min, vec2(rect.width(), HEADER * z));
+    let header = if column { Rect::from_min_size(rect.min, vec2(rect.width(), HEADER * z)) } else { Rect::from_min_max(rect.min + vec2(0.0, BAND * z), pos2(rect.right(), rect.top() + HEADER * z)) };
 
     // Anywhere on the node selects and drags it (its sockets excepted).
     if !column {
@@ -1642,6 +1646,10 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
                 acts.push(Act::ToggleCollapse(n.id.clone()));
             }
             title_left = header.left() + 22.0 * z;
+            // The family's icon, in its colour, before the title.
+            let at = pos2(title_left + 5.0 * z, header.center().y + 1.5 * z);
+            painter.text(at, Align2::CENTER_CENTER, theme::glyph(sockets::family_icon(n.shape.family)).to_string(), FontId::proportional(11.5 * z), if bypassed { pal.weak } else { family });
+            title_left += 15.0 * z;
         }
         let title = if column { n.shape.label.clone() } else { node_title(p, &n.id, &n.shape) };
         let mut right_room = if is_output { 70.0 } else { 26.0 } * z;
@@ -1996,6 +2004,82 @@ fn node_menu(p: &TerrainPanel, handle: &egui::Response, n: &Placed, is_output: b
 }
 
 /// A node's cost in a few characters: `340 ms · 12 MB`.
+/// The family's mark at the top of a node's card: two rows of crisp
+/// squares of its colour across the header, over a soft tint of it; inset from the card's edges and corners, inside its
+/// border. `sweep`: where a light passing along the rows is.
+#[allow(clippy::too_many_arguments)]
+fn header_mark(painter: &Painter, rect: Rect, round: f32, border: f32, z: f32, pal: &Palette, family: Color32, sweep: Option<f32>) {
+    let inner = rect.shrink(border);
+    let cell = (3.0 * z).max(2.0).round();
+    let gap = z.max(1.0).round();
+    let pitch = cell + gap;
+    let pad = (5.0 * z).max(round - border);
+    let cols = ((inner.width() - 2.0 * pad + gap) / pitch).floor().max(0.0) as usize;
+    let left = (inner.left() + (inner.width() - (cols as f32 * pitch - gap)) / 2.0).round();
+    let top = (inner.top() + 5.0 * z).round();
+    if !pal.high {
+        // A soft tint of the family behind the pixels, fading downwards.
+        let r = (round - border).max(0.0);
+        let strong = family.gamma_multiply(if pal.dark { 0.30 } else { 0.20 });
+        let cap = Rect::from_min_size(inner.min, vec2(inner.width(), r));
+        painter.rect_filled(cap, egui::CornerRadius { nw: r as u8, ne: r as u8, sw: 0, se: 0 }, strong);
+        let fade = Rect::from_min_max(pos2(inner.left(), inner.top() + r), pos2(inner.right(), rect.top() + HEADER * z));
+        let mut mesh = egui::Mesh::default();
+        mesh.colored_vertex(fade.left_top(), strong);
+        mesh.colored_vertex(fade.right_top(), strong);
+        mesh.colored_vertex(fade.right_bottom(), Color32::TRANSPARENT);
+        mesh.colored_vertex(fade.left_bottom(), Color32::TRANSPARENT);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        painter.add(mesh);
+    }
+    // Two full rows; on the selected node a light passes along them.
+    for row in 0..2 {
+        for x in 0..cols {
+            let at = pos2(left + x as f32 * pitch, top + row as f32 * pitch);
+            let lit = sweep.map_or(0.0, |s| {
+                let u = (x as f32 + 0.5) / cols.max(1) as f32;
+                let d = (u - (s * 1.4 - 0.2)) / 0.09;
+                (-d * d).exp()
+            });
+            let c = if lit > 0.01 { theme::mix(family, Color32::WHITE, 0.65 * lit) } else { family };
+            painter.rect_filled(Rect::from_min_size(at, Vec2::splat(cell)), 0.0, c);
+        }
+    }
+}
+
+/// How long a sweep takes to cross the band, and how often one starts.
+const SWEEP_PASS: f64 = 0.8;
+const SWEEP_EVERY: f64 = 2.0;
+
+#[cfg(test)]
+thread_local! {
+    /// The time the sweep is drawn at, for the renders.
+    pub static SWEEP_AT: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Where the sweep is along the selected node's band (0 to 1), if one is
+/// passing; asks for the next frame it needs. Never with reduce motion.
+fn sweep(ui: &Ui) -> Option<f32> {
+    let ctx = ui.ctx();
+    #[cfg(test)]
+    if let Some(at) = SWEEP_AT.with(|t| t.get()) {
+        return (at < SWEEP_PASS).then_some((at / SWEEP_PASS) as f32);
+    }
+    if theme::reduce_motion(ctx) {
+        return None;
+    }
+    let now = ui.input(|i| i.time);
+    let into = now.rem_euclid(SWEEP_EVERY);
+    if into < SWEEP_PASS {
+        ctx.request_repaint();
+        Some((into / SWEEP_PASS) as f32)
+    } else {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(SWEEP_EVERY - into));
+        None
+    }
+}
+
 pub fn cost_text(ms: f64, bytes: u64) -> String {
     let time = if ms >= 1000.0 { format!("{:.1} s", ms / 1000.0) } else { format!("{:.0} ms", ms.max(1.0)) };
     let mb = bytes as f64 / (1u64 << 20) as f64;
