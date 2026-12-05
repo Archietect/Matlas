@@ -424,10 +424,10 @@ fn the_building_tool_changes_one_building() {
         _ => Vec::new(),
     };
     let piece = |h: &Harness<'_, MassifApp>| crate::building_tool::find(&h.state().doc, key).map(|(_, p)| p.clone());
-    // R over the map: turned a quarter, about its middle.
+    // Shift R over the map: turned a quarter, about its middle.
     h.event(egui::Event::PointerMoved(at));
     h.step();
-    h.key_press(egui::Key::R);
+    h.key_press_modifiers(Modifiers::SHIFT, egui::Key::R);
     h.run_steps(2);
     settle(&mut h, 120);
     assert_eq!(edits(&h).first().map(|e| e.turn), Some(1), "turned");
@@ -530,4 +530,75 @@ fn a_selected_village_keeps_the_frame_light() {
         h.render().unwrap().save(dir.join("structures-walled-village-close.png")).unwrap();
     }
     let _ = std::fs::remove_dir_all(&packs);
+}
+
+/// Tool Settings ▸ Structures picks from cards, each the structure's
+/// picture over its name, the one in hand in the accent; R over the map
+/// turns the structure in hand a quarter, Shift R back (MASSIF_SNAPSHOT_DIR:
+/// the cards light and dark, and the outline turned).
+#[test]
+fn the_structure_picker_shows_cards_and_r_turns() {
+    let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+    let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from);
+    for (theme, tag) in [(ThemeChoice::Light, "light"), (ThemeChoice::Dark, "dark")] {
+        let mut h = harness_with(theme, ppp);
+        h.run_steps(5);
+        let real = dir.as_ref().and_then(|_| massif_assets::find_jars().into_iter().next()).and_then(|j| massif_structures::Library::open(&j.path, &j.version, &[]).ok());
+        h.state_mut().tools.structure.rt.set_library(std::sync::Arc::new(real.unwrap_or_else(massif_structures::testing::village)));
+        if let Some(Ok(cat)) = dir.as_ref().and_then(|_| massif_assets::load_newest()) {
+            h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(cat));
+        }
+        h.get_by_label("Structures").click();
+        h.run_steps(3);
+        h.state_mut().tools.structure.village = false;
+        h.run_steps(3);
+        // A card clicked: that structure in hand.
+        h.get_by_label("Igloo").scroll_to_me();
+        h.run_steps(3);
+        h.get_by_label("Igloo").click();
+        h.run_steps(3);
+        assert_eq!(h.state().tools.structure.kind, "igloo");
+        assert!(!h.state().tools.structure.village);
+        let t0 = std::time::Instant::now();
+        while dir.is_some() && t0.elapsed().as_secs() < 60 {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            if crate::structure_pictures::idle() && t0.elapsed().as_millis() > 500 {
+                break;
+            }
+        }
+        h.run_steps(4);
+        if let Some(dir) = &dir {
+            h.render().unwrap().save(dir.join(format!("structure-picker-{tag}-{ppp}x.png"))).unwrap();
+        }
+        if theme == ThemeChoice::Light {
+            continue;
+        }
+        // Shift R over the map: a quarter clockwise, Alt Shift R back; R
+        // still turns the light.
+        h.state_mut().tools.structure.turn = Some(0);
+        look(&mut h, 0.0, 0.0, 10.0);
+        let at = map(&h).screen_of(0.0, 0.0);
+        h.event(egui::Event::PointerMoved(at));
+        h.step();
+        let light = h.state().settings.light;
+        h.key_press_modifiers(Modifiers::SHIFT, egui::Key::R);
+        h.run_steps(2);
+        assert_eq!(h.state().tools.structure.turn, Some(1), "turned clockwise");
+        h.key_press_modifiers(Modifiers::SHIFT, egui::Key::R);
+        h.run_steps(2);
+        assert_eq!(h.state().tools.structure.turn, Some(2));
+        assert_eq!(h.state().settings.light, light, "Shift R turns the structure, not the light");
+        h.key_press_modifiers(Modifiers::SHIFT | Modifiers::ALT, egui::Key::R);
+        h.run_steps(2);
+        assert_eq!(h.state().tools.structure.turn, Some(1), "Alt Shift R turns it back");
+        h.key_press(egui::Key::R);
+        h.run_steps(2);
+        assert_eq!(h.state().tools.structure.turn, Some(1), "R leaves the structure");
+        assert_ne!(h.state().settings.light, light, "R turns the light");
+        settle(&mut h, 30);
+        if let Some(dir) = &dir {
+            h.render().unwrap().save(dir.join(format!("structure-turned-{tag}-{ppp}x.png"))).unwrap();
+        }
+    }
 }

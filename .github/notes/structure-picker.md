@@ -1,0 +1,3 @@
+**Structures are picked from cards, and Shift R turns them**
+
+Tool Settings ▸ Structures shows each structure as a card with its picture and name, in the same foldable sections as before, the villages, ruined portals, Nether fossil and buried treasure included; the one in hand is in the accent colour. While a structure is in hand, Shift R over the map turns it a quarter clockwise and Alt Shift R the other way: its outline turns at once, and Turn in Tool Settings follows. The Building tool turns the building selected with the same keys, and R keeps turning the map's light. Both keys can be changed in Settings ▸ Keys.

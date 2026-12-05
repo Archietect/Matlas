@@ -298,6 +298,10 @@ pub enum Action {
     Turn90,
     LightRight,
     LightLeft,
+    /// The structure in hand, or the building selected, a quarter
+    /// clockwise; and back.
+    ObjectTurn,
+    ObjectTurnBack,
     Pan,
     SelectAll,
     Deselect,
@@ -348,7 +352,7 @@ impl Action {
         list.extend(tools().into_iter().map(Tool));
         list.extend((1..=10).map(Intensity));
         list.extend([BrushSmaller, BrushLarger, TurnLeft, TurnRight, TurnReset, Turn30, Turn45, Turn90]);
-        list.extend([Pan, MapZoomIn, MapZoomOut, MapZoomReset, MapFit, LayerUp, LayerDown, LightRight, LightLeft, SelectAll, Deselect, InvertSelection, SelectAdd, SelectSubtract]);
+        list.extend([Pan, MapZoomIn, MapZoomOut, MapZoomReset, MapFit, LayerUp, LayerDown, LightRight, LightLeft, ObjectTurn, ObjectTurnBack, SelectAll, Deselect, InvertSelection, SelectAdd, SelectSubtract]);
         list.extend([FlyForward, FlyBack, FlyLeft, FlyRight, FlyUp, FlyDown, FlyFaster]);
         list.extend([WalkForward, WalkBack, WalkLeft, WalkRight, Jump, Sneak, Sprint, LookLeft, LookRight, LookUp, LookDown, ReleaseMouse, Ghost]);
         list
@@ -387,6 +391,8 @@ impl Action {
             Turn90 => "brush.turn_90",
             LightRight => "map.light_right",
             LightLeft => "map.light_left",
+            ObjectTurn => "map.object_turn",
+            ObjectTurnBack => "map.object_turn_back",
             Pan => "map.pan",
             SelectAll => "select.all",
             Deselect => "select.none",
@@ -429,7 +435,7 @@ impl Action {
             NewWorld | Open | Save | SaveAs | Export | Undo | Redo | Settings | Help | Quit | FullScreen | UiZoomIn | UiZoomOut | UiZoomReset | MaximizeArea | Delete | Cancel => Area::General,
             Tool(_) => Area::Tools,
             Intensity(_) | BrushSmaller | BrushLarger | TurnLeft | TurnRight | TurnReset | Turn30 | Turn45 | Turn90 => Area::Brushes,
-            LightRight | LightLeft | Pan | SelectAll | Deselect | InvertSelection | SelectAdd | SelectSubtract | MapZoomIn | MapZoomOut | MapZoomReset | MapFit | LayerUp | LayerDown => Area::Map,
+            LightRight | LightLeft | ObjectTurn | ObjectTurnBack | Pan | SelectAll | Deselect | InvertSelection | SelectAdd | SelectSubtract | MapZoomIn | MapZoomOut | MapZoomReset | MapFit | LayerUp | LayerDown => Area::Map,
             FlyForward | FlyBack | FlyLeft | FlyRight | FlyDown | FlyUp | FlyFaster => Area::View3d,
             WalkForward | WalkBack | WalkLeft | WalkRight | Jump | Sneak | Sprint | LookLeft | LookRight | LookUp | LookDown | ReleaseMouse | Ghost => Area::Player,
         }
@@ -496,6 +502,8 @@ impl Action {
             Turn90 => tr!("Turn 90°"),
             LightRight => tr!("Turn the light right"),
             LightLeft => tr!("Turn the light left"),
+            ObjectTurn => tr!("Turn the structure or building clockwise"),
+            ObjectTurnBack => tr!("Turn the structure or building counter-clockwise"),
             Pan => tr!("Move the map (hold, drag)"),
             SelectAll => tr!("Select all"),
             Deselect => tr!("Deselect"),
@@ -614,6 +622,8 @@ impl Action {
             Turn90 => vec![alt(Key::Num9)],
             LightRight => vec![k(Key::R)],
             LightLeft => vec![k(Key::L)],
+            ObjectTurn => vec![Chord::with(Mods::SHIFT, Key::R)],
+            ObjectTurnBack => vec![Chord::with(Mods { alt: true, shift: true, ..Mods::NONE }, Key::R)],
             Pan => vec![k(Key::Space)],
             SelectAll => vec![c(Key::A)],
             Deselect => vec![c(Key::D)],
@@ -976,6 +986,7 @@ mod tests {
         assert_eq!(ids(Action::Intensity(10)), ["0"]);
         assert_eq!(ids(Action::TurnLeft), ["OpenBracket", "Alt+Minus"]);
         assert_eq!(ids(Action::LightRight), ["R"]);
+        assert_eq!(ids(Action::ObjectTurn), ["Shift+R"]);
         assert_eq!(ids(Action::Pan), ["Space"]);
         assert_eq!(ids(Action::SelectAdd), ["Shift", "Cmd"]);
         assert_eq!(ids(Action::FlyUp), ["E", "PageUp"]);

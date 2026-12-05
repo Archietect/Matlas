@@ -90,7 +90,12 @@ pub fn change(doc: &Document, tools: &mut ToolState, key: [i32; 2], what: &str, 
 
 /// Turn building `key` a quarter turn clockwise.
 pub fn turn(doc: &Document, tools: &mut ToolState, key: [i32; 2]) -> Feedback {
-    change(doc, tools, key, tr!("Turning it…"), |e| e.turn = (e.turn + 1) % 4)
+    turn_by(doc, tools, key, 1)
+}
+
+/// Turns the building `turns` quarters clockwise (3: one back).
+pub fn turn_by(doc: &Document, tools: &mut ToolState, key: [i32; 2], turns: u8) -> Feedback {
+    change(doc, tools, key, tr!("Turning it…"), move |e| e.turn = (e.turn + turns) % 4)
 }
 
 /// Take building `key` away.

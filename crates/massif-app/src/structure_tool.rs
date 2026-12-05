@@ -990,7 +990,7 @@ fn village_controls(ui: &mut Ui, id: &str, size: &mut VillageSize, houses: &mut 
 /// The settings of the tool, in Tool Settings: what a click places (a
 /// village of a theme, or one of the game's structures) and how, then the
 /// structure selected on the map.
-pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
+pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogue: Option<Arc<massif_assets::Catalogue>>) {
     use crate::panels::{hint, section};
     use crate::widgets::{button, checkbox, combo, row, well};
     // The one selected on the map.
@@ -1101,7 +1101,7 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
             tools.structure.village = false;
         }
     } else {
-        structure_list(ui, tools);
+        structure_list(ui, tools, catalogue);
     }
 
     // How: the settings of what a click places.
@@ -1285,7 +1285,7 @@ pub fn list_sections() -> Arc<Vec<ListSection>> {
         return list;
     }
     let mut out = Vec::new();
-    for (group, title) in [(Group::Surface, tn!("On the land")), (Group::Water, tn!("In the water")), (Group::Underground, tn!("Underground")), (Group::Nether, tn!("From the Nether"))] {
+    for (group, title) in [(Group::Villages, tn!("Villages")), (Group::Surface, tn!("On the land")), (Group::Water, tn!("In the water")), (Group::Underground, tn!("Underground")), (Group::Nether, tn!("From the Nether"))] {
         let game = KINDS.iter().filter(|k| k.group == group).collect();
         out.push(ListSection { key: format!("game:{title}"), icon: Icon::Castle, title: crate::i18n::tr_name(title).to_owned(), game, files: Vec::new(), own: None });
     }
@@ -1326,7 +1326,7 @@ pub fn refresh_list() {
 /// What a click places, in sections the user orders and folds: the
 /// game's structures, each structures package installed from the
 /// Workshop, the user's own schematics; then the commands for these.
-fn structure_list(ui: &mut Ui, tools: &mut ToolState) {
+fn structure_list(ui: &mut Ui, tools: &mut ToolState, catalogue: Option<Arc<massif_assets::Catalogue>>) {
     use crate::asset_sections::{Header, header};
     use crate::panels::hint;
     use crate::widgets::{button, well};
@@ -1345,35 +1345,37 @@ fn structure_list(ui: &mut Ui, tools: &mut ToolState) {
             continue;
         }
         let lib = tools.structure.rt.library();
-        well(ui, |ui| {
-            for k in &sec.game {
-                let on = !tools.structure.village && tools.structure.schematic.is_none() && k.id == tools.structure.kind;
-                // Greyed out when the game chosen is older than it.
-                if let Some(lib) = lib.as_ref().filter(|l| !vanilla::in_game(l, k)) {
-                    let why = match vanilla::since(k) {
-                        Some(since) => tr!("Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.", version = lib.version.clone(), since),
-                        None => tr!("Not in Minecraft {version}, the game chosen in Blocks.", version = lib.version.clone()),
-                    };
-                    ui.add_enabled(false, egui::Button::selectable(on, crate::i18n::tr_name(k.name)).frame_when_inactive(false).truncate()).on_disabled_hover_text(why);
-                    continue;
-                }
-                if ui.add(egui::Button::selectable(on, crate::i18n::tr_name(k.name)).frame_when_inactive(false).truncate()).clicked() {
-                    tools.structure.village = false;
+        let version = lib.as_ref().map(|l| l.version.clone()).unwrap_or_default();
+        // A card for each: its picture (as the Asset Library's) and name.
+        let mut cards: Vec<PickCard> = Vec::new();
+        for k in &sec.game {
+            let on = !tools.structure.village && tools.structure.schematic.is_none() && k.id == tools.structure.kind;
+            let picture = lib.as_ref().and_then(|l| crate::structure_pictures::picture(ui.ctx(), &format!("game:{version}:{}", k.id), || Some(crate::structure_pictures::Subject::Game { kind: k, library: l.clone() }), catalogue.clone()));
+            // Greyed out when the game chosen is older than it.
+            let why = lib.as_ref().filter(|l| !vanilla::in_game(l, k)).map(|l| match vanilla::since(k) {
+                Some(since) => tr!("Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.", version = l.version.clone(), since),
+                None => tr!("Not in Minecraft {version}, the game chosen in Blocks.", version = l.version.clone()),
+            });
+            cards.push(PickCard { picture, icon: Icon::Castle, name: crate::i18n::tr_name(k.name).to_owned(), on, why, pick: Pick::Game(k.id) });
+        }
+        for f in &sec.files {
+            let on = !tools.structure.village && tools.structure.schematic.as_ref() == Some(f);
+            let stamp = std::fs::metadata(f).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            let picture = crate::structure_pictures::picture(ui.ctx(), &format!("file:{}:{stamp}", f.display()), || Some(crate::structure_pictures::Subject::File(f.clone())), catalogue.clone());
+            cards.push(PickCard { picture, icon: Icon::Box, name: schematic_name(f), on, why: None, pick: Pick::File(f.clone()) });
+        }
+        if cards.is_empty() {
+            well(ui, |ui| hint(ui, tr!("No schematics here yet.")));
+        } else if let Some(pick) = card_grid(ui, &cards) {
+            tools.structure.village = false;
+            match pick {
+                Pick::Game(id) => {
                     tools.structure.schematic = None;
-                    tools.structure.kind = k.id.to_owned();
+                    tools.structure.kind = id.to_owned();
                 }
+                Pick::File(f) => tools.structure.schematic = Some(f),
             }
-            for f in &sec.files {
-                let on = !tools.structure.village && tools.structure.schematic.as_ref() == Some(f);
-                if ui.add(egui::Button::selectable(on, schematic_name(f)).frame_when_inactive(false).truncate()).clicked() {
-                    tools.structure.village = false;
-                    tools.structure.schematic = Some(f.clone());
-                }
-            }
-            if sec.game.is_empty() && sec.files.is_empty() {
-                hint(ui, tr!("No schematics here yet."));
-            }
-        });
+        }
     }
     ui.horizontal_wrapped(|ui| {
         if button(ui, theme::with_icon(Icon::LayoutGrid, tr!("Asset Library…"))).on_hover_text(tr!("Order, hide and rename these sections")).clicked() {
@@ -1400,6 +1402,93 @@ fn structure_list(ui: &mut Ui, tools: &mut ToolState) {
         refresh_list();
         tools.structure.rt.say(n);
     }
+}
+
+/// What a card of the Structure tool's list picks.
+#[derive(Clone)]
+enum Pick {
+    Game(&'static str),
+    File(PathBuf),
+}
+
+/// A card of the Structure tool's list.
+struct PickCard {
+    picture: Option<egui::TextureId>,
+    icon: Icon,
+    name: String,
+    /// The one in hand.
+    on: bool,
+    /// Why it cannot be picked, if so.
+    why: Option<String>,
+    pick: Pick,
+}
+
+/// The cards in rows as many as the width holds, each its picture over
+/// its name; the one in hand in the accent. What is clicked.
+fn card_grid(ui: &mut Ui, cards: &[PickCard]) -> Option<Pick> {
+    let pal = theme::Palette::of(ui);
+    const GAP: f32 = 6.0;
+    const PAD: f32 = 6.0;
+    const NAME: f32 = 26.0;
+    let width = ui.available_width();
+    let cols = (((width + GAP) / (76.0 + GAP)).floor() as usize).max(1);
+    let w = ((width - GAP * (cols - 1) as f32) / cols as f32).floor();
+    let h = w + NAME;
+    let mut picked = None;
+    for row in cards.chunks(cols) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
+            for c in row {
+                let enabled = c.why.is_none();
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+                let fill = if c.on {
+                    theme::mix(pal.header, pal.accent, 0.16)
+                } else if resp.hovered() && enabled {
+                    theme::mix(pal.header, pal.text, 0.05)
+                } else {
+                    pal.header
+                };
+                let stroke = if c.on { egui::Stroke::new(1.5, pal.accent) } else { egui::Stroke::new(1.0, pal.border) };
+                ui.painter().rect(rect, theme::TILE_RADIUS, fill, stroke, egui::StrokeKind::Inside);
+                let pic = egui::Rect::from_min_size(rect.min + egui::vec2(PAD, PAD), egui::vec2(w - 2.0 * PAD, w - 2.0 * PAD));
+                let tint = if enabled { egui::Color32::WHITE } else { egui::Color32::from_white_alpha(90) };
+                match c.picture {
+                    Some(tex) => {
+                        ui.painter().image(tex, pic, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), tint);
+                    }
+                    None => {
+                        ui.painter().text(pic.center(), egui::Align2::CENTER_CENTER, theme::glyph(c.icon), egui::FontId::proportional(22.0), pal.weak);
+                    }
+                }
+                let name = egui::Rect::from_min_max(egui::pos2(rect.left() + PAD, pic.bottom()), egui::pos2(rect.right() - PAD, rect.bottom() - PAD));
+                let ink = if !enabled { pal.weak } else if c.on { pal.accent } else { pal.text };
+                let galley = ui.painter().layout(c.name.clone(), egui::FontId::proportional(11.0), ink, f32::INFINITY);
+                let text = if galley.size().x > name.width() {
+                    let mut job = egui::text::LayoutJob::simple_singleline(c.name.clone(), egui::FontId::proportional(11.0), ink);
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(name.width());
+                    ui.painter().layout_job(job)
+                } else {
+                    galley
+                };
+                ui.painter().galley(egui::pos2(name.center().x - text.size().x / 2.0, name.center().y - text.size().y / 2.0), text, ink);
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, c.on, &c.name));
+                let resp = match &c.why {
+                    Some(why) => resp.on_hover_text(why),
+                    None if galley_cut(&c.name, w - 2.0 * PAD, ui) => resp.on_hover_text(&c.name),
+                    None => resp,
+                };
+                if resp.clicked() {
+                    picked = Some(c.pick.clone());
+                }
+            }
+        });
+    }
+    picked
+}
+
+/// Whether `name` is cut short at `width`.
+fn galley_cut(name: &str, width: f32, ui: &Ui) -> bool {
+    ui.painter().layout_no_wrap(name.to_owned(), egui::FontId::proportional(11.0), egui::Color32::WHITE).size().x > width
 }
 
 /// Copy schematics into the user's structures folder, under names not

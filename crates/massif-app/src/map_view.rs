@@ -1792,18 +1792,34 @@ impl MapView {
         {
             *feedback = crate::structure_tool::remove(doc, tools, id).or(feedback.take());
         }
-        // The Building tool's keys over the map: R turns the building
-        // selected, Delete takes it away.
+        // Shift R over the map turns the structure in hand, or the building
+        // selected, a quarter clockwise; Alt Shift R the other way. A
+        // structure's outline turns at once, and Turn with it.
+        if response.hovered() && matches!(tools.tool, Tool::Structure | Tool::Building) {
+            let ctx = ui.ctx().clone();
+            let turns = if crate::keymap::take(&ctx, crate::keymap::Action::ObjectTurn).is_some() {
+                1
+            } else if crate::keymap::take(&ctx, crate::keymap::Action::ObjectTurnBack).is_some() {
+                3
+            } else {
+                0
+            };
+            if turns > 0 && tools.tool == Tool::Structure && tools.structure.selected.is_none() {
+                tools.structure.turn = Some((tools.structure.turn.unwrap_or(0) + turns) % 4);
+                ctx.request_repaint();
+            } else if turns > 0 && tools.tool == Tool::Building && let Some(key) = tools.building.selected {
+                *feedback = crate::building_tool::turn_by(doc, tools, key, turns).or(feedback.take());
+            }
+        }
+        // The Building tool's Delete over the map takes the building selected
+        // away.
         if tools.tool == Tool::Building
             && response.hovered()
             && let Some(key) = tools.building.selected
             && ui.ctx().memory(|m| m.focused().is_none())
+            && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
         {
-            if ui.input(|i| i.key_pressed(egui::Key::R) && i.modifiers.is_none()) {
-                *feedback = crate::building_tool::turn(doc, tools, key).or(feedback.take());
-            } else if ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) {
-                *feedback = crate::building_tool::remove(doc, tools, key).or(feedback.take());
-            }
+            *feedback = crate::building_tool::remove(doc, tools, key).or(feedback.take());
         }
         // A building dragged follows the pointer; let go, it moves there.
         if crate::building_tool::dragging(tools) {

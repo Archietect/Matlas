@@ -217,11 +217,15 @@ pub fn picture(ctx: &egui::Context, key: &str, subject: impl FnOnce() -> Option<
     }
     match q.state.get_mut(key) {
         Some(State::Done(img)) => {
-            let img = img.take()?;
-            let t = ctx.load_texture(format!("structure {key}"), img, egui::TextureOptions::LINEAR);
-            let tid = t.id();
-            ctx.data_mut(|d| d.insert_temp(id, t));
-            return Some(tid);
+            // Given to another context already (a window of its own): made
+            // again for this one.
+            if let Some(img) = img.take() {
+                let t = ctx.load_texture(format!("structure {key}"), img, egui::TextureOptions::LINEAR);
+                let tid = t.id();
+                ctx.data_mut(|d| d.insert_temp(id, t));
+                return Some(tid);
+            }
+            q.state.remove(key);
         }
         Some(State::Waiting) => return None,
         None => {}

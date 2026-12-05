@@ -2038,7 +2038,7 @@ The **Structures** tool (Decor group) places villages and the game's own structu
 
 Click a structure placed to select it: drag it to move it, drag its corners to resize a village, change its theme, seed, roads, walls and density in Tool Settings; the right button takes it away. Villages lay their roads into the land, level their plots and can be walled.
 
-The **Building** tool changes one building of a village placed from a pack: a click selects it (its outline, handles and name on the map, its picture, file and size in Tool Settings), a drag moves it and lays a path from its door to the nearest road, **R** turns it a quarter, **Delete** takes it away (a farm with its field), and Tool Settings puts another building of the pack in its place from a menu of pictures seen from above, draws another of its type, or puts it back as drawn. Each change is one step to undo and is kept with the village when it is built again.
+The **Building** tool changes one building of a village placed from a pack: a click selects it (its outline, handles and name on the map, its picture, file and size in Tool Settings), a drag moves it and lays a path from its door to the nearest road, **Shift + R** turns it a quarter (**Alt + Shift + R** back), **Delete** takes it away (a farm with its field), and Tool Settings puts another building of the pack in its place from a menu of pictures seen from above, draws another of its type, or puts it back as drawn. Each change is one step to undo and is kept with the village when it is built again.
 
 The whole story, with every setting, is in [Structures and villages](structures.md); [Village packs](village-packs.md) says how to make a pack of your own builds.
 
