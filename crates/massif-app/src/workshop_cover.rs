@@ -1081,31 +1081,28 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
             // The picture is the card's backdrop (see `backdrop`).
         }
         Kind::GraphTemplate if data.is_some_and(|d| !d.palettes.is_empty()) => {
-            // A pack of palettes: a column for each, side by side, all as
-            // tall, shared evenly between the palette's colours.
+            // A pack of palettes: a column for each, side by side and
+            // touching, all as tall, shared evenly between the palette's
+            // colours; one square-cornered block in a hairline frame.
             let rows = &data.expect("palettes").palettes;
             let margin = (96.0 * s).max(14.0);
             let n = rows.len() as f32;
-            let gap = margin * 0.6;
             let (top, bottom) = (rect.top() + margin, rect.bottom() - margin * 0.5);
             let right = rect.right() - margin;
-            let wide = (rect.width() * 0.3).min((bottom - top) * 0.42 * n + gap * (n - 1.0));
-            let col = (wide - gap * (n - 1.0)) / n;
-            // Each its own tile, well apart from the next.
-            let radius = (theme::TILE_RADIUS as f32).min(col / 3.0);
+            let wide = (rect.width() * 0.3).min((bottom - top) * 0.42 * n);
+            let col = wide / n;
+            let block = Rect::from_min_max(pos2(right - wide, top), pos2(right, bottom));
             for (k, colours) in rows.iter().enumerate() {
-                let x = right - wide + k as f32 * (col + gap);
-                let column = Rect::from_min_max(pos2(x, top), pos2(x + col, bottom));
-                let step = column.height() / colours.len() as f32;
+                let x = block.left() + k as f32 * col;
+                let x1 = if k + 1 == rows.len() { right } else { x + col + 0.5 };
+                let step = block.height() / colours.len() as f32;
                 let last = colours.len() - 1;
                 for (i, c) in colours.iter().enumerate() {
-                    let band = Rect::from_min_max(pos2(column.left(), top + i as f32 * step), pos2(column.right(), if i == last { bottom } else { top + (i + 1) as f32 * step + 0.5 }));
-                    let r = radius as u8;
-                    let corners = egui::CornerRadius { nw: if i == 0 { r } else { 0 }, ne: if i == 0 { r } else { 0 }, sw: if i == last { r } else { 0 }, se: if i == last { r } else { 0 } };
-                    p.rect_filled(band, corners, *c);
+                    let y1 = if i == last { bottom } else { top + (i + 1) as f32 * step + 0.5 };
+                    p.rect_filled(Rect::from_min_max(pos2(x, top + i as f32 * step), pos2(x1, y1)), 0.0, *c);
                 }
-                p.rect_stroke(column, radius, Stroke::new(1.0, ink.chip_line), egui::StrokeKind::Inside);
             }
+            p.rect_stroke(block, 0.0, Stroke::new(1.0, ink.chip_line), egui::StrokeKind::Inside);
         }
         Kind::Map => {
             let area = Rect::from_min_max(at(500.0, -60.0), at(1260.0, 700.0));
