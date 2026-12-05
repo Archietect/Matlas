@@ -203,6 +203,9 @@ type LayoutKey = (String, u64, Option<u8>, Option<i32>);
 #[derive(Default)]
 struct Inner {
     library: Option<Arc<Library>>,
+    /// The game jar and mods the library is read (or being read) from;
+    /// none for a library set by hand (the tests').
+    source: Option<(Option<PathBuf>, Vec<PathBuf>)>,
     loading: bool,
     error: Option<String>,
     /// A click to build at, and the structure it takes the place of, if
@@ -237,18 +240,28 @@ impl Runtime {
     pub fn set_library(&self, lib: Arc<Library>) {
         let mut inner = self.lock();
         inner.library = Some(lib);
+        inner.source = None;
         inner.error = None;
     }
 
     /// Read the game's structures (from `jar`, or the newest game found,
-    /// with the mods' `mods`), once, on another thread.
+    /// with the mods' `mods`) on another thread, once for each game and
+    /// mods: choosing another game in the settings reads it again.
     pub fn ensure_library(&self, ctx: &egui::Context, jar: Option<PathBuf>, mods: Vec<PathBuf>) {
+        let key = (jar.clone(), mods.clone());
         {
             let mut inner = self.lock();
+            if inner.source.as_ref().is_some_and(|s| *s != key) {
+                inner.library = None;
+                inner.error = None;
+                inner.loading = false;
+                inner.layout = None;
+            }
             if inner.library.is_some() || inner.loading || inner.error.is_some() {
                 return;
             }
             inner.loading = true;
+            inner.source = Some(key.clone());
         }
         let rt = self.clone();
         let ctx = ctx.clone();
@@ -264,6 +277,10 @@ impl Runtime {
                 None => Err(tr!("No Minecraft installation was found: the structures are read from your own game. Install it with the launcher, or choose its jar in Blocks.").to_owned()),
             };
             let mut inner = rt.lock();
+            if inner.source.as_ref() != Some(&key) {
+                // Another game was chosen meanwhile: its own read stands.
+                return;
+            }
             inner.loading = false;
             match result {
                 Ok(lib) => inner.library = Some(lib),
@@ -1902,4 +1919,35 @@ impl VillageSettings {
 pub fn village_click(doc: &mut Document, tools: &mut ToolState, x: i32, z: i32) -> Feedback {
     tools.structure.village = true;
     click(doc, tools, x, z, false)
+}
+
+#[cfg(test)]
+mod reload_tests {
+    use super::*;
+
+    /// Choosing another game in the settings reads its structures again:
+    /// the library read from jar A does not stay once jar B is asked for.
+    #[test]
+    fn another_game_reads_the_structures_again() {
+        let rt = Runtime::default();
+        let a = (Some(PathBuf::from("/no/such/a.jar")), Vec::new());
+        {
+            let mut inner = rt.lock();
+            inner.library = None;
+            inner.error = Some("read from A".into());
+            inner.source = Some(a.clone());
+        }
+        let ctx = egui::Context::default();
+        // The same game: nothing to do.
+        rt.ensure_library(&ctx, a.0.clone(), a.1.clone());
+        assert!(!rt.lock().loading);
+        assert_eq!(rt.lock().error.as_deref(), Some("read from A"));
+        // Another game: what was read from A goes, and B is read.
+        let b = PathBuf::from("/no/such/b.jar");
+        rt.ensure_library(&ctx, Some(b.clone()), Vec::new());
+        let inner = rt.lock();
+        assert!(inner.error.as_deref() != Some("read from A"));
+        assert!(inner.loading || inner.library.is_some() || inner.error.is_some());
+        assert_eq!(inner.source, Some((Some(b), Vec::new())));
+    }
 }
