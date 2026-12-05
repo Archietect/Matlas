@@ -1270,6 +1270,17 @@ fn a_folded_group_opens_only_under_a_resting_wire() {
     assert!(p.search.is_none() && p.group_pick.is_none(), "no search or list opened");
 }
 
+/// A node's Seed in Node Properties: a number and a dice, no slider
+/// (MASSIF_SNAPSHOT_DIR renders it).
+#[test]
+fn a_seed_setting_is_a_number_with_a_dice() {
+    let (Some(dir), Some(gpu)) = (snapshot_dir(), Gpu::headless()) else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    render_editor(&dir, "props-seed-dark", egui::Theme::Dark, 2.0, engine, mountain_graph(), |p| {
+        p.selected = vec!["m".to_owned()];
+    });
+}
+
 /// A folded group of the Map Output keeps its connected inputs in sight,
 /// under its header, so the wires reaching them still end on a socket; the
 /// rest stay hidden until it opens (MASSIF_SNAPSHOT_DIR renders it).

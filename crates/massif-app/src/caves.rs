@@ -147,10 +147,7 @@ pub fn layer_editor(ui: &mut Ui, def: &mut CaveDef, (lo, hi): (i32, i32)) -> boo
     ui.add_space(6.0);
     well(ui, |ui| {
         row(ui, tr!("Seed"), |ui| {
-            if ui.small_button(theme::glyph(Icon::Dices).to_string()).on_hover_text(tr!("Another seed")).clicked() {
-                def.seed = def.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345) % 1_000_000;
-            }
-            ui.add(Field::new(&mut def.seed, 0..=999_999));
+            crate::widgets::seed(ui, &mut def.seed, 999_999, 120.0);
         });
     });
     *def != before

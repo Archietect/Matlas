@@ -27,6 +27,7 @@ pub struct Field<'a> {
     clamping: SliderClamping,
     formatter: Option<Formatter<'a>>,
     parser: Option<Parser<'a>>,
+    track: bool,
 }
 
 impl<'a> Field<'a> {
@@ -48,7 +49,15 @@ impl<'a> Field<'a> {
             clamping: SliderClamping::Always,
             formatter: None,
             parser: None,
+            track: true,
         }
+    }
+
+    /// Without a track: a number only typed or dragged, for what is not a
+    /// quantity along a range (a seed).
+    pub fn no_track(mut self) -> Self {
+        self.track = false;
+        self
     }
 
     /// Written after the value: units.
@@ -150,6 +159,24 @@ impl<'a> Field<'a> {
         let s = if self.suffix.trim().is_empty() { s } else { s.trim_end_matches(self.suffix.trim()).trim() };
         parse_number(s, self.integer)
     }
+}
+
+/// A seed: a number typed in (no track: a seed is not a quantity to
+/// slide), after a dice that draws another. Whether it changed.
+pub fn seed<N: Numeric>(ui: &mut Ui, value: &mut N, most: N, width: f32) -> bool {
+    let mut changed = false;
+    if ui.small_button(theme::glyph(Icon::Dices).to_string()).on_hover_text(tr!("Another seed")).clicked() {
+        *value = N::from_f64(next_seed(value.to_f64(), most.to_f64()));
+        changed = true;
+    }
+    changed |= ui.add(Field::new(value, N::from_f64(0.0)..=most).no_track().max_decimals(0).clamping(SliderClamping::Never).width(width)).changed();
+    changed
+}
+
+/// The seed the dice draws after `v`, 0 to `most`.
+pub fn next_seed(v: f64, most: f64) -> f64 {
+    let (v, m) = (v.max(0.0) as u64, most.max(0.0) as u64 + 1);
+    (v.wrapping_mul(2_654_435_761).wrapping_add(97) % m) as f64
 }
 
 /// A number as people type one: `12.5`, `12,5` (a comma for the decimal
@@ -479,7 +506,7 @@ impl Field<'_> {
         let value_w = (widest + 2.0).max(column).max(VALUE_MIN).min(inner.width());
         let value_rect = Rect::from_min_max(pos2(inner.right() - value_w, rect.top()), pos2(inner.right(), rect.bottom()));
         let (x0, x1) = (inner.left() + name_w + THUMB + 1.0, value_rect.left() - GAP - THUMB);
-        let has_track = x1 - x0 >= 24.0;
+        let has_track = self.track && x1 - x0 >= 24.0;
         // Over the value's own column (a little wider, as far as the
         // field's end), clear of the track.
         let edit = if has_track { Rect::from_min_max(pos2(value_rect.left() - EDIT_PAD, rect.top() + 1.0), pos2(rect.right(), rect.bottom() - 1.0)) } else { rect };
@@ -1423,6 +1450,34 @@ mod tests {
     use super::*;
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+
+    /// A seed is a number typed in after a dice, with no track: a click on
+    /// the field's left end does not slide it, the dice draws another seed.
+    #[test]
+    fn a_seed_is_typed_not_slid() {
+        let mut h = Harness::builder().with_size(vec2(320.0, 60.0)).with_accessibility_check(false).build_ui_state(
+            |ui, v: &mut u32| {
+                theme::install(ui.ctx());
+                ui.horizontal(|ui| seed(ui, v, 99_999, 200.0));
+            },
+            1234u32,
+        );
+        h.run_steps(2);
+        let dice = h.get_by_label(&theme::glyph(Icon::Dices).to_string()).rect();
+        let at = egui::pos2(dice.right() + 14.0, dice.center().y);
+        h.hover_at(at);
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
+        h.run_steps(2);
+        assert_eq!(*h.state(), 1234, "no track to slide along");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        h.get_by_label(&theme::glyph(Icon::Dices).to_string()).click();
+        h.run_steps(2);
+        let next = *h.state();
+        assert!(next != 1234 && next <= 99_999, "another seed: {next}");
+        assert_eq!(next as f64, next_seed(1234.0, 99_999.0));
+    }
 
     /// The text of a field sits in its middle, top to bottom: a text field,
     /// a search field, at 1× and 2×.

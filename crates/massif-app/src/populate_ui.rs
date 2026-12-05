@@ -299,10 +299,7 @@ impl PopulateForm {
                 switch(ui, &mut s.replace).on_hover_text(tr!("The families ticked laid again from scratch, over the layers painted there (locked ones stay)"));
             });
             row(ui, tr!("Seed"), |ui| {
-                if ui.small_button(theme::glyph(Icon::Dices).to_string()).on_hover_text(tr!("Another seed")).clicked() {
-                    s.seed = s.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345) % 1_000_000;
-                }
-                ui.add(Field::new(&mut s.seed, 0..=999_999));
+                crate::widgets::seed(ui, &mut s.seed, 999_999, 120.0);
             });
         });
         head(ui, tr!("Keep away"));

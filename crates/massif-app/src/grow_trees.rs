@@ -177,13 +177,7 @@ impl GrowForm {
         head(ui, tr!("Variants"));
         well(ui, |ui| {
             row(ui, tr!("Seed"), |ui| {
-                let mut seed = p.seed as i64;
-                if ui.add(Field::new(&mut seed, 0..=999_999)).changed() {
-                    p.seed = seed.max(0) as u64;
-                }
-                if ui.small_button(theme::glyph(Icon::Dices).to_string()).on_hover_text(tr!("Another seed")).clicked() {
-                    p.seed = (ui.ctx().input(|i| i.time) * 1000.0) as u64 % 1_000_000;
-                }
+                crate::widgets::seed(ui, &mut p.seed, 999_999, 120.0);
             });
             row(ui, tr!("Trees"), |ui| {
                 ui.add(Field::new(&mut self.count, 1..=32)).on_hover_text(tr!("How many to add, each of its own seed after this one"));

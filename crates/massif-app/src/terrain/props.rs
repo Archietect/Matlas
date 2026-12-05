@@ -129,11 +129,7 @@ fn graph_ui(p: &mut TerrainPanel, ui: &mut Ui) {
         hover_help(p, ui, top, "Side of the square of the world the graph makes, in blocks. Mountains keep their size in blocks when it changes.");
         let top = ui.cursor().top();
         widgets::row(ui, t!("Seed"), |ui| {
-            if ui.button(theme::glyph(Icon::Dices).to_string()).on_hover_text(t!("Another seed")).clicked() {
-                seed = (seed * 7919.0 + 104729.0) % 1_000_000.0;
-                changed = true;
-            }
-            changed |= ui.add(widgets::Field::new(&mut seed, 0.0..=1_000_000.0).max_decimals(0).width((ui.available_width() * 0.45).min(100.0))).changed();
+            changed |= widgets::seed(ui, &mut seed, 999_999.0, (ui.available_width() * 0.45).min(100.0));
         });
         hover_help(p, ui, top, "The seed all of the graph's randomness starts from.");
         let top = ui.cursor().top();
@@ -1098,12 +1094,8 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                 ui.label(egui::RichText::new(color_hex(*c)).size(11.5).color(pal.weak).monospace());
             }
             (ParamKind::Seed, Value::Seed(s)) => {
-                if ui.add(egui::Button::new(theme::glyph(Icon::Dices).to_string()).frame(false)).on_hover_text(t!("Another seed")).clicked() {
-                    let next = s.wrapping_mul(2_654_435_761).wrapping_add(97) % 100_000;
-                    set(p, id, q, &Value::Seed(next));
-                }
                 let mut x = *s as f64;
-                if ui.add(widgets::Field::new(&mut x, 0.0..=99_999.0).max_decimals(0).clamping(egui::SliderClamping::Never).width(width - 30.0)).changed() {
+                if widgets::seed(ui, &mut x, 99_999.0, width - 30.0) {
                     set(p, id, q, &Value::Seed(x.max(0.0) as u32));
                 }
             }

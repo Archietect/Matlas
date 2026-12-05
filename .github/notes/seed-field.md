@@ -1,0 +1,1 @@
+**Seeds are typed, not slid.** Every Seed, in Node Properties (nodes and Workshop composites alike), in the graph's own settings, and for caves, Grow trees and Populate, is now a number you type, with a dice beside it that draws another seed, rather than a slider that suggested some seeds were bigger than others. Saved seeds keep their values.

@@ -7,7 +7,7 @@ The home screen opens with Massif. On the left are the ways in: **New map**, **F
 - **Height**: Minecraft's own (−64 to 320) or taller, up to 2032 blocks.
 - **Land**: a landform (flat, plains, hills, mountains, islands) or a template of the terrain generator, and how the ground is painted.
 - **Water**: its level, water or lava, and beaches along the shores.
-- **Seed**: the same seed always gives the same land.
+- **Seed**: the same seed always gives the same land. A seed is typed in as a number, never slid; its dice draws another.
 - **Blocks**: the block palette the terrains are made of: Vanilla, a palette of a mod read for this map, or one of your own: see Painting ▸ Block palettes.
 Press **Create map** (or `Enter`). A `.massif`, a `.world` or a height map dropped on the window opens too.
 
