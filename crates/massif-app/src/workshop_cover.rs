@@ -878,9 +878,16 @@ pub fn paint(ui: &Ui, card: Rect, footer: f32, spec: &Spec, data: Option<&Ready>
     let l = Layout::of(rect.size());
     let p = ui.painter().with_clip_rect(card.intersect(ui.clip_rect()));
     p.rect_filled(card, 0.0, ink.bg);
-    // The ghost word, cut by the bottom edge.
-    let ghost = text(ui, ghost(spec.kind), l.ghost_size, 860.0, ink.ghost, -l.ghost_size * 0.02, None);
-    p.galley(pos2(rect.left() + l.pad - l.ghost_size * 0.06, card.bottom() - l.ghost_size * 0.82), ghost, ink.ghost);
+    // A node graph's picture, the whole card's backdrop; the ghost word,
+    // cut by the bottom edge, on the others.
+    if spec.kind == Kind::GraphTemplate
+        && let Some(t) = data.and_then(|d| d.texture.as_ref())
+    {
+        backdrop(&p, card, t, &ink, pal.high);
+    } else {
+        let ghost = text(ui, ghost(spec.kind), l.ghost_size, 860.0, ink.ghost, -l.ghost_size * 0.02, None);
+        p.galley(pos2(rect.left() + l.pad - l.ghost_size * 0.06, card.bottom() - l.ghost_size * 0.82), ghost, ink.ghost);
+    }
     // The drawing, bleeding off the right edge.
     art(&p, rect, spec, data, &ink);
     // The text.
@@ -956,6 +963,43 @@ fn corners(p: &egui::Painter, rect: Rect, r: f32, colour: Color32) {
     }
 }
 
+/// A creator's picture filling the whole card (cropped to cover it), under a
+/// gradient from the card's colour, opaque behind the text on the left, to
+/// clear on the right, where the picture shows whole. In high contrast the
+/// text keeps a solid ground further across.
+fn backdrop(p: &egui::Painter, card: Rect, t: &egui::TextureHandle, ink: &Ink, high: bool) {
+    let size = t.size_vec2();
+    let (fit, have) = (card.width() / card.height(), size.x / size.y.max(1.0));
+    let uv = if have > fit {
+        let u = fit / have;
+        Rect::from_min_max(pos2(0.5 - u / 2.0, 0.0), pos2(0.5 + u / 2.0, 1.0))
+    } else {
+        let v = have / fit;
+        Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0))
+    };
+    p.image(t.id(), card, uv, Color32::WHITE);
+    let (solid, clear) = if high { (0.58, 0.9) } else { (0.4, 0.86) };
+    let mut stops = vec![(0.0, 1.0), (solid, 1.0)];
+    for k in 1..8 {
+        let f = k as f32 / 8.0;
+        stops.push((solid + (clear - solid) * f, 1.0 - f * f * (3.0 - 2.0 * f)));
+    }
+    stops.extend([(clear, 0.0), (1.0, 0.0)]);
+    let mut mesh = egui::Mesh::default();
+    for &(x, a) in &stops {
+        let colour = ink.bg.gamma_multiply(a);
+        let x = card.left() + card.width() * x;
+        mesh.colored_vertex(pos2(x, card.top()), colour);
+        mesh.colored_vertex(pos2(x, card.bottom()), colour);
+    }
+    for k in 0..stops.len() as u32 - 1 {
+        let i = 2 * k;
+        mesh.add_triangle(i, i + 1, i + 2);
+        mesh.add_triangle(i + 1, i + 3, i + 2);
+    }
+    p.add(Shape::mesh(mesh));
+}
+
 /// The drawing of the kind, on the card's right.
 fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &Ink) {
     let (w, h) = (rect.width(), rect.height());
@@ -978,26 +1022,7 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
             p.image(t.id(), Rect::from_center_size(centre, vec2(side, side)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
         Kind::GraphTemplate if data.and_then(|d| d.texture.as_ref()).is_some() => {
-            // The creator's picture in a rounded panel on the card's
-            // right, cropped to fill it.
-            let t = data.and_then(|d| d.texture.as_ref()).expect("a picture");
-            // As far from the card's top and right edges as its text is from
-            // the left (its inner padding), its corners nested in the card's.
-            let gap = (96.0 * s).max(14.0);
-            let area = Rect::from_min_max(pos2(at(700.0, 0.0).x, rect.top() + gap), pos2(rect.right() - gap, at(0.0, 640.0).y));
-            let radius = (theme::CARD_RADIUS as f32 - gap).max(theme::MIN_RADIUS as f32);
-            let size = t.size_vec2();
-            let (fit, have) = (area.width() / area.height(), size.x / size.y.max(1.0));
-            let uv = if have > fit {
-                let u = fit / have;
-                Rect::from_min_max(pos2(0.5 - u / 2.0, 0.0), pos2(0.5 + u / 2.0, 1.0))
-            } else {
-                let v = have / fit;
-                Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0))
-            };
-            p.add(egui::epaint::RectShape::filled(area, radius, Color32::WHITE).with_texture(t.id(), uv));
-            let edge = if ink.dark { Color32::from_gray(52) } else { ink.chip_line };
-            p.rect_stroke(area, radius, Stroke::new(line(2.0), edge), egui::StrokeKind::Inside);
+            // The picture is the card's backdrop (see `backdrop`).
         }
         Kind::Map => {
             let area = Rect::from_min_max(at(500.0, -60.0), at(1260.0, 700.0));
