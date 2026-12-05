@@ -1364,7 +1364,7 @@ Outputs:
 
 ### Transform — `adjust.transform@2`
 
-Moves, turns, scales and deforms a relief over the terrain, at full detail. Scale above 1 enlarges the relief around the terrain's middle, Stretch makes it wider east to west than north to south; Rotate turns it, in degrees clockwise; Offset moves it, as fractions of the terrain. Deform pushes it around by a smooth noise of Deform size, so that a shape made once looks less made. Place one Mountain, Volcano or Crater, then Transform copies of it and Combine them.
+Moves, turns, scales and deforms a relief over the terrain, at full detail. Scale above 1 enlarges the relief around the terrain's middle, Stretch makes it wider east to west than north to south; Rotate turns it, in degrees clockwise; Centre puts its middle on a place of the map, and Offset moves it on, as fractions of the terrain. Deform pushes it around by a smooth noise of Deform size, so that a shape made once looks less made. Place one Mountain, Volcano or Crater, then Transform copies of it and Combine them.
 
 Inputs:
 
@@ -1378,6 +1378,7 @@ Outputs:
 |---|---|---|---|---|
 | `offset_x` | number | 0 | -1 to 1 fraction of the terrain's side | How far it is moved east, as a fraction of the terrain. |
 | `offset_z` | number | 0 | -1 to 1 fraction of the terrain's side | How far it is moved south, as a fraction of the terrain. |
+| `centre` | position | {"x":0.5,"z":0.5} | `x` west to east, `z` north to south, each 0 to 1 | Where the relief's middle is put on the map, before Offset moves it on. |
 | `rotate` | number | 0 | -360 to 360 degrees | How far it is turned, clockwise. In degrees. |
 | `scale` | number | 1 | 0.05 to 20 | How much larger the relief is drawn. Usually 0.25 to 4. |
 | `stretch` | number | 1 | 0.1 to 10 | How much wider east to west than north to south, before it is turned. Usually 0.25 to 4. |

@@ -1121,7 +1121,7 @@
     },
     "adjust.transform@2": {
       "additionalProperties": false,
-      "description": "Moves, turns, scales and deforms a relief over the terrain, at full detail. Scale above 1 enlarges the relief around the terrain's middle, Stretch makes it wider east to west than north to south; Rotate turns it, in degrees clockwise; Offset moves it, as fractions of the terrain. Deform pushes it around by a smooth noise of Deform size, so that a shape made once looks less made. Place one Mountain, Volcano or Crater, then Transform copies of it and Combine them.",
+      "description": "Moves, turns, scales and deforms a relief over the terrain, at full detail. Scale above 1 enlarges the relief around the terrain's middle, Stretch makes it wider east to west than north to south; Rotate turns it, in degrees clockwise; Centre puts its middle on a place of the map, and Offset moves it on, as fractions of the terrain. Deform pushes it around by a smooth noise of Deform size, so that a shape made once looks less made. Place one Mountain, Volcano or Crater, then Transform copies of it and Combine them.",
       "properties": {
         "bypass": {
           "description": "Left out of the graph: what it feeds takes its first input instead.",
@@ -1152,6 +1152,33 @@
         "params": {
           "additionalProperties": false,
           "properties": {
+            "centre": {
+              "additionalProperties": false,
+              "default": {
+                "x": 0.5,
+                "z": 0.5
+              },
+              "description": "Where the relief's middle is put on the map, before Offset moves it on.",
+              "properties": {
+                "x": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "z": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "z"
+              ],
+              "title": "Centre",
+              "type": "object",
+              "x-section": "main"
+            },
             "deform": {
               "default": 0.0,
               "description": "How far the relief is pushed around, in blocks. Usually 0 to 400.",

@@ -92,6 +92,23 @@ fn transform_moves_at_full_detail() {
 }
 
 #[test]
+fn transform_centre_puts_the_middle_on_a_place() {
+    // A centre a quarter east of the middle moves the relief as an offset
+    // of a quarter does, and the middle as default changes nothing.
+    let json = r#"{ "nodes": { "r": { "type": "noise.fbm", "params": { "seed": 7, "scale": 60 } },
+        "a": { "type": "adjust.transform@2", "params": { "centre": { "x": 0.75, "z": 0.5 } }, "inputs": { "in": "r" } },
+        "b": { "type": "adjust.transform@2", "params": { "offset_x": 0.25 }, "inputs": { "in": "r" } },
+        "c": { "type": "adjust.transform@2", "params": { "centre": { "x": 0.5, "z": 0.5 } }, "inputs": { "in": "r" } } } }"#;
+    let c = compiled(json, 1024);
+    let e = Engine::new(Settings::default());
+    let rect = Rect::new(512, 300, 256, 64);
+    let at = |n: &str| e.region(&c, c.source(n, None).unwrap(), 0, rect, &never).unwrap().data;
+    let worst = |x: &[f32], y: &[f32]| x.iter().zip(y).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(worst(&at("a"), &at("b")) < 1e-4);
+    assert!(worst(&at("c"), &at("r")) < 1e-3);
+}
+
+#[test]
 fn transform_turns_and_scales() {
     // A gradient west to east, turned 90° clockwise, runs north to south.
     let json = r#"{ "nodes": { "g": { "type": "pattern.gradient" },

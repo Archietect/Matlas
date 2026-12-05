@@ -504,13 +504,14 @@ pub static TRANSFORM_2: NodeSpec = NodeSpec {
     label: "Transform",
     family: Family::Adjust,
     summary: "Moves, turns, scales and deforms a relief over the terrain, at full detail.",
-    help: "Scale above 1 enlarges the relief around the terrain's middle, Stretch makes it wider east to west than north to south; Rotate turns it, in degrees clockwise; Offset moves it, as fractions of the terrain. Deform pushes it around by a smooth noise of Deform size, so that a shape made once looks less made. Place one Mountain, Volcano or Crater, then Transform copies of it and Combine them.",
+    help: "Scale above 1 enlarges the relief around the terrain's middle, Stretch makes it wider east to west than north to south; Rotate turns it, in degrees clockwise; Centre puts its middle on a place of the map, and Offset moves it on, as fractions of the terrain. Deform pushes it around by a smooth noise of Deform size, so that a shape made once looks less made. Place one Mountain, Volcano or Crater, then Transform copies of it and Combine them.",
     keywords: &["transform", "scale", "rotate", "move", "offset", "zoom", "stretch", "deform", "place"],
     inputs: &[IN],
     outputs: &[OUT],
     params: &[
         ParamSpec::float("offset_x", "Offset east", Unit::Fraction, 0.0, -1.0, 1.0, "How far it is moved east, as a fraction of the terrain."),
         ParamSpec::float("offset_z", "Offset south", Unit::Fraction, 0.0, -1.0, 1.0, "How far it is moved south, as a fraction of the terrain."),
+        ParamSpec::position("centre", "Centre", [0.5, 0.5], "Where the relief's middle is put on the map, before Offset moves it on."),
         ParamSpec::float("rotate", "Rotate", Unit::Degrees, 0.0, -360.0, 360.0, "How far it is turned, clockwise."),
         ParamSpec::float("scale", "Scale", Unit::Ratio, 1.0, 0.05, 20.0, "How much larger the relief is drawn.").soft(0.25, 4.0),
         ParamSpec::float("stretch", "Stretch", Unit::Ratio, 1.0, 0.1, 10.0, "How much wider east to west than north to south, before it is turned.").soft(0.25, 4.0).section(Section::Shape),
@@ -529,7 +530,8 @@ fn transform2_map(p: &Params) -> [f64; 6] {
     let k = 1.0 / p.num("scale").max(0.01);
     let st = p.num("stretch").max(0.01).sqrt();
     let (kx, kz) = (k / st, k * st);
-    let (ox, oz) = (p.num("offset_x"), p.num("offset_z"));
+    let at = p.position("centre");
+    let (ox, oz) = (p.num("offset_x") + at[0] - 0.5, p.num("offset_z") + at[1] - 0.5);
     // Moved back, turned back, then shrunk back: u' = kx (c (u − ox) − s (v − oz)).
     [kx * c, -kx * s, kx * (-c * ox + s * oz), kz * s, kz * c, kz * (-s * ox - c * oz)]
 }
