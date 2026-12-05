@@ -7600,7 +7600,7 @@ impl View3d {
                 }
             }
             // The spawn point: a pin standing on the block players appear on.
-            if doc.dimension().kind == massif_core::world::DimensionKind::Overworld {
+            if doc.dimension().kind == massif_core::world::DimensionKind::Overworld && (tools.show_spawn || tools.tool == Tool::Spawn) {
                 let [sx, sy, sz] = doc.world.meta.spawn;
                 let feet = [sx as f32 + 0.5, sy as f32, sz as f32 + 0.5];
                 if let Some(at) = to_screen(feet).filter(|p| rect.contains(*p)) {

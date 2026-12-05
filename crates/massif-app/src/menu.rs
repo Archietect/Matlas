@@ -101,6 +101,8 @@ pub enum Command {
     FitMap,
     /// View ▸ Show Annotations: on the map and in 3D, or hidden.
     ShowAnnotations,
+    ShowSpawn,
+    ShowPlayer,
     /// View ▸ Compact mode: one bar at the top and square panels docked flush, or not.
     CompactMode,
     /// A report of a problem to save and send (see `report`).
@@ -197,6 +199,9 @@ pub struct State<'a> {
     pub selected: bool,
     /// The annotations are shown.
     pub annotations: bool,
+    /// The spawn point's pin and the 3D View's mark are shown.
+    pub spawn: bool,
+    pub player: bool,
     /// The window is in compact mode.
     pub compact: bool,
     /// A performance recording is on: the Help menu stops it.
@@ -368,6 +373,14 @@ pub fn menus(state: &State) -> Vec<Menu> {
         Entry::Item(Item {
             checked: Some(state.annotations),
             ..Item::new(Command::ShowAnnotations, None, tr!("Show Annotations"), map)
+        }),
+        Entry::Item(Item {
+            checked: Some(state.spawn),
+            ..Item::new(Command::ShowSpawn, None, tr!("Show Spawn Point"), map)
+        }),
+        Entry::Item(Item {
+            checked: Some(state.player),
+            ..Item::new(Command::ShowPlayer, None, tr!("Show Player"), map)
         }),
         Entry::Item(Item {
             checked: Some(state.compact),
@@ -560,6 +573,8 @@ mod tests {
             theme: ThemeChoice::Dark,
             selected: true,
             annotations: true,
+            spawn: false,
+            player: false,
             compact: false,
             recording: false,
             imported: true,
@@ -748,5 +763,18 @@ mod tests {
             }
             assert!(!matches!(menu.entries.last(), Some(Entry::Separator)), "{} ends with a separator", menu.title);
         }
+    }
+
+    /// View ▸ Show Spawn Point and Show Player are ticked as the map
+    /// shows them.
+    #[test]
+    fn spawn_and_player_are_view_toggles() {
+        let recent: Vec<PathBuf> = Vec::new();
+        let state = State { spawn: true, player: false, ..state(&recent) };
+        let menus = menus(&state);
+        let view = items(&menus[3].entries);
+        let tick = |c: Command| view.iter().find(|i| i.command == c).and_then(|i| i.checked);
+        assert_eq!(tick(Command::ShowSpawn), Some(true));
+        assert_eq!(tick(Command::ShowPlayer), Some(false));
     }
 }

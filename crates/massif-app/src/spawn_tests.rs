@@ -160,3 +160,37 @@ fn on_water_the_spawn_stands_on_the_surface() {
     let spawn = crate::tools::spawn_at(&doc, 20, 20).unwrap();
     assert_eq!(spawn, [20, massif_core::compose::block_top(62.0), 20]);
 }
+
+/// View ▸ Show Spawn Point hides the pin, which still shows with the Spawn
+/// tool in hand; View ▸ Show Player hides the 3D view's mark. Renders the
+/// map with and without, and the header's buttons.
+#[test]
+fn the_pin_and_the_player_can_be_hidden() {
+    for ppp in densities() {
+        let mut h = app(ppp, Tool::Raise, 0.0, 0.0);
+        let spawn = h.state().doc.world.meta.spawn;
+        h.state_mut().maps.values_mut().next().unwrap().center = [spawn[0] as f64, spawn[2] as f64];
+        h.run_steps(5);
+        let at = screen_of(&h, spawn[0] as f64 + 0.5, spawn[2] as f64 + 0.5);
+        let around = |h: &mut Harness<'_, MassifApp>| {
+            let img = h.render().unwrap();
+            let (x, y) = ((at.x * ppp) as u32, ((at.y - 10.0) * ppp) as u32);
+            image::imageops::crop_imm(&img, x - (8.0 * ppp) as u32, y - (8.0 * ppp) as u32, (16.0 * ppp) as u32, (16.0 * ppp) as u32).to_image()
+        };
+        let shown = around(&mut h);
+        save(&mut h, "spawn-shown", ppp);
+        let ctx = h.ctx.clone();
+        h.state_mut().command(&ctx, crate::menu::Command::ShowSpawn);
+        h.state_mut().command(&ctx, crate::menu::Command::ShowPlayer);
+        h.run_steps(3);
+        assert!(!h.state().tools.show_spawn && !h.state().tools.show_player);
+        let hidden = around(&mut h);
+        assert_ne!(shown, hidden, "the pin hidden");
+        save(&mut h, "spawn-hidden", ppp);
+        h.state_mut().tools.select(Tool::Spawn);
+        h.run_steps(3);
+        assert_ne!(around(&mut h), hidden, "the Spawn tool shows it");
+        h.state_mut().command(&ctx, crate::menu::Command::ShowSpawn);
+        assert!(h.state().tools.show_spawn);
+    }
+}

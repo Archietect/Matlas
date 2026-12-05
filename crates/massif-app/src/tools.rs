@@ -602,6 +602,12 @@ pub struct ToolState {
     /// Annotations tool, the pen of the map's header, View ▸ Show
     /// Annotations).
     pub show_annotations: bool,
+    /// The spawn point's pin shows, on the map and in 3D (View ▸ Show
+    /// Spawn Point, the map's header); always with the Spawn tool in hand.
+    pub show_spawn: bool,
+    /// The 3D View's mark (the camera or the player) shows on the map
+    /// (View ▸ Show Player, the map's header).
+    pub show_player: bool,
     /// How its curves are drawn, and the curve being drawn.
     pub curve: crate::curve_draft::CurveSettings,
     #[serde(skip)]
@@ -1470,6 +1476,8 @@ impl Default for ToolState {
             annotation: 14,
             annotation_curve: false,
             show_annotations: true,
+            show_spawn: true,
+            show_player: true,
             curve: Default::default(),
             curve_draft: None,
             tree_size: 2,

@@ -574,6 +574,8 @@ impl MapView {
             .on_hover_text(tr!("Grid of chunks, tiles and region files (r.x.z.mca, 512 blocks)"));
         ui.toggle_value(&mut tools.show_annotations, theme::glyph(Icon::PenLine).to_string())
             .on_hover_text(tr!("Annotations, on the map and in 3D: the marks painted with the Annotations tool. They are never exported"));
+        ui.toggle_value(&mut tools.show_spawn, theme::glyph(Icon::MapPinHouse).to_string()).on_hover_text(tr!("The spawn point's pin, on the map and in 3D"));
+        ui.toggle_value(&mut tools.show_player, theme::glyph(Icon::PersonStanding).to_string()).on_hover_text(tr!("The 3D view's mark: where its camera or player stands, and the way it looks"));
         ui.separator();
         // The Layer tool edits the layer the map is cut at: in hand, the
         // map is cut.
@@ -1592,7 +1594,7 @@ impl MapView {
         // The mark of the 3D view, taken with the primary button: the 3D
         // view follows it rather than the tool acting.
         let on_mark = match (&view3d, pointer) {
-            (Some(v), Some(p)) if response.hovered() && !panning => self.on_view3d_mark(canvas, v, p),
+            (Some(v), Some(p)) if response.hovered() && !panning && tools.show_player => self.on_view3d_mark(canvas, v, p),
             _ => false,
         };
         if pressed[0] && on_mark && self.stroke.is_none() && response.is_pointer_button_down_on() {
@@ -2270,7 +2272,7 @@ impl MapView {
             }
         }
         // The spawn point, where it is or where it is held.
-        if doc.dimension().kind == massif_core::world::DimensionKind::Overworld {
+        if doc.dimension().kind == massif_core::world::DimensionKind::Overworld && (tools.show_spawn || tools.tool == Tool::Spawn) {
             let [sx, _, sz] = doc.world.meta.spawn;
             let (sx, sz) = self.spawn_drag.unwrap_or((sx, sz));
             let at = self.to_screen(canvas, sx as f64 + 0.5, sz as f64 + 0.5);
@@ -2297,7 +2299,7 @@ impl MapView {
         }
 
         // Where the 3D View is and the way it looks.
-        if let Some(v) = &view3d {
+        if let Some(v) = view3d.as_ref().filter(|_| tools.show_player) {
             self.draw_view3d_mark(&painter, canvas, v, pal, on_mark || self.view3d_grab);
             if on_mark && !self.view3d_grab {
                 response.clone().on_hover_text(tr!("The 3D View: drag to move it"));

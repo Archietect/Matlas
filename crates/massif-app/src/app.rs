@@ -5160,6 +5160,8 @@ impl MassifApp {
             theme: self.settings.theme,
             selected: self.doc.selection().is_some(),
             annotations: self.tools.show_annotations,
+            spawn: self.tools.show_spawn,
+            player: self.tools.show_player,
             compact: self.settings.compact,
             recording: self.recording.as_ref().is_some_and(|r| r.is_on()),
             imported: self.doc.world.meta.import_report.is_some(),
@@ -5300,6 +5302,8 @@ impl MassifApp {
             }
             Command::FitMap => self.fit_map(),
             Command::ShowAnnotations => self.tools.show_annotations = !self.tools.show_annotations,
+            Command::ShowSpawn => self.tools.show_spawn = !self.tools.show_spawn,
+            Command::ShowPlayer => self.tools.show_player = !self.tools.show_player,
             Command::CompactMode => self.settings.compact = !self.settings.compact,
             Command::ReportProblem => self.open_report(ctx, false),
             Command::RecordPerformance if self.recording.as_ref().is_some_and(|r| r.is_on()) => self.stop_recording(ctx),
