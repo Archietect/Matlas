@@ -1276,9 +1276,11 @@ fn a_folded_group_opens_only_under_a_resting_wire() {
 fn a_seed_setting_is_a_number_with_a_dice() {
     let (Some(dir), Some(gpu)) = (snapshot_dir(), Gpu::headless()) else { return };
     let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
-    render_editor(&dir, "props-seed-dark", egui::Theme::Dark, 2.0, engine, mountain_graph(), |p| {
-        p.selected = vec!["m".to_owned()];
-    });
+    for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
+        render_editor(&dir, &format!("props-seed-{tag}"), theme, 2.0, engine.clone(), mountain_graph(), |p| {
+            p.selected = vec!["m".to_owned()];
+        });
+    }
 }
 
 /// A folded group of the Map Output keeps its connected inputs in sight,

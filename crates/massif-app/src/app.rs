@@ -2996,9 +2996,35 @@ impl MassifApp {
     /// Edit ▸ Auto paint: whole map…: the style to paint the whole map in,
     /// `style` (as [`massif_core::auto::AutoRules::style`]). `Some(true)` to
     /// paint, `Some(false)` when closed, `None` while it stays open.
-    fn auto_paint_dialog(ctx: &egui::Context, rules: &massif_core::auto::AutoRules, style: &mut String) -> Option<bool> {
+    fn auto_paint_dialog(ctx: &egui::Context, rules: &massif_core::auto::AutoRules, reg: &massif_core::registry::Registry, style: &mut String) -> Option<bool> {
         use massif_core::auto::{PaintStyle, Preset};
         let name = |s: &str| crate::i18n::tr_name(s).to_owned();
+        // The map colours of the terrains a style lays, each once.
+        let colours = |s: &str| -> Vec<Color32> {
+            let st = match s {
+                "" => None,
+                PaintStyle::CUSTOM => Some(rules.custom.clone()),
+                s => rules.styles.iter().find(|st| st.name == s).cloned().or_else(|| Preset::by_name(s).map(|p| p.style())),
+            };
+            let mut seen: Vec<&str> = Vec::new();
+            let Some(st) = &st else { return Vec::new() };
+            for z in st.zones() {
+                if !z.is_empty() && !seen.contains(&z) {
+                    seen.push(z);
+                }
+            }
+            seen.iter().filter_map(|z| reg.terrain_by_name(z)).map(|t| theme::rgb(reg.terrain(t).color)).collect()
+        };
+        // A menu row of a style, its colours at its right.
+        let item = |ui: &mut egui::Ui, chosen: bool, label: String, key: &str| {
+            let r = ui.selectable_label(chosen, label);
+            let c = colours(key);
+            if !c.is_empty() {
+                let w = c.len() as f32 * 11.0 - 2.0;
+                crate::widgets::swatch_row(ui.painter(), &Palette::of(ui), &c, pos2(r.rect.right() - 8.0 - w, r.rect.center().y));
+            }
+            r.clicked()
+        };
         // The terrains of a style, each once, in the order of its parts.
         let terrains = |st: &PaintStyle| {
             let mut seen: Vec<&str> = Vec::new();
@@ -3046,21 +3072,21 @@ impl MassifApp {
                         }
                         ui.separator();
                         for p in Preset::ALL {
-                            if ui.selectable_label(*style == p.name(), name(p.name())).clicked() {
+                            if item(ui, *style == p.name(), name(p.name()), p.name()) {
                                 *style = p.name().to_owned();
                             }
                         }
                         if !rules.styles.is_empty() {
                             ui.separator();
                             for st in &rules.styles {
-                                if ui.selectable_label(*style == st.name, &st.name).clicked() {
+                                if item(ui, *style == st.name, st.name.clone(), &st.name) {
                                     style.clone_from(&st.name);
                                 }
                             }
                         }
                         if custom {
                             ui.separator();
-                            if ui.selectable_label(style == PaintStyle::CUSTOM, tr!("Custom")).clicked() {
+                            if item(ui, style == PaintStyle::CUSTOM, tr!("Custom").to_owned(), PaintStyle::CUSTOM) {
                                 *style = PaintStyle::CUSTOM.to_owned();
                             }
                         }
@@ -3069,7 +3095,16 @@ impl MassifApp {
             });
             if !about.is_empty() {
                 ui.add_space(6.0);
-                ui.add(egui::Label::new(RichText::new(about).size(12.0).color(pal.weak)).wrap());
+                // The style's colours beside what it says of itself.
+                let c = colours(style);
+                ui.horizontal_top(|ui| {
+                    if !c.is_empty() {
+                        let (r, _) = ui.allocate_exact_size(vec2(c.len() as f32 * 11.0 - 2.0, 15.0), egui::Sense::hover());
+                        crate::widgets::swatch_row(ui.painter(), &pal, &c, pos2(r.left(), r.center().y));
+                        ui.add_space(2.0);
+                    }
+                    ui.add(egui::Label::new(RichText::new(about).size(12.0).color(pal.weak)).wrap());
+                });
             }
             ui.add_space(14.0);
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
@@ -8350,7 +8385,7 @@ impl MassifApp {
                     None => self.dialog = Some(Dialog::Origin),
                 }
             }
-            Dialog::AutoPaint(mut style) => match Self::auto_paint_dialog(ctx, &self.tools.auto, &mut style) {
+            Dialog::AutoPaint(mut style) => match Self::auto_paint_dialog(ctx, &self.tools.auto, &self.doc.world.registry, &mut style) {
                 // The tool takes the style too: painted by hand after, the
                 // map goes on in the style it was painted in.
                 Some(true) => {
@@ -18817,6 +18852,36 @@ mod tests {
         wait(&mut h);
         let _ = std::fs::remove_file(&file);
         assert_eq!(h.state().doc.path, None, "the new map keeps no file of the other's");
+    }
+
+    /// Controls in a well's rows stand as far from its right edge as from
+    /// their row's top and bottom, their corners nested in the well's:
+    /// renders of Auto paint, a Tool Settings well and the Seed group, dark
+    /// and light at 2×, with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn nested_controls_follow_their_well() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) else { return };
+        for (theme, tag) in [(ThemeChoice::Dark, "dark"), (ThemeChoice::Light, "light")] {
+            let mut h = harness_with(theme, 2.0);
+            h.run_steps(2);
+            let ctx = h.ctx.clone();
+            h.state_mut().tools.auto.style = "Swamp".into();
+            h.state_mut().command(&ctx, Command::AutoPaint);
+            h.run_steps(3);
+            h.render().unwrap().save(dir.join(format!("nested-auto-paint-{tag}.png"))).unwrap();
+            {
+                use egui_kittest::kittest::Queryable;
+                // The dialog's, in the middle of the window.
+                let combo = h.query_all_by_role(egui::accesskit::Role::ComboBox).find(|n| (400.0..1200.0).contains(&n.rect().center().x) && (300.0..700.0).contains(&n.rect().center().y)).expect("the Style select");
+                combo.click();
+            }
+            h.run_steps(3);
+            h.render().unwrap().save(dir.join(format!("nested-auto-paint-menu-{tag}.png"))).unwrap();
+            h.state_mut().dialog = None;
+            h.state_mut().tools.select(Tool::Slabs);
+            h.run_steps(3);
+            h.render().unwrap().save(dir.join(format!("nested-tool-settings-{tag}.png"))).unwrap();
+        }
     }
 
     /// Edit ▸ Auto paint: whole map… asks the style, the tool's at first;

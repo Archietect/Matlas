@@ -1095,7 +1095,7 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
             }
             (ParamKind::Seed, Value::Seed(s)) => {
                 let mut x = *s as f64;
-                if widgets::seed(ui, &mut x, 99_999.0, width - 30.0) {
+                if widgets::seed(ui, &mut x, 99_999.0, width) {
                     set(p, id, q, &Value::Seed(x.max(0.0) as u32));
                 }
             }

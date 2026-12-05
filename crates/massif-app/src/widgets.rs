@@ -27,7 +27,6 @@ pub struct Field<'a> {
     clamping: SliderClamping,
     formatter: Option<Formatter<'a>>,
     parser: Option<Parser<'a>>,
-    track: bool,
 }
 
 impl<'a> Field<'a> {
@@ -49,16 +48,9 @@ impl<'a> Field<'a> {
             clamping: SliderClamping::Always,
             formatter: None,
             parser: None,
-            track: true,
         }
     }
 
-    /// Without a track: a number only typed or dragged, for what is not a
-    /// quantity along a range (a seed).
-    pub fn no_track(mut self) -> Self {
-        self.track = false;
-        self
-    }
 
     /// Written after the value: units.
     pub fn suffix(mut self, suffix: impl ToString) -> Self {
@@ -164,12 +156,18 @@ impl<'a> Field<'a> {
 /// A seed: a number typed in (no track: a seed is not a quantity to
 /// slide), after a dice that draws another. Whether it changed.
 pub fn seed<N: Numeric>(ui: &mut Ui, value: &mut N, most: N, width: f32) -> bool {
-    let mut changed = false;
-    if ui.small_button(theme::glyph(Icon::Dices).to_string()).on_hover_text(tr!("Another seed")).clicked() {
-        *value = N::from_f64(next_seed(value.to_f64(), most.to_f64()));
+    let mut v = value.to_f64().max(0.0) as i64;
+    // Values saved larger than the range stay as they are until typed.
+    let top = (most.to_f64() as i64).max(v);
+    let id = format!("seed {:?}", ui.next_auto_id());
+    let (mut changed, clicked) = input_group_wide(ui, &id, &mut [Part::Whole(&mut v, 0..=top, 1.0), Part::Button(Icon::Dices, tr!("Another seed"))], Some(width));
+    if clicked == Some(1) {
+        v = next_seed(v as f64, most.to_f64()) as i64;
         changed = true;
     }
-    changed |= ui.add(Field::new(value, N::from_f64(0.0)..=most).no_track().max_decimals(0).clamping(SliderClamping::Never).width(width)).changed();
+    if changed {
+        *value = N::from_f64(v as f64);
+    }
     changed
 }
 
@@ -177,6 +175,20 @@ pub fn seed<N: Numeric>(ui: &mut Ui, value: &mut N, most: N, width: f32) -> bool
 pub fn next_seed(v: f64, most: f64) -> f64 {
     let (v, m) = (v.max(0.0) as u64, most.max(0.0) as u64 + 1);
     (v.wrapping_mul(2_654_435_761).wrapping_add(97) % m) as f64
+}
+
+/// Colours in a row of small squares from `at` (their left middle), each
+/// outlined by a hairline, as a SatMap palette's swatches. Their right edge.
+pub fn swatch_row(painter: &egui::Painter, pal: &Palette, colors: &[Color32], at: egui::Pos2) -> f32 {
+    const SIDE: f32 = 9.0;
+    const GAP: f32 = 2.0;
+    let mut x = at.x;
+    for c in colors {
+        let r = Rect::from_min_size(pos2(x, at.y - SIDE / 2.0), vec2(SIDE, SIDE));
+        painter.rect(r, 2, *c, Stroke::new(0.5, pal.border), StrokeKind::Inside);
+        x += SIDE + GAP;
+    }
+    x - GAP
 }
 
 /// A number as people type one: `12.5`, `12,5` (a comma for the decimal
@@ -428,12 +440,12 @@ impl Widget for Field<'_> {
             if has_track {
                 self.paint_track(ui, &pal, rect, named, inner, x0, x1, value, response.hovered() && !over_value, sliding);
                 if hot_value {
-                    painter.rect_filled(value_rect.expand2(vec2(5.0, -3.0)), theme::PILL, theme::mix(pal.panel, pal.text, 0.09));
+                    painter.rect_filled(value_rect.expand2(vec2(5.0, -3.0)), theme::nested(theme::control_radius(ui), 3.0), theme::mix(pal.panel, pal.text, 0.09));
                 }
             } else {
                 let lit = response.hovered() || response.dragged();
                 let fill = if lit { theme::mix(pal.control(), pal.text, 0.07) } else { pal.control() };
-                painter.rect(rect, theme::PILL, fill, Stroke::new(1.0, pal.control_border()), StrokeKind::Inside);
+                painter.rect(rect, theme::control_radius(ui), fill, Stroke::new(1.0, pal.control_border()), StrokeKind::Inside);
                 if let Some(name) = &self.text {
                     painter.text(inner.left_center(), Align2::LEFT_CENTER, name, font.clone(), pal.weak);
                 }
@@ -506,7 +518,7 @@ impl Field<'_> {
         let value_w = (widest + 2.0).max(column).max(VALUE_MIN).min(inner.width());
         let value_rect = Rect::from_min_max(pos2(inner.right() - value_w, rect.top()), pos2(inner.right(), rect.bottom()));
         let (x0, x1) = (inner.left() + name_w + THUMB + 1.0, value_rect.left() - GAP - THUMB);
-        let has_track = self.track && x1 - x0 >= 24.0;
+        let has_track = x1 - x0 >= 24.0;
         // Over the value's own column (a little wider, as far as the
         // field's end), clear of the track.
         let edit = if has_track { Rect::from_min_max(pos2(value_rect.left() - EDIT_PAD, rect.top() + 1.0), pos2(rect.right(), rect.bottom() - 1.0)) } else { rect };
@@ -519,7 +531,7 @@ impl Field<'_> {
     fn paint_track(&self, ui: &Ui, pal: &Palette, rect: Rect, named: bool, inner: Rect, x0: f32, x1: f32, value: f64, hovered: bool, sliding: bool) {
         let painter = ui.painter();
         if named {
-            painter.rect(rect, theme::PILL, pal.control(), Stroke::new(1.0, pal.control_border()), StrokeKind::Inside);
+            painter.rect(rect, theme::control_radius(ui), pal.control(), Stroke::new(1.0, pal.control_border()), StrokeKind::Inside);
             if let Some(name) = &self.text {
                 painter.text(inner.left_center(), Align2::LEFT_CENTER, name, FontId::proportional(12.0), pal.weak);
             }
@@ -656,6 +668,12 @@ pub fn paint_progress(ui: &Ui, rect: Rect, fraction: Option<f32>) {
 
 /// The height of a row of a well.
 const ROW_H: f32 = 32.0;
+/// A well's margin at its sides, before the rows' names.
+const WELL_PAD_X: f32 = 12.0;
+/// How far a row's control stands from the well's edge: as far at the
+/// right as at its top and bottom, so that its corners follow the well's
+/// (radius: the well's less this).
+pub const ROW_INSET: f32 = (ROW_H - theme::CONTROL_H) / 2.0;
 
 /// A well: settings that go together, a shade under the card, a hairline
 /// around them. Fill it with [`row`]s.
@@ -666,10 +684,13 @@ pub fn well<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .stroke(Stroke::new(1.0, pal.border))
         // Its corners follow a popover's around it.
         .corner_radius(theme::frame_radius(ui, theme::GROUP_RADIUS))
-        .inner_margin(egui::Margin::symmetric(12, 0))
+        .inner_margin(egui::Margin::symmetric(WELL_PAD_X as i8, 0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
+            // Its controls' corners follow its own, ROW_INSET inside them.
+            let r = theme::frame_radius(ui, theme::GROUP_RADIUS);
+            theme::nest(ui, r, vec2(ROW_INSET, ROW_INSET));
             add(ui)
         })
         .inner
@@ -731,7 +752,10 @@ pub fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     }
     // The control first, from the right; the name in the room it leaves,
     // cut with an ellipsis (whole on hover) in a narrow panel.
-    let mut control = ui.new_child(UiBuilder::new().max_rect(rect).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    // The control as far from the well's right edge as from the row's top
+    // and bottom (ROW_INSET), past the margin the names keep.
+    let reach = Rect::from_min_max(rect.min, pos2(rect.right() + WELL_PAD_X - ROW_INSET, rect.bottom()));
+    let mut control = ui.new_child(UiBuilder::new().max_rect(reach).layout(egui::Layout::right_to_left(egui::Align::Center)));
     add(&mut control);
     let used = control.min_rect();
     let right = if used.width() > 0.0 { used.left() - ui.spacing().item_spacing.x } else { rect.right() };
@@ -1005,14 +1029,20 @@ fn group_fill(pal: &Palette) -> Color32 {
 }
 
 /// The rounding of part `k` of `n` joined parts.
-fn corners(k: usize, n: usize) -> CornerRadius {
+fn corners(k: usize, n: usize, r: u8) -> CornerRadius {
     let (first, last) = (k == 0, k + 1 == n);
     CornerRadius {
-        nw: if first { GROUP_R } else { 0 },
-        sw: if first { GROUP_R } else { 0 },
-        ne: if last { GROUP_R } else { 0 },
-        se: if last { GROUP_R } else { 0 },
+        nw: if first { r } else { 0 },
+        sw: if first { r } else { 0 },
+        ne: if last { r } else { 0 },
+        se: if last { r } else { 0 },
     }
+}
+
+/// The radius of a group of joined parts in `ui`: a pill, or nested in the
+/// well around it.
+fn group_radius(ui: &Ui) -> u8 {
+    theme::control_radius(ui).min(GROUP_R)
 }
 
 /// A child of `ui` over `rect` whose widgets draw no frame of their own.
@@ -1039,6 +1069,9 @@ pub enum Part<'a> {
     /// The same, made one of the values it may be once typed in: the
     /// nearest (`snap`), and why, shown a moment under it when it changed.
     Snapped(&'a mut i32, RangeInclusive<i32>, f64, fn(i32) -> i32, &'a str),
+    /// A whole number of any size (a seed), its range, how fast it drags;
+    /// written from the left, it takes the room the other parts leave.
+    Whole(&'a mut i64, RangeInclusive<i64>, f64),
     /// A line of text, this wide.
     Edit(&'a mut String, f32),
     /// A button showing an icon, with what it does.
@@ -1095,19 +1128,20 @@ const NOTE_SECS: f64 = 2.6;
 /// that is not what was typed, a note under it says what it became, a
 /// moment. Dragged sideways, it changes by `speed` a point. Returns
 /// whether the value changed.
-fn number(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i32, range: RangeInclusive<i32>, speed: f64, snap: Option<Snap>) -> bool {
+#[allow(clippy::too_many_arguments)]
+fn number(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i64, range: RangeInclusive<i64>, speed: f64, snap: Option<Snap>, align: Align2) -> bool {
     let pal = Palette::of(ui);
     let font = FontId::proportional(12.5);
     let edit_id = id.with("edit");
     let mut changed = false;
-    let fit = |v: i64| -> i32 {
-        let v = v.clamp(*range.start() as i64, *range.end() as i64) as i32;
-        snap.map_or(v, |(s, _)| s(v).clamp(*range.start(), *range.end()))
+    let fit = |v: i64| -> i64 {
+        let v = v.clamp(*range.start(), *range.end());
+        snap.map_or(v, |(s, _)| (s(v as i32) as i64).clamp(*range.start(), *range.end()))
     };
     let editing: Option<String> = ui.data(|d| d.get_temp(id));
     if let Some(mut buffer) = editing {
         let mut child = bare(ui, rect);
-        let edit = child.add(TextEdit::singleline(&mut buffer).id(edit_id).frame(egui::Frame::NONE).font(font.clone()).align(Align2::CENTER_CENTER).desired_width(rect.width()));
+        let edit = child.add(TextEdit::singleline(&mut buffer).id(edit_id).frame(egui::Frame::NONE).font(font.clone()).align(align).desired_width(rect.width()));
         if ui.data(|d| d.get_temp::<bool>(id.with("focus")).is_none()) {
             edit.request_focus();
             ui.data_mut(|d| d.insert_temp(id.with("focus"), true));
@@ -1116,7 +1150,7 @@ fn number(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i32, range: RangeIn
             let at: Option<egui::Pos2> = ui.data(|d| d.get_temp(id.with("click")));
             let galley = ui.painter().layout_no_wrap(buffer.clone(), font.clone(), pal.text);
             let range = match at {
-                Some(p) => egui::text::CCursorRange::one(galley.cursor_from_pos(vec2(p.x - (rect.center().x - galley.size().x / 2.0), galley.size().y / 2.0))),
+                Some(p) => egui::text::CCursorRange::one(galley.cursor_from_pos(vec2(p.x - align.anchor_size(align.pos_in_rect(&rect), galley.size()).left(), galley.size().y / 2.0))),
                 None => egui::text::CCursorRange::two(galley.begin(), galley.end()),
             };
             let mut state = TextEdit::load_state(ui.ctx(), edit_id).unwrap_or_default();
@@ -1140,10 +1174,10 @@ fn number(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i32, range: RangeIn
             });
             if !escape && let Some(typed) = parse_whole(&buffer) {
                 let v = fit(typed);
-                if v as i64 != typed {
-                    let why = if typed > *range.end() as i64 && v == *range.end() {
+                if v != typed {
+                    let why = if typed > *range.end() && v == *range.end() {
                         tr!("the most it may be").to_owned()
-                    } else if typed < *range.start() as i64 && v == *range.start() {
+                    } else if typed < *range.start() && v == *range.start() {
                         tr!("the least it may be").to_owned()
                     } else {
                         snap.map_or(String::new(), |(_, why)| why.to_owned())
@@ -1190,7 +1224,7 @@ fn number(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i32, range: RangeIn
         }
         response.widget_info(|| egui::WidgetInfo::drag_value(ui.is_enabled(), *value as f64));
         if ui.is_rect_visible(rect) {
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, value.to_string(), font, if ui.is_enabled() { pal.text } else { pal.weak });
+            ui.painter().text(align.pos_in_rect(&rect), align, value.to_string(), font, if ui.is_enabled() { pal.text } else { pal.weak });
         }
     }
     // What a number typed became, a moment, under it.
@@ -1230,20 +1264,36 @@ fn parse_whole(s: &str) -> Option<i64> {
 /// Parts joined in one outline, as one control. Returns whether a value
 /// changed, and the index of a button clicked.
 pub fn input_group(ui: &mut Ui, id: &str, parts: &mut [Part]) -> (bool, Option<usize>) {
+    input_group_wide(ui, id, parts, None)
+}
+
+/// [`input_group`] `width` wide when given: its whole number (else its
+/// line of text) takes the room left.
+pub fn input_group_wide(ui: &mut Ui, id: &str, parts: &mut [Part], width: Option<f32>) -> (bool, Option<usize>) {
     let pal = Palette::of(ui);
     let font = FontId::proportional(12.5);
-    let widths: Vec<f32> = parts
+    let gr = group_radius(ui);
+    let mut widths: Vec<f32> = parts
         .iter()
         .map(|p| match p {
             Part::Text(t) => ui.painter().layout_no_wrap((*t).to_owned(), font.clone(), pal.weak).size().x + 24.0,
             Part::Int(..) | Part::Snapped(..) => 66.0,
+            Part::Whole(..) => 80.0,
             Part::Edit(_, w) => *w,
-            Part::Button(..) | Part::Link(_) => 32.0,
+            Part::Button(..) | Part::Link(_) => GROUP_H + 4.0,
         })
         .collect();
+    if let Some(w) = width {
+        let room = w - widths.iter().sum::<f32>();
+        if room > 0.0
+            && let Some(k) = parts.iter().position(|p| matches!(p, Part::Whole(..))).or_else(|| parts.iter().position(|p| matches!(p, Part::Edit(..))))
+        {
+            widths[k] += room;
+        }
+    }
     let (rect, _) = ui.allocate_exact_size(vec2(widths.iter().sum(), GROUP_H), Sense::hover());
     let painter = ui.painter().clone();
-    painter.rect_filled(rect, GROUP_R, group_fill(&pal));
+    painter.rect_filled(rect, gr, group_fill(&pal));
     let n = parts.len();
     let (mut changed, mut clicked) = (false, None);
     let mut x = rect.min.x;
@@ -1251,14 +1301,25 @@ pub fn input_group(ui: &mut Ui, id: &str, parts: &mut [Part]) -> (bool, Option<u
         let seg = Rect::from_min_size(pos2(x, rect.min.y), vec2(*w, GROUP_H));
         match part {
             Part::Text(t) => {
-                painter.rect_filled(seg, corners(k, n), theme::mix(pal.control(), pal.text, 0.045));
+                painter.rect_filled(seg, corners(k, n, gr), theme::mix(pal.control(), pal.text, 0.045));
                 painter.text(seg.center(), Align2::CENTER_CENTER, *t, font.clone(), pal.weak);
             }
             Part::Int(v, range, speed) => {
-                changed |= number(ui, seg.shrink2(vec2(4.0, 3.0)), egui::Id::unique((id, k, "number")), v, range.clone(), *speed, None);
+                let mut w = **v as i64;
+                if number(ui, seg.shrink2(vec2(4.0, 3.0)), egui::Id::unique((id, k, "number")), &mut w, *range.start() as i64..=*range.end() as i64, *speed, None, Align2::CENTER_CENTER) {
+                    **v = w as i32;
+                    changed = true;
+                }
             }
             Part::Snapped(v, range, speed, snap, why) => {
-                changed |= number(ui, seg.shrink2(vec2(4.0, 3.0)), egui::Id::unique((id, k, "number")), v, range.clone(), *speed, Some((*snap, *why)));
+                let mut w = **v as i64;
+                if number(ui, seg.shrink2(vec2(4.0, 3.0)), egui::Id::unique((id, k, "number")), &mut w, *range.start() as i64..=*range.end() as i64, *speed, Some((*snap, *why)), Align2::CENTER_CENTER) {
+                    **v = w as i32;
+                    changed = true;
+                }
+            }
+            Part::Whole(v, range, speed) => {
+                changed |= number(ui, seg.shrink2(vec2(10.0, 3.0)), egui::Id::unique((id, k, "number")), v, range.clone(), *speed, None, Align2::LEFT_CENTER);
             }
             Part::Edit(text, _) => {
                 let mut child = bare(ui, seg.shrink2(vec2(2.0, 3.0)));
@@ -1275,7 +1336,7 @@ pub fn input_group(ui: &mut Ui, id: &str, parts: &mut [Part]) -> (bool, Option<u
                 let r = ui.interact(seg, egui::Id::unique((id, k)), Sense::click()).on_hover_text(*tip);
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *tip));
                 if r.hovered() {
-                    painter.rect_filled(seg, corners(k, n), theme::mix(pal.control(), pal.text, 0.08));
+                    painter.rect_filled(seg, corners(k, n, gr), theme::mix(pal.control(), pal.text, 0.08));
                     ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                 }
                 painter.text(seg.center(), Align2::CENTER_CENTER, theme::glyph(*icon).to_string(), FontId::proportional(13.5), pal.text);
@@ -1288,7 +1349,7 @@ pub fn input_group(ui: &mut Ui, id: &str, parts: &mut [Part]) -> (bool, Option<u
                 let r = ui.interact(seg, egui::Id::unique((id, k, "link")), Sense::click()).on_hover_text(tip);
                 r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, **on, tr!("Link the sides")));
                 if r.hovered() {
-                    painter.rect_filled(seg, corners(k, n), theme::mix(pal.control(), pal.text, 0.08));
+                    painter.rect_filled(seg, corners(k, n, gr), theme::mix(pal.control(), pal.text, 0.08));
                     ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                 }
                 let (icon, ink) = if **on { (Icon::Link, theme::accent()) } else { (Icon::Unlink, pal.weak) };
@@ -1304,7 +1365,7 @@ pub fn input_group(ui: &mut Ui, id: &str, parts: &mut [Part]) -> (bool, Option<u
         }
         x += w;
     }
-    painter.rect_stroke(rect, GROUP_R, Stroke::new(1.0, pal.border), StrokeKind::Inside);
+    painter.rect_stroke(rect, gr, Stroke::new(1.0, pal.border), StrokeKind::Inside);
     (changed, clicked)
 }
 
@@ -1405,7 +1466,8 @@ pub fn button_group_named(ui: &mut Ui, id: &str, labels: &[&str], names: &[&str]
     };
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter().clone();
-    painter.rect(rect, GROUP_R, if pal.dark { pal.well() } else { pal.header }, Stroke::new(1.0, pal.border), StrokeKind::Inside);
+    let gr = group_radius(ui);
+    painter.rect(rect, gr, if pal.dark { pal.well() } else { pal.header }, Stroke::new(1.0, pal.border), StrokeKind::Inside);
     let mut clicked = None;
     let mut x = rect.min.x + INSET;
     for (k, (galley, w)) in galleys.into_iter().zip(&widths).enumerate() {
@@ -1426,9 +1488,9 @@ pub fn button_group_named(ui: &mut Ui, id: &str, labels: &[&str], names: &[&str]
         }
         if pressed {
             let lifted = if pal.dark { theme::mix(pal.control(), pal.text, 0.07) } else { Color32::WHITE };
-            painter.rect(seg, theme::nested(GROUP_R, INSET), lifted, Stroke::new(1.0, if pal.dark { pal.control_border() } else { pal.border }), StrokeKind::Inside);
+            painter.rect(seg, theme::nested(gr, INSET), lifted, Stroke::new(1.0, if pal.dark { pal.control_border() } else { pal.border }), StrokeKind::Inside);
         } else if r.hovered() {
-            painter.rect_filled(seg, theme::nested(GROUP_R, INSET), theme::mix(pal.well(), pal.text, 0.06));
+            painter.rect_filled(seg, theme::nested(gr, INSET), theme::mix(pal.well(), pal.text, 0.06));
         }
         if r.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -1463,8 +1525,8 @@ mod tests {
             1234u32,
         );
         h.run_steps(2);
-        let dice = h.get_by_label(&theme::glyph(Icon::Dices).to_string()).rect();
-        let at = egui::pos2(dice.right() + 14.0, dice.center().y);
+        let dice = h.get_by_label("Another seed").rect();
+        let at = egui::pos2(dice.left() - 150.0, dice.center().y);
         h.hover_at(at);
         h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
         h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
@@ -1472,7 +1534,7 @@ mod tests {
         assert_eq!(*h.state(), 1234, "no track to slide along");
         h.key_press(egui::Key::Escape);
         h.run_steps(2);
-        h.get_by_label(&theme::glyph(Icon::Dices).to_string()).click();
+        h.get_by_label("Another seed").click();
         h.run_steps(2);
         let next = *h.state();
         assert!(next != 1234 && next <= 99_999, "another seed: {next}");

@@ -223,6 +223,12 @@ pub fn nest(ui: &mut egui::Ui, outer: u8, inset: egui::Vec2) {
     w.noninteractive.corner_radius = CornerRadius::same(inner_radius(outer, inset, GROUP_RADIUS));
 }
 
+/// The radius controls take in `ui`: a pill, or nested in the corner of
+/// the well or card around them (see [`nest`]).
+pub fn control_radius(ui: &egui::Ui) -> u8 {
+    ui.visuals().widgets.inactive.corner_radius.nw
+}
+
 /// Spacing, in points. An area (a card) is [`HEADER_H`] tall at its top,
 /// its commands [`HEADER_CONTROL_H`] tall on the header's middle line,
 /// [`HEADER_INSET`] from its edges, rounded at [`HEADER_CONTROL_RADIUS`]
@@ -944,7 +950,7 @@ mod geometry_tests {
         }
         // A well's row: its control 12 points from the side, 3 from the
         // top, clear of the corner's curve: a pill.
-        assert_eq!(inner_radius(GROUP_RADIUS, vec2(12.0, 3.0), PILL), PILL);
+        assert_eq!(inner_radius(GROUP_RADIUS, vec2(3.0, 3.0), PILL), GROUP_RADIUS - 3);
         // A tile further in than the corner's radius on one side only: its
         // own radius, no rounder than the corner.
         assert_eq!(inner_radius(TILE_RADIUS, vec2(4.0, 20.0), GROUP_RADIUS), TILE_RADIUS);
