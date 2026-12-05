@@ -978,10 +978,14 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
             p.image(t.id(), Rect::from_center_size(centre, vec2(side, side)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
         Kind::GraphTemplate if data.and_then(|d| d.texture.as_ref()).is_some() => {
-            // The creator's picture in a panel bleeding off the card's
-            // right, as an extension's code, cropped to fill it.
+            // The creator's picture in a rounded panel on the card's
+            // right, cropped to fill it.
             let t = data.and_then(|d| d.texture.as_ref()).expect("a picture");
-            let area = Rect::from_min_max(at(700.0, 90.0), at(1260.0, 640.0));
+            // As far from the card's top and right edges as its text is from
+            // the left (its inner padding), its corners nested in the card's.
+            let gap = (96.0 * s).max(14.0);
+            let area = Rect::from_min_max(pos2(at(700.0, 0.0).x, rect.top() + gap), pos2(rect.right() - gap, at(0.0, 640.0).y));
+            let radius = (theme::CARD_RADIUS as f32 - gap).max(theme::MIN_RADIUS as f32);
             let size = t.size_vec2();
             let (fit, have) = (area.width() / area.height(), size.x / size.y.max(1.0));
             let uv = if have > fit {
@@ -991,9 +995,9 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
                 let v = have / fit;
                 Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0))
             };
-            p.add(egui::epaint::RectShape::filled(area, 18.0 * s, Color32::WHITE).with_texture(t.id(), uv));
+            p.add(egui::epaint::RectShape::filled(area, radius, Color32::WHITE).with_texture(t.id(), uv));
             let edge = if ink.dark { Color32::from_gray(52) } else { ink.chip_line };
-            p.rect_stroke(area, 18.0 * s, Stroke::new(line(2.0), edge), egui::StrokeKind::Inside);
+            p.rect_stroke(area, radius, Stroke::new(line(2.0), edge), egui::StrokeKind::Inside);
         }
         Kind::Map => {
             let area = Rect::from_min_max(at(500.0, -60.0), at(1260.0, 700.0));
