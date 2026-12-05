@@ -3653,13 +3653,33 @@ fn the_band_is_inset_alike_on_three_sides() {
             for (side, got) in [("left", left - inner.left()), ("right", inner.right() - right), ("top", top - inner.top())] {
                 assert!((got - inset).abs() < 1e-3, "{side} inset {got} for {inset} at width {w}, zoom {z}");
             }
-            // The gaps between squares stay at least the base gap and differ
-            // by less than a square across the row.
-            let row: Vec<_> = cells[..cols].to_vec();
-            for pair in row.windows(2) {
-                let g = pair[1].left() - pair[0].right();
-                assert!(g >= z.max(1.0).round() - 1e-3 && g < 2.0 * (3.0 * z).max(2.0).round() + 1.0, "gap {g} at width {w}, zoom {z}");
+            // On the screen's pixels, wherever the card stands, every gap is
+            // the same, squares differ by a pixel at most, and the insets
+            // stay within one.
+            for ppp in [1.0_f32, 1.5, 2.0, 3.0] {
+                for shift in [0.0_f32, 0.3, 0.55, 0.8] {
+                    let moved = inner.translate(egui::vec2(shift, shift * 0.7));
+                    let (there, n) = super::canvas::band_cells(moved, z);
+                    assert_eq!(n, cols, "as many columns shifted by {shift} at width {w}, zoom {z}");
+                    let px = super::canvas::snap_row(&there[..cols], z, ppp);
+                    let spread = |v: Vec<f32>| v.iter().fold(f32::MIN, |a, b| a.max(*b)) - v.iter().fold(f32::MAX, |a, b| a.min(*b));
+                    let gaps = spread(px.windows(2).map(|p| ((p[1].left() - p[0].right()) * ppp).round()).collect());
+                    let sides = spread(px.iter().map(|c| (c.width() * ppp).round()).collect());
+                    assert!(gaps == 0.0 && sides <= 1.0, "gaps spread {gaps} px, squares {sides} px at width {w}, zoom {z}, {ppp}x, shifted {shift}");
+                    let l = (px[0].left() - moved.left()) * ppp;
+                    let r = (moved.right() - px[cols - 1].right()) * ppp;
+                    assert!((l - inset * ppp).abs() <= 1.0 && (r - inset * ppp).abs() <= 1.0, "insets {l}, {r} px for {} at width {w}, zoom {z}, {ppp}x", inset * ppp);
+                }
             }
+            // Every gap is the base gap; the squares, all alike, grow by less
+            // than a square and a gap.
+            let (cell, gap) = ((3.0 * z).max(2.0).round(), z.max(1.0).round());
+            for pair in cells[..cols].windows(2) {
+                let g = pair[1].left() - pair[0].right();
+                assert!((g - gap).abs() < 1e-3, "gap {g} at width {w}, zoom {z}");
+            }
+            let side = cells[0].width();
+            assert!(side >= cell - 1e-3 && side < cell + (cell + gap) / cols as f32 + 1e-3 && cells.iter().all(|c| (c.width() - side).abs() < 1e-3), "square {side} at width {w}, zoom {z}");
         }
     }
 }

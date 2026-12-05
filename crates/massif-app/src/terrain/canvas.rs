@@ -2022,7 +2022,6 @@ fn node_menu(p: &TerrainPanel, handle: &egui::Response, n: &Placed, is_output: b
 /// border. `sweep`: where a light passing along the rows is.
 #[allow(clippy::too_many_arguments)]
 fn header_mark(painter: &Painter, rect: Rect, border: f32, z: f32, pal: &Palette, family: Color32, sweep: Option<f32>) {
-    use egui::emath::GuiRounding;
     let inner = rect.shrink(border);
     let (cells, cols) = band_cells(inner, z);
     let inset = band_inset(z);
@@ -2045,6 +2044,7 @@ fn header_mark(painter: &Painter, rect: Rect, border: f32, z: f32, pal: &Palette
     }
     // Two full rows; on the selected node a light passes along them.
     let ppp = painter.pixels_per_point();
+    let cells: Vec<Rect> = cells.chunks(cols.max(1)).flat_map(|row| snap_row(row, z, ppp)).collect();
     for (i, sq) in cells.into_iter().enumerate() {
         let x = i % cols.max(1);
         let lit = sweep.map_or(0.0, |s| {
@@ -2053,8 +2053,32 @@ fn header_mark(painter: &Painter, rect: Rect, border: f32, z: f32, pal: &Palette
             (-d * d).exp()
         });
         let c = if lit > 0.01 { theme::mix(family, Color32::WHITE, 0.65 * lit) } else { family };
-        painter.rect_filled(sq.round_to_pixels(ppp), 0.0, c);
+        painter.rect_filled(sq, 0.0, c);
     }
+}
+
+/// A row of the band on the screen's pixels: its ends rounded from where
+/// they ideally are, every gap the same whole number of pixels, and the
+/// pixels between shared by the squares, which differ by one at most.
+pub(crate) fn snap_row(row: &[Rect], z: f32, ppp: f32) -> Vec<Rect> {
+    let (Some(first), Some(last)) = (row.first(), row.last()) else { return Vec::new() };
+    let n = row.len();
+    let (l, r) = ((first.left() * ppp).round(), (last.right() * ppp).round());
+    let gap = (band_gap(z) * ppp).round().max(1.0);
+    let squares = (r - l - (n - 1) as f32 * gap).max(n as f32);
+    let (top, bottom) = ((first.top() * ppp).round() / ppp, (first.bottom() * ppp).round() / ppp);
+    (0..n)
+        .map(|i| {
+            let x0 = l + (i as f32 * squares / n as f32).round() + i as f32 * gap;
+            let x1 = l + ((i + 1) as f32 * squares / n as f32).round() + i as f32 * gap;
+            Rect::from_min_max(pos2(x0 / ppp, top), pos2(x1 / ppp, bottom))
+        })
+        .collect()
+}
+
+/// The gap between the band's squares.
+fn band_gap(z: f32) -> f32 {
+    z.max(1.0).round()
 }
 
 /// The band's inset from the card's top, left and right, all three equal.
@@ -2064,21 +2088,24 @@ fn band_inset(z: f32) -> f32 {
 
 /// The squares of a card's band, two rows of `cols`, row by row: as many
 /// squares as fit across `inner` less the inset each side, the width left
-/// over spread over the gaps between them, never the margins, so that the
-/// first starts and the last ends exactly one inset from the sides.
+/// over shared by the squares, which grow wide by a fraction, never by the
+/// gaps or the margins: the first starts and the last ends exactly one
+/// inset from the sides, every gap the same. The rows stay the base
+/// square's height.
 pub(crate) fn band_cells(inner: Rect, z: f32) -> (Vec<Rect>, usize) {
     let cell = (3.0 * z).max(2.0).round();
-    let gap = z.max(1.0).round();
+    let gap = band_gap(z);
     let inset = band_inset(z);
     let room = inner.width() - 2.0 * inset;
-    let cols = ((room + gap) / (cell + gap)).floor().max(0.0) as usize;
-    let step = if cols > 1 { (room - cell) / (cols - 1) as f32 } else { 0.0 };
+    // A hair over, so that a card moved by a fraction keeps its columns.
+    let cols = ((room + gap) / (cell + gap) + 1e-4).floor().max(0.0) as usize;
+    let wide = if cols > 0 { (room - (cols - 1) as f32 * gap) / cols as f32 } else { cell };
     let mut cells = Vec::with_capacity(2 * cols);
     for row in 0..2 {
         let top = inner.top() + inset + row as f32 * (cell + gap);
         for x in 0..cols {
-            let left = inner.left() + inset + x as f32 * step;
-            cells.push(Rect::from_min_size(pos2(left, top), Vec2::splat(cell)));
+            let left = inner.left() + inset + x as f32 * (wide + gap);
+            cells.push(Rect::from_min_size(pos2(left, top), vec2(wide, cell)));
         }
     }
     (cells, cols)
