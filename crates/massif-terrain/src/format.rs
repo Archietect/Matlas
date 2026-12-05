@@ -112,6 +112,7 @@ fn param_kind(p: &ParamSpec) -> &'static str {
         ParamKind::Choice { .. } => "choice",
         ParamKind::Color { .. } => "colour",
         ParamKind::Seed => "seed",
+        ParamKind::Position { .. } => "position",
         ParamKind::Points { .. } => "points",
         ParamKind::Curve { closed: false, .. } => "curve",
         ParamKind::Curve { closed: true, .. } => "area",
@@ -131,6 +132,7 @@ fn param_default(p: &ParamSpec) -> Option<Value> {
         ParamKind::Choice { default, .. } | ParamKind::Color { default } | ParamKind::Text { default } => Some(json!(default)),
         ParamKind::Profile { default } => Some(json!(default)),
         ParamKind::Gradient { default } => Some(Value::Array(default.iter().map(|(at, c)| json!({ "at": at, "color": c })).collect())),
+        ParamKind::Position { default } => Some(json!({ "x": default[0], "z": default[1] })),
         ParamKind::Points { .. } | ParamKind::Curve { .. } => Some(json!([])),
         ParamKind::Seed | ParamKind::File { .. } => None,
     }
@@ -358,6 +360,13 @@ fn param_schema(p: &ParamSpec) -> Value {
             "default": default
         }),
         ParamKind::Seed => json!({ "type": "integer", "minimum": 0, "maximum": u32::MAX }),
+        ParamKind::Position { default } => json!({
+            "type": "object",
+            "properties": { "x": unit01, "z": unit01 },
+            "required": ["x", "z"],
+            "additionalProperties": false,
+            "default": { "x": default[0], "z": default[1] }
+        }),
         ParamKind::Points { fields, max } => json!({ "type": "array", "maxItems": max, "items": point_schema(fields), "default": [] }),
         ParamKind::Curve { fields, closed } => json!({ "type": "array", "items": point_schema(fields), "default": [], "x-closed": closed }),
         ParamKind::Profile { default } => json!({
@@ -600,6 +609,7 @@ fn node_markdown(md: &mut String, s: &'static NodeSpec) {
                 ParamKind::Curve { fields, .. } => format!("each `x`, `z`{}", fields.iter().map(|f| format!(", `{}`", f.name)).collect::<String>()),
                 ParamKind::File { extensions } => extensions.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(", "),
                 ParamKind::Seed => "0 to 4294967295".to_owned(),
+                ParamKind::Position { .. } => "`x` west to east, `z` north to south, each 0 to 1".to_owned(),
                 _ => String::new(),
             };
             let mut words = param_words(p);

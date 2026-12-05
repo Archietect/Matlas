@@ -46,7 +46,16 @@ pub fn encode(spec: &ParamSpec, v: &Value) -> serde_json::Value {
         (Value::Profile(pts), _) => serde_json::Value::Array(pts.iter().map(|p| serde_json::json!([(p[0] * 1e4).round() / 1e4, (p[1] * 1e4).round() / 1e4])).collect()),
         (Value::Gradient(stops), _) => serde_json::Value::Array(stops.iter().map(|(at, c)| serde_json::json!({ "at": (at * 1e4).round() / 1e4, "color": color_hex(*c) })).collect()),
         (Value::Text(t), _) => serde_json::Value::from(t.clone()),
+        (Value::Position(at), _) => serde_json::json!({ "x": (at[0] * 1e4).round() / 1e4, "z": (at[1] * 1e4).round() / 1e4 }),
     }
+}
+
+/// The picture a Position of node `id` shows under its dot: the thumbnail
+/// of what feeds the node's first input, else the map's current Height.
+fn position_picture(p: &TerrainPanel, id: &str) -> Option<egui::TextureId> {
+    let thumb = |node: &str| p.thumb_key(node).and_then(|k| p.thumbs.get(k)).map(|(t, _)| t.id());
+    let fed = p.graph.nodes.get(id).and_then(|n| n.inputs.iter().find(|(k, _)| !k.starts_with('@')).map(|(_, src)| massif_terrain::model::Source::parse(src).node.to_owned()));
+    fed.and_then(|n| thumb(&n)).or_else(|| p.active_output().and_then(|o| thumb(&o)))
 }
 
 /// A node's settings with their defaults filled in.
@@ -961,7 +970,8 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
     let driven = p.graph.nodes[id].inputs.get(&format!("@{}", q.name)).cloned();
     let key = p.lkey(&format!("{id}.{}", q.name));
     let exposed = p.layout.exposed.contains(&key);
-    widgets::row(ui, &label, |ui| {
+    let height = if matches!(q.kind, ParamKind::Position { .. }) { widgets::POSITION_ROW_H } else { widgets::ROW_H };
+    widgets::row_of(ui, &label, height, |ui| {
         // ⤴: shown on the composite open, standing for this setting.
         if expose_on && ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::ArrowUpRight).to_string()).size(12.0).color(pal.weak)).frame(false)).on_hover_text(t!("Expose on the composite: its nodes show this setting")).clicked() {
             let mut name: String = q.name.to_owned();
@@ -1138,6 +1148,13 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                     }
                 }
                 ui.add(egui::Label::new(egui::RichText::new(shown).size(12.0).color(pal.weak)).truncate());
+            }
+            (ParamKind::Position { .. }, Value::Position(at)) => {
+                let mut at = *at;
+                let picture = position_picture(p, id);
+                if widgets::position(ui, &mut at, picture, (width * 0.55).clamp(72.0, 96.0)) {
+                    set(p, id, q, &Value::Position(at));
+                }
             }
             (ParamKind::Points { .. } | ParamKind::Curve { .. }, Value::Points(pts)) => {
                 let text = trn_points(pts.len());

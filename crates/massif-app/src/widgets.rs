@@ -667,7 +667,7 @@ pub fn paint_progress(ui: &Ui, rect: Rect, fraction: Option<f32>) {
 }
 
 /// The height of a row of a well.
-const ROW_H: f32 = 32.0;
+pub const ROW_H: f32 = 32.0;
 /// A well's margin at its sides, before the rows' names.
 const WELL_PAD_X: f32 = 12.0;
 /// How far a row's control stands from the well's edge: as far at the
@@ -744,9 +744,15 @@ pub fn card_item(ui: &mut Ui, title: &str, detail: &str, buttons: impl FnOnce(&m
 /// A row of a [`well`]: its name on the left, its control on the right, a
 /// hairline over it from edge to edge unless it is the first.
 pub fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+    row_of(ui, label, ROW_H, add);
+}
+
+/// A row `height` tall, for a control taller than a field: its name stays
+/// level with the top of it.
+pub fn row_of(ui: &mut Ui, label: &str, height: f32, add: impl FnOnce(&mut Ui)) {
     let pal = Palette::of(ui);
     let first = ui.cursor().top() <= ui.max_rect().top() + 0.5;
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     if !first {
         ui.painter().hline(rect.x_range().expand(12.0), rect.top(), Stroke::new(1.0, pal.border));
     }
@@ -759,9 +765,62 @@ pub fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     add(&mut control);
     let used = control.min_rect();
     let right = if used.width() > 0.0 { used.left() - ui.spacing().item_spacing.x } else { rect.right() };
-    let room = Rect::from_min_max(rect.left_top(), egui::pos2(right.max(rect.left()), rect.bottom()));
+    let room = Rect::from_min_max(rect.left_top(), egui::pos2(right.max(rect.left()), rect.top() + ROW_H));
     let mut name = ui.new_child(UiBuilder::new().max_rect(room).layout(egui::Layout::left_to_right(egui::Align::Center)));
     name.add(egui::Label::new(egui::RichText::new(label).size(12.5)).truncate());
+}
+
+/// The side of a Position's square, and the height of its row.
+pub const POSITION_SIDE: f32 = 84.0;
+pub const POSITION_ROW_H: f32 = POSITION_SIDE + 2.0 * ROW_INSET;
+
+/// A place on the map, `at` x west to east and z north to south from 0 to
+/// 1: a square showing `picture` (the map under it), a dot where the place
+/// is that a click or a drag moves, and X and Z fields beside it. Says
+/// whether it changed.
+pub fn position(ui: &mut Ui, at: &mut [f64; 2], picture: Option<egui::TextureId>, fields_w: f32) -> bool {
+    let pal = Palette::of(ui);
+    let mut changed = false;
+    // From the right: the fields, then the square.
+    ui.allocate_ui_with_layout(vec2(fields_w, POSITION_SIDE), egui::Layout::top_down(egui::Align::Max), |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        for (k, name) in [(0, "X"), (1, "Z")] {
+            changed |= ui.add(Field::new(&mut at[k], 0.0..=1.0).text(name).max_decimals(3).width(fields_w)).changed();
+        }
+    });
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(POSITION_SIDE), Sense::click_and_drag());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, ui.is_enabled(), tr!("Place on the map")));
+    let resp = resp.on_hover_cursor(egui::CursorIcon::Crosshair);
+    if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.is_pointer_button_down_on() || resp.clicked()) {
+        let to = [((p.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64, ((p.y - rect.top()) / rect.height()).clamp(0.0, 1.0) as f64];
+        if to != *at {
+            *at = to;
+            changed = true;
+        }
+    }
+    let r = theme::control_radius(ui);
+    let painter = ui.painter_at(rect.expand(6.0));
+    painter.rect_filled(rect, r, pal.well());
+    match picture {
+        Some(tex) => {
+            egui::Image::new((tex, rect.size())).corner_radius(r).paint_at(ui, rect);
+        }
+        None => {
+            painter.text(rect.center(), Align2::CENTER_CENTER, tr!("no picture yet"), FontId::proportional(10.5), pal.weak);
+        }
+    }
+    painter.rect_stroke(rect, r, Stroke::new(1.0, pal.border), StrokeKind::Inside);
+    let dot = pos2(rect.left() + at[0].clamp(0.0, 1.0) as f32 * rect.width(), rect.top() + at[1].clamp(0.0, 1.0) as f32 * rect.height());
+    // A thin cross through the place, then the dot, ringed so that it shows
+    // on light and dark ground alike.
+    let faint = Stroke::new(1.0, Color32::from_white_alpha(70));
+    painter.hline(rect.x_range().shrink(1.0), dot.y, faint);
+    painter.vline(dot.x, rect.y_range().shrink(1.0), faint);
+    painter.circle(dot, 4.5, pal.accent, Stroke::new(1.5, Color32::WHITE));
+    if changed {
+        ui.ctx().request_repaint();
+    }
+    changed
 }
 
 /// The name of a setting on the left of its control, in a column `size`
@@ -1539,6 +1598,93 @@ mod tests {
         let next = *h.state();
         assert!(next != 1234 && next <= 99_999, "another seed: {next}");
         assert_eq!(next as f64, next_seed(1234.0, 99_999.0));
+    }
+
+/// A ground to show under a Position in the tests: a few hills.
+    fn hills(ctx: &egui::Context) -> egui::TextureHandle {
+        let n = 96;
+        let px: Vec<Color32> = (0..n * n)
+            .map(|i| {
+                let (x, z) = ((i % n) as f32 / n as f32, (i / n) as f32 / n as f32);
+                let h = (-((x - 0.3).powi(2) + (z - 0.35).powi(2)) * 18.0).exp() + 0.7 * (-((x - 0.7).powi(2) + (z - 0.65).powi(2)) * 12.0).exp();
+                let g = (40.0 + 200.0 * h.min(1.0)) as u8;
+                Color32::from_rgb(g, g, g)
+            })
+            .collect();
+        ctx.load_texture("hills", egui::ColorImage { size: [n, n], source_size: vec2(n as f32, n as f32), pixels: px }, Default::default())
+    }
+
+    /// A click on a Position's square puts the place under the pointer; a
+    /// drag carries it along, held within the map; its X field types it.
+    #[test]
+    fn a_position_moves_with_a_click_or_a_drag() {
+        let mut h = Harness::builder().with_size(vec2(360.0, 120.0)).with_accessibility_check(false).build_ui_state(
+            |ui, at: &mut [f64; 2]| {
+                theme::install(ui.ctx());
+                well(ui, |ui| row_of(ui, "Centre", POSITION_ROW_H, |ui| {
+                    position(ui, at, None, 90.0);
+                }));
+            },
+            [0.5, 0.5],
+        );
+        h.run_steps(2);
+        let sq = h.get_by_label("Place on the map").rect();
+        assert!((sq.width() - POSITION_SIDE).abs() < 0.5 && (sq.height() - POSITION_SIDE).abs() < 0.5, "{sq:?}");
+        let press = |h: &mut Harness<'_, [f64; 2]>, at: egui::Pos2, down: bool| h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: down, modifiers: Default::default() });
+        let at = sq.lerp_inside(vec2(0.25, 0.75));
+        h.hover_at(at);
+        press(&mut h, at, true);
+        press(&mut h, at, false);
+        h.run_steps(2);
+        let [x, z] = *h.state();
+        assert!((x - 0.25).abs() < 0.02 && (z - 0.75).abs() < 0.02, "clicked: {x}, {z}");
+        // Dragged out past the square's right edge: held at x = 1.
+        let from = sq.lerp_inside(vec2(0.5, 0.5));
+        h.hover_at(from);
+        press(&mut h, from, true);
+        h.run_steps(1);
+        for k in 1..=6 {
+            h.hover_at(from + vec2(k as f32 * 20.0, -k as f32 * 2.0));
+            h.run_steps(1);
+        }
+        press(&mut h, from + vec2(120.0, -12.0), false);
+        h.run_steps(2);
+        let [x, z] = *h.state();
+        assert!(x == 1.0 && (z - (0.5 - 12.0 / POSITION_SIDE as f64)).abs() < 0.03, "dragged: {x}, {z}");
+    }
+
+    /// A Position in a well over a few hills, light and dark. Needs a GPU:
+    /// runs with MASSIF_SNAPSHOT_DIR (MASSIF_SNAPSHOT_PPP for the scale).
+    #[test]
+    fn a_position_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let ppp: f32 = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0);
+        for (name, dark) in [("light", false), ("dark", true)] {
+            let mut tex = None;
+            let mut h = Harness::builder().with_size(vec2(360.0, 190.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+                theme::install(ui.ctx());
+                ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+                let pal = Palette::of(ui);
+                ui.painter().rect_filled(ui.max_rect(), 0, pal.panel);
+                let t = tex.get_or_insert_with(|| hills(ui.ctx())).id();
+                egui::Frame::new().inner_margin(16).show(ui, |ui| {
+                    well(ui, |ui| {
+                        let (mut a, mut b, mut c) = ([0.3, 0.35], [0.7, 0.65], 0.6);
+                        row_of(ui, "Centre", POSITION_ROW_H, |ui| {
+                            position(ui, &mut a, Some(t), 90.0);
+                        });
+                        row(ui, "Size", |ui| {
+                            ui.add(Field::new(&mut c, 0.0..=1.0).width(150.0));
+                        });
+                        let _ = &mut b;
+                    });
+                });
+            });
+            h.run_steps(3);
+            h.render().unwrap().save(dir.join(format!("position-{name}.png"))).unwrap();
+        }
     }
 
     /// The text of a field sits in its middle, top to bottom: a text field,

@@ -274,6 +274,10 @@ pub enum ParamKind {
     /// The node's seed; left out, it comes from the node's name, so two
     /// nodes of a type never repeat each other.
     Seed,
+    /// One place on the map (a delta's centre, a caldera's eye): x west to
+    /// east and z north to south, each from 0 to 1. Written
+    /// `{ "x": 0.5, "z": 0.5 }`.
+    Position { default: [f64; 2] },
     /// Points placed on the terrain (peaks, craters…): positions as
     /// fractions of the terrain, each with the values `fields` names.
     /// Written `[{ "x": 0.3, "z": 0.6, "height": 900 }, …]`.
@@ -356,6 +360,10 @@ impl ParamSpec {
 
     pub const fn seed() -> Self {
         Self::of("seed", "Seed", ParamKind::Seed, "Another seed gives another variation of the same settings.").section(Section::Detail)
+    }
+
+    pub const fn position(name: &'static str, label: &'static str, default: [f64; 2], help: &'static str) -> Self {
+        Self::of(name, label, ParamKind::Position { default }, help)
     }
 
     pub const fn points(name: &'static str, label: &'static str, fields: &'static [Field], max: usize, help: &'static str) -> Self {

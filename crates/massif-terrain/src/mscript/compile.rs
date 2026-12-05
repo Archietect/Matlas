@@ -752,6 +752,8 @@ impl<'l> Compiler<'l> {
             (ParamKind::Gradient { .. }, _) => bad("a list of stops: [{ at: 0, color: \"#203040\" }, …]"),
             (ParamKind::Profile { .. }, Val::List(l)) if l.iter().all(|p| matches!(p, Val::List(xy) if xy.len() == 2)) => Ok(json),
             (ParamKind::Profile { .. }, _) => bad("a list of points: [[0, 0], [1, 1]]"),
+            (ParamKind::Position { .. }, _) if crate::params::decode_position(&json).is_some() => Ok(json),
+            (ParamKind::Position { .. }, _) => bad("a place: { x: 0.5, z: 0.5 }"),
         }
     }
 

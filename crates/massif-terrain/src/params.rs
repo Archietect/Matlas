@@ -15,6 +15,8 @@ pub enum Value {
     /// sRGB, from 0 to 1.
     Color([f32; 3]),
     Seed(u32),
+    /// A place on the map, x and z from 0 to 1.
+    Position([f64; 2]),
     /// Points or a curve's control points, in order.
     Points(Vec<Point>),
     /// Control points of a profile, by increasing x, both from 0 to 1.
@@ -88,6 +90,7 @@ impl Params {
                 ParamKind::Bool { default } => Value::Bool(default),
                 ParamKind::Choice { options, default } => Value::Choice(options.iter().position(|o| o.value == default).unwrap_or(0)),
                 ParamKind::Color { default } => Value::Color(parse_color(default).unwrap_or([0.5; 3])),
+                ParamKind::Position { default } => Value::Position(default.map(|v| v.clamp(0.0, 1.0))),
                 ParamKind::Points { .. } | ParamKind::Curve { .. } => Value::Points(Vec::new()),
                 ParamKind::Profile { default } => Value::Profile(default.to_vec()),
                 ParamKind::Gradient { default } => Value::Gradient(default.iter().map(|(at, c)| (*at, parse_color(c).unwrap_or([0.5; 3]))).collect()),
@@ -168,6 +171,10 @@ impl Params {
                 ParamKind::Seed => match v.as_u64() {
                     Some(s) => slot = Some(Value::Seed((s & 0xffff_ffff) as u32)),
                     None => wrong(diags, "a whole number from 0"),
+                },
+                ParamKind::Position { .. } => match decode_position(v) {
+                    Some(at) => slot = Some(Value::Position(at)),
+                    None => wrong(diags, "a place, { \"x\": 0.5, \"z\": 0.5 }"),
                 },
                 ParamKind::Points { fields, max } => match decode_points(v, fields, &here, diags) {
                     Some(mut pts) => {
@@ -278,6 +285,14 @@ impl Params {
         match (&self.values[k], self.spec.params[k].kind) {
             (Value::Choice(i), ParamKind::Choice { options, .. }) => options[*i].value,
             (other, _) => panic!("{}.{name} is {other:?}", self.spec.id),
+        }
+    }
+
+    /// A Position setting: x and z, each from 0 to 1.
+    pub fn position(&self, name: &str) -> [f64; 2] {
+        match self.values[self.index(name)] {
+            Value::Position(at) => at,
+            ref other => panic!("{}.{name} is {other:?}", self.spec.id),
         }
     }
 
@@ -458,6 +473,11 @@ fn hash_value(v: &Value, h: &mut impl Hasher) {
                 }
             }
         }
+        Value::Position(at) => {
+            h.write_u8(9);
+            h.write_u64(at[0].to_bits());
+            h.write_u64(at[1].to_bits());
+        }
         Value::Text(t) => {
             h.write_u8(8);
             h.write(t.as_bytes());
@@ -511,7 +531,18 @@ fn value_json(v: &Value, kind: ParamKind) -> serde_json::Value {
         (Value::Profile(pts), _) => serde_json::Value::Array(pts.iter().map(|p| serde_json::json!([p[0], p[1]])).collect()),
         (Value::Gradient(stops), _) => serde_json::Value::Array(stops.iter().map(|(at, c)| serde_json::json!({ "at": at, "color": color_hex(*c) })).collect()),
         (Value::Text(t), _) => serde_json::Value::from(t.clone()),
+        (Value::Position(at), _) => serde_json::json!({ "x": at[0], "z": at[1] }),
     }
+}
+
+/// A place from JSON: `{ "x", "z" }` or `[x, z]`, held within the map.
+pub fn decode_position(v: &serde_json::Value) -> Option<[f64; 2]> {
+    let (x, z) = match v {
+        serde_json::Value::Object(o) if o.len() == 2 => (o.get("x")?.as_f64()?, o.get("z")?.as_f64()?),
+        serde_json::Value::Array(a) if a.len() == 2 => (a[0].as_f64()?, a[1].as_f64()?),
+        _ => return None,
+    };
+    (x.is_finite() && z.is_finite()).then(|| [x.clamp(0.0, 1.0), z.clamp(0.0, 1.0)])
 }
 
 /// Points from JSON: objects `{ "x", "z", field… }` or arrays `[x, z,
@@ -599,6 +630,31 @@ pub fn eval_gradient(stops: &[(f64, [f32; 3])], t: f64) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Position reads as `{ "x", "z" }` or `[x, z]`, held within the map,
+    /// and writes back as `{ "x", "z" }`, which reads as the same place.
+    #[test]
+    fn a_position_reads_and_writes_as_a_place() {
+        use serde_json::json;
+        assert_eq!(decode_position(&json!({ "x": 0.25, "z": 0.75 })), Some([0.25, 0.75]));
+        assert_eq!(decode_position(&json!([0.4, 0.6])), Some([0.4, 0.6]));
+        assert_eq!(decode_position(&json!({ "x": -1, "z": 3 })), Some([0.0, 1.0]), "held within the map");
+        for bad in [json!(0.5), json!({ "x": 0.5 }), json!({ "x": 0.5, "y": 0.5 }), json!([0.5]), json!("0.5, 0.5")] {
+            assert_eq!(decode_position(&bad), None, "{bad}");
+        }
+        let kind = ParamKind::Position { default: [0.5, 0.5] };
+        let written = value_json(&Value::Position([0.125, 0.875]), kind);
+        assert_eq!(written, json!({ "x": 0.125, "z": 0.875 }));
+        assert_eq!(decode_position(&written), Some([0.125, 0.875]));
+        // Two places hash apart, the same one alike.
+        let h = |v: &Value| {
+            let mut s = std::collections::hash_map::DefaultHasher::new();
+            hash_value(v, &mut s);
+            std::hash::Hasher::finish(&s)
+        };
+        assert_eq!(h(&Value::Position([0.1, 0.2])), h(&Value::Position([0.1, 0.2])));
+        assert_ne!(h(&Value::Position([0.1, 0.2])), h(&Value::Position([0.2, 0.1])));
+    }
 
     #[test]
     fn profiles_pass_through_their_points_without_overshoot() {

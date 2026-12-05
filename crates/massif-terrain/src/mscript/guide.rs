@@ -95,6 +95,7 @@ pub fn setting(p: &ParamSpec) -> String {
         ParamKind::Choice { options, default } => format!("{} = \"{default}\"", options.iter().map(|o| format!("\"{}\"", o.value)).collect::<Vec<_>>().join("|")),
         ParamKind::Color { default } => format!("color = \"{default}\""),
         ParamKind::Seed => "seed (from the node's id when left out)".to_owned(),
+        ParamKind::Position { default } => format!("position {{ x, z }} = {{ x: {}, z: {} }} (x, z from 0 to 1)", num(default[0]), num(default[1])),
         ParamKind::Points { fields, max } => format!("points [{{ x, z{} }}, …] (up to {max}; x, z from 0 to 1)", fields.iter().map(|f| format!(", {}", f.name)).collect::<String>()),
         ParamKind::Curve { fields, closed } => format!("{} [{{ x, z{} }}, …] (x, z from 0 to 1)", if closed { "closed curve" } else { "curve" }, fields.iter().map(|f| format!(", {}", f.name)).collect::<String>()),
         ParamKind::Profile { default } => format!("profile [[x, y], …] = {}", serde_json::to_string(default).unwrap_or_default()),

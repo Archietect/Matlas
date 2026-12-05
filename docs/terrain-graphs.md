@@ -655,6 +655,12 @@ a gradient (drag its stops, click one to colour it, double-click the bar to
 add one). A dot beside a setting changed from its default puts it back.
 The foot of the panel says what the setting under the pointer does.
 
+**A place on the map.** A setting such as a delta's centre is a square
+showing the map under it (what feeds the node, else the current height)
+with a dot where the place is: click or drag in it to move the dot, or
+type **X** (west to east) and **Z** (north to south), each from 0 to 1.
+A composite can expose it like any other setting.
+
 **◇ — settings driven by a field.** A number marked ◇ can vary over the
 map: click the ◇ and the node gets a diamond socket for it; connect a mask
 there and the setting takes, at each place, the mask's value there
