@@ -1689,6 +1689,7 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
 
     let reach = 10.0 * z.max(0.7);
     let thumb_key = p.thumb_key(&n.id).cloned();
+    let computing = p.computing(ui.ctx());
     let wiring_kind = match &p.wiring {
         Some(Wiring::From { node, port }) if *node != n.id => p.out_kind(node, *port),
         _ => None,
@@ -1745,6 +1746,15 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
                     }
                 } else if text_on {
                     painter.text(t.center(), Align2::CENTER_CENTER, "…", FontId::proportional(14.0 * z), pal.weak);
+                }
+                // Made again for a while: says so over its picture.
+                if text_on
+                    && broken.is_none()
+                    && !bypassed
+                    && let Some(rev) = computing
+                    && p.thumb_stale(&n.id, rev)
+                {
+                    super::viewer::computing_chip(ui, painter, t.left_top() + vec2(4.0, 4.0) * z, Align2::LEFT_TOP, z.min(1.0));
                 }
                 // What it cost to make, at the bottom right.
                 if text_on

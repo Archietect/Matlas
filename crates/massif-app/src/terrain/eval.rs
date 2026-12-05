@@ -140,6 +140,8 @@ pub struct Picture {
 pub struct Status {
     pub revision: u64,
     pub busy: bool,
+    /// When the work under way began.
+    pub since: Option<std::time::Instant>,
     pub doing: String,
     pub error: Option<(String, String)>,
     /// Per node: why it cannot be computed.
@@ -228,7 +230,9 @@ fn run(shared: Arc<Shared>, engine: Arc<Engine>) {
                 job = shared.wake.wait(job).expect("lock");
             }
             let r = job.take().expect("a job");
-            shared.status.lock().expect("lock").busy = true;
+            let mut s = shared.status.lock().expect("lock");
+            s.busy = true;
+            s.since = Some(std::time::Instant::now());
             r
         };
         if shared.generation.load(Ordering::SeqCst) == u64::MAX {
@@ -237,6 +241,7 @@ fn run(shared: Arc<Shared>, engine: Arc<Engine>) {
         work(&shared, &engine, req);
         let mut s = shared.status.lock().expect("lock");
         s.busy = false;
+        s.since = None;
         s.cache_mb = engine.cache_bytes() as f64 / 1048576.0;
         s.gpu = engine.gpu_name().map(str::to_owned);
         drop(s);

@@ -136,7 +136,10 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
                 egui::Image::new((tex.id(), shown.size())).uv(uv).corner_radius(theme::nested(theme::card_radius(ui.ctx()), INSET)).paint_at(ui, shown);
             }
             // Over the bar at the picture's foot, as in 3D.
-            legend(ui, &painter, Rect::from_min_max(pic.min, pos2(pic.max.x, pic.max.y - 44.0)), picture, &pal);
+            let r = legend(ui, &painter, Rect::from_min_max(pic.min, pos2(pic.max.x, pic.max.y - 44.0)), picture, &pal);
+            if let (Some(r), Some(_)) = (r, p.computing(ui.ctx())) {
+                computing_chip(ui, &painter, r.right_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, 1.0);
+            }
             if !picture.sharp {
                 chip(&painter, pic.right_top() + vec2(-10.0, 46.0), Align2::RIGHT_TOP, t!("refining…"));
             }
@@ -372,7 +375,10 @@ fn three_d(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
     // What the view turned is the viewer's.
     p.look.sun = [p.view3d.render.sun_azimuth, p.view3d.render.sun_elevation.clamp(4.0, 85.0)];
     if let Some(picture) = &p.viewer3d {
-        legend(ui, &painter, Rect::from_min_max(pic.min, pos2(pic.max.x, pic.max.y - 44.0)), picture, pal);
+        let r = legend(ui, &painter, Rect::from_min_max(pic.min, pos2(pic.max.x, pic.max.y - 44.0)), picture, pal);
+        if let (Some(r), Some(_)) = (r, p.computing(ui.ctx())) {
+            computing_chip(ui, &painter, r.right_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, 1.0);
+        }
         if !picture.sharp {
             chip(&painter, pic.right_top() + vec2(-10.0, 46.0), Align2::RIGHT_TOP, t!("refining…"));
         }
@@ -453,8 +459,27 @@ fn chip(painter: &egui::Painter, at: Pos2, align: Align2, text: &str) {
 }
 
 /// What the picture shows, its kind and range, at its bottom left.
-fn legend(_ui: &Ui, painter: &egui::Painter, pic: Rect, picture: &super::eval::Picture, _pal: &Palette) {
-    let Some(kind) = picture.kind else { return };
+/// "Computing…" in a pill at `at` (`z` the zoom), after a turning arc unless
+/// reduced motion is on, which keeps it still.
+pub fn computing_chip(ui: &Ui, painter: &egui::Painter, at: Pos2, align: Align2, z: f32) -> Rect {
+    let still = theme::reduce_motion(ui.ctx());
+    let g = painter.layout_no_wrap(t!("Computing…").to_owned(), FontId::proportional(11.0 * z), Color32::WHITE);
+    let spin = if still { 0.0 } else { 14.0 * z };
+    let r = align.anchor_size(at, g.size() + vec2(14.0 * z + spin, 6.0 * z));
+    painter.rect_filled(r, theme::PILL, Color32::from_black_alpha(150));
+    if !still {
+        let c = r.left_center() + vec2(7.0 * z + 4.5 * z, 0.0);
+        let start = ui.input(|i| i.time) as f32 * std::f32::consts::TAU;
+        let points: Vec<Pos2> = (0..=16).map(|k| c + egui::Vec2::angled(start + k as f32 / 16.0 * 4.4) * 4.5 * z).collect();
+        painter.add(egui::Shape::line(points, Stroke::new(1.5 * z, Color32::WHITE)));
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    }
+    painter.galley(r.min + vec2(7.0 * z + spin, 3.0 * z), g, Color32::WHITE);
+    r
+}
+
+fn legend(_ui: &Ui, painter: &egui::Painter, pic: Rect, picture: &super::eval::Picture, _pal: &Palette) -> Option<Rect> {
+    let kind = picture.kind?;
     let range = match kind {
         PortKind::Height => format!("{} · {:.0} – {:.0} b", sockets::kind_label(kind), picture.range.0, picture.range.1),
         PortKind::Mask => format!("{} · {:.2} – {:.2}", sockets::kind_label(kind), picture.range.0, picture.range.1),
@@ -482,6 +507,7 @@ fn legend(_ui: &Ui, painter: &egui::Painter, pic: Rect, picture: &super::eval::P
     painter.circle_filled(r.left_center() + vec2(10.0, 0.0), 4.0, sockets::color(kind));
     painter.galley(r.min + vec2(19.0, 3.0), g, Color32::WHITE);
     let _ = StrokeKind::Inside;
+    Some(r)
 }
 
 /// The viewer's resolutions: as its pixels need, or as many samples a

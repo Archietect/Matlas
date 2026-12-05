@@ -3381,6 +3381,52 @@ fn the_ui_frame_does_not_wait_on_a_running_evaluation() {
     assert!(worst < 250.0, "the longest frame during the node: {worst:.0} ms (the node {took:.0} ms)");
 }
 
+/// A change that takes the previews more than 0.3 s says so: "Computing…"
+/// on the nodes made again and in the viewer's caption, nothing sooner and
+/// nothing once made (renders `computing-dark.png` with MASSIF_SNAPSHOT_DIR).
+#[test]
+fn a_slow_recompute_says_it_is_computing() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let mut panel = super::TerrainPanel::with_graph(engine, mountain_graph());
+    panel.look.three_d = false;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    let settle = |h: &mut egui_kittest::Harness<'_, PanelApp>| {
+        let t0 = std::time::Instant::now();
+        h.run_steps(3);
+        while !h.state().panel.previews_idle() && t0.elapsed().as_secs() < 120 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        h.run_steps(3);
+    };
+    settle(&mut h);
+    let ctx = h.ctx.clone();
+    assert!(h.state().panel.computing(&ctx).is_none(), "nothing said once made");
+    h.state_mut().panel.edit().nodes.get_mut("m").unwrap().params.insert("height".into(), serde_json::json!(260));
+    h.state_mut().panel.end_edit();
+    h.run_steps(2);
+    let t0 = std::time::Instant::now();
+    let mut said = None;
+    while t0.elapsed().as_secs() < 60 && !h.state().panel.previews_idle() {
+        h.step();
+        let busy = h.state().panel.status().since.map(|t| t.elapsed().as_secs_f64());
+        if let Some(rev) = h.state().panel.computing(&ctx) {
+            assert!(busy.is_some_and(|t| t >= super::panel::COMPUTING_AFTER), "not before 0.3 s: {busy:?}");
+            said = Some(rev);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let rev = said.expect("a slow recompute says so");
+    assert!(h.state().panel.thumb_stale("m", rev), "the Mountain is made again");
+    if let Some(dir) = snapshot_dir() {
+        h.render().unwrap().save(dir.join("computing-dark.png")).unwrap();
+    }
+    settle(&mut h);
+    assert!(h.state().panel.computing(&ctx).is_none() && !h.state().panel.thumb_stale("m", rev), "nothing said once made again");
+}
+
 /// 8K asked over a terrain of 2,048 blocks makes 2K: the viewer says so,
 /// and a click on that line raises the Terrain size to 8,192 blocks.
 /// Renders `viewer-raise-size.png` with MASSIF_SNAPSHOT_DIR.

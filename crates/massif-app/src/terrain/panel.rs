@@ -275,6 +275,9 @@ pub struct Outer {
     pub view: View,
 }
 
+/// How long the previews work before the viewer and the nodes say so.
+pub const COMPUTING_AFTER: f64 = 0.3;
+
 /// The shapes of the nodes shown, made again when the graph changes.
 #[derive(Default)]
 struct Shapes {
@@ -1402,6 +1405,29 @@ impl TerrainPanel {
     }
 
     /// Whether the previews are all made (for tests).
+    /// Whether to say that the previews are at work: they have been for
+    /// more than [`COMPUTING_AFTER`] seconds (a slow node, not the blink of
+    /// a quick one); the revision they work on. Sooner, it asks for a frame
+    /// when that time comes.
+    pub fn computing(&self, ctx: &egui::Context) -> Option<u64> {
+        let s = self.status();
+        if !s.busy {
+            return None;
+        }
+        let t = s.since.map_or(0.0, |t| t.elapsed().as_secs_f64());
+        if t < COMPUTING_AFTER {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(COMPUTING_AFTER - t));
+            return None;
+        }
+        Some(s.revision)
+    }
+
+    /// Whether node `id`'s thumbnail is older than `revision`, the one the
+    /// previews work on: it is being made again.
+    pub fn thumb_stale(&self, id: &str, revision: u64) -> bool {
+        self.thumb_key(id).is_some_and(|k| self.thumbs.get(k).is_none_or(|(_, pic)| pic.revision < revision))
+    }
+
     pub fn previews_idle(&self) -> bool {
         self.previews.as_ref().is_none_or(|p| p.idle())
     }
