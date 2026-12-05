@@ -1211,25 +1211,63 @@ fn the_3d_viewer_keeps_its_distance_as_it_turns() {
     assert!((dist(90.0, 50.0, 0.5) - d0 * 0.5).abs() < 1e-2 * d0, "the wheel's distance alone");
 }
 
-/// While a wire is drawn near the Map Output, its folded groups holding an
-/// input that takes it open (Underground for caves), and fold again once it
-/// goes; folded, a group says how many inputs it holds.
+/// A wire drawn over the Map Output opens nothing on its way: a folded
+/// group opens only once the wire has rested on its header for 0.4 s, like a
+/// spring-loaded folder, and folds again when it leaves without plugging in;
+/// the other groups never move. Dropped on a folded header, it plugs into
+/// the group's first free input that takes it, without opening it.
 #[test]
-fn groups_open_for_a_wire_drawn_near() {
+fn a_folded_group_opens_only_under_a_resting_wire() {
     use super::canvas::Row;
-    let mut p = cpu_panel();
-    p.set_graph(super::TerrainPanel::starter());
-    let open = |p: &super::TerrainPanel, key: &str| super::canvas::rows(p, "out").iter().find_map(|r| match r {
-        Row::Group { key: k, open, total, .. } if *k == key => Some((*open, *total)),
-        _ => None,
-    });
-    let (folded, total) = open(&p, "underground").expect("an Underground group");
-    assert!(!folded && total >= 2, "folded, with its inputs counted: {total}");
-    p.magnet = Some(("out".into(), massif_terrain::registry::PortKind::Layer));
-    assert!(open(&p, "underground").unwrap().0, "a layer drawn near: Underground opens");
-    assert!(!open(&p, "climate").unwrap().0, "Climate takes no layer: it stays folded");
-    p.magnet = None;
-    assert!(!open(&p, "underground").unwrap().0, "folded again once the wire goes");
+    use egui::{Event, PointerButton, pos2};
+    let mut h = canvas_harness(mountain_graph());
+    let opens = |p: &super::TerrainPanel| -> Vec<(&'static str, bool)> { super::canvas::rows(p, "out").iter().filter_map(|r| if let Row::Group { key, open, .. } = r { Some((*key, *open)) } else { None }).collect() };
+    // A source and a folded group with a free input that takes what it carries.
+    let (from, key, input) = {
+        let p = h.state();
+        let folded: Vec<&str> = opens(p).into_iter().filter(|g| !g.1).map(|g| g.0).collect();
+        p.ids()
+            .into_iter()
+            .filter(|id| id != "out")
+            .find_map(|id| {
+                let kind = p.out_kind(&id, 0)?;
+                folded.iter().find_map(|key| {
+                    super::canvas::group_inputs(p, "out", key).into_iter().find_map(|r| match r {
+                        Row::Input { name, kind: k, .. } if kind.conversion(k).is_some() && !p.graph.nodes["out"].inputs.contains_key(&name) => Some((id.clone(), *key, name)),
+                        _ => None,
+                    })
+                })
+            })
+            .expect("a wire a folded group takes")
+    };
+    let before = opens(h.state());
+    h.state_mut().wiring = Some(super::panel::Wiring::From { node: from.clone(), port: 0 });
+    let header = super::canvas::group_header(h.state(), "out", key).unwrap();
+    // Over the node, beside the header: nothing opens, however long.
+    let node = super::canvas::group_header(h.state(), "out", "ground").unwrap();
+    h.hover_at(pos2(node.center().x, node.bottom() + 8.0));
+    h.run_steps(8);
+    assert_eq!(opens(h.state()), before, "nothing opens as the wire passes");
+    // On the header (egui counts a harness step as 0.1 to 0.25 s): folded
+    // still after a step, open after 0.6 s at least, alone.
+    h.hover_at(header.center());
+    h.run_steps(1);
+    assert_eq!(opens(h.state()), before, "folded still after a short rest");
+    h.run_steps(5);
+    let sprung: Vec<_> = before.iter().map(|g| (g.0, g.1 || g.0 == key)).collect();
+    assert_eq!(opens(h.state()), sprung, "{key} opens after resting on it, and only it");
+    // Leaving it without plugging in folds it again.
+    h.hover_at(pos2(50.0, 50.0));
+    h.run_steps(2);
+    assert_eq!(opens(h.state()), before, "folded again once the wire leaves");
+    // Dropped on the folded header at once: plugged into its first free input.
+    h.hover_at(header.center());
+    h.event(Event::PointerButton { pos: header.center(), button: PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    h.run_steps(2);
+    let p = h.state();
+    assert!(p.wiring.is_none(), "the wire ends");
+    assert_eq!(p.graph.nodes["out"].inputs.get(&input).map(|s| s.split('.').next().unwrap_or(s).to_owned()), Some(from.clone()), "plugged into {input}");
+    assert!(p.search.is_none() && p.group_pick.is_none(), "no search or list opened");
 }
 
 /// A folded group of the Map Output keeps its connected inputs in sight,

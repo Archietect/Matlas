@@ -613,10 +613,13 @@ Material Output: one node with an input for everything the map can take,
 in groups that fold (Ground and Surface open, and any group with an input
 connected):
 
-While a wire is drawn near it, the Map Output's folded groups that hold an
-input taking what the wire carries open by themselves (a layer opens
-Underground, for the caves), and fold again if the wire goes elsewhere; the
-inputs that take it glow, on every node. Folded, a group says how many
+A wire drawn over the Map Output opens nothing on its way. Rest it on a
+folded group's title for a moment (0.4 s), as on a spring-loaded folder, and
+that group opens, alone; it folds again if the wire leaves it without
+plugging in. Dropped on a folded group's title, the wire plugs into the
+group's first free input that takes it, without opening the group; when every
+such input is taken, a small list of them opens under the pointer to pick
+one. The inputs that take the wire glow, on every node. Folded, a group says how many
 inputs it holds, and how many are connected, and still shows the inputs
 wired in it under its title, so every wire ends on its socket. A graph with no Map Output
 says so at the top of the canvas, with a button that adds one, its Height

@@ -110,31 +110,18 @@ pub fn rows(p: &TerrainPanel, id: &str) -> Vec<Row> {
         return out;
     }
     let node = &p.graph.nodes[id];
-    if let Some(spec) = shape.spec().filter(|s| s.is_output()) {
+    if shape.spec().is_some_and(|s| s.is_output()) {
         out.push(Row::Thumb);
         for (key, label) in OUTPUT_GROUPS {
-            let mut inputs: Vec<Row> = shape.inputs.iter().filter(|i| output_group(&i.name) == *key).map(input_row).collect();
-            if *key == "masks"
-                && let Some(open) = spec.open_inputs
-            {
-                for name in node.inputs.keys().filter(|k| spec.open_input(k).is_some() && spec.input(k).is_none()) {
-                    let label = name.strip_prefix(open.name).unwrap_or(name);
-                    inputs.push(Row::Input { name: name.clone(), label: capitalise(label), kind: PortKind::Mask, form: Shape_::Circle, default: open.default.to_owned() });
-                }
-                let prefix = p.lkey(&format!("{id}."));
-                for name in p.layout.exposed.iter().filter_map(|e| e.strip_prefix(&prefix)).filter(|n| n.starts_with(open.name) && !node.inputs.contains_key(*n)) {
-                    let label = name.strip_prefix(open.name).unwrap_or(name);
-                    inputs.push(Row::Input { name: name.to_owned(), label: capitalise(label), kind: PortKind::Mask, form: Shape_::Circle, default: open.default.to_owned() });
-                }
-            }
+            let inputs = group_inputs(p, id, key);
             if inputs.is_empty() && *key != "masks" {
                 continue;
             }
             let used = inputs.iter().filter(|r| matches!(r, Row::Input { name, .. } if node.inputs.contains_key(name))).count();
-            // A wire drawn near the node opens the groups holding an input
-            // that takes what it carries (and they fold again once it goes).
-            let drawn = p.magnet.as_ref().filter(|(n, _)| n == id).is_some_and(|(_, k)| inputs.iter().any(|r| matches!(r, Row::Input { kind, .. } if k.conversion(*kind).is_some())));
-            let open = group_open(p, id, key, used) || drawn;
+            // A wire resting on the header of a folded group opens it after
+            // a moment (and it folds again once the wire leaves it).
+            let sprung = p.magnet.as_ref().is_some_and(|s| s.open && s.node == id && s.key == *key);
+            let open = group_open(p, id, key, used) || sprung;
             out.push(Row::Group { key, label, open, used, total: inputs.len() });
             if open {
                 out.extend(inputs);
@@ -162,6 +149,137 @@ pub fn rows(p: &TerrainPanel, id: &str) -> Vec<Row> {
         }
     }
     out
+}
+
+/// The input rows of a Map Output's group `key`, folded or not.
+pub fn group_inputs(p: &TerrainPanel, id: &str, key: &str) -> Vec<Row> {
+    let (Some(shape), Some(node)) = (p.shape(id), p.graph.nodes.get(id)) else { return Vec::new() };
+    let Some(spec) = shape.spec().filter(|s| s.is_output()) else { return Vec::new() };
+    let mut inputs: Vec<Row> = shape.inputs.iter().filter(|i| output_group(&i.name) == key).map(input_row).collect();
+    if key == "masks"
+        && let Some(open) = spec.open_inputs
+    {
+        for name in node.inputs.keys().filter(|k| spec.open_input(k).is_some() && spec.input(k).is_none()) {
+            let label = name.strip_prefix(open.name).unwrap_or(name);
+            inputs.push(Row::Input { name: name.clone(), label: capitalise(label), kind: PortKind::Mask, form: Shape_::Circle, default: open.default.to_owned() });
+        }
+        let prefix = p.lkey(&format!("{id}."));
+        for name in p.layout.exposed.iter().filter_map(|e| e.strip_prefix(&prefix)).filter(|n| n.starts_with(open.name) && !node.inputs.contains_key(*n)) {
+            let label = name.strip_prefix(open.name).unwrap_or(name);
+            inputs.push(Row::Input { name: name.to_owned(), label: capitalise(label), kind: PortKind::Mask, form: Shape_::Circle, default: open.default.to_owned() });
+        }
+    }
+    inputs
+}
+
+/// How long a drawn wire rests on a folded group's header before it opens.
+pub const SPRING: f64 = 0.4;
+
+/// A Map Output's folded group a drawn wire rests on: like a spring-loaded
+/// folder, it opens once the wire has stayed on its header for [`SPRING`]
+/// seconds, and folds again when the wire leaves it. Nothing else opens or
+/// moves while a wire is drawn.
+#[derive(Debug, Clone)]
+pub struct Spring {
+    pub node: String,
+    pub key: &'static str,
+    pub since: f64,
+    pub open: bool,
+}
+
+/// A wire dropped on a folded group none of whose free inputs takes it:
+/// the group's inputs that do, listed under the pointer to pick from.
+#[derive(Debug, Clone)]
+pub struct GroupPick {
+    pub node: String,
+    pub port: u8,
+    pub to: String,
+    pub inputs: Vec<(String, String)>,
+    pub at: Pos2,
+}
+
+/// The spring a drawn wire at `q` holds: the folded group whose header it
+/// is on, or the group it opened while it stays over its inputs.
+fn spring(p: &TerrainPanel, ui: &Ui, origin: Pos2, pointer: Option<Pos2>, now: f64) -> Option<Spring> {
+    let (Some(Wiring::From { node, .. }), Some(q)) = (&p.wiring, pointer) else { return None };
+    let held = p.magnet.as_ref();
+    let mut found = None;
+    'nodes: for n in place(p, origin).iter().rev().filter(|n| n.id != *node && n.shape.is_output()) {
+        let mut in_sprung = false;
+        for (r, rect) in &n.rows {
+            let reach = Rect::from_min_max(pos2(n.rect.left() - 16.0, rect.top()), rect.max);
+            if let Row::Group { key, open, .. } = r {
+                let sprung = held.is_some_and(|s| s.open && s.node == n.id && s.key == *key);
+                if reach.contains(q) {
+                    if !*open || sprung {
+                        found = Some(match held {
+                            Some(s) if s.node == n.id && s.key == *key => s.clone(),
+                            _ => Spring { node: n.id.clone(), key, since: now, open: false },
+                        });
+                    }
+                    break 'nodes;
+                }
+                in_sprung = sprung;
+            } else if in_sprung && reach.contains(q) {
+                found = held.cloned();
+                break 'nodes;
+            }
+        }
+    }
+    let mut s = found?;
+    if !s.open {
+        let left = SPRING - (now - s.since);
+        if left <= 0.0 {
+            s.open = true;
+        } else {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+        }
+    }
+    Some(s)
+}
+
+/// What a wire carrying `kind` dropped on the folded group `key` of `to`
+/// does: plug into its first free input that takes it, else list those
+/// that do.
+fn drop_on_group(p: &TerrainPanel, node: &str, port: u8, kind: PortKind, to: &str, key: &str, at: Pos2) -> Option<Act> {
+    let taken = |name: &str| p.graph.nodes.get(to).is_some_and(|n| n.inputs.contains_key(name));
+    let takes: Vec<(String, String)> = group_inputs(p, to, key).into_iter().filter_map(|r| if let Row::Input { name, label, kind: k, .. } = r { kind.conversion(k).is_some().then_some((name, label)) } else { None }).collect();
+    if let Some((name, _)) = takes.iter().find(|(name, _)| !taken(name)) {
+        return Some(Act::Connect(node.to_owned(), port, to.to_owned(), name.clone()));
+    }
+    (!takes.is_empty()).then(|| Act::Pick(GroupPick { node: node.to_owned(), port, to: to.to_owned(), inputs: takes, at }))
+}
+
+/// The list a wire dropped on a folded group opened: a click on one of its
+/// inputs plugs the wire there; Escape or a click elsewhere closes it.
+fn group_pick_ui(p: &mut TerrainPanel, ui: &Ui, acts: &mut Vec<Act>) {
+    let Some(g) = &p.group_pick else { return };
+    let pal = Palette::of(ui);
+    let mut chosen = None;
+    let area = egui::Area::new(ui.scope_id().with("group pick")).order(egui::Order::Foreground).fixed_pos(g.at).show(ui.ctx(), |ui| {
+        egui::Frame::popup(ui.style()).corner_radius(theme::POPUP_RADIUS).inner_margin(6).show(ui, |ui| {
+            for (name, label) in &g.inputs {
+                let taken = p.graph.nodes.get(&g.to).is_some_and(|n| n.inputs.contains_key(name));
+                let text = egui::RichText::new(label).size(12.0).color(if taken { pal.weak } else { pal.text });
+                if ui.add(egui::Button::new(text).frame(false)).clicked() {
+                    chosen = Some(name.clone());
+                }
+            }
+        });
+    });
+    let outside = ui.input(|i| i.pointer.any_pressed()) && !area.response.contains_pointer();
+    if let Some(input) = chosen {
+        acts.push(Act::Connect(g.node.clone(), g.port, g.to.clone(), input));
+        p.group_pick = None;
+    } else if outside || ui.input(|i| i.key_pressed(Key::Escape)) {
+        p.group_pick = None;
+    }
+}
+
+/// Where the header of node `id`'s group `key` is on screen (for the tests).
+#[cfg(test)]
+pub fn group_header(p: &TerrainPanel, id: &str, key: &str) -> Option<Rect> {
+    place(p, p.canvas_rect.min).into_iter().find(|n| n.id == id)?.rows.into_iter().find_map(|(r, rect)| matches!(r, Row::Group { key: k, .. } if k == key).then_some(rect))
 }
 
 /// The labels of a node's input rows, in order (for the tests).
@@ -399,6 +517,8 @@ pub struct Grab {
 }
 
 enum Act {
+    /// List a group's inputs that take the wire, to pick one.
+    Pick(GroupPick),
     Select(String, bool),
     Move(Vec2),
     Dropped,
@@ -509,16 +629,9 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
         }
     }
 
-    // A wire being drawn: the node near the pointer, whose groups holding
-    // an input that takes it open while it is there.
-    p.magnet = match (&p.wiring, pointer) {
-        (Some(Wiring::From { node, port }), Some(q)) => {
-            let kind = p.out_kind(node, *port);
-            let near = p.ids().into_iter().filter(|id| id != node).find(|id| Rect::from_min_size(to_screen(p, origin, p.pos(id)), node_size(p, id) * zoom).expand(60.0 * zoom).contains(q));
-            near.zip(kind)
-        }
-        _ => None,
-    };
+    // A wire being drawn opens a Map Output's folded group only when it
+    // rests on its header (no animation, so reduced motion changes nothing).
+    p.magnet = spring(p, ui, origin, pointer, now);
     let placed = place(p, origin);
     let by_id: HashMap<&str, &Placed> = placed.iter().map(|n| (n.id.as_str(), n)).collect();
     let mut acts: Vec<Act> = Vec::new();
@@ -681,12 +794,32 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
             match (drop_target.clone(), &refused_at) {
                 (Some((to, input)), _) => acts.push(Act::Connect(node.clone(), *port, to, input)),
                 (None, Some((_, _, to))) => acts.push(Act::Refused(refusal(kind, *to))),
-                (None, None) if canvas.contains(q) && !read_only => acts.push(Act::OpenSearch(q, Some(kind), Some((node.clone(), *port)))),
+                (None, None) if canvas.contains(q) && !read_only => {
+                    // On a folded group's header: its first free input
+                    // that takes the wire, else a list of those that do.
+                    let header = placed.iter().rev().filter(|n| n.id != *node).find_map(|n| {
+                        n.rows.iter().find_map(|(r, rect)| match r {
+                            Row::Group { key, .. } if Rect::from_min_max(pos2(n.rect.left() - 16.0, rect.top()), rect.max).contains(q) => Some((n.id.clone(), *key)),
+                            _ => None,
+                        })
+                    });
+                    match header.map(|(to, key)| (drop_on_group(p, node, *port, kind, &to, key, q), to, key)) {
+                        Some((Some(act), _, _)) => acts.push(act),
+                        Some((None, to, key)) => {
+                            if let Some(Row::Input { kind: k, .. }) = group_inputs(p, &to, key).into_iter().next() {
+                                acts.push(Act::Refused(refusal(kind, k)));
+                            }
+                        }
+                        None => acts.push(Act::OpenSearch(q, Some(kind), Some((node.clone(), *port)))),
+                    }
+                }
                 _ => {}
             }
             p.wiring = None;
         }
     }
+
+    group_pick_ui(p, ui, &mut acts);
 
     // Nodes.
     let status = p.status();
@@ -1628,7 +1761,11 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
                 let r = ui.interact(*rr, ui.scope_id().with(("group", &n.id, *key)), Sense::click());
                 if text_on {
                     let chevron = if *open { Icon::ChevronDown } else { Icon::ChevronRight };
-                    let ink = if r.hovered() { pal.text } else { pal.weak };
+                    let held = p.magnet.as_ref().is_some_and(|s| s.node == n.id && s.key == *key);
+                    if held {
+                        painter.rect_filled(rr.shrink2(vec2(6.0 * z, 1.0)), theme::TILE_RADIUS, pal.accent.gamma_multiply(0.14));
+                    }
+                    let ink = if held { pal.accent } else if r.hovered() { pal.text } else { pal.weak };
                     painter.text(pos2(rect.left() + 12.0 * z, rr.center().y), Align2::LEFT_CENTER, theme::glyph(chevron).to_string(), FontId::proportional(10.0 * z), ink);
                     painter.text(pos2(rect.left() + 26.0 * z, rr.center().y), Align2::LEFT_CENTER, t_upper(label), FontId::proportional(10.0 * z), ink);
                     // Folded: how many inputs it holds, and how many are
@@ -1974,6 +2111,7 @@ fn apply(p: &mut TerrainPanel, ui: &Ui, acts: Vec<Act>, origin: Pos2, now: f64) 
                 }
             }
             Act::Refused(why) => p.say(why, now),
+            Act::Pick(g) => p.group_pick = Some(g),
             Act::Cut(to, input) => p.disconnect(&to, &input),
             Act::AddReroute(key, seg, at) => {
                 let v = p.edit_layout().reroutes.entry(key).or_default();

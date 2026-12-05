@@ -161,7 +161,7 @@ pub struct GraphSlot {
     pub box_by_key: bool,
     pub grab: Option<super::canvas::Grab>,
     pub swallow_click: bool,
-    pub magnet: Option<(String, PortKind)>,
+    pub magnet: Option<super::canvas::Spring>,
 }
 
 /// Where the Generator Viewer looks from, kept in the map: 2D or 3D, the
@@ -403,9 +403,12 @@ pub struct TerrainPanel {
     pub frame_all_pending: bool,
     /// Where the canvas was drawn last, on screen.
     pub canvas_rect: Rect,
-    /// While a wire is drawn: the node near the pointer and what the wire
-    /// carries (its groups that take it open).
-    pub magnet: Option<(String, PortKind)>,
+    /// While a wire is drawn: the Map Output's folded group whose header
+    /// it rests on, open once it has stayed there a moment.
+    pub magnet: Option<super::canvas::Spring>,
+    /// A wire dropped on a folded group with no free input that takes it:
+    /// that group's inputs that do, to pick from.
+    pub group_pick: Option<super::canvas::GroupPick>,
     /// What the panel last read from or wrote into the document's
     /// `terrain_graph`: anything else there is another world's graph.
     written: Option<Option<serde_json::Value>>,
@@ -601,6 +604,7 @@ impl TerrainPanel {
             frame_all_pending: false,
             canvas_rect: Rect::NOTHING,
             magnet: None,
+            group_pick: None,
             written: None,
             graph_area: None,
             map_side: None,
