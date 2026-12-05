@@ -1472,9 +1472,11 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
             w.preview = w.preview.min(n - 1);
             let width = ui.available_width();
             let tex = w.picture(ui.ctx(), &v.previews[w.preview]);
-            // As tall as the picture is for its width, within 16:9.
-            let aspect = tex.as_ref().map_or(9.0 / 16.0, |t| (t.size_vec2().y / t.size_vec2().x).clamp(0.2, 9.0 / 16.0));
-            let (rect, _) = ui.allocate_exact_size(vec2(width, width * aspect), Sense::hover());
+            // As tall as the package's first picture is for its width, so
+            // that it fills the frame without bands (16:9 until it is read).
+            let first = if w.preview == 0 { tex.clone() } else { w.picture(ui.ctx(), &v.previews[0]) };
+            let aspect = first.as_ref().map_or(9.0 / 16.0, |t| (t.size_vec2().y / t.size_vec2().x).clamp(0.2, 1.25));
+            let (rect, _) = ui.allocate_exact_size(vec2(width, (width - 8.0) * aspect + 8.0), Sense::hover());
             ui.painter().rect_filled(rect, theme::CARD_RADIUS, pal.header);
             if let Some(tex) = tex {
                 let t = tex.size_vec2();

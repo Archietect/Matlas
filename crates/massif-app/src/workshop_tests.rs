@@ -948,6 +948,10 @@ fn workshop_themes_render() {
         h.query_all_by_label_contains("What it is").next().expect("the README's table").scroll_to_me();
         settle(&mut h, 10);
         h.render().unwrap().save(dir.join(format!("workshop-table-{name}.png"))).unwrap();
+        // A graph's page: its pictures fill a frame of their own ratio.
+        h.state_mut().workshop.page = Some(Id::parse("massif.caldera").unwrap());
+        settle(&mut h, 400);
+        h.render().unwrap().save(dir.join(format!("workshop-caldera-{name}.png"))).unwrap();
         let _ = std::fs::remove_dir_all(root);
     }
 }
