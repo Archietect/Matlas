@@ -5,7 +5,6 @@
 //! an image with a clear background, drawn on the card's right and kept in
 //! the packages folder's `covers/` (see `workshop_cover`).
 
-use egui::Color32;
 use image::{Rgba, RgbaImage};
 use massif_core::objects::ObjectDef;
 
