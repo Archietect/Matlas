@@ -425,6 +425,12 @@ enum Picture {
     Failed,
 }
 
+/// A tree pack's trees, for its page: name, layer, picture.
+enum Trees {
+    Loading(Receiver<Vec<(String, String, ColorImage)>>),
+    Ready(Vec<(String, String, TextureHandle)>),
+}
+
 enum Readme {
     Loading(Receiver<Option<String>>),
     Ready(Vec<crate::help::Block>),
@@ -524,6 +530,9 @@ pub struct Workshop {
     job: Option<Job>,
     pictures: HashMap<String, Picture>,
     readmes: HashMap<String, Readme>,
+    trees: HashMap<String, Trees>,
+    /// Where the trees' carousel is to slide to (its arrows).
+    trees_to: Option<f32>,
     confirm: Option<Confirm>,
     pub section: Section,
     pub kind: Option<Kind>,
@@ -790,6 +799,31 @@ impl Workshop {
 }
 
 impl Workshop {
+    /// The trees of the tree pack `p` (none yet: read in the background).
+    fn trees(&mut self, ctx: &egui::Context, p: &IndexPackage) -> Option<&[(String, String, TextureHandle)]> {
+        let spec = self.cover_spec(p);
+        let entry = self.trees.entry(spec.key.clone()).or_insert_with(|| {
+            let (tx, rx) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(crate::workshop_cover::trees(&spec));
+                ctx.request_repaint();
+            });
+            Trees::Loading(rx)
+        });
+        if let Trees::Loading(rx) = entry {
+            match rx.try_recv() {
+                Ok(list) => *entry = Trees::Ready(list.into_iter().enumerate().map(|(i, (n, l, img))| (n, l, ctx.load_texture(format!("workshop-tree-{i}"), img, egui::TextureOptions::NEAREST))).collect()),
+                Err(TryRecvError::Disconnected) => *entry = Trees::Ready(Vec::new()),
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        match entry {
+            Trees::Ready(list) => Some(list),
+            Trees::Loading(_) => None,
+        }
+    }
+
     /// What the cover of `p` says and draws: the installed manifest's
     /// `cover` first, then the index's.
     fn cover_spec(&self, p: &IndexPackage) -> crate::workshop_cover::Spec {
@@ -845,6 +879,83 @@ impl Workshop {
             },
         }
     }
+}
+
+/// A tree pack's trees on its page: small portrait cards side by side,
+/// about five in view, each with its name and layer, slid with the arrows
+/// or scrolled.
+fn trees_ui(ui: &mut Ui, w: &mut Workshop, p: &IndexPackage) {
+    const GAP: f32 = 8.0;
+    const ARROW: f32 = 26.0;
+    let pal = Palette::of(ui);
+    let Some(list) = w.trees(ui.ctx(), p).map(<[_]>::to_vec) else {
+        ui.label(RichText::new(tr!("Reading…")).size(12.0).color(pal.weak));
+        ui.add_space(12.0);
+        return;
+    };
+    if list.is_empty() {
+        return;
+    }
+    ui.label(RichText::new(format!("{} · {}", tr!("Trees"), list.len())).size(13.0).strong());
+    ui.add_space(6.0);
+    let width = ui.available_width();
+    let view = width - 2.0 * (ARROW + GAP);
+    let card = ((view - 4.0 * GAP) / 5.0).clamp(84.0, 150.0);
+    let name_h = 34.0;
+    let height = card + name_h;
+    let step = card + GAP;
+    let total = list.len() as f32 * step - GAP;
+    let id = ui.scope_id().with("workshop-trees").with(&p.id);
+    let at: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    let most = (total - view).max(0.0);
+    let mut slide = None;
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let left = Rect::from_min_size(rect.min, vec2(ARROW, height));
+    let right = Rect::from_min_size(egui::pos2(rect.right() - ARROW, rect.top()), vec2(ARROW, height));
+    let shown = Rect::from_min_max(egui::pos2(left.right() + GAP, rect.top()), egui::pos2(right.left() - GAP, rect.bottom()));
+    let arrow = |ui: &mut Ui, r: Rect, icon: Icon, on: bool| ui.put(r, |ui: &mut Ui| ui.add_enabled(on, egui::Button::new(theme::glyph(icon).to_string()).corner_radius(theme::TILE_RADIUS).min_size(r.size()))).clicked();
+    if arrow(ui, left, Icon::ChevronLeft, at > 0.5) {
+        slide = Some((at - step * 4.0).max(0.0));
+    }
+    if arrow(ui, right, Icon::ChevronRight, at < most - 0.5) {
+        slide = Some((at + step * 4.0).min(most));
+    }
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(shown).layout(egui::Layout::left_to_right(egui::Align::Min)));
+    let mut area = egui::ScrollArea::horizontal().id_salt(id).max_width(view).max_height(height).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+    if let Some(to) = w.trees_to.take() {
+        area = area.horizontal_scroll_offset(to);
+    }
+    let out = area.show(&mut child, |ui| {
+        let (all, _) = ui.allocate_exact_size(vec2(total, height), Sense::hover());
+        for (i, (name, layer, tex)) in list.iter().enumerate() {
+            let rect = Rect::from_min_size(all.min + vec2(i as f32 * step, 0.0), vec2(card, height));
+            if !ui.clip_rect().intersects(rect) {
+                continue;
+            }
+            let resp = ui.interact(rect, id.with(i), Sense::hover());
+            let pic = Rect::from_min_size(rect.min, vec2(card, card));
+            ui.painter().rect(pic, theme::TILE_RADIUS, pal.header, egui::Stroke::new(1.0, if resp.hovered() { pal.accent } else { pal.border }), egui::StrokeKind::Inside);
+            let t = tex.size_vec2();
+            let inner = pic.shrink(8.0);
+            let scale = (inner.width() / t.x).min(inner.height() / t.y);
+            egui::Image::new((tex.id(), t * scale)).paint_at(ui, Rect::from_center_size(inner.center(), t * scale));
+            let text = |s: &str, size: f32, color: Color32| ui.fonts_mut(|f| f.layout_no_wrap(s.to_owned(), egui::FontId::proportional(size), color));
+            let n = text(name, 12.0, pal.text);
+            let n_h = n.size().y;
+            let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+            painter.galley(egui::pos2(rect.left() + 2.0, pic.bottom() + 3.0), n, pal.text);
+            if !layer.is_empty() {
+                painter.galley(egui::pos2(rect.left() + 2.0, pic.bottom() + 3.0 + n_h), text(layer, 11.0, pal.weak), pal.weak);
+            }
+            resp.on_hover_text(if layer.is_empty() { name.clone() } else { format!("{name} · {layer}") });
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, out.state.clamped_offset().x));
+    if let Some(to) = slide {
+        w.trees_to = Some(to);
+        ui.ctx().request_repaint();
+    }
+    ui.add_space(12.0);
 }
 
 /// A README as the help's blocks: its first title left out (the page shows
@@ -1111,14 +1222,19 @@ fn pill(ui: &Ui, pos: egui::Pos2, text: &str) -> f32 {
     rect.width()
 }
 
-/// A mark on a card's bottom row, `pos` its left middle: light on the
-/// card's dark, as the cover's chips.
+/// A mark on a card's bottom row, `pos` its left middle: as the cover's
+/// chips, light on the dark card, dark on the light one.
 fn card_pill(ui: &Ui, pos: egui::Pos2, text: &str) -> f32 {
     let pal = Palette::of(ui);
-    let (fill, ink) = if pal.high { (Color32::BLACK, Color32::WHITE) } else { (Color32::from_gray(38), Color32::from_gray(214)) };
+    let (fill, ink, edge) = match (pal.dark, pal.high) {
+        (true, true) => (Color32::BLACK, Color32::WHITE, Color32::WHITE),
+        (true, false) => (Color32::from_gray(38), Color32::from_gray(214), Color32::from_gray(62)),
+        (false, true) => (Color32::WHITE, Color32::BLACK, Color32::BLACK),
+        (false, false) => (Color32::from_gray(244), Color32::from_gray(64), Color32::from_gray(214)),
+    };
     let galley = ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(10.5), ink);
     let rect = Rect::from_min_size(pos - vec2(0.0, (galley.size().y + 4.0) / 2.0), galley.size() + vec2(12.0, 4.0));
-    ui.painter().rect(rect, theme::PILL, fill, egui::Stroke::new(1.0, if pal.high { Color32::WHITE } else { Color32::from_gray(62) }), egui::StrokeKind::Inside);
+    ui.painter().rect(rect, theme::PILL, fill, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
     ui.painter().galley(rect.min + vec2(6.0, 2.0), galley, ink);
     rect.width()
 }
@@ -1367,10 +1483,14 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
             }
             ui.add_space(12.0);
         }
+        if p.kind == Kind::TreePack {
+            trees_ui(ui, w, &p);
+        }
         // What it says of itself.
         let readme = shown.as_ref().and_then(|v| v.readme.clone());
         let description = shown.as_ref().and_then(|v| v.description.clone()).or_else(|| entry.as_ref().and_then(|e| e.manifest.description.clone()));
-        if let Some(text) = description {
+        // The README first: the description only sums it up.
+        if let Some(text) = description.filter(|_| readme.is_none()) {
             crate::help::blocks_ui(ui, &readme_blocks(&text));
         } else if let Some(url) = readme {
             match w.readme(ui.ctx(), &url) {

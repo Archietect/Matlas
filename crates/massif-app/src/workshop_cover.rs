@@ -483,11 +483,7 @@ fn map_world(spec: &Spec) -> Option<massif_core::World> {
 /// The tree a tree pack's cover shows: the one its creator named, else
 /// its largest.
 fn tree(spec: &Spec) -> Option<massif_core::objects::ObjectDef> {
-    let bytes = match spec.art.dir.as_deref() {
-        Some(d) => std::fs::read(first_file(d, &["massifpack"])?).ok()?,
-        None => archive_files(&archive(spec)?, &["massifpack"]).into_iter().next()?.1,
-    };
-    let pack = massif_core::pack_file::Pack::from_bytes(&bytes).ok()?;
+    let pack = tree_pack(spec)?;
     let hint = spec.hint.trim().to_lowercase();
     let objects = &pack.content.objects;
     let size = |o: &&massif_core::pack_file::PackObject| o.blocks.iter().filter(|&&b| b != 0).count();
@@ -496,6 +492,28 @@ fn tree(spec: &Spec) -> Option<massif_core::objects::ObjectDef> {
     let mut def = massif_core::objects::ObjectDef::new(&o.name, o.size, o.palette.clone(), o.blocks.clone());
     def.colors = o.colors.clone();
     Some(def)
+}
+
+/// A tree pack's `.massifpack`: the installed one, else the archive's.
+fn tree_pack(spec: &Spec) -> Option<massif_core::pack_file::Pack> {
+    let bytes = match spec.art.dir.as_deref() {
+        Some(d) => std::fs::read(first_file(d, &["massifpack"])?).ok()?,
+        None => archive_files(&archive(spec)?, &["massifpack"]).into_iter().next()?.1,
+    };
+    massif_core::pack_file::Pack::from_bytes(&bytes).ok()
+}
+
+/// Every tree of a tree pack, in its order: its name, the layer it is in
+/// (empty when none), its picture.
+pub fn trees(spec: &Spec) -> Vec<(String, String, egui::ColorImage)> {
+    let Some(pack) = tree_pack(spec) else { return Vec::new() };
+    let layers = &pack.content.object_layers;
+    pack.content.objects.iter().enumerate().map(|(i, o)| {
+        let layer = layers.iter().find(|l| l.objects.iter().any(|c| c.object as usize == i)).map(|l| l.name.clone()).unwrap_or_default();
+        let mut def = massif_core::objects::ObjectDef::new(&o.name, o.size, o.palette.clone(), o.blocks.clone());
+        def.colors = o.colors.clone();
+        (o.name.clone(), layer, crate::panels::object_picture(&def))
+    }).collect()
 }
 
 /// The structure a structures package's cover shows: the one picked, the
@@ -712,8 +730,9 @@ impl Layout {
 
 // ---------------------------------------------------------------- drawing
 
-/// The cover's colours: the design's dark card (light in neither theme, as
-/// a poster), plainer still with high contrast.
+/// The cover's colours: the design's dark card in the dark theme, a light
+/// one in the light theme (the same drawing and accent, its lines dark),
+/// plainer still with high contrast.
 struct Ink {
     bg: Color32,
     title: Color32,
@@ -726,6 +745,21 @@ struct Ink {
 }
 
 fn ink(pal: &Palette, kind: Kind) -> Ink {
+    if !pal.dark {
+        if pal.high {
+            return Ink { bg: Color32::WHITE, title: Color32::BLACK, credit: Color32::BLACK, chip: Color32::BLACK, chip_line: Color32::BLACK, ghost: Color32::from_gray(228), line: Color32::BLACK, accent: accent(kind) };
+        }
+        return Ink {
+            bg: pal.panel,
+            title: Color32::from_rgb(24, 24, 27),
+            credit: Color32::from_gray(112),
+            chip: Color32::from_gray(64),
+            chip_line: Color32::from_gray(214),
+            ghost: Color32::from_gray(238),
+            line: Color32::from_gray(44),
+            accent: accent(kind),
+        };
+    }
     if pal.high {
         return Ink { bg: Color32::BLACK, title: Color32::WHITE, credit: Color32::WHITE, chip: Color32::WHITE, chip_line: Color32::WHITE, ghost: Color32::from_gray(34), line: Color32::WHITE, accent: accent(kind) };
     }
@@ -801,7 +835,15 @@ pub fn paint(ui: &Ui, card: Rect, footer: f32, spec: &Spec, data: Option<&Ready>
     }
     // The round corners, then the frame.
     corners(&p, card, theme::CARD_RADIUS as f32, outside);
-    let frame = if hovered { ink.accent.gamma_multiply(0.8) } else if pal.high { Color32::WHITE } else { Color32::from_gray(44) };
+    let frame = if hovered {
+        ink.accent.gamma_multiply(0.8)
+    } else if pal.high {
+        ink.line
+    } else if pal.dark {
+        Color32::from_gray(44)
+    } else {
+        pal.border
+    };
     p.rect_stroke(card, theme::CARD_RADIUS, Stroke::new(1.0, frame), egui::StrokeKind::Inside);
 }
 

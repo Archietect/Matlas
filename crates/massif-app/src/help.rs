@@ -22,6 +22,9 @@ pub enum Block {
     Para(String),
     Bullet(String),
     Row(Vec<String>),
+    /// A Markdown table: its header row (the one above `|---|`), then its
+    /// rows.
+    Table(Vec<String>, Vec<Vec<String>>),
     /// A picture Massif draws, by its name.
     Picture(String),
 }
@@ -34,6 +37,7 @@ impl Topic {
             || self.blocks.iter().any(|b| match b {
                 Block::Heading(t) | Block::Para(t) | Block::Bullet(t) => has(t),
                 Block::Row(cells) => cells.iter().any(|c| has(c)),
+                Block::Table(head, rows) => head.iter().chain(rows.iter().flatten()).any(|c| has(c)),
                 Block::Picture(_) => false,
             })
     }
@@ -59,7 +63,38 @@ fn parse(text: &str) -> Vec<Topic> {
         let Some(topic) = topics.last_mut() else { continue };
         topic.blocks.extend(block(line));
     }
+    for t in &mut topics {
+        t.blocks = tables(std::mem::take(&mut t.blocks));
+    }
     topics
+}
+
+/// Whether a row is a table's `|---|:--:|` line.
+fn rule(cells: &[String]) -> bool {
+    !cells.is_empty() && cells.iter().all(|c| !c.is_empty() && c.trim_matches(':').chars().all(|ch| ch == '-') && c.contains('-'))
+}
+
+/// Rows over a `|---|` line made into a table with that header; the rows
+/// with none stay rows (the shortcuts' two columns).
+fn tables(blocks: Vec<Block>) -> Vec<Block> {
+    let mut out: Vec<Block> = Vec::new();
+    let mut it = blocks.into_iter().peekable();
+    while let Some(b) = it.next() {
+        match b {
+            Block::Row(head) if matches!(it.peek(), Some(Block::Row(r)) if rule(r)) => {
+                it.next();
+                let mut rows = Vec::new();
+                while let Some(Block::Row(r)) = it.peek() {
+                    rows.push(r.clone());
+                    it.next();
+                }
+                out.push(Block::Table(head, rows));
+            }
+            Block::Row(r) if rule(&r) => {}
+            b => out.push(b),
+        }
+    }
+    out
 }
 
 /// What one line of the help's Markdown is (`None`: an empty line).
@@ -81,7 +116,7 @@ fn block(line: &str) -> Option<Block> {
 
 /// Text in the help's Markdown, as blocks: release notes, say.
 pub fn blocks(text: &str) -> Vec<Block> {
-    text.lines().filter_map(|l| block(l.trim_end())).collect()
+    tables(text.lines().filter_map(|l| block(l.trim_end())).collect())
 }
 
 /// The index of the topic titled `title`.
@@ -213,6 +248,39 @@ fn topic_ui(ui: &mut Ui, topic: &Topic) {
     ui.add_space(12.0);
 }
 
+/// A table: its columns as wide as their widest cell (the last one takes
+/// the rest), the header in medium weight, a hairline under each row.
+fn table_ui(ui: &mut Ui, head: &[String], rows: &[Vec<String>], body: egui::Color32) {
+    let pal = Palette::of(ui);
+    let n = head.len().max(rows.iter().map(Vec::len).max().unwrap_or(0)).max(1);
+    let width = ui.available_width();
+    const GAP: f32 = 16.0;
+    let measure = |t: &str| ui.fonts_mut(|f| f.layout_no_wrap(t.replace('`', ""), egui::FontId::proportional(13.0), pal.text).size().x);
+    let mut widths: Vec<f32> = (0..n).map(|c| head.get(c).into_iter().chain(rows.iter().filter_map(|r| r.get(c))).map(|t| measure(t)).fold(0.0, f32::max).min(width * 0.45)).collect();
+    let used: f32 = widths[..n - 1].iter().sum::<f32>() + GAP * (n - 1) as f32;
+    widths[n - 1] = (width - used).max(60.0);
+    let line = |ui: &mut Ui| {
+        let y = ui.cursor().top();
+        ui.painter().hline(ui.max_rect().left()..=ui.max_rect().left() + width, y, egui::Stroke::new(1.0, pal.border));
+        ui.add_space(5.0);
+    };
+    for (k, row) in std::iter::once(head).chain(rows.iter().map(Vec::as_slice)).enumerate() {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = GAP;
+            for (c, w) in widths.iter().enumerate() {
+                let t = row.get(c).map_or("", String::as_str);
+                ui.allocate_ui(vec2(*w, 0.0), |ui| {
+                    ui.set_width(*w);
+                    let text = if k == 0 && !t.is_empty() { rich(ui, &format!("**{t}**"), 13.0, pal.text) } else { rich(ui, t, 13.0, body) };
+                    ui.add(egui::Label::new(text).wrap());
+                });
+            }
+        });
+        ui.add_space(5.0);
+        line(ui);
+    }
+}
+
 /// Blocks of the help's Markdown, one under the other.
 pub fn blocks_ui(ui: &mut Ui, blocks: &[Block]) {
     let pal = Palette::of(ui);
@@ -243,6 +311,11 @@ pub fn blocks_ui(ui: &mut Ui, blocks: &[Block]) {
                             crate::gradient_ui::help_picture(ui);
                         }
                         ui.add_space(6.0);
+                    }
+                    Block::Table(head, rows) => {
+                        ui.add_space(4.0);
+                        table_ui(ui, head, rows, body_color);
+                        ui.add_space(8.0);
                     }
                     Block::Row(cells) => {
                         ui.horizontal_top(|ui| {

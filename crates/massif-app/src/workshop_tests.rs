@@ -899,3 +899,43 @@ fn package_palettes_fold_under_their_node() {
     let _ = std::fs::remove_dir_all(root);
     let _ = std::fs::remove_dir_all(site);
 }
+
+/// The Workshop in the light and the dark theme over the live index: the
+/// cards, then Northern Woods' page with its trees' carousel and its
+/// README's table. PNGs in MASSIF_SNAPSHOT_DIR; runs with
+/// MASSIF_WORKSHOP_LIVE=1 (it reaches the network).
+#[test]
+fn workshop_themes_render() {
+    let (Some(dir), Some(_)) = (std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from), std::env::var_os("MASSIF_WORKSHOP_LIVE")) else {
+        return;
+    };
+    for (theme, name) in [(ThemeChoice::Light, "light"), (ThemeChoice::Dark, "dark")] {
+        let root = temp(&format!("themes-{name}"));
+        let mut h = harness_sized(vec2(1440.0, 900.0));
+        h.state_mut().settings.theme = theme;
+        let settle = |h: &mut H, n: usize| {
+            for _ in 0..n {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        {
+            let ctx = h.ctx.clone();
+            let s = h.state_mut();
+            s.workshop.open_at(Some(root.clone()), "");
+            s.workshop.refresh(&ctx);
+        }
+        wait(&mut h, |s| s.workshop.has_index());
+        let ctx = h.ctx.clone();
+        h.state_mut().command(&ctx, crate::menu::Command::Workshop);
+        settle(&mut h, 300);
+        h.render().unwrap().save(dir.join(format!("workshop-cards-{name}.png"))).unwrap();
+        h.state_mut().workshop.page = Some(Id::parse("massif.northern-woods").unwrap());
+        settle(&mut h, 400);
+        h.render().unwrap().save(dir.join(format!("workshop-trees-{name}.png"))).unwrap();
+        h.query_all_by_label_contains("What it is").next().expect("the README's table").scroll_to_me();
+        settle(&mut h, 10);
+        h.render().unwrap().save(dir.join(format!("workshop-table-{name}.png"))).unwrap();
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
