@@ -1350,7 +1350,10 @@ fn structure_list(ui: &mut Ui, tools: &mut ToolState, catalogue: Option<Arc<mass
         let mut cards: Vec<PickCard> = Vec::new();
         for k in &sec.game {
             let on = !tools.structure.village && tools.structure.schematic.is_none() && k.id == tools.structure.kind;
-            let picture = lib.as_ref().and_then(|l| crate::structure_pictures::picture(ui.ctx(), &format!("game:{version}:{}", k.id), || Some(crate::structure_pictures::Subject::Game { kind: k, library: l.clone() }), catalogue.clone()));
+            // The game's own picture, else (a structure the game chosen
+            // lacks, or no game) the one shipped with the app.
+            let picture = lib.as_ref().filter(|l| vanilla::in_game(l, k)).and_then(|l| crate::structure_pictures::picture(ui.ctx(), &format!("game:{version}:{}", k.id), || Some(crate::structure_pictures::Subject::Game { kind: k, library: l.clone() }), catalogue.clone()));
+            let picture = picture.or_else(|| (lib.as_ref().is_none_or(|l| !vanilla::in_game(l, k))).then(|| crate::structure_pictures::bundled(ui.ctx(), k.id)).flatten());
             // Greyed out when the game chosen is older than it.
             let why = lib.as_ref().filter(|l| !vanilla::in_game(l, k)).map(|l| match vanilla::since(k) {
                 Some(since) => tr!("Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.", version = l.version.clone(), since),

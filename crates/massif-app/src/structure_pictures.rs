@@ -249,6 +249,48 @@ pub fn picture(ctx: &egui::Context, key: &str, subject: impl FnOnce() -> Option<
     None
 }
 
+/// The pictures of the game's structures shipped with the app (made by
+/// `make_the_bundled_pictures` from the newest game): shown when the game
+/// chosen in Blocks cannot draw one, as a structure it does not have.
+const BUNDLED: &[(&str, &[u8])] = &[
+    ("ancient_city", include_bytes!("../assets/structures/ancient_city.png")),
+    ("bastion_remnant", include_bytes!("../assets/structures/bastion_remnant.png")),
+    ("buried_treasure", include_bytes!("../assets/structures/buried_treasure.png")),
+    ("desert_pyramid", include_bytes!("../assets/structures/desert_pyramid.png")),
+    ("igloo", include_bytes!("../assets/structures/igloo.png")),
+    ("jungle_pyramid", include_bytes!("../assets/structures/jungle_pyramid.png")),
+    ("nether_fossil", include_bytes!("../assets/structures/nether_fossil.png")),
+    ("ocean_ruin_cold", include_bytes!("../assets/structures/ocean_ruin_cold.png")),
+    ("ocean_ruin_warm", include_bytes!("../assets/structures/ocean_ruin_warm.png")),
+    ("pillager_outpost", include_bytes!("../assets/structures/pillager_outpost.png")),
+    ("ruined_portal", include_bytes!("../assets/structures/ruined_portal.png")),
+    ("ruined_portal_nether", include_bytes!("../assets/structures/ruined_portal_nether.png")),
+    ("shipwreck", include_bytes!("../assets/structures/shipwreck.png")),
+    ("stronghold", include_bytes!("../assets/structures/stronghold.png")),
+    ("swamp_hut", include_bytes!("../assets/structures/swamp_hut.png")),
+    ("trail_ruins", include_bytes!("../assets/structures/trail_ruins.png")),
+    ("trial_chambers", include_bytes!("../assets/structures/trial_chambers.png")),
+    ("village_desert", include_bytes!("../assets/structures/village_desert.png")),
+    ("village_plains", include_bytes!("../assets/structures/village_plains.png")),
+    ("village_savanna", include_bytes!("../assets/structures/village_savanna.png")),
+    ("village_snowy", include_bytes!("../assets/structures/village_snowy.png")),
+    ("village_taiga", include_bytes!("../assets/structures/village_taiga.png")),
+];
+
+/// The picture shipped with the app of the game's structure `id`.
+pub fn bundled(ctx: &egui::Context, id: &str) -> Option<egui::TextureId> {
+    let key = egui::Id::unique(("bundled structure picture", id));
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        return Some(t.id());
+    }
+    let bytes = BUNDLED.iter().find(|(k, _)| *k == id)?.1;
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let t = ctx.load_texture(format!("bundled structure {id}"), egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw()), egui::TextureOptions::LINEAR);
+    let tid = t.id();
+    ctx.data_mut(|d| d.insert_temp(key, t));
+    Some(tid)
+}
+
 /// Whether every picture asked for is made (for the tests).
 #[cfg(test)]
 pub fn idle() -> bool {
@@ -308,6 +350,41 @@ fn disk(key: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every structure of the game has a picture shipped with the app.
+    #[test]
+    fn every_game_structure_has_a_bundled_picture() {
+        for k in massif_structures::vanilla::KINDS {
+            let bytes = BUNDLED.iter().find(|(id, _)| *id == k.id).unwrap_or_else(|| panic!("{} has no picture", k.id)).1;
+            assert!(image::load_from_memory(bytes).is_ok(), "{}", k.id);
+        }
+    }
+
+    /// Makes the pictures shipped with the app, one for each of the
+    /// game's structures (`assets/structures/<id>.png`), from the jar
+    /// MASSIF_JAR names (the newest game, which has them all), with the
+    /// newest catalogue's colours.
+    /// The longer side of a picture shipped with the app.
+    const BUNDLED_SIZE: usize = 160;
+
+    #[test]
+    #[ignore]
+    fn make_the_bundled_pictures() {
+        let jar = PathBuf::from(std::env::var_os("MASSIF_JAR").expect("MASSIF_JAR"));
+        let version = jar.file_stem().unwrap().to_string_lossy().into_owned();
+        let library = massif_structures::Library::open(&jar, &version, &[]).expect("the jar");
+        let cat = massif_assets::load_newest().and_then(Result::ok);
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/structures");
+        std::fs::create_dir_all(&dir).unwrap();
+        for kind in massif_structures::vanilla::KINDS {
+            let ground = massif_structures::ground::Flat { height: 64, water: None };
+            let req = massif_structures::vanilla::Request { kind, at: [0, 64, 0], turn: Some(0), seed: 7, flatten: false, id: 1 };
+            let built = massif_structures::vanilla::build(&library, &ground, &req).unwrap_or_else(|e| panic!("{}: {e}", kind.id));
+            let (w, h, rgba) = render(&Voxels::of_game(&built.structure, kind), cat.as_ref(), BUNDLED_SIZE).expect("a picture");
+            image::RgbaImage::from_raw(w as u32, h as u32, rgba).unwrap().save(dir.join(format!("{}.png", kind.id))).unwrap();
+            println!("{}", kind.id);
+        }
+    }
 
     /// A small house of two colours, with no catalogue: drawn in its
     /// colours, the corners clear, the top lighter than the sides.

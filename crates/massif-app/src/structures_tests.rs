@@ -543,7 +543,13 @@ fn the_structure_picker_shows_cards_and_r_turns() {
     for (theme, tag) in [(ThemeChoice::Light, "light"), (ThemeChoice::Dark, "dark")] {
         let mut h = harness_with(theme, ppp);
         h.run_steps(5);
-        let real = dir.as_ref().and_then(|_| massif_assets::find_jars().into_iter().next()).and_then(|j| massif_structures::Library::open(&j.path, &j.version, &[]).ok());
+        // MASSIF_JAR: an older game, its newer structures greyed out with
+        // the pictures shipped with the app.
+        let jar = std::env::var_os("MASSIF_JAR").map(std::path::PathBuf::from).map(|p| (p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), p));
+        let real = match jar {
+            Some((version, path)) => massif_structures::Library::open(&path, &version, &[]).ok(),
+            None => dir.as_ref().and_then(|_| massif_assets::find_jars().into_iter().next()).and_then(|j| massif_structures::Library::open(&j.path, &j.version, &[]).ok()),
+        };
         h.state_mut().tools.structure.rt.set_library(std::sync::Arc::new(real.unwrap_or_else(massif_structures::testing::village)));
         if let Some(Ok(cat)) = dir.as_ref().and_then(|_| massif_assets::load_newest()) {
             h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(cat));

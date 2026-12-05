@@ -238,7 +238,8 @@ fn structure_cards(ctx: &egui::Context, library: Option<std::sync::Arc<massif_st
                 .iter()
                 .map(|k| {
                     // Assembled once the game's files are read.
-                    let picture = library.as_ref().and_then(|lib| picture(ctx, &format!("game:{version}:{}", k.id), || Some(Subject::Game { kind: k, library: lib.clone() }), catalogue.clone()));
+                    let ours = library.as_ref().filter(|lib| massif_structures::vanilla::in_game(lib, k));
+                    let picture = ours.and_then(|lib| picture(ctx, &format!("game:{version}:{}", k.id), || Some(Subject::Game { kind: k, library: lib.clone() }), catalogue.clone())).or_else(|| ours.is_none().then(|| crate::structure_pictures::bundled(ctx, k.id)).flatten());
                     (k, picture)
                 })
                 .map(|(k, picture)| Card { picture, icon: Icon::Castle, name: crate::i18n::tr_name(k.name).to_owned(), size: tr!("Assembled by the game").to_owned(), open: None }).collect();
