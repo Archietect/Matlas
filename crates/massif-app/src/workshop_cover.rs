@@ -33,11 +33,13 @@ pub const DESIGN: egui::Vec2 = vec2(1200.0, 675.0);
 /// The side of the pictures Massif renders (a brush, a map, a tree, a
 /// structure): they are drawn large.
 const RENDER_SIDE: u32 = 512;
+/// The widest a creator's picture is kept for a card.
+const PHOTO_WIDTH: u32 = 720;
 /// The most of a package's archive read for its cover, when it is not
 /// installed.
 const MAX_ARCHIVE: u64 = 64 << 20;
 /// Bumped when what is kept in `covers/` changes.
-const CACHE_FORMAT: u32 = 6;
+const CACHE_FORMAT: u32 = 7;
 
 // ------------------------------------------------------------------ kinds
 
@@ -481,7 +483,7 @@ pub fn prepare(spec: &Spec, cache: Option<&Path>) -> Prepared {
             _ => {}
         }
     }
-    if !matches!(spec.kind, Kind::BrushPack | Kind::MaterialPack | Kind::Map | Kind::TreePack | Kind::Structure) {
+    if !matches!(spec.kind, Kind::BrushPack | Kind::MaterialPack | Kind::Map | Kind::TreePack | Kind::Structure | Kind::GraphTemplate) {
         return p;
     }
     // Kept from before?
@@ -501,6 +503,12 @@ pub fn prepare(spec: &Spec, cache: Option<&Path>) -> Prepared {
         Kind::MaterialPack => {
             let read = |rel: &str| dir.and_then(|d| image::open(d.join(rel)).ok());
             spec.art.show.as_deref().and_then(read).or_else(|| dir.and_then(|d| first_file(&d.join("textures"), &["png"])).and_then(|f| image::open(f).ok())).or_else(|| spec.art.url.as_deref().and_then(fetched)).map(|img| image::DynamicImage::ImageRgba8(img.resize_exact(16, 16, image::imageops::FilterType::Triangle).to_rgba8()))
+        }
+        Kind::GraphTemplate => {
+            // The creator's picture, when there is one: the nodes are drawn
+            // otherwise.
+            let read = |rel: &str| dir.and_then(|d| image::open(d.join(rel)).ok());
+            spec.art.show.as_deref().and_then(read).or_else(|| spec.art.url.as_deref().and_then(fetched)).map(|img| img.resize(PHOTO_WIDTH, PHOTO_WIDTH, image::imageops::FilterType::Triangle))
         }
         Kind::Map => map_world(spec).and_then(|w| crate::cover_render::columns(&w, 112)).map(|c| image::DynamicImage::ImageRgba8(crate::cover_render::diorama(&c, RENDER_SIDE))),
         Kind::TreePack => tree(spec).map(|o| image::DynamicImage::ImageRgba8(crate::cover_render::object(&o, RENDER_SIDE))),
@@ -968,6 +976,24 @@ fn art(p: &egui::Painter, rect: Rect, spec: &Spec, data: Option<&Ready>, ink: &I
                 _ => (at(1000.0, 360.0), h * 1.08),
             };
             p.image(t.id(), Rect::from_center_size(centre, vec2(side, side)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        Kind::GraphTemplate if data.and_then(|d| d.texture.as_ref()).is_some() => {
+            // The creator's picture in a panel bleeding off the card's
+            // right, as an extension's code, cropped to fill it.
+            let t = data.and_then(|d| d.texture.as_ref()).expect("a picture");
+            let area = Rect::from_min_max(at(700.0, 90.0), at(1260.0, 640.0));
+            let size = t.size_vec2();
+            let (fit, have) = (area.width() / area.height(), size.x / size.y.max(1.0));
+            let uv = if have > fit {
+                let u = fit / have;
+                Rect::from_min_max(pos2(0.5 - u / 2.0, 0.0), pos2(0.5 + u / 2.0, 1.0))
+            } else {
+                let v = have / fit;
+                Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0))
+            };
+            p.add(egui::epaint::RectShape::filled(area, 18.0 * s, Color32::WHITE).with_texture(t.id(), uv));
+            let edge = if ink.dark { Color32::from_gray(52) } else { ink.chip_line };
+            p.rect_stroke(area, 18.0 * s, Stroke::new(line(2.0), edge), egui::StrokeKind::Inside);
         }
         Kind::Map => {
             let area = Rect::from_min_max(at(500.0, -60.0), at(1260.0, 700.0));
