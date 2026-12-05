@@ -1578,32 +1578,33 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
     let node = p.graph.nodes.get(&n.id);
     let bypassed = node.is_some_and(|n| n.bypass);
     let read_only = p.read_only();
+    let round = (theme::TILE_RADIUS as f32 * z).clamp(2.0, theme::TILE_RADIUS as f32);
+    let family = sockets::family(n.shape.family);
+    let mark = if bypassed { pal.weak } else { family };
+    // Selected, a node is outlined in its family's colour.
     let border = if broken.is_some() {
         pal.danger
     } else if picked {
-        pal.accent
+        mark
     } else {
         pal.border
     };
-    let round = (theme::TILE_RADIUS as f32 * z).clamp(2.0, theme::TILE_RADIUS as f32);
-    let family = sockets::family(n.shape.family);
     if column {
         // A column of an opened composite: a quiet band on the ground.
         painter.rect(rect, round, theme::mix(pal.panel, family, 0.06), Stroke::new(1.0, family.gamma_multiply(0.5)), StrokeKind::Inside);
     } else {
-        // A composite stands on a second card, as a stack: narrower, it
-        // shows below the card only, never past its sides.
-        if n.shape.is_composite() {
-            let back = Rect::from_min_max(pos2(rect.left() + 6.0 * z, rect.top()), pos2(rect.right() - 6.0 * z, rect.bottom() + 5.0 * z));
-            painter.rect(back, round, if pal.dark { theme::mix(pal.panel, pal.text, 0.02) } else { theme::mix(pal.panel, pal.app_bg, 0.5) }, Stroke::new(1.0, pal.border), StrokeKind::Inside);
-        }
         // A soft shadow under the node, as wide as the card: below it only.
         painter.rect_filled(rect.translate(vec2(0.0, 2.0 * z)), round, Color32::from_black_alpha(if pal.dark { 70 } else { 22 }));
         let fill = if pal.dark { theme::mix(pal.panel, pal.text, 0.035) } else { pal.panel };
-        let width = if primary { 2.0 } else if picked { 1.5 } else { 1.0 };
         painter.rect_filled(rect, round, fill);
-        header_mark(painter, rect, round, width, z, pal, if bypassed { pal.weak } else { family }, if primary { sweep(ui) } else { None });
-        painter.rect_stroke(rect, round, Stroke::new(width, border), StrokeKind::Inside);
+        header_mark(painter, rect, round, 1.0, z, pal, mark, if primary { sweep(ui) } else { None });
+        // The hairline inside; a selection's outline grows outwards from
+        // it, so that nothing in the card moves when it is selected.
+        painter.rect_stroke(rect, round, Stroke::new(1.0, border), StrokeKind::Inside);
+        if picked {
+            let width = if primary { 1.5 } else { 1.0 };
+            painter.rect_stroke(rect, round, Stroke::new(width, border), StrokeKind::Outside);
+        }
     }
     let text_on = z >= 0.45;
     let header = if column { Rect::from_min_size(rect.min, vec2(rect.width(), HEADER * z)) } else { Rect::from_min_max(rect.min + vec2(0.0, BAND * z), pos2(rect.right(), rect.top() + HEADER * z)) };
@@ -2020,42 +2021,64 @@ fn node_menu(p: &TerrainPanel, handle: &egui::Response, n: &Placed, is_output: b
 #[allow(clippy::too_many_arguments)]
 fn header_mark(painter: &Painter, rect: Rect, round: f32, border: f32, z: f32, pal: &Palette, family: Color32, sweep: Option<f32>) {
     let inner = rect.shrink(border);
+    let r = (round - border).max(0.0);
     let cell = (3.0 * z).max(2.0).round();
     let gap = z.max(1.0).round();
     let pitch = cell + gap;
-    let pad = (5.0 * z).max(round - border);
-    let cols = ((inner.width() - 2.0 * pad + gap) / pitch).floor().max(0.0) as usize;
+    // The same inset at the top, the left and the right.
+    let inset = (2.0 * z).max(1.0);
+    let cols = ((inner.width() - 2.0 * inset + gap) / pitch).floor().max(0.0) as usize;
     let left = (inner.left() + (inner.width() - (cols as f32 * pitch - gap)) / 2.0).round();
-    let top = (inner.top() + 5.0 * z).round();
+    let top = (inner.top() + inset).round();
+    let bottom = top + 2.0 * pitch - gap;
     if !pal.high {
-        // A soft tint of the family behind the pixels, fading downwards.
-        let r = (round - border).max(0.0);
+        // A tint of the family behind the pixels, stopping right under them.
         let strong = family.gamma_multiply(if pal.dark { 0.30 } else { 0.20 });
-        let cap = Rect::from_min_size(inner.min, vec2(inner.width(), r));
+        let fade = TINT_FADE.with(|f| f.get()) * z;
+        let cap = Rect::from_min_max(inner.min, pos2(inner.right(), (bottom + inset).max(inner.top() + r)));
         painter.rect_filled(cap, egui::CornerRadius { nw: r as u8, ne: r as u8, sw: 0, se: 0 }, strong);
-        let fade = Rect::from_min_max(pos2(inner.left(), inner.top() + r), pos2(inner.right(), rect.top() + HEADER * z));
-        let mut mesh = egui::Mesh::default();
-        mesh.colored_vertex(fade.left_top(), strong);
-        mesh.colored_vertex(fade.right_top(), strong);
-        mesh.colored_vertex(fade.right_bottom(), Color32::TRANSPARENT);
-        mesh.colored_vertex(fade.left_bottom(), Color32::TRANSPARENT);
-        mesh.add_triangle(0, 1, 2);
-        mesh.add_triangle(0, 2, 3);
-        painter.add(mesh);
+        if fade > 0.0 {
+            let f = Rect::from_min_max(pos2(inner.left(), cap.bottom()), pos2(inner.right(), cap.bottom() + fade));
+            let mut mesh = egui::Mesh::default();
+            mesh.colored_vertex(f.left_top(), strong);
+            mesh.colored_vertex(f.right_top(), strong);
+            mesh.colored_vertex(f.right_bottom(), Color32::TRANSPARENT);
+            mesh.colored_vertex(f.left_bottom(), Color32::TRANSPARENT);
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(0, 2, 3);
+            painter.add(mesh);
+        }
     }
+    // Inside the card's rounded corners: a square any corner of which
+    // falls outside them is left out.
+    let inside = |q: Pos2| {
+        let cx = q.x.clamp(inner.left() + r, inner.right() - r);
+        let cy = q.y.clamp(inner.top() + r, inner.bottom() - r);
+        (q - pos2(cx, cy)).length() <= r + 0.01
+    };
     // Two full rows; on the selected node a light passes along them.
     for row in 0..2 {
         for x in 0..cols {
             let at = pos2(left + x as f32 * pitch, top + row as f32 * pitch);
+            let sq = Rect::from_min_size(at, Vec2::splat(cell));
+            if ![sq.left_top(), sq.right_top()].into_iter().all(inside) {
+                continue;
+            }
             let lit = sweep.map_or(0.0, |s| {
                 let u = (x as f32 + 0.5) / cols.max(1) as f32;
                 let d = (u - (s * 1.4 - 0.2)) / 0.09;
                 (-d * d).exp()
             });
             let c = if lit > 0.01 { theme::mix(family, Color32::WHITE, 0.65 * lit) } else { family };
-            painter.rect_filled(Rect::from_min_size(at, Vec2::splat(cell)), 0.0, c);
+            painter.rect_filled(sq, 0.0, c);
         }
     }
+}
+
+thread_local! {
+    /// How far the family's tint fades out under the pixels, in points:
+    /// 0 for a sharp cut. Set by the renders to compare.
+    pub static TINT_FADE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
 }
 
 /// How long a sweep takes to cross the band, and how often one starts.

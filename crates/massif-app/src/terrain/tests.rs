@@ -3665,4 +3665,34 @@ fn node_headers_render() {
             h.render().unwrap().save(dir.join(format!("node-header-{name}-{tag}-zoom1.png"))).unwrap();
         }
     }
+    // The selected outline, out of the card and in its family's colour, on
+    // a Caldera and on a composite; the tint cut sharp or faded over 3 pt.
+    let graph = Graph::from_json(r#"{"terrain": {"size": 2048, "seed": 3}, "nodes": {"caldera": {"type": "mountain.volcano", "params": {"kind": "caldera"}}, "m": {"type": "massif:mountain"}, "satmap": {"type": "color.satmap", "inputs": {"height": "caldera"}}, "out": {"type": "output.map", "inputs": {"height": "m.height", "albedo": "satmap"}}}}"#).unwrap();
+    super::canvas::SWEEP_AT.with(|t| t.set(Some(1.5)));
+    for (fade, cut) in [(0.0, "sharp"), (3.0, "fade")] {
+        super::canvas::TINT_FADE.with(|f| f.set(fade));
+        for pick in ["caldera", "m"] {
+            for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
+                let mut panel = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), graph.clone());
+                panel.selected = vec![pick.to_owned()];
+                panel.fit_pending = false;
+                panel.view = super::panel::View { offset: egui::vec2(40.0, 30.0), zoom: 1.0 };
+                let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(2.0);
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(940.0, 680.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+                    move |ui, p: &mut super::TerrainPanel| {
+                        if ui.ctx().cumulative_pass_nr() == 0 {
+                            crate::theme::install(ui.ctx());
+                        }
+                        ui.ctx().set_theme(theme);
+                        super::canvas::ui(p, ui);
+                    },
+                    panel,
+                );
+                h.run_steps(4);
+                h.render().unwrap().save(dir.join(format!("node-card-{pick}-{cut}-{tag}.png"))).unwrap();
+            }
+        }
+    }
+    super::canvas::TINT_FADE.with(|f| f.set(0.0));
+    super::canvas::SWEEP_AT.with(|t| t.set(None));
 }
