@@ -806,6 +806,8 @@ pub struct MassifApp {
     /// The window has no native title bar: the top bar hosts the traffic
     /// lights and moves the window.
     unified_titlebar: bool,
+    /// The top bar's rectangle, the window's buttons centred on it.
+    top_bar_rect: Rect,
     /// File, Edit, View and Help are in the system's menu bar (macOS), not
     /// in the top bar.
     menus_in_menu_bar: bool,
@@ -1456,6 +1458,7 @@ impl MassifApp {
             access: AccessState::default(),
             ui_size_shown: None,
             unified_titlebar: false,
+            top_bar_rect: Rect::NOTHING,
             menus_in_menu_bar: false,
             tour: None,
             tour_wanted: false,
@@ -4905,8 +4908,8 @@ impl MassifApp {
                 ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
             }
             // Room for the window's buttons (close, minimise, zoom), and a
-            // gap after them.
-            ui.add_space(80.0);
+            // gap after them as between two of the bar's groups.
+            ui.add_space((TRAFFIC_LEFT + TRAFFIC_WIDTH + TRAFFIC_GAP - ui.max_rect().left()).max(0.0));
         }
         // egui's menu bar pads its buttons by 2 points and no more: a hit
         // as narrow as the word. These are as roomy as a system menu bar's,
@@ -8810,8 +8813,9 @@ impl MassifApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| self.top_bar(ui));
             });
+        self.top_bar_rect = bar.response.rect;
         if self.unified_titlebar {
-            frame.set_traffic_lights_position(&ctx, bar.response.rect.y_range(), 14.0);
+            frame.set_traffic_lights_position(&ctx, bar.response.rect.y_range(), TRAFFIC_LEFT);
         }
         if !compact {
             egui::Panel::top("workspaces")
@@ -9051,6 +9055,12 @@ fn maximise_hint() -> String {
     let keys = crate::keymap::get().label(crate::keymap::Action::MaximizeArea).unwrap_or_default();
     tr!("{keys}: maximise · drag a title: move", keys).to_owned()
 }
+
+/// macOS's window buttons in the top bar: from the window's left edge, as
+/// wide as the three (12 points each, 8 between), and the gap after them.
+const TRAFFIC_LEFT: f32 = 14.0;
+const TRAFFIC_WIDTH: f32 = 52.0;
+const TRAFFIC_GAP: f32 = 12.0;
 
 fn bar_button(ui: &mut Ui, tip: &str, enabled: bool, selected: bool, paint: impl FnOnce(&egui::Painter, Rect, Color32)) -> egui::Response {
     let pal = Palette::of(ui);
@@ -11243,7 +11253,26 @@ mod tests {
                 h.state_mut().unified_titlebar = mac;
                 h.state_mut().menus_in_menu_bar = mac;
                 h.run_steps(3);
-                let image = h.render().unwrap();
+                let mut image = h.render().unwrap();
+                let bar = h.state().top_bar_rect;
+                if mac {
+                    // The window's buttons as macOS puts them: centred on
+                    // the bar, the New button's middle on their line.
+                    let new = h.get_by_label("New world (⌘N)").rect();
+                    assert!((new.center().y - bar.center().y).abs() < 0.5, "the New button on the window buttons' line");
+                    assert!((new.left() - (TRAFFIC_LEFT + TRAFFIC_WIDTH + TRAFFIC_GAP)).abs() < 0.5, "a bar's gap after the window buttons");
+                    for (i, colour) in [[255, 95, 87], [254, 188, 46], [40, 200, 64]].into_iter().enumerate() {
+                        let c = egui::pos2(TRAFFIC_LEFT + 6.0 + 20.0 * i as f32, bar.center().y) * ppp;
+                        let r = 6.0 * ppp;
+                        for y in (c.y - r) as u32..=(c.y + r) as u32 {
+                            for x in (c.x - r) as u32..=(c.x + r) as u32 {
+                                if egui::pos2(x as f32 + 0.5, y as f32 + 0.5).distance(c) <= r {
+                                    image.put_pixel(x, y, image::Rgba([colour[0], colour[1], colour[2], 255]));
+                                }
+                            }
+                        }
+                    }
+                }
                 let width = image.width();
                 image::imageops::crop_imm(&image, 0, 0, width, (44.0 * ppp) as u32).to_image().save(dir.join(format!("title-bar-{}{name}-{ppp}x.png", if mac { "mac-" } else { "" }))).unwrap();
             }
