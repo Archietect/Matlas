@@ -7686,6 +7686,150 @@
       "title": "Glacial valleys",
       "type": "object"
     },
+    "ice.valleys@2": {
+      "additionalProperties": false,
+      "description": "The valleys that drained enough ice are scoured into U-shaped troughs: broad floors, steep walls, truncated spurs and side valleys left hanging. Turns the V-shaped valleys rivers cut into the troughs glaciers leave, at once rather than by simulating the ice (Glaciers does that, slowly): every valley draining at least Smallest glacier is lowered Depth blocks for the largest, less for the smaller, even below the lowest ground there was (fjords deepen with it), and widened to a U around its axis, Width blocks across for the largest, narrowing toward its head. Where troughs meet the lowest wins, so spurs between them are cut off, side valleys hang over the main one and floors run even, through hollows and below the sea as fjords. Snow line keeps the ice to the high valleys; Snow, if wired, says where ice gathers. Use it after Erosion, before Micro erosion and Rock slide.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief whose valleys the ice scours, already eroded by rivers. (height)",
+              "title": "Height"
+            },
+            "snow": {
+              "$ref": "#/$defs/source",
+              "description": "Where snow gathers into ice: valleys drain more ice from more of it. (mask) Left empty: the same snow everywhere.",
+              "title": "Snow"
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "depth": {
+              "default": 40.0,
+              "description": "How deep the largest trough is scoured below the river's bed; smaller ones less, left hanging. In blocks. Usually 0 to 160.",
+              "maximum": 1000.0,
+              "minimum": 0.0,
+              "title": "Depth",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                160.0
+              ],
+              "x-unit": "blocks"
+            },
+            "ela": {
+              "default": -64.0,
+              "description": "Valleys below it hold less and less ice: -64, every valley. In blocks. Usually -64 to 320.",
+              "maximum": 2000.0,
+              "minimum": -64.0,
+              "title": "Snow line",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "shape": {
+              "default": 0.5,
+              "description": "0 rounded troughs; 1 flat floors meeting their walls sharply.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "U shape",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "smallest": {
+              "default": 400.0,
+              "description": "The side of the least land that must drain to a valley for ice to fill it: higher, fewer troughs, only the large valleys. In blocks. Usually 64 to 2048.",
+              "maximum": 8192.0,
+              "minimum": 8.0,
+              "title": "Smallest glacier",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                64.0,
+                2048.0
+              ],
+              "x-unit": "blocks"
+            },
+            "walls": {
+              "default": 40.0,
+              "description": "How steep the troughs' walls rise from their floors. In degrees.",
+              "maximum": 80.0,
+              "minimum": 10.0,
+              "title": "Wall angle",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                10.0,
+                80.0
+              ],
+              "x-unit": "degrees"
+            },
+            "width": {
+              "default": 160.0,
+              "description": "How wide the largest trough's floor is; smaller ones narrower. In blocks. Usually 16 to 1000.",
+              "maximum": 8192.0,
+              "minimum": 8.0,
+              "title": "Width",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                16.0,
+                1000.0
+              ],
+              "x-unit": "blocks"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "ice.valleys@2"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "Glacial valleys",
+      "type": "object"
+    },
     "input.baked": {
       "additionalProperties": false,
       "description": "A result made once and kept in a file: the same relief on every machine, at once, whatever the nodes before it would make now. Right-click a node ▸ Bake to make its result once, at full detail up to 4096 samples a side, and keep it in a file beside the map; a Baked node then stands in for it, fed from that file. Erosion and the other simulations may give slightly different results from one graphics card or processor to another: a baked result is read back as it was written, number for number. Bake again to take a change of the nodes before it.",
@@ -13426,6 +13570,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "ice.valleys@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/ice.valleys@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "ice.valleys"
               }
             },
@@ -14618,6 +14777,7 @@
                 "erosion.micro",
                 "erosion.rockslide@2",
                 "erosion.rockslide",
+                "ice.valleys@2",
                 "ice.valleys",
                 "erosion.stream",
                 "erosion.particle",

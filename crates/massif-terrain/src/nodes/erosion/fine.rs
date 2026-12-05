@@ -518,6 +518,17 @@ fn smin(a: f32, b: f32, k: f32) -> f32 {
 /// Glacial valleys: V valleys scoured into U troughs. Outputs height,
 /// ice, wear.
 pub(super) fn valleys_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    valleys(ctx, inputs, cancel, false)
+}
+
+/// Version 2: troughs may be scoured below the lowest ground there was,
+/// by up to Depth (fjords deepen with it), and narrow toward their heads
+/// as they grow shallow, rather than ending in a round bowl.
+pub(super) fn valleys2_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    valleys(ctx, inputs, cancel, true)
+}
+
+fn valleys(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync), v2: bool) -> Option<Vec<Vec<f32>>> {
     let src = inputs[0].expect("glacial valleys have their input");
     let n = src.rect.w as usize;
     let cells = n * n;
@@ -548,6 +559,7 @@ pub(super) fn valleys_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn(
     let fade = depth.max(32.0);
     // Nothing is scoured below the lowest ground there was.
     let (lo, hi) = h.par_iter().fold(|| (f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v))).reduce(|| (f32::MAX, f32::MIN), |(a, b), (c, d)| (a.min(c), b.max(d)));
+    let lo = if v2 { lo - depth } else { lo };
     // How deep the ice scours at an axis sample: more down larger
     // valleys, fading in from the smallest glacier and below the line.
     let depth_at = |k: usize| depth * (area[k] / amax).powf(0.3) * ease((w[k] - ela) / fade + 0.5) * ease((area[k] / least - 1.0) / 4.0);
@@ -570,6 +582,11 @@ pub(super) fn valleys_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn(
             *d = depth_at(k);
             *f = (w[k] - *d).max(lo);
             *hw = 0.5 * (width * rel.powf(0.25)).max(3.0 * sp);
+            if v2 {
+                // Narrowing to the head as the ice thins, so that a trough
+                // ends in a tapering valley, not a round bowl.
+                *hw = (*hw * (0.25 + 0.75 * ease((area[k] / least - 1.0) / 6.0))).max(1.5 * sp);
+            }
         }
     });
     // The floors eased down the valleys: each axis sample's floor drawn

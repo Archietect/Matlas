@@ -21,7 +21,7 @@ use crate::registry::{Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, S
 use rayon::prelude::*;
 
 /// The node types of this family, in the library's order.
-pub static NODES: &[&NodeSpec] = &[&STREAM_3, &STREAM_2, &MICRO_2, &MICRO, &ROCKSLIDE_2, &ROCKSLIDE, &VALLEYS, &STREAM, &PARTICLE, &THERMAL, &DEPOSIT, &GLACIER, &WIND, &FLOW, &RIVERS, &LAKES, &SEA];
+pub static NODES: &[&NodeSpec] = &[&STREAM_3, &STREAM_2, &MICRO_2, &MICRO, &ROCKSLIDE_2, &ROCKSLIDE, &VALLEYS_2, &VALLEYS, &STREAM, &PARTICLE, &THERMAL, &DEPOSIT, &GLACIER, &WIND, &FLOW, &RIVERS, &LAKES, &SEA];
 
 /// The masks every erosion node gives beside its height, named as the Map
 /// Output's inputs are.
@@ -153,6 +153,15 @@ pub static VALLEYS: NodeSpec = NodeSpec {
     ],
     kernel: Kernel::Global { cpu: fine::valleys_cpu, gpu: None, carry: &[Some(0), None, None] },
     ..NodeSpec::BASE
+};
+
+/// Version 2: troughs scoured below the lowest ground there was (fjords
+/// deepen with Depth) and narrowing toward their heads.
+pub static VALLEYS_2: NodeSpec = NodeSpec {
+    version: 2,
+    help: "Turns the V-shaped valleys rivers cut into the troughs glaciers leave, at once rather than by simulating the ice (Glaciers does that, slowly): every valley draining at least Smallest glacier is lowered Depth blocks for the largest, less for the smaller, even below the lowest ground there was (fjords deepen with it), and widened to a U around its axis, Width blocks across for the largest, narrowing toward its head. Where troughs meet the lowest wins, so spurs between them are cut off, side valleys hang over the main one and floors run even, through hollows and below the sea as fjords. Snow line keeps the ice to the high valleys; Snow, if wired, says where ice gathers. Use it after Erosion, before Micro erosion and Rock slide.",
+    kernel: Kernel::Global { cpu: fine::valleys2_cpu, gpu: None, carry: &[Some(0), None, None] },
+    ..VALLEYS
 };
 
 pub static STREAM: NodeSpec = NodeSpec {

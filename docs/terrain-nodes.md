@@ -1585,9 +1585,9 @@ Outputs:
 }
 ```
 
-### Glacial valleys — `ice.valleys`
+### Glacial valleys — `ice.valleys@2`
 
-The valleys that drained enough ice are scoured into U-shaped troughs: broad floors, steep walls, truncated spurs and side valleys left hanging. Turns the V-shaped valleys rivers cut into the troughs glaciers leave, at once rather than by simulating the ice (Glaciers does that, slowly): every valley draining at least Smallest glacier is lowered Depth blocks for the largest, less for the smaller, and widened to a U around its axis, Width blocks across for the largest. Where troughs meet the lowest wins, so spurs between them are cut off, side valleys hang over the main one and floors run even, through hollows and below the sea as fjords. Snow line keeps the ice to the high valleys; Snow, if wired, says where ice gathers. Use it after Erosion, before Micro erosion and Rock slide.
+The valleys that drained enough ice are scoured into U-shaped troughs: broad floors, steep walls, truncated spurs and side valleys left hanging. Turns the V-shaped valleys rivers cut into the troughs glaciers leave, at once rather than by simulating the ice (Glaciers does that, slowly): every valley draining at least Smallest glacier is lowered Depth blocks for the largest, less for the smaller, even below the lowest ground there was (fjords deepen with it), and widened to a U around its axis, Width blocks across for the largest, narrowing toward its head. Where troughs meet the lowest wins, so spurs between them are cut off, side valleys hang over the main one and floors run even, through hollows and below the sea as fjords. Snow line keeps the ice to the high valleys; Snow, if wired, says where ice gathers. Use it after Erosion, before Micro erosion and Rock slide.
 
 A simulation: it works over the whole terrain at the simulations' resolution.
 
@@ -1618,7 +1618,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "valleys" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "valleys": { "type": "ice.valleys", "inputs": { "height": "relief" } }
+    "valleys": { "type": "ice.valleys@2", "inputs": { "height": "relief" } }
   }
 }
 ```
