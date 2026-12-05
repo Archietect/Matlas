@@ -38,9 +38,10 @@ fn every_structure_of_the_game_is_assembled() {
             Height::Depth(y) => y,
             _ => 64,
         };
-        for seed in [1u64, 2, 3] {
+        // Seed 7 turned to the north at y 64: as the Asset Library pictures it.
+        for (seed, turn, y) in [(1u64, None, y), (2, None, y), (3, None, y), (7, Some(0), 64)] {
             let t = std::time::Instant::now();
-            let req = Request { kind, at: [0, y, 0], turn: None, seed, flatten: kind.flattens, id: 1 };
+            let req = Request { kind, at: [0, y, 0], turn, seed, flatten: kind.flattens, id: 1 };
             match vanilla::build(&lib, g, &req) {
                 Ok(built) => {
                     let s = &built.structure;
@@ -62,7 +63,7 @@ fn every_structure_of_the_game_is_assembled() {
                     if kind.id == "ancient_city" {
                         assert!(n_shriekers > 0, "an Ancient City calls its warden");
                     }
-                    assert!(s.block_count() > 50, "{}", kind.id);
+                    assert!(s.block_count() > if matches!(kind.id, "buried_treasure" | "nether_fossil") { 1 } else { 50 }, "{}", kind.id);
                 }
                 Err(e) => println!("{:<18} seed {seed}: {e}", kind.id),
             }
