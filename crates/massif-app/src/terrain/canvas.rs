@@ -2464,6 +2464,8 @@ pub fn frame_selected(p: &mut TerrainPanel, canvas: Rect) {
 }
 
 fn fit(p: &mut TerrainPanel, canvas: Rect, least: f32, only: Option<&[String]>) {
+    // Framed anew, the minimap goes at once if it all fits, with no lag.
+    p.minimap_on.set(false);
     if p.graph.nodes.is_empty() && p.outer.is_empty() {
         return;
     }
@@ -2490,6 +2492,9 @@ pub fn frame_selection(p: &mut TerrainPanel) {
 
 /// Where the minimap stands: at the canvas's bottom left, when part of the
 /// graph is out of view and the canvas has room for it; `None` otherwise.
+/// Once shown, it stays until the whole graph is well inside the view
+/// (MINIMAP_KEEP from its edges), so that a small pan along an edge does
+/// not make it come and go.
 pub fn minimap_rect(p: &TerrainPanel, canvas: Rect) -> Option<Rect> {
     if p.graph.nodes.len() < 2 || canvas.width() < 420.0 || canvas.height() < 220.0 {
         return None;
@@ -2497,20 +2502,38 @@ pub fn minimap_rect(p: &TerrainPanel, canvas: Rect) -> Option<Rect> {
     let (lo, hi) = bounds(p, None);
     let a = pos2(lo[0], lo[1]) * p.view.zoom + p.view.offset;
     let b = pos2(hi[0], hi[1]) * p.view.zoom + p.view.offset;
-    if a.x >= 0.0 && a.y >= 0.0 && b.x <= canvas.width() && b.y <= canvas.height() {
+    let m = if p.minimap_on.get() { MINIMAP_KEEP } else { 0.0 };
+    if a.x >= m && a.y >= m && b.x <= canvas.width() - m && b.y <= canvas.height() - m {
         return None;
     }
     let size = vec2(176.0, 112.0);
     Some(Rect::from_min_size(pos2(canvas.left() + 10.0, canvas.bottom() - size.y - 10.0), size))
 }
 
+/// How far inside the view the graph must be for a minimap shown to go,
+/// and how faint it is over a node.
+const MINIMAP_KEEP: f32 = 24.0;
+const MINIMAP_FAINT: f32 = 0.25;
+
 /// The whole graph small, at the canvas's bottom left, with the part in
 /// view outlined: a click centres the view there, a drag of the outline
 /// moves it (elsewhere, the view follows the pointer). The wheel still
 /// zooms the canvas over it, around the view's middle.
 fn minimap(p: &mut TerrainPanel, ui: &mut Ui, canvas: Rect, pal: &Palette) {
-    let Some(rect) = minimap_rect(p, canvas) else { return };
-    let painter = ui.painter_at(rect.expand(1.0));
+    let rect = minimap_rect(p, canvas);
+    p.minimap_on.set(rect.is_some());
+    let Some(rect) = rect else { return };
+    let mut painter = ui.painter_at(rect.expand(1.0));
+    // Over a node, faint, so that the graph shows through; whole again
+    // under the pointer.
+    let over_node = p.ids().iter().any(|id| p.hidden_in(id).is_none() && {
+        let pos = p.pos(id);
+        let r = Rect::from_min_size(canvas.min + p.view.offset + vec2(pos[0], pos[1]) * p.view.zoom, node_size(p, id) * p.view.zoom);
+        r.intersects(rect)
+    });
+    if over_node && !ui.rect_contains_pointer(rect) {
+        painter.multiply_opacity(MINIMAP_FAINT);
+    }
     painter.rect(rect, theme::TILE_RADIUS, theme::mix(pal.panel, pal.app_bg, 0.5).gamma_multiply(0.96), Stroke::new(1.0, pal.border), StrokeKind::Inside);
     let (lo, hi) = bounds(p, None);
     // The view's rectangle, in graph units: the canvas seen through the
@@ -2540,11 +2563,15 @@ fn minimap(p: &mut TerrainPanel, ui: &mut Ui, canvas: Rect, pal: &Palette) {
         let sz = node_size(p, &id);
         let r = Rect::from_min_max(at(pos), at([pos[0] + sz.x, pos[1] + sz.y]));
         let family = p.shape(&id).map_or(Family::Internal, |s| s.family);
+        // The family's colour, muted towards the panel's grey; stronger
+        // on the selected nodes.
         let c = sockets::family(family);
-        painter.rect_filled(r, 1.5, if p.selected.contains(&id) { c } else { c.gamma_multiply(0.6) });
+        let base = theme::mix(pal.panel, pal.text, 0.18);
+        painter.rect_filled(r, 1.5, theme::mix(base, c, if p.selected.contains(&id) { 0.75 } else { 0.35 }));
     }
+    // The part in view: a neutral hairline over a faint wash.
     let view = Rect::from_min_max(at(v0), at(v1));
-    painter.rect(view, 2.0, pal.accent.gamma_multiply(0.08), Stroke::new(1.2, pal.accent), StrokeKind::Inside);
+    painter.rect(view, 2.0, pal.text.gamma_multiply(0.06), Stroke::new(1.0, pal.text.gamma_multiply(0.55)), StrokeKind::Inside);
     let r = ui.interact(rect, ui.scope_id().with("terrain minimap"), Sense::click_and_drag());
     if r.hovered() {
         ui.ctx().set_cursor_icon(if r.dragged() { CursorIcon::Grabbing } else { CursorIcon::Grab });

@@ -333,6 +333,9 @@ pub struct TerrainPanel {
     pub tab_key: bool,
     /// A text field had the keys at the last frame.
     pub was_typing: bool,
+    /// Whether the minimap showed last frame: it then stays a little
+    /// longer (canvas::minimap_rect).
+    pub minimap_on: std::cell::Cell<bool>,
     /// The setting under the pointer, whose help the panel's foot shows.
     pub hovered_help: Option<&'static str>,
     pub show_advanced: bool,
@@ -567,6 +570,7 @@ impl TerrainPanel {
             swallow_click: false,
             tab_key: false,
             was_typing: false,
+            minimap_on: std::cell::Cell::new(false),
             hovered_help: None,
             show_advanced: false,
             renaming_frame: None,

@@ -1108,6 +1108,63 @@ fn the_script_pane_renders() {
 /// minimap shows when the graph does not fit, follows the view, and a click
 /// in it centres the view there.
 #[test]
+fn the_minimap_stays_through_a_small_pan() {
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_accessibility_check(false).build_ui_state(
+        |ui, p: &mut super::TerrainPanel| {
+            if ui.ctx().cumulative_pass_nr() == 0 {
+                crate::theme::install(ui.ctx());
+            }
+            super::canvas::ui(p, ui);
+        },
+        super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), mountain_graph()),
+    );
+    h.run_steps(2);
+    let canvas = h.state().canvas_rect;
+    let shows = |p: &mut super::TerrainPanel, on: bool, x: f32| {
+        p.view.offset = egui::vec2(x, 120.0);
+        p.view.zoom = 0.4;
+        p.minimap_on.set(on);
+        super::canvas::minimap_rect(p, canvas).is_some()
+    };
+    let p = h.state_mut();
+    // Small, the graph fits; pushed right, its end passes the edge.
+    let first = (0..1200).map(|x| x as f32).find(|x| shows(p, false, *x)).expect("the graph passes the right edge");
+    assert!(first > 20.0 && !shows(p, false, first - 1.0));
+    // Shown, a pan back by a few points keeps it; well inside, it goes.
+    assert!(shows(p, true, first - 12.0), "kept through a small pan");
+    assert!(!shows(p, false, first - 12.0), "not brought by it");
+    assert!(!shows(p, true, first - 40.0), "gone once the graph is well inside");
+}
+
+/// The minimap clear of the nodes, then over them (faint), dark and light,
+/// with MASSIF_SNAPSHOT_DIR (MASSIF_SNAPSHOT_PPP for the scale).
+#[test]
+fn minimap_renders() {
+    let Some(dir) = snapshot_dir() else { return };
+    let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(2.0);
+    for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
+        for (case, offset) in [("clear", egui::vec2(260.0, 40.0)), ("over", egui::vec2(20.0, 420.0))] {
+            let mut panel = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), mountain_graph());
+            panel.selected = vec!["m".to_owned()];
+            panel.fit_pending = false;
+            panel.view = super::panel::View { offset, zoom: 1.0 };
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 620.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+                move |ui, p: &mut super::TerrainPanel| {
+                    if ui.ctx().cumulative_pass_nr() == 0 {
+                        crate::theme::install(ui.ctx());
+                    }
+                    ui.ctx().set_theme(theme);
+                    super::canvas::ui(p, ui);
+                },
+                panel,
+            );
+            h.run_steps(4);
+            h.render().unwrap().save(dir.join(format!("minimap-{case}-{tag}.png"))).unwrap();
+        }
+    }
+}
+
+#[test]
 fn the_canvas_zooms_and_its_minimap_moves_it() {
     use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase, pos2, vec2};
     let mut h = egui_kittest::Harness::builder().with_size(vec2(1600.0, 1000.0)).with_accessibility_check(false).build_ui_state(
@@ -2896,11 +2953,20 @@ fn a_palette_installed_from_the_workshop_is_in_satmaps_list() {
     let list = h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox)).find(|n| (n.rect().center().y - y).abs() < 8.0).expect("the Palette list");
     list.click();
     h.run_steps(3);
-    h.get_by_label("Volcanic Night").hover();
-    h.run_steps(6);
+    // Pointed at (its row may be scrolled out of view): the last pointed
+    // is the one the preview shows.
+    let own = massif_terrain::registry::spec("color.satmap").and_then(|sp| sp.param("palette")).map(|(_, q)| match q.kind {
+        massif_terrain::registry::ParamKind::Choice { options, .. } => options.len(),
+        _ => 0,
+    });
+    let ctx = h.ctx.clone();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("satmap palette pointed", "terrain sat.palette")), own.expect("SatMap's palettes")));
+    h.run_steps(4);
     if let Some(dir) = snapshot_dir() {
         h.render().unwrap().save(dir.join("satmap-installed-palette-list.png")).unwrap();
     }
+    assert!(h.query_by_label("From the Caldera pack").is_some(), "the pack it comes from, under its description");
+    assert!(h.query_by_label_contains("(Caldera)").is_none(), "no longer after the description");
     // Picked, its settings are set on the node as one edit (what the row's
     // click does: the harness cannot click inside the popup's scroll area).
     h.key_press(egui::Key::Escape);

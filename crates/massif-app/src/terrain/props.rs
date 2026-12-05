@@ -1531,18 +1531,19 @@ enum Pick {
 #[allow(clippy::too_many_arguments)]
 fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terrain::registry::Choice], k: usize, installed: &[crate::workshop::InstalledPalette], shown: Option<usize>, width: f32) -> Option<Pick> {
     let pal = Palette::of(ui);
-    // A row: its key, name, help and colours.
-    let row = |j: usize| -> (String, String, String, Option<[[u8; 3]; 5]>) {
+    // A row: its key, name, help, colours and, from the Workshop, its pack.
+    type Row = (String, String, String, Option<[[u8; 3]; 5]>, Option<String>);
+    let row = |j: usize| -> Row {
         if j < options.len() {
-            (options[j].value.to_owned(), labels[j].to_owned(), super::text::name(options[j].help).to_owned(), massif_terrain::satmap::swatches(options[j].value))
+            (options[j].value.to_owned(), labels[j].to_owned(), super::text::name(options[j].help).to_owned(), massif_terrain::satmap::swatches(options[j].value), None)
         } else {
             let p = &installed[j - options.len()];
-            (p.key.clone(), p.label.clone(), if p.help.is_empty() { p.package.clone() } else { format!("{} ({})", p.help, p.package) }, Some(p.colours().swatches()))
+            (p.key.clone(), p.label.clone(), p.help.clone(), Some(p.colours().swatches()), Some(p.package.clone()))
         }
     };
     let rows = options.len() + installed.len();
     let current = shown.map_or(k, |s| options.len() + s);
-    let (_, current_label, _, current_colours) = row(current.min(rows - 1));
+    let (_, current_label, _, current_colours, _) = row(current.min(rows - 1));
     let mut picked = None;
     let pointed_key = egui::Id::unique(("satmap palette pointed", id));
     // The combo's own scroll is never needed: only the list scrolls, below,
@@ -1550,7 +1551,11 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
     let inner = widgets::combo(id).width(width).height(f32::INFINITY).selected_text(egui::RichText::new(format!("{}{current_label}", if current_colours.is_some() { "\u{2007}".repeat(9) } else { String::new() }))).show_ui(ui, |ui| {
         // Rows inside the menu's margin: their corners follow its own.
         let radius = theme::POPUP_RADIUS.saturating_sub(ui.spacing().menu_margin.left as u8);
-        let row_w = width.max(170.0);
+        // As wide as its longest name takes, after the colours (up to a
+        // limit, past which a name ends in an ellipsis).
+        let font = egui::FontId::proportional(13.0);
+        let longest = (0..rows).map(|j| ui.painter().layout_no_wrap(row(j).1, font.clone(), pal.text).size().x).fold(0.0_f32, f32::max);
+        let row_w = width.max(170.0).max(6.0 + 5.0 * (SWATCH + SWATCH_GAP) - SWATCH_GAP + 8.0 + longest + 10.0).min(300.0);
         let mut pointed = None;
         // The list as tall as it is, or as the room left below the popup's
         // top allows (16 pt kept at the window's bottom).
@@ -1564,14 +1569,17 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
                         ui.label(egui::RichText::new(t!("From the Workshop").to_uppercase()).size(10.5).color(pal.weak));
                         ui.add_space(2.0);
                     }
-                    let (_, label, _, colours) = row(j);
+                    let (_, label, _, colours, _) = row(j);
                     let (rect, r) = ui.allocate_exact_size(vec2(row_w, 24.0), egui::Sense::click());
                     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, j == current, &label));
                     let fill = widgets::menu_row_fill(ui, j == current, r.hovered());
                     ui.painter().rect_filled(rect, radius, fill);
                     let after = swatches(ui, colours, egui::pos2(rect.left() + 6.0, rect.center().y));
                     let x = if after > rect.left() + 6.0 { after + 8.0 } else { rect.left() + 6.0 };
-                    ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, &label, egui::FontId::proportional(13.0), pal.text);
+                    let mut job = egui::text::LayoutJob::simple_singleline(label.clone(), font.clone(), pal.text);
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.right() - 6.0 - x);
+                    let galley = ui.painter().layout_job(job);
+                    ui.painter().galley(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, pal.text);
                     if r.hovered() {
                         pointed = Some(j);
                     }
@@ -1586,7 +1594,7 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
             let last = ui.ctx().data(|d| d.get_temp::<usize>(pointed_key));
             let j = pointed.or(last).unwrap_or(current).min(rows - 1);
             ui.ctx().data_mut(|d| d.insert_temp(pointed_key, j));
-            let (key, label, help, _) = row(j);
+            let (key, label, help, _, pack) = row(j);
             ui.add_space(4.0);
             ui.vertical(|ui| {
                 ui.set_width(PREVIEW);
@@ -1606,7 +1614,12 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
                 }
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(&label).size(12.5).color(pal.text));
-                ui.label(egui::RichText::new(&help).size(11.5).color(pal.weak));
+                if !help.is_empty() {
+                    ui.label(egui::RichText::new(&help).size(11.5).color(pal.weak));
+                }
+                if let Some(pack) = pack {
+                    ui.label(egui::RichText::new(t!("From the {pack} pack", pack = pack)).size(11.5).color(pal.weak));
+                }
             });
         });
     });
