@@ -168,10 +168,13 @@ pub static PALETTES: &[Palette] = &[
     },
     Palette {
         name: "salt_flats",
-        ground: &[(0.0, "#ecebe4"), (0.35, "#e2dccc"), (0.75, "#d8c8a8"), (1.0, "#c8b090")],
-        rock: &[(0.0, "#a87a5a"), (0.6, "#c8a888"), (1.0, "#d8c0a4")],
-        sediment: "#f4f2ec",
-        gully: "#9c8e84",
+        // The colours of the blocks it lays, band for band, so that the
+        // preview shows them: calcite, white terracotta, sand; terracotta
+        // and white terracotta on the faces.
+        ground: &[(0.0, "#e6e6e1"), (0.31, "#dcdad3"), (0.39, "#d3b5a4"), (0.71, "#cdae9c"), (0.79, "#d9cca2"), (1.0, "#d2c296")],
+        rock: &[(0.0, "#94593d"), (0.44, "#a06549"), (0.56, "#cdae9e"), (1.0, "#d8bcac")],
+        sediment: "#e2e2dd",
+        gully: "#8a6c62",
     },
     Palette {
         name: "dolomites",
@@ -203,7 +206,7 @@ pub const PALETTE_CHOICES: &[Choice] = &[
     Choice { value: "savanna", label: "Savanna", help: "Dry yellow grass, ochre plateaus, warm rock." },
     Choice { value: "rainforest", label: "Mossy rainforest", help: "Deep green moss, wet dark ground, mossy rock." },
     Choice { value: "chalk", label: "Chalk cliffs", help: "Green downs over white chalk faces." },
-    Choice { value: "salt_flats", label: "Salt flats", help: "White salt on the flats, pale clay and rock around." },
+    Choice { value: "salt_flats", label: "Salt flats", help: "White salt on the flats, pink-beige clay and sand above, red-brown terracotta faces." },
     Choice { value: "dolomites", label: "Dolomites", help: "Green alps under pale limestone towers, grey scree, snow." },
     Choice { value: "custom", label: "Custom", help: "The gradients and colours under Custom palette." },
 ];
@@ -887,6 +890,48 @@ fn materials_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], lo: f32, span: f32, out: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every palette shows, band by band, about the colour of the blocks it
+    /// lays there: the preview is the blocks' (Salt flats showed white where
+    /// it laid pink white terracotta and red-brown terracotta).
+    #[test]
+    fn palettes_show_the_colours_of_their_blocks() {
+        fn oklab(c: [f32; 3]) -> [f32; 3] {
+            let lin = c.map(|v| { let v = v / 255.0; if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } });
+            let l = (0.412_221_46 * lin[0] + 0.536_332_55 * lin[1] + 0.051_445_995 * lin[2]).cbrt();
+            let m = (0.211_903_5 * lin[0] + 0.680_699_5 * lin[1] + 0.107_396_96 * lin[2]).cbrt();
+            let s = (0.088_302_46 * lin[0] + 0.281_718_85 * lin[1] + 0.629_978_7 * lin[2]).cbrt();
+            [0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s, 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s, 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s]
+        }
+        // As Apply matches colours: the hue counts for more than lightness.
+        let apart = |a: [f32; 3], b: [f32; 3]| {
+            let (a, b) = (oklab(a), oklab(b));
+            (((a[0] - b[0]) * 0.55).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+        };
+        let mut worst = Vec::new();
+        for pal in PALETTES {
+            let Some(blocks) = blocks_of(pal.name) else { continue };
+            let lut = Lut::from_palette(pal);
+            for (bands, table) in [(blocks.ground, &lut.ground), (blocks.rock, &lut.rock)] {
+                for (k, (from, block)) in bands.iter().enumerate() {
+                    let to = bands.get(k + 1).map_or(1.0, |b| b.0);
+                    let mean = (0..=20).fold([0.0f32; 3], |m, i| { let c = Lut::at(table, from + (to - from) * i as f32 / 20.0); [m[0] + c[0] / 21.0, m[1] + c[1] / 21.0, m[2] + c[2] / 21.0] });
+                    let shown = srgb(mean).map(|v| v as f32);
+                    let laid = materials::MATERIALS.iter().find(|m| m.block == *block).expect("a known block").color.map(|v| v as f32);
+                    let d = apart(shown, laid);
+                    // The tinted grass and the ices' blues are the
+                    // furthest: a mismatch shows as a hue across the band.
+                    assert!(d < 0.18, "{}: {block} from {from} shows {shown:?}, lays {laid:?} ({d:.3})", pal.name);
+                    if pal.name == "salt_flats" {
+                        assert!(d < 0.03, "salt flats: {block} from {from} shows {shown:?}, lays {laid:?} ({d:.3})");
+                    }
+                    worst.push((d, pal.name, *block));
+                }
+            }
+        }
+        worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+        eprintln!("furthest: {:?}", &worst[..5]);
+    }
     use crate::compile::compile;
     use crate::engine::{Engine, never};
     use crate::model::Graph;
