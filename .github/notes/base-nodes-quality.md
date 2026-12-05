@@ -1,3 +1,0 @@
-**Sharper volcanoes, alpine ranges and canyons**
-
-New Volcano nodes look worn with no Erosion after them: a stratovolcano with a lobed outline, ravines branching down every flank and gullies between them, young lava flows standing over them, a crater broken on one side and parasitic cones, and one fills the middle of the terrain when none is placed (new settings: Breach, Lava flows). The Alpine Range composite now raises knife-edge crests, horns and arêtes along its crest before its rivers and glaciers cut it, sized to fill a terrain of 1024 to 2048 blocks (new settings: Ruggedness, Peak size). In Canyon Lands the seed now changes the main canyon's course too, unless you draw one. Maps made before keep the old nodes and look exactly as they did.

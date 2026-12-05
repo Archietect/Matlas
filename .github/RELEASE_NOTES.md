@@ -2,6 +2,399 @@ Massif is a map editor for Minecraft Java worlds in the spirit of WorldPainter, 
 
 ## New in 1.4.0
 
+**Eight new examples to start from, with pictures**: the bottom of the Terrain Generator's Library, Quick start, now shows each example as a card with its picture, its name and what it shows, grouped by kind of landscape (mountains, deserts, coasts and seas, rivers, journeys). The examples are new: an alpine massif worn by its rivers and glaciers, canyon country, dunes and mesas, a coastal continent, a volcanic island, a tropical archipelago, a river valley with its lakes, and the Showcase A–Z strip. Each is laid out in frames, one a step, with notes saying what each step does, and gives the map its height, water, colours and biomes; they replace the earlier eight, several of which were a single node.
+
+
+**Lakes stay flat**
+
+A lake whose finer rim has a notch now drops, flat, to the notch's height when the map is written, instead of taking a staircase surface, and a stream no longer stands higher than its lowest bank.
+
+
+**Water never written hanging over lower ground**
+
+Whatever makes a terrain graph's water (Rivers, Lakes, or a blend of waters under a soft mask, as a desert going dry), the water written into the map now rests on the map's own ground: none stands over a lower dry column beside it, and a body of water drops, flat, to where it spills.
+
+
+**Graph areas: a graph applied to part of the map, blended in**
+
+The Terrain Generator can now work on part of the map only. In the menu beside Apply to map, make an area from the selection (a rectangle, an ellipse, a lasso or a painted mask) and pick it in Where: the graph is computed over the area alone, at full detail (a 2000-block mountain on a 30,000-block map is as fast as a 2000-block map), the viewer and Live show it, and Apply to area writes inside its outline only, fading into the map across a border whose width and falloff you set: heights without a step and, with Erode the border, valleys and rivers carved across it so that they go on from the area into the map instead of a soft ramp, terrains and biomes in patches rather than speckles, rivers joining the map's water, caves and villages kept inside. Nothing outside the outline changes. A map holds several areas, each with the map's graph or its own, moved and resized with handles on the World map; applying an area again blends into the map as it was before its first Apply, and the Map node reads that map, with new Area and Layer outputs. Protected areas keep every Apply, the whole map's too, out.
+
+
+**Twelve more SatMap palettes, shown in colour in their list**
+
+SatMap gets twelve palettes, each with its own colours and its own blocks for Apply: Ice, Ultra ice (blue ice, packed ice and snow even on the faces), Martian, Moon (grey regolith, dark rock, bright ejecta), Red rock canyon, Icelandic moss over basalt, Autumn forest, Savanna, Mossy rainforest, Chalk cliffs, Salt flats and Dolomites. In the Palette list each name follows five small squares of its main colours, the closed list shows the chosen palette's too, and pointing at a palette shows the same patch of mountains coloured by it, so that they can be compared before picking one. The palettes that were there look as they did.
+
+
+**Mountain range: a whole range at once**
+
+A new Mountain range node fills the terrain with a range of mountains: ridges and summits with gullies down every flank, rugged at every scale as if already worn a little. Like the Mountain node it takes only Scale, Height, a Style (Basic, Eroded, Stratified, Alpine), a Bulk (Low, Medium, High) and a Seed. Its new Edges setting eases the relief down before the terrain's edges (Fall off, the default) or runs it on to them (Walls). The node that follows a line drawn on the terrain is now called Drawn range; it gains Edges too, set to Walls so that existing graphs make the same terrain. In MassifScript, `MountainRange` now names the new node and `DrawnRange` the drawn one.
+
+
+**No water left standing over a steep bank**
+
+A lake or river written by Apply could still stand several blocks over a dry column of its bank where the bank was steep: the map's ground there was lower than the terrain graph's under the water. The water is now held against the ground as the map writes it, so it floods that column or drops to the bank's level.
+
+
+**The Workshop: brushes, materials, node graphs and more made by the community, installed in one click**
+
+The Workshop button at the top right, beside Versions (and File ▸ Workshop…), opens the Workshop, where the community's content is found and installed: brushes, trees, materials, node graphs, structures and complete maps (village and architecture packs come with 1.5), each with its pictures, its description, its author, its licence and what it depends on. Search it, filter it by category, and Install: Massif downloads it, checks that it is the very file the list names (its SHA-256) and everything in it, and puts it in place in one step, with the packs it needs. What is installed is used from the tools: brushes as a group of their own in the brushes panel, trees and materials in the Packs panel, node graphs' composite nodes in the Terrain Generator's Node Library (a pick copies one into the graph, which then works anywhere). Installed and Updates list what you have and what has a newer version; Remove takes it away (maps that used it keep what they hold). Without a network, the list read last is shown and what is installed keeps working. Creators submit their work by pull request to the Workshop's repository, where every submission is checked automatically and looked at by a maintainer; `massif-cli check-package` gives the same verdict at home. To start it: Winter Brushes (snow, ice, frost, conifers) and Winter Colours (three composite nodes that colour a relief for winter).
+
+
+**Keep brushes away from blocks**
+
+Brush options have a new filter, Keep away: list what the brush must stay clear of — any structure, every fence, wall or path, one block the map's structures set, water, a terrain or a layer — and a distance in blocks, and the brush does nothing that close, with an optional soft edge beyond. It works with every brush that follows the filters (trees and objects, ground covers, paint, raise and lower…), and the brush outline hatches the columns it leaves alone. Edit ▸ Populate whole map has the same setting, on Any structure at first, so that the villages it lays keep their fences and paths clear of trees; and the selection tools can grow the selection around such blocks, or take them out of it.
+
+
+**Graph areas: an eroded border carves valleys all around**
+
+With Erode the border on, a graph area's border is now carved by running water all the way round: the area's slopes drain out through the border towards the map's low ground in valleys that cross it on every side, instead of the faint gullies of before or a soft ramp. Only the valleys are kept, not the general wearing down, so no moat forms along the border, and the map outside the outline is still untouched. The Map node has a new Border output, 1 across an area's border.
+
+
+**Eroded Massif: one main summit, large valleys and their rivers**
+
+The Eroded Massif the library adds now reads as one mountain from afar, as in Gaea: a main summit standing on its ridge over lower mountains, a few large valleys with flat floors and rivers running in them, and gullies without the rows of small pits they had. Its Water and Rivers outputs fill the map's rivers, and a new Rivers setting says how many there are. Micro erosion and Rock slide have a version 2 that does this smoothing; maps and graphs made before keep their Eroded Massif, Micro erosion and Rock slide as they were.
+
+
+**A shorter view distance lightens the 3D view again**
+
+Lowering Settings ▸ Graphics ▸ View distance now makes the 3D views hold less land at every block: the tiles they had built at full detail for the longer distance are built again at the coarser level of their ring, as the setting asks, instead of staying at full detail. A view set to 512 blocks could otherwise keep more land at every block than one set to 1,024.
+
+
+**A real place's great lakes have one even floor and one water level**
+
+A new world or a relief made from a real place no longer shows its sea or great lakes in rectangles of different blues. The elevation tiles give the surface of a great lake as rectangles flat at slightly different heights (Lakes Michigan and Huron at 176.0, 176.8, 177.0 and 177.4 m around the Straits of Mackinac), and each rectangle was kept as a lake of its own, with its floor dug under its own height: on the 2D map, rectangles with hard straight edges, a block deeper or shallower than the water beside them, and at higher scales a step in the water's surface. Lakes that touch, a couple of metres apart at most, are now one water at the lowest of their levels, so that its surface and its floor go on across the rectangles' edges.
+
+
+**Massif starts on cards that refuse a graphics API's window, and survives a driver reset**
+
+On some Windows computers Massif stopped at every start with "The surface isn't supported by this adapter" (an AMD Radeon RX 9070 XT with Vulkan): the card was listed with an API it then refused to draw in the window with. Massif now picks a card and API that can draw in its window, leaving such a pair aside for the next one (DirectX 12 there); should the driver refuse it anyway, Massif sets that API aside on this computer and starts again with the next one at once. And when the graphics card's driver stops and is reset while you work, Massif backs your map up, tells you, and starts again, offering the copy back, rather than stopping on an error.
+
+
+**Each Generator Graph panel has its own view**
+
+With two Generator Graph panels open on the Terrain side (an area added with + or split), moving or zooming in one moved the other too: both showed the same part of the graph. Each panel now keeps its own place and zoom, its own Frame all and minimap, and the map keeps them for the next time it is opened, so that one panel can show the top of a graph while another shows its bottom. They still edit the same graph, with one selection: a node selected or changed in one is selected or changed in the other. A new Generator Graph panel opens where the first one is looking; a composite opened in one opens in all, each panel coming back to where it was when it is left.
+
+
+**Wires stay on a folded group**
+
+A folded group of the Map Output (Life, Underground, Masks…) still shows the inputs that are wired in it, under its title, so the wires from a Village Generator's Structures and Roads, say, end on their sockets instead of nowhere. The inputs with nothing connected stay hidden until the group is opened, and connecting or removing a wire updates it at once.
+
+
+**The Generator Viewer at 16K and 32K**
+
+The Generator Viewer's Resolution now goes to 16K and 32K. Past 8K the terrain is made region by region, its simulations run whole at 8K and refine their result region by region as Apply does, and it is shown at 8K: the 3D view at 8K, the 2D view finer only when zoomed in. It takes about the memory of 8K, but many times its time; the status line counts the regions. **Settings ▸ Experimental ▸ Larger terrain graphs** lets the Terrain Generator's terrain be up to 131,072 blocks a side, which Apply makes window by window.
+
+
+**Compact mode docks its panels flush**
+
+In compact mode the panels are square and touch each other and the window's edges, sharing one thin line between neighbours instead of each having its own rounded frame with a gap around it, as in a classic docked editor. More of the window goes to the map, the 3D view and the Terrain side's viewer and graph. Outside compact mode nothing changes.
+
+
+**Rivers reach the map on Apply, and deserts stay bare.** A Terrain graph's rivers now end up as water on the World side when you Apply it, as the Generator Viewer shows them: before, only still water such as lakes was kept, and every river running down its bed was dropped (the Canyon country quick start lost all its streams, keeping only the canyon's lake). Edit ▸ Populate whole map no longer grows trees in deserts: land mostly of sand, red sand or terracotta gets dead bushes and cacti, as the game has it, whatever biome it was painted, including a canyon coloured by SatMap's Badlands palette whose climate came out as a savanna or a jungle by its river.
+
+
+**The Generator Viewer no longer freezes Massif**
+
+While the Generator Viewer computes a picture, even a heavy one at 4096 or 8192, the rest of Massif keeps answering: zooming and moving the view stay smooth, the last picture staying shown (in 2D where that part of the terrain now lies) until the new one comes, and going to the World side is immediate and stops the work under way. A large 3D relief now reaches the graphics card over several frames instead of holding one.
+
+
+**The Generator Viewer says what it computed, and stays within the computer's memory**
+
+The viewer's legend now says the resolution its picture was really made at, the one it is shown at and the simulations' own, for example "16K, shown at 8K · simulations 8K, refined". The Resolution greys out those that need more memory than the computer can give, counting the simulations in the graph: Eroded Massif takes about 5 GB at 4K and would take about 20 GB at 8K, which froze or stopped 16 GB computers, so there it now stops at 4K. A map that kept a resolution too heavy for the computer is shown at the finest one that fits. Each option says its memory and, once a picture is made, about how long it would take. 64K and 128K are gone from the viewer: they could not be made in any useful time.
+
+
+**Workshop cards show the real thing**
+
+Every card in the Workshop now has a cover on one pattern: a dark card in the category's colour, the name in large letters, who made it, two or three facts (how many brushes or composites it holds, the Minecraft or Massif version, the licence), and on the right what the package holds, rendered by Massif from the package itself: a brush as a topographic map whose contour lines grow more opaque towards its top, a map as a diorama of its own terrain and water, a tree or a structure block by block in three-quarter view, a textured block, the graph's nodes and wires. The renders are made once per package version and kept. Hovering a card a moment opens a popover beside it with the package's own first picture, its version, when it came out and its rating (the share of 👍 its rating issue on GitHub has, once five people have voted; the package's page links to it as Rate on GitHub). Browse sorts by Featured, Updated, New or Top rated, and can show only the packages rated 70 % or more. A card's Official mark and Install button sit inside the card, on its bottom row. Creators pick which brush, tree or file the card shows, and its facts, with `cover` in the manifest (see docs/packages.md); packages made before are drawn all the same.
+
+
+**Every viewer resolution again, saying what it makes, and the Terrain size a click away**
+
+The Generator Viewer offers every resolution again, whatever the terrain's size. A terrain is made at a sample a block at most, so its Terrain size is also its resolution, for the viewer and for the height maps saved for Blender and other tools: a level finer than the terrain now says what it makes, for example "8K asked · 2K made" over a terrain of 2,048 blocks, and a click on that line raises the Terrain size to 8,192 blocks. Levels that need more memory than the computer can give stay greyed out.
+
+
+**The Workshop's first official packages, and everything installed is used at once**
+
+The Workshop opens with one official package per category: Northern Woods (five layers of cold-climate trees), Winter Ground (five winter mixes and three ground covers), Winter Patterns (six grounds for the Pattern tool), Winter Outpost (six small snowbound structures), Winter Brushes, Winter Colours (redone: its three composites now colour a relief and lay snow, stone and frozen soil when applied), the Showcase A–Z graph and the Showcase A–Z map. Presets are a category of their own, listed in the Pattern tool; installed graphs appear in the Terrain Generator's Library under From the Workshop; a map's page opens a copy of it, and a structures package's page adds its structures to the open map. Village and architecture packs are no longer shown before 1.5.
+
+
+**Apply covers the whole map**
+
+A terrain graph applied to a map larger than its Terrain size wrote only a square in the middle of the map and left the rest as it was: an example drawn at 2,048 blocks, applied to a map of 4,096, changed a quarter of it. An example opened over a map now takes the map's size, and a graph whose Terrain size is smaller than the map says so on the viewer, "The terrain covers 2,048 of the map's 4,096 blocks · Fit to the map", one click making it cover all of it. Placing a graph in a part of the map stays the job of a graph area.
+
+
+**Four official brush packs**
+
+The Workshop's brushes are now four hand-made packs of six landforms each: Mesa & Badlands (buttes, a stepped mesa, a canyon plateau, hoodoos), Volcanic (a stratovolcano, a caldera, cinder and shield volcanoes, a maar), Winter (a horn peak, a drumlin, a moraine, sastrugi, a snow drift, a snowflake) and Mountains (a ridged peak, a range, hills, an eroded dome, a cliffed ridge, a massif), in 16-bit greyscale whose edges fade to nothing. They replace Winter Brushes.
+
+
+**Render no longer stops after the map changes**
+
+Going back to the Render side after changing the map, on the Terrain side for example, could stop Massif: the renderer, packing the map's blocks shorter than before, sent them to the graphics card over the range it had marked for the longer ones. It now sends the shorter scene whole.
+
+
+**16-bit brushes paint at 16 bits**
+
+16-bit greyscale brushes, as the official Mesa & Badlands, Volcanic, Winter and Mountains packs' landforms, now paint with their 16 bits, so that a tall landform stamped at full height rises smoothly, without steps.
+
+
+**Streams, and water that fits layered terrain**
+
+A new **Streams** tool in the Water group paints streams, brooks and ponds with profiles saved in palettes, the way brushes are: how far the bed cuts into the land, how deep it goes at most (a wide stream deeper than a narrow one), layers or waterlogged slabs and stairs on its bed and banks, a streambed terrain, and how far the water stands under the banks, in whole blocks or, with Smooth water, in eighths for a Water Levels extension. Over flat ground it makes a still pool, even one shallower than a block; its water never stands over the land at its edges; the right button gives the land back. The **River** tool can now **Draw only**, painting its course with a stream or a terrain without digging, and has a **Range**. **Flood** on smoothed ground now fills layers and slabs up to the water's line, the shallowest step included, and waterlogs them. Trees and other objects no longer turn the layered ground around them into full blocks in the 3D view.
+
+
+**Interface polish**
+
+In compact mode, workspace tabs that do not fit beside the map's title now fade out instead of ending in a cut word against it. Sliders end at the same place in a group whatever the length of their values (the Camera's Aperture and Focus no longer run shorter than Angle). The Terrain graph's settings show "Simulation resolution" whole, with Seed aligned on the sliders. The Terrain panel's search is as wide as the panel, as the Biomes panel's is. On a Workshop package's page the line under the title starts where the title does, the picture is as wide as the page, and the Install button stays clear of the scroll bar; the Workshop's sections no longer shift by a point between Browse and a page.
+
+
+**Extensions, and Water Levels for Conquest Reforged and ArdaCraft**
+
+The Workshop gains its Extensions category: code that adds to Massif, run in its sandbox without files or network. This first version adds steps to the Minecraft export, and the first extension is **Water Levels**, for Argent's Water Levels mod: the water of streams painted with Smooth water keeps its height to an eighth of a block in the exported world, which loads with the game's own water without the mod. **Settings ▸ Extensions** lists the extensions installed, each with a switch; one switched off is left out of exports.
+
+
+**Real biomes and vegetation, and a Populate tuned biome by biome**
+
+A real place now comes with its real biomes: the Relief of a Real Place (and a new world from one) reads the land cover of ESA WorldCover, downloading only the squares of the area and keeping them, and paints each piece of land the biome its cover and climate call for — a jungle on Hawaii's wet slopes, plains and stony peaks higher up Mauna Kea, a desert on bare hot land, forests, taigas, savannas, swamps and snowy slopes elsewhere — with sand in the deserts. It also paints a Vegetation layer (dense, open, grassland, sparse, none) that Populate follows, so trees grow where the real trees are and towns and bare land stay bare; turn it off with Real biomes and vegetation. Populate itself is much more precise: each family of biomes has its own trees, clumping, plants, flowers and bushes to tune in the dialog, and can grow one of your own tree layers, such as imported palms. Each family also grows vegetation groups, named sets of trees, your own schematics and plants with their shares, reused across biomes and kept with the map and among your own: Desert oasis (palms, dead bushes and cacti, by water only), Cherry grove, Birch copse, Spruce stand, Acacia scrub, Swamp willows and Jungle edge come with Massif. Deserts get dead bushes and cacti (30 % at first) and a Desert oasis by the water, never grass; badlands dead bushes and sparse acacias; savannas lone acacias in tall and dry grass; swamps willows thickest along the water; plains clumps of oak and birch with flower patches; meadows no trees. Land cover © ESA WorldCover project, contains modified Copernicus Sentinel data (2021), CC BY 4.0.
+
+
+**What you install shows where you use it**
+
+The Brushes panel now holds every brush: the built-in shapes and terrain stamps, each brush pack installed from the Workshop in a section under its name, then your own groups and WorldPainter's folders (the Custom Brushes panel is gone; a layout that had it opens Brushes). The Structure tool's list does the same for structures: the game's, each structures package from the Workshop (Winter Outpost's cabin, watchtower, ice-fishing hut, frozen ruin, cairn and wayside shrine) and your own schematics, added with **Add structures…**; pick one and click the map to place it like a game structure, turned and with the land levelled under it. A new **Asset Library** (Tools ▸ Asset Library, or Assets on the toolbar) lists everything you have, a tab per kind (brushes, structures, trees), each category with its items' pictures, sizes and source: drag a category's title or use its ⋯ menu to choose which comes first, hide it from the tools, or rename your own folders. The Brushes panel and the Structure tool's list follow it, and the order is kept. Installing a structures package is all it takes: the Workshop page no longer offers a button to add it to the map.
+
+
+**Palette list fits its content**
+
+The Palette list of a SatMap node is no wider than its list and preview: the description of a palette wraps under its picture instead of stretching the list. Only the list scrolls now, so the preview stays in view while you look through the palettes.
+
+
+**SatMap palettes from the Workshop.** A node-graph package can now bring SatMap palettes, and once installed they are listed in the SatMap node's Palette list under From the Workshop, with their colours and their preview. Picking one sets the node to Custom with the palette's colours and the blocks it lays, and the list then shows its name. A new Blocks setting lets any Custom palette lay the blocks of one of Massif's palettes rather than those nearest to its colours. In the Node Library, a composite installed from the Workshop shows its package's picture when pointed at.
+
+
+**Quieter select menus**
+
+Every select of the app (the Generator Viewer's resolution, the export's version, the palettes…) has its label and chevron as far from the ends of its pill as from its top and bottom. In the list it opens, the row pointed at or chosen is shown with a faint grey fill and slightly rounded corners instead of a bright outlined pill.
+
+
+**Nodes drop onto wires, a tidier Node Library, SatMap's true colours in 3D and one Underground slider**
+
+A node dragged over a wire in the Generator Graph lights it up and, let go, goes onto it: what fed the wire feeds the node and the node feeds what the wire fed, one step to undo, as in Blender; Alt-drag takes a node out of its chain and joins its neighbours. The Node Library sorts nodes by what they do: Alpine Range and the other mountain composites stand with the Shapes, the Village Generator under Structures, colourings with the Colours, each marked with the composite icon, and your own composites and the Workshop's under Custom nodes. The Generator Viewer now shows the map in SatMap's colours, as its preview does, instead of the pale colours of the blocks they turn into (Volcanic Night's deep blues showed as snow and ice). On the World side, the map's Underground cut has one slider with its height, which you slide or type, instead of two sliders side by side.
+
+
+**Custom nodes in the Node Library**
+
+The composite nodes you install from the Workshop (Winter Colours, Caldera…) no longer hide among Massif's own: the Terrain side's Node Library lists them under **Custom nodes**, beside Composites, a section per pack with its picture and what each node makes, followed by the composites you made in the map. The Asset Library has a **Nodes** tab for them, where packs are ordered, hidden from the Node Library and renamed, and **Open** puts a node in the graph and opens it to edit what it holds.
+
+
+**A reworked caldera, and palettes from the Workshop.** The Volcano gains Size, which scales every volcano, Erosion, which wears its flanks into deeper gullies and sharper ridges, and Lake, which fills its crater with water over its floor through a new Water output. A new Collapsed caldera kind has an irregular, notched rim, steep walls falling to a flat floor and gullied outer slopes, so it looks worn without an Erosion node. A node-graph package can now bring SatMap palettes, listed in SatMap's Palette list under From the Workshop.
+
+
+**The Generator Viewer's 3D relief without its sides**
+
+The Generator Viewer in 3D has a **Sides** button beside Clay. Pressed, as before, the relief is walled down to its base like a block; released, only the terrain's surface shows, as a sheet. Each viewer keeps its choice in the map.
+
+
+**Sharper volcanoes, alpine ranges and canyons**
+
+New Volcano nodes look worn with no Erosion after them: a stratovolcano with a lobed outline, ravines branching down every flank and gullies between them, young lava flows standing over them, a crater broken on one side and parasitic cones, and one fills the middle of the terrain when none is placed (new settings: Breach, Lava flows). The Alpine Range composite now raises knife-edge crests, horns and arêtes along its crest before its rivers and glaciers cut it, sized to fill a terrain of 1024 to 2048 blocks (new settings: Ruggedness, Peak size). In Canyon Lands the seed now changes the main canyon's course too, unless you draw one. Maps made before keep the old nodes and look exactly as they did.
+
+
+**Layered slopes without bands**
+
+Smoothing with layers (Conquest Reforged's grass and soil layers, snow layers) now follows the land's height to the nearest eighth on every slope. Before, a column next to a higher one got half a block of layers whatever its own height, which left flat bands and small jumps at regular heights; the surface now rises one eighth at a time. Where the side of a whole block would show beside lower land, that block is made a full block of layers, so the layers wrap each step as WorldPainter's smooth covers do and no grass or dirt side shows along the slope. With the Water Levels extension, layers on a bank under water of a part of a block are waterlogged, and that water is no longer taken away at the bank.
+
+
+**Workshop palettes in the Node Library, and a clearer error on composites**
+
+A node-graph package's SatMap palettes now show in the Node Library under their pack, as SatMap → Volcanic Night and so on: picking one adds a plain SatMap set to that palette (its colours, its blocks, and the Shift and rock slopes it is made for), as one step to undo, rather than a composite. A composite left without one of its required inputs, such as its Height, now says "needs its input Height" on its own node, instead of naming a node inside it that could not be evaluated.
+
+
+**Export the Generator Viewer's view as a PNG in one click**
+
+The Generator Viewer's Map menu (the arrow beside Apply to map) ends with View: Export as PNG, which saves the view as shown, in 2D at the resolution it was made and in 3D at the viewport's size, with no dialog, into Pictures/Massif under the map's name, the node viewed and the time, so that palettes or settings are quick to compare. The message after it shows the file in Finder. Settings ▸ Export ▸ Quick exports sends them to another folder, or asks every time.
+
+
+**Conquest Reforged's trees stand on the layers.** On ground smoothed with layers, the foot of a Conquest Reforged trunk (a block that reaches down into the one under it) now stands on the layers, as in WorldPainter, instead of turning the ground under it into a whole block of grass or dirt. The game's own trunks still keep a whole block under them, so they never float, and a block of a tree sunk into the ground (Sink) still replaces the layers. The 3D view shows it the same way.
+
+
+**A nearly flat map keeps its SatMap colours in the Generator Viewer**
+
+A map whose relief spans less than six blocks, such as a strong Eroded noise combined with a coast that ends up between 121 and 127 blocks, showed in the Generator Viewer in green and white instead of the colours of the SatMap wired to its Albedo. The viewer now paints such a map with its Albedo, as it does any other.
+
+
+**Raised trees land on the layers.** Trees raised by a block, as WorldPainter's Conquest Reforged trees are (an offset of 1, to stand over a cover's layer), now stand on ground smoothed with layers instead of floating a block over it, and a plant of a ground cover no longer sits under the foot of a trunk.
+
+
+**The Workshop's popovers say what a package is, and show at once**
+
+Hovering a card in the Workshop now shows the package's short description under its name, above its version, date and rating, in at most three lines. A brush pack's popover shows its brushes side by side, three a row. The popover is about as wide as its card, and its picture is read as soon as the card shows, then kept for the next start, so it no longer appears after a wait.
+
+
+**The Generator Viewer remembers how you like it**
+
+The Generator Viewer's choices of how to look are now kept by Massif from one start to the next, for every map: 2D or 3D, Clay, Sides, the relief, the mask, contour lines, the background, the preview's resolution, the sun, the clouds, the sea and the other render settings, and Live. Turn the sides or the sea off once and they stay off. The camera and the node pinned stay with each map. The Height limit of the water tool, the Render side's sections and the mods of a Minecraft instance also stay folded or open as you left them.
+
+
+**A softer, grey look**
+
+Settings ▸ Appearance ▸ Tone offers **Soft** beside **Deep**, the look so far. In Soft, the dark theme is dark grey rather than near black and the light theme light grey rather than white, and each panel's title bar is a shade apart from its body. Text stays as legible as before, and high contrast, when on, keeps its own colours.
+
+
+**Studio light in the Generator Viewer**
+
+The sun badge at the top left of the 3D viewer now offers a second light beside the sun: Studio, an even, neutral light with no sun disc in the sky or on the water, under a plain grey sky, for showing a relief as it is. Its shadows are optional. The sun light is unchanged, and the choice is kept from one start to the next with the viewer's other settings.
+
+
+**Workshop, Assets and Versions in one group**
+
+The three buttons at the right of the header are now one segmented group: a single pill with a fine line between Workshop, Assets and Versions, each part lit on its own under the pointer, all the same height.
+
+
+**One camera button saves the view**
+
+The camera at the foot of the Generator Viewer now saves the view at once, in 2D as in 3D: under a name of its own in Pictures/Massif, or the folder set for quick exports (or it asks, if set so). A short message says it was saved, offers to show the file, and goes by itself, rather than a line that stayed in the bar. Export as PNG leaves the Map menu, the camera doing the same.
+
+
+**Palette cards show the palette**
+
+In Asset Library ▸ Nodes, a SatMap palette's card shows the palette itself, a patch of mountains coloured by it, rather than the composites' icon.
+
+
+**Structures shown as they are built**
+
+In Asset Library ▸ Structures, each structure shows a picture of itself: seen from above at three quarters, every block with the game's textures, made from its own blocks (the game's structures assembled from your installed game, a pack's or your own from their schematics). The pictures are made in the background and kept for the next start; a card shows its icon until its picture is ready.
+
+
+**SatMap colours that follow the ground**
+
+SatMap has a new **Follow ground** setting, under Shape. At 0 (the default, so existing graphs look as before) the ground's colours depend on height alone, and the grass and snow meet along a level band round every mountain. Raised, they follow the ground's shape: grass climbs higher up the valleys, snow lies on flats and crests but slides off steep slopes and holds lower on north faces, the bare rock shows a little sooner on steep ground, and the edge between them wavers irregularly. Apply's blocks follow the same edge. In the Terrain Generator's 3D view, the small round tree crowns drawn over dark green ground are now finer and irregular, so that they no longer read as rows of little circles.
+
+**Water seen from the side in the 3D view**
+
+In the Terrain Generator's 3D view, water over the ground (rivers, lakes, and the sea when shown) now has sides at the relief's edges, from the ground up to its level. Seen from the side, a sea a few blocks deep stood as a thin sheet floating over the ground with the sky showing between them; it now stands on the ground.
+
+
+**Workshop packages fold in the Node Library**
+
+In the Node Library, each Workshop package is one fold under Custom nodes, closed until opened, with how many it holds: opened, its nodes and its SatMap palettes, each palette with its colours. The search still finds every palette, and opens its package; a node or palette is added by a click or a drag from inside the fold.
+
+
+**Larger real places.** With **Settings ▸ Experimental ▸ Larger maps** on, a real place can be larger than 32,768 blocks a side: a new world from a real place, or a map resized by **Edit ▸ Relief of a Real Place ▸ Change it**, goes up to 262,144. Past 32,768, a line under the size says that it is experimental, that you should plan for more than 7 GB of memory, and what the map will take, in red when the computer cannot spare it.
+
+
+**Salt flats shows the blocks it lays**
+
+SatMap's Salt flats palette showed white salt and pale clay in the Generator Viewer while Apply laid pink white terracotta, sand and red-brown terracotta, so the 3D view and the Render side disagreed. Its colours are now those of its blocks, band for band: white calcite low down, pink-beige white terracotta above, then sand, and red-brown terracotta on the faces. Raise SatMap's Follow ground for bands that follow the relief rather than running level.
+
+
+**Map Output groups stay still while you draw a wire.** Dragging a wire towards the Map Output no longer opens its folded groups by itself, so Rock over the void's twelve inputs no longer push the group you aimed at out of sight. A folded group opens only when the wire rests on its title for a moment, like a spring-loaded folder, and folds again if you move on; dropping the wire on a folded group's title plugs it into the group's first free input that takes it, or lists those inputs to pick one when they are all taken.
+
+
+**Node cards show their family in pixels**
+
+The thin coloured band across the top of a node is now two rows of small squares in the colour of the node's family, over a soft tint of it, with the family's icon before the node's name. On the selected node a light passes along the squares every two seconds; it stays still with Reduce motion on, and High contrast drops the tint. The band no longer shows past the card's right edge, and a composite's second card shows only below it.
+
+
+**Glacial valleys: Depth reaches below the lowest ground, and troughs taper**
+
+New Glacial valleys nodes are version 2. Depth now scours the troughs below the lowest ground there was, as fjords are: before, a trough's floor stopped at the relief's lowest point, so past a certain value Depth changed nothing. The troughs also narrow toward their heads as the ice thins, ending in a tapering valley instead of a round bowl. Graphs made before keep version 1 and look as they did.
+
+
+**Seeds are typed, not slid.** Every Seed, in Node Properties (nodes and Workshop composites alike), in the graph's own settings, and for caves, Grow trees and Populate, is now a number you type, with a dice beside it that draws another seed, rather than a slider that suggested some seeds were bigger than others. Saved seeds keep their values.
+
+
+**A slow recompute shows.** When a change in the Generator Graph takes more than a moment to compute (a Caldera's six seconds), each node being made again says **Computing…** over its picture, and so does the Generator Viewer beside its caption, until the new pictures come; with reduced motion on, the words stay still, without the turning mark.
+
+
+**More of the game's structures**
+
+The Structure tool and the Asset Library offer a ruined portal (on the land and in the Nether), a Nether fossil and buried treasure, laid as the game lays them from its own files; the Asset Library also shows the game's five villages in a Villages section, pictured like the rest.
+
+
+**Structures the chosen game does not have are greyed out**
+
+Trial Chambers came with Minecraft 1.21: with an older game chosen in Blocks (1.20.1, say), the Structure tool now shows them, like any structure that game does not have, greyed out, and says which game is chosen and which version brought the structure, rather than failing when they are placed.
+
+
+**Controls sit evenly in their settings, and Auto paint shows its colours**
+
+A control inside a settings row now keeps the same gap to the row's edge on every side, and its corners follow the row's, so drop-downs, fields and segmented buttons no longer look pinched or flush against the border. A Seed is one field with its dice inside the same border, behind a thin divider. In the Auto paint dialog, each style in the Style list and the description under it show a small square of every terrain the style lays, in that terrain's map colour.
+
+
+**Cleaner node cards**
+
+Node cards are square at the top and rounded below. Their two rows of coloured squares run the full width, at the same small distance from the top and the sides, over a tint of the family's colour that fades out just under them. A selected node is outlined in its family's colour, the outline growing outwards so nothing in the card moves when it is selected. A composite no longer shows a second card under it.
+
+
+**Even edges on node cards**
+
+The coloured squares across the top of a node card now sit exactly as far from the card's sides as from its top, at any card width: the room left over goes into the gaps between the squares instead of the side margins.
+
+
+**Structures are picked from cards, and Shift R turns them**
+
+Tool Settings ▸ Structures shows each structure as a card with its picture and name, in the same foldable sections as before, the villages, ruined portals, Nether fossil and buried treasure included; the one in hand is in the accent colour. While a structure is in hand, Shift R over the map turns it a quarter clockwise and Alt Shift R the other way: its outline turns at once, and Turn in Tool Settings follows. The Building tool turns the building selected with the same keys, and R keeps turning the map's light. Both keys can be changed in Settings ▸ Keys.
+
+
+**A lighter Workshop, and a tree pack's trees on its page**
+
+In the light theme the Workshop's cards are light too, with dark text and soft chips. A tree pack's page shows every tree it holds in a row of small cards, each with its name and its layer, slid with the arrows or scrolled. A package's README is shown in full on its page, and its tables are drawn as tables.
+
+
+**Even squares on node cards**
+
+The gaps between the coloured squares across the top of a node card are now all the same: the room left over across the card makes the squares a touch wider instead of making some gaps wider than others.
+
+
+**Hide the spawn point and the player**
+
+View ▸ Show Spawn Point and View ▸ Show Player, and two buttons beside the map's other overlays, hide the spawn point's pin (on the map and in 3D) and the 3D view's mark on the map. The pin still shows while the Spawn point tool is in hand, and both choices are remembered.
+
+
+**A tighter title bar on macOS**
+
+The editor's first buttons (New, Open, Save, Export) now follow the window's close, minimise and zoom buttons at a normal gap rather than after a wide empty space, on the same line as them.
+
+
+**A tree pack's page shows its trees one by one**
+
+A tree pack's page in the Workshop shows only the carousel of its trees, each with its name and layer, rather than the large sheet of every tree above it; the sheet stays the picture of its card in Browse.
+
+
+**A place on the map as a node setting**
+
+Nodes can now take a place on the map as a setting: a small square shows the map under it with a dot you click or drag, and X and Z fields beside it to type it. A composite can expose it like any other setting, and the graph saves it.
+
+
+**Every structure keeps its picture**
+
+The Structure tool and the Asset Library show a picture for each of the game's structures even when the game chosen in Blocks does not have it (Trial Chambers in 1.20.1, for instance): Massif ships a small picture of each, drawn from the newest game, and the card stays greyed out with the reason on hover.
+
+
+**Workshop cards, polished**
+
+The Workshop's covers follow the theme everywhere: an extension's code panel is light with dark ink in the light theme, and tree sheets sit on the card's own background rather than black. A brush pack's card shows a few of its actual brushes as small shaded tiles, a node graph's card a calm row of three nodes joined by straight wires, and the chips under a title wrap onto a second line instead of running off the card. The "Rated 70 %+" filter is now called "Well rated".
+
+
+**A steadier minimap, a clearer palette list**
+
+The graph's minimap no longer flickers away during small pans, fades to a quarter when it lies over a node and comes back in full under the pointer, and draws the view as a neutral frame with muted node colours in both themes. In SatMap's palette list, long names fit or are cut short instead of running under the preview, the scroll bar keeps its gap, and a palette from the Workshop says which pack it comes from.
+
+
+**Transform puts a relief on a place**
+
+The Transform node has a Centre, a place on the map where the relief's middle is put before Offset moves it on. Composites can expose it, which is how River Delta's Centre and Caldera's Eye let you choose where on the map they lie.
+
+
+**The structure tool follows the chosen game**
+
+Choosing another Minecraft version in File ▸ Game & mods now reads its structures again: the structures it adds, such as the Trial Chambers in 1.21, become available at once, and the hint names the version chosen instead of the first one read.
+
+
+**Finder previews fill their square on Retina screens**
+
+On a Mac with a Retina screen, a map's picture in the Finder and in Quick Look took only the bottom-left quarter of its square and left the rest white. It now fills the whole picture.
+
 ## New in 1.3.0
 
 1.3 is the Terrain Generator's big step towards Gaea and World Machine: rivers and erosion that cut real valleys, Micro erosion, Rock slide, Glacial valleys, Canyon Lands and Eroded Massif, SatMap colours whose palettes lay real blocks, erosion by regions and Bake for large maps, and a Generator Viewer that stays smooth at 8K, with as many independent viewers as you like. On the World side, Edit ▸ Populate whole map… grows vegetation, ores and villages by biome, Auto paint asks which style to paint the whole map in, real places look natural up close, and larger maps and brushes are an experimental option. The interface is calmer and more precise throughout, and the manual is online in English, French, Spanish, German and Russian.

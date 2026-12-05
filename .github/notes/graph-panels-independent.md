@@ -1,3 +1,0 @@
-**Each Generator Graph panel has its own view**
-
-With two Generator Graph panels open on the Terrain side (an area added with + or split), moving or zooming in one moved the other too: both showed the same part of the graph. Each panel now keeps its own place and zoom, its own Frame all and minimap, and the map keeps them for the next time it is opened, so that one panel can show the top of a graph while another shows its bottom. They still edit the same graph, with one selection: a node selected or changed in one is selected or changed in the other. A new Generator Graph panel opens where the first one is looking; a composite opened in one opens in all, each panel coming back to where it was when it is left.

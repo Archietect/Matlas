@@ -1,1 +1,0 @@
-**A slow recompute shows.** When a change in the Generator Graph takes more than a moment to compute (a Caldera's six seconds), each node being made again says **Computing…** over its picture, and so does the Generator Viewer beside its caption, until the new pictures come; with reduced motion on, the words stay still, without the turning mark.
