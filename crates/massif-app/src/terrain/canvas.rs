@@ -2022,20 +2022,15 @@ fn node_menu(p: &TerrainPanel, handle: &egui::Response, n: &Placed, is_output: b
 /// border. `sweep`: where a light passing along the rows is.
 #[allow(clippy::too_many_arguments)]
 fn header_mark(painter: &Painter, rect: Rect, border: f32, z: f32, pal: &Palette, family: Color32, sweep: Option<f32>) {
+    use egui::emath::GuiRounding;
     let inner = rect.shrink(border);
-    let cell = (3.0 * z).max(2.0).round();
-    let gap = z.max(1.0).round();
-    let pitch = cell + gap;
-    // The same inset at the top, the left and the right.
-    let inset = (2.0 * z).max(1.0);
-    let cols = ((inner.width() - 2.0 * inset + gap) / pitch).floor().max(0.0) as usize;
-    let left = (inner.left() + (inner.width() - (cols as f32 * pitch - gap)) / 2.0).round();
-    let top = (inner.top() + inset).round();
-    let bottom = top + 2.0 * pitch - gap;
+    let (cells, cols) = band_cells(inner, z);
+    let inset = band_inset(z);
     if !pal.high {
         // A tint of the family behind the squares, fading out right under
         // them.
         let strong = family.gamma_multiply(if pal.dark { 0.30 } else { 0.20 });
+        let bottom = cells.last().map_or(inner.top(), |c| c.bottom());
         let cap = Rect::from_min_max(inner.min, pos2(inner.right(), bottom + inset));
         painter.rect_filled(cap, 0.0, strong);
         let f = Rect::from_min_max(cap.left_bottom(), pos2(inner.right(), cap.bottom() + TINT_FADE * z));
@@ -2049,18 +2044,44 @@ fn header_mark(painter: &Painter, rect: Rect, border: f32, z: f32, pal: &Palette
         painter.add(mesh);
     }
     // Two full rows; on the selected node a light passes along them.
+    let ppp = painter.pixels_per_point();
+    for (i, sq) in cells.into_iter().enumerate() {
+        let x = i % cols.max(1);
+        let lit = sweep.map_or(0.0, |s| {
+            let u = (x as f32 + 0.5) / cols.max(1) as f32;
+            let d = (u - (s * 1.4 - 0.2)) / 0.09;
+            (-d * d).exp()
+        });
+        let c = if lit > 0.01 { theme::mix(family, Color32::WHITE, 0.65 * lit) } else { family };
+        painter.rect_filled(sq.round_to_pixels(ppp), 0.0, c);
+    }
+}
+
+/// The band's inset from the card's top, left and right, all three equal.
+fn band_inset(z: f32) -> f32 {
+    (2.0 * z).max(1.0)
+}
+
+/// The squares of a card's band, two rows of `cols`, row by row: as many
+/// squares as fit across `inner` less the inset each side, the width left
+/// over spread over the gaps between them, never the margins, so that the
+/// first starts and the last ends exactly one inset from the sides.
+pub(crate) fn band_cells(inner: Rect, z: f32) -> (Vec<Rect>, usize) {
+    let cell = (3.0 * z).max(2.0).round();
+    let gap = z.max(1.0).round();
+    let inset = band_inset(z);
+    let room = inner.width() - 2.0 * inset;
+    let cols = ((room + gap) / (cell + gap)).floor().max(0.0) as usize;
+    let step = if cols > 1 { (room - cell) / (cols - 1) as f32 } else { 0.0 };
+    let mut cells = Vec::with_capacity(2 * cols);
     for row in 0..2 {
+        let top = inner.top() + inset + row as f32 * (cell + gap);
         for x in 0..cols {
-            let at = pos2(left + x as f32 * pitch, top + row as f32 * pitch);
-            let lit = sweep.map_or(0.0, |s| {
-                let u = (x as f32 + 0.5) / cols.max(1) as f32;
-                let d = (u - (s * 1.4 - 0.2)) / 0.09;
-                (-d * d).exp()
-            });
-            let c = if lit > 0.01 { theme::mix(family, Color32::WHITE, 0.65 * lit) } else { family };
-            painter.rect_filled(Rect::from_min_size(at, Vec2::splat(cell)), 0.0, c);
+            let left = inner.left() + inset + x as f32 * step;
+            cells.push(Rect::from_min_size(pos2(left, top), Vec2::splat(cell)));
         }
     }
+    (cells, cols)
 }
 
 /// How far the family's tint fades out under the squares, in points.

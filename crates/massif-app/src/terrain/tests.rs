@@ -3638,6 +3638,33 @@ fn a_package_folder_installed_shows_its_composites() {
 /// The family's pixels on nodes' headers, on a small graph, dark and
 /// light (MASSIF_SNAPSHOT_DIR).
 #[test]
+fn the_band_is_inset_alike_on_three_sides() {
+    // At any card width and zoom, the squares start and end exactly one
+    // inset from the sides and the top, the leftover in the gaps only.
+    for z in [0.5_f32, 0.75, 1.0, 1.5, 2.0] {
+        let inset = (2.0 * z).max(1.0);
+        for w in (60..=520).step_by(7) {
+            let inner = egui::Rect::from_min_size(egui::pos2(13.0, 21.0), egui::vec2(w as f32 * z, 200.0));
+            let (cells, cols) = super::canvas::band_cells(inner, z);
+            assert!(cols > 1 && cells.len() == 2 * cols, "two full rows at width {w}, zoom {z}");
+            let left = cells.iter().map(|c| c.left()).fold(f32::MAX, f32::min);
+            let right = cells.iter().map(|c| c.right()).fold(f32::MIN, f32::max);
+            let top = cells.iter().map(|c| c.top()).fold(f32::MAX, f32::min);
+            for (side, got) in [("left", left - inner.left()), ("right", inner.right() - right), ("top", top - inner.top())] {
+                assert!((got - inset).abs() < 1e-3, "{side} inset {got} for {inset} at width {w}, zoom {z}");
+            }
+            // The gaps between squares stay at least the base gap and differ
+            // by less than a square across the row.
+            let row: Vec<_> = cells[..cols].to_vec();
+            for pair in row.windows(2) {
+                let g = pair[1].left() - pair[0].right();
+                assert!(g >= z.max(1.0).round() - 1e-3 && g < 2.0 * (3.0 * z).max(2.0).round() + 1.0, "gap {g} at width {w}, zoom {z}");
+            }
+        }
+    }
+}
+
+#[test]
 fn node_headers_render() {
     let Some(dir) = snapshot_dir() else { return };
     let graph = Graph::from_json(r#"{"terrain": {"size": 2048, "seed": 3}, "nodes": {"caldera": {"type": "mountain.volcano", "params": {"kind": "caldera"}}, "satmap": {"type": "color.satmap", "inputs": {"height": "caldera"}}, "out": {"type": "output.map", "inputs": {"height": "caldera", "albedo": "satmap"}}}}"#).unwrap();
