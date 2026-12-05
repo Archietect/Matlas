@@ -21,6 +21,8 @@ class ThumbnailProvider: QLThumbnailProvider {
         let scale = min(request.maximumSize.width / width, request.maximumSize.height / height)
         let size = CGSize(width: max((width * scale).rounded(), 1), height: max((height * scale).rounded(), 1))
         handler(QLThumbnailReply(contextSize: size) { context in
+            // The context is in pixels (contextSize × request.scale), not points: a Retina screen's is twice as large.
+            context.scaleBy(x: request.scale, y: request.scale)
             context.interpolationQuality = .high
             context.draw(image, in: CGRect(origin: .zero, size: size))
             return true
