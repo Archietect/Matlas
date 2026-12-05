@@ -1593,17 +1593,19 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
         // A column of an opened composite: a quiet band on the ground.
         painter.rect(rect, round, theme::mix(pal.panel, family, 0.06), Stroke::new(1.0, family.gamma_multiply(0.5)), StrokeKind::Inside);
     } else {
+        // Square at the top, under the band of squares; rounded below.
+        let corners = egui::CornerRadius { nw: 0, ne: 0, sw: round as u8, se: round as u8 };
         // A soft shadow under the node, as wide as the card: below it only.
-        painter.rect_filled(rect.translate(vec2(0.0, 2.0 * z)), round, Color32::from_black_alpha(if pal.dark { 70 } else { 22 }));
+        painter.rect_filled(rect.translate(vec2(0.0, 2.0 * z)), corners, Color32::from_black_alpha(if pal.dark { 70 } else { 22 }));
         let fill = if pal.dark { theme::mix(pal.panel, pal.text, 0.035) } else { pal.panel };
-        painter.rect_filled(rect, round, fill);
-        header_mark(painter, rect, round, 1.0, z, pal, mark, if primary { sweep(ui) } else { None });
+        painter.rect_filled(rect, corners, fill);
+        header_mark(painter, rect, 1.0, z, pal, mark, if primary { sweep(ui) } else { None });
         // The hairline inside; a selection's outline grows outwards from
         // it, so that nothing in the card moves when it is selected.
-        painter.rect_stroke(rect, round, Stroke::new(1.0, border), StrokeKind::Inside);
+        painter.rect_stroke(rect, corners, Stroke::new(1.0, border), StrokeKind::Inside);
         if picked {
             let width = if primary { 1.5 } else { 1.0 };
-            painter.rect_stroke(rect, round, Stroke::new(width, border), StrokeKind::Outside);
+            painter.rect_stroke(rect, corners, Stroke::new(width, border), StrokeKind::Outside);
         }
     }
     let text_on = z >= 0.45;
@@ -2019,9 +2021,8 @@ fn node_menu(p: &TerrainPanel, handle: &egui::Response, n: &Placed, is_output: b
 /// squares of its colour across the header, over a soft tint of it; inset from the card's edges and corners, inside its
 /// border. `sweep`: where a light passing along the rows is.
 #[allow(clippy::too_many_arguments)]
-fn header_mark(painter: &Painter, rect: Rect, round: f32, border: f32, z: f32, pal: &Palette, family: Color32, sweep: Option<f32>) {
+fn header_mark(painter: &Painter, rect: Rect, border: f32, z: f32, pal: &Palette, family: Color32, sweep: Option<f32>) {
     let inner = rect.shrink(border);
-    let r = (round - border).max(0.0);
     let cell = (3.0 * z).max(2.0).round();
     let gap = z.max(1.0).round();
     let pitch = cell + gap;
@@ -2032,54 +2033,38 @@ fn header_mark(painter: &Painter, rect: Rect, round: f32, border: f32, z: f32, p
     let top = (inner.top() + inset).round();
     let bottom = top + 2.0 * pitch - gap;
     if !pal.high {
-        // A tint of the family behind the pixels, stopping right under them.
+        // A tint of the family behind the squares, fading out right under
+        // them.
         let strong = family.gamma_multiply(if pal.dark { 0.30 } else { 0.20 });
-        let fade = TINT_FADE.with(|f| f.get()) * z;
-        let cap = Rect::from_min_max(inner.min, pos2(inner.right(), (bottom + inset).max(inner.top() + r)));
-        painter.rect_filled(cap, egui::CornerRadius { nw: r as u8, ne: r as u8, sw: 0, se: 0 }, strong);
-        if fade > 0.0 {
-            let f = Rect::from_min_max(pos2(inner.left(), cap.bottom()), pos2(inner.right(), cap.bottom() + fade));
-            let mut mesh = egui::Mesh::default();
-            mesh.colored_vertex(f.left_top(), strong);
-            mesh.colored_vertex(f.right_top(), strong);
-            mesh.colored_vertex(f.right_bottom(), Color32::TRANSPARENT);
-            mesh.colored_vertex(f.left_bottom(), Color32::TRANSPARENT);
-            mesh.add_triangle(0, 1, 2);
-            mesh.add_triangle(0, 2, 3);
-            painter.add(mesh);
-        }
+        let cap = Rect::from_min_max(inner.min, pos2(inner.right(), bottom + inset));
+        painter.rect_filled(cap, 0.0, strong);
+        let f = Rect::from_min_max(cap.left_bottom(), pos2(inner.right(), cap.bottom() + TINT_FADE * z));
+        let mut mesh = egui::Mesh::default();
+        mesh.colored_vertex(f.left_top(), strong);
+        mesh.colored_vertex(f.right_top(), strong);
+        mesh.colored_vertex(f.right_bottom(), Color32::TRANSPARENT);
+        mesh.colored_vertex(f.left_bottom(), Color32::TRANSPARENT);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        painter.add(mesh);
     }
-    // Inside the card's rounded corners: a square any corner of which
-    // falls outside them is left out.
-    let inside = |q: Pos2| {
-        let cx = q.x.clamp(inner.left() + r, inner.right() - r);
-        let cy = q.y.clamp(inner.top() + r, inner.bottom() - r);
-        (q - pos2(cx, cy)).length() <= r + 0.01
-    };
     // Two full rows; on the selected node a light passes along them.
     for row in 0..2 {
         for x in 0..cols {
             let at = pos2(left + x as f32 * pitch, top + row as f32 * pitch);
-            let sq = Rect::from_min_size(at, Vec2::splat(cell));
-            if ![sq.left_top(), sq.right_top()].into_iter().all(inside) {
-                continue;
-            }
             let lit = sweep.map_or(0.0, |s| {
                 let u = (x as f32 + 0.5) / cols.max(1) as f32;
                 let d = (u - (s * 1.4 - 0.2)) / 0.09;
                 (-d * d).exp()
             });
             let c = if lit > 0.01 { theme::mix(family, Color32::WHITE, 0.65 * lit) } else { family };
-            painter.rect_filled(sq, 0.0, c);
+            painter.rect_filled(Rect::from_min_size(at, Vec2::splat(cell)), 0.0, c);
         }
     }
 }
 
-thread_local! {
-    /// How far the family's tint fades out under the pixels, in points:
-    /// 0 for a sharp cut. Set by the renders to compare.
-    pub static TINT_FADE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
-}
+/// How far the family's tint fades out under the squares, in points.
+const TINT_FADE: f32 = 5.0;
 
 /// How long a sweep takes to cross the band, and how often one starts.
 const SWEEP_PASS: f64 = 0.8;

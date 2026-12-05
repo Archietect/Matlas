@@ -3666,11 +3666,10 @@ fn node_headers_render() {
         }
     }
     // The selected outline, out of the card and in its family's colour, on
-    // a Caldera and on a composite; the tint cut sharp or faded over 3 pt.
+    // a Caldera and on a composite.
     let graph = Graph::from_json(r#"{"terrain": {"size": 2048, "seed": 3}, "nodes": {"caldera": {"type": "mountain.volcano", "params": {"kind": "caldera"}}, "m": {"type": "massif:mountain"}, "satmap": {"type": "color.satmap", "inputs": {"height": "caldera"}}, "out": {"type": "output.map", "inputs": {"height": "m.height", "albedo": "satmap"}}}}"#).unwrap();
     super::canvas::SWEEP_AT.with(|t| t.set(Some(1.5)));
-    for (fade, cut) in [(0.0, "sharp"), (3.0, "fade")] {
-        super::canvas::TINT_FADE.with(|f| f.set(fade));
+    {
         for pick in ["caldera", "m"] {
             for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
                 let mut panel = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), graph.clone());
@@ -3689,10 +3688,9 @@ fn node_headers_render() {
                     panel,
                 );
                 h.run_steps(4);
-                h.render().unwrap().save(dir.join(format!("node-card-{pick}-{cut}-{tag}.png"))).unwrap();
+                h.render().unwrap().save(dir.join(format!("node-card-{pick}-{tag}.png"))).unwrap();
             }
         }
     }
-    super::canvas::TINT_FADE.with(|f| f.set(0.0));
     super::canvas::SWEEP_AT.with(|t| t.set(None));
 }
