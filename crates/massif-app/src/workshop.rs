@@ -1451,9 +1451,11 @@ fn page_ui(ui: &mut Ui, w: &mut Workshop, id: &Id, body: f32) {
             });
         }
         ui.add_space(12.0);
-        // The pictures, one at a time.
+        // The pictures, one at a time: a tree pack's trees are in their
+        // carousel below instead (its sheet stays its card's cover).
         if let Some(v) = &shown
             && !v.previews.is_empty()
+            && p.kind != Kind::TreePack
         {
             let n = v.previews.len();
             w.preview = w.preview.min(n - 1);
