@@ -65,6 +65,17 @@ pub struct InstalledComposite {
     pub picture: Option<PathBuf>,
 }
 
+impl InstalledComposite {
+    /// Whether the document's composite `d` is a copy of this one: the
+    /// whole of it, settings and ports with the nodes, so that a copy of an
+    /// older version of the package is not taken for this one.
+    pub fn is_copied_as(&self, d: &massif_terrain::model::Component) -> bool {
+        let mut c = self.component.clone();
+        c.version = d.version;
+        c == *d
+    }
+}
+
 /// A SatMap palette of an installed node-graph package
 /// (`palettes/<stem>.json`), offered in SatMap's Palette list: picking it
 /// sets the node to Custom with its colours and its blocks.

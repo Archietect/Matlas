@@ -42,7 +42,7 @@ pub fn custom_groups(doc: &Graph) -> Vec<CustomGroup> {
     let mut claimed: Vec<&str> = Vec::new();
     for c in crate::workshop::composites() {
         let comp = &c.component;
-        let copy = doc.components.iter().find(|(_, d)| d.label == comp.label && d.nodes == comp.nodes).map(|(k, _)| k.as_str());
+        let copy = doc.components.iter().find(|(_, d)| c.is_copied_as(d)).map(|(k, _)| k.as_str());
         claimed.extend(copy);
         let node = CustomNode { kind: copy.map_or_else(|| c.key.clone(), str::to_owned), label: comp.label.clone(), summary: comp.summary.clone(), picture: c.picture.clone() };
         let key = format!("pkg:{}", c.package_id);

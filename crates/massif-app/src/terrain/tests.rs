@@ -2900,6 +2900,19 @@ fn a_composite_installed_from_the_workshop_is_copied_into_the_graph() {
     assert_eq!(doc.nodes[&b].kind, "project:snowfield", "the same copy, taken again");
     assert_eq!(doc.components.len(), 1);
     assert_eq!(doc.components["project:snowfield"].nodes["satmap"].params["palette"], "custom");
+    // A copy of an older version (here, one setting fewer, the same nodes)
+    // is not taken for the package's: the library offers the package's,
+    // which comes in as a copy of its own, and the nodes placed keep theirs.
+    let mut old = p.graph.clone();
+    old.components.get_mut("project:snowfield").unwrap().exposed.pop().expect("snowfield exposes settings");
+    assert!(!installed[0].is_copied_as(&old.components["project:snowfield"]));
+    assert!(super::canvas::entries(&old).iter().any(|e| e.id == key), "the package's version is offered");
+    assert!(super::library::custom_groups(&old).iter().flat_map(|g| &g.nodes).any(|n| n.kind == key));
+    let mut q = cpu_panel();
+    q.graph = old;
+    let c = q.add_installed(&key, [300.0, 400.0]).unwrap();
+    assert_eq!(q.document().nodes[&c].kind, "project:snowfield_2");
+    assert_eq!(q.document().nodes[&a].kind, "project:snowfield");
     for n in [&a, &b] {
         p.op(massif_terrain::format::Op::Link { from: relief.clone(), to: n.clone(), input: "height".into() }).unwrap();
     }

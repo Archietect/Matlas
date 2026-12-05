@@ -2657,7 +2657,7 @@ pub fn entries(doc: &massif_terrain::model::Graph) -> Vec<Entry> {
     for c in crate::workshop::composites() {
         let comp = &c.component;
         // Once copied into the document, the document's copy stands for it.
-        if doc.components.values().any(|d| d.label == comp.label && d.nodes == comp.nodes) {
+        if doc.components.values().any(|d| c.is_copied_as(d)) {
             continue;
         }
         let family = super::shape::family_of_category(&comp.category);
