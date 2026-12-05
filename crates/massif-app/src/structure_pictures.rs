@@ -343,7 +343,7 @@ mod tests {
             eprintln!("{name}: {} blocks, {w} × {h}, {:?}", v.blocks.len(), t.elapsed());
             image::RgbaImage::from_raw(w as u32, h as u32, rgba).unwrap().save(dir.join(format!("structure-{name}.png"))).unwrap();
         };
-        for id in ["igloo", "swamp_hut", "desert_pyramid", "jungle_pyramid", "pillager_outpost", "village_snowy"] {
+        for id in ["igloo", "swamp_hut", "desert_pyramid", "jungle_pyramid", "pillager_outpost", "village_snowy", "village_plains", "village_desert", "village_savanna", "village_taiga", "ruined_portal", "ruined_portal_nether", "nether_fossil", "buried_treasure"] {
             let kind = massif_structures::vanilla::kind(id).unwrap();
             let ground = massif_structures::ground::Flat { height: 64, water: None };
             let req = massif_structures::vanilla::Request { kind, at: [0, 64, 0], turn: Some(0), seed: 7, flatten: false, id: 1 };

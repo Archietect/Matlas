@@ -4260,5 +4260,9 @@
  "The graphics card's driver stopped and was reset, and Massif cannot draw with it any more: it starts again.": "Драйвер видеокарты остановился и был сброшен, и Massif больше не может рисовать с её помощью: он перезапускается.",
  "Tone": "Тон",
  "Deep": "Глубокий",
- "Soft": "Мягкий"
+ "Soft": "Мягкий",
+ "Ruined portal": "Разрушенный портал",
+ "Buried treasure": "Зарытое сокровище",
+ "Nether fossil": "Окаменелость Незера",
+ "Nether ruined portal": "Разрушенный портал Незера"
 }

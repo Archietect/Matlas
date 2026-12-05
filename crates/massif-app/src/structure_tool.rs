@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 /// The names of the structures offered (see [`vanilla::KINDS`]), as the
 /// language files know them.
 #[allow(dead_code)]
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 22] = [
     tn!("Plains village"),
     tn!("Desert village"),
     tn!("Savanna village"),
@@ -40,6 +40,10 @@ const NAMES: [&str; 18] = [
     tn!("Stronghold"),
     tn!("Trail ruins"),
     tn!("Bastion remnant"),
+    tn!("Ruined portal"),
+    tn!("Nether ruined portal"),
+    tn!("Nether fossil"),
+    tn!("Buried treasure"),
 ];
 
 /// The settings of the Structure tool.

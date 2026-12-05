@@ -49,6 +49,9 @@ pub enum Recipe {
     JunglePyramid,
     SwampHut,
     Stronghold,
+    NetherFossil,
+    RuinedPortal { nether: bool },
+    BuriedTreasure,
 }
 
 /// A structure the Structure tool offers.
@@ -88,6 +91,10 @@ pub const KINDS: &[Kind] = &[
     Kind { id: "stronghold", name: "Stronghold", game_id: "minecraft:stronghold", group: Group::Underground, height: Height::Depth(10), recipe: Recipe::Stronghold, flattens: false, biome: None },
     Kind { id: "trail_ruins", name: "Trail ruins", game_id: "minecraft:trail_ruins", group: Group::Underground, height: Height::Surface, recipe: Recipe::Jigsaw("minecraft:trail_ruins"), flattens: false, biome: None },
     Kind { id: "bastion_remnant", name: "Bastion remnant", game_id: "minecraft:bastion_remnant", group: Group::Nether, height: Height::Surface, recipe: Recipe::Jigsaw("minecraft:bastion_remnant"), flattens: false, biome: None },
+    Kind { id: "ruined_portal", name: "Ruined portal", game_id: "minecraft:ruined_portal", group: Group::Surface, height: Height::Surface, recipe: Recipe::RuinedPortal { nether: false }, flattens: false, biome: None },
+    Kind { id: "buried_treasure", name: "Buried treasure", game_id: "minecraft:buried_treasure", group: Group::Water, height: Height::Floor, recipe: Recipe::BuriedTreasure, flattens: false, biome: None },
+    Kind { id: "nether_fossil", name: "Nether fossil", game_id: "minecraft:nether_fossil", group: Group::Nether, height: Height::Surface, recipe: Recipe::NetherFossil, flattens: false, biome: None },
+    Kind { id: "ruined_portal_nether", name: "Nether ruined portal", game_id: "minecraft:ruined_portal_nether", group: Group::Nether, height: Height::Surface, recipe: Recipe::RuinedPortal { nether: true }, flattens: false, biome: None },
 ];
 
 pub fn kind(id: &str) -> Option<&'static Kind> {
@@ -273,6 +280,9 @@ pub fn build(lib: &Library, ground: &dyn Ground, req: &Request) -> Result<Built,
         Recipe::Igloo => igloo(lib, ground, req, &mut rng)?,
         Recipe::Shipwreck => shipwreck(lib, ground, req, &mut rng)?,
         Recipe::OceanRuin { warm } => ocean_ruin(lib, ground, req, warm, &mut rng)?,
+        Recipe::NetherFossil => nether_fossil(lib, ground, req, &mut rng)?,
+        Recipe::RuinedPortal { nether } => ruined_portal(lib, ground, req, nether, &mut rng)?,
+        Recipe::BuriedTreasure => buried_treasure(ground, req, &mut rng),
         Recipe::DesertPyramid | Recipe::JunglePyramid | Recipe::SwampHut | Recipe::Stronghold => crate::code::build(ground, req, &mut rng)?,
     };
     let mut structure = structure;
@@ -362,6 +372,81 @@ fn igloo(lib: &Library, ground: &dyn Ground, req: &Request, rng: &mut Rng) -> Re
     }
     let heights = adapted.heights.clone();
     Ok((b.finish(req.id, req.kind.name, req.kind.game_id, false, 0), heights))
+}
+
+/// A Nether fossil, as the game places one: one of its fourteen bones'
+/// templates, turned at random, on the ground of the column clicked.
+fn nether_fossil(lib: &Library, ground: &dyn Ground, req: &Request, rng: &mut Rng) -> Result<Laid, String> {
+    let turn = req.turn.unwrap_or_else(|| rng.below(4) as u8);
+    let (x, z) = (req.at[0], req.at[2]);
+    let name = format!("minecraft:nether_fossils/fossil_{}", rng.between(1, 14));
+    let t = lib.template(&name).ok_or("the game's files have no Nether fossils")?;
+    let pivot = [t.size[0] / 2, 0, t.size[2] / 2];
+    let y = ground.floor(x, z);
+    let mut b = Builder::new(ground, req.seed);
+    let ignore = [Processor::Ignore(vec!["minecraft:structure_block".into(), "minecraft:air".into()])];
+    code_piece(lib, &mut b, &name, [x - pivot[0], y, z - pivot[2]], turn, pivot, &ignore, [x, y, z]);
+    Ok((b.finish(req.id, req.kind.name, req.kind.game_id, false, 0), HashMap::new()))
+}
+
+/// A ruined portal, as the game's code lays one (`RuinedPortalPiece`): a
+/// broken portal of ten (a giant one of three, one time in twenty), on the
+/// lowest of its corners and sunk a little; some of its gold gone, its
+/// stone mossy and cracked (in the Nether, half the time turned to
+/// blackstone), some netherrack turned to magma, and netherrack spread on
+/// the land round its foot.
+fn ruined_portal(lib: &Library, ground: &dyn Ground, req: &Request, nether: bool, rng: &mut Rng) -> Result<Laid, String> {
+    let turn = req.turn.unwrap_or_else(|| rng.below(4) as u8);
+    let (x, z) = (req.at[0], req.at[2]);
+    let name = if rng.float() < 0.05 { format!("minecraft:ruined_portal/giant_portal_{}", rng.between(1, 3)) } else { format!("minecraft:ruined_portal/portal_{}", rng.between(1, 10)) };
+    let t = lib.template(&name).ok_or("the game's files have no ruined portals")?;
+    let pivot = [t.size[0] / 2, 0, t.size[2] / 2];
+    let (px, pz) = crate::geom::turn_xz(pivot[0], pivot[2], turn);
+    let probe = BBox::of_template(t.size, [x - px, 0, z - pz], turn);
+    let low = [(probe.min[0], probe.min[2]), (probe.max[0], probe.min[2]), (probe.min[0], probe.max[2]), (probe.max[0], probe.max[2])].iter().map(|&(cx, cz)| ground.floor(cx, cz)).min().unwrap_or(ground.floor(x, z));
+    let y = low - rng.between(0, 1);
+    let replace = |from: &str, chance: f32, to: &str| crate::processor::Rule { input: Test::RandomBlock(from.into(), chance), location: Test::Always, position: crate::processor::PosTest::Always, output: Arc::from(to), modifier: crate::processor::Modifier::Passthrough };
+    let mut list = vec![
+        Processor::Ignore(vec!["minecraft:structure_block".into(), "minecraft:air".into()]),
+        Processor::Rule(vec![replace("minecraft:gold_block", 0.3, "minecraft:air"), replace("minecraft:netherrack", 0.07, "minecraft:magma_block")]),
+        Processor::Age { mossiness: if nether { 0.0 } else { 0.2 } },
+        Processor::LavaSubmerged,
+    ];
+    if nether && rng.float() < 0.5 {
+        list.push(Processor::Blackstone);
+    }
+    let mut b = Builder::new(ground, req.seed);
+    let bbox = code_piece(lib, &mut b, &name, [x - pivot[0], y, z - pivot[2]], turn, pivot, &list, [x, y, z]).ok_or("the game's files have no ruined portals")?;
+    // Netherrack on the land round its foot, thinning out from it.
+    let (cx, cz) = ((bbox.min[0] + bbox.max[0]) / 2, (bbox.min[2] + bbox.max[2]) / 2);
+    let reach = ((bbox.max[0] - bbox.min[0]).max(bbox.max[2] - bbox.min[2]) / 2 + 3) as f32;
+    for qz in bbox.min[2] - 3..=bbox.max[2] + 3 {
+        for qx in bbox.min[0] - 3..=bbox.max[0] + 3 {
+            let d = ((((qx - cx) * (qx - cx) + (qz - cz) * (qz - cz)) as f32).sqrt() / reach).min(1.0);
+            if rng.float() < d * d {
+                continue;
+            }
+            let top = [qx, ground.floor(qx, qz) - 1, qz];
+            if top[1] < y - 2 || !b.is_air([qx, top[1] + 1, qz]) {
+                continue;
+            }
+            b.set(top, if rng.float() < 0.07 { "minecraft:magma_block" } else { "minecraft:netherrack" }, None);
+        }
+    }
+    Ok((b.finish(req.id, req.kind.name, req.kind.game_id, false, 0), HashMap::new()))
+}
+
+/// Buried treasure: a chest of the game's buried treasure under the sand
+/// of the column clicked, sandstone round it.
+fn buried_treasure(ground: &dyn Ground, req: &Request, rng: &mut Rng) -> Laid {
+    let (x, z) = (req.at[0], req.at[2]);
+    let y = ground.floor(x, z) - 1 - rng.between(1, 3);
+    let mut b = Builder::new(ground, req.seed);
+    for [dx, dy, dz] in [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]] {
+        b.set([x + dx, y + dy, z + dz], "minecraft:sandstone", None);
+    }
+    b.set([x, y, z], "minecraft:chest[facing=north,type=single,waterlogged=false]", Some(build::loot("minecraft:chest", "minecraft:chests/buried_treasure", rng)));
+    (b.finish(req.id, req.kind.name, req.kind.game_id, false, 0), HashMap::new())
 }
 
 const SHIPWRECKS: [&str; 20] = [

@@ -230,7 +230,18 @@ fn brush_cards(ui: &Ui, library: &mut BrushLibrary) -> Vec<Category> {
 fn structure_cards(ctx: &egui::Context, library: Option<std::sync::Arc<massif_structures::Library>>, catalogue: Option<std::sync::Arc<massif_assets::Catalogue>>) -> Vec<Category> {
     use crate::structure_pictures::{Subject, picture};
     let version = library.as_ref().map(|l| l.version.clone()).unwrap_or_default();
-    crate::structure_tool::list_sections()
+    // The game's villages, which the Structure tool lays with its own
+    // settings, pictured as the rest.
+    let villages: Vec<Card> = massif_structures::vanilla::KINDS
+        .iter()
+        .filter(|k| k.group == massif_structures::vanilla::Group::Villages)
+        .map(|k| {
+            let picture = library.as_ref().and_then(|lib| picture(ctx, &format!("game:{version}:{}", k.id), || Some(Subject::Game { kind: k, library: lib.clone() }), catalogue.clone()));
+            Card { picture, icon: Icon::Castle, name: crate::i18n::tr_name(k.name).to_owned(), size: tr!("Assembled by the game").to_owned(), open: None }
+        })
+        .collect();
+    let villages = Category { key: "game:Villages".into(), icon: Icon::Castle, title: tr!("Villages").to_owned(), source: Source::BuiltIn, cards: villages, own: None };
+    std::iter::once(villages).chain(crate::structure_tool::list_sections()
         .iter()
         .map(|s| {
             let mut cards: Vec<Card> = s
@@ -259,7 +270,7 @@ fn structure_cards(ctx: &egui::Context, library: Option<std::sync::Arc<massif_st
                 Source::Folder(s.own.clone().or_else(crate::structure_tool::own_dir).unwrap_or_default())
             };
             Category { key: s.key.clone(), icon: s.icon, title: s.title.clone(), source, cards, own: s.own.clone() }
-        })
+        }))
         .collect()
 }
 

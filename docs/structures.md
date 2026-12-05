@@ -13,9 +13,10 @@ the game does. Nothing of Minecraft ships with Massif.
 2. In Tool Settings, pick what to place: under **Villages**, a theme (the
    game's plains, desert, savanna, taiga, snowy, or a pack's: **Add a
    pack…**); under **The game's structures**, a pillager outpost, the
-   desert and jungle temples, a witch hut, an igloo, a shipwreck, ocean
-   ruins, an Ancient City, Trial Chambers, a stronghold, trail ruins, a
-   bastion remnant. **Structures…** lists them with the structures
+   desert and jungle temples, a witch hut, an igloo, a ruined portal, a
+   shipwreck, ocean ruins, buried treasure, an Ancient City, Trial
+   Chambers, a stronghold, trail ruins, a bastion remnant, a Nether fossil,
+   a Nether ruined portal. **Structures…** lists them with the structures
    packages installed from the Workshop (a section each, Winter Outpost's
    six for one) and your own schematics (**Add structures…** copies
    `.schem`, `.schematic`, `.nbt` or `.litematic` files into Massif's

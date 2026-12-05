@@ -828,7 +828,7 @@ fn structure_cards_show_their_picture() {
     use crate::layout::EditorKind;
     let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) else { return };
     let Some(jar) = massif_assets::find_jars().into_iter().next() else { return };
-    let mut h = harness_sized(vec2(1000.0, 1400.0));
+    let mut h = harness_sized(vec2(1000.0, 1700.0));
     h.state_mut().tools.structure.rt.set_library(std::sync::Arc::new(massif_structures::Library::open(&jar.path, &jar.version, &[]).unwrap()));
     h.state_mut().blocks.catalogue = massif_assets::load(&jar.path, &jar.version).ok().map(std::sync::Arc::new);
     h.state_mut().tools.library_tab = crate::asset_library::Tab::Structures;
