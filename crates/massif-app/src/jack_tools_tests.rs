@@ -623,7 +623,8 @@ fn the_eyedropper_tool_paints_with_what_it_picks() {
         let tools = &h.state().tools;
         assert_eq!((tools.tool, tools.terrain, tools.eyedrop_at), (Tool::Raise, stone, None));
 
-        // Bare ground (a terrain, its biome automatic): picked at once.
+        // Bare ground (a terrain, its biome automatic): offered all the
+        // same, the eyedropper kept in hand until a choice.
         let bare = (200..1800).step_by(37).flat_map(|x| (200..1800).step_by(41).map(move |z| (x, z))).find(|&(x, z)| {
             let info = crate::inspect::ColumnInfo::read(&h.state().doc, x, z).unwrap();
             info.biome.is_none() && info.layers.iter().all(|l| l.paint.is_none())
@@ -634,6 +635,11 @@ fn the_eyedropper_tool_paints_with_what_it_picks() {
             let q = map(&h).screen_of(x as f64 + 0.5, z as f64 + 0.5);
             super::tests::click_on(&mut h, q, PointerButton::Primary);
             let terrain = crate::inspect::ColumnInfo::read(&h.state().doc, x, z).unwrap().terrain.unwrap().0;
+            assert_eq!((h.state().tools.tool, h.state().tools.eyedrop_at), (Tool::Eyedropper, Some((x, z))), "at {x}, {z}");
+            assert!(h.query_by_label("Paint with…").is_some());
+            let name = format!("Terrain: {}", h.state().doc.world.registry.terrain(massif_core::registry::TerrainId(terrain)).name);
+            h.get_by_label(&name).click();
+            h.run_steps(3);
             assert_eq!((h.state().tools.tool, h.state().tools.terrain, h.state().tools.eyedrop_at), (Tool::PaintTerrain, terrain, None), "at {x}, {z}");
         }
     }
