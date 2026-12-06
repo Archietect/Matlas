@@ -1339,6 +1339,9 @@ fn stand_objects(ctx: &ExportContext, objects: &[Placement], x0: i32, z0: i32, b
         };
         let [w, h, l] = def.size.map(|s| s as i32);
         let base = p.y - def.anchor[1] as i32;
+        // A grown tree's roots and root ground, under its foot, go into the
+        // ground only: never into the air where a slope falls away.
+        let rooted = def.source == massif_core::treegen::SOURCE;
         for bz in 0..l {
             for bx in 0..w {
                 let (x, _, z) = p.world(def, bx, 0, bz);
@@ -1368,6 +1371,7 @@ fn stand_objects(ctx: &ExportContext, objects: &[Placement], x0: i32, z0: i32, b
                     // sub-canopy one, of air, water and plants.
                     let free = old == 0 || old == ctx.water || (old >= ctx.first_extra && old < if p.under { ctx.first_object } else { ctx.first_ore });
                     let place = match rules {
+                        None if rooted && by < def.anchor[1] as i32 => !(old == 0 || old == ctx.water || (old >= ctx.first_extra && old < ctx.first_ore)),
                         None => (replace && !p.under) || free,
                         Some(_) if hollow => true,
                         Some(r) => {

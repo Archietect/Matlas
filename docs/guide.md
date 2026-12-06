@@ -1512,7 +1512,13 @@ Great oak) and change what makes it:
 | Survival friendly | Only logs and leaves, the blocks a tree of the game has |
 | More settings | The trunk's flare, how far up it goes, where the limbs start, branch levels (1 to 4), their angle, length and how crooked they grow |
 
-The trunk flares into roots at its foot, smoothed with stairs and slabs;
+The trunk flares into roots at its foot, smoothed with stairs and slabs.
+Every tree but a palm has roots as thick as its trunk (a thin one, one to
+four logs lying at its foot); they dip into the ground so that they hold
+to a slope, and the ground round the foot turns to rooted and coarse dirt
+(plain dirt before 1.17). A conifer's roots stay near the surface; a palm
+has a small bulb. Below the foot, roots and root ground only replace
+ground, never air. In the tree,
 thick wood is logs laid along their axis, thinner branches walls (of the
 stone closest to the bark), the thinnest fences (of the planks closest to
 it) that vanish into the leaves, whose clumps leave gaps the wood shows

@@ -104,3 +104,50 @@ fn render_presets() {
     let scale: Vec<_> = [TreePreset::Oak, TreePreset::GreatOak, TreePreset::GiantSequoia, TreePreset::Spruce].iter().map(|p| grow(&p.params(), p.name())).collect();
     row(&scale, 2).save(format!("{dir}/scale.png")).unwrap();
 }
+
+/// The feet of the presets' trees, close up, on a layer of grass:
+/// `TREEGEN_RENDER_DIR=<dir> cargo test -p massif-core --test treegen_render feet -- --nocapture`.
+#[test]
+fn render_feet() {
+    let Ok(dir) = std::env::var("TREEGEN_RENDER_DIR") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut rows = Vec::new();
+    for preset in TreePreset::ALL {
+        let mut feet = Vec::new();
+        for seed in 1..5 {
+            let mut p = preset.params();
+            p.seed = seed;
+            let def = grow(&p, preset.name());
+            // The ground's top layer and the six layers over it, nine blocks
+            // round the trunk (fourteen for the giants).
+            let n = if p.trunk > 4.0 { 14 } else { 9 };
+            let [ax, ay, az] = def.anchor.map(|a| a as i32);
+            let (side, h) = (2 * n + 1, 8);
+            let mut palette = def.palette.clone();
+            palette.push("minecraft:grass_block[snowy=false]".to_owned());
+            let grass = (palette.len() - 1) as u16;
+            let mut data = vec![0u16; (side * side * h) as usize];
+            for y in 0..h {
+                for z in 0..side {
+                    for x in 0..side {
+                        let (sx, sy, sz) = (ax - n + x, ay - 1 + y, az - n + z);
+                        let inside = (0..def.size[0] as i32).contains(&sx) && (0..def.size[1] as i32).contains(&sy) && (0..def.size[2] as i32).contains(&sz);
+                        let k = if inside { def.at(sx as usize, sy as usize, sz as usize) } else { 0 };
+                        data[(x + z * side + y * side * side) as usize] = if k == 0 && y == 0 { grass } else { k };
+                    }
+                }
+            }
+            feet.push(ObjectDef::new(preset.name(), [side as u16, h as u16, side as u16], palette, data));
+        }
+        rows.push(row(&feet, 1));
+    }
+    let w = rows.iter().map(|r| r.width()).max().unwrap();
+    let h: u32 = rows.iter().map(|r| r.height() + 10).sum();
+    let mut sheet = image::RgbaImage::from_pixel(w, h, image::Rgba([235, 235, 232, 255]));
+    let mut y = 0;
+    for r in &rows {
+        image::imageops::overlay(&mut sheet, r, 0, y as i64);
+        y += r.height() + 10;
+    }
+    image::imageops::resize(&sheet, w * 3, h * 3, image::imageops::FilterType::Nearest).save(format!("{dir}/feet.png")).unwrap();
+}

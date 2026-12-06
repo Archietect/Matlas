@@ -239,6 +239,8 @@ struct Skeleton {
     clumps: Vec<(V, f32)>,
     /// Fronds: lines of leaves.
     fronds: Vec<Vec<V>>,
+    /// Roots: laid as wood, but always lying (logs along x or y).
+    roots: Vec<Segment>,
 }
 
 struct Grower<'a> {
@@ -373,16 +375,35 @@ impl Grower<'_> {
         for w in trunk.windows(2) {
             self.sk.wood.push(Segment { a: w[0].0, b: w[1].0, ra: w[0].1, rb: w[1].1 });
         }
-        // Roots spreading at the foot of a flared trunk.
-        if p.flare > 0.3 && r0 >= 0.75 {
+        // Roots at the foot of every trunk but a palm's, as thick as it
+        // is: they lie out from the flare, then dip into the ground, so
+        // that on a slope they hold to it rather than float. A conifer's
+        // stay near the surface.
+        let dip = if p.crown == Crown::Cone { -0.5 } else { -1.5 };
+        if p.crown != Crown::Palm && r0 >= 0.75 {
             let n = 3 + (self.rng.f() * 3.0) as usize + (r0 as usize).saturating_sub(1);
             let a0 = self.rng.f() * PI * 2.0;
             for k in 0..n {
                 let a = a0 + k as f32 * PI * 2.0 / n as f32 + self.rng.s() * 0.4;
                 let out = [a.cos(), a.sin(), 0.0];
+                let reach = r0 * (1.6 + p.flare) + 1.0 + self.rng.f();
                 let from = [centre, centre, 1.0 + r0 * 0.6];
-                let to = add([centre, centre, 0.0], mul(out, r0 * (1.6 + p.flare) + 1.0 + self.rng.f()));
-                self.sk.wood.push(Segment { a: from, b: to, ra: r0 * 0.55, rb: 0.5 });
+                let knee = add([centre, centre, 0.5], mul(out, reach));
+                let tip = add([centre, centre, dip], mul(out, reach + 1.5 + r0 * 0.3));
+                self.sk.roots.push(Segment { a: from, b: knee, ra: r0 * 0.55, rb: 0.5 });
+                self.sk.roots.push(Segment { a: knee, b: tip, ra: 0.5, rb: 0.5 });
+            }
+        } else if p.crown != Crown::Palm {
+            // A thin trunk: one to four logs lying at its foot, each a block
+            // or two long, the last going on into the ground.
+            let n = 1 + (self.rng.f() * 4.0) as usize;
+            let first = (self.rng.f() * 4.0) as usize;
+            for k in 0..n.min(4) {
+                let (dx, dy) = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][(first + k) % 4];
+                let length = if self.rng.f() < 0.45 { 2.0 } else { 1.0 };
+                let at = |l: f32, z: f32| [centre + dx * l, centre + dy * l, z];
+                self.sk.roots.push(Segment { a: at(0.6, 0.5), b: at(length + 0.4, 0.5), ra: 0.5, rb: 0.5 });
+                self.sk.roots.push(Segment { a: at(length + 0.6, -0.5), b: at(length + 1.4, -0.5), ra: 0.5, rb: 0.5 });
             }
         }
         // The limbs, in a spiral up the trunk.
@@ -457,6 +478,8 @@ enum B {
     /// A stair whose high side faces (dx, dy).
     Stair(i8, i8),
     Slab,
+    /// Ground at the foot: rooted dirt, or coarse dirt.
+    Ground(bool),
 }
 
 impl B {
@@ -464,6 +487,9 @@ impl B {
         matches!(self, B::Log(_) | B::Wall | B::Fence)
     }
 }
+
+/// How deep a tree's roots and root ground go under its foot.
+const DEPTH: i32 = 3;
 
 const SIDES: [(i32, i32, i32); 6] = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
 
@@ -478,7 +504,7 @@ impl Voxels {
 
     /// Lay `b`: wood over leaves, the thicker over the thinner.
     fn put(&mut self, x: i32, y: i32, z: i32, b: B) {
-        if z < 0 {
+        if z < -DEPTH {
             return;
         }
         let rank = |b: B| match b {
@@ -545,14 +571,16 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
     let mut v = Voxels { m: HashMap::new() };
 
     // Wood: thick parts filled round, thin ones as a line.
-    for s in &sk.wood {
+    for (s, root) in sk.wood.iter().map(|s| (s, false)).chain(sk.roots.iter().map(|s| (s, true))) {
         let dir = sub(s.b, s.a);
-        let ax = axis(dir);
+        // A root lies along x or y, however it slopes.
+        let ax = if root { axis([dir[0], dir[1], 0.0]) } else { axis(dir) };
         let r = s.ra.max(s.rb);
         // Logs, then walls, then fences as the wood thins.
         let mean = (s.ra + s.rb) * 0.5;
         let line_block = match mean {
             _ if p.survival => B::Log(ax),
+            _ if root => B::Log(ax),
             m if m < 0.3 => B::Fence,
             m if m < 0.42 => B::Wall,
             _ => B::Log(ax),
@@ -670,7 +698,7 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
         let mut stairs = Vec::new();
         let mut slabs = Vec::new();
         for (&(x, y, z), &b) in &v.m {
-            if !matches!(b, B::Log(_)) || z > flare_top || v.get(x, y, z + 1).is_some() {
+            if !matches!(b, B::Log(_)) || z < 0 || z > flare_top || v.get(x, y, z + 1).is_some() {
                 continue;
             }
             let (cx, cy) = (x as f32 + 0.5 - p.trunk * 0.25, y as f32 + 0.5 - p.trunk * 0.25);
@@ -717,7 +745,7 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
     v.m.retain(|k, b| *b != B::Leaves || dist.contains_key(k));
     let mut seen: HashMap<(i32, i32, i32), ()> = HashMap::new();
     for &k in &keys {
-        if k.2 == 0 && v.m.get(&k).is_some_and(|b| b.wood() || matches!(b, B::Slab)) {
+        if k.2 <= 0 && v.m.get(&k).is_some_and(|b| b.wood() || matches!(b, B::Slab)) {
             seen.insert(k, ());
             queue.push_back(k);
         }
@@ -732,6 +760,60 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
         }
     }
     v.m.retain(|k, _| seen.contains_key(k));
+
+    // The ground at the foot turned by the roots: rooted dirt, some coarse
+    // dirt, under the trunk and its roots and around them. A palm's foot
+    // keeps its sand; it has a small bulb instead.
+    let r0 = (p.trunk * 0.5).max(0.5);
+    let centre = if (p.trunk.round() as i32).max(1) % 2 == 0 { 0.0 } else { 0.5 };
+    if p.crown == Crown::Palm {
+        if !p.survival {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                if v.get(dx, dy, 0).is_none() {
+                    v.m.insert((dx, dy, 0), B::Stair(-dx as i8, -dy as i8));
+                }
+            }
+        }
+    } else {
+        let feet: Vec<(i32, i32)> = v.m.iter().filter(|(k, b)| k.2 == 0 && !matches!(b, B::Leaves)).map(|(k, _)| (k.0, k.1)).collect();
+        let reach = r0 + 1.0 + p.flare * r0;
+        let n = reach.ceil() as i32 + 1;
+        let mut ground: HashMap<(i32, i32), bool> = HashMap::new();
+        for x in -n..=n {
+            for y in -n..=n {
+                let d = (x as f32 + 0.5 - centre).hypot(y as f32 + 0.5 - centre);
+                if d <= reach {
+                    ground.insert((x, y), d <= r0 + 0.5);
+                }
+            }
+        }
+        for &(x, y) in &feet {
+            ground.insert((x, y), true);
+            for (dx, dy, _) in &SIDES[..4] {
+                ground.entry((x + dx, y + dy)).or_insert(false);
+            }
+        }
+        let mut cells: Vec<_> = ground.into_iter().collect();
+        cells.sort_unstable();
+        for ((x, y), under) in cells {
+            if v.get(x, y, -1).is_some() {
+                continue;
+            }
+            let h = hash3(x, y, -1, seed ^ 0x700);
+            let b = if under {
+                Some(B::Ground(h < 0.8))
+            } else if h < 0.45 {
+                Some(B::Ground(true))
+            } else if h < 0.65 {
+                Some(B::Ground(false))
+            } else {
+                None
+            };
+            if let Some(b) = b {
+                v.m.insert((x, y, -1), b);
+            }
+        }
+    }
 
     build(&v, &dist, p, name)
 }
@@ -777,10 +859,14 @@ fn build(v: &Voxels, dist: &HashMap<(i32, i32, i32), u8>, p: &TreeParams, name: 
             }
             B::Stair(dx, dy) => format!("minecraft:{trim}_stairs[facing={},half=bottom,shape=straight,waterlogged=false]", facing(dx, dy)),
             B::Slab => format!("minecraft:{trim}_slab[type=bottom,waterlogged=false]"),
+            B::Ground(true) => "minecraft:rooted_dirt".to_owned(),
+            B::Ground(false) => "minecraft:coarse_dirt".to_owned(),
         }
     };
     let reach = v.m.keys().map(|&(x, y, _)| x.abs().max(y.abs())).max().unwrap_or(0);
-    let height = v.m.keys().map(|&(_, _, z)| z + 1).max().unwrap_or(1).max(1);
+    // Roots and root ground go under the foot, the anchor.
+    let depth = -v.m.keys().map(|&(_, _, z)| z).min().unwrap_or(0).min(0);
+    let height = v.m.keys().map(|&(_, _, z)| z + 1 + depth).max().unwrap_or(1).max(1);
     let width = 2 * reach + 1;
     let mut palette = vec!["minecraft:air".to_owned()];
     let mut index: HashMap<String, u16> = HashMap::new();
@@ -793,11 +879,11 @@ fn build(v: &Voxels, dist: &HashMap<(i32, i32, i32), u8>, p: &TreeParams, name: 
             palette.push(s);
             (palette.len() - 1) as u16
         });
-        let (bx, bz, by) = ((k.0 + reach) as usize, (k.1 + reach) as usize, k.2 as usize);
+        let (bx, bz, by) = ((k.0 + reach) as usize, (k.1 + reach) as usize, (k.2 + depth) as usize);
         data[bx + bz * width as usize + by * (width * width) as usize] = n;
     }
     let mut def = ObjectDef::new(name, [width as u16, height as u16, width as u16], palette, data);
-    def.anchor = [reach as u16, 0, reach as u16];
+    def.anchor = [reach as u16, depth as u16, reach as u16];
     def.source = SOURCE.to_owned();
     def
 }
@@ -880,7 +966,8 @@ mod tests {
                     assert!(all.len() > 20, "{}: a tree", preset.name());
                     let set: HashMap<(i32, i32, i32), &str> = all.iter().map(|&((x, y, z), s)| ((x as i32, y as i32, z as i32), s)).collect();
                     // Connected by faces to the blocks on the ground.
-                    let mut seen: Vec<(i32, i32, i32)> = set.keys().copied().filter(|k| k.1 == 0).collect();
+                    let foot = def.anchor[1] as i32;
+                    let mut seen: Vec<(i32, i32, i32)> = set.keys().copied().filter(|k| k.1 <= foot).collect();
                     assert!(!seen.is_empty());
                     let mut done: std::collections::HashSet<(i32, i32, i32)> = seen.iter().copied().collect();
                     while let Some((x, y, z)) = seen.pop() {
@@ -902,10 +989,34 @@ mod tests {
                     }
                     if survival {
                         for s in set.values() {
-                            assert!(s.contains("_log") || s.contains("_leaves"), "{}: survival has only logs and leaves, not {s}", preset.name());
+                            assert!(s.contains("_log") || s.contains("_leaves") || s.contains("_dirt"), "{}: survival has only logs, leaves and root ground, not {s}", preset.name());
                             assert!(!s.contains("_wall") && !s.contains("_fence"));
                         }
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_tree_but_a_palm_has_roots_into_root_ground() {
+        for preset in TreePreset::ALL {
+            for seed in 0..4 {
+                let mut p = preset.params();
+                p.seed = seed;
+                let def = grow(&p, "t");
+                let ay = def.anchor[1] as usize;
+                let lying = (0..def.size[0] as usize).flat_map(|x| (0..def.size[2] as usize).map(move |z| (x, z))).filter(|&(x, z)| {
+                    let s = &def.palette[def.at(x, ay, z) as usize];
+                    s.contains("_log[axis=x") || s.contains("_log[axis=z")
+                }).count();
+                let ground = def.palette.iter().any(|s| s == "minecraft:rooted_dirt");
+                if preset == TreePreset::Palm {
+                    assert!(lying == 0 && !ground, "a palm stays sober");
+                } else {
+                    assert!(ay >= 1, "{}: roots go under the foot", preset.name());
+                    assert!(lying >= 1, "{} seed {seed}: roots lying at the foot", preset.name());
+                    assert!(ground, "{}: root ground", preset.name());
                 }
             }
         }
@@ -922,10 +1033,10 @@ mod tests {
         assert!(def.size[1] >= 100, "{:?}", def.size);
         assert!(took.as_secs_f32() < 3.0, "{took:?}");
         // A trunk of seven blocks or more at its foot.
-        let [ax, _, az] = def.anchor.map(|a| a as usize);
-        let wide = (0..def.size[0] as usize).filter(|&x| def.palette[def.at(x, 3, az) as usize].contains("_log")).count();
+        let [ax, ay, az] = def.anchor.map(|a| a as usize);
+        let wide = (0..def.size[0] as usize).filter(|&x| def.palette[def.at(x, ay + 3, az) as usize].contains("_log")).count();
         assert!(wide >= 7, "{wide} blocks of trunk across");
-        assert!(def.palette[def.at(ax, 0, az) as usize].contains("_log"));
+        assert!(def.palette[def.at(ax, ay, az) as usize].contains("_log"));
     }
 
     #[test]
@@ -936,8 +1047,8 @@ mod tests {
         assert!(defs.windows(2).all(|w| w[0].blocks != w[1].blocks));
         for d in &defs {
             assert_eq!(d.source, SOURCE);
-            let [ax, _, az] = d.anchor.map(|a| a as usize);
-            assert!(d.palette[d.at(ax, 0, az) as usize].contains("_log"), "the anchor is the foot of the trunk");
+            let [ax, ay, az] = d.anchor.map(|a| a as usize);
+            assert!(d.palette[d.at(ax, ay, az) as usize].contains("_log"), "the anchor is the foot of the trunk");
         }
     }
 }
