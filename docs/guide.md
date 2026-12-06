@@ -1509,7 +1509,7 @@ Great oak) and change what makes it:
 | Crown | Cone, Round, Umbrella (flat clumps), Weeping (curtains of leaves), Palm (fronds) |
 | Clump size, Fullness | The clumps of leaves at the ends of the twigs; 0 % for a bare tree |
 | Wood, Leaves | The blocks |
-| Survival friendly | Only logs and leaves, the blocks a tree of the game has |
+| Survival friendly | Only logs and leaves, the blocks a tree of the game has (on at first; off for fences, walls, stairs and slabs) |
 | More settings | The trunk's flare, how far up it goes, where the limbs start, branch levels (1 to 4), their angle, length and how crooked they grow |
 
 The trunk flares into roots at its foot, smoothed with stairs and slabs.

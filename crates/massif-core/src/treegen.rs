@@ -86,7 +86,8 @@ pub struct TreeParams {
     pub wood: String,
     /// The leaves, as the game names them: `oak` for `oak_leaves`.
     pub leaves: String,
-    /// Only the blocks a tree of the game has: logs and leaves.
+    /// Only the blocks a tree of the game has: logs and leaves (and root
+    /// ground). On in every preset.
     pub survival: bool,
     pub seed: u64,
 }
@@ -145,7 +146,9 @@ impl TreePreset {
             leaf_density,
             wood: wood.to_owned(),
             leaves: leaves.to_owned(),
-            survival: false,
+            // Logs and leaves only unless asked: trees a player can cut
+            // down as the game's.
+            survival: true,
             seed: 1,
         };
         match self {

@@ -72,6 +72,7 @@ fn render_presets() {
         for seed in 1..4 {
             let mut p = preset.params();
             p.seed = seed;
+            p.survival = false;
             grown.push(grow(&p, preset.name()));
         }
         let mut p = preset.params();

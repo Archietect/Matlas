@@ -42,6 +42,8 @@ fn pack(name: &str, description: &str, content: Content) -> Vec<u8> {
 fn grow_layer(reg: &mut Registry, layer: &str, preset: TreePreset, edit: impl Fn(&mut massif_core::treegen::TreeParams), count: usize, seed: u64) -> u16 {
     let mut p = preset.params();
     p.seed = seed;
+    // The official packs keep the full look they were published with.
+    p.survival = false;
     edit(&mut p);
     let (full, small) = crate::grow_trees::trees(&p, layer, count);
     let first = reg.objects.len() as u32;
