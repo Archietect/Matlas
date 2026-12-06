@@ -336,7 +336,7 @@ impl Tool {
             Tool::AutoPaint => {
                 tr!("Paints what the land calls for: rock on cliffs, sand on shores…")
             }
-            Tool::Eyedropper => tr!("Pick what is under the cursor to paint with it: its terrain, its biome or a layer. Shift: its terrain, height and water at once."),
+            Tool::Eyedropper => tr!("Click: choose the terrain, biome or layer there; the tool that paints it is taken, ready. Shift + click: take them all, with the height and water level."),
             Tool::Flood => tr!("Fill a basin with water; on water, raise it a block. Right button: lower it a block, Shift: drain it. Hold to repeat."),
             Tool::Water => tr!("Lay water under the brush. Right button: take it off."),
             Tool::River => {
@@ -3179,25 +3179,22 @@ pub fn apply_paint(tools: &mut ToolState, reg: &massif_core::registry::Registry,
 /// A single-click tool at block `(x, z)`. `inverse` is the right button.
 pub fn click(doc: &mut Document, tools: &mut ToolState, x: i32, z: i32, inverse: bool) -> Feedback {
     match tools.tool {
-        // As WorldPainter's: what is here to paint with. One thing, it is
-        // picked at once; several, the window offers them by the pointer.
+        // What is here to paint with, always offered by the pointer, even
+        // one thing alone: the tool in hand changes only on a choice, never
+        // behind the user's back. The right button picks nothing.
         Tool::Eyedropper => {
+            if inverse {
+                tools.eyedrop_at = None;
+                return None;
+            }
             let Some(info) = crate::inspect::ColumnInfo::read(doc, x, z) else {
                 return Some(tr!("Nothing here to pick").to_owned());
             };
-            let choices = info.paints(&doc.world.registry);
-            // Only a terrain (and the biome the land calls for, painted by
-            // nobody): the terrain.
-            let bare = info.biome.is_none() && info.layers.iter().all(|l| l.paint.is_none());
-            match choices.as_slice() {
-                [] => Some(tr!("Nothing here to pick").to_owned()),
-                [(only, _, _)] => Some(apply_paint(tools, &doc.world.registry, *only)),
-                [(terrain @ crate::inspect::Paint::Terrain(_), _, _), _] if bare => Some(apply_paint(tools, &doc.world.registry, *terrain)),
-                _ => {
-                    tools.eyedrop_at = Some((x, z));
-                    None
-                }
+            if info.paints(&doc.world.registry).is_empty() {
+                return Some(tr!("Nothing here to pick").to_owned());
             }
+            tools.eyedrop_at = Some((x, z));
+            None
         }
         // A point of the measure (in the 3D views; the map has its own
         // drags), at the column's centre. The right button clears it.
@@ -3849,13 +3846,18 @@ mod tests {
         assert_eq!(tools.tool, Tool::Raise);
         assert_eq!(tools.terrain, d.world.registry.terrain_by_name("Grass").unwrap().0);
         // A click on bare ground (a terrain, the biome left automatic):
-        // Paint terrain with it at once.
+        // the choice is offered all the same, the tool in hand kept until
+        // one is made; the right button offers nothing.
         let grass = d.world.registry.terrain_by_name("Grass").unwrap().0;
         d.world.registry.covers.iter_mut().for_each(|c| c.removed = true);
         tools.select(Tool::Eyedropper);
         tools.terrain = 99;
-        let msg = click(&mut d, &mut tools, 3, 3, false).unwrap();
-        assert_eq!((msg.as_str(), tools.tool, tools.terrain, tools.eyedrop_at), ("Painting with Grass", Tool::PaintTerrain, grass, None));
+        assert!(click(&mut d, &mut tools, 3, 3, true).is_none());
+        assert_eq!((tools.tool, tools.eyedrop_at), (Tool::Eyedropper, None));
+        assert!(click(&mut d, &mut tools, 3, 3, false).is_none());
+        assert_eq!((tools.tool, tools.terrain, tools.eyedrop_at), (Tool::Eyedropper, 99, Some((3, 3))));
+        let msg = apply_paint(&mut tools, &d.world.registry, crate::inspect::Paint::Terrain(TerrainId(grass)));
+        assert_eq!((msg.as_str(), tools.tool, tools.terrain), ("Painting with Grass", Tool::PaintTerrain, grass));
         // With a biome painted there too, the choice is offered.
         tools.select(Tool::PaintBiome);
         tools.biome = 7;
@@ -4907,7 +4909,7 @@ mod tests {
         let frame = at(&d);
         tools.target_height = 0.0;
         let (s, note) = begin_sculpt(&mut d, &mut tools, false, &frame);
-        assert!(note.as_deref().is_some_and(|n| n.starts_with("Painting with")) || tools.eyedrop_at.is_some(), "picked, or the choice offered: {note:?}");
+        assert!(note.is_none() && tools.eyedrop_at.is_some(), "the choice offered: {note:?}");
         assert!(end_sculpt(&mut d, &tools, s.unwrap()).is_none());
         // A selection shape does nothing in 3D.
         tools.select(Tool::SelectRect);

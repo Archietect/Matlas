@@ -4552,12 +4552,50 @@ fn massif_core_name(name: &str) -> &str {
     crate::i18n::tr_name(name)
 }
 
+/// The width of `n` squares of [`crate::widgets::swatch_row`].
+fn swatches_width(n: usize) -> f32 {
+    n as f32 * 11.0 - 2.0
+}
+
+/// The map colours of the terrains Auto paint's style `key` lays (as
+/// [`massif_core::auto::AutoRules::style`]), each once, in the order of its
+/// parts; none for Follow biome, which paints as each biome asks.
+pub(crate) fn auto_style_colours(rules: &massif_core::auto::AutoRules, reg: &Registry, key: &str) -> Vec<egui::Color32> {
+    use massif_core::auto::{PaintStyle, Preset};
+    let st = match key {
+        "" => None,
+        PaintStyle::CUSTOM => Some(rules.custom.clone()),
+        s => rules.styles.iter().find(|st| st.name == s).cloned().or_else(|| Preset::by_name(s).map(|p| p.style())),
+    };
+    let Some(st) = &st else { return Vec::new() };
+    let mut seen: Vec<&str> = Vec::new();
+    for z in st.zones() {
+        if !z.is_empty() && !seen.contains(&z) {
+            seen.push(z);
+        }
+    }
+    seen.iter().filter_map(|z| reg.terrain_by_name(z)).map(|t| theme::rgb(reg.terrain(t).color)).collect()
+}
+
+/// A menu row of an Auto paint style, the colours of its terrains at its
+/// right.
+pub(crate) fn auto_style_item(ui: &mut Ui, chosen: bool, label: impl Into<egui::WidgetText>, colours: &[egui::Color32]) -> egui::Response {
+    let r = ui.selectable_label(chosen, label);
+    if !colours.is_empty() {
+        let at = egui::pos2(r.rect.right() - 8.0 - swatches_width(colours.len()), r.rect.center().y);
+        crate::widgets::swatch_row(ui.painter(), &Palette::of(ui), colours, at);
+    }
+    r
+}
+
 /// Auto paint's style: following each column's biome, or one of Massif's
 /// styles, the user's own or one made by hand, which paint the land by its
 /// shape whatever the biomes.
 fn auto_paint_style(ui: &mut Ui, tools: &mut ToolState, doc: &Document) {
     use massif_core::auto::{PaintStyle, Preset};
+    let reg = &doc.world.registry;
     let rules = &mut tools.auto;
+    let chosen_colours = auto_style_colours(rules, reg, &rules.style.clone());
     let shown = match rules.style.as_str() {
         "" => tr!("Follow biome").to_owned(),
         PaintStyle::CUSTOM => tr!("Custom").to_owned(),
@@ -4566,32 +4604,43 @@ fn auto_paint_style(ui: &mut Ui, tools: &mut ToolState, doc: &Document) {
     ui.horizontal(|ui| {
         side_label(ui, tr!("Style"));
         let width = (ui.available_width() - ui.spacing().item_spacing.x).clamp(80.0, 180.0);
+        let width = (width - if chosen_colours.is_empty() { 0.0 } else { swatches_width(chosen_colours.len()) + 8.0 }).max(80.0);
         crate::widgets::combo("auto paint style").selected_text(shown).width(width).height(360.0).truncate().show_ui(ui, |ui| {
+            // Each style with the terrains it lays, in their map colours.
+            ui.set_min_width(width + 90.0);
             if ui.selectable_label(rules.style.is_empty(), tr!("Follow biome")).clicked() {
                 rules.style.clear();
             }
             ui.separator();
             for p in Preset::ALL {
-                if ui.selectable_label(rules.style == p.name(), massif_core_name(p.name())).on_hover_text(massif_core_name(p.describe())).clicked() {
+                let colours = auto_style_colours(rules, reg, p.name());
+                if auto_style_item(ui, rules.style == p.name(), massif_core_name(p.name()), &colours).on_hover_text(massif_core_name(p.describe())).clicked() {
                     rules.style = p.name().to_owned();
                 }
             }
             if !rules.styles.is_empty() {
                 ui.separator();
                 for name in rules.styles.iter().map(|s| s.name.clone()).collect::<Vec<_>>() {
-                    if ui.selectable_label(rules.style == name, &name).clicked() {
+                    let colours = auto_style_colours(rules, reg, &name);
+                    if auto_style_item(ui, rules.style == name, &name, &colours).clicked() {
                         rules.style = name;
                     }
                 }
             }
             ui.separator();
-            if ui.selectable_label(rules.style == PaintStyle::CUSTOM, tr!("Custom")).clicked() && rules.style != PaintStyle::CUSTOM {
+            let colours = auto_style_colours(rules, reg, PaintStyle::CUSTOM);
+            if auto_style_item(ui, rules.style == PaintStyle::CUSTOM, tr!("Custom"), &colours).clicked() && rules.style != PaintStyle::CUSTOM {
                 // Made from the style shown, to change.
                 rules.custom = rules.style().unwrap_or_else(|| Preset::Temperate.style());
                 rules.custom.name = PaintStyle::CUSTOM.to_owned();
                 rules.style = PaintStyle::CUSTOM.to_owned();
             }
         });
+        // The style chosen's terrains, beside it.
+        if !chosen_colours.is_empty() {
+            let (rect, _) = ui.allocate_exact_size(vec2(swatches_width(chosen_colours.len()), 12.0), egui::Sense::hover());
+            crate::widgets::swatch_row(ui.painter(), &Palette::of(ui), &chosen_colours, egui::pos2(rect.left(), rect.center().y));
+        }
     });
     let own = rules.styles.iter().position(|s| s.name == rules.style);
     match rules.style.as_str() {

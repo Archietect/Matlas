@@ -213,6 +213,7 @@ pub fn paint_popup(ui: &mut Ui, info: &ColumnInfo, choices: &[(Paint, String, [u
     ui.set_min_width(200.0);
     ui.label(RichText::new(tr!("Paint with…")).strong());
     ui.label(RichText::new(tr!("At {x}, {z}", x = info.x, z = info.z)).size(11.0).color(pal.weak));
+    ui.label(RichText::new(tr!("The tool that paints the one chosen is taken, ready.")).size(11.0).color(pal.weak));
     ui.add_space(4.0);
     for (what, name, color) in choices {
         let clicked = ui
@@ -241,9 +242,10 @@ pub fn swatch(ui: &mut Ui, color: [u8; 3]) {
 
 /// The Info panel: the column under the cursor, all it holds, in four
 /// parts: where it is, its ground, the layers painted on it, and the
-/// measure when there is one (see `measure`).
+/// measure when there is one (see `measure`); `legend` draws the map's
+/// Legend before the measure.
 /// `note`: why the column would not show the paint of the tool in hand.
-pub fn panel(ui: &mut Ui, info: Option<&ColumnInfo>, reg: &massif_core::registry::Registry, note: Option<&str>, measure: Option<(&crate::measure::Report, bool)>) {
+pub fn panel(ui: &mut Ui, info: Option<&ColumnInfo>, reg: &massif_core::registry::Registry, note: Option<&str>, measure: Option<(&crate::measure::Report, bool)>, legend: &mut dyn FnMut(&mut Ui)) {
     use crate::panels::{hint, section};
     use crate::widgets::{row, well};
     let pal = Palette::of(ui);
@@ -330,6 +332,7 @@ pub fn panel(ui: &mut Ui, info: Option<&ColumnInfo>, reg: &massif_core::registry
             }
         }
     }
+    legend(ui);
     ui.add_space(6.0);
     section(ui, Icon::RulerDimensionLine, tr!("Measure"));
     match measure {
@@ -367,4 +370,164 @@ pub fn pick_popup(ui: &mut Ui, info: &ColumnInfo, choices: &[(Match, String, [u8
         out = Some(None);
     }
     out
+}
+
+/// What a row of the map's legend stands for. Hovered, its colour stands
+/// out on the map (see `MapStyle::solo` and `MapStyle::solo_biome`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LegendKey {
+    Terrain(u16),
+    Biome(u16),
+}
+
+/// A colour of the map's view and what it means.
+#[derive(Debug, Clone)]
+pub struct LegendRow {
+    pub key: LegendKey,
+    pub name: String,
+    pub color: [u8; 3],
+    /// Its part of what the view shows, 0 to 1.
+    pub share: f32,
+}
+
+/// How many rows the legend lists before "+N more".
+pub const LEGEND_ROWS: usize = 12;
+
+/// The colours the map's `mode` shows in `area` (west, north, east, south,
+/// in blocks), each with what it means, the most seen first: the terrains
+/// of the Terrain view, the biomes of the Biome view (the automatic ones
+/// as the view draws them). Read on a grid of at most about 160 × 160
+/// columns. `None` for a view whose colours are a scale or the game's own
+/// (Height, Slope, Relief, True Colour).
+pub fn legend(doc: &crate::doc::Document, mode: crate::map_render::MapMode, area: [f64; 4]) -> Option<Vec<LegendRow>> {
+    use crate::map_render::{AutoBiome, MapMode};
+    use massif_core::TILE_SIZE;
+    if !matches!(mode, MapMode::Terrain | MapMode::Biome) {
+        return None;
+    }
+    let dim = doc.dimension();
+    let reg = &doc.world.registry;
+    let Some((lo, hi)) = dim.bounds() else {
+        return Some(Vec::new());
+    };
+    let (mx0, mz0) = lo.origin();
+    let (mx1, mz1) = (hi.origin().0 + TILE_SIZE - 1, hi.origin().1 + TILE_SIZE - 1);
+    let x0 = (area[0].floor() as i32).max(mx0);
+    let z0 = (area[1].floor() as i32).max(mz0);
+    let x1 = (area[2].ceil() as i32).min(mx1);
+    let z1 = (area[3].ceil() as i32).min(mz1);
+    if x1 < x0 || z1 < z0 {
+        return Some(Vec::new());
+    }
+    let step = ((x1 - x0).max(z1 - z0) / 160 + 1).max(1);
+    // The first column of the grid at or past `from`.
+    let first = |start: i32, from: i32| start + (from - start + step - 1).div_euclid(step) * step;
+    let auto = AutoBiome::new(reg);
+    let sea = doc.world.meta.sea_level as f32;
+    let mut counts: std::collections::HashMap<LegendKey, u32> = std::collections::HashMap::new();
+    let mut sampler = ColumnSampler::default();
+    let (t0, t1) = (TilePos::containing(x0, z0), TilePos::containing(x1, z1));
+    for tz in t0.z..=t1.z {
+        for tx in t0.x..=t1.x {
+            let pos = TilePos::new(tx, tz);
+            let Some(stack) = TileStack::new(dim, pos, false) else {
+                continue;
+            };
+            let (ox, oz) = pos.origin();
+            let mut z = first(z0, oz.max(z0));
+            while z <= z1.min(oz + TILE_SIZE - 1) {
+                let mut x = first(x0, ox.max(x0));
+                while x <= x1.min(ox + TILE_SIZE - 1) {
+                    let s = sampler.sample(&stack, local_index(x, z));
+                    if !s.is_empty() {
+                        let key = match mode {
+                            MapMode::Biome => LegendKey::Biome(auto.resolve(reg, &s, sea)),
+                            _ => LegendKey::Terrain(s.terrain),
+                        };
+                        *counts.entry(key).or_default() += 1;
+                    }
+                    x += step;
+                }
+                z += step;
+            }
+        }
+    }
+    let total = counts.values().sum::<u32>().max(1) as f32;
+    let mut rows: Vec<LegendRow> = counts
+        .into_iter()
+        .map(|(key, n)| {
+            let (name, color) = match key {
+                LegendKey::Terrain(t) => (crate::i18n::tr_name(&reg.terrain(TerrainId(t)).name).to_owned(), reg.terrain(TerrainId(t)).color),
+                LegendKey::Biome(b) => (reg.biome(BiomeId(b)).name.clone(), reg.biome(BiomeId(b)).color),
+            };
+            LegendRow { key, name, color, share: n as f32 / total }
+        })
+        .collect();
+    rows.sort_by(|a, b| b.share.total_cmp(&a.share).then_with(|| a.name.cmp(&b.name)));
+    Some(rows)
+}
+
+/// The Info panel's Legend: what each colour of the map's view means, of
+/// what shows on screen, the most seen first; the one under the cursor
+/// marked. Returns the row hovered, to bring out on the map.
+pub fn legend_ui(ui: &mut Ui, mode: crate::map_render::MapMode, rows: Option<&[LegendRow]>, here: Option<LegendKey>) -> Option<LegendKey> {
+    use crate::panels::{hint, section};
+    use crate::widgets::{ROW_H, well};
+    let pal = Palette::of(ui);
+    section(ui, Icon::Palette, tr!("Legend"));
+    let Some(rows) = rows else {
+        hint(ui, match mode {
+            crate::map_render::MapMode::Height => tr!("Height view: under the sea in blues, low land in greens, then yellow, brown and grey as it rises, white at the top."),
+            crate::map_render::MapMode::Slope => tr!("Slope view: flat ground in green, then yellow, orange and red as it steepens, purple for the sheerest cliffs."),
+            crate::map_render::MapMode::TrueColour => tr!("True Colour view: the blocks in the colours the game gives them."),
+            _ => tr!("The Terrain and Biome views list their colours here."),
+        });
+        return None;
+    };
+    if rows.is_empty() {
+        hint(ui, tr!("Nothing of the map shows in the view."));
+        return None;
+    }
+    hint(ui, match mode {
+        crate::map_render::MapMode::Biome => tr!("The biomes on screen, the most seen first. Hover one to bring it out on the map."),
+        _ => tr!("The terrains on screen, the most seen first. Hover one to bring it out on the map."),
+    });
+    let mut hovered = None;
+    well(ui, |ui| {
+        let r = theme::frame_radius(ui, theme::GROUP_RADIUS);
+        let inset = crate::widgets::ROW_INSET;
+        for (i, row) in rows.iter().take(LEGEND_ROWS).enumerate() {
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), egui::Sense::hover());
+            if i > 0 {
+                ui.painter().hline(rect.x_range().expand(12.0), rect.top(), egui::Stroke::new(1.0, pal.border));
+            }
+            let mark = here == Some(row.key);
+            if resp.hovered() {
+                hovered = Some(row.key);
+            }
+            if mark || resp.hovered() {
+                let back = rect.expand2(vec2(12.0 - inset, -inset));
+                ui.painter().rect_filled(back, theme::nested(r, inset), pal.accent_soft);
+            }
+            let sw = egui::Rect::from_center_size(egui::pos2(rect.left() + 7.0, rect.center().y), vec2(14.0, 14.0));
+            ui.painter().rect_filled(sw, theme::MIN_RADIUS, theme::rgb(row.color));
+            ui.painter().rect_stroke(sw, theme::MIN_RADIUS, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+            let pct = if row.share >= 0.01 { format!("{:.0} %", row.share * 100.0) } else { "< 1 %".to_owned() };
+            let galley = ui.painter().layout_no_wrap(pct, egui::FontId::monospace(11.5), pal.weak);
+            let pct_at = egui::pos2(rect.right() - galley.size().x, rect.center().y - galley.size().y / 2.0);
+            let name_room = egui::Rect::from_min_max(egui::pos2(sw.right() + 8.0, rect.top()), egui::pos2(pct_at.x - 8.0, rect.bottom()));
+            ui.painter().galley(pct_at, galley, pal.weak);
+            let mut name = ui.new_child(egui::UiBuilder::new().max_rect(name_room).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            let text = RichText::new(&row.name).size(12.5);
+            name.add(egui::Label::new(if mark { text.strong() } else { text }).truncate().selectable(false));
+        }
+        if rows.len() > LEGEND_ROWS {
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), egui::Sense::hover());
+            ui.painter().hline(rect.x_range().expand(12.0), rect.top(), egui::Stroke::new(1.0, pal.border));
+            let rest: f32 = rows[LEGEND_ROWS..].iter().map(|r| r.share).sum();
+            let text = trn!("+{n} more ({value:.0} %)", "+{n} more ({value:.0} %)", n = rows.len() - LEGEND_ROWS, value = rest * 100.0);
+            ui.painter().text(egui::pos2(rect.left(), rect.center().y), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(12.0), pal.weak);
+        }
+    });
+    hovered
 }

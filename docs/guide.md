@@ -825,7 +825,7 @@ adds its terrains to the map and paints with it.
 
 ### The eyedropper
 
-The **Eyedropper** (⌥Y, in the Navigate group) picks what is under the cursor to paint with it, as WorldPainter's: a click lists, by the pointer, the terrain, the biome and each layer there; the one picked is put in hand with its tool (where there is only a terrain, it is picked at once). **Shift + click** takes the terrain, the height and the water at once, and goes back to the tool before. It works in the 3D views too. **Alt + click** with Paint terrain picks the terrain under the cursor without changing tools, and the small eyedropper beside a brush filter or a height field picks for that field alone.
+The **Eyedropper** (⌥Y, in the Navigate group) picks what is under the cursor to paint with it, as WorldPainter's: a click lists, by the pointer, the terrain, the biome and each layer there; the one picked is put in hand with its tool. The list shows even where there is only a terrain, so the tool changes only when you choose; a right-click picks nothing. **Shift + click** takes the terrain, the biome, the layers, the height and the water level at once, for every tool, and goes back to the tool before. It works in the 3D views too. **Alt + click** with Paint terrain picks the terrain under the cursor without changing tools, and the small eyedropper beside a brush filter or a height field picks for that field alone.
 
 ### Measure
 

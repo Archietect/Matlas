@@ -186,7 +186,7 @@ fn the_word_shows_on_the_map() {
                     let pal = crate::theme::Palette::of(ui);
                     egui::Frame::new().fill(pal.panel).inner_margin(12).show(ui, |ui| {
                         ui.set_width(248.0);
-                        crate::inspect::panel(ui, Some(&info), &reg, note.as_deref(), None);
+                        crate::inspect::panel(ui, Some(&info), &reg, note.as_deref(), None, &mut |_| {});
                     });
                 });
                 p.run_steps(3);

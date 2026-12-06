@@ -503,6 +503,9 @@ type UsedSet = std::sync::Arc<std::collections::HashSet<massif_core::filter::Mat
 /// The Info panel's column, read for that column under the cursor of that
 /// map.
 type Inspected = ((Option<(i32, i32)>, DocKey), Option<crate::inspect::ColumnInfo>);
+/// The Info panel's Legend and what it was read for: the map's view, the
+/// blocks it showed (west, north, east, south), the map's revision.
+type Legend = ((crate::map_render::MapMode, [i32; 4], DocKey), Option<Vec<crate::inspect::LegendRow>>);
 /// Layers ▸ Find: what is looked for, its places, the one shown.
 type Finding = (massif_core::filter::Match, Vec<(i32, i32)>, usize);
 
@@ -697,6 +700,7 @@ pub struct MassifApp {
     /// The column the Info panel shows, and what it was read for: the
     /// column, the map's revision and generation, the dimension.
     inspected: Option<Inspected>,
+    legend: Option<Legend>,
     map_center: Option<[f64; 2]>,
     /// The map editor keyboard zooming applies to: the last one used.
     active_map: Option<AreaId>,
@@ -1405,6 +1409,7 @@ impl MassifApp {
             schem: Default::default(),
             finding: None,
             inspected: None,
+            legend: None,
             map_center: None,
             active_map: None,
             jobs: Vec::new(),
@@ -3002,32 +3007,8 @@ impl MassifApp {
     fn auto_paint_dialog(ctx: &egui::Context, rules: &massif_core::auto::AutoRules, reg: &massif_core::registry::Registry, style: &mut String) -> Option<bool> {
         use massif_core::auto::{PaintStyle, Preset};
         let name = |s: &str| crate::i18n::tr_name(s).to_owned();
-        // The map colours of the terrains a style lays, each once.
-        let colours = |s: &str| -> Vec<Color32> {
-            let st = match s {
-                "" => None,
-                PaintStyle::CUSTOM => Some(rules.custom.clone()),
-                s => rules.styles.iter().find(|st| st.name == s).cloned().or_else(|| Preset::by_name(s).map(|p| p.style())),
-            };
-            let mut seen: Vec<&str> = Vec::new();
-            let Some(st) = &st else { return Vec::new() };
-            for z in st.zones() {
-                if !z.is_empty() && !seen.contains(&z) {
-                    seen.push(z);
-                }
-            }
-            seen.iter().filter_map(|z| reg.terrain_by_name(z)).map(|t| theme::rgb(reg.terrain(t).color)).collect()
-        };
         // A menu row of a style, its colours at its right.
-        let item = |ui: &mut egui::Ui, chosen: bool, label: String, key: &str| {
-            let r = ui.selectable_label(chosen, label);
-            let c = colours(key);
-            if !c.is_empty() {
-                let w = c.len() as f32 * 11.0 - 2.0;
-                crate::widgets::swatch_row(ui.painter(), &Palette::of(ui), &c, pos2(r.rect.right() - 8.0 - w, r.rect.center().y));
-            }
-            r.clicked()
-        };
+        let item = |ui: &mut egui::Ui, chosen: bool, label: String, key: &str| crate::panels::auto_style_item(ui, chosen, label, &crate::panels::auto_style_colours(rules, reg, key)).clicked();
         // The terrains of a style, each once, in the order of its parts.
         let terrains = |st: &PaintStyle| {
             let mut seen: Vec<&str> = Vec::new();
@@ -3099,7 +3080,7 @@ impl MassifApp {
             if !about.is_empty() {
                 ui.add_space(6.0);
                 // The style's colours beside what it says of itself.
-                let c = colours(style);
+                let c = crate::panels::auto_style_colours(rules, reg, style);
                 ui.horizontal_top(|ui| {
                     if !c.is_empty() {
                         let (r, _) = ui.allocate_exact_size(vec2(c.len() as f32 * 11.0 - 2.0, 15.0), egui::Sense::hover());
@@ -6405,7 +6386,39 @@ impl MassifApp {
                     let level = self.doc.active_level.min(self.doc.dimension().levels.len() - 1);
                     crate::paint_check::note_at(self.doc.dimension(), reg, level, aim, c.x, c.z)
                 });
-                scrolled(&mut cui, &mut |ui| crate::inspect::panel(ui, info, reg, note.as_deref(), measure.as_deref().map(|r| (r, drawing))));
+                // The Legend, of the map last hovered (or the first), read
+                // again when its view, what it shows or the map changes.
+                let map_id = self.active_map.filter(|id| self.maps.contains_key(id)).or_else(|| self.maps.keys().min().copied());
+                let shown = map_id.and_then(|id| self.maps.get(&id)).and_then(|v| v.visible().map(|(a, _)| (v.mode, a)));
+                if let Some((mode, area)) = shown {
+                    let key = (mode, area.map(|v| v.round() as i32), (self.doc.revision, self.doc.generation, self.doc.dim));
+                    if self.legend.as_ref().is_none_or(|(k, _)| *k != key) {
+                        self.legend = Some((key, crate::inspect::legend(&self.doc, mode, area)));
+                    }
+                }
+                let here = info.and_then(|c| match shown?.0 {
+                    crate::map_render::MapMode::Biome => c.biome.or(c.auto_biome).map(|b| crate::inspect::LegendKey::Biome(b.0)),
+                    crate::map_render::MapMode::Terrain => c.terrain.map(|t| crate::inspect::LegendKey::Terrain(t.0)),
+                    _ => None,
+                });
+                let legend = shown.and(self.legend.as_ref()).and_then(|(_, rows)| rows.as_deref());
+                let mut hovered = None;
+                scrolled(&mut cui, &mut |ui| {
+                    // After the column, before the measure.
+                    let mut legend_ui = |ui: &mut Ui| {
+                        if let Some((mode, _)) = shown {
+                            ui.add_space(6.0);
+                            hovered = crate::inspect::legend_ui(ui, mode, legend, here);
+                        }
+                    };
+                    crate::inspect::panel(ui, info, reg, note.as_deref(), measure.as_deref().map(|r| (r, drawing)), &mut legend_ui);
+                });
+                if let Some(view) = map_id.and_then(|id| self.maps.get_mut(&id))
+                    && view.legend_hover != hovered
+                {
+                    view.legend_hover = hovered;
+                    cui.ctx().request_repaint();
+                }
             }
             EditorKind::RenderView => {
                 let catalogue = self.blocks.catalogue.clone();
@@ -10081,6 +10094,9 @@ mod spawn_tests;
 #[cfg(test)]
 #[path = "paint_check_tests.rs"]
 mod paint_check_tests;
+#[cfg(test)]
+#[path = "map_legend_tests.rs"]
+mod map_legend_tests;
 #[cfg(test)]
 #[path = "structures_tests.rs"]
 mod structures_tests;

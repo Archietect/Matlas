@@ -467,6 +467,7 @@ impl Default for MapStyle {
             contours: false,
             smooth: false,
             solo: None,
+            solo_biome: None,
             highlight: None,
             light: DEFAULT_LIGHT,
             lava: false,
@@ -517,6 +518,9 @@ pub struct MapStyle {
     pub smooth: bool,
     /// Terrain shown normally while all others are faded.
     pub solo: Option<u16>,
+    /// Biome shown normally while all others are faded (a row of the Info
+    /// panel's Legend hovered).
+    pub solo_biome: Option<u16>,
     /// Level whose footprint is tinted.
     pub highlight: Option<u8>,
     /// Where the light of the shading comes from, in steps of 22.5°
@@ -1114,6 +1118,11 @@ impl<'a> Colorizer<'a> {
 
         if let Some(t) = self.style.solo
             && c.terrain != t
+        {
+            out = mix(out, [196.0, 196.0, 200.0], 0.72);
+        }
+        if let Some(b) = self.style.solo_biome
+            && self.auto.resolve(self.reg, c, self.sea) != b
         {
             out = mix(out, [196.0, 196.0, 200.0], 0.72);
         }

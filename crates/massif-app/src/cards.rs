@@ -326,8 +326,8 @@ pub fn tool_card(tool: Tool) -> Card<'static> {
             Some(Demo::AutoBiome),
         ),
         Tool::Eyedropper => card(
-            tr!("Picks what is under the cursor to paint with it: its terrain, its biome or a layer, as WorldPainter's."),
-            vec![(tr!("Click"), tr!("Choose what to paint with")), (tr!("Shift+Click"), tr!("Terrain, height and water at once"))],
+            tr!("Picks what is under the cursor to paint with it: its terrain, its biome or a layer, as WorldPainter's. The tool that paints the one chosen is taken."),
+            vec![(tr!("Click"), tr!("Choose what to paint with")), (tr!("Shift+Click"), tr!("Terrain, biome, layers, height and water at once"))],
             None,
             Some(Demo::Eyedropper),
         ),

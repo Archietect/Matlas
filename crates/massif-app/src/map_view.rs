@@ -255,6 +255,9 @@ pub struct MapView {
     /// Screen points per block.
     pub zoom: f32,
     pub mode: MapMode,
+    /// The row of the Info panel's Legend hovered: its terrain or biome
+    /// stands out, the others faded.
+    pub legend_hover: Option<crate::inspect::LegendKey>,
     pub contours: bool,
     /// Shading from the smooth heights rather than whole blocks.
     pub smooth: bool,
@@ -371,6 +374,7 @@ impl Default for MapView {
             center: [0.0, 0.0],
             zoom: 1.0,
             mode: MapMode::Terrain,
+            legend_hover: None,
             contours: true,
             smooth: false,
             grid: false,
@@ -2098,7 +2102,14 @@ impl MapView {
             mode: self.mode,
             contours: self.contours,
             smooth: self.smooth,
-            solo: solo.then_some(tools.terrain),
+            solo: match self.legend_hover {
+                Some(crate::inspect::LegendKey::Terrain(t)) if self.mode == MapMode::Terrain => Some(t),
+                _ => solo.then_some(tools.terrain),
+            },
+            solo_biome: match self.legend_hover {
+                Some(crate::inspect::LegendKey::Biome(b)) if self.mode == MapMode::Biome => Some(b),
+                _ => None,
+            },
             highlight: (doc.active_level > 0).then_some(doc.active_level.min(7) as u8),
             light,
             lava: doc.world.meta.lava,
