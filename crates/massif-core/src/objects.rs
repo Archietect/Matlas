@@ -405,7 +405,12 @@ impl ObjectDef {
     pub fn scaled(&self, scale: f32, name: &str) -> ObjectDef {
         let scale = scale.clamp(0.1, 4.0);
         let old = self.size.map(|s| s as usize);
-        let new = self.size.map(|s| ((s as f32 * scale).round() as usize).max(1));
+        let mut new = self.size.map(|s| ((s as f32 * scale).round() as usize).max(1));
+        // What lies under the anchor (a grown tree's roots) stays under it:
+        // the part under it and the part over it are scaled apart.
+        let ay = self.anchor[1] as usize;
+        let ay2 = if ay > 0 { ((ay as f32 * scale).round() as usize).max(1) } else { 0 };
+        new[1] = ay2 + (((old[1] - ay) as f32 * scale).round() as usize).max(1);
         let rank = |k: u16| -> u8 {
             let state = self.palette.get(k as usize).map_or("", |s| s.as_str());
             match state {
@@ -416,8 +421,13 @@ impl ObjectDef {
             }
         };
         let span = |n: usize, axis: usize| -> (usize, usize) {
-            let a = ((n as f32 / scale).floor() as usize).min(old[axis] - 1);
-            let b = (((n + 1) as f32 / scale).floor() as usize).clamp(a + 1, old[axis]);
+            if axis == 1 && n < ay2 {
+                let a = n * ay / ay2;
+                return (a, ((n + 1) * ay / ay2).max(a + 1));
+            }
+            let (n, base) = if axis == 1 { (n - ay2, ay) } else { (n, 0) };
+            let a = (base + (n as f32 / scale).floor() as usize).min(old[axis] - 1);
+            let b = (base + ((n + 1) as f32 / scale).floor() as usize).clamp(a + 1, old[axis]);
             (a, b)
         };
         let mut blocks = vec![0u16; new[0] * new[1] * new[2]];
@@ -445,6 +455,7 @@ impl ObjectDef {
         }
         let mut def = ObjectDef::new(name, new.map(|s| s as u16), self.palette.clone(), blocks);
         def.anchor = std::array::from_fn(|k| ((self.anchor[k] as f32 * scale).floor() as u16).min(new[k] as u16 - 1));
+        def.anchor[1] = ay2 as u16;
         def.source = self.source.clone();
         def.rules = self.rules.clone();
         def

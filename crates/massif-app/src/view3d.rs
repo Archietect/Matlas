@@ -263,6 +263,7 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
     let area = massif_core::BlockRect::new(x0, z0, x0 + w as i32, z0 + d as i32);
     let mat = Materializer::new(reg, s.seed, dim.min_y).with_smooth(&smooth_settings());
     let mut placed = Vec::new();
+    let mut stacks: HashMap<TilePos, TileStack> = HashMap::new();
     for t in area.expand(max_reach(reg)).tiles().filter(|_| objects) {
         let Some(stack) = TileStack::from_above(dim, t, false) else { continue };
         for p in tile_placements(reg, &mat, s.seed as u64, s.lava, &stack, t) {
@@ -270,13 +271,19 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
                 placed.push(p);
             }
         }
+        stacks.insert(t, stack);
     }
+    // The top of the ground of a column, as the export sees it.
+    let ground_top = |x: i32, z: i32| stacks.get(&TilePos::containing(x, z)).and_then(|st| st.spans_top(local_index(x, z))).map(|top| top.y1);
     placed.sort_unstable_by_key(|p| (p.layer, p.x, p.z));
     let mut blocks: Vec<Vec<(i32, [u8; 3], u16)>> = vec![Vec::new(); w * d];
     for p in &placed {
         let def = &reg.objects[p.object as usize];
         let base = bases.get(p.object as usize).copied().unwrap_or(0);
         let [bw, bh, bl] = def.size.map(|v| v as i32);
+        // A grown tree's roots and root ground, under its foot, go into the
+        // ground only, as in the export: none where a slope falls away.
+        let foot = if def.source == massif_core::treegen::SOURCE { def.anchor[1] as i32 } else { 0 };
         for bz in 0..bl {
             for bx in 0..bw {
                 let (x, y, z) = p.world(def, bx, 0, bz);
@@ -284,10 +291,11 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
                 if i < 0 || j < 0 || i >= w as i32 || j >= d as i32 {
                     continue;
                 }
+                let top = if foot > 0 { ground_top(x, z) } else { None };
                 let column = &mut blocks[j as usize * w + i as usize];
                 for by in 0..bh {
                     let k = def.at(bx as usize, by as usize, bz as usize);
-                    if k != 0 {
+                    if k != 0 && (by >= foot || top.is_some_and(|t| y + by < t)) {
                         column.push((y + by, def.color(k), material(base + k as u32)));
                     }
                 }

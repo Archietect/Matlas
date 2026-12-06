@@ -338,3 +338,65 @@ fn the_maps_sides() {
         }
     }
 }
+
+/// Grown spruces on a slope, with the game's textures (MASSIF_SNAPSHOT_DIR):
+/// their roots and root ground hold to the ground, with nothing hanging
+/// in the air where the slope falls away, and no leaves at their feet.
+#[test]
+fn grown_trees_on_a_slope() {
+    use massif_core::brush::{Brush, BrushShape, Profile};
+    use massif_core::history::History;
+    use massif_core::treegen::{TreePreset, grow};
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) else { return };
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else { return };
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() })).unwrap();
+    let Some(Ok(vanilla)) = massif_assets::load_newest() else {
+        eprintln!("Minecraft is not installed here: skipping");
+        return;
+    };
+    let mut w = generate(&GenParams { tiles_x: 8, tiles_z: 8, landform: Landform::Hills, seed: 11, ..GenParams::default() });
+    // Spruces of the generator, whole and as Tree sizes makes them smaller.
+    let mut ids = Vec::new();
+    for seed in 1..4 {
+        let mut p = TreePreset::Spruce.params();
+        p.seed = seed;
+        p.height = 16.0;
+        let t = grow(&p, "Spruce");
+        for def in [t.scaled(0.66, "Spruce (small)"), t] {
+            ids.push(w.registry.objects.len() as u32);
+            w.registry.objects.push(def);
+        }
+    }
+    let mut def = massif_core::objects::ObjectLayerDef::new("Spruces", &ids, &w.registry);
+    def.spacing = 7;
+    def.density = 1.0;
+    def.soil_only = false;
+    let layer = w.registry.add_object_layer(def);
+    // The steepest ground near the middle of the map.
+    let dim = &w.dims[0];
+    let (lo, hi) = dim.bounds().unwrap();
+    let (cx, cz) = ((lo.x + hi.x + 1) * TILE_SIZE / 2, (lo.z + hi.z + 1) * TILE_SIZE / 2);
+    let mut best = (0.0, cx, cz);
+    for x in (cx - 120..cx + 120).step_by(4) {
+        for z in (cz - 120..cz + 120).step_by(4) {
+            let h = ground(dim, x, z);
+            let slope = (ground(dim, x + 4, z) - ground(dim, x - 4, z)).abs().max((ground(dim, x, z + 4) - ground(dim, x, z - 4)).abs());
+            if slope > best.0 && slope < 9.0 && h > w.meta.sea_level as f64 + 2.0 {
+                best = (slope, x, z);
+            }
+        }
+    }
+    let (_, fx, fz) = best;
+    let brush = Brush { shape: BrushShape::Circle, radius: 22.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+    let mut h = History::default();
+    h.begin("spruces", 0);
+    massif_core::ops::paint_objects(&mut h.edit(&mut w, 0), &brush, fx as f32, fz as f32, layer, 1);
+    h.commit();
+    let mut sc = scene(&device, &queue, "slope", w, &vanilla, Some((fx, fz)));
+    for (k, yaw) in [0.65f32, 2.2, 3.8].into_iter().enumerate() {
+        let camera = Camera { target: sc.focus, yaw, pitch: NEAR.0, distance: NEAR.1 * 1.4 };
+        let (wd, ht, rgba) = sc.draw(&camera, [1600, 1000], true, true, true, false).0.unwrap();
+        image::save_buffer(dir.join(format!("spruces-slope-{k}.png")), &rgba, wd, ht, image::ColorType::Rgba8).unwrap();
+    }
+}
