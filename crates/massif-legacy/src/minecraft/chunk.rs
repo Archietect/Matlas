@@ -86,12 +86,19 @@ enum StateEntry {
         props: Option<BTreeMap<String, Value>>,
     },
     Short(String),
+    /// A block without properties in a palette that holds some with: since
+    /// 1.21.5 a list of mixed tags wraps each one that is not a compound in
+    /// a compound, under an empty name.
+    Wrapped {
+        #[serde(rename = "")]
+        name: String,
+    },
 }
 
 impl StateEntry {
     fn state(&self) -> String {
         match self {
-            StateEntry::Short(s) => massif_core::objects::canonical(s),
+            StateEntry::Short(s) | StateEntry::Wrapped { name: s } => massif_core::objects::canonical(s),
             StateEntry::Full { name, props } => {
                 let name = if name.contains(':') { name.clone() } else { format!("minecraft:{name}") };
                 match props {
@@ -447,5 +454,26 @@ mod tests {
         let longs: Vec<i64> = longs.into_iter().map(|l| l as i64).collect();
         unpack(&longs, 5, 4096, &mut out);
         assert_eq!(&out[..], &values[..]);
+    }
+
+    /// A palette of 26.3 with blocks with and without properties: those
+    /// without come wrapped, `{"": "minecraft:stone"}`, and were read as
+    /// damage, which left most of a real world out of its import.
+    #[test]
+    fn a_palette_of_mixed_entries_reads() {
+        use fastnbt::Value;
+        let c = |kv: Vec<(&str, Value)>| Value::Compound(kv.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+        let s = |t: &str| Value::String(t.into());
+        // Stone everywhere but the first block, lichen (4 bits a block).
+        let mut data = vec![0i64; 256];
+        data[0] = 1;
+        let palette = vec![c(vec![("", s("minecraft:stone"))]), c(vec![("id", s("minecraft:glow_lichen")), ("properties", c(vec![("up", s("true")), ("waterlogged", s("false"))]))])];
+        let section = c(vec![("Y", Value::Byte(0)), ("block_states", c(vec![("palette", Value::List(palette)), ("data", Value::LongArray(fastnbt::LongArray::new(data)))]))]);
+        let root = c(vec![("DataVersion", Value::Int(5023)), ("xPos", Value::Int(-68)), ("zPos", Value::Int(-40)), ("Status", s("minecraft:full")), ("sections", Value::List(vec![section]))]);
+        let nbt = fastnbt::to_bytes(&root).unwrap();
+        let d = decode(&nbt, &|_, _| None, &|n| n.to_string()).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(d.states, ["minecraft:stone", "minecraft:glow_lichen[up=true,waterlogged=false]"]);
+        let blocks = d.section(0).unwrap();
+        assert_eq!((blocks.get(0), blocks.get(1)), (1, 0));
     }
 }

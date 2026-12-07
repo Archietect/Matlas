@@ -617,6 +617,8 @@ struct RegionOut {
     chunks: usize,
     unfinished: usize,
     damaged: usize,
+    /// Where the first damaged chunk is, and why it could not be read.
+    why: Option<String>,
     /// Chunks whose blocks above the ground were left out, past
     /// [`MAX_SCULPTED`].
     over: usize,
@@ -686,9 +688,13 @@ impl<'a> Access<'a> {
 
 fn region_work(file: &RegionFile, ctx: &Ctx) -> RegionOut {
     let mut out = RegionOut::default();
-    let Ok(region) = region::Region::open(file) else {
-        out.damaged += 1;
-        return out;
+    let region = match region::Region::open(file) {
+        Ok(r) => r,
+        Err(e) => {
+            out.damaged += 1;
+            out.why = Some(format!("region {}, {}: {e}", file.x, file.z));
+            return out;
+        }
     };
     let opts = ctx.opts;
     let (min_y, max_y) = (opts.min_y, opts.max_y);
@@ -720,8 +726,9 @@ fn region_work(file: &RegionFile, ctx: &Ctx) -> RegionOut {
             let nbt = match region.chunk(cx, cz) {
                 Ok(Some(n)) => n,
                 Ok(None) => continue,
-                Err(_) => {
+                Err(e) => {
                     out.damaged += 1;
+                    out.why.get_or_insert_with(|| format!("chunk {wx}, {wz}: {e}"));
                     continue;
                 }
             };
@@ -731,8 +738,9 @@ fn region_work(file: &RegionFile, ctx: &Ctx) -> RegionOut {
                     out.unfinished += 1;
                     continue;
                 }
-                Err(ChunkError::Damaged(_)) => {
+                Err(ChunkError::Damaged(e)) => {
                     out.damaged += 1;
+                    out.why.get_or_insert_with(|| format!("chunk {wx}, {wz}: {e}"));
                     continue;
                 }
             };
@@ -1257,6 +1265,7 @@ pub fn import(world: &McWorld, opts: &Options, progress: Option<&ImportProgress>
     let mut dimension = Dimension::new(opts.dimension, opts.min_y, opts.max_y);
     let mut report = ImportReport { name: world.name.clone(), platform: world.version.as_ref().map(|v| format!("Minecraft {v}")), minecraft: true, ..Default::default() };
     let (mut chunks, mut unfinished, mut damaged, mut voxels, mut over) = (0, 0, 0, 0usize, 0usize);
+    let mut why = None;
     let mut versions: BTreeMap<i32, usize> = BTreeMap::new();
     let mut sculpted = Vec::new();
     let ground = dimension.ground_mut();
@@ -1266,6 +1275,7 @@ pub fn import(world: &McWorld, opts: &Options, progress: Option<&ImportProgress>
         chunks += out.chunks;
         unfinished += out.unfinished;
         damaged += out.damaged;
+        why = why.or(out.why);
         over += out.over;
         for (v, n) in out.versions {
             *versions.entry(v).or_default() += n;
@@ -1327,7 +1337,7 @@ pub fn import(world: &McWorld, opts: &Options, progress: Option<&ImportProgress>
         report.skipped_dimensions.push(format!("what stands above the ground in {over} chunks: a map holds at most {MAX_SCULPTED} sculpted chunks (import a smaller area to keep it all, or its trees as layers)"));
     }
     if damaged > 0 {
-        report.skipped_dimensions.push(format!("{damaged} damaged chunks"));
+        report.skipped_dimensions.push(format!("{damaged} damaged chunks (the first, {})", why.unwrap_or_default()));
     }
     if let Some((&dv, _)) = versions.iter().max_by_key(|v| v.1)
         && report.platform.is_none()
