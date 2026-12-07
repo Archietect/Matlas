@@ -31,6 +31,7 @@ mod gradient_ui;
 mod zones_ui;
 mod graphics;
 mod finder;
+mod game_link;
 mod graph_kit;
 mod help;
 mod home;

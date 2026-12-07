@@ -323,6 +323,14 @@ struct AccessState {
     zoom: Option<f32>,
 }
 
+/// A view of the map, the one where Massif looks (see `game_link::Pov`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PovFrom {
+    Map(AreaId),
+    View3d(AreaId),
+    Sculpt3d,
+}
+
 /// An action that replaces or closes the document, run once unsaved changes
 /// are dealt with.
 #[derive(Debug, Clone)]
@@ -341,6 +349,9 @@ enum Pending {
     OpenPoint { world: std::sync::Arc<massif_core::World>, name: String, read_only: bool },
     /// A Minecraft world imported as the options say.
     ImportMinecraft(Box<(massif_legacy::minecraft::McWorld, massif_legacy::minecraft::Options)>),
+    /// The land around a Minecraft player, imported for the game that asked
+    /// for it (see `game_link`).
+    LinkGame(Box<(massif_legacy::minecraft::McWorld, crate::game_link::Link)>),
     Quit,
 }
 
@@ -709,6 +720,12 @@ pub struct MassifApp {
     /// The options of the WorldPainter import under way, used once it is
     /// read.
     wp_import: Option<WpImportOptions>,
+    /// The Minecraft game that opened Massif on its land, which each change
+    /// of the map is sent to (see `game_link`).
+    game_link: Option<crate::game_link::Link>,
+    /// The view the pointer was last over: where Massif looks, for the game
+    /// linked.
+    pov_from: Option<PovFrom>,
     /// The generation of a map just imported whose covers of layers are to
     /// be made the ground's own once the mods are read.
     ground_after_import: Option<u64>,
@@ -959,6 +976,12 @@ impl MassifApp {
             app.pack_inbox.push(path.clone());
             app.has_map = false;
             app.open_home(Page::NewMap);
+        } else if let Some(path) = open.as_ref().filter(|p| crate::game_link::is_request(p)) {
+            // Opened by Minecraft on the land around its player: the home
+            // screen while it is read.
+            app.has_map = false;
+            app.open_home(Page::NewMap);
+            app.link_game(&cc.egui_ctx, path.clone());
         } else if let Some(path) = open {
             app.jobs.push(Job::open(&cc.egui_ctx, path));
         } else {
@@ -1415,6 +1438,8 @@ impl MassifApp {
             jobs: Vec::new(),
             dialog: None,
             wp_import: None,
+            game_link: None,
+            pov_from: None,
             ground_after_import: None,
             autosave: crate::autosave::Autosave::off(),
             autosave_opening: None,
@@ -3892,6 +3917,123 @@ impl MassifApp {
 
     // ------------------------------------------------------------ actions --
 
+    /// Minecraft asks for the land around its player (`file`, see
+    /// `game_link`): imported, then exported untouched for the game to
+    /// compare what is sent with. The map as last sent is in the game
+    /// already: replaced without asking to save it.
+    fn link_game(&mut self, ctx: &egui::Context, file: PathBuf) {
+        let request = match crate::game_link::Request::read(&file) {
+            Ok(request) => request,
+            Err(e) => return self.say(ctx, tr!("Could not read what Minecraft asks for: {e}", e), true, None),
+        };
+        let world = match massif_legacy::minecraft::scan(std::slice::from_ref(&request.world)) {
+            Ok(world) => world,
+            Err(e) => return self.say(ctx, tr!("Could not import {file}: {e}", file = jobs::display_name(&request.world), e), true, None),
+        };
+        // G pressed in the game: Massif comes forward, on the land asked for.
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        let sent = self.game_link.as_ref().and_then(|l| l.sent) == Some((self.doc.generation, self.doc.revision));
+        let pending = Pending::LinkGame(Box::new((world, crate::game_link::Link::new(file, request))));
+        if sent && self.dialog.is_none() {
+            self.run(ctx, pending);
+        } else {
+            self.request(ctx, pending);
+        }
+    }
+
+    /// What the exports for the game linked write with: the blocks of the
+    /// mods read and the extensions' hooks, as the export dialog has them.
+    fn game_export_options(&self) -> ExportOptions {
+        ExportOptions {
+            mod_blocks: crate::blocks::mod_block_ids(self.blocks.catalogue.as_deref()),
+            families: crate::blocks::block_families(self.blocks.catalogue.as_deref()),
+            hooks: crate::workshop::export_hooks(&self.settings.extensions_off),
+            ..ExportOptions::default()
+        }
+    }
+
+    /// The game linked, when the map shown is the land it sent: another map
+    /// opened since is never sent to it.
+    fn linked_game(&self) -> Option<&crate::game_link::Link> {
+        self.game_link.as_ref().filter(|l| !l.importing && l.sent.is_some_and(|(generation, _)| generation == self.doc.generation))
+    }
+
+    /// While a game is linked, each change of the map goes to it once the
+    /// map rests a moment (a stroke done, a run of edits over): exported,
+    /// and the game shows what differs from the land it sent. One send at a
+    /// time; changes made meanwhile go with the next.
+    fn stream_to_game(&mut self, ctx: &egui::Context) {
+        const REST: std::time::Duration = std::time::Duration::from_millis(250);
+        if self.linked_game().is_none() || ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        let revision = self.doc.revision;
+        let Some(link) = &mut self.game_link else { return };
+        if link.sending || link.sent.is_some_and(|(_, r)| r == revision) {
+            return;
+        }
+        match link.seen {
+            Some((r, at)) if r == revision && at.elapsed() >= REST => {}
+            Some((r, _)) if r == revision => return ctx.request_repaint_after(REST),
+            _ => {
+                link.seen = Some((revision, std::time::Instant::now()));
+                return ctx.request_repaint_after(REST);
+            }
+        }
+        let base = self.game_export_options();
+        let Some(link) = &mut self.game_link else { return };
+        let options = match link.request.export_options(&self.doc.world, base) {
+            Ok(options) => options,
+            Err(e) => {
+                // Said once: not again until the map changes.
+                link.sent = Some((self.doc.generation, revision));
+                return self.say(ctx, e, true, None);
+            }
+        };
+        let (dir, tell) = link.next_send();
+        link.sent = Some((self.doc.generation, revision));
+        link.sending = true;
+        let snapshot = self.doc.world.snapshot();
+        self.jobs.push(Job::send_to_game(ctx, snapshot, dir, options, tell));
+    }
+
+    /// Where Massif looks, from the view the pointer was last over: above
+    /// the middle of a 2D map as high as a camera seeing all it shows (at
+    /// most 320 blocks over the ground there), or a 3D view's camera; the
+    /// block under the pointer is what it looks at.
+    fn game_pov(&self) -> Option<crate::game_link::Pov> {
+        let ground = |x: f64, z: f64| crate::tools::probe(&self.doc, x.floor() as i32, z.floor() as i32).map(|p| p.height as f64);
+        let pointed = |or: [f64; 3]| self.hover.and_then(|(x, z)| ground(x as f64 + 0.5, z as f64 + 0.5).map(|y| [x as f64 + 0.5, y, z as f64 + 0.5])).unwrap_or(or);
+        let camera = |v: &View3d| crate::game_link::Pov { eye: v.camera.eye(), target: pointed(v.camera.target), area: None };
+        match self.pov_from? {
+            PovFrom::Map(id) => {
+                let view = self.maps.get(&id)?;
+                let ([x0, z0, x1, z1], _) = view.visible()?;
+                let [x, z] = view.center;
+                let y = ground(x, z).unwrap_or(self.doc.world.meta.sea_level as f64);
+                let eye = [x, y + ((x1 - x0).max(z1 - z0) * 0.6).clamp(16.0, 320.0), z];
+                Some(crate::game_link::Pov { eye, target: pointed([x, y, z]), area: Some([x0, z0, x1, z1]) })
+            }
+            PovFrom::View3d(id) => match self.slots3d.get(&id).copied().unwrap_or(0) {
+                0 => Some(camera(&self.view3d)),
+                k => self.extra3d.get(k - 1).map(camera),
+            },
+            PovFrom::Sculpt3d => Some(camera(&self.sculpt3d)),
+        }
+    }
+
+    /// While a game is linked, where Massif looks goes to it as it moves.
+    fn show_view_to_game(&mut self, ctx: &egui::Context) {
+        let Some(link) = self.linked_game() else { return };
+        if let Some(wait) = link.view_wait() {
+            return ctx.request_repaint_after(wait);
+        }
+        let pov = self.game_pov();
+        if let (Some(link), Some(pov)) = (&mut self.game_link, pov) {
+            ctx.request_repaint_after(link.show(pov));
+        }
+    }
+
     fn request(&mut self, ctx: &egui::Context, pending: Pending) {
         if self.doc.is_modified() {
             self.dialog = Some(Dialog::Unsaved(pending));
@@ -3906,6 +4048,12 @@ impl MassifApp {
             Pending::ImportMinecraft(what) => {
                 let (world, opts) = *what;
                 self.jobs.push(Job::import_minecraft(ctx, world, opts));
+            }
+            Pending::LinkGame(what) => {
+                let (world, mut link) = *what;
+                link.importing = true;
+                self.jobs.push(Job::link_game(ctx, world, link.request.clone(), link.base(), self.game_export_options()));
+                self.game_link = Some(link);
             }
             Pending::Open(path) => {
                 let path = path.or_else(|| {
@@ -4219,13 +4367,7 @@ impl MassifApp {
             self.say(ctx, tr!("Undid a change to the graph"), false, None);
             return;
         }
-        if let Some(label) = self.doc.undo() {
-            self.say(ctx, tr!("Undid {label}", label), false, None);
-            self.map_cache.invalidate_all();
-            self.view3d.invalidate_all();
-            self.sculpt3d.invalidate_all();
-            self.extra3d.iter_mut().for_each(View3d::invalidate_all);
-        }
+        self.map_history(ctx, false);
     }
 
     fn redo(&mut self, ctx: &egui::Context) {
@@ -4237,8 +4379,15 @@ impl MassifApp {
             self.say(ctx, tr!("Redid a change to the graph"), false, None);
             return;
         }
-        if let Some(label) = self.doc.redo() {
-            self.say(ctx, tr!("Redid {label}", label), false, None);
+        self.map_history(ctx, true);
+    }
+
+    /// The map's own undo or redo, also asked by the game linked (its Undo
+    /// and Redo): the change then goes to the game as any other.
+    fn map_history(&mut self, ctx: &egui::Context, redo: bool) {
+        let said = if redo { self.doc.redo().map(|label| tr!("Redid {label}", label)) } else { self.doc.undo().map(|label| tr!("Undid {label}", label)) };
+        if let Some(said) = said {
+            self.say(ctx, said, false, None);
             self.map_cache.invalidate_all();
             self.view3d.invalidate_all();
             self.sculpt3d.invalidate_all();
@@ -4308,6 +4457,15 @@ impl MassifApp {
             // into this one.
             let other_map = job.map.is_some_and(|g| g != self.doc.generation);
             let meanwhile = if other_map { tr!("another map was opened meanwhile") } else { tr!("the map changed meanwhile") };
+            // The land of the game linked never came: nothing to send it.
+            if job.kind == jobs::JobKind::Import && matches!(outcome, Outcome::Failed(_) | Outcome::Cancelled) && self.game_link.as_ref().is_some_and(|l| l.importing) {
+                self.game_link = None;
+            }
+            if job.kind == jobs::JobKind::Export
+                && let Some(link) = &mut self.game_link
+            {
+                link.sending = false;
+            }
             match outcome {
                 Outcome::World { world, path, note } => {
                     self.next_generation += 1;
@@ -4388,6 +4546,9 @@ impl MassifApp {
                     self.task_done(ctx, Cue::Ready, tr!("Export done"), &msg, secs);
                     self.say(ctx, msg, false, Some(dir));
                 }
+                Outcome::Sent { stats } => {
+                    self.say(ctx, tr!("Sent to Minecraft in {as_secs_f32:.1} s", as_secs_f32 = stats.elapsed.as_secs_f32()), false, None);
+                }
                 Outcome::Failed(message) => {
                     if job.kind == jobs::JobKind::Structure {
                         self.tools.structure.rt.done(None, Some(message.clone()));
@@ -4410,6 +4571,16 @@ impl MassifApp {
                     self.has_map = true;
                     if !source.is_dir() {
                         self.remember(source.clone());
+                    }
+                    // The land around a player, for the game linked: sent as
+                    // it is, and no report to read each time G is pressed.
+                    if let Some(link) = self.game_link.as_mut().filter(|l| l.importing) {
+                        link.importing = false;
+                        link.sent = Some((self.doc.generation, self.doc.revision));
+                        let msg = tr!("Opened the land around the player in {display_name} in {secs:.1} s: the changes you make show in Minecraft as you make them", display_name = jobs::display_name(&source), secs);
+                        self.task_done(ctx, Cue::Ready, tr!("Import done"), &msg, secs);
+                        self.say(ctx, msg, false, None);
+                        continue;
                     }
                     let msg = tr!("Imported {display_name} in {secs:.1} s: {summary}. See File ▸ Import Report…", display_name = jobs::display_name(&source), summary = report.summary(), secs);
                     self.task_done(ctx, Cue::Ready, tr!("Import done"), &msg, secs);
@@ -6142,6 +6313,7 @@ impl MassifApp {
                 let pan_key = !cui.ctx().egui_wants_keyboard_input() && cui.input(|i| crate::keymap::held(i, crate::keymap::Action::Pan));
                 if cui.input(|i| i.pointer.hover_pos()).is_some_and(|p| content.contains(p)) {
                     self.active_map = Some(id);
+                    self.pov_from = Some(PovFrom::Map(id));
                 }
                 let overlay = self.versions.overlay(cui.ctx(), &self.doc);
                 let shows_3d = self.layout.current().root.shows(EditorKind::View3d);
@@ -6171,6 +6343,9 @@ impl MassifApp {
             EditorKind::View3d => {
                 // Opened on a map it has not built: what the 2D map read of
                 // its tiles, for a first look at once.
+                if cui.input(|i| i.pointer.hover_pos()).is_some_and(|p| content.contains(p)) {
+                    self.pov_from = Some(PovFrom::View3d(id));
+                }
                 let k = self.slots3d.get(&id).copied().unwrap_or(0);
                 let view = match k {
                     0 => &mut self.view3d,
@@ -6194,6 +6369,9 @@ impl MassifApp {
                 }
             }
             EditorKind::Sculpt3d => {
+                if cui.input(|i| i.pointer.hover_pos()).is_some_and(|p| content.contains(p)) {
+                    self.pov_from = Some(PovFrom::Sculpt3d);
+                }
                 let called = egui::Frame::new()
                     .inner_margin(egui::Margin::symmetric(8, 6))
                     .show(&mut cui, |ui| panels::sculpt_toolbar(ui, &mut self.tools, &mut self.brushes, &self.doc.world.registry));
@@ -8740,12 +8918,33 @@ impl MassifApp {
         // A map or a world the Finder asks to open (the first of them).
         let (packs, maps): (Vec<PathBuf>, Vec<PathBuf>) = crate::finder::take().into_iter().partition(|p| crate::pack_share::is_pack_file(p));
         self.pack_inbox.extend(packs);
-        if let Some(path) = maps.into_iter().find(|p| {
+        if let Some(path) = maps.iter().find(|p| crate::game_link::is_request(p)) {
+            self.link_game(&ctx, path.clone());
+        } else if let Some(path) = maps.into_iter().find(|p| {
             let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             ext == massif_format::EXTENSION || ext == "world"
         }) {
             self.request(&ctx, Pending::Open(Some(path)));
         }
+        // The game linked asking again (G pressed in it): the land around
+        // the player now.
+        if let Some(link) = &mut self.game_link {
+            // shortcut: wakes once a second while linked to see the request even with Massif in the background; a watcher thread if that ever costs.
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            if !link.importing
+                && let Some((file, _)) = link.poll()
+            {
+                self.link_game(&ctx, file);
+            }
+        }
+        // The game's Undo and Redo: steps of the map's history, read even
+        // while its land comes in, so that none is taken to the next map.
+        let steps = self.game_link.as_mut().map_or(0, |l| l.history_steps());
+        if steps != 0 && self.linked_game().is_some() {
+            (0..steps.unsigned_abs()).for_each(|_| self.map_history(&ctx, steps < 0));
+        }
+        self.stream_to_game(&ctx);
+        self.show_view_to_game(&ctx);
         // Objects dropped on the window: a layer of their own.
         if self.home.is_none() {
             let packs: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| crate::pack_share::is_pack_file(p)).collect());

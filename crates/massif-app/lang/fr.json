@@ -4370,5 +4370,10 @@
  "Nether ruined portal": "Portail en ruine du Nether",
  "Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.": "Absent de Minecraft {version}, le jeu choisi dans Blocs : arrivé avec la {since}.",
  "Not in Minecraft {version}, the game chosen in Blocks.": "Absent de Minecraft {version}, le jeu choisi dans Blocs.",
- "Well rated": "Bien notés"
+ "Well rated": "Bien notés",
+ "Massif cannot write worlds for Minecraft {version}": "Massif ne sait pas écrire de mondes pour Minecraft {version}",
+ "Sending to Minecraft": "Envoi vers Minecraft",
+ "Could not read what Minecraft asks for: {e}": "Impossible de lire la demande de Minecraft : {e}",
+ "Opened the land around the player in {display_name} in {secs:.1} s: the changes you make show in Minecraft as you make them": "Terrain autour du joueur de {display_name} ouvert en {secs:.1} s : vos changements apparaissent dans Minecraft au fur et à mesure",
+ "Sent to Minecraft in {as_secs_f32:.1} s": "Envoyé vers Minecraft en {as_secs_f32:.1} s"
 }

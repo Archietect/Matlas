@@ -39,6 +39,9 @@ Behind the home screen is the background chosen in **Settings ▸ Appearance ▸
 - Plants, snow and carpets as ground covers; ground of mixed blocks as terrains mixing them; biomes; caves and the underground as sculpted chunks (much memory).
 Each column gets the height of its ground, its top block as terrain (a terrain of the map with that block on top, or a new one in the **Imported** group), its water or lava, and its biome. The import report lists what came in, the terrains made and the blocks left out.
 
+## Live in Minecraft
+With Massif's mod for Fabric (Minecraft 26.3), **G** in a singleplayer world opens Massif on the 528 × 528 blocks around the player, and every change you make to the map shows in the game once the stroke is done: blocks, biomes, structures, water. Only what you changed is written, nothing else of the world. In the game, G shows the link: **Live** writes each change at once (**Undo** and **Redo** step Massif's history, as its Ctrl+Z does), **Preview** shows changes to the player only until **Apply** or **Discard**, **New area here** moves Massif to where the player stands. The game also shows Massif's eye, a sphere bearing the player's name: where the view you last pointed at looks from, an arrow to the block under the pointer, and on the 2D map the outline of what it shows. When the map's height goes past the game's, the world takes it once rejoined. See `docs/minecraft-link.md`.
+
 ## Saving and exporting
 - `⌘S` saves the map as a `.massif` file. The Finder and Explorer show the map as the file's picture.
 - `⌘E` exports to Minecraft: the saves folder, the world's name, the version of the game, its border and data packs; in **Rules**, the game mode, the difficulty and the world rules.
