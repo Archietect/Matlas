@@ -699,7 +699,8 @@ pub fn backends() -> wgpu::Backends {
     // On Windows, OpenGL is left out unless WGPU_BACKEND asks for it: looking
     // for an OpenGL adapter loads the card maker's OpenGL driver, and AMD's
     // (atio6axx.dll) can crash in it before Direct3D 12 or Vulkan is even
-    // tried. Every card Massif can draw with has one of those two there.
+    // tried. A card with neither in hardware (an Intel HD 4600, say) only
+    // finds Windows' software renderer there: OpenGL is then tried first.
     let all = if cfg!(windows) { wgpu::Backends::PRIMARY } else { wgpu::Backends::PRIMARY | wgpu::Backends::GL };
     if let Some(asked) = std::env::var_os("WGPU_BACKEND") {
         let asked = asked.to_string_lossy();
@@ -719,7 +720,7 @@ pub fn backends() -> wgpu::Backends {
     }
     let aside = set_aside_apis();
     if aside.is_empty() {
-        return all;
+        return with_gl_fallback(all);
     }
     let names = aside.iter().map(|api| api_name(*api)).collect::<Vec<_>>().join(", ");
     let left: Vec<&str> = apis().iter().filter(|api| !aside.contains(api)).map(|api| api_name(*api)).collect();
@@ -729,7 +730,7 @@ pub fn backends() -> wgpu::Backends {
         if let Some(path) = set_aside_path() {
             let _ = std::fs::remove_file(path);
         }
-        return all;
+        return with_gl_fallback(all);
     }
     step(&format!("{names} set aside on this computer (in graphics.txt): drawing with {}", left.join(" or ")));
     let mut allowed = all;
@@ -740,7 +741,30 @@ pub fn backends() -> wgpu::Backends {
         // Windows' Direct3D 12 and Vulkan both set aside: OpenGL, last.
         allowed = wgpu::Backends::GL;
     }
-    allowed
+    with_gl_fallback(allowed)
+}
+
+/// On Windows, `backends` with OpenGL added when Direct3D 12 and Vulkan
+/// only find the software renderer (Microsoft Basic Render Driver), or no
+/// card at all: an old Intel card draws far faster with its OpenGL driver.
+/// AMD cards, whose OpenGL driver can crash, always have a hardware
+/// Direct3D 12 adapter and never come here.
+fn with_gl_fallback(backends: wgpu::Backends) -> wgpu::Backends {
+    if !cfg!(windows) || backends.contains(wgpu::Backends::GL) || set_aside_apis().contains(&wgpu::Backend::Gl) {
+        return backends;
+    }
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+    let kinds: Vec<wgpu::DeviceType> = pollster::block_on(instance.enumerate_adapters(backends)).iter().map(|a| a.get_info().device_type).collect();
+    if !needs_gl(&kinds) {
+        return backends;
+    }
+    step(if kinds.is_empty() { "no Direct3D 12 or Vulkan card found: trying OpenGL too" } else { "Direct3D 12 and Vulkan only offer the software renderer: trying OpenGL before it" });
+    backends | wgpu::Backends::GL
+}
+
+/// Whether the adapters found (their kinds) are only software ones, or none.
+fn needs_gl(kinds: &[wgpu::DeviceType]) -> bool {
+    kinds.iter().all(|k| *k == wgpu::DeviceType::Cpu)
 }
 
 /// The graphics APIs a `WGPU_BACKEND` value names: `dx12`, `"dx12"`,
@@ -1280,6 +1304,19 @@ mod tests {
         assert_eq!(busy(), Some((Busy::WaitingForImage, 7, 1234)));
         BUSY_SINCE.store(0, Ordering::SeqCst);
         assert_eq!(busy(), None, "between frames the main thread waits for the system");
+    }
+
+    #[test]
+    fn opengl_is_tried_when_only_the_software_renderer_is_found() {
+        use wgpu::DeviceType::{Cpu, DiscreteGpu, IntegratedGpu};
+        assert!(needs_gl(&[]));
+        assert!(needs_gl(&[Cpu]));
+        assert!(needs_gl(&[Cpu, Cpu]));
+        assert!(!needs_gl(&[Cpu, IntegratedGpu]));
+        assert!(!needs_gl(&[DiscreteGpu]));
+        // Once added, a hardware OpenGL adapter is picked before the software one.
+        let found = [(Cpu, wgpu::Backend::Dx12, true), (IntegratedGpu, wgpu::Backend::Gl, true)];
+        assert_eq!(pick_adapter(&found, wgpu::PowerPreference::None), Some(1));
     }
 
     #[test]
