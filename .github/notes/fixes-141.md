@@ -3,3 +3,6 @@ When Direct3D 12 and Vulkan only find Windows' software renderer (Microsoft Basi
 
 **Noise blocks keep their columns**
 In Paint terrain ▸ Noise, every block's share is as wide as the others' whatever its name, and the bin to take one out always shows, even in a narrow panel.
+
+**Smoothing a riverbank no longer floods it**
+Smoothing land next to a river or lake above the sea no longer spreads rectangles of water onto the shore: land that was dry stays dry, and a bank smoothed down stops at the water's level instead of standing under it.
