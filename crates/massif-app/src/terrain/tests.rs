@@ -1712,7 +1712,15 @@ fn the_viewer_settings_are_in_one_place() {
     assert!(!h.state().look.sides, "Sides released: the surface alone");
 }
 
+/// The CPU time this process has used: not measured on Windows, which has
+/// no getrusage (the tests would not link).
+#[cfg(not(unix))]
+fn cpu() -> f64 {
+    0.0
+}
+
 /// The CPU time this process has used, user and system, in seconds.
+#[cfg(unix)]
 fn cpu() -> f64 {
     #[repr(C)]
     struct Timeval {
