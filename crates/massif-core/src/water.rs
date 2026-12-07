@@ -575,7 +575,8 @@ fn grid_of(dim: &Dimension, rect: crate::coords::BlockRect, cols: &[Option<Colum
     let y1 = (top_water + 2).min(dim.max_y);
     // Water runs down to the lowest land, or the lowest water's surface.
     let lowest = cols.iter().flatten().map(|c| c.water.last().map_or_else(|| c.solid.last().map_or(dim.min_y, |s| s.1), |w| w.1 - 1)).min()?.min(floor);
-    let y0 = (lowest - 1).max(y1 - 192).max(dim.min_y);
+    // `lowest` is `i32::MIN` where water has nothing under the air beside it: it falls to the bottom.
+    let y0 = lowest.saturating_sub(1).max(y1 - 192).max(dim.min_y);
     let ny = (y1 - y0) as usize;
     let mut g = Grid::new(rect.x0, y0, rect.z0, n, ny, nd);
     let layer = n * nd;
@@ -1120,6 +1121,20 @@ mod tests {
         assert!(s.over_land > 0, "{s:?}");
         let s = settle_tile(&world.dims[0], TilePos::new(0, 0), true);
         assert_eq!(s.unsettled, 0, "{s:?}");
+    }
+
+    /// Water beside a block with nothing under it (an overhang over a cave
+    /// open to the bottom, in a world brought in from Minecraft) falls to
+    /// the bottom of the world: its box reaches down 192 blocks, where it
+    /// overflowed and stopped the export.
+    #[test]
+    fn water_beside_a_block_over_nothing_falls_to_the_bottom() {
+        let dim = Dimension::new(DimensionKind::Overworld, -64, 320);
+        let pool = Column { solid: vec![(-64, 60)], water: vec![(60, 64)] };
+        let overhang = Column { solid: vec![(62, 100)], water: Vec::new() };
+        let (g, edges) = grid_of(&dim, BlockRect::new(0, 0, 2, 1), &[Some(pool), Some(overhang)]).expect("water that can run");
+        assert_eq!((g.y0, g.ny), (-64, 130));
+        assert!(!edges.is_empty());
     }
 
     /// A tile whose water level lies under its ground everywhere (as some
