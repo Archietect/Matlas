@@ -1,3 +1,0 @@
-**A legend for the map's colours, Auto paint's styles in colour, a clearer Eyedropper**
-
-The Info panel has a Legend: in the Terrain and Biome views it lists the terrains or biomes on screen with their colours and shares, the most seen first, marks the one under the cursor, and pointing at a row brings it out on the map; the Height, Slope and True Colour views say how their colours read. Auto paint's Style menu shows each style's terrains in their map colours, and the style chosen shows them beside the menu. The Eyedropper always lists what it can pick, even a lone terrain, so the tool in hand no longer switches to Paint terrain on a plain click; a right-click picks nothing, and Tool Settings says in one line what a click and a Shift-click take.

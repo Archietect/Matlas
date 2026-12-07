@@ -2,6 +2,65 @@ Massif is a map editor for Minecraft Java worlds in the spirit of WorldPainter, 
 
 ## New in 1.4.1
 
+**An updated package's composite is the one you add**
+
+After a Workshop package is updated, the Node Library adds its new version of a composite, with any settings the update brought, even when the document holds a copy of the older one. That copy used to be taken for the new one whenever its nodes were the same, so a setting added by the update, such as Caldera's Eye, did not show. The nodes already placed keep their own copy.
+
+
+**Node-graph cards show their picture**
+
+A node-graph package that names a cover picture now shows it on its Workshop card, cropped across the card's right and fading into it; Caldera, Coastal Cliffs, Fjords and River Deltas show a view of their own terrain. A package without a picture keeps the drawing of three nodes.
+
+
+**Package pictures fill their frame**
+
+A package's pictures in the Workshop now show in a frame of their own shape instead of a 16:9 one, so pictures of another ratio, such as the node graphs' 16:10 views, no longer leave grey bands on their sides.
+
+
+**Node-graph cards in full picture**
+
+A node-graph package with a picture now shows it across its whole Workshop card, behind a gradient from the card's colour that keeps the title, chips and buttons legible on the left and lets the picture show whole on the right.
+
+
+**Palette packs show their palettes**
+
+A node-graph package made only of SatMap palettes, such as Winter Colours, now shows them on its Workshop card: a column for each palette, side by side, its colours sharing the column's height, in place of a drawing of nodes.
+
+
+**Grown trees have roots**
+
+Every grown tree now has roots that fit its trunk: a thin birch, acacia or dead tree gets one to four logs lying at its foot instead of a bare pole coming out of the grass, and thick trunks keep their flare with roots spreading from it. The roots dip into the ground, so a tree on a slope holds to it instead of floating on one side, and the ground at its foot turns to rooted and coarse dirt. Conifers keep shallow roots, and palms only a small bulb. Grow the trees again (Grow trees…) to get the new roots in a layer made before.
+
+
+**A legend for the map's colours, Auto paint's styles in colour, a clearer Eyedropper**
+
+The Info panel has a Legend: in the Terrain and Biome views it lists the terrains or biomes on screen with their colours and shares, the most seen first, marks the one under the cursor, and pointing at a row brings it out on the map; the Height, Slope and True Colour views say how their colours read. Auto paint's Style menu shows each style's terrains in their map colours, and the style chosen shows them beside the menu. The Eyedropper always lists what it can pick, even a lone terrain, so the tool in hand no longer switches to Paint terrain on a plain click; a right-click picks nothing, and Tool Settings says in one line what a click and a Shift-click take.
+
+
+**Grown trees' roots in the 3D view and in smaller sizes**
+
+The 3D view now shows a grown tree's roots and root ground as the export lays them: only in the ground, so nothing hangs in the air at the foot of a tree on a slope. The bushes and small trees Tree sizes makes from grown trees keep their roots under the ground too, instead of standing on a layer of dirt.
+
+
+**Grown trees are survival friendly at first**
+
+Grow trees… now starts with **Survival friendly** on, for every kind of tree: the trees it grows are made of logs and leaves only, with no fences, walls, stairs or slabs, so players can cut them down as the game's own. Turn it off for the fuller look. Trees already in a map stay as they were grown.
+
+
+**Older Intel cards on Windows draw with OpenGL, not the software renderer**
+
+When Direct3D 12 and Vulkan only find Windows' software renderer (Microsoft Basic Render Driver), as on an Intel HD 4600, Massif now tries the card's OpenGL driver first, instead of drawing at a couple of frames a second. Cards with a Direct3D 12 driver, AMD's among them, are not affected.
+
+
+**Noise blocks keep their columns**
+
+In Paint terrain ▸ Noise, every block's share is as wide as the others' whatever its name, and the bin to take one out always shows, even in a narrow panel.
+
+
+**Smoothing a riverbank no longer floods it**
+
+Smoothing land next to a river or lake above the sea no longer spreads rectangles of water onto the shore: land that was dry stays dry, and a bank smoothed down stops at the water's level instead of standing under it.
+
 ## New in 1.4.0
 
 **Eight new examples to start from, with pictures**: the bottom of the Terrain Generator's Library, Quick start, now shows each example as a card with its picture, its name and what it shows, grouped by kind of landscape (mountains, deserts, coasts and seas, rivers, journeys). The examples are new: an alpine massif worn by its rivers and glaciers, canyon country, dunes and mesas, a coastal continent, a volcanic island, a tropical archipelago, a river valley with its lakes, and the Showcase A–Z strip. Each is laid out in frames, one a step, with notes saying what each step does, and gives the map its height, water, colours and biomes; they replace the earlier eight, several of which were a single node.
