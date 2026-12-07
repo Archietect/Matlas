@@ -2912,7 +2912,13 @@ fn pattern_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
     let (mut moved, mut remove, mut replace) = (None, None, None);
     {
         let reg = &doc.world.registry;
-        let name_w = (ui.available_width() * 0.36).clamp(64.0, 120.0);
+        // Fixed columns, the same in every row: the icon, the name, the
+        // share taking what is left, and the bin, always inside the panel.
+        let gap = ui.spacing().item_spacing.x;
+        let bin = ui.spacing().interact_size.y.clamp(22.0, 26.0);
+        let row_w = ui.available_width();
+        let name_w = (row_w * 0.36).clamp(48.0, 120.0);
+        let share_w = (row_w - 22.0 - name_w - bin - 3.0 * gap - 1.0).max(44.0);
         for k in 0..ps.terrains.len() {
             let name = ps.terrains[k].0.clone();
             let terrain = reg.terrain_by_name(&name);
@@ -2949,7 +2955,7 @@ fn pattern_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
                     let mut share = ps.share(k);
                     let field = ui.add(
                         crate::widgets::Field::new(&mut share, 0.0..=1.0)
-                            .width((ui.available_width() - 26.0).max(60.0))
+                            .width(share_w)
                             .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
                             .custom_parser(crate::widgets::parse_percent),
                     );
@@ -5776,6 +5782,40 @@ pub fn empty_area(ui: &mut Ui, shown: &HashSet<EditorKind>, developer: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Noise blocks in a narrow panel: every row's share is as wide as
+    /// the others', and each bin stays inside the panel, whatever the
+    /// names. Rendered with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn noise_block_rows_keep_their_columns() {
+        use egui_kittest::kittest::Queryable;
+        struct S {
+            tools: ToolState,
+            doc: Document,
+            blocks: BlockLibrary,
+        }
+        let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 1, tiles_z: 1, ..Default::default() });
+        let mut tools = ToolState::default();
+        tools.pattern.terrains = vec![("Grass".into(), 2.0), ("Mossy cobblestone".into(), 1.0), ("A name far too long for the panel".into(), 1.0), ("Sand".into(), 0.5)];
+        let state = S { tools, doc: Document::new(world, None, 1), blocks: BlockLibrary::default() };
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(230.0, 900.0)).with_accessibility_check(false).wgpu().build_ui_state(
+            |ui, s: &mut S| {
+                crate::theme::install(ui.ctx());
+                egui::Frame::new().fill(crate::theme::Palette::of(ui).panel).inner_margin(8).show(ui, |ui| pattern_settings(ui, &mut s.tools, &mut s.doc, &mut s.blocks));
+            },
+            state,
+        );
+        h.run_steps(3);
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
+            h.render().unwrap().save(dir.join("noise-blocks-narrow.png")).unwrap();
+        }
+        let bins: Vec<egui::Rect> = h.query_all_by_label("Take it out").map(|n| n.rect()).collect();
+        assert_eq!(bins.len(), 4);
+        for b in &bins {
+            assert!(b.right() <= 231.5, "a bin out of the window: {b:?}");
+            assert!((b.left() - bins[0].left()).abs() < 0.5, "bins not in one column: {bins:?}");
+        }
+    }
 
     /// Saving a Noise preset: the name field takes typing as soon as the
     /// menu opens, Enter saves it, Escape leaves without saving. Rendered
