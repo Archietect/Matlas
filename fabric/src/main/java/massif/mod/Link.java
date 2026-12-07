@@ -1,0 +1,154 @@
+package massif.mod;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
+import java.util.stream.Stream;
+
+/**
+ * The folder the game and Massif share ({@code massif-link} in the game's folder): the request the game writes
+ * when G is pressed, and {@code sent.json}, which Massif writes each time it has exported a change of its map.
+ * Both are written whole, moved into place, so neither side ever reads half a file.
+ */
+final class Link {
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+	/** The land around the player, asked of Massif. {@code area} is in chunks, {@code [x0, z0, x1, z1]} inclusive. */
+	record Request(long seq, String world, String dimension, int[] area, String version) {}
+
+	/** A change of Massif's map, exported to {@code sent}; {@code base} is the land as first imported. */
+	record Sent(long seq, long n, Path base, Path sent) {}
+
+	/**
+	 * Where Massif looks, in blocks: its eye (above the middle of its 2D map, or a 3D view's camera), the point it
+	 * looks at (the block under its pointer), and what its 2D map shows, {@code [x0, z0, x1, z1]}, or null.
+	 */
+	record View(double[] eye, double[] target, double[] area) {}
+
+	/** Massif says where it looks at least every 2 s: older, it is gone. */
+	static final long VIEW_ALIVE = 5000;
+
+	final Path dir;
+	private long viewTime;
+	private View view;
+
+	Link(Path dir) {
+		this.dir = dir;
+	}
+
+	Path requestFile() {
+		return dir.resolve("request.massiflink");
+	}
+
+	/** Writes the request, and removes the folders of the ones before. */
+	void write(Request request) throws IOException {
+		Files.createDirectories(dir);
+		try (Stream<Path> old = Files.list(dir)) {
+			for (Path p : old.filter(p -> p.getFileName().toString().matches("(base|sent)-\\d+(-\\d+)?")).toList()) delete(p);
+		}
+		Files.deleteIfExists(dir.resolve("sent.json"));
+		writeWhole(requestFile(), GSON.toJson(request));
+	}
+
+	/** What Massif last told of, or null. */
+	Sent sent() {
+		Path file = dir.resolve("sent.json");
+		if (!Files.isRegularFile(file)) return null;
+		try {
+			JsonObject o = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+			return new Sent(o.get("seq").getAsLong(), o.get("n").getAsLong(), Path.of(o.get("base").getAsString()), Path.of(o.get("sent").getAsString()));
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
+	/** The player's Undo and Redo, for Massif to step its map's history: {@code back} counts the undos less the redos asked for the request {@code seq}. */
+	void history(long seq, long back) throws IOException {
+		JsonObject o = new JsonObject();
+		o.addProperty("seq", seq);
+		o.addProperty("back", back);
+		writeWhole(dir.resolve("history.json"), GSON.toJson(o));
+	}
+
+	/** Where Massif looks, read again only once Massif wrote it again; null once Massif has not said for a while. */
+	View view() {
+		try {
+			long time = Files.getLastModifiedTime(dir.resolve("view.json")).toMillis();
+			if (System.currentTimeMillis() - time > VIEW_ALIVE) return null;
+			if (time != viewTime) {
+				View v = GSON.fromJson(Files.readString(dir.resolve("view.json")), View.class);
+				view = v != null && v.eye() != null && v.eye().length == 3 && v.target() != null && v.target().length == 3 ? v : null;
+				viewTime = time;
+			}
+			return view;
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
+	static void writeWhole(Path file, String text) throws IOException {
+		Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+		Files.writeString(tmp, text);
+		Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+	}
+
+	static void delete(Path p) throws IOException {
+		if (!Files.exists(p)) return;
+		try (Stream<Path> all = Files.walk(p)) {
+			for (Path q : all.sorted(Comparator.reverseOrder()).toList()) Files.delete(q);
+		}
+	}
+
+	/** Copies a folder over another, which is removed first. */
+	static void copy(Path from, Path to) throws IOException {
+		delete(to);
+		try (Stream<Path> all = Files.walk(from)) {
+			for (Path p : all.toList()) {
+				Path q = to.resolve(from.relativize(p).toString());
+				if (Files.isDirectory(p)) Files.createDirectories(q);
+				else Files.copy(p, q);
+			}
+		}
+	}
+
+	/** Massif's executable: {@code MASSIF_EXE}, or the one chosen before ({@code config/massif.json}); null if neither. */
+	static Path massif(Path config) {
+		String env = System.getenv("MASSIF_EXE");
+		if (env != null && !env.isBlank()) return Path.of(env);
+		try {
+			JsonObject o = JsonParser.parseString(Files.readString(config.resolve("massif.json"))).getAsJsonObject();
+			Path p = Path.of(o.get("massif").getAsString());
+			return Files.isRegularFile(p) ? p : null;
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
+	/** The system's own file picker (the game has none, and no AWT): Massif's executable picked, or null. Blocks. */
+	static Path pickMassif() throws IOException, InterruptedException {
+		String os = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT);
+		String[] command = os.contains("win")
+			? new String[] {"powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = 'Massif'; $d.Filter = 'Massif|*.exe'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }"}
+			: os.contains("mac") ? new String[] {"osascript", "-e", "POSIX path of (choose application with prompt \"Massif\")"} : new String[] {"zenity", "--file-selection", "--title=Massif"};
+		Process p = new ProcessBuilder(command).redirectErrorStream(true).start();
+		String out = new String(p.getInputStream().readAllBytes()).trim();
+		if (p.waitFor() != 0 || out.isEmpty()) return null;
+		Path picked = Path.of(out);
+		// A Mac app is a folder: its executable is inside.
+		Path inApp = picked.resolve("Contents/MacOS/Massif");
+		return Files.isRegularFile(inApp) ? inApp : picked;
+	}
+
+	static void chooseMassif(Path config, Path exe) throws IOException {
+		JsonObject o = new JsonObject();
+		o.addProperty("massif", exe.toString());
+		Files.createDirectories(config);
+		writeWhole(config.resolve("massif.json"), GSON.toJson(o));
+	}
+}

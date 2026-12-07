@@ -1,0 +1,72 @@
+package massif.mod;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonParser;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.LongStream;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class LinkTest {
+	@Test
+	void a_request_replaces_the_last_one_and_a_send_is_read(@TempDir Path dir) throws Exception {
+		Link link = new Link(dir);
+		Files.createDirectories(dir.resolve("base-1/region"));
+		Files.createDirectories(dir.resolve("sent-1-2"));
+		Files.writeString(dir.resolve("sent.json"), "{}");
+		link.write(new Link.Request(7, "C:/saves/New World", "overworld", new int[] {-16, -16, 16, 16}, "26.3"));
+		// The folders of the request before are gone, and so is what Massif told of it.
+		assertFalse(Files.exists(dir.resolve("base-1")));
+		assertFalse(Files.exists(dir.resolve("sent-1-2")));
+		assertNull(link.sent());
+		var request = JsonParser.parseString(Files.readString(link.requestFile())).getAsJsonObject();
+		assertEquals(7, request.get("seq").getAsLong());
+		assertEquals("[-16,-16,16,16]", request.get("area").toString());
+		// As Massif writes it (game_link.rs).
+		Files.writeString(dir.resolve("sent.json"), "{\"seq\": 7, \"n\": 3, \"base\": \"C:\\\\link\\\\base-7\", \"sent\": \"C:\\\\link\\\\sent-7-3\"}");
+		Link.Sent sent = link.sent();
+		assertEquals(3, sent.n());
+		assertEquals(Path.of("C:\\link\\sent-7-3"), sent.sent());
+		Files.writeString(dir.resolve("sent.json"), "{\"seq\": 7, \"n\"");
+		assertNull(link.sent());
+	}
+
+	@Test
+	void where_massif_looks_is_read_until_it_goes_quiet(@TempDir Path dir) throws Exception {
+		Link link = new Link(dir);
+		assertNull(link.view());
+		// As Massif writes it (game_link.rs): a 3D view's camera has no area.
+		Path file = dir.resolve("view.json");
+		Files.writeString(file, "{\"eye\":[-800.5,300.0,-400.5],\"target\":[-790.5,70.0,-380.5],\"area\":[-1000.0,-600.0,-600.0,-200.0]}");
+		Link.View view = link.view();
+		assertEquals(300.0, view.eye()[1]);
+		assertEquals(-200.0, view.area()[3]);
+		Files.writeString(file, "{\"eye\":[1.0,2.0,3.0],\"target\":[4.0,5.0,6.0],\"area\":null}");
+		Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 1000));
+		assertNull(link.view().area());
+		// Not said again for a while: Massif is gone.
+		Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - Link.VIEW_ALIVE - 1000));
+		assertNull(link.view());
+	}
+
+	@Test
+	void changes_are_boxed_by_column_then_by_chunk() {
+		List<AABB> one = Bridge.boxes(new long[] {BlockPos.asLong(5, 70, -3), BlockPos.asLong(5, 64, -3), BlockPos.asLong(5, 66, -3)});
+		assertEquals(List.of(new AABB(5, 64, -3, 6, 71, -2)), one);
+		// More columns than are drawn one by one: a box a chunk.
+		long[] many = LongStream.range(0, 80 * 80).map(i -> BlockPos.asLong((int) (i % 80), 60 + (int) (i % 3), (int) (i / 80) - 40)).toArray();
+		List<AABB> chunks = Bridge.boxes(many);
+		assertEquals(6 * 5, chunks.size());
+		assertTrue(chunks.contains(new AABB(0, 60, -48, 16, 63, -32)));
+		assertEquals(64, chunks.stream().mapToDouble(b -> b.minX).max().orElseThrow());
+		assertEquals(32, chunks.stream().mapToDouble(b -> b.minZ).max().orElseThrow());
+	}
+}

@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"id": "massif",
+	"version": "${version}",
+	"name": "Massif",
+	"description": "Massif's map editor in the game: press G for the god view, paint the land around you from above with Massif's brushes, and apply it to the world.",
+	"license": "GPL-3.0-or-later",
+	"contact": {
+		"sources": "https://github.com/M-U-C-K-A/Massif"
+	},
+	"environment": "client",
+	"entrypoints": {
+		"client": ["massif.mod.MassifClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

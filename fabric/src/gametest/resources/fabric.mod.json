@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "massif-gametest",
+	"version": "1.0.0",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-client-gametest": ["massif.mod.BridgeClientGameTest"]
+	},
+	"depends": {
+		"massif": "*"
+	}
+}
