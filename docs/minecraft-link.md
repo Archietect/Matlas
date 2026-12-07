@@ -1,25 +1,45 @@
 # Live in Minecraft
 
-Massif's mod for Fabric links a singleplayer world with Massif: press **G** in the game, Massif opens on the land around you, and what you change in Massif shows in the game as you make it. Sculpt, paint terrains and biomes, place structures, flood a valley: the world takes it once the stroke is done, about half a second later, without exporting anything yourself.
+Massif's mod for Fabric links a Minecraft world with Massif, in singleplayer or on a server: press **G** in the game, Massif opens on the land around you, and what you change in Massif shows in the game as you make it. Sculpt, paint terrains and biomes, place structures, flood a valley: the world takes it once the stroke is done, about half a second later, without exporting anything yourself.
 
 ## Setting it up
 
-1. Install the mod (`fabric/`, built with `gradlew build`; the jar is in `fabric/build/libs`) with Fabric API, for Minecraft 26.3.
-2. Open a singleplayer world and press **G** (Options ▸ Controls ▸ Key Binds ▸ Massif to change it).
+1. Install the mod (`fabric/`, built with `gradlew build`; the jar is in `fabric/build/libs`) with Fabric API, for Minecraft 26.3: in your game, and on the server too to link on a server.
+2. Open a world and press **G** (Options ▸ Controls ▸ Key Binds ▸ Massif to change it).
 3. The first time, the game asks where Massif is: **Find Massif…** and pick `Massif.exe` (on a Mac, `Massif.app`). It is kept in `config/massif.json`; setting `MASSIF_EXE` does the same.
 
 Massif opens in its own window on the 33 × 33 chunks around you (528 × 528 blocks), read as **File ▸ Import Minecraft World…** reads them, with what stands on the ground and the underground kept block for block. Keep both windows side by side: the game keeps running while you work in Massif (its pause on lost focus is off while linked, and back as it was once you leave the world).
 
 ## What G shows
 
-- **Mode: Live**: each change made in Massif is written into the world at once, and outlined in green for a few seconds. **Undo** and **Redo** step Massif's own history, as Ctrl+Z and Ctrl+Y in Massif do, and the world follows: the game and Massif keep one history. With Massif closed, **Undo** puts back the last change written (the last 50 are kept).
-- **Mode: Preview**: Massif's changes are shown to you only, outlined in blue, and the world keeps its blocks: walk around them, then **Apply** writes them into the world (one change to undo), **Discard** shows the world as it is again. Going back to Live applies them.
+- **Mode: Live**: each change made in Massif is written into the world at once, and outlined in your colour for a few seconds, for everyone there. **Undo** and **Redo** step Massif's own history, as Ctrl+Z and Ctrl+Y in Massif do, and the world follows: the game and Massif keep one history. With Massif closed, **Undo** puts back your last change written, from the world's build log, and **Redo** writes it again.
+- **Mode: Preview**: Massif's changes are shown to you only, outlined in your colour, and the world keeps its blocks: walk around them, then **Apply** writes them into the world (one change to undo), **Discard** shows the world as it is again. Going back to Live applies them.
 - **New area here**: Massif moves to the land around where you stand now. The map in Massif is replaced without asking when everything in it was sent to the game.
+- **Admin…**, for admins only: the build log and who may link (see Admins below).
 - G again, or **Back to game**, closes the screen; the link stays.
+
+## On a server
+
+The mod works on a multiplayer server as in singleplayer, once it is installed on the server too (with Fabric API) and in each player's game. Each player runs Massif on their own computer:
+
+- **G** asks the server for the land around you. It comes in batches (the status says how many chunks are in), is written into a world of its own in your game's `massif-link` folder, and Massif opens on it.
+- What you change in Massif goes to the server, which writes it into the world. Everyone sees it outlined in **your colour**: each player gets one of their own the first time they link, and keeps it.
+- **Preview** stays yours alone until you apply it, as in singleplayer.
+- **Undo** and **Redo**: while Massif is open, they step Massif's own history, and what comes of it is written as any change. Once Massif is closed, they take back your last change, or write again the last you took back, from the server's log.
+- A server's height is its admins' to change: a map made taller in Massif comes in up to the world's height, and the screen says so.
+
+## Admins
+
+Operators of the server (level 2 and above), and the host of a singleplayer or LAN world, are its admins: they may always link with Massif, and G shows them **Admin…**:
+
+- **Build log**: every change written from Massif, newest first: when, who (in their colour), how many blocks and chunks of biomes. **Shown: everyone** picks one player at a time. **Undo** takes a change back, **Redo** writes it again. A block comes back only where the world still holds what that change wrote (for a redo, what it replaced), so what others built since stays. The player's Massif no longer matches the world there until they press **New area here**.
+- **Players**: everyone who has linked with Massif, in their colour. Each is **Allowed**, **Denied** or **Default**, which follows **Players not decided for** at the top (denied until an admin allows them). An admin is always allowed.
+
+Who may link, the colours and the log are kept in the world's folder, `massif/journal.json`, with what each change replaced and wrote in `massif/log/<id>.nbt`: the last 1,000 changes. The server's own log names each change, undo and choice as it is made.
 
 ## Massif's eye
 
-While linked, the game shows where you look in Massif: an orange sphere bearing your name, its two eyes turned to what Massif looks at, and an arrow to the block under Massif's pointer. On the 2D map, the eye stands above the middle of the view, as high as a camera seeing all of it (up to 320 blocks over the ground), and the outline of what the map shows lies on the land, with lines from the eye to its corners. In a 3D view, or Sculpt 3D, the eye is the view's camera, walking included. It follows the view the pointer was last over, and glides as you pan, zoom and turn. It grows with the distance, so it stays in sight from afar, and its name shows through the land. Massif closed, it is gone after a few seconds.
+While linked, the game shows where you look in Massif: a sphere in your colour bearing your name, its two eyes turned to what Massif looks at, and an arrow to the block under Massif's pointer. On the 2D map, the eye stands above the middle of the view, as high as a camera seeing all of it (up to 320 blocks over the ground), and the outline of what the map shows lies on the land, with lines from the eye to its corners. In a 3D view, or Sculpt 3D, the eye is the view's camera, walking included. It follows the view the pointer was last over, and glides as you pan, zoom and turn. It grows with the distance, so it stays in sight from afar, and its name shows through the land. Massif closed, it is gone after a few seconds.
 
 ## What comes into the world
 
@@ -31,13 +51,14 @@ Only what Massif changed. Massif exports the land as it first read it, then the 
 
 ## Limits
 
-- Singleplayer only, and the Overworld, the Nether and the End as the player stands in them.
+- The Overworld, the Nether and the End as the player stands in them.
+- On a server, the other players do not see your Massif's eye, and a taller map does not change the server's height.
 - A chest, a sign or another block that holds data comes in empty.
 - In Preview, chunks the game unloads and loads again (far away and back) show the world's blocks until the next change.
 - Biomes are not part of the preview: they come with Apply. A new height is taken by the world in either mode, once rejoined.
 
 ## How it works
 
-The game and Massif share a folder, `massif-link` in the game's folder. **G** saves the world, writes `request.massiflink` there (the world's folder, the dimension, the chunks around the player and the game's version) and opens Massif on it, or a Massif linked already sees the file change. Massif imports the area, exports it untouched to `base-<seq>`, and from then on exports the map to `sent-<seq>-<n>` each time it rests after a change, writing `sent.json` to name it. The game compares each send with the one before (the first with the base): the sections whose blocks or biomes differ are read, and only the blocks that differ are written, on the server's thread. The game's Undo and Redo write `history.json` (`seq`, and `back`: the undos less the redos asked), and Massif steps its map's history by the difference; the change then goes to the game as any other. Massif also writes `view.json` as its view moves (ten times a second at most, and every two seconds besides): the eye, the point looked at and the blocks the 2D map shows; the game draws the eye from it, and takes Massif for gone once it is five seconds old. See `crates/massif-app/src/game_link.rs` and `fabric/src/main/java/massif/mod/`.
+The game and Massif share a folder, `massif-link` in the game's folder. **G** asks the server (in singleplayer, the game's own) for the chunks around the player, if the player may link; it sends them 32 at a time, as the world holds them, without their light, and the game writes them as region files of a world of their own, `world-<seq>`, with a `level.dat` naming the game's version and its height. The game then writes `request.massiflink` (that world's folder, the dimension, the chunks and the game's version) and opens Massif on it, or a Massif linked already sees the file change. Massif imports the area, exports it untouched to `base-<seq>`, and from then on exports the map to `sent-<seq>-<n>` each time it rests after a change, writing `sent.json` to name it. The game compares each send with the one before (the first with the base): the sections whose blocks or biomes differ are read, and only the blocks that differ go to the server, in parts of 500,000. The server checks again that the player may link, keeps what lies in the chunks it sent and within the world's height, writes it on its thread, and logs the change with what each block was and became (`massif/` in the world's folder), for Undo and Redo from the log. The game's Undo and Redo write `history.json` (`seq`, and `back`: the undos less the redos asked), and Massif steps its map's history by the difference; the change then goes to the game as any other. Massif also writes `view.json` as its view moves (ten times a second at most, and every two seconds besides): the eye, the point looked at and the blocks the 2D map shows; the game draws the eye from it, and takes Massif for gone once it is five seconds old. See `crates/massif-app/src/game_link.rs` and `fabric/src/main/java/massif/mod/`.
 
-`fabric/src/gametest` drives a real client: it writes sends as Massif does and checks Live, Undo, Preview and Apply. With `MASSIF_CLI` (and `MASSIF_JAR`, the game's jar) set, it also has Massif's command line import the world and export it: exported as it is, it must change nothing, and a desert pyramid placed by Massif must come in. `gradlew runClient` opens this repository's Massif (`target/debug`).
+`fabric/src/gametest` drives a real client: it writes sends as Massif does and checks Live, Undo, Preview and Apply, then on a dedicated server a player refused, an operator's change logged in their colour, an admin's undo from the log, a player denied, and what is kept in the world. With `MASSIF_CLI` (and `MASSIF_JAR`, the game's jar) set, it also has Massif's command line import the world and export it: exported as it is, it must change nothing, and a desert pyramid placed by Massif must come in. `gradlew runClient` opens this repository's Massif (`target/debug`).

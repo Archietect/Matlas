@@ -46,11 +46,11 @@ final class Link {
 		return dir.resolve("request.massiflink");
 	}
 
-	/** Writes the request, and removes the folders of the ones before. */
+	/** Writes the request, and removes the folders of the ones before: the land the server sent ({@code world-<seq>}), and Massif's exports of it. */
 	void write(Request request) throws IOException {
 		Files.createDirectories(dir);
 		try (Stream<Path> old = Files.list(dir)) {
-			for (Path p : old.filter(p -> p.getFileName().toString().matches("(base|sent)-\\d+(-\\d+)?")).toList()) delete(p);
+			for (Path p : old.filter(p -> p.getFileName().toString().matches("(base|sent|world)-\\d+(-\\d+)?") && !p.getFileName().toString().equals("world-" + request.seq())).toList()) delete(p);
 		}
 		Files.deleteIfExists(dir.resolve("sent.json"));
 		writeWhole(requestFile(), GSON.toJson(request));

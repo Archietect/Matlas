@@ -1,6 +1,7 @@
 package massif.mod;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,20 +28,34 @@ public final class WorldBridge {
 	 * items. The world takes the blocks exactly as Massif has them.
 	 */
 	static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_ALL_SIDEEFFECTS;
+	private static final int COLUMNS = 4096;
 
 	private WorldBridge() {}
 
-	/** What a write replaced, to put it back: blocks, and the biomes of the sections it changed. */
-	public record Written(long[] pos, BlockState[] was, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomesWere) {
+	/** What a write replaced and what it wrote, to undo and redo it: blocks, and the biomes of the sections it changed. */
+	public record Written(long[] pos, BlockState[] was, BlockState[] now, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomesWere, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomesNow) {
 		public int blocks() {
 			return pos.length;
+		}
+
+		/** A change written in parts, as one: the parts hold different blocks, and the biomes come with the last. */
+		static Written concat(List<Written> parts) {
+			if (parts.size() == 1) return parts.getFirst();
+			long[] pos = parts.stream().flatMapToLong(w -> Arrays.stream(w.pos)).toArray();
+			BlockState[] was = parts.stream().flatMap(w -> Arrays.stream(w.was)).toArray(BlockState[]::new), now = parts.stream().flatMap(w -> Arrays.stream(w.now)).toArray(BlockState[]::new);
+			Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomesWere = new HashMap<>(), biomesNow = new HashMap<>();
+			for (Written w : parts) {
+				biomesWere.putAll(w.biomesWere);
+				biomesNow.putAll(w.biomesNow);
+			}
+			return new Written(pos, was, now, biomesWere, biomesNow);
 		}
 	}
 
 	// shortcut: a block with a block entity (a chest, a sign) is written empty, as Massif's export data for it is not read; read the chunk's block_entities when Massif places them.
 	public static Written write(ServerLevel level, long[] pos, BlockState[] state, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes) {
 		List<Long> at = new ArrayList<>();
-		List<BlockState> was = new ArrayList<>();
+		List<BlockState> was = new ArrayList<>(), now = new ArrayList<>();
 		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 		for (int k = 0; k < pos.length; k++) {
 			p.set(pos[k]);
@@ -48,16 +63,65 @@ public final class WorldBridge {
 			if (old == state[k] || level.isOutsideBuildHeight(p)) continue;
 			at.add(pos[k]);
 			was.add(old);
+			now.add(state[k]);
 			level.setBlock(p, state[k], FLAGS);
 		}
-		return new Written(at.stream().mapToLong(Long::longValue).toArray(), was.toArray(BlockState[]::new), biomes(level, biomes));
+		Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomesWere = biomes(level, biomes), biomesNow = new HashMap<>();
+		biomesWere.forEach((chunk, sections) -> sections.keySet().forEach(y -> biomesNow.computeIfAbsent(chunk, c -> new HashMap<>()).put(y, biomes.get(chunk).get(y))));
+		return new Written(at.stream().mapToLong(Long::longValue).toArray(), was.toArray(BlockState[]::new), now.toArray(BlockState[]::new), biomesWere, biomesNow);
 	}
 
-	/** Puts back what {@link #write} replaced, the last block written first. */
-	public static void revert(ServerLevel level, Written written) {
+	/**
+	 * Writes {@code to} where the world still holds {@code from}, the last block first, and gives the sections their
+	 * {@code biomes}: a change undone ({@code from} what it wrote, {@code to} what it replaced) or redone, without
+	 * touching what was changed since. Returns the blocks written.
+	 */
+	public static int swap(ServerLevel level, long[] pos, BlockState[] from, BlockState[] to, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes) {
+		int n = 0;
 		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-		for (int k = written.pos.length - 1; k >= 0; k--) level.setBlock(p.set(written.pos[k]), written.was[k], FLAGS);
-		biomes(level, written.biomesWere);
+		for (int k = pos.length - 1; k >= 0; k--) {
+			p.set(pos[k]);
+			if (level.getBlockState(p) != from[k]) continue;
+			level.setBlock(p, to[k], FLAGS);
+			n++;
+		}
+		biomes(level, biomes);
+		return n;
+	}
+
+	/**
+	 * Boxes around what changed, {@code x0, y0, z0, x1, y1, z1} each: a column each, or a chunk each when there are
+	 * more than {@link #COLUMNS} columns, so that a large change stays quick to send and to draw.
+	 */
+	static int[] boxes(long[] pos) {
+		Map<Long, int[]> columns = new HashMap<>();
+		for (long p : pos) span(columns, ((long) BlockPos.getX(p) << 32) | (BlockPos.getZ(p) & 0xFFFFFFFFL), BlockPos.getY(p));
+		boolean chunks = columns.size() > COLUMNS;
+		if (chunks) {
+			Map<Long, int[]> byChunk = new HashMap<>();
+			columns.forEach((column, ys) -> {
+				long c = column, key = ChunkPos.pack((int) (c >> 32) >> 4, (int) c >> 4);
+				span(byChunk, key, ys[0]);
+				span(byChunk, key, ys[1]);
+			});
+			columns = byChunk;
+		}
+		int[] out = new int[columns.size() * 6];
+		int size = chunks ? 16 : 1, i = 0;
+		for (Map.Entry<Long, int[]> e : columns.entrySet()) {
+			long c = e.getKey();
+			int x = chunks ? ChunkPos.getX(c) * 16 : (int) (c >> 32), z = chunks ? ChunkPos.getZ(c) * 16 : (int) c;
+			int[] ys = e.getValue();
+			System.arraycopy(new int[] {x, ys[0], z, x + size, ys[1] + 1, z + size}, 0, out, i, 6);
+			i += 6;
+		}
+		return out;
+	}
+
+	private static void span(Map<Long, int[]> m, long key, int y) {
+		int[] ys = m.computeIfAbsent(key, k -> new int[] {y, y});
+		ys[0] = Math.min(ys[0], y);
+		ys[1] = Math.max(ys[1], y);
 	}
 
 	/** Gives whole sections their biomes, and sends the chunks' biomes to the players; returns those replaced. */

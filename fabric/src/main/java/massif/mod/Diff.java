@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
@@ -15,11 +14,9 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
-import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.level.chunk.storage.RegionFileStorage;
 import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -31,8 +28,8 @@ import net.minecraft.world.level.dimension.DimensionType;
  * (the same both times). Runs on a thread of its own; nothing here touches the world.
  */
 final class Diff {
-	/** The blocks to write, and the biomes of whole sections (chunk → section Y → biomes). */
-	record Changes(long[] pos, BlockState[] state, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes) {
+	/** The blocks to write, and the biomes of whole sections as Massif wrote them (chunk → section Y → biomes), for the server to read with its own biomes. */
+	record Changes(long[] pos, BlockState[] state, Map<Long, Map<Integer, Tag>> biomes) {
 		int blocks() {
 			return pos.length;
 		}
@@ -73,7 +70,7 @@ final class Diff {
 			this.base = base;
 		}
 		LongArrays out = new LongArrays();
-		Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes = new HashMap<>();
+		Map<Long, Map<Integer, Tag>> biomes = new HashMap<>();
 		try (RegionFileStorage from = storage(base); RegionFileStorage to = storage(sent)) {
 			for (int cz = area[1]; cz <= area[3]; cz++) {
 				for (int cx = area[0]; cx <= area[2]; cx++) {
@@ -99,7 +96,7 @@ final class Diff {
 						if (!Objects.equals(statesA, statesB)) blocks(cx, y, cz, states(statesA), states(statesB), out);
 						Tag biomesA = a == null ? null : a.get("biomes"), biomesB = b == null ? null : b.get("biomes");
 						if (biomesA != null && biomesB != null && !biomesA.equals(biomesB)) {
-							biomes.computeIfAbsent(key, k -> new HashMap<>()).put(y, factory.biomeContainerCodec().parse(NbtOps.INSTANCE, biomesB).getOrThrow());
+							biomes.computeIfAbsent(key, k -> new HashMap<>()).put(y, biomesB);
 						}
 						if (b == null) keep.remove(y);
 						else keep.put(y, b);

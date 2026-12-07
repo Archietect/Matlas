@@ -16,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
  * laid over the land, with the lines from the eye to its corners. Drawn each tick, gliding to where Massif says.
  */
 final class Eye {
-	private static final int COLOR = 0xFF7A3D, SEGMENTS = 16;
+	private static final int SEGMENTS = 16;
 	private Vec3 eye, look;
 
 	void draw(Minecraft mc, Link.View view) {
@@ -30,7 +30,8 @@ final class Eye {
 		double far = mc.player.getEyePosition().distanceTo(eye);
 		// Seen from afar it keeps a size on the screen.
 		double r = Math.clamp(far * 0.025, 0.6, 16);
-		int line = 0xE0000000 | COLOR;
+		// In the player's colour, which outlines their changes for everyone.
+		int color = Bridge.color(), line = 0xE0000000 | color;
 		// The sphere: its circles of latitude, and eight half meridians.
 		GizmoStyle ring = GizmoStyle.stroke(line, 2);
 		for (int i = -3; i <= 3; i++) {
@@ -63,11 +64,11 @@ final class Eye {
 			}
 			// Where it looks.
 			Gizmos.arrow(eye.add(ahead.scale(r)), look, line, 2);
-			Gizmos.circle(look.add(0, 0.05, 0), 1.5f, GizmoStyle.strokeAndFill(line, 2, 0x40000000 | COLOR));
+			Gizmos.circle(look.add(0, 0.05, 0), 1.5f, GizmoStyle.strokeAndFill(line, 2, 0x40000000 | color));
 		}
 		float scale = (float) Math.max(1, far / 20) * TextGizmo.Style.DEFAULT_SCALE;
 		Gizmos.billboardText(mc.player.getName().getString(), eye.add(0, r + 0.4 + scale * 6, 0), TextGizmo.Style.forColorAndCentered(0xFFFFFFFF).withScale(scale)).setAlwaysOnTop();
-		if (view.area() != null && view.area().length == 4) area(mc.level, view.area(), 0x90000000 | COLOR);
+		if (view.area() != null && view.area().length == 4) area(mc.level, view.area(), 0x90000000 | color);
 	}
 
 	/** What Massif's 2D map shows: its outline over the land, and the lines from the eye to its corners. */

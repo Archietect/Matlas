@@ -15,7 +15,9 @@ import net.minecraft.network.chat.Component;
 final class BridgeScreen extends Screen {
 	private static final int TEXT = 0xFFE6E6E6, DIM = 0xFFA0A0A0, W = 240;
 	private final Bridge b;
-	private Button mode, apply, discard, undo, redo, rejoin;
+	private Button mode, apply, discard, undo, redo, area, rejoin;
+	/** Laid out with the Admin button: the server said the player is an admin. */
+	private boolean admin;
 
 	BridgeScreen(Bridge b) {
 		super(Component.translatable("massif.title"));
@@ -30,9 +32,11 @@ final class BridgeScreen extends Screen {
 		discard = addRenderableWidget(Button.builder(Component.translatable("massif.discard"), e -> b.discardPreview(minecraft)).bounds(x + half + 4, y, half, 20).build());
 		undo = addRenderableWidget(Button.builder(Component.translatable("massif.undo"), e -> b.undo(minecraft)).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.undo.tip"))).build());
 		redo = addRenderableWidget(Button.builder(Component.translatable("massif.redo"), e -> b.redo(minecraft)).bounds(x + half + 4, y, half, 20).build());
-		addRenderableWidget(Button.builder(Component.translatable("massif.new_area"), e -> b.request(minecraft)).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.new_area.tip"))).build());
+		area = addRenderableWidget(Button.builder(Component.translatable("massif.new_area"), e -> b.request(minecraft)).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.new_area.tip"))).build());
 		addRenderableWidget(Button.builder(Component.translatable("massif.find"), e -> find()).bounds(x + half + 4, y, half, 20).build());
-		addRenderableWidget(Button.builder(Component.translatable("massif.back"), e -> onClose()).bounds(x, y += 24, W, 20).build());
+		admin = Bridge.standing != null && Bridge.standing.admin();
+		if (admin) addRenderableWidget(Button.builder(Component.translatable("massif.admin.open"), e -> minecraft.gui.setScreen(new AdminScreen(this))).bounds(x, y + 24, half, 20).build());
+		addRenderableWidget(Button.builder(Component.translatable("massif.back"), e -> onClose()).bounds(admin ? x + half + 4 : x, y += 24, admin ? half : W, 20).build());
 		rejoin = addRenderableWidget(Button.builder(Component.translatable("massif.rejoin"), e -> b.rejoin(minecraft)).bounds(x, y += 24, W, 20).build());
 		refresh();
 	}
@@ -60,10 +64,14 @@ final class BridgeScreen extends Screen {
 		mode.setTooltip(Tooltip.create(Component.translatable(live ? "massif.mode.live.tip" : "massif.mode.preview.tip")));
 		apply.setMessage(Component.translatable("massif.apply", b.preview.size()));
 		apply.active = discard.active = idle && !b.preview.isEmpty();
+		// Massif open: its own history; closed: the player's changes in the server's log.
 		boolean open = b.massifOpen();
-		undo.active = idle && (open || !b.written.isEmpty());
-		redo.active = idle && open;
+		Bridge.Standing s = Bridge.standing;
+		undo.active = !b.busy && (open || s != null && s.undos() > 0);
+		redo.active = !b.busy && (open || s != null && s.redos() > 0);
+		area.active = !b.asking;
 		rejoin.visible = b.rejoin;
+		if (admin != (s != null && s.admin())) rebuildWidgets();
 	}
 
 	@Override
@@ -89,6 +97,9 @@ final class BridgeScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		int x = (width - W) / 2, top = top();
 		g.centeredText(font, title, width / 2, top, TEXT);
+		// The player's colour, which outlines their changes for everyone.
+		int t = (width - font.width(title)) / 2 - 14;
+		g.fill(t, top - 1, t + 9, top + 8, 0xFF000000 | Bridge.color());
 		g.textWithWordWrap(font, b.status, x, top + 14, W, TEXT);
 		g.textWithWordWrap(font, Component.translatable("massif.help"), x, top + 38, W, DIM);
 		super.extractRenderState(g, mouseX, mouseY, partialTick);

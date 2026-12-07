@@ -21,11 +21,15 @@ class LinkTest {
 		Link link = new Link(dir);
 		Files.createDirectories(dir.resolve("base-1/region"));
 		Files.createDirectories(dir.resolve("sent-1-2"));
+		Files.createDirectories(dir.resolve("world-1/region"));
+		Files.createDirectories(dir.resolve("world-7/region"));
 		Files.writeString(dir.resolve("sent.json"), "{}");
 		link.write(new Link.Request(7, "C:/saves/New World", "overworld", new int[] {-16, -16, 16, 16}, "26.3"));
-		// The folders of the request before are gone, and so is what Massif told of it.
+		// The folders of the request before are gone, and so is what Massif told of it; the land of this one stays.
 		assertFalse(Files.exists(dir.resolve("base-1")));
 		assertFalse(Files.exists(dir.resolve("sent-1-2")));
+		assertFalse(Files.exists(dir.resolve("world-1")));
+		assertTrue(Files.exists(dir.resolve("world-7/region")));
 		assertNull(link.sent());
 		var request = JsonParser.parseString(Files.readString(link.requestFile())).getAsJsonObject();
 		assertEquals(7, request.get("seq").getAsLong());
@@ -59,11 +63,11 @@ class LinkTest {
 
 	@Test
 	void changes_are_boxed_by_column_then_by_chunk() {
-		List<AABB> one = Bridge.boxes(new long[] {BlockPos.asLong(5, 70, -3), BlockPos.asLong(5, 64, -3), BlockPos.asLong(5, 66, -3)});
+		List<AABB> one = Bridge.boxes(WorldBridge.boxes(new long[] {BlockPos.asLong(5, 70, -3), BlockPos.asLong(5, 64, -3), BlockPos.asLong(5, 66, -3)}));
 		assertEquals(List.of(new AABB(5, 64, -3, 6, 71, -2)), one);
 		// More columns than are drawn one by one: a box a chunk.
 		long[] many = LongStream.range(0, 80 * 80).map(i -> BlockPos.asLong((int) (i % 80), 60 + (int) (i % 3), (int) (i / 80) - 40)).toArray();
-		List<AABB> chunks = Bridge.boxes(many);
+		List<AABB> chunks = Bridge.boxes(WorldBridge.boxes(many));
 		assertEquals(6 * 5, chunks.size());
 		assertTrue(chunks.contains(new AABB(0, 60, -48, 16, 63, -32)));
 		assertEquals(64, chunks.stream().mapToDouble(b -> b.minX).max().orElseThrow());

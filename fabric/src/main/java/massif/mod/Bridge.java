@@ -5,14 +5,15 @@ import java.io.UncheckedIOException;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -20,35 +21,42 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
-import net.minecraft.world.level.chunk.PalettedContainerRO;
+import net.minecraft.world.level.chunk.storage.RegionFileStorage;
+import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The live link between the world being played and Massif. G asks Massif for the land around the player
- * (Massif opens on it, or a Massif linked already moves to it); from then on each change made in Massif comes
- * back as it is made, and is either written into the world at once (Live, each change undoable) or shown to the
- * player only, highlighted, until Apply or Discard (Preview). Singleplayer: the world is written on the
- * integrated server's thread.
+ * The live link between the world being played and Massif, in singleplayer as on a server with Massif's mod (see
+ * {@link MassifServer}). G asks the server for the land around the player, which the game writes as a world of its
+ * own for Massif to open (or a Massif linked already moves to it); from then on each change made in Massif comes
+ * back as it is made, and is either sent to the server at once (Live), written there, outlined for everyone in the
+ * player's colour and logged, or shown to the player only, outlined, until Apply or Discard (Preview).
  */
 public final class Bridge {
 	private static final Logger LOG = LoggerFactory.getLogger("massif");
-	/** Chunks asked of Massif each side of the player's: 33 × 33 chunks, 528 blocks a side. */
-	static final int RADIUS = 16;
-	private static final int UNDOS = 50, COLUMNS = 4096, LIVE_COLOR = 0x5BD16E, PREVIEW_COLOR = 0x4FA3FF;
+	/** Blocks sent to the server per message: a larger change goes in parts, logged as one. */
+	static final int PART = 500_000;
 	private static final long FLASH = 3000;
 	private static final ExecutorService DIFFS = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "Massif link");
@@ -58,17 +66,30 @@ public final class Bridge {
 
 	enum Mode { LIVE, PREVIEW }
 
+	/** What the server says of the player: whether they may link, are an admin, their colour, and how many of their changes they can undo and redo. */
+	record Standing(boolean allowed, boolean admin, int color, int undos, int redos) {}
+
+	/** What changed, outlined for a while in the colour of whoever changed it. */
+	record Flash(List<AABB> boxes, int color, long until) {}
+
 	static Bridge current;
+	/** Null until a server with Massif's mod says it. */
+	static Standing standing;
+	static final List<Flash> flashes = new ArrayList<>();
 	/** Massif, as the game launched it: told of a new request through the file while it runs. */
 	// shortcut: a Massif launched before the game restarted is not known, so G launches another; look for it by its process when that matters.
 	private static Process massif;
 	private static Boolean pauseOnLostFocus;
 
-	final Path world;
+	/** The world (a singleplayer save, or a server's address) and the dimension the link is for. */
+	final String world;
 	final ResourceKey<Level> dimension;
 	final Link link;
 	private final Eye eye = new Eye();
 	Link.Request request;
+	/** The land asked of the server and not all in yet, and its request once its first chunks came (0 before). */
+	boolean asking;
+	private long receiving;
 	private Diff diff;
 	private int[] limits;
 	Mode mode = Mode.LIVE;
@@ -82,31 +103,27 @@ public final class Bridge {
 	private boolean packKnown;
 	boolean busy, rejoin;
 	Component status = Component.empty();
-	final ArrayDeque<WorldBridge.Written> written = new ArrayDeque<>();
-	/** The preview: what the player sees, and what the world holds there. */
+	/** The preview: what the player sees, and what the world holds there; and its biomes, as Massif wrote them. */
 	final Map<Long, BlockState> preview = new HashMap<>(), under = new HashMap<>();
-	private final Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> previewBiomes = new HashMap<>();
-	private List<AABB> boxes = List.of();
-	private long boxesUntil;
-	private int boxColor;
+	private final Map<Long, Map<Integer, Tag>> previewBiomes = new HashMap<>();
+	private List<AABB> previewBoxes = List.of();
 	private int ticks;
 
-	private Bridge(Path world, ResourceKey<Level> dimension, Path dir) {
+	private Bridge(String world, ResourceKey<Level> dimension, Path dir) {
 		this.world = world;
 		this.dimension = dimension;
 		this.link = new Link(dir);
 	}
 
-	/** G: the link's screen, asking Massif for the land around the player the first time in a world. */
+	/** G: the link's screen, asking the server for the land around the player the first time in a world. */
 	static void open(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		if (player == null) return;
-		IntegratedServer server = mc.getSingleplayerServer();
-		if (server == null) {
-			player.sendOverlayMessage(Component.translatable("massif.singleplayer_only"));
+		if (!ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
+			player.sendOverlayMessage(Component.translatable("massif.no_server"));
 			return;
 		}
-		Path world = worldOf(server);
+		String world = worldOf(mc);
 		ResourceKey<Level> dimension = player.level().dimension();
 		if (current == null || !current.world.equals(world) || !current.dimension.equals(dimension)) {
 			current = new Bridge(world, dimension, mc.gameDirectory.toPath().resolve("massif-link"));
@@ -115,45 +132,128 @@ public final class Bridge {
 		mc.gui.setScreen(new BridgeScreen(current));
 	}
 
-	static Path worldOf(IntegratedServer server) {
-		return server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+	/** The world played: the save folder in singleplayer, the server's address in multiplayer. */
+	static String worldOf(Minecraft mc) {
+		IntegratedServer server = mc.getSingleplayerServer();
+		if (server != null) return server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().toString();
+		return mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "";
 	}
 
-	/** Asks Massif for the chunks around the player, the world saved first so that Massif reads it as it is. */
+	static void toServer(CompoundTag m) {
+		if (ClientPlayNetworking.canSend(Net.ToServer.TYPE)) ClientPlayNetworking.send(new Net.ToServer(m));
+	}
+
+	/** Asks the server for the land around the player, for Massif; the server says if the player may not. */
 	void request(Minecraft mc) {
-		IntegratedServer server = mc.getSingleplayerServer();
-		LocalPlayer player = mc.player;
-		if (server == null || player == null || busy) return;
-		ServerLevel level = server.getLevel(dimension);
-		if (level == null) return;
+		if (busy || asking || mc.player == null) return;
 		discardPreview(mc);
-		ChunkPos at = player.chunkPosition();
-		Link.Request r = new Link.Request(System.currentTimeMillis(), world.toString(), dimension.identifier().getPath(), new int[] {at.x() - RADIUS, at.z() - RADIUS, at.x() + RADIUS, at.z() + RADIUS}, SharedConstants.getCurrentVersion().name());
-		PalettedContainerFactory factory = PalettedContainerFactory.create(server.registryAccess());
-		int[] now = {level.getMinSectionY(), level.getMaxSectionY()};
-		busy = true;
-		status = Component.translatable("massif.status.saving");
-		server.submit(() -> server.saveAllChunks(true, true, true)).whenCompleteAsync((saved, error) -> {
-			busy = false;
+		asking = true;
+		receiving = 0;
+		status = Component.translatable("massif.status.asking");
+		toServer(Net.op("area"));
+	}
+
+	/** What the server says (see {@link MassifServer}), on the game's thread. */
+	static void fromServer(Minecraft mc, CompoundTag m) {
+		switch (m.getStringOr("op", "")) {
+			case "state" -> {
+				standing = new Standing(m.getBooleanOr("allowed", false), m.getBooleanOr("admin", false), m.getIntOr("color", 0xFFFFFF), m.getIntOr("undos", 0), m.getIntOr("redos", 0));
+				if (current != null && !standing.allowed()) current.asking = false;
+				Component said = m.get("said") == null ? null : ComponentSerialization.CODEC.parse(NbtOps.INSTANCE, m.get("said")).result().orElse(null);
+				if (said == null) return;
+				if (current != null) current.say(mc, said);
+				else if (mc.player != null) mc.player.sendOverlayMessage(said);
+			}
+			case "chunks" -> {
+				if (current != null) current.land(mc, m);
+			}
+			case "flash" -> flashes.add(new Flash(boxes(m.getIntArray("boxes").orElse(new int[0])), m.getIntOr("color", 0xFFFFFF), System.currentTimeMillis() + FLASH));
+			case "admin" -> {
+				AdminScreen.data = m;
+				if (mc.gui.screen() instanceof AdminScreen admin) admin.refresh();
+			}
+			default -> {}
+		}
+	}
+
+	/**
+	 * A batch of the land from the server, written as region files of a world for Massif ({@code world-<seq>} in the
+	 * link's folder), the next asked for at once; the last done, Massif is asked to open it.
+	 */
+	private void land(Minecraft mc, CompoundTag m) {
+		long seq = m.getLongOr("seq", 0);
+		if (!asking || (receiving != 0 && receiving != seq) || mc.level == null) return;
+		receiving = seq;
+		int sent = m.getIntOr("sent", 0), total = m.getIntOr("total", 0);
+		boolean done = sent >= total;
+		if (!done) {
+			CompoundTag more = Net.op("more");
+			more.putLong("seq", seq);
+			toServer(more);
+		}
+		status = Component.translatable("massif.status.receiving", sent, total);
+		ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION, Identifier.parse(m.getStringOr("dimension", "minecraft:overworld")));
+		int[] area = m.getIntArray("area").orElse(new int[4]);
+		long[] at = m.getLongArray("at").orElse(new long[0]);
+		ListTag chunks = m.getListOrEmpty("chunks");
+		Path world = link.dir.resolve("world-" + seq);
+		ClientLevel level = mc.level;
+		int minY = level.getMinY(), height = level.getHeight(), min = level.getMinSectionY(), max = level.getMaxSectionY();
+		String name = mc.getSingleplayerServer() != null ? mc.getSingleplayerServer().getWorldData().getLevelName() : mc.getCurrentServer() != null ? mc.getCurrentServer().name : "Minecraft";
+		PalettedContainerFactory factory = PalettedContainerFactory.create(level.registryAccess());
+		Path region = DimensionType.getStorageFolder(dim, world).resolve("region");
+		CompletableFuture.runAsync(() -> {
+			try {
+				Files.createDirectories(region);
+				try (RegionFileStorage storage = new RegionFileStorage(new RegionStorageInfo("massif", dim, "chunk"), region, false)) {
+					for (int k = 0; k < chunks.size() && k < at.length; k++) storage.write(ChunkPos.unpack(at[k]), chunks.getCompoundOrEmpty(k));
+				}
+				if (done) levelDat(world, name, dim, minY, height);
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		}, DIFFS).whenCompleteAsync((v, error) -> {
 			if (error != null) {
+				asking = false;
 				fail(error);
 				return;
 			}
+			if (!done || receiving != seq) return;
+			Link.Request r = new Link.Request(seq, world.toString(), dim.identifier().getPath(), area, SharedConstants.getCurrentVersion().name());
 			try {
 				link.write(r);
 			} catch (IOException e) {
+				asking = false;
 				fail(e);
 				return;
 			}
+			asking = false;
 			request = r;
-			diff = new Diff(factory, dimension, r.area(), now[0], now[1]);
-			limits = now;
+			diff = new Diff(factory, dim, area, min, max);
+			limits = new int[] {min, max};
 			last = null;
 			handled = 0;
 			back = 0;
 			packKnown = false;
 			launch(mc);
 		}, mc);
+	}
+
+	/** What Massif's import reads of a world's level.dat: its name, version, and the dimension's height as the game has it. */
+	private static void levelDat(Path world, String name, ResourceKey<Level> dimension, int minY, int height) throws IOException {
+		CompoundTag type = new CompoundTag(), dim = new CompoundTag(), dims = new CompoundTag(), gen = new CompoundTag(), version = new CompoundTag(), data = new CompoundTag(), root = new CompoundTag();
+		type.putInt("min_y", minY);
+		type.putInt("height", height);
+		dim.put("type", type);
+		dims.put(dimension.identifier().toString(), dim);
+		gen.put("dimensions", dims);
+		version.putString("Name", SharedConstants.getCurrentVersion().name());
+		data.putString("LevelName", name);
+		data.putInt("DataVersion", SharedConstants.getCurrentVersion().dataVersion().version());
+		data.put("Version", version);
+		data.put("WorldGenSettings", gen);
+		root.put("Data", data);
+		NbtIo.writeCompressed(root, world.resolve("level.dat"));
 	}
 
 	/** Massif opened on the request, unless it runs already (it sees the request change). */
@@ -183,6 +283,7 @@ public final class Bridge {
 			pauseOnLostFocus = null;
 			return;
 		}
+		highlight();
 		if (current != null) current.tick(mc);
 	}
 
@@ -193,13 +294,10 @@ public final class Bridge {
 			pauseOnLostFocus = mc.options.pauseOnLostFocus;
 			mc.options.pauseOnLostFocus = false;
 		}
-		highlight();
+		if (!previewBoxes.isEmpty()) draw(previewBoxes, color(), 1);
 		eye.draw(mc, link.view());
-		IntegratedServer server = mc.getSingleplayerServer();
-		if (busy || ++ticks % 5 != 0 || server == null || !worldOf(server).equals(world)) return;
-		ServerLevel level = server.getLevel(dimension);
-		if (level == null) return;
-		int[] now = {level.getMinSectionY(), level.getMaxSectionY()};
+		if (busy || ++ticks % 5 != 0 || !worldOf(mc).equals(world) || !mc.level.dimension().equals(dimension)) return;
+		int[] now = {mc.level.getMinSectionY(), mc.level.getMaxSectionY()};
 		boolean taller = now[0] != limits[0] || now[1] != limits[1];
 		if (taller) {
 			// Rejoined with Massif's height: what was held back past the old limits comes now.
@@ -229,47 +327,44 @@ public final class Bridge {
 				throw new UncheckedIOException(e);
 			}
 		}, DIFFS).whenCompleteAsync((changes, error) -> {
+			busy = false;
 			if (error != null) {
-				busy = false;
 				fail(error);
 				return;
 			}
-			height(sent);
-			if (changes.isEmpty()) {
-				busy = false;
-			} else if (mode == Mode.PREVIEW) {
-				busy = false;
-				addPreview(mc, changes);
-			} else {
-				write(mc, changes.pos(), changes.state(), changes.biomes());
-			}
+			height(mc, sent);
+			if (changes.isEmpty()) return;
+			if (mode == Mode.PREVIEW) addPreview(mc, changes);
+			else send(changes);
 		}, mc);
 	}
 
-	private void write(Minecraft mc, long[] pos, BlockState[] state, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes) {
-		IntegratedServer server = mc.getSingleplayerServer();
-		ServerLevel level = server == null ? null : server.getLevel(dimension);
-		if (level == null) {
-			busy = false;
-			return;
+	/** A change for the server to write and log, in parts of {@link #PART} blocks that it logs as one. */
+	private void send(Diff.Changes c) {
+		int n = c.blocks(), parts = Math.max(1, (n + PART - 1) / PART);
+		for (int i = 0; i < parts; i++) {
+			int from = i * PART, to = Math.min(n, from + PART);
+			int[] states = new int[to - from];
+			for (int k = from; k < to; k++) states[k - from] = Block.getId(c.state()[k]);
+			CompoundTag m = Net.op("write");
+			m.putLong("seq", request.seq());
+			m.putBoolean("first", i == 0);
+			m.putBoolean("more", i < parts - 1);
+			m.putLongArray("pos", Arrays.copyOfRange(c.pos(), from, to));
+			m.putIntArray("states", states);
+			if (i == parts - 1) {
+				ListTag biomes = new ListTag();
+				c.biomes().forEach((chunk, sections) -> sections.forEach((y, section) -> {
+					CompoundTag b = new CompoundTag();
+					b.putLong("chunk", chunk);
+					b.putInt("y", y);
+					b.put("biomes", section);
+					biomes.add(b);
+				}));
+				m.put("biomes", biomes);
+			}
+			toServer(m);
 		}
-		busy = true;
-		long t = System.nanoTime();
-		server.submit(() -> WorldBridge.write(level, pos, state, biomes)).whenCompleteAsync((w, error) -> {
-			LOG.info("Massif: {} blocks written in {} ms", w == null ? 0 : w.blocks(), (System.nanoTime() - t) / 1_000_000);
-			busy = false;
-			if (error != null) {
-				fail(error);
-				return;
-			}
-			if (w.blocks() > 0 || !w.biomesWere().isEmpty()) {
-				written.push(w);
-				if (written.size() > UNDOS) written.removeLast();
-			}
-			flash(w.pos(), LIVE_COLOR);
-			int chunks = w.biomesWere().size();
-			say(mc, chunks == 0 ? Component.translatable("massif.status.written", w.blocks()) : Component.translatable("massif.status.written_biomes", w.blocks(), chunks));
-		}, mc);
 	}
 
 	/** Shown to the player only: the world keeps its blocks until Apply. */
@@ -291,19 +386,13 @@ public final class Bridge {
 			if (level.hasChunk(p.getX() >> 4, p.getZ() >> 4)) level.setBlock(p, to, WorldBridge.FLAGS);
 		}
 		changes.biomes().forEach((chunk, sections) -> previewBiomes.computeIfAbsent(chunk, c -> new HashMap<>()).putAll(sections));
-		showPreview();
+		previewBoxes = boxes(WorldBridge.boxes(preview.keySet().stream().mapToLong(Long::longValue).toArray()));
 		say(mc, Component.translatable("massif.status.preview", preview.size()));
 	}
 
-	private void showPreview() {
-		boxes = boxes(preview.keySet().stream().mapToLong(Long::longValue).toArray());
-		boxesUntil = Long.MAX_VALUE;
-		boxColor = PREVIEW_COLOR;
-	}
-
-	/** The preview written into the world, as one change to undo. */
+	/** The preview written into the world, as one change. */
 	void applyPreview(Minecraft mc) {
-		if (busy || (preview.isEmpty() && previewBiomes.isEmpty())) return;
+		if (busy || request == null || (preview.isEmpty() && previewBiomes.isEmpty())) return;
 		long[] pos = new long[preview.size()];
 		BlockState[] state = new BlockState[pos.length];
 		int k = 0;
@@ -311,12 +400,11 @@ public final class Bridge {
 			pos[k] = e.getKey();
 			state[k++] = e.getValue();
 		}
-		Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes = new HashMap<>(previewBiomes);
+		send(new Diff.Changes(pos, state, new HashMap<>(previewBiomes)));
 		preview.clear();
 		under.clear();
 		previewBiomes.clear();
-		boxes = List.of();
-		write(mc, pos, state, biomes);
+		previewBoxes = List.of();
 	}
 
 	/** The world shown again as it is. */
@@ -332,7 +420,7 @@ public final class Bridge {
 		preview.clear();
 		under.clear();
 		previewBiomes.clear();
-		if (boxesUntil == Long.MAX_VALUE) boxes = List.of();
+		previewBoxes = List.of();
 	}
 
 	void mode(Minecraft mc, Mode to) {
@@ -346,33 +434,25 @@ public final class Bridge {
 	}
 
 	/**
-	 * Takes back Massif's last change. With Massif open, in Massif, whose map then comes into the world as any change,
-	 * so that both keep the same history; with Massif closed, what the last change written replaced is put back.
+	 * Takes back the player's last change. With Massif open, in Massif, whose map then comes into the world as any
+	 * change, so that both keep the same history; with Massif closed, the server puts back what their last change in
+	 * its log replaced.
 	 */
 	void undo(Minecraft mc) {
-		if (massifOpen()) {
-			step(mc, 1);
-			return;
-		}
-		IntegratedServer server = mc.getSingleplayerServer();
-		ServerLevel level = server == null ? null : server.getLevel(dimension);
-		if (busy || written.isEmpty() || level == null) return;
-		WorldBridge.Written w = written.pop();
-		busy = true;
-		server.submit(() -> WorldBridge.revert(level, w)).whenCompleteAsync((done, error) -> {
-			busy = false;
-			if (error != null) {
-				fail(error);
-				return;
-			}
-			flash(w.pos(), 0xFFB347);
-			say(mc, Component.translatable("massif.status.undone", w.blocks()));
-		}, mc);
+		if (massifOpen()) step(mc, 1);
+		else fromLog("undo");
 	}
 
-	/** Makes Massif's change undone again, in Massif (open only). */
+	/** Makes the player's change undone again, in Massif while it is open, from the server's log once it is closed. */
 	void redo(Minecraft mc) {
 		if (massifOpen()) step(mc, -1);
+		else fromLog("redo");
+	}
+
+	private static void fromLog(String op) {
+		CompoundTag m = Net.op(op);
+		m.putInt("id", -1);
+		toServer(m);
 	}
 
 	/** Massif's history stepped back ({@code by} 1) or forward (-1). */
@@ -386,8 +466,11 @@ public final class Bridge {
 		}
 	}
 
-	/** Massif's world height, when it changed: its data pack put into the world, which takes it once rejoined. */
-	private void height(Link.Sent sent) {
+	/**
+	 * Massif's world height, when it changed: in singleplayer, its data pack put into the world, which takes it once
+	 * rejoined; a server's height is its admins' to change.
+	 */
+	private void height(Minecraft mc, Link.Sent sent) {
 		if (!dimension.equals(Level.OVERWORLD)) return;
 		try {
 			if (!packKnown) {
@@ -397,7 +480,12 @@ public final class Bridge {
 			String now = packOf(sent.sent());
 			if (java.util.Objects.equals(now, pack)) return;
 			pack = now;
-			Path to = world.resolve("datapacks").resolve("massif_build_limits");
+			IntegratedServer server = mc.getSingleplayerServer();
+			if (server == null) {
+				status = Component.translatable("massif.status.height_server");
+				return;
+			}
+			Path to = server.getWorldPath(LevelResource.ROOT).resolve("datapacks").resolve("massif_build_limits");
 			if (now == null) Link.delete(to);
 			else Link.copy(sent.sent().resolve("datapacks").resolve("massif_build_limits"), to);
 			rejoin = true;
@@ -412,61 +500,43 @@ public final class Bridge {
 		return Files.isRegularFile(f) ? Files.readString(f) : null;
 	}
 
-	/** Leaves the world and opens it again, so that it takes Massif's height. */
+	/** Leaves the world and opens it again, so that it takes Massif's height (singleplayer). */
 	void rejoin(Minecraft mc) {
 		rejoin = false;
+		String save = Path.of(world).getFileName().toString();
 		mc.disconnectWithSavingScreen();
-		mc.createWorldOpenFlows().openWorld(world.getFileName().toString(), () -> mc.gui.setScreen(new TitleScreen()));
+		mc.createWorldOpenFlows().openWorld(save, () -> mc.gui.setScreen(new TitleScreen()));
 	}
 
-	/** Boxes around what changed: a column each, or a chunk each when there are too many columns. */
-	static List<AABB> boxes(long[] pos) {
-		Map<Long, int[]> columns = new HashMap<>();
-		for (long p : pos) span(columns, ((long) BlockPos.getX(p) << 32) | (BlockPos.getZ(p) & 0xFFFFFFFFL), BlockPos.getY(p));
-		boolean chunks = columns.size() > COLUMNS;
-		if (chunks) {
-			Map<Long, int[]> byChunk = new HashMap<>();
-			columns.forEach((column, ys) -> {
-				long c = column, key = ChunkPos.pack((int) (c >> 32) >> 4, (int) c >> 4);
-				span(byChunk, key, ys[0]);
-				span(byChunk, key, ys[1]);
-			});
-			columns = byChunk;
-		}
-		List<AABB> out = new ArrayList<>(columns.size());
-		int size = chunks ? 16 : 1;
-		columns.forEach((key, ys) -> {
-			long c = key;
-			int x = chunks ? ChunkPos.getX(c) * 16 : (int) (c >> 32), z = chunks ? ChunkPos.getZ(c) * 16 : (int) c;
-			out.add(new AABB(x, ys[0], z, x + size, ys[1] + 1, z + size));
-		});
+	/** The boxes {@link WorldBridge#boxes} gives, as the game draws them. */
+	static List<AABB> boxes(int[] b) {
+		List<AABB> out = new ArrayList<>(b.length / 6);
+		for (int i = 0; i + 5 < b.length; i += 6) out.add(new AABB(b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5]));
 		return out;
 	}
 
-	private static void span(Map<Long, int[]> m, long key, int y) {
-		int[] ys = m.computeIfAbsent(key, k -> new int[] {y, y});
-		ys[0] = Math.min(ys[0], y);
-		ys[1] = Math.max(ys[1], y);
+	/** The player's colour, as the server gave it. */
+	static int color() {
+		return standing != null ? standing.color() : 0x4FA3FF;
 	}
 
-	private void flash(long[] pos, int color) {
-		if (!preview.isEmpty()) return;
-		boxes = boxes(pos);
-		boxesUntil = System.currentTimeMillis() + FLASH;
-		boxColor = color;
-	}
-
-	/** The boxes drawn each tick, fading once a change is written. */
-	private void highlight() {
-		if (boxes.isEmpty()) return;
+	/** What changed, fading, in the colour of whoever changed it. */
+	private static void highlight() {
 		long now = System.currentTimeMillis();
-		if (now > boxesUntil) {
-			boxes = List.of();
-			return;
-		}
-		float a = boxesUntil == Long.MAX_VALUE ? 1 : (boxesUntil - now) / (float) FLASH;
-		GizmoStyle style = GizmoStyle.strokeAndFill((Math.round(a * 0xE0) << 24) | boxColor, 2, (Math.round(a * 0x50) << 24) | boxColor);
+		flashes.removeIf(f -> f.until() < now);
+		for (Flash f : flashes) draw(f.boxes(), f.color(), (f.until() - now) / (float) FLASH);
+	}
+
+	private static void draw(List<AABB> boxes, int color, float a) {
+		GizmoStyle style = GizmoStyle.strokeAndFill((Math.round(a * 0xE0) << 24) | color, 2, (Math.round(a * 0x50) << 24) | color);
 		for (AABB b : boxes) Gizmos.cuboid(b, style);
+	}
+
+	/** Leaving a world: what the server said goes with it. */
+	static void disconnected() {
+		standing = null;
+		AdminScreen.data = null;
+		flashes.clear();
 	}
 
 	private void say(Minecraft mc, Component text) {

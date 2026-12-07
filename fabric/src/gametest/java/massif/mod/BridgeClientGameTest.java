@@ -4,8 +4,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerConnection;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.minecraft.core.BlockPos;
@@ -13,6 +17,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -26,12 +32,16 @@ import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.storage.LevelResource;
 
 /**
  * The link with Massif end to end in a real client, Massif's sends written by the game itself as Massif writes
- * them (whole region files of the land around the player). G asks for the land; a tower of gold and a desert
- * come in Live and are written into the world, undone, then a pillar of diamond comes in Preview, seen by the
- * player only, then applied. Screenshots of each step go to the run folder.
+ * them (whole region files of the land around the player). In singleplayer: G gets the land from the integrated
+ * server as a world for Massif; a tower of gold and a desert come in Live, are written into the world and logged,
+ * undone and redone from the log, then a pillar of diamond comes in Preview, seen by the player only, then applied.
+ * On a dedicated server: a player who is no operator is refused, an operator's change comes in and is logged in
+ * their colour, an admin undoes it from the log, and a player denied has their change refused. Screenshots of each
+ * step go to the run folder.
  */
 public class BridgeClientGameTest implements FabricClientGameTest {
 	@Override
@@ -46,6 +56,7 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 			ctx.takeScreenshot("massif-1-link");
 			Link.Request request = ctx.computeOnClient(mc -> Bridge.current.request);
 			Path dir = ctx.computeOnClient(mc -> Bridge.current.link.dir);
+			land(request);
 			BlockPos near = ctx.computeOnClient(mc -> mc.player.blockPosition().offset(6, 0, 6));
 			Path base = dir.resolve("base-" + request.seq()), sent1 = dir.resolve("sent-" + request.seq() + "-1"), sent2 = dir.resolve("sent-" + request.seq() + "-2");
 
@@ -67,14 +78,15 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 				return at;
 			});
 			tell(dir, request.seq(), 1, base, sent1);
-			ctx.waitFor(mc -> !Bridge.current.busy && !Bridge.current.written.isEmpty(), 1200);
+			sp.getServer().waitFor(server -> MassifServer.journal.log.size() == 1, 1200);
 			sp.getServer().runOnServer(server -> {
 				ServerLevel level = server.overworld();
 				for (int y = 0; y < 5; y++) if (!level.getBlockState(foot.above(y)).is(Blocks.GOLD_BLOCK)) throw new AssertionError("no gold at " + foot.above(y) + ": " + level.getBlockState(foot.above(y)));
 				if (!level.getBiome(foot).is(Biomes.DESERT)) throw new AssertionError("the biome is " + level.getBiome(foot) + ", not the desert");
+				Journal.Entry e = MassifServer.journal.log.getLast();
+				if (e.blocks != 5 || e.chunks != 1) throw new AssertionError("the log has " + e.blocks + " blocks and " + e.chunks + " chunks of biomes, not the tower's 5 and 1");
 			});
-			int written = ctx.computeOnClient(mc -> Bridge.current.written.peek().blocks());
-			if (written != 5) throw new AssertionError(written + " blocks written, not the tower's 5");
+			ctx.waitFor(mc -> Bridge.standing != null && Bridge.standing.undos() == 1, 200);
 			ctx.runOnClient(mc -> mc.gui.setScreen(null));
 			ctx.getInput().lookAt(foot.above(2));
 			ctx.waitTicks(4);
@@ -91,15 +103,22 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 			sp.getServer().runOnServer(server -> {
 				if (!server.overworld().getBlockState(foot).is(Blocks.GOLD_BLOCK)) throw new AssertionError("an undo for Massif changed the world itself");
 			});
-			// Massif closed: the last change written is put back by the game.
+			// Massif closed: the player's last change is put back from the server's log, then written again.
 			write(view, "");
 			ctx.runOnClient(mc -> Bridge.current.undo(mc));
-			ctx.waitFor(mc -> !Bridge.current.busy && Bridge.current.written.isEmpty(), 1200);
+			ctx.waitFor(mc -> Bridge.standing.undos() == 0 && Bridge.standing.redos() == 1, 1200);
 			sp.getServer().runOnServer(server -> {
 				ServerLevel level = server.overworld();
 				if (!level.getBlockState(foot).isAir()) throw new AssertionError("undo left " + level.getBlockState(foot));
 				if (level.getBiome(foot).is(Biomes.DESERT)) throw new AssertionError("undo left the desert");
 			});
+			ctx.runOnClient(mc -> Bridge.current.redo(mc));
+			ctx.waitFor(mc -> Bridge.standing.undos() == 1 && Bridge.standing.redos() == 0, 1200);
+			sp.getServer().runOnServer(server -> {
+				if (!server.overworld().getBlockState(foot.above(4)).is(Blocks.GOLD_BLOCK)) throw new AssertionError("redo left " + server.overworld().getBlockState(foot.above(4)));
+			});
+			ctx.runOnClient(mc -> Bridge.current.undo(mc));
+			ctx.waitFor(mc -> Bridge.standing.undos() == 0, 1200);
 
 			// Massif's second send, in Preview: the tower gone again, a pillar of diamond beside it.
 			ctx.runOnClient(mc -> Bridge.current.mode(mc, Bridge.Mode.PREVIEW));
@@ -122,26 +141,28 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 			ctx.takeScreenshot("massif-3-preview");
 
 			ctx.runOnClient(mc -> Bridge.current.applyPreview(mc));
-			ctx.waitFor(mc -> !Bridge.current.busy && Bridge.current.preview.isEmpty() && !Bridge.current.written.isEmpty(), 1200);
+			sp.getServer().waitFor(server -> MassifServer.journal.log.size() == 2, 1200);
 			sp.getServer().runOnServer(server -> {
 				ServerLevel level = server.overworld();
 				for (int y = 0; y < 3; y++) if (!level.getBlockState(pillar.above(y)).is(Blocks.DIAMOND_BLOCK)) throw new AssertionError("apply left " + level.getBlockState(pillar.above(y)));
+				// The preview took the tower's section back from the desert: its change holds biomes.
+				if (MassifServer.journal.log.getLast().chunks == 0) throw new AssertionError("the applied preview kept no biomes to undo");
 			});
 			ctx.waitTicks(4);
 			ctx.takeScreenshot("massif-4-applied");
-			// The preview took the tower's section back from the desert: its undo holds biomes.
-			if (ctx.computeOnClient(mc -> Bridge.current.written.peek().biomesWere().isEmpty())) throw new AssertionError("the applied preview kept no biomes to undo");
 
 			String cli = System.getenv("MASSIF_CLI");
 			if (cli != null) realMassif(ctx, sp, cli, System.getenv("MASSIF_JAR"));
 			save = sp.getWorldSave();
 		}
 
-		// The world left and rejoined: the undo kept from before holds the old server's biomes, which the new one must send by its own ids.
+		// The world left and rejoined: the change undone is read back from the log on disk, and its biomes must go to the player by the new server's ids.
 		try (TestSingleplayerContext sp = save.open()) {
 			sp.getConnection().waitForChunksRender();
+			ctx.waitFor(mc -> Bridge.standing != null && Bridge.standing.undos() > 0, 200);
+			int undos = ctx.computeOnClient(mc -> Bridge.standing.undos());
 			ctx.runOnClient(mc -> Bridge.current.undo(mc));
-			ctx.waitFor(mc -> !Bridge.current.busy, 1200);
+			ctx.waitFor(mc -> Bridge.standing.undos() == undos - 1, 1200);
 			ctx.waitTicks(4);
 			if (!ctx.computeOnClient(mc -> mc.level != null && mc.getConnection() != null)) throw new AssertionError("the undo after rejoining disconnected the player");
 			sp.getServer().runOnServer(server -> {
@@ -149,10 +170,122 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 				if (server.registryAccess().lookupOrThrow(Registries.BIOME).getId(there) < 0) throw new AssertionError("the undo after rejoining put back a biome of the server before");
 			});
 		}
+
+		multiplayer(ctx);
+	}
+
+	/** The land the server sent: a world of its own for Massif, its region files and a level.dat with the game's height. */
+	private static void land(Link.Request request) {
+		Path world = Path.of(request.world());
+		if (!Files.isRegularFile(world.resolve("level.dat"))) throw new AssertionError("no level.dat in " + world);
+		try (var regions = Files.list(DimensionType.getStorageFolder(Level.OVERWORLD, world).resolve("region"))) {
+			if (regions.noneMatch(p -> p.toString().endsWith(".mca"))) throw new AssertionError("no region file in " + world);
+		} catch (IOException e) {
+			throw new AssertionError(e);
+		}
 	}
 
 	/**
-	 * Massif's own exports (its command line, as the app writes them): the area around the player imported, exported
+	 * On a dedicated server: a player who is no operator may not link; once operator, their change comes into the
+	 * server's world, logged under their name, outlined in their colour; the admins' screen lists it, and an undo
+	 * from it takes it back; denied by an admin and no operator any more, their next change is refused; and what the
+	 * admins decided is kept in the world's massif folder.
+	 */
+	private static void multiplayer(ClientGameTestContext ctx) {
+		try (TestDedicatedServerContext server = ctx.worldBuilder().createServer(); TestDedicatedServerConnection c = server.connect()) {
+			c.waitForChunksRender();
+			String name = ctx.computeOnClient(mc -> mc.player.getName().getString());
+			UUID id = ctx.computeOnClient(mc -> mc.player.getUUID());
+			ctx.waitFor(mc -> Bridge.standing != null, 200);
+			if (ctx.computeOnClient(mc -> Bridge.standing.allowed() || Bridge.standing.admin())) throw new AssertionError("a player who is no operator may link before an admin allowed them");
+			ctx.getInput().pressKey(MassifClient.GOD_VIEW);
+			ctx.waitForScreen(BridgeScreen.class);
+			ctx.waitFor(mc -> Bridge.current != null && !Bridge.current.asking, 600);
+			if (ctx.computeOnClient(mc -> Bridge.current.request != null)) throw new AssertionError("the server sent its land to a player not allowed");
+			if (!ctx.computeOnClient(mc -> said(Bridge.current, "massif.status.denied"))) throw new AssertionError("the player is not told they may not link: " + ctx.computeOnClient(mc -> Bridge.current.status.getString()));
+
+			server.runCommand("op " + name);
+			ctx.runOnClient(mc -> Bridge.current.request(mc));
+			ctx.waitFor(mc -> !Bridge.current.asking && Bridge.current.request != null, 1200);
+			if (!ctx.computeOnClient(mc -> Bridge.standing.admin())) throw new AssertionError("an operator is not an admin");
+			Link.Request request = ctx.computeOnClient(mc -> Bridge.current.request);
+			land(request);
+			ctx.runOnClient(mc -> mc.gui.toastManager().clear());
+			ctx.waitTicks(2);
+			ctx.takeScreenshot("massif-6-server-link");
+			Path dir = ctx.computeOnClient(mc -> Bridge.current.link.dir);
+			BlockPos near = ctx.computeOnClient(mc -> mc.player.blockPosition().offset(-6, 0, 6));
+			Path base = dir.resolve("base-" + request.seq()), sent1 = dir.resolve("sent-" + request.seq() + "-1"), sent2 = dir.resolve("sent-" + request.seq() + "-2");
+			// Massif's sends: a tower of emerald, then a block of lapis beside it.
+			BlockPos foot = server.computeOnServer(s -> {
+				ServerLevel level = s.overworld();
+				BlockPos at = level.getHeightmapPos(Heightmap.Types.WORLD_SURFACE, near);
+				export(level, base, at);
+				for (int y = 0; y < 4; y++) level.setBlock(at.above(y), Blocks.EMERALD_BLOCK.defaultBlockState(), WorldBridge.FLAGS);
+				export(level, sent1, at);
+				level.setBlock(at.east(2), Blocks.LAPIS_BLOCK.defaultBlockState(), WorldBridge.FLAGS);
+				export(level, sent2, at);
+				for (int y = 0; y < 4; y++) level.setBlock(at.above(y), Blocks.AIR.defaultBlockState(), WorldBridge.FLAGS);
+				level.setBlock(at.east(2), Blocks.AIR.defaultBlockState(), WorldBridge.FLAGS);
+				return at;
+			});
+			tell(dir, request.seq(), 1, base, sent1);
+			server.waitFor(s -> MassifServer.journal.log.size() == 1, 1200);
+			int color = ctx.computeOnClient(mc -> Bridge.standing.color());
+			server.runOnServer(s -> {
+				for (int y = 0; y < 4; y++) if (!s.overworld().getBlockState(foot.above(y)).is(Blocks.EMERALD_BLOCK)) throw new AssertionError("no emerald at " + foot.above(y) + " on the server");
+				Journal.Entry e = MassifServer.journal.log.getLast();
+				if (!e.name.equals(name) || e.blocks != 4) throw new AssertionError("the log has " + e.blocks + " blocks by " + e.name);
+				if (MassifServer.journal.members.get(id).color != color) throw new AssertionError("the player's colour is not theirs on the server");
+			});
+			ctx.waitFor(mc -> Bridge.flashes.stream().anyMatch(f -> f.color() == color), 100);
+
+			// The admins' screen: the change in the log, undone from it.
+			ctx.runOnClient(mc -> {
+				mc.gui.toastManager().clear();
+				mc.gui.setScreen(new AdminScreen(mc.gui.screen()));
+			});
+			ctx.waitFor(mc -> AdminScreen.data != null && AdminScreen.data.getListOrEmpty("log").size() == 1, 600);
+			ctx.waitTicks(2);
+			ctx.takeScreenshot("massif-7-admin");
+			int entry = server.computeOnServer(s -> MassifServer.journal.log.getLast().id);
+			ctx.runOnClient(mc -> Bridge.toServer(op("undo", m -> m.putInt("id", entry))));
+			server.waitFor(s -> MassifServer.journal.entry(entry).undone && s.overworld().getBlockState(foot).isAir(), 600);
+
+			// Denied by an admin (themselves), then no operator: their next change is refused.
+			ctx.runOnClient(mc -> Bridge.toServer(op("permit", m -> {
+				m.putString("player", id.toString());
+				m.putInt("allowed", 0);
+			})));
+			server.waitFor(s -> Boolean.FALSE.equals(MassifServer.journal.members.get(id).allowed), 200);
+			server.runCommand("deop " + name);
+			tell(dir, request.seq(), 2, base, sent2);
+			ctx.waitFor(mc -> said(Bridge.current, "massif.status.denied"), 1200);
+			server.runOnServer(s -> {
+				if (!s.overworld().getBlockState(foot.east(2)).isAir()) throw new AssertionError("a player denied changed the world");
+				if (MassifServer.journal.log.size() != 1) throw new AssertionError("a player denied changed the log");
+				// Kept in the world.
+				Journal.flush();
+				Path kept = s.getWorldPath(LevelResource.ROOT).resolve("massif");
+				String journal = read(kept.resolve("journal.json"));
+				if (!journal.contains(name) || !journal.contains("\"allowed\": false")) throw new AssertionError("the journal kept is " + journal);
+				if (!Files.isRegularFile(kept.resolve("log").resolve(entry + ".nbt"))) throw new AssertionError("the change is not kept to be undone");
+			});
+		}
+	}
+
+	private static boolean said(Bridge b, String key) {
+		return b.status.getContents() instanceof TranslatableContents t && t.getKey().equals(key);
+	}
+
+	private static CompoundTag op(String op, java.util.function.Consumer<CompoundTag> with) {
+		CompoundTag m = Net.op(op);
+		with.accept(m);
+		return m;
+	}
+
+	/**
+	 * Massif's own exports (its command line, as the app writes them): the land the server sent imported, exported
 	 * twice as it is (nothing must come of the second), then with a desert pyramid Massif places, which comes into
 	 * the world block for block.
 	 */
@@ -160,7 +293,7 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 		ctx.runOnClient(mc -> Bridge.current.mode(mc, Bridge.Mode.LIVE));
 		long before = ctx.computeOnClient(mc -> Bridge.current.request.seq());
 		ctx.runOnClient(mc -> Bridge.current.request(mc));
-		ctx.waitFor(mc -> !Bridge.current.busy && Bridge.current.request.seq() != before, 1200);
+		ctx.waitFor(mc -> !Bridge.current.asking && Bridge.current.request.seq() != before, 1200);
 		Link.Request request = ctx.computeOnClient(mc -> Bridge.current.request);
 		Path dir = ctx.computeOnClient(mc -> Bridge.current.link.dir), map = dir.resolve("test.massif"), built = dir.resolve("test-built.massif");
 		Path base = dir.resolve("base-" + request.seq()), same = dir.resolve("sent-" + request.seq() + "-1"), pyramid = dir.resolve("sent-" + request.seq() + "-2");
@@ -169,24 +302,29 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 		run(cli, "import-minecraft", request.world(), map.toString(), "--above", "keep", "--caves", "--area", a[0] + "," + a[1] + "," + a[2] + "," + a[3]);
 		run(cli, "export", map.toString(), base.toString(), "--version", request.version(), "--overwrite");
 		run(cli, "export", map.toString(), same.toString(), "--version", request.version(), "--overwrite");
-		int written = ctx.computeOnClient(mc -> Bridge.current.written.size());
+		int changes = changes(sp);
 		tell(dir, request.seq(), 1, base, same);
 		ctx.waitFor(mc -> !Bridge.current.busy && Bridge.current.handled == 1, 2400);
+		sp.getConnection().waitForServerboundPackets();
 		ctx.waitTicks(2);
 		String status = ctx.computeOnClient(mc -> Bridge.current.status.getString());
 		if (status.startsWith("Failed")) throw new AssertionError(status);
-		if (ctx.computeOnClient(mc -> Bridge.current.written.size()) != written) throw new AssertionError("Massif's map exported as it was changed the world: " + status);
+		if (changes(sp) != changes) throw new AssertionError("Massif's map exported as it was changed the world: " + status);
 		if (jar == null) return;
 		run(cli, "structure", map.toString(), built.toString(), "desert_pyramid", String.valueOf(at.getX()), String.valueOf(at.getZ()), "--jar", jar);
 		run(cli, "export", built.toString(), pyramid.toString(), "--version", request.version(), "--overwrite");
 		tell(dir, request.seq(), 2, base, pyramid);
-		ctx.waitFor(mc -> !Bridge.current.busy && Bridge.current.handled == 2, 2400);
-		ctx.waitTicks(2);
-		int blocks = ctx.computeOnClient(mc -> Bridge.current.written.size() > written ? Bridge.current.written.peek().blocks() : 0);
+		sp.getServer().waitFor(server -> MassifServer.journal.log.size() > changes, 2400);
+		int blocks = sp.getServer().computeOnServer(server -> MassifServer.journal.log.getLast().blocks);
 		if (blocks < 500) throw new AssertionError("Massif's pyramid wrote " + blocks + " blocks: " + ctx.computeOnClient(mc -> Bridge.current.status.getString()));
 		ctx.getInput().lookAt(at.above(8));
 		sp.getConnection().waitForChunksRender();
 		ctx.takeScreenshot("massif-5-real-massif");
+	}
+
+	private static int changes(TestSingleplayerContext sp) {
+		TestServerContext server = sp.getServer();
+		return server.computeOnServer(s -> MassifServer.journal.log.size());
 	}
 
 	private static void run(String... command) {
