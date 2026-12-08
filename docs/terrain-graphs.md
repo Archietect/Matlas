@@ -94,8 +94,9 @@ rugged at every scale, as if worn a little already. **Edges** eases it down
 before the terrain's edges (**Fall off**) or runs it on to them, cut as by
 a wall (**Walls**, for a piece of a larger land); **Drawn range**, the range
 that follows a line you draw, has the same setting (its version 2, the one
-new nodes get, blends the line's segments into each other where version 1
-drew straight seams across the flanks from each bend). **Transform** then moves, turns, scales, stretches and
+new nodes get, reads a smooth distance to the line, so its flanks have no
+seams where version 1 drew straight ones from each bend and arcs inside
+each bend). **Transform** then moves, turns, scales, stretches and
 deforms a relief, at full detail, tile by tile (its first version worked at
 the simulations' resolution and stays for graphs made with it). **Combine**
 gathers any number of reliefs: connect **In 1**, and an empty **In 2**

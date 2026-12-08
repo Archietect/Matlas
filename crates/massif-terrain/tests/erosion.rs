@@ -882,3 +882,57 @@ fn resolution_proof() {
     sheet(&dir.join("proof-8k-16k.png"), &[p8, p16], side, 2);
     println!("crop {side}² blocks at ({x0}, {z0}): 8K {t_half:.1} s, 16K {t_fine:.1} s; mean |Laplacian| 8K {:.3}, 16K {:.3}", curv(&doubled), curv(&fine));
 }
+
+/// Drawn range's flanks are smooth, their slope included: on a spine with
+/// elbows the slope bends a few times as sharply as on a straight one (the
+/// bends' own curve), never a hundred. Version 1 broke the slope in seams:
+/// straight from each elbow where a segment's share dropped, arcs inside
+/// each bend where the true distance to the spine creases, and arcs along
+/// the contours of the ridge network where its octaves' weight is clamped
+/// (1.69 blocks a block² against 0.015 on a straight spine and 0.050 for
+/// version 2; with the network, 1.06 against 0.154 and 0.150).
+#[test]
+fn a_drawn_range_has_no_seams_across_its_flanks() {
+    // The steepest change of slope over the flanks (cross profile 0.05 to
+    // 0.9), in blocks a block².
+    let bend = |kind: &str, spine: &str, more: &str| {
+        let g = graph(&format!(
+            r#"{{ "terrain": {{ "size": 1024, "seed": 3 }}, "nodes": {{
+                "r": {{ "type": "{kind}", "params": {{ "spine": {spine}, "height": 200, "width": 600, "roughness": 0, "warp": 0, {more} }} }} }} }}"#
+        ));
+        let c = compiled(&g, 1024, 1024);
+        let e = engine(false);
+        let whole = c.space.whole(0);
+        let h = e.region(&c, c.source("r", None).unwrap(), 0, whole, &never).unwrap();
+        let m = e.region(&c, c.source("r", Some("mask")).unwrap(), 0, whole, &never).unwrap();
+        let n = 1024usize;
+        let mut most = 0.0f32;
+        for z in 1..n - 1 {
+            for x in 1..n - 1 {
+                let k = z * n + x;
+                if m.data[k] < 0.05 || m.data[k] > 0.9 {
+                    continue;
+                }
+                let dxx = h.data[k + 1] + h.data[k - 1] - 2.0 * h.data[k];
+                let dzz = h.data[k + n] + h.data[k - n] - 2.0 * h.data[k];
+                most = most.max(dxx.abs()).max(dzz.abs());
+            }
+        }
+        most
+    };
+    let elbows = r#"[ { "x": 0.1, "z": 0.75 }, { "x": 0.4, "z": 0.4 }, { "x": 0.6, "z": 0.65 }, { "x": 0.9, "z": 0.3 } ]"#;
+    let straight = r#"[ { "x": 0.1, "z": 0.75 }, { "x": 0.9, "z": 0.3 } ]"#;
+    let plain = r#""spurs": 0, "saddles": 0, "sharpness": 0, "peak_spacing": 16000"#;
+    let (reference, v1, v2) = (bend("mountain.range@2", straight, plain), bend("mountain.range", elbows, plain), bend("mountain.range@2", elbows, plain));
+    eprintln!("steepest change of slope over the flanks: straight {reference:.3}, elbows version 1 {v1:.3}, version 2 {v2:.3}");
+    // The ridge network over it (in the world's own space) bends no more
+    // sharply over elbows than over a straight spine. Spurs are left out:
+    // inside a tight elbow they gather towards its middle, as they should.
+    let network = r#""spurs": 0"#;
+    let (n0, n1, n2) = (bend("mountain.range@2", straight, network), bend("mountain.range", elbows, network), bend("mountain.range@2", elbows, network));
+    eprintln!("with the ridge network: straight {n0:.3}, elbows version 1 {n1:.3}, version 2 {n2:.3}");
+    assert!(v1 > 20.0 * reference, "the test sees version 1's seams: {v1} against {reference}");
+    assert!(v2 <= 5.0 * reference, "version 2 bends {v2} against {reference} on a straight spine");
+    assert!(n1 > 3.0 * n0, "the test sees the network's seams in version 1: {n1} against {n0}");
+    assert!(n2 <= 1.5 * n0, "version 2's network bends {n2} against {n0} on a straight spine");
+}

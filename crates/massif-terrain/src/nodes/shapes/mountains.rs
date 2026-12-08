@@ -535,8 +535,16 @@ fn range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         out[1].fill(0.0);
         return;
     };
+    // Version 2 reads a smooth distance to the spine (Curve::nearest_smooth),
+    // the crest rounded over a few hundredths of Width: the true distance creases
+    // inside each bend, and version 1's blend dropped a segment's share at
+    // once, both drawing seams across the flanks.
+    let eased = p.spec().version >= 2;
+    let soft = width * 0.05;
+    let sigma = width * 0.16;
+    let more = if eased { Curve::SMOOTH_REACH * sigma } else { 0.0 };
     let (x0, z0, x1, z1) = bounds(ctx);
-    let segs = curve.segments_near(x0, z0, x1, z1, reach);
+    let segs = curve.segments_near(x0, z0, x1, z1, reach + more);
     if segs.is_empty() {
         out[0].fill(base);
         out[1].fill(0.0);
@@ -547,8 +555,7 @@ fn range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     const CELL: usize = 16;
     let step = ctx.spacing() * CELL as f64;
     let (nx, nz) = ((ctx.rect.w as usize).div_ceil(CELL), (ctx.rect.h as usize).div_ceil(CELL));
-    let soft = width * 0.05;
-    let cells = curve.cells(&segs, x0, z0, step, nx, nz, reach + wander, 4.0 * soft + 2.0 * wander);
+    let cells = curve.cells(&segs, x0, z0, step, nx, nz, reach + wander + more, if eased { more } else { 4.0 * soft } + 2.0 * wander);
     let warp = Warp::new(width * 0.8, wander, seed);
     let relief = Relief::new(p.num("detail"), p.num("roughness"), p.num("sharpness"), finest(ctx), seed);
     let (peak, saddles) = (p.num("peak_spacing"), p.f("saddles"));
@@ -560,14 +567,12 @@ fn range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let (spur_spacing, spurs) = (p.num("spur_spacing"), p.f("spurs"));
     let spur_bend = Fbm::new(spur_spacing * 2.0, 3, 0.5, seed ^ 0x7f4a_7c15);
     let roughness = p.f("roughness");
-    // Version 2 eases the segments of the spine into each other: version 1
-    // dropped a segment's share at once, a step that drew straight seams
-    // across the flanks from each bend of the spine.
-    let eased = p.spec().version >= 2;
     for (k, x, z) in samples(ctx) {
         let (wx, wz) = warp.at(x, z);
         let (i, j) = (k % ctx.rect.w as usize / CELL, k / ctx.rect.w as usize / CELL);
-        let Some(near) = curve.nearest_blended(&cells[j * nx + i], wx, wz, reach, soft, eased) else {
+        let cell = &cells[j * nx + i];
+        let near = if eased { curve.nearest_smooth(cell, wx, wz, reach, sigma, width * 0.015) } else { curve.nearest_soft(cell, wx, wz, reach, soft) };
+        let Some(near) = near else {
             out[0][k] = base;
             out[1][k] = 0.0;
             continue;
@@ -579,14 +584,18 @@ fn range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
             out[1][k] = 0.0;
             continue;
         }
+        // Version 2 eases the foot into the ground around (its slope from
+        // nothing over the outer twentieth), and rounds the spurs' crests.
+        let u = if eased { ease_foot(u) } else { u };
         let cross = p.profile("profile", u as f64) as f32;
         // Side ridges down the flanks, bending as they go, valleys between.
         let q = near.along / spur_spacing + 0.45 * spur_bend.at(wx, wz) as f64;
-        let ridge = (1.0 - noise1(q, seed ^ 0x3c6e).abs()).powf(2.0);
+        let n = noise1(q, seed ^ 0x3c6e);
+        let ridge = (1.0 - if eased { (n * n + 0.0036).sqrt() - 0.06 } else { n.abs() }).powf(2.0);
         let flank = 4.0 * u * (1.0 - u);
         let carved = cross * (1.0 - spurs * flank.powf(0.7) * (1.0 - ridge));
         // The crest: the network pulled up along the spine, summits and saddles.
-        let r = net.mountains(wx, wz, sharp);
+        let r = if eased { net.mountains_smooth(wx, wz, sharp) } else { net.mountains(wx, wz, sharp) };
         let main = r + (1.0 - r) * u.powi(3) * 0.3;
         let crest = 1.0 - saddles * (1.0 - (0.5 + 0.5 * summits.at(wx, wz)).powf(1.5));
         let d = relief.at(wx, wz);
@@ -595,6 +604,14 @@ fn range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
         out[0][k] = base + ctx.num_at("height", k) * near.values[0] as f32 * shape.max(0.0) * fade;
         out[1][k] = cross * fade;
     }
+}
+
+/// `u` (0 at the foot, 1 at the crest) with its slope eased from nothing
+/// over the outer twentieth, and still 1 at the crest.
+fn ease_foot(u: f32) -> f32 {
+    const A: f32 = 0.05;
+    let e = if u < A { u * u / (2.0 * A) } else { u - A / 2.0 };
+    e / (1.0 - A / 2.0)
 }
 
 // ----------------------------------------------------------------- peaks --
