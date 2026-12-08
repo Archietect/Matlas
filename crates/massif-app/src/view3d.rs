@@ -1227,8 +1227,15 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
     let mut wall = |x: i32, z: i32, nx: i32, nz: i32, pieces: &mut Vec<Piece>| {
         pieces.clear();
         let (i, j) = ((x - cx) as usize, (z - cz) as usize);
+        // The map's sides where the view colours its columns: a neutral
+        // grey, not each edge column's colour down to the bottom.
+        let edge = colors.whole_walls() && grid.spans(nx, nz).is_empty();
         for (k, s) in grid.spans(x, z).iter().enumerate() {
             uncovered(s.y0, s.y1, grid.spans(nx, nz), &mut gaps);
+            if edge && s.color.is_none() {
+                pieces.extend(gaps.iter().map(|&(a, b)| (a, b, rgba(SIDE_GREY, 255), 0)));
+                continue;
+            }
             if let Some(c) = s.color {
                 pieces.extend(gaps.iter().map(|&(a, b)| (a, b, rgba(c, 255), s.mat)));
                 continue;
@@ -1626,6 +1633,10 @@ struct TerrainUniform {
     hole: [i32; 4],
 }
 
+/// The map's sides where the view colours its columns (Height, Slope,
+/// Biome): a neutral grey (`SIDE_GREY` in the shaders).
+const SIDE_GREY: [u8; 3] = [143, 143, 148];
+
 /// Colours of the rock under the soil, shown on cliffs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Substrate {
@@ -1681,6 +1692,9 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
 /// Light and haze of a surface of colour `base` facing `n`, `d` blocks
 /// away: the light of the whole sky (strongest from above) and of the sun,
 /// so that tops keep their colour and walls stay readable.
+/// The map's sides where the view colours its columns (sRGB).
+const SIDE_GREY: vec3<f32> = vec3<f32>(0.56, 0.56, 0.58);
+
 fn shade(base: vec3<f32>, n: vec3<f32>, d: f32) -> vec3<f32> {
     return shade_lit(to_linear(base), n, d, 1.0);
 }
@@ -2466,6 +2480,18 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
         return out;
     }
     let p = o + d * hit.t;
+    // The map's sides (a wall with nothing beyond it): a neutral grey
+    // where the view colours the columns (g.cam_s.w 1), not each edge
+    // column's colour down to the bottom of the world in stripes.
+    let off_map = hit.normal.y < 0.5 && column(vec2<i32>(floor(p.xz + vec2<f32>(hit.normal.x, hit.normal.z) * 0.5))) == 0u;
+    if (off_map && g.cam_s.w > 0.5) {
+        let world = vec3<f32>(p.x * stride + terrain.origin.x, p.y, p.z * stride + terrain.origin.y);
+        haze_xz = world.xz;
+        out.color = vec4<f32>(shade(SIDE_GREY, hit.normal, hit.t), 1.0);
+        let clip = g.view_proj * vec4<f32>(world, 1.0);
+        out.depth = clamp(clip.z / clip.w, 0.0, 1.0);
+        return out;
+    }
     var base: vec3<f32>;
     var normal = hit.normal;
     // A block about a pixel wide: its side is a sliver of the pixel, the
@@ -5228,8 +5254,11 @@ pub struct View3d {
     walk: Option<Walk>,
     /// The caves under the ground drawn through it.
     pub xray: bool,
-    /// The objects of the world's layers drawn.
+    /// The objects of the world's layers drawn in Terrain and True Colour,
+    /// and in the views that colour the land by what it is (Height, Slope,
+    /// Biome, Relief), where they hide by default: see [`Self::objects_on`].
     pub objects: bool,
+    pub objects_analysis: bool,
     /// The land tinted by how many objects its layers place.
     pub density: bool,
     /// The look of a shader pack: the sun's shadows, the blocks' shade,
@@ -5449,6 +5478,7 @@ impl Default for View3d {
             walk: None,
             xray: false,
             objects: true,
+            objects_analysis: false,
             density: false,
             shaders: false,
             shaders_read: false,
@@ -5475,6 +5505,17 @@ impl Default for View3d {
 }
 
 impl View3d {
+    /// Whether the objects stand on the land in the view's mode: shown by
+    /// default in Terrain and True Colour, hidden in the others.
+    pub fn objects_on(&self) -> bool {
+        if matches!(self.mode, MapMode::Terrain | MapMode::TrueColour) { self.objects } else { self.objects_analysis }
+    }
+
+    /// The Objects button's state for the view's mode.
+    pub fn objects_mut(&mut self) -> &mut bool {
+        if matches!(self.mode, MapMode::Terrain | MapMode::TrueColour) { &mut self.objects } else { &mut self.objects_analysis }
+    }
+
     /// The annotations as the style shows them (see [`Style::notes`]).
     fn notes(&self, doc: &Document) -> Option<(u64, bool)> {
         Some((doc.world.registry.annotations.fingerprint(), self.annotations))
@@ -5501,8 +5542,8 @@ impl View3d {
             .on_hover_text(tr!("Show water"));
         ui.toggle_value(&mut self.xray, theme::glyph(Icon::ScanEye).to_string())
             .on_hover_text(tr!("X-ray: the caves under the ground drawn through it, warm near the surface, cold deep down"));
-        ui.toggle_value(&mut self.objects, theme::glyph(Icon::TreePine).to_string())
-            .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, shown or hidden"));
+        ui.toggle_value(self.objects_mut(), theme::glyph(Icon::TreePine).to_string())
+            .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, shown or hidden. They show by default in Terrain and True Colour, and hide in the other views"));
         ui.toggle_value(&mut self.density, theme::glyph(Icon::Grid3x3).to_string())
             .on_hover_text(tr!("Density: the land coloured by how many objects its layers will place, from few (blue) to many (red); the objects step aside meanwhile"));
         let id = egui::Id::unique("3d view shaders");
@@ -5561,7 +5602,7 @@ impl View3d {
             notes: self.notes(doc),
             caves: self.caves_drawn(),
             xray: self.xray,
-            objects: self.objects,
+            objects: self.objects_on(),
             density: self.density,
         };
         let eye = self.camera.eye();
@@ -6394,7 +6435,7 @@ impl View3d {
             notes: self.notes(doc),
             caves: self.caves_drawn(),
             xray: self.xray,
-            objects: self.objects,
+            objects: self.objects_on(),
             density: self.density,
         };
         let stride = self.grid.as_ref().map_or(1, |g| g.stride);
@@ -6875,7 +6916,7 @@ impl View3d {
             notes: self.notes(doc),
             caves: self.caves_drawn(),
             xray: self.xray,
-            objects: self.objects,
+            objects: self.objects_on(),
             density: self.density,
         };
         let smooth_changed = set_smooth(&doc.world.meta.smooth);
@@ -7346,6 +7387,9 @@ impl View3d {
         if !graphics.fog && !under_water {
             globals.mist[3] = 0.0;
         }
+        // The map's sides: a neutral grey where the view colours the
+        // columns.
+        globals.cam_s[3] = if matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome) { 1.0 } else { 0.0 };
         // Loading around the view: past the view distance the land fades a
         // little into the haze, over the coarser rings of detail beyond (see
         // `crate::lod`), seen through it out to the map's edge; not under
