@@ -362,6 +362,7 @@ fn three_d(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pic).layout(egui::Layout::top_down(egui::Align::Min)));
         child.set_clip_rect(pic.intersect(ui.clip_rect()));
         v.ui_with(&mut child, p.gpu_view.as_ref());
+        super::place::overlay_3d(p, ui, pic);
     } else {
         let text = if p.graph.nodes.is_empty() {
             t!("Add nodes to see the terrain they make.")
@@ -876,6 +877,11 @@ fn points_overlay(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
     let shown = Rect::from_center_size(pic.center(), picture * scale);
     let to_screen = |x: f64, z: f64| pos2(shown.left() + ((x as f32 - w[0]) / (w[2] - w[0])) * shown.width(), shown.top() + ((z as f32 - w[1]) / (w[3] - w[1])) * shown.height());
     let to_terrain = |s: Pos2| (((s.x - shown.left()) / shown.width() * (w[2] - w[0]) + w[0]) as f64, ((s.y - shown.top()) / shown.height() * (w[3] - w[1]) + w[1]) as f64);
+    // A Shape is placed by its own handles: its centre, its radius.
+    if super::place::selected_shape(p).is_some() {
+        super::place::overlay_2d(p, ui, pic, &to_screen, &|s| to_terrain(s));
+        return;
+    }
     let painter = ui.painter_at(pic);
     let curve = matches!(q.kind, ParamKind::Curve { .. });
     let accent = Color32::from_rgb(255, 160, 40);

@@ -363,6 +363,21 @@ fn node_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str) {
             }
         });
     }
+    // A Shape's circle fitted to the basin around its centre.
+    if spec.id == super::place::SHAPE && !read_only {
+        ui.add_space(8.0);
+        let fit = ui.button(format!("{} {}", theme::glyph(Icon::Focus), t!("Fit to basin")));
+        if fit.on_hover_text(t!("Moves the centre to the middle of the basin around it and grows the radius to its nearest rim, from the Map Output's heights")).clicked() {
+            match super::place::fit_to_basin(p, &id) {
+                Ok((c, r)) => {
+                    super::place::set_center(p, &id, c);
+                    super::place::set_radius(p, &id, r);
+                    p.end_edit();
+                }
+                Err(e) => p.said = Some((e, true)),
+            }
+        }
+    }
     grown_ui(p, ui, &id, spec);
     inputs_ui(p, ui, &id, &shape);
 }

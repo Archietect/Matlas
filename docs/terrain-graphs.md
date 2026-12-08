@@ -703,6 +703,14 @@ another side stops it too.
 - 3D: drag to turn around the terrain, scroll to come closer; turning
   keeps the camera's distance, only the wheel changes it.
 - **Shift + drag** turns the sun, in both.
+- A **Shape** node selected shows its outline over the picture, in 2D and
+  laid on the relief in 3D. Click the terrain to place its centre (in 3D the
+  click lands on the ground under the pointer), drag the centre to move it
+  and the handle on its outline to set its radius. The pointer's place, in
+  blocks, shows at the bottom right: the same numbers as the Centre's x and
+  z in Node Properties. **Fit to basin**, under its settings, moves the
+  centre to the middle of the basin around it (a crater, a valley's floor)
+  and grows the radius to its nearest rim, from the Map Output's heights.
 - At the picture's top right, the settings changed most often are at
   hand: **Relief** (how much it is exaggerated), **Mask** (the opacity of a
   mask over its relief), the **Resolution**, and in 2D the contour lines.

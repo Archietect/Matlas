@@ -3820,3 +3820,64 @@ fn node_headers_render() {
     }
     super::canvas::SWEEP_AT.with(|t| t.set(None));
 }
+
+/// A Shape placed on a Caldera's crater: its circle starts off the crater,
+/// then Fit to basin brings it onto the rim, and the Mix colours it masks
+/// fills the floor. Renders shape-<before|fitted>-<2d|3d>.png with
+/// MASSIF_SNAPSHOT_DIR.
+#[test]
+fn a_shape_fits_the_crater() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let graph = Graph::from_json(r##"{"terrain": {"size": 2048, "seed": 3}, "nodes": {
+        "caldera": {"type": "mountain.volcano", "params": {"kind": "caldera", "crater": 0.35}},
+        "satmap": {"type": "color.satmap", "inputs": {"height": "caldera"}},
+        "fill": {"type": "color.solid", "params": {"color": "#f2c230"}},
+        "disc": {"type": "pattern.shape", "params": {"center": [{"x": 0.62, "z": 0.42}], "radius": 160, "softness": 20}},
+        "mix": {"type": "color.mix@2", "inputs": {"in.1": "satmap", "in.2": "fill", "mask.2": "disc"}},
+        "out": {"type": "output.map", "inputs": {"height": "caldera", "albedo": "mix"}}}}"##).unwrap();
+    let dir = snapshot_dir();
+    let run = |panel: super::TerrainPanel, three_d: bool| {
+        let mut panel = panel;
+        panel.look.three_d = three_d;
+        panel.selected = vec!["disc".to_owned()];
+        panel.split = 0.62;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        h.run_steps(3);
+        let t0 = std::time::Instant::now();
+        let ready = |p: &super::TerrainPanel| p.previews_idle() && if p.look.three_d { p.viewer3d.as_ref().is_some_and(|v| v.sharp) } else { p.viewer.as_ref().is_some_and(|v| v.1.sharp) };
+        while !ready(&h.state().panel) && t0.elapsed().as_secs() < 90 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        h.run_steps(5);
+        (h.render().unwrap(), h)
+    };
+    let panel = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+    let (fit, r) = super::place::fit_to_basin(&panel, "disc").unwrap();
+    eprintln!("fitted: centre {fit:?}, radius {r}");
+    // The caldera stands in the middle; its crater, a third of its radius
+    // (860 blocks), its floor narrower.
+    assert!((fit[0] - 0.5).abs() < 0.04 && (fit[1] - 0.5).abs() < 0.04, "{fit:?}");
+    assert!(r > 150.0 && r < 300.0, "{r}");
+    for (tag, fitted) in [("before", false), ("fitted", true)] {
+        for three_d in [false, true] {
+            let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+            if fitted {
+                super::place::set_center(&mut panel, "disc", fit);
+                super::place::set_radius(&mut panel, "disc", r);
+                panel.end_edit();
+                let s = super::place::placed(&panel, "disc").unwrap();
+                assert!((s.center[0] - fit[0]).abs() < 1e-3 && (s.center[1] - fit[1]).abs() < 1e-3 && s.radius == r, "{s:?}");
+            }
+            let (img, h) = run(panel, three_d);
+            if three_d {
+                // The outline lies on the relief: its centre projects inside the view.
+                assert!(h.state().panel.view3d.project(0.5, 0.5).is_some());
+            }
+            if let Some(dir) = &dir {
+                img.save(dir.join(format!("shape-{tag}-{}.png", if three_d { "3d" } else { "2d" }))).unwrap();
+            }
+        }
+    }
+}
