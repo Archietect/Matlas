@@ -35,6 +35,9 @@ pub enum Outcome {
     /// A change of the map, exported for the game linked, and the game told
     /// (see `game_link`).
     Sent(Box<crate::game_link::Sent>),
+    /// The tiles of a Minecraft world the map follows, imported again where
+    /// the world changed (see `game_sync`); `None`: to try again.
+    Synced(Box<Result<Option<crate::game_sync::Synced>, String>>),
     /// A backup left by a run that closed without saving, read back (see
     /// `autosave`).
     Recovered {
@@ -408,6 +411,13 @@ impl Job {
             Ok(sent) => Outcome::Sent(Box::new(sent)),
             Err(e) => Outcome::Failed(e),
         })
+    }
+
+    /// The tiles of a Minecraft world the map follows, imported again with
+    /// the map's `registry` (see `game_sync`).
+    pub fn sync_world(ctx: &egui::Context, resync: crate::game_sync::Resync, registry: massif_core::registry::Registry, generation: u64) -> Job {
+        let label = tr!("Syncing with Minecraft").to_owned();
+        Job::spawn(JobKind::Export, label, None, ctx, move || Outcome::Synced(Box::new(resync.run(registry, generation))))
     }
 
     /// Open a Massif world, or import a WorldPainter one.

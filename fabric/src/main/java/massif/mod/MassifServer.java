@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -94,6 +95,8 @@ public final class MassifServer implements ModInitializer {
 		final Set<Long> chunks = new HashSet<>();
 		final int[] area = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
 		int sent;
+		/** What changes in the world goes to the player's Massif (the G screen's Sync switch). */
+		boolean sync;
 		final List<WorldBridge.Written> parts = new ArrayList<>();
 		CompletableFuture<?> queue = CompletableFuture.completedFuture(null);
 
@@ -124,6 +127,7 @@ public final class MassifServer implements ModInitializer {
 			journal = null;
 			Journal.flush();
 		});
+		ServerTickEvents.END_SERVER_TICK.register(MassifServer::heartbeat);
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> state(handler.player, null));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			eye(handler.player, new int[0]);
@@ -142,7 +146,12 @@ public final class MassifServer implements ModInitializer {
 		boolean admin = admin(server, p.nameAndId());
 		String op = m.getStringOr("op", "");
 		switch (op) {
-			case "area" -> after(p, () -> area(p, admin, m.getBooleanOr("whole", false)));
+			case "area" -> after(p, () -> area(p, admin, m.getBooleanOr("whole", false), m.getBooleanOr("sync", false)));
+			case "sync" -> {
+				Session s = session(p);
+				if (s != null) s.sync = m.getBooleanOr("on", false);
+				syncing();
+			}
 			case "more" -> more(p, m.getLongOr("seq", 0));
 			case "write" -> write(p, m, admin);
 			case "undo", "redo" -> after(p, () -> undo(p, m.getIntOr("id", -1), op.equals("redo"), admin));
@@ -181,7 +190,7 @@ public final class MassifServer implements ModInitializer {
 	 * The land around the player, or all the world's ({@code whole}: the chunks saved in the dimension and those
 	 * around the player, the nearest first, at most {@link #MOST}), for their Massif: sent in batches, the first at once.
 	 */
-	private static void area(ServerPlayer p, boolean admin, boolean whole) {
+	private static void area(ServerPlayer p, boolean admin, boolean whole, boolean sync) {
 		if (!journal.allowed(p.getUUID(), admin)) {
 			state(p, Component.translatable("massif.status.denied"));
 			return;
@@ -199,7 +208,9 @@ public final class MassifServer implements ModInitializer {
 			return dx * dx + dz * dz;
 		})).limit(MOST).mapToLong(Long::longValue).toArray();
 		Session s = new Session(root, System.currentTimeMillis(), p.level().dimension(), order);
+		s.sync = sync;
 		sessions.put(p.getUUID(), s);
+		syncing();
 		state(p, all.size() > MOST ? Component.translatable("massif.status.most", MOST, all.size()) : null);
 		more(p, s.seq);
 	}
@@ -273,7 +284,7 @@ public final class MassifServer implements ModInitializer {
 			ChunkPos pos = ChunkPos.unpack(s.order[s.sent]);
 			LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x(), pos.z());
 			// One read from disk may be the copy waiting to be written: changed only once copied.
-			chunks.add(chunk != null ? CompletableFuture.completedFuture(Optional.of(SerializableChunkData.copyOf(level, chunk).write())) : level.getChunkSource().chunkMap.read(pos).thenApply(t -> t.map(CompoundTag::copy)));
+			chunks.add(chunk != null ? CompletableFuture.completedFuture(Optional.of(saved(level, chunk))) : level.getChunkSource().chunkMap.read(pos).thenApply(t -> t.map(CompoundTag::copy)));
 			where.add(pos);
 		}
 		int sent = s.sent;
@@ -298,6 +309,65 @@ public final class MassifServer implements ModInitializer {
 			Net.send(p, m);
 			return null;
 		}, level.getServer());
+	}
+
+	/** A loaded chunk as the world would save it, without its light. */
+	private static CompoundTag saved(ServerLevel level, LevelChunk chunk) {
+		return SerializableChunkData.copyOf(level, chunk).write();
+	}
+
+	/** Ticks between two beats of the sync: what the world changed meanwhile goes to the Massifs kept in sync. */
+	private static final int BEAT = 40;
+	/** Who a chunk was changed by: the game (a player building, an explosion, water flowing) or no one in particular. */
+	private static final UUID GAME = new UUID(0, 0);
+	/** The player whose Massif is being written into the world, on the server's thread; null otherwise. */
+	static UUID writer;
+	/** The chunks changed since the last beat, by dimension, and by whom (several: {@link #GAME}). */
+	private static final Map<ResourceKey<Level>, Map<Long, UUID>> changes = new HashMap<>();
+	private static int ticks;
+	/** Some player's Massif is kept in sync: only then are the changes of the world noted, block by block. */
+	private static boolean syncing;
+
+	private static void syncing() {
+		syncing = sessions.values().stream().anyMatch(s -> s.sync);
+	}
+
+	/** A block of a server's world changed (see {@code LevelChunkMixin}), or Massif wrote into the chunk. */
+	public static void touched(ServerLevel level, long chunk) {
+		if (!syncing || journal == null || !level.getServer().isSameThread()) return;
+		changes.computeIfAbsent(level.dimension(), d -> new HashMap<>()).merge(chunk, writer != null ? writer : GAME, (a, b) -> a.equals(b) ? a : GAME);
+	}
+
+	/**
+	 * Every {@link #BEAT} ticks: the chunks changed since, of the land each player's Massif has, sent to it when it is
+	 * kept in sync, as the world holds them now; but those only their own Massif changed, which it has already.
+	 */
+	private static void heartbeat(MinecraftServer server) {
+		if (++ticks % BEAT != 0 || changes.isEmpty()) return;
+		Map<ResourceKey<Level>, Map<Long, UUID>> changed = new HashMap<>(changes);
+		changes.clear();
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+			Session s = session(p);
+			Map<Long, UUID> by = s == null || !s.sync ? null : changed.get(s.dimension);
+			ServerLevel level = by == null ? null : server.getLevel(s.dimension);
+			if (level == null) continue;
+			List<Long> chunks = by.entrySet().stream().filter(e -> !e.getValue().equals(p.getUUID()) && s.chunks.contains(e.getKey())).map(Map.Entry::getKey).toList();
+			for (int from = 0; from < chunks.size(); from += BATCH) {
+				ListTag list = new ListTag();
+				List<Long> at = new ArrayList<>();
+				for (long c : chunks.subList(from, Math.min(chunks.size(), from + BATCH))) {
+					LevelChunk chunk = level.getChunkSource().getChunkNow(ChunkPos.getX(c), ChunkPos.getZ(c));
+					if (chunk == null) continue;
+					list.add(withoutLight(saved(level, chunk)));
+					at.add(c);
+				}
+				CompoundTag m = Net.op("synced");
+				m.putLong("seq", s.seq);
+				m.putLongArray("at", at.stream().mapToLong(Long::longValue).toArray());
+				m.put("chunks", list);
+				Net.send(p, m);
+			}
+		}
 	}
 
 	/** Light is the game's to work out: the land weighs half as much without it. */
@@ -358,7 +428,12 @@ public final class MassifServer implements ModInitializer {
 			if (first) commit(p);
 			return sliced(server, where.length, false, (lo, hi, last) -> {
 				long t = System.nanoTime();
-				s.parts.add(WorldBridge.write(level, Arrays.copyOfRange(where, lo, hi), Arrays.copyOfRange(what, lo, hi), last ? biomes : Map.of()));
+				writer = p.getUUID();
+				try {
+					s.parts.add(WorldBridge.write(level, Arrays.copyOfRange(where, lo, hi), Arrays.copyOfRange(what, lo, hi), last ? biomes : Map.of()));
+				} finally {
+					writer = null;
+				}
 				took[0] += System.nanoTime() - t;
 			});
 		}, server).thenRunAsync(() -> {
@@ -416,7 +491,14 @@ public final class MassifServer implements ModInitializer {
 			var biomes = redo ? w.biomesNow() : w.biomesWere();
 			AtomicInteger written = new AtomicInteger();
 			// The last block first, as it was written.
-			sliced(server, w.blocks(), true, (a, b, last) -> written.addAndGet(WorldBridge.swap(level, Arrays.copyOfRange(w.pos(), a, b), Arrays.copyOfRange(from, a, b), Arrays.copyOfRange(to, a, b), last ? biomes : Map.of()))).thenRun(() -> {
+			sliced(server, w.blocks(), true, (a, b, last) -> {
+				writer = p.getUUID();
+				try {
+					written.addAndGet(WorldBridge.swap(level, Arrays.copyOfRange(w.pos(), a, b), Arrays.copyOfRange(from, a, b), Arrays.copyOfRange(to, a, b), last ? biomes : Map.of()));
+				} finally {
+					writer = null;
+				}
+			}).thenRun(() -> {
 				int n = written.get();
 				Journal.Member owner = j.members.get(e.player);
 				flash(level, w.pos(), owner != null ? owner.color : 0xFFFFFF);

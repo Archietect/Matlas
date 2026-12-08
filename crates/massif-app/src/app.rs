@@ -348,7 +348,8 @@ enum Pending {
     /// as a copy.
     OpenPoint { world: std::sync::Arc<massif_core::World>, name: String, read_only: bool },
     /// A Minecraft world imported as the options say.
-    ImportMinecraft(Box<(massif_legacy::minecraft::McWorld, massif_legacy::minecraft::Options)>),
+    /// A Minecraft world imported, and kept in sync with it when the bool is on (see `game_sync`).
+    ImportMinecraft(Box<(massif_legacy::minecraft::McWorld, massif_legacy::minecraft::Options, bool)>),
     /// The land around a Minecraft player, imported for the game that asked
     /// for it (see `game_link`).
     LinkGame(Box<(massif_legacy::minecraft::McWorld, crate::game_link::Link)>),
@@ -723,6 +724,11 @@ pub struct MassifApp {
     /// The Minecraft game that opened Massif on its land, which each change
     /// of the map is sent to (see `game_link`).
     game_link: Option<crate::game_link::Link>,
+    /// The Minecraft world the map follows: the linked game's land, or a
+    /// world imported to be kept in sync (see `game_sync`).
+    world_sync: Option<crate::game_sync::WorldSync>,
+    /// The world being imported to be kept in sync, until it is in.
+    sync_next: Option<(massif_legacy::minecraft::McWorld, massif_legacy::minecraft::Options)>,
     /// The view the pointer was last over: where Massif looks, for the game
     /// linked.
     pov_from: Option<PovFrom>,
@@ -1439,6 +1445,8 @@ impl MassifApp {
             dialog: None,
             wp_import: None,
             game_link: None,
+            world_sync: None,
+            sync_next: None,
             pov_from: None,
             ground_after_import: None,
             autosave: crate::autosave::Autosave::off(),
@@ -3964,6 +3972,21 @@ impl MassifApp {
     /// map rests a moment (a stroke done, a run of edits over): exported,
     /// and the game shows what differs from the land it sent. One send at a
     /// time; changes made meanwhile go with the next.
+    /// The Minecraft world the map follows (see `game_sync`): its chunks
+    /// written since the last beat imported again in the background. Let go
+    /// once another map is open.
+    fn follow_world(&mut self, ctx: &egui::Context) {
+        if self.world_sync.as_ref().is_some_and(|s| s.generation != self.doc.generation) {
+            self.world_sync = None;
+        }
+        let Some(sync) = &mut self.world_sync else { return };
+        ctx.request_repaint_after(crate::game_sync::EVERY);
+        if let Some(resync) = sync.poll() {
+            sync.busy = true;
+            self.jobs.push(Job::sync_world(ctx, resync, self.doc.world.registry.clone(), self.doc.generation));
+        }
+    }
+
     fn stream_to_game(&mut self, ctx: &egui::Context) {
         const REST: std::time::Duration = std::time::Duration::from_millis(250);
         if self.linked_game().is_none() || ctx.input(|i| i.pointer.any_down()) {
@@ -4047,7 +4070,8 @@ impl MassifApp {
         match pending {
             Pending::New(params) => self.jobs.push(Job::generate(ctx, params)),
             Pending::ImportMinecraft(what) => {
-                let (world, opts) = *what;
+                let (world, opts, sync) = *what;
+                self.sync_next = sync.then(|| (world.clone(), opts.clone()));
                 self.jobs.push(Job::import_minecraft(ctx, world, opts));
             }
             Pending::LinkGame(what) => {
@@ -4547,6 +4571,36 @@ impl MassifApp {
                     self.task_done(ctx, Cue::Ready, tr!("Export done"), &msg, secs);
                     self.say(ctx, msg, false, Some(dir));
                 }
+                Outcome::Synced(synced) => {
+                    // Only into the map it was read for, between strokes, and
+                    // with everything made in Massif sent to the game first:
+                    // else at the next beat.
+                    let linked = self.linked_game().is_some();
+                    let link_ready = self.linked_game().is_none_or(|l| !l.sending && l.sent == Some((self.doc.generation, self.doc.revision)));
+                    let (generation, recording) = (self.doc.generation, self.doc.history.is_recording());
+                    let Some(sync) = self.world_sync.as_mut() else { continue };
+                    let synced = match *synced {
+                        Ok(synced) => synced,
+                        Err(e) => {
+                            sync.done(None);
+                            self.say(ctx, tr!("Could not sync with Minecraft: {e}", e), true, None);
+                            continue;
+                        }
+                    };
+                    let Some(s) = synced.filter(|s| s.generation == generation && sync.generation == s.generation && link_ready && !recording) else {
+                        sync.done(None);
+                        continue;
+                    };
+                    sync.done(Some(&s));
+                    let tiles = s.tiles();
+                    s.apply(&mut self.doc.world);
+                    self.doc.mark_changed();
+                    if let Some(link) = self.game_link.as_mut().filter(|_| linked) {
+                        link.sent = Some((self.doc.generation, self.doc.revision));
+                        link.synced(self.doc.world.snapshot());
+                    }
+                    self.say(ctx, trn!("{n} tile synced from Minecraft", "{n} tiles synced from Minecraft", n = tiles), false, None);
+                }
                 Outcome::Sent(sent) => {
                     if let Some(stats) = &sent.stats {
                         self.say(ctx, tr!("Sent to Minecraft in {as_secs_f32:.1} s", as_secs_f32 = stats.elapsed.as_secs_f32()), false, None);
@@ -4580,6 +4634,17 @@ impl MassifApp {
                     }
                     // The land around a player, for the game linked: sent as
                     // it is, and no report to read each time G is pressed.
+                    // What changes in the world then comes in: the game's land
+                    // as it writes it, or a world imported to be kept in sync.
+                    let sync_next = self.sync_next.take();
+                    self.world_sync = match (self.game_link.as_ref().filter(|l| l.importing), sync_next) {
+                        (Some(link), _) => massif_legacy::minecraft::scan(std::slice::from_ref(&link.request.world)).ok().map(|w| {
+                            let opts = link.request.import_options(&w);
+                            crate::game_sync::WorldSync::new(w, opts, self.doc.generation)
+                        }),
+                        (None, Some((w, opts))) => Some(crate::game_sync::WorldSync::new(w, opts, self.doc.generation)),
+                        (None, None) => None,
+                    };
                     if let Some(link) = self.game_link.as_mut().filter(|l| l.importing) {
                         link.importing = false;
                         link.sent = Some((self.doc.generation, self.doc.revision));
@@ -8570,7 +8635,7 @@ impl MassifApp {
                 match action {
                     Some(crate::mc_import::McImportAction::Import) => {
                         let opts = form.opts.clone();
-                        self.request(ctx, Pending::ImportMinecraft(Box::new((form.world, opts))));
+                        self.request(ctx, Pending::ImportMinecraft(Box::new((form.world, opts, form.sync))));
                     }
                     Some(crate::mc_import::McImportAction::Cancel) => {}
                     None if response.should_close() => {}
@@ -8950,6 +9015,7 @@ impl MassifApp {
         if steps != 0 && self.linked_game().is_some() {
             (0..steps.unsigned_abs()).for_each(|_| self.map_history(&ctx, steps < 0));
         }
+        self.follow_world(&ctx);
         self.stream_to_game(&ctx);
         self.show_view_to_game(&ctx);
         // Objects dropped on the window: a layer of their own.
@@ -19010,7 +19076,7 @@ mod tests {
         }
         let Some(Dialog::McImport(form)) = h.state_mut().dialog.take() else { panic!("the dialog is shown") };
         let opts = form.opts.clone();
-        h.state_mut().request(&ctx, Pending::ImportMinecraft(Box::new((form.world, opts))));
+        h.state_mut().request(&ctx, Pending::ImportMinecraft(Box::new((form.world, opts, false))));
         h.run_steps(3);
         let started = std::time::Instant::now();
         while !h.state().jobs.is_empty() {

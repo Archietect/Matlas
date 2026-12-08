@@ -203,6 +203,8 @@ public final class WorldBridge {
 			changed.forEach((c, blocks) -> {
 				LevelChunk ch = level.getChunk(ChunkPos.getX(c), ChunkPos.getZ(c));
 				ch.markUnsaved();
+				// Written past LevelChunk.setBlockState: the Massifs kept in sync told here.
+				MassifServer.touched(level, c);
 				if (blocks.size() <= RESEND) {
 					for (long b : blocks) level.getChunkSource().blockChanged(p.set(b));
 					return;

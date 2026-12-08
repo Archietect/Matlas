@@ -59,6 +59,29 @@ pub fn presence(path: &Path) -> io::Result<Box<[bool; 1024]>> {
     Ok(out)
 }
 
+/// When each of the 1024 chunks of a region file was last written, in
+/// seconds, from the second table at its head (`(z * 32 + x)`; 0: never).
+pub fn times(path: &Path) -> io::Result<Box<[u32; 1024]>> {
+    let mut head = vec![0u8; 8192];
+    let mut file = std::fs::File::open(path)?;
+    let mut read = 0;
+    while read < head.len() {
+        let n = file.read(&mut head[read..])?;
+        if n == 0 {
+            break;
+        }
+        read += n;
+    }
+    let mut out = Box::new([0u32; 1024]);
+    if read < 8192 {
+        return Ok(out);
+    }
+    for (i, t) in out.iter_mut().enumerate() {
+        *t = u32::from_be_bytes(head[4096 + i * 4..4100 + i * 4].try_into().expect("four bytes"));
+    }
+    Ok(out)
+}
+
 /// A region file read into memory.
 pub struct Region {
     path: PathBuf,

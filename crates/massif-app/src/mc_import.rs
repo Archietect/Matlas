@@ -23,6 +23,8 @@ pub struct McImportForm {
     step: i32,
     /// Where a drag over the map started, in chunks.
     drag_from: Option<[i32; 2]>,
+    /// The map kept in sync with the world once imported (see `game_sync`).
+    pub sync: bool,
 }
 
 pub enum McImportAction {
@@ -34,7 +36,7 @@ impl McImportForm {
     pub fn new(world: McWorld) -> Self {
         let kind = world.dimensions.first().map_or(DimensionKind::Overworld, |d| d.kind);
         let opts = Options::new(&world, kind);
-        McImportForm { world, opts, presence: Vec::new(), presence_of: None, bounds: [0; 4], chunks: 0, texture: None, step: 1, drag_from: None }
+        McImportForm { world, opts, presence: Vec::new(), presence_of: None, bounds: [0; 4], chunks: 0, texture: None, step: 1, drag_from: None, sync: false }
     }
 
     fn refresh(&mut self, ctx: &egui::Context) {
@@ -205,6 +207,12 @@ impl McImportForm {
         widgets::checkbox(ui, &mut self.opts.mixes, tr!("Ground of mixed blocks as terrains that mix them"));
         widgets::checkbox(ui, &mut self.opts.biomes, tr!("Biomes"));
         widgets::checkbox(ui, &mut self.opts.caves, tr!("Caves and the underground, as sculpted chunks (takes much memory)"));
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            widgets::switch(ui, &mut self.sync);
+            ui.label(tr!("Keep in sync with the world"));
+        });
+        ui.label(RichText::new(tr!("What changes in the world comes into the map as the game saves it, without importing it again: the tiles changed are read again every two seconds, in place of the map's. For a world being played, press G in the game with Massif's mod instead: it syncs as the players build.")).size(11.5).color(pal.weak));
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

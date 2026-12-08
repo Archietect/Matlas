@@ -9,6 +9,7 @@
 		"sources": "https://github.com/M-U-C-K-A/Massif"
 	},
 	"environment": "*",
+	"mixins": ["massif.mixins.json"],
 	"entrypoints": {
 		"main": ["massif.mod.MassifServer"],
 		"client": ["massif.mod.MassifClient"]

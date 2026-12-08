@@ -303,6 +303,15 @@ impl Link {
         self.known.clear();
     }
 
+    /// The map with what changed in the game come in (see `game_sync`),
+    /// everything before sent: the game has it all, so nothing of it is
+    /// sent back, and the chunks met for the first time are compared with
+    /// it.
+    pub fn synced(&mut self, map: World) {
+        self.last = Some(map.clone());
+        self.imported = Some(map);
+    }
+
     /// The next send, of the map as it is now, once its land is imported.
     pub fn send(&self, map: World, options: ExportOptions) -> Option<ToSend> {
         Some(ToSend { seq: self.request.seq, n: self.sends + 1, dir: self.dir().to_owned(), last: self.last.clone()?, imported: self.imported.clone()?, known: self.known.clone(), map, options })

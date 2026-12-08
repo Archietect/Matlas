@@ -124,6 +124,8 @@ public final class Bridge {
 	private Diff diff;
 	private int[] limits;
 	Mode mode = Mode.LIVE;
+	/** What changes in the world comes into Massif (the Sync switch): the server sends the chunks changed, written into the land Massif follows. */
+	boolean sync;
 	/** The last send taken, and the highest. */
 	private Link.Sent last;
 	long handled;
@@ -188,6 +190,7 @@ public final class Bridge {
 		status = Component.translatable("massif.status.asking");
 		CompoundTag m = Net.op("area");
 		m.putBoolean("whole", whole);
+		m.putBoolean("sync", sync);
 		toServer(m);
 	}
 
@@ -204,6 +207,9 @@ public final class Bridge {
 			}
 			case "chunks" -> {
 				if (current != null) current.land(mc, m);
+			}
+			case "synced" -> {
+				if (current != null) current.synced(mc, m);
 			}
 			case "eye" -> {
 				java.util.UUID who;
@@ -292,6 +298,36 @@ public final class Bridge {
 			back = 0;
 			packKnown = false;
 			launch(mc);
+		}, mc);
+	}
+
+	/** The Sync switch: what changes in the world comes into Massif, or no longer. */
+	void sync(boolean on) {
+		sync = on;
+		CompoundTag m = Net.op("sync");
+		m.putBoolean("on", on);
+		toServer(m);
+	}
+
+	/**
+	 * Chunks the world changed since the last beat (see {@code MassifServer.heartbeat}), written into the land Massif
+	 * follows ({@code world-<seq>}): Massif reads them again into its map (see {@code game_sync.rs}).
+	 */
+	private void synced(Minecraft mc, CompoundTag m) {
+		long seq = m.getLongOr("seq", 0);
+		if (request == null || request.seq() != seq || !sync) return;
+		long[] at = m.getLongArray("at").orElse(new long[0]);
+		ListTag chunks = m.getListOrEmpty("chunks");
+		Path region = DimensionType.getStorageFolder(dimension, Path.of(request.world())).resolve("region");
+		CompletableFuture.runAsync(() -> {
+			try (RegionFileStorage storage = new RegionFileStorage(new RegionStorageInfo("massif", dimension, "chunk"), region, false)) {
+				for (int k = 0; k < chunks.size() && k < at.length; k++) storage.write(ChunkPos.unpack(at[k]), chunks.getCompoundOrEmpty(k));
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		}, DIFFS).whenCompleteAsync((v, error) -> {
+			if (error != null) fail(error);
+			else status = Component.translatable("massif.status.synced", at.length);
 		}, mc);
 	}
 

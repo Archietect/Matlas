@@ -32,6 +32,7 @@ mod zones_ui;
 mod graphics;
 mod finder;
 mod game_link;
+mod game_sync;
 mod graph_kit;
 mod help;
 mod home;

@@ -24,6 +24,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -187,6 +188,23 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 			});
 			ctx.takeScreenshot("massif-4b-direct");
 
+			// Sync on: a block changed in the game comes, with its chunk, into the land Massif follows, at the next beat.
+			ctx.runOnClient(mc -> Bridge.current.sync(true));
+			BlockPos placed = foot.offset(-20, 0, -20);
+			Path region = DimensionType.getStorageFolder(Level.OVERWORLD, Path.of(request.world())).resolve("region").resolve("r." + (placed.getX() >> 9) + "." + (placed.getZ() >> 9) + ".mca");
+			int slot = ((placed.getZ() >> 4) & 31) * 32 + ((placed.getX() >> 4) & 31);
+			int before = time(region, slot);
+			ctx.waitTicks(20);
+			sp.getServer().runOnServer(server -> server.overworld().setBlock(placed, Blocks.EMERALD_BLOCK.defaultBlockState(), Block.UPDATE_ALL));
+			ctx.waitFor(mc -> time(region, slot) > before, 200);
+			try (RegionFileStorage storage = new RegionFileStorage(new RegionStorageInfo("test", Level.OVERWORLD, "chunk"), region.getParent(), false)) {
+				CompoundTag chunk = storage.read(new ChunkPos(placed.getX() >> 4, placed.getZ() >> 4));
+				if (chunk == null || !chunk.toString().contains("minecraft:emerald_block")) throw new AssertionError("the chunk synced has no emerald");
+			} catch (IOException e) {
+				throw new AssertionError(e);
+			}
+			ctx.runOnClient(mc -> Bridge.current.sync(false));
+
 			String cli = System.getenv("MASSIF_CLI");
 			if (cli != null) realMassif(ctx, sp, cli, System.getenv("MASSIF_JAR"));
 			save = sp.getWorldSave();
@@ -208,6 +226,16 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 		}
 
 		multiplayer(ctx);
+	}
+
+	/** When a region file says its chunk {@code slot} was last written, in seconds; 0 when the file is not there yet. */
+	private static int time(Path region, int slot) {
+		try (var in = Files.newInputStream(region)) {
+			byte[] head = in.readNBytes(8192);
+			return head.length < 8192 ? 0 : java.nio.ByteBuffer.wrap(head).getInt(4096 + slot * 4);
+		} catch (IOException e) {
+			return 0;
+		}
 	}
 
 	/** The land the server sent: a world of its own for Massif, its region files and a level.dat with the game's height. */

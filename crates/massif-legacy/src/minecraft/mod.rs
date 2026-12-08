@@ -352,6 +352,8 @@ struct Maps {
     dropped: HashMap<String, u64>,
     voxel_blocks: u64,
     cover_stats: HashMap<u16, (BTreeMap<String, u64>, u8, u8)>,
+    /// The covers the registry had before: kept as they are.
+    covers_before: usize,
 }
 
 /// A block's colour on the map and in the 3D view: by its name (woods,
@@ -384,6 +386,25 @@ impl Maps {
                 top_sets.push((id, states));
             }
         }
+        // A map's own registry (imported again in places): its terrains of
+        // sculpted chunks and its covers of plants are taken again, not made
+        // anew each time.
+        let mut voxel = HashMap::new();
+        for (i, t) in reg.terrains.iter().enumerate() {
+            if let [Stratum { blocks, depth: (4096, 4096), .. }] = t.strata.as_slice()
+                && t.group == BLOCKS_GROUP
+                && let [(b, _)] = blocks.as_slice()
+            {
+                voxel.entry(reg.block(*b).state.clone()).or_insert(TerrainId(i as u16));
+            }
+        }
+        let mut covers = HashMap::new();
+        for (i, c) in reg.covers.iter().enumerate().filter(|(_, c)| c.palette == "Imported") {
+            if let Some((state, _)) = c.plants.first() {
+                covers.entry((base(state).to_owned(), 0, c.underwater)).or_insert(i as u16 + 1);
+            }
+        }
+        let covers_before = reg.covers.len();
         Maps {
             reg,
             blocks: HashMap::new(),
@@ -391,10 +412,11 @@ impl Maps {
             top_name,
             top_sets,
             ground: HashMap::new(),
-            voxel: HashMap::new(),
+            voxel,
             mixes: HashMap::new(),
             biomes: HashMap::new(),
-            covers: HashMap::new(),
+            covers,
+            covers_before,
             species: Vec::new(),
             species_index: HashMap::new(),
             created: Vec::new(),
@@ -541,6 +563,9 @@ impl Maps {
     /// found, as high as the plant was found.
     fn finish_covers(&mut self) {
         for (n, (states, lo, hi)) in std::mem::take(&mut self.cover_stats) {
+            if (n as usize) <= self.covers_before {
+                continue;
+            }
             let most = states.values().copied().max().unwrap_or(1).max(1);
             let Some(def) = self.reg.covers.get_mut(n as usize - 1) else { continue };
             def.plants = states.into_iter().map(|(s, c)| (s, ((c * 1000).div_ceil(most)).clamp(1, 1000) as u16)).collect();
@@ -1192,6 +1217,14 @@ fn cut_tree(at: [i32; 3], blocks: &HashMap<[i32; 3], u32>, states: &[String], ki
 
 /// Import a dimension of a Minecraft world.
 pub fn import(world: &McWorld, opts: &Options, progress: Option<&ImportProgress>) -> Result<(World, ImportReport), ImportError> {
+    import_with(world, opts, Registry::vanilla(), progress).map(|(world, report, _)| (world, report))
+}
+
+/// Import a dimension of a Minecraft world with the blocks and layers of
+/// `registry` (a map's own, so that the tiles imported fit into it: a map
+/// kept in sync with the world); also returns how many chunks could not be
+/// read.
+pub fn import_with(world: &McWorld, opts: &Options, registry: Registry, progress: Option<&ImportProgress>) -> Result<(World, ImportReport, usize), ImportError> {
     let local = ImportProgress::default();
     let progress = progress.unwrap_or(&local);
     let dim = world.dimension(opts.dimension).ok_or_else(|| ImportError::Unsupported(format!("the world has no {}", opts.dimension.label())))?;
@@ -1213,7 +1246,7 @@ pub fn import(world: &McWorld, opts: &Options, progress: Option<&ImportProgress>
         })
         .sum();
     progress.total.store(chunks.max(1) as u64, Ordering::Relaxed);
-    let maps = Mutex::new(Maps::new(Registry::vanilla()));
+    let maps = Mutex::new(Maps::new(registry));
     let samples = Mutex::new(HashMap::new());
     let regions_done = AtomicUsize::new(0);
     let sculpted = AtomicUsize::new(0);
@@ -1362,5 +1395,5 @@ pub fn import(world: &McWorld, opts: &Options, progress: Option<&ImportProgress>
         dims: vec![dimension],
         points: Vec::new(),
     };
-    Ok((world, report))
+    Ok((world, report, damaged))
 }
