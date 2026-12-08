@@ -613,6 +613,17 @@ fn blend_grows_on_the_canvas() {
     assert_eq!(massif_terrain::registry::latest("combine.blend").unwrap().version, 2);
 }
 
+/// Mix colours names its inputs A, B, C… from A, each after A with its
+/// mask, even when A is left unconnected (it read "B, C, Mask C, D").
+#[test]
+fn mix_colours_names_its_inputs_from_a() {
+    let mut p = cpu_panel();
+    p.set_graph(Graph::from_json(r#"{ "nodes": { "a": { "type": "color.solid" }, "b": { "type": "color.solid" }, "n": { "type": "color.mix@2", "inputs": { "in.2": "a", "in.3": "b" } } } }"#).unwrap());
+    assert_eq!(super::canvas::input_labels(&p, "n"), ["A", "B", "Mask B", "C", "Mask C", "D"]);
+    p.set_graph(Graph::from_json(r#"{ "nodes": { "a": { "type": "color.solid" }, "b": { "type": "color.solid" }, "n": { "type": "color.mix@2", "inputs": { "in.1": "a", "in.2": "b" } } } }"#).unwrap());
+    assert_eq!(super::canvas::input_labels(&p, "n"), ["A", "B", "Mask B", "C"]);
+}
+
 /// A link between sockets of types nothing converts is refused, saying
 /// why and which node to put between them.
 #[test]
