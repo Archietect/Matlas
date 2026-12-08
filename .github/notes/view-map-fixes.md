@@ -5,3 +5,7 @@ In the 3D View's Height, Slope, Biome and Relief modes, trees and other objects 
 **Studio in the 3D View**
 
 A new Studio button in the 3D View's header shows the land on its own, like the Terrain side's studio: a plain dark sky, no fog, haze, clouds or shader effects, and the surface without the map's outer sides. Handy for clean pictures of a map; it is remembered between sessions.
+
+**Trees on the 2D map follow the tool**
+
+The trees and objects drawn on the map (the green spots) now show with the Decor tools and in True Colour, and step aside in the Slope, Biome and Relief views and while sculpting or painting, so they no longer hide the ground you are working on. A new Objects button in the map's bar keeps them on everywhere.

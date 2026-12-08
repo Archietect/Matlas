@@ -248,7 +248,10 @@ The header of the map picks what it shows:
 Picking **Paint biome** shows the Biome mode and **Paint terrain** the Terrain mode, and the view comes back when you change tools; **Settings ▸ Appearance ▸ Switch the map's view with the tool** turns that off.
 
 The 2D map's header picks what it shows (Terrain, Height, Slope, Biome,
-Relief, True Colour) and what goes over it: contour lines, **Block steps** and the grid
+Relief, True Colour) and what goes over it: contour lines, **Block steps**, **Objects** (the trees, bushes and rocks
+of the layers: shown with the Decor tools and in True Colour, hidden in
+the Slope, Biome and Relief views and with the Sculpt and Paint tools;
+on, the button keeps them shown everywhere) and the grid
 of chunks (16 blocks), tiles (128 blocks) and region files (512 blocks).
 The region files' borders are the strong lines, each region named in its
 corner as the game names its file (`r.1.-2.mca`), and the map's footer adds
