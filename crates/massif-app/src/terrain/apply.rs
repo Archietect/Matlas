@@ -52,6 +52,8 @@ pub enum Phase {
 struct Gauge {
     meter: Arc<massif_terrain::engine::Meter>,
     first: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+    /// Nanoseconds the first window took.
+    first_ns: std::sync::atomic::AtomicU64,
 }
 
 /// An Apply under way.
@@ -63,6 +65,11 @@ pub struct Applying {
     gauge: Arc<Gauge>,
     /// Nanoseconds the thread took making the windows.
     making: Arc<std::sync::atomic::AtomicU64>,
+    /// The share of the simulations' work that is refined window by window
+    /// (0 when the map is no finer than the simulations).
+    refined: f64,
+    /// The most progress shown, in millionths: the bar never goes back.
+    shown: std::sync::atomic::AtomicU32,
     timings: Timings,
     /// When the phase underground began.
     under_from: Option<Instant>,
@@ -378,12 +385,16 @@ impl Applying {
         let budget = engine.set_cache_budget(apply_budget(engine.cache_budget()));
         let making = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let gauge = Arc::new(Gauge::default());
+        let refined = {
+            let sims: Vec<_> = compiled.nodes.iter().filter(|n| n.broken.is_none() && matches!(n.spec.kernel, massif_terrain::registry::Kernel::Global { .. })).collect();
+            if compiled.sim_lod() == 0 || sims.is_empty() { 0.0 } else { sims.iter().filter(|n| n.spec.refine.is_some()).count() as f64 / sims.len() as f64 }
+        };
         let (e, c, stop, count, took, g) = (engine.clone(), compiled.clone(), cancel.clone(), made.clone(), making.clone(), gauge.clone());
         std::thread::Builder::new()
             .name("terrain apply".into())
             .spawn(move || work(e, c, side, cells, only, tx, stop, count, took, g))
             .map_err(|e| e.to_string())?;
-        Ok(Applying { rx, cancel, made, gauge, making, timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept, clip, budget })
+        Ok(Applying { rx, cancel, made, gauge, making, refined, shown: Default::default(), timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept, clip, budget })
     }
 
     /// Stops it: what was written is taken back.
@@ -398,27 +409,46 @@ impl Applying {
         let made = self.made.load(Ordering::Relaxed);
         let meter = &self.gauge.meter;
         // The first window makes the simulations over the whole terrain as
-        // well: it weighs its work, the next ones its work without them.
+        // well: it weighs its work, the next ones their own. A sample of a
+        // simulation takes about a hundred times as long as a sample of a
+        // local node (measured: 21 s of Caldera's 22 at 4096² are its
+        // simulations); past the simulations' level each window also
+        // refines its share of them, a sixteenth of the whole run's work a
+        // window of 1024² (the run being at 4096²).
         let (w1, g1) = match made {
             0 => (meter.total.load(Ordering::Relaxed), meter.whole.load(Ordering::Relaxed)),
             _ => (self.gauge.first.0.load(Ordering::Relaxed), self.gauge.first.1.load(Ordering::Relaxed)),
         };
-        let first = if windows <= 1.0 || w1 == 0 { 1.0 / windows } else { w1 as f64 / (w1 as f64 + (windows - 1.0) * w1.saturating_sub(g1).max(w1 / 20) as f64) };
-        let rest = if windows > 1.0 { (1.0 - first) / (windows - 1.0) } else { 0.0 };
+        let (sims, local) = (100.0 * g1 as f64, w1.saturating_sub(g1) as f64);
+        let next = local + self.refined * sims / 16.0;
+        let first = if windows <= 1.0 || w1 == 0 { 1.0 / windows } else { (sims + local) / (sims + local + (windows - 1.0) * next.max(1.0)) };
         let within = if (made as f64) < windows { meter.fraction() as f64 } else { 0.0 };
+        // Two windows made, by time: the first one's, and the mean of the
+        // others'.
+        let t1 = self.gauge.first_ns.load(Ordering::Relaxed) as f64;
+        let took = self.making.load(Ordering::Relaxed) as f64;
+        let rest = if windows > 1.0 { (1.0 - first) / (windows - 1.0) } else { 0.0 };
         let making = match made {
             0 => first * within,
-            m => (first + rest * (m - 1) as f64 + rest * within).min(1.0),
-        };
+            1 => first + rest * within,
+            m if t1 > 0.0 && windows > 1.0 => {
+                let rest = ((took - t1) / (m - 1) as f64).max(1.0);
+                (took + rest * within) / (t1 + (windows - 1.0) * rest)
+            }
+            m => m as f64 / windows,
+        }
+        .min(1.0);
         // Making takes most of the time, writing on the interface's thread
         // the rest (as measured: 5.1 s and 0.6 s at 4096², 9.4 s and 3.1 s
         // at 8192², side by side).
         let terrain = (0.8 * making + 0.2 * self.written as f64 / windows) as f32;
-        match self.phase {
+        let p = match self.phase {
             Phase::Terrain => 0.85 * terrain.min(1.0),
             Phase::Underground => 0.88,
             Phase::Villages => 0.96,
-        }
+        };
+        let most = (p * 1e6) as u32;
+        self.shown.fetch_max(most, Ordering::Relaxed).max(most) as f32 / 1e6
     }
 
     /// Writes what has come, for at most a few hundredths of a second:
@@ -743,6 +773,7 @@ fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, cells: Vec<(u32, u32)>
         if k == 0 {
             gauge.first.0.store(gauge.meter.total.load(Ordering::Relaxed), Ordering::Relaxed);
             gauge.first.1.store(gauge.meter.whole.load(Ordering::Relaxed), Ordering::Relaxed);
+            gauge.first_ns.store(took.load(Ordering::Relaxed), Ordering::Relaxed);
         }
         made.fetch_add(1, Ordering::Relaxed);
         if tx.send(Msg::Window(out.0, Box::new(out.1), tiles)).is_err() {
