@@ -48,8 +48,9 @@ peaks placed by hand, alpine and rounded massifs, volcanoes, mesas, canyons,
 glacial valleys, fault scarps, dunes, karst, craters, islands, archipelagos
 along a chain, coastlines), adjustments (levels, curves, terraces, strata,
 folds, warps, sharpening, transforms), simulations (thermal and stream
-erosion, water flow), climate (temperature, wind, rainfall with rain shadows,
-humidity, the game's biomes), masks of what the relief is (slope, height,
+erosion, water flow), climate (temperature with height and sunny slopes, wind
+shaped by the relief, rainfall with rain shadows, humidity, the game's
+biomes on Whittaker's diagram), masks of what the relief is (slope, height,
 curvature, facing, sunlight, openness, snow, wetness, distance, region), colours
 (gradients from nature, mixes) and terrains (layers by masks). Positions are
 fractions of the terrain, distances and heights blocks. Every node and
@@ -336,6 +337,56 @@ across the terrain, the plateau falling along it (Canyon version 2's
 is made in about 5 s. On the relief bench it stands at 0.32 from the
 Grand Canyon (drainage 0.03, ridges 0.03), where the Canyon node alone
 stands at 1.39.
+
+### Climate
+
+Version 2 of the climate nodes (Massif 1.5) works the climate out as the
+weather makes it, for biomes, forests and villages to follow. Maps made
+before keep the first versions, whose results never change; nodes added
+now are the second.
+
+- **Wind** blows the prevailing wind (**Direction**, **Speed** in km/h)
+  over the relief: it goes round hills (**Deflection**), lines up with
+  the valleys and speeds along those that lie with it, slower in those
+  across it (**Channelling**), speeds up over crests (**Ridges**), and
+  drops in the lee of high ground out to about twice **Scale** (**Lee**);
+  it blows a fifth faster over the sea. **Scale** is the size of the
+  relief that steers it, in blocks. Its outputs are the Wind (its way,
+  its length the speed, 1 for Speed), Speed (1 for 150 km/h) and km/h.
+  In 2D, the Generator Viewer draws arrows along the wind over whichever
+  of the node's outputs it shows, longer where it blows harder; the
+  wind button of its quick bar hides them. They are drawn into the
+  picture and never move.
+- **Temperature** falls **Lapse** degrees a kilometre (6.5), a block of
+  height standing for **Block height** metres (8: a summit 250 blocks up
+  is 13 °C colder); goes from **Cold** to **Warm** toward the warm side;
+  warms slopes facing the sun and cools those facing away by about
+  **Sun** degrees on a slope of 30° (the sun shines from the warm side,
+  **Sun height** high). Its **Heat** input adds **Ground heat** degrees
+  over volcanic land, geysers and hot springs; its **Humidity** input,
+  the one feedback, makes dry air up to **Dry warmth** degrees warmer.
+- **Humidity** carries the air's moisture along the Wind (or
+  **Direction**): the sea, and lakes from **Water**, give it back over
+  **Refill** blocks; it rains out over **Inland** blocks of flat land and
+  faster where the air climbs (**Orographic**), so that slopes facing the
+  wind are wet and the land behind mountains dry. The banks of large
+  rivers stay damp (**Rivers**, from the water's flow over the relief or
+  the **Flow** input). Its outputs are Humidity, from 0 to 1 (3,000 mm of
+  rain a year), and Rain, where it falls.
+- **Biomes** reads temperature and humidity on Whittaker's diagram: under
+  −5 °C tundra (snowy plains), to 3 °C taiga, to 18 °C steppe, forests,
+  dark forests and swamps, above deserts, badlands up high, savanna,
+  sparse jungle and jungle; the dry limit rises with the warmth. Oceans,
+  beaches, rivers and peaks come by height, as in the first version.
+  **Trees** is how densely trees grow, from 0 to 1.
+
+Wind and Humidity work on a grid of their own, cells a 24th of the
+wind's Scale (at most 1,024 a side) and 4 blocks or more (at most 512 a
+side), brought smoothly to the terrain's: the same terrain gives the same
+climate whether the preview makes it at 256 samples or Apply at 4,096.
+Everything is deterministic. On the example `m5-climate` (4,096 blocks),
+Wind takes 120 ms and Humidity 190 ms at the preview's 512 samples, 180 ms
+each at Apply's 4,096.
 
 ### Large maps: erosion by regions
 

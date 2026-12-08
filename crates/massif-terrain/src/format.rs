@@ -74,6 +74,7 @@ fn unit_words(unit: Unit) -> &'static str {
         Unit::Count => "count",
         Unit::Celsius => "°C",
         Unit::Percent => "%",
+        Unit::Speed => "km/h",
     }
 }
 

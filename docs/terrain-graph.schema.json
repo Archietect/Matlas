@@ -2145,6 +2145,133 @@
       "title": "Biomes",
       "type": "object"
     },
+    "climate.biomes@2": {
+      "additionalProperties": false,
+      "description": "The game's biomes from the climate, on Whittaker's diagram of temperature against rain: tundra, taiga, steppe, forests, deserts, savanna and jungle, with oceans, beaches, rivers and peaks by height. Connect Temperature and Humidity (and Height, Water for oceans, beaches, rivers and peaks). Humidity is read as rain, up to 3,000 mm a year. On land, as on Whittaker's diagram: under −5 °C tundra (snowy plains); to 3 °C the boreal taiga, snowy where it freezes; to 18 °C the temperate lands, steppe where it is dry, forests where it rains, dark forests and swamps where it pours; above, deserts (badlands up high), savanna, sparse jungle and jungle. The dry limit rises with the warmth, as evaporation does. Above Peaks blocks over the sea lie frozen, jagged or stony peaks, meadows and groves just under them; within Beach blocks of the sea level, beaches. Trees is how densely trees grow, from 0 to 1, for a forest: none in deserts and tundra, the most in rainforests.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief, for oceans, beaches and peaks (land everywhere when unconnected). (height) Left empty: land everywhere.",
+              "title": "Height"
+            },
+            "humidity": {
+              "$ref": "#/$defs/source",
+              "description": "The humidity, from 0 to 1. (mask)",
+              "title": "Humidity"
+            },
+            "temperature": {
+              "$ref": "#/$defs/source",
+              "description": "The temperature, as a Temperature node gives it. (mask)",
+              "title": "Temperature"
+            },
+            "water": {
+              "$ref": "#/$defs/source",
+              "description": "The water's surface, for rivers and lakes. (height) Left empty: the sea only.",
+              "title": "Water"
+            }
+          },
+          "required": [
+            "temperature",
+            "humidity"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "beach": {
+              "default": 3.0,
+              "description": "How high over the sea beaches reach, in blocks.",
+              "maximum": 64.0,
+              "minimum": 0.0,
+              "title": "Beach",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                64.0
+              ],
+              "x-unit": "blocks"
+            },
+            "peaks": {
+              "default": 170.0,
+              "description": "How high over the sea the peaks begin, in blocks. Usually 0 to 300.",
+              "maximum": 4096.0,
+              "minimum": 0.0,
+              "title": "Peaks",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                300.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "wiggle": {
+              "default": 0.5,
+              "description": "How much the borders between biomes wander instead of following the climate's smooth lines.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wiggle",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "wiggle_scale": {
+              "default": 300.0,
+              "description": "The size of the borders' wanderings, in blocks. Usually 50 to 2000.",
+              "maximum": 16000.0,
+              "minimum": 16.0,
+              "title": "Wiggle scale",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                50.0,
+                2000.0
+              ],
+              "x-unit": "blocks"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "climate.biomes@2"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "Biomes",
+      "type": "object"
+    },
     "climate.humidity": {
       "additionalProperties": false,
       "description": "How humid each place is: damp by the sea, drying inland, wetter where rain falls. Inland is how far from the sea the air stays damp. Connect Rainfall for rain shadows and wet windward slopes; Rain weight is how much it counts against the sea's nearness. Variation adds slow patches; Irregularity lets the damp band by the coast widen and narrow along it, so that forests do not follow the shore at one width. Feed Biomes with it, and the Map Output's Humidity.",
@@ -2252,6 +2379,174 @@
         },
         "type": {
           "const": "climate.humidity"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "Humidity",
+      "type": "object"
+    },
+    "climate.humidity@2": {
+      "additionalProperties": false,
+      "description": "How humid each place is: the wind brings moisture from the sea and the lakes, rains it out on the slopes it climbs, leaves the land behind mountains dry, and rivers keep their banks damp. Connect Wind for the way the air goes, bent by the relief (the Direction setting when unconnected). Moisture is how wet the air comes in from the terrain's edges; Inland how far over flat land it carries before it has rained out, in blocks. Orographic is how much rising air sheds: high, wet windward slopes and deep rain shadows behind ranges. Connect Water for lakes and rivers that give moisture back (the sea always does); Rivers is how much the banks of large rivers stay damp, from the water's flow over the relief (or the Flow input, as Erosion gives it). The result is from 0 (bone dry) to 1 (soaked): about 3,000 mm of rain a year for Biomes. Rain is where it falls, the most on slopes facing the wind.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "flow": {
+              "$ref": "#/$defs/source",
+              "description": "Where rivers run, as Erosion gives it (worked out from the relief when unconnected). (mask) Left empty: from the relief.",
+              "title": "Flow"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief: where it is under the sea level is sea. (height)",
+              "title": "Height"
+            },
+            "water": {
+              "$ref": "#/$defs/source",
+              "description": "The water's surface, for lakes and rivers. (height) Left empty: the sea only.",
+              "title": "Water"
+            },
+            "wind": {
+              "$ref": "#/$defs/source",
+              "description": "Where the wind blows, as Wind gives it (the Direction setting when unconnected). (vector) Left empty: Direction.",
+              "title": "Wind"
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "direction": {
+              "default": 0.0,
+              "description": "Where the wind blows to when Wind is unconnected, in degrees (0 east, 90 south).",
+              "maximum": 360.0,
+              "minimum": -360.0,
+              "title": "Direction",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -360.0,
+                360.0
+              ],
+              "x-unit": "degrees"
+            },
+            "inland": {
+              "default": 3000.0,
+              "description": "How far over flat land the air carries its moisture, in blocks. Usually 300 to 12000.",
+              "maximum": 65536.0,
+              "minimum": 50.0,
+              "title": "Inland",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                300.0,
+                12000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "moisture": {
+              "default": 0.8,
+              "description": "How wet the air comes in from the terrain's edges.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Moisture",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "orographic": {
+              "default": 1.0,
+              "description": "How much rising air sheds. Usually 0 to 4.",
+              "maximum": 10.0,
+              "minimum": 0.0,
+              "title": "Orographic",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                4.0
+              ],
+              "x-unit": "ratio"
+            },
+            "refill": {
+              "default": 400.0,
+              "description": "Over how many blocks of water the air takes its moisture back. Usually 50 to 4000.",
+              "maximum": 65536.0,
+              "minimum": 10.0,
+              "title": "Refill",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                50.0,
+                4000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "rivers": {
+              "default": 0.3,
+              "description": "How damp the banks of large rivers stay.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Rivers",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "variation": {
+              "default": 0.05,
+              "description": "How much slow patches vary it.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Variation",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "climate.humidity@2"
         }
       },
       "required": [
@@ -2537,6 +2832,245 @@
       "title": "Temperature",
       "type": "object"
     },
+    "climate.temperature@2": {
+      "additionalProperties": false,
+      "description": "How warm each place is: warmer toward one side of the terrain, 6.5 °C colder a kilometre up, warmer on slopes facing the sun and over hot ground. Toward is the warm side, the equator's (90 for the south, as in the northern hemisphere): the temperature goes from Cold on the far side to Warm on that one, at the sea's level, and the sun shines from that side. Lapse takes degrees off for every kilometre over the sea, and Block height says how many metres a block of height stands for (Minecraft's mountains are low: at 8, a summit 250 blocks up is 13 °C colder). Sun warms the slopes facing the sun and cools those facing away, by about that many degrees on a slope of 30°. Connect Heat for hot ground (volcanic land, geysers, hot springs): 1 is Ground heat degrees warmer. Connect Humidity for its one feedback: dry air is warmer by day, by up to Dry warmth. Sea moderation pulls the sea toward a mild 12 °C; Variation adds slow warmer and colder patches.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "@cold": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Cold”: each place takes the value it has there."
+            },
+            "@warm": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Warm”: each place takes the value it has there."
+            },
+            "heat": {
+              "$ref": "#/$defs/source",
+              "description": "Hot ground: volcanic land, geysers, hot springs (none when unconnected). (mask) Left empty: none.",
+              "title": "Heat"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief (flat at the sea level when unconnected). (height) Left empty: flat.",
+              "title": "Height"
+            },
+            "humidity": {
+              "$ref": "#/$defs/source",
+              "description": "The humidity, as Humidity gives it: dry air is warmer. (mask) Left empty: none.",
+              "title": "Humidity"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "block_height": {
+              "default": 8.0,
+              "description": "How many metres a block of height stands for. Usually 1 to 20.",
+              "maximum": 50.0,
+              "minimum": 1.0,
+              "title": "Block height",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                1.0,
+                20.0
+              ],
+              "x-unit": "ratio"
+            },
+            "cold": {
+              "default": 4.0,
+              "description": "The temperature at the cold edge, at the sea's level, in °C. A field connected to the input `@cold` drives it place by place.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Cold",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "dry_warmth": {
+              "default": 2.0,
+              "description": "How much warmer bone-dry air is than soaked air, in °C, when Humidity is connected.",
+              "maximum": 10.0,
+              "minimum": 0.0,
+              "title": "Dry warmth",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                0.0,
+                10.0
+              ],
+              "x-unit": "celsius"
+            },
+            "ground_heat": {
+              "default": 20.0,
+              "description": "How much warmer hot ground (Heat at 1) is, in °C.",
+              "maximum": 80.0,
+              "minimum": 0.0,
+              "title": "Ground heat",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                80.0
+              ],
+              "x-unit": "celsius"
+            },
+            "lapse": {
+              "default": 6.5,
+              "description": "How many degrees colder for every kilometre over the sea (6.5 in the air we breathe). In °C.",
+              "maximum": 15.0,
+              "minimum": 0.0,
+              "title": "Lapse",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                15.0
+              ],
+              "x-unit": "celsius"
+            },
+            "sea_moderation": {
+              "default": 0.3,
+              "description": "How much the sea pulls toward a mild 12 °C.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Sea moderation",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "sun": {
+              "default": 3.0,
+              "description": "How much warmer a slope of 30° facing the sun is, and colder one facing away, in °C.",
+              "maximum": 15.0,
+              "minimum": 0.0,
+              "title": "Sun",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                15.0
+              ],
+              "x-unit": "celsius"
+            },
+            "sun_height": {
+              "default": 40.0,
+              "description": "How high the sun stands, in degrees: lower, sunny and shaded slopes differ more.",
+              "maximum": 90.0,
+              "minimum": 5.0,
+              "title": "Sun height",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                5.0,
+                90.0
+              ],
+              "x-unit": "degrees"
+            },
+            "toward": {
+              "default": 90.0,
+              "description": "The warm side, in degrees (0 east, 90 south).",
+              "maximum": 360.0,
+              "minimum": -360.0,
+              "title": "Toward",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -360.0,
+                360.0
+              ],
+              "x-unit": "degrees"
+            },
+            "variation": {
+              "default": 1.5,
+              "description": "How much slow warmer and colder patches vary it, in °C.",
+              "maximum": 20.0,
+              "minimum": 0.0,
+              "title": "Variation",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                20.0
+              ],
+              "x-unit": "celsius"
+            },
+            "variation_scale": {
+              "default": 3000.0,
+              "description": "The size of those patches, in blocks. Usually 200 to 10000.",
+              "maximum": 65536.0,
+              "minimum": 32.0,
+              "title": "Variation scale",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                200.0,
+                10000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "warm": {
+              "default": 26.0,
+              "description": "The temperature at the warm edge, at the sea's level, in °C. A field connected to the input `@warm` drives it place by place.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warm",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "climate.temperature@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Temperature",
+      "type": "object"
+    },
     "climate.wind": {
       "additionalProperties": false,
       "description": "The prevailing wind over the terrain, bent around high ground. Direction is where the wind blows to (0 east, 90 south): the westerlies of Europe blow to the east. Deflection is how much the relief turns it aside instead of letting it climb. The output is a direction and a strength at each place, for dunes, rain and wind erosion.",
@@ -2614,6 +3148,147 @@
         },
         "type": {
           "const": "climate.wind"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Wind",
+      "type": "object"
+    },
+    "climate.wind@2": {
+      "additionalProperties": false,
+      "description": "The prevailing wind as the relief shapes it: round hills, fast along valleys that lie with it and over ridges, calm in their lee. Direction is where the wind blows to (0 east, 90 south): the westerlies of Europe blow to the east; Speed is how fast it blows over open flat land. Scale is the size of the relief that steers it, in blocks: hills smaller than a tenth of it hardly do. Deflection turns the wind round high ground rather than over it; Channelling lines it up with the valleys and speeds it along those that lie with it (slower in those across it); Ridges speeds it over crests; Lee calms it behind them, out to about twice Scale. It blows a fifth faster over the sea. The Wind output gives its way and speed (1 for Speed) for Rain, dunes and Wind erosion; Speed is from 0 to 1 for 150 km/h, km/h in km/h.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief the wind crosses (flat when unconnected). (height) Left empty: flat.",
+              "title": "Height"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "channelling": {
+              "default": 0.7,
+              "description": "How much the valleys line it up and speed it along them.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Channelling",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "deflection": {
+              "default": 0.6,
+              "description": "How much it goes round high ground rather than over it.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Deflection",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "direction": {
+              "default": 0.0,
+              "description": "Where the wind blows to, in degrees (0 east, 90 south).",
+              "maximum": 360.0,
+              "minimum": -360.0,
+              "title": "Direction",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -360.0,
+                360.0
+              ],
+              "x-unit": "degrees"
+            },
+            "lee": {
+              "default": 0.7,
+              "description": "How calm it is behind high ground.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Lee",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "ridges": {
+              "default": 0.6,
+              "description": "How much faster it blows over crests.",
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "title": "Ridges",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                2.0
+              ],
+              "x-unit": "ratio"
+            },
+            "scale": {
+              "default": 600.0,
+              "description": "The size of the relief that steers it, in blocks. Usually 100 to 4000.",
+              "maximum": 16384.0,
+              "minimum": 32.0,
+              "title": "Scale",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                100.0,
+                4000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "speed": {
+              "default": 30.0,
+              "description": "How fast it blows over open flat land, in km/h. Usually 0 to 120.",
+              "maximum": 300.0,
+              "minimum": 0.0,
+              "title": "Speed",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                120.0
+              ],
+              "x-unit": "kmh"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "climate.wind@2"
         }
       },
       "required": [
@@ -13945,6 +14620,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "climate.temperature@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/climate.temperature@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "climate.temperature"
               }
             },
@@ -13954,6 +14644,21 @@
           },
           "then": {
             "$ref": "#/$defs/climate.temperature"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "climate.wind@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/climate.wind@2"
           }
         },
         {
@@ -13990,6 +14695,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "climate.humidity@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/climate.humidity@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "climate.humidity"
               }
             },
@@ -13999,6 +14719,21 @@
           },
           "then": {
             "$ref": "#/$defs/climate.humidity"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "climate.biomes@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/climate.biomes@2"
           }
         },
         {
@@ -14999,10 +15734,14 @@
                 "water.rivers",
                 "water.lakes",
                 "water.sea",
+                "climate.temperature@2",
                 "climate.temperature",
+                "climate.wind@2",
                 "climate.wind",
                 "climate.rainfall",
+                "climate.humidity@2",
                 "climate.humidity",
+                "climate.biomes@2",
                 "climate.biomes",
                 "mask.height",
                 "mask.slope",

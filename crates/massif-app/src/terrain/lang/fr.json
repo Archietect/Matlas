@@ -82,6 +82,7 @@
   "Contain": "Contenir",
   "Continent": "Continent",
   "Contour lines": "Courbes de niveau",
+  "Wind arrows": "Flèches du vent",
   "Contrast": "Contraste",
   "Count": "Nombre",
   "Cover": "Couvrir",
@@ -738,5 +739,13 @@
   "Moves the centre to the middle of the basin around it and grows the radius to its nearest rim, from the Map Output's heights": "Place le centre au milieu du bassin qui l'entoure et étend le rayon jusqu'au bord le plus proche, d'après les hauteurs de la sortie Map",
   "No such Shape": "Forme introuvable",
   "The terrain is not computed here": "Le terrain n'est pas calculé ici",
-  "Connect the Map Output's Height first": "Branchez d'abord la hauteur de la sortie Map"
+  "Connect the Map Output's Height first": "Branchez d'abord la hauteur de la sortie Map",
+  "Block height": "Hauteur d'un bloc",
+  "Ground heat": "Chaleur du sol",
+  "Dry warmth": "Chaleur sèche",
+  "Channelling": "Canalisation",
+  "Lee": "Abri",
+  "Speed": "Vitesse",
+  "Trees": "Arbres",
+  "Heat": "Chaleur"
 }

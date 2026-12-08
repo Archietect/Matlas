@@ -2122,13 +2122,15 @@ Outputs:
 
 ## Climate
 
-### Temperature — `climate.temperature`
+### Temperature — `climate.temperature@2`
 
-How warm each place is: warmer toward one side of the terrain, colder with height, milder by the sea. Toward is the warm side (90 for the south, as in the northern hemisphere); the temperature goes from Cold on the far side to Warm on that one. Lapse takes degrees off for every 100 blocks over the sea, so that summits freeze; Sea moderation pulls the sea toward a mild 12 °C. Variation adds slow warmer and colder patches. Feed Biomes with it, and the Map Output's Temperature.
+How warm each place is: warmer toward one side of the terrain, 6.5 °C colder a kilometre up, warmer on slopes facing the sun and over hot ground. Toward is the warm side, the equator's (90 for the south, as in the northern hemisphere): the temperature goes from Cold on the far side to Warm on that one, at the sea's level, and the sun shines from that side. Lapse takes degrees off for every kilometre over the sea, and Block height says how many metres a block of height stands for (Minecraft's mountains are low: at 8, a summit 250 blocks up is 13 °C colder). Sun warms the slopes facing the sun and cools those facing away, by about that many degrees on a slope of 30°. Connect Heat for hot ground (volcanic land, geysers, hot springs): 1 is Ground heat degrees warmer. Connect Humidity for its one feedback: dry air is warmer by day, by up to Dry warmth. Sea moderation pulls the sea toward a mild 12 °C; Variation adds slow warmer and colder patches.
 
 Inputs:
 
-- `height` (height, optional) — The relief (flat at the sea level when unconnected).
+- `height` (height, optional) — The relief (flat at the sea level when unconnected). Left empty: flat.
+- `heat` (mask, optional) — Hot ground: volcanic land, geysers, hot springs (none when unconnected). Left empty: none.
+- `humidity` (mask, optional) — The humidity, as Humidity gives it: dry air is warmer. Left empty: none.
 
 Outputs:
 
@@ -2138,11 +2140,16 @@ Outputs:
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
 | `toward` | number | 90 | -360 to 360 degrees | The warm side, in degrees (0 east, 90 south). |
-| `warm` | number | 28 | -30 to 45 °C | The temperature at the warm edge, in °C. A field connected to the input `@warm` drives it place by place. |
-| `cold` | number | -8 | -30 to 45 °C | The temperature at the cold edge, in °C. A field connected to the input `@cold` drives it place by place. |
-| `lapse` | number | 5 | 0 to 30 °C | How many degrees colder for every 100 blocks over the sea. In °C. |
+| `warm` | number | 26 | -30 to 45 °C | The temperature at the warm edge, at the sea's level, in °C. A field connected to the input `@warm` drives it place by place. |
+| `cold` | number | 4 | -30 to 45 °C | The temperature at the cold edge, at the sea's level, in °C. A field connected to the input `@cold` drives it place by place. |
+| `lapse` | number | 6.5 | 0 to 15 °C | How many degrees colder for every kilometre over the sea (6.5 in the air we breathe). In °C. |
+| `block_height` | number | 8 | 1 to 50 | How many metres a block of height stands for. Usually 1 to 20. |
+| `sun` | number | 3 | 0 to 15 °C | How much warmer a slope of 30° facing the sun is, and colder one facing away, in °C. |
+| `ground_heat` | number | 20 | 0 to 80 °C | How much warmer hot ground (Heat at 1) is, in °C. |
+| `dry_warmth` | number | 2 | 0 to 10 °C | How much warmer bone-dry air is than soaked air, in °C, when Humidity is connected. |
+| `sun_height` | number | 40 | 5 to 90 degrees | How high the sun stands, in degrees: lower, sunny and shaded slopes differ more. |
 | `sea_moderation` | number | 0.3 | 0 to 1 | How much the sea pulls toward a mild 12 °C. |
-| `variation` | number | 2 | 0 to 20 °C | How much slow warmer and colder patches vary it, in °C. |
+| `variation` | number | 1.5 | 0 to 20 °C | How much slow warmer and colder patches vary it, in °C. |
 | `variation_scale` | number | 3000 | 32 to 65536 blocks | The size of those patches, in blocks. Usually 200 to 10000. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
@@ -2152,28 +2159,36 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "temperature": "temperature" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "temperature": { "type": "climate.temperature" }
+    "temperature": { "type": "climate.temperature@2" }
   }
 }
 ```
 
-### Wind — `climate.wind`
+### Wind — `climate.wind@2`
 
-The prevailing wind over the terrain, bent around high ground. Direction is where the wind blows to (0 east, 90 south): the westerlies of Europe blow to the east. Deflection is how much the relief turns it aside instead of letting it climb. The output is a direction and a strength at each place, for dunes, rain and wind erosion.
+The prevailing wind as the relief shapes it: round hills, fast along valleys that lie with it and over ridges, calm in their lee. Direction is where the wind blows to (0 east, 90 south): the westerlies of Europe blow to the east; Speed is how fast it blows over open flat land. Scale is the size of the relief that steers it, in blocks: hills smaller than a tenth of it hardly do. Deflection turns the wind round high ground rather than over it; Channelling lines it up with the valleys and speeds it along those that lie with it (slower in those across it); Ridges speeds it over crests; Lee calms it behind them, out to about twice Scale. It blows a fifth faster over the sea. The Wind output gives its way and speed (1 for Speed) for Rain, dunes and Wind erosion; Speed is from 0 to 1 for 150 km/h, km/h in km/h.
+
+A simulation: it works over the whole terrain at the simulations' resolution.
 
 Inputs:
 
-- `height` (height, optional) — The relief (flat at the sea level when unconnected).
+- `height` (height, optional) — The relief the wind crosses (flat when unconnected). Left empty: flat.
 
 Outputs:
 
-- `wind` (vector) — Where the wind blows, and how strongly.
+- `wind` (vector) — Where the wind blows, its length the speed (1 for the Speed setting).
+- `speed` (mask) — How fast it blows: 1 for 150 km/h.
+- `kmh` (height) — How fast it blows, in km/h.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
 | `direction` | number | 0 | -360 to 360 degrees | Where the wind blows to, in degrees (0 east, 90 south). |
-| `strength` | number | 1 | 0 to 10 | How strong it is. |
-| `deflection` | number | 0.5 | 0 to 1 | How much the relief turns it aside. |
+| `speed` | number | 30 | 0 to 300 km/h | How fast it blows over open flat land, in km/h. Usually 0 to 120. |
+| `scale` | number | 600 | 32 to 16384 blocks | The size of the relief that steers it, in blocks. Usually 100 to 4000. |
+| `deflection` | number | 0.6 | 0 to 1 | How much it goes round high ground rather than over it. |
+| `channelling` | number | 0.7 | 0 to 1 | How much the valleys line it up and speed it along them. |
+| `ridges` | number | 0.6 | 0 to 2 | How much faster it blows over crests. |
+| `lee` | number | 0.7 | 0 to 1 | How calm it is behind high ground. |
 
 ```json
 {
@@ -2181,7 +2196,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "wind": { "type": "climate.wind" }
+    "wind": { "type": "climate.wind@2" }
   }
 }
 ```
@@ -2219,55 +2234,62 @@ Outputs:
 }
 ```
 
-### Humidity — `climate.humidity`
+### Humidity — `climate.humidity@2`
 
-How humid each place is: damp by the sea, drying inland, wetter where rain falls. Inland is how far from the sea the air stays damp. Connect Rainfall for rain shadows and wet windward slopes; Rain weight is how much it counts against the sea's nearness. Variation adds slow patches; Irregularity lets the damp band by the coast widen and narrow along it, so that forests do not follow the shore at one width. Feed Biomes with it, and the Map Output's Humidity.
+How humid each place is: the wind brings moisture from the sea and the lakes, rains it out on the slopes it climbs, leaves the land behind mountains dry, and rivers keep their banks damp. Connect Wind for the way the air goes, bent by the relief (the Direction setting when unconnected). Moisture is how wet the air comes in from the terrain's edges; Inland how far over flat land it carries before it has rained out, in blocks. Orographic is how much rising air sheds: high, wet windward slopes and deep rain shadows behind ranges. Connect Water for lakes and rivers that give moisture back (the sea always does); Rivers is how much the banks of large rivers stay damp, from the water's flow over the relief (or the Flow input, as Erosion gives it). The result is from 0 (bone dry) to 1 (soaked): about 3,000 mm of rain a year for Biomes. Rain is where it falls, the most on slopes facing the wind.
 
 A simulation: it works over the whole terrain at the simulations' resolution.
 
 Inputs:
 
 - `height` (height) — The relief: where it is under the sea level is sea.
-- `rainfall` (mask, optional) — How much rain falls (the sea's nearness alone, when unconnected).
+- `wind` (vector, optional) — Where the wind blows, as Wind gives it (the Direction setting when unconnected). Left empty: Direction.
+- `water` (height, optional) — The water's surface, for lakes and rivers. Left empty: the sea only.
+- `flow` (mask, optional) — Where rivers run, as Erosion gives it (worked out from the relief when unconnected). Left empty: from the relief.
 
 Outputs:
 
-- `humidity` (mask) — From 0 (dry) to 1 (humid).
+- `humidity` (mask) — From 0 (dry) to 1 (soaked).
+- `rain` (mask) — Where rain falls, from 0 to 1.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `inland` | number | 1500 | 1 to 65536 blocks | How far from the sea the air stays damp, in blocks. Usually 100 to 8000. |
-| `rain_weight` | number | 0.6 | 0 to 1 | How much rainfall counts against the sea's nearness. |
-| `variation` | number | 0.1 | 0 to 1 | How much slow patches vary it. |
-| `irregularity` | number | 0.5 | 0 to 1 | How much the damp coastal band widens and narrows along the coast instead of keeping one width. |
+| `direction` | number | 0 | -360 to 360 degrees | Where the wind blows to when Wind is unconnected, in degrees (0 east, 90 south). |
+| `moisture` | number | 0.8 | 0 to 1 | How wet the air comes in from the terrain's edges. |
+| `inland` | number | 3000 | 50 to 65536 blocks | How far over flat land the air carries its moisture, in blocks. Usually 300 to 12000. |
+| `orographic` | number | 1 | 0 to 10 | How much rising air sheds. Usually 0 to 4. |
+| `rivers` | number | 0.3 | 0 to 1 | How damp the banks of large rivers stay. |
+| `refill` | number | 400 | 10 to 65536 blocks | Over how many blocks of water the air takes its moisture back. Usually 50 to 4000. |
+| `variation` | number | 0.05 | 0 to 1 | How much slow patches vary it. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
 ```json
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "humidity": { "type": "climate.humidity", "inputs": { "height": "relief" } },
+    "humidity": { "type": "climate.humidity@2", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "humidity": "humidity" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
   }
 }
 ```
 
-### Biomes — `climate.biomes`
+### Biomes — `climate.biomes@2`
 
-The game's biomes from the climate: oceans by their warmth, beaches, rivers, peaks and meadows by height, and on land a table of temperature against humidity. Connect Temperature and Humidity (and Height, Water for oceans, beaches, rivers and peaks). Above Peaks blocks over the sea lie frozen, jagged or stony peaks, meadows and groves just under them; within Beach blocks of the sea level, beaches. On land: snowy plains and taiga in the cold, plains and forests in the mild, savanna and swamp in the warm, desert, badlands and jungle in the hot. The Biome output goes to the Map Output; the Colour output shows them as maps do.
+The game's biomes from the climate, on Whittaker's diagram of temperature against rain: tundra, taiga, steppe, forests, deserts, savanna and jungle, with oceans, beaches, rivers and peaks by height. Connect Temperature and Humidity (and Height, Water for oceans, beaches, rivers and peaks). Humidity is read as rain, up to 3,000 mm a year. On land, as on Whittaker's diagram: under −5 °C tundra (snowy plains); to 3 °C the boreal taiga, snowy where it freezes; to 18 °C the temperate lands, steppe where it is dry, forests where it rains, dark forests and swamps where it pours; above, deserts (badlands up high), savanna, sparse jungle and jungle. The dry limit rises with the warmth, as evaporation does. Above Peaks blocks over the sea lie frozen, jagged or stony peaks, meadows and groves just under them; within Beach blocks of the sea level, beaches. Trees is how densely trees grow, from 0 to 1, for a forest: none in deserts and tundra, the most in rainforests.
 
 Inputs:
 
 - `temperature` (mask) — The temperature, as a Temperature node gives it.
 - `humidity` (mask) — The humidity, from 0 to 1.
-- `height` (height, optional) — The relief, for oceans, beaches and peaks (land everywhere when unconnected).
-- `water` (height, optional) — The water's surface, for rivers and lakes.
+- `height` (height, optional) — The relief, for oceans, beaches and peaks (land everywhere when unconnected). Left empty: land everywhere.
+- `water` (height, optional) — The water's surface, for rivers and lakes. Left empty: the sea only.
 
 Outputs:
 
 - `biome` (biome) — The biome of each place.
 - `color` (color) — Each biome's colour, as maps show it.
+- `trees` (mask) — How densely trees grow, from 0 to 1.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -2281,7 +2303,7 @@ Outputs:
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "biomes": { "type": "climate.biomes", "inputs": { "humidity": "slopes", "temperature": "slopes" } },
+    "biomes": { "type": "climate.biomes@2", "inputs": { "humidity": "slopes", "temperature": "slopes" } },
     "out": { "type": "output.map", "inputs": { "biome": "biomes", "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
     "slopes": { "type": "mask.slope", "inputs": { "height": "relief" } }

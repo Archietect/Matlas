@@ -245,6 +245,8 @@ pub enum Unit {
     Count,
     Celsius,
     Percent,
+    /// Kilometres an hour.
+    Speed,
 }
 
 impl Unit {
@@ -258,6 +260,7 @@ impl Unit {
             Unit::Count => "count",
             Unit::Celsius => "celsius",
             Unit::Percent => "percent",
+            Unit::Speed => "kmh",
         }
     }
 
@@ -268,6 +271,7 @@ impl Unit {
             Unit::Degrees => "°",
             Unit::Celsius => " °C",
             Unit::Percent => " %",
+            Unit::Speed => " km/h",
             _ => "",
         }
     }

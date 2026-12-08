@@ -4171,3 +4171,29 @@ fn a_region_reaches_the_crest() {
         }
     }
 }
+
+/// The climate of 1.5 on a relief, with MASSIF_SNAPSHOT_DIR: the wind as
+/// arrows in 2D over its speed and over its way, then each node's output.
+#[test]
+fn climate_renders() {
+    let Some(dir) = snapshot_dir() else { return };
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let shots: [(&str, &str, Option<&str>, bool); 8] = [
+        ("climate-wind-speed-arrows", "wind", Some("speed"), false),
+        ("climate-wind-way-arrows", "wind", None, false),
+        ("climate-temperature", "temp", Some("temperature"), false),
+        ("climate-humidity", "hum", Some("humidity"), false),
+        ("climate-rain", "hum", Some("rain"), false),
+        ("climate-biomes", "biomes", Some("color"), false),
+        ("climate-trees", "biomes", Some("trees"), false),
+        ("climate-biomes-3d", "biomes", Some("color"), true),
+    ];
+    for (name, node, port, three_d) in shots {
+        render_editor(&dir, name, egui::Theme::Dark, 1.0, engine.clone(), example("m5-climate"), |p| {
+            p.viewed = Some((Vec::new(), super::eval::Shown { node: node.into(), port: port.map(Into::into) }));
+            p.selected = vec![node.into()];
+            p.look.three_d = three_d;
+        });
+    }
+}

@@ -42,6 +42,8 @@ pub struct ViewerLook {
     /// Times the automatic exaggeration.
     pub relief: f32,
     pub contours: bool,
+    /// In 2D, arrows showing a wind (a node's Vector output) over it.
+    pub wind: bool,
     /// The mask laid over the relief, 0 to 1.
     pub overlay: f32,
     /// Pixels.
@@ -65,7 +67,7 @@ pub struct ViewerLook {
 
 impl Default for ViewerLook {
     fn default() -> Self {
-        Self { three_d: true, surface: Surface::Colour, sun: [315.0, 40.0], yaw: 25.0, pitch: 34.0, distance: 1.0, relief: 1.0, contours: false, overlay: 0.85, size: [640, 400], back: [20, 20, 21], window: [0.0, 0.0, 1.0, 1.0], center: [0.5, 0.5], span: 1.0, sky: true, sides: true, resolution: 0 }
+        Self { three_d: true, surface: Surface::Colour, sun: [315.0, 40.0], yaw: 25.0, pitch: 34.0, distance: 1.0, relief: 1.0, contours: false, wind: true, overlay: 0.85, size: [640, 400], back: [20, 20, 21], window: [0.0, 0.0, 1.0, 1.0], center: [0.5, 0.5], span: 1.0, sky: true, sides: true, resolution: 0 }
     }
 }
 
@@ -739,6 +741,15 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
         let win = look.map_or([0.0, 0.0, 1.0, 1.0], |l| l.window);
         draw_geometry(&mut rgba, size, &shown, c, win, super::sockets::color(shown_kind).to_array());
     }
+    // The wind, as arrows over the picture seen from above.
+    if look.is_some_and(|l| !l.three_d && l.wind)
+        && let Some(v) = wind_source(c, n)
+    {
+        let field = eval(v)?;
+        if field.planes >= 2 {
+            draw_wind(&mut rgba, size, &field, view_of(&heights, rect, whole, window, c.space.samples(lod)), rect);
+        }
+    }
     let kind = if shown_kind.is_raster() { kind } else { shown_kind };
     Ok(Some((size, rgba, range, Some(kind), None)))
 }
@@ -968,6 +979,91 @@ fn draw_geometry(rgba: &mut [u8], size: [usize; 2], geo: &massif_terrain::kernel
         Geo::Instances(i) => {
             for q in &i.items {
                 rect(px(q.bbox.0[0] as f64, q.bbox.0[2] as f64), px(q.bbox.1[0] as f64 + 1.0, q.bbox.1[2] as f64 + 1.0), &mut plot);
+            }
+        }
+    }
+}
+
+/// The first Vector output of node `n`: a wind the 2D viewer draws as
+/// arrows over whichever of the node's outputs it shows.
+fn wind_source(c: &Compiled, n: usize) -> Option<(usize, u8)> {
+    let spec = c.nodes[n].spec;
+    if spec.is_output() {
+        return None;
+    }
+    spec.outputs.iter().position(|o| o.kind == PortKind::Vector).map(|p| (n, p as u8))
+}
+
+/// Arrows along the vector field `v` (its samples `rect`) over a picture
+/// of `size` pixels showing `view` (samples from `rect`'s corner), as the
+/// relief is fitted in it: each points the way the wind blows, longer
+/// where it blows harder. Drawn once into the picture, they never move.
+fn draw_wind(rgba: &mut [u8], size: [usize; 2], v: &Grid, view: [f32; 4], rect: massif_terrain::space::Rect) {
+    let (w, h) = (size[0] as f32, size[1] as f32);
+    let (vw, vh) = ((view[2] - view[0]).max(1e-6), (view[3] - view[1]).max(1e-6));
+    let fit = (w / vw).min(h / vh);
+    let (ox, oz) = ((w - vw * fit) / 2.0, (h - vh * fit) / 2.0);
+    let (xs, zs) = (v.plane(0), v.plane(1));
+    let top = xs.iter().zip(zs).map(|(a, b)| (a * a + b * b).sqrt()).fold(1e-6f32, f32::max);
+    let step = (w.min(h) / 20.0).clamp(22.0, 44.0);
+    let mut plot = |x: f32, y: f32, r: f32, color: [u8; 3], alpha: f32| {
+        let ri = r.ceil() as i32;
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                let (px, py) = (x.round() as i32 + dx, y.round() as i32 + dy);
+                let d = ((px as f32 - x).powi(2) + (py as f32 - y).powi(2)).sqrt();
+                if px < 0 || py < 0 || px >= size[0] as i32 || py >= size[1] as i32 || d > r + 0.5 {
+                    continue;
+                }
+                let a = alpha * (r + 0.5 - d).clamp(0.0, 1.0);
+                let k = (py as usize * size[0] + px as usize) * 4;
+                for ch in 0..3 {
+                    rgba[k + ch] = (rgba[k + ch] as f32 * (1.0 - a) + color[ch] as f32 * a) as u8;
+                }
+            }
+        }
+    };
+    let mut line = |a: (f32, f32), b: (f32, f32), r: f32, color: [u8; 3], alpha: f32| {
+        let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) * 2.0).ceil().max(1.0) as usize;
+        for k in 0..=n {
+            let t = k as f32 / n as f32;
+            plot(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, r, color, alpha);
+        }
+    };
+    let (cols, rows) = ((w / step) as i32, (h / step) as i32);
+    let (x0, y0) = ((w - cols as f32 * step) / 2.0 + step / 2.0, (h - rows as f32 * step) / 2.0 + step / 2.0);
+    let mut arrows = Vec::new();
+    let (g0, g1) = (Grid { lod: v.lod, rect: v.rect, planes: 1, data: xs.to_vec() }, Grid { lod: v.lod, rect: v.rect, planes: 1, data: zs.to_vec() });
+    for j in 0..rows {
+        for i in 0..cols {
+            let (px, py) = (x0 + i as f32 * step, y0 + j as f32 * step);
+            // The sample under the arrow's middle.
+            let (u, s) = (view[0] + (px - ox) / fit, view[1] + (py - oz) / fit);
+            if u < 0.0 || s < 0.0 || u > rect.w as f32 - 1.0 || s > rect.h as f32 - 1.0 {
+                continue;
+            }
+            let (gu, gs) = (rect.x as f64 + u as f64, rect.z as f64 + s as f64);
+            arrows.push((px, py, g0.bilinear(gu, gs), g1.bilinear(gu, gs)));
+            if arrows.len() > 4000 {
+                break;
+            }
+        }
+    }
+    for (px, py, dx, dz) in arrows {
+        let l = (dx * dx + dz * dz).sqrt();
+        if l < 1e-6 {
+            continue;
+        }
+        let (ux, uz) = (dx / l, dz / l);
+        let len = step * 0.42 * (0.3 + 0.7 * (l / top).min(1.0));
+        let (a, b) = ((px - ux * len, py - uz * len), (px + ux * len, py + uz * len));
+        let head = (len * 0.5).clamp(3.0, 7.0);
+        let wings = [(b.0 - (ux * 0.87 - uz * 0.5) * head, b.1 - (uz * 0.87 + ux * 0.5) * head), (b.0 - (ux * 0.87 + uz * 0.5) * head, b.1 - (uz * 0.87 - ux * 0.5) * head)];
+        // A dark edge under a light line reads over any ground.
+        for (r, color, alpha) in [(1.6, [10u8, 12, 14], 0.55), (0.7, [250u8, 250, 248], 0.95)] {
+            line(a, b, r, color, alpha);
+            for wing in wings {
+                line(b, wing, r, color, alpha);
             }
         }
     }

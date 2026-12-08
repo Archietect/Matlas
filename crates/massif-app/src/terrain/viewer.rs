@@ -230,6 +230,15 @@ fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
                 if ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::Ruler).to_string()).size(13.0).color(ink)).frame(false).min_size(vec2(22.0, 22.0))).on_hover_text(t!("Contour lines")).clicked() {
                     p.look.contours = !on;
                 }
+                // Arrows over a wind, when the node shown has one.
+                let windy = p.viewer.as_ref().and_then(|v| p.graph.nodes.get(&v.1.what.node)).and_then(|n| massif_terrain::registry::spec(&n.kind)).is_some_and(|s| !s.is_output() && s.outputs.iter().any(|o| o.kind == massif_terrain::registry::PortKind::Vector));
+                if windy {
+                    let on = p.look.wind;
+                    let ink = if on { pal.accent } else { pal.weak };
+                    if ui.add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::Wind).to_string()).size(13.0).color(ink)).frame(false).min_size(vec2(22.0, 22.0))).on_hover_text(t!("Wind arrows")).clicked() {
+                        p.look.wind = !on;
+                    }
+                }
             }
             // Every level, those past this computer's memory greyed; one
             // finer than the terrain's size says what it makes instead.

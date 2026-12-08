@@ -81,6 +81,8 @@ pub struct ViewerSaved {
     pub sides: bool,
     #[serde(default)]
     pub contours: bool,
+    #[serde(default = "yes")]
+    pub wind: bool,
     #[serde(default)]
     pub sun: Option<[f32; 2]>,
     #[serde(default)]
@@ -117,6 +119,7 @@ fn saved_of(look: &ViewerLook, view3d: &crate::terrain_view::TerrainView, pin: &
         sky: look.sky,
         sides: look.sides,
         contours: look.contours,
+        wind: look.wind,
         sun: Some(look.sun),
         clouds: view3d.render.clouds,
         sea: view3d.render.sea,
@@ -977,6 +980,7 @@ impl TerrainPanel {
         self.look.sky = s.sky;
         self.look.sides = s.sides;
         self.look.contours = s.contours;
+        self.look.wind = s.wind;
         if let Some([a, e]) = s.sun.filter(|v| v.iter().all(|x| x.is_finite())) {
             self.look.sun = [a.rem_euclid(360.0), e.clamp(4.0, 85.0)];
             (self.view3d.render.sun_azimuth, self.view3d.render.sun_elevation) = (self.look.sun[0], self.look.sun[1]);
