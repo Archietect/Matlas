@@ -277,10 +277,17 @@ struct Rusage {
     system: Timeval,
     rest: [i64; 14],
 }
+#[cfg(unix)]
 unsafe extern "C" {
     fn getrusage(who: i32, usage: *mut Rusage) -> i32;
 }
 
+#[cfg(not(unix))]
+fn rusage() -> Option<Rusage> {
+    None
+}
+
+#[cfg(unix)]
 fn rusage() -> Option<Rusage> {
     let mut u = Rusage { user: Timeval { sec: 0, usec: 0 }, system: Timeval { sec: 0, usec: 0 }, rest: [0; 14] };
     // SAFETY: getrusage fills the struct it is given.

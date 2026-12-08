@@ -10,7 +10,13 @@ use massif_core::versions::SavePoint;
 use massif_core::{Brush, BrushShape, Profile};
 use std::time::Instant;
 
+#[cfg(not(unix))]
+fn cpu() -> f64 {
+    0.0
+}
+
 /// The CPU time this process has used, user and system, in seconds.
+#[cfg(unix)]
 fn cpu() -> f64 {
     // getrusage's struct rusage: two timevals first, then longs.
     #[repr(C)]
