@@ -903,9 +903,24 @@ static SURFACE_ERRORS: AtomicU32 = AtomicU32::new(0);
 /// `Surface::get_current_texture`), which a busy card gives and the next
 /// frame recovers from.
 fn of_the_surface(error: &wgpu::Error) -> bool {
-    let of = |text: &str| ["In Surface::configure", "In Surface::get_current_texture"].iter().any(|f| text.contains(f));
-    std::error::Error::source(error).is_some_and(|source| of(&source.to_string())) || of(&error.to_string())
+    let text = std::error::Error::source(error).map(|source| source.to_string()).unwrap_or_default() + &error.to_string();
+    if ["In Surface::configure", "In Surface::get_current_texture"].iter().any(|f| text.contains(f)) {
+        return true;
+    }
+    // The window changed size (dragged across screens, its corner pulled)
+    // between the frame laid out and the surface it is drawn on: egui's
+    // clipping is a few pixels wider than the image, and the frame drawn
+    // to the old size. The surface is set up again for the next one.
+    if text.contains("set_scissor_rect") && text.contains("is not contained in the render target") {
+        SCISSOR.store(true, Ordering::SeqCst);
+        return true;
+    }
+    // That frame's commands, left invalid, are refused when submitted.
+    text.contains("In Queue::submit") && text.contains("invalid") && SCISSOR.swap(false, Ordering::SeqCst)
 }
+
+/// A frame was drawn to a window of the size before: its submission fails too.
+static SCISSOR: AtomicBool = AtomicBool::new(false);
 
 /// egui's answer when the window gives no image to draw on, written down
 /// while the start lasts; after the surface failed, set up again.
@@ -1248,6 +1263,10 @@ mod tests {
         assert!(of_the_surface(&error("In Surface::get_current_texture_view")));
         assert!(!of_the_surface(&error("In Device::create_buffer, label = 'tiles'")));
         assert!(!of_the_surface(&wgpu::Error::OutOfMemory { source: Box::new(In("In Queue::submit")) }));
+        assert!(!of_the_surface(&error("In Queue::submit, the command buffer is invalid")));
+        assert!(of_the_surface(&error("In a CommandEncoder, label = 'encoder'\nIn a set_scissor_rect command\nScissor Rect { x: 0, y: 0, w: 5052, h: 80 } is not contained in the render target (5046, 2750, 1)")));
+        assert!(of_the_surface(&error("In Queue::submit, the command buffer is invalid")));
+        assert!(!of_the_surface(&error("In Queue::submit, the command buffer is invalid")));
     }
 
     /// A disk that takes its time (here the log held by a write that does
