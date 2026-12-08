@@ -57,6 +57,8 @@ fn build_world() -> World {
         ops::paint_terrain(&mut e, &hard(12.0), -40.0, -40.0, grass, 1);
         ops::set_height(&mut e, &hard(12.0), 40.0, 40.0, 50.0, Surface::Top);
         ops::paint_terrain(&mut e, &hard(12.0), 40.0, 40.0, sand, 2);
+        // Dug land stays dry: the basin filled as the user would, with Flood.
+        ops::flood_fill(&mut e, 40, 40, ops::Flood::Fill(63), usize::MAX).unwrap();
         ops::set_height(&mut e, &hard(12.0), 40.0, -40.0, 80.0, Surface::Top);
         ops::paint_terrain(&mut e, &hard(12.0), 40.0, -40.0, grass, 3);
         ops::set_height(&mut e, &hard(12.0), -40.0, 40.0, 70.0, Surface::Top);

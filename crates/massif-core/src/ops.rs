@@ -115,22 +115,22 @@ fn edit_heights(
     surface: Surface,
     f: impl Fn(f32, f32, i32, i32) -> f32 + Sync,
 ) {
-    edit_heights_by_tile(edit, brush, cx, cz, surface, false, |_, _| &f);
+    edit_heights_by_tile(edit, brush, cx, cz, surface, |_, _| &f);
 }
 
 /// [`edit_heights`] where the height function is made per tile:
 /// `per_tile(tile, clip)` returns the function for that tile's part of the
-/// footprint. Tiles are edited in parallel. With `keep_dry` (Smooth), a
-/// column dry before the dab stays dry, and ground lowered beside water
-/// stops at its level, rather than the water spreading over it.
-#[allow(clippy::too_many_arguments)]
+/// footprint. Tiles are edited in parallel. Every tool that moves the
+/// ground goes through here, and so keeps to the water's rule
+/// ([`crate::water::keep_dry`]): a column dry before the dab stays dry, and
+/// ground lowered beside water stops at its level
+/// ([`crate::water::hold_banks`]), rather than the water spreading over it.
 fn edit_heights_by_tile<G>(
     edit: &mut Edit,
     brush: &Brush,
     cx: f32,
     cz: f32,
     surface: Surface,
-    keep_dry: bool,
     per_tile: impl Fn(TilePos, BlockRect) -> G + Sync,
 ) where
     G: FnMut(f32, f32, i32, i32) -> f32,
@@ -150,21 +150,12 @@ fn edit_heights_by_tile<G>(
         return;
     }
     let footprint = BlockRect::around(cx, cz, brush.reach());
-    // Whether a column went down: only then can water fill what it left.
-    let lowered = std::sync::atomic::AtomicBool::new(false);
-    // The ground level's water: a dry column keeps a water level under its
-    // ground (a WorldPainter map one in every column, a generated one the
-    // sea's), which stands over it once it is lowered under it. Over the
-    // sea's level (a lake's level left under the land, say) it is brought
-    // down to the sea's, so that land lowered by the sea never stands
-    // under higher water; the water beside it fills it as before.
-    let sea = (edit.level_index() == 0 && edit.dim().kind == crate::world::DimensionKind::Overworld).then(|| edit.sea_level());
-    // With `keep_dry`, the dry columns lowered: those beside water are
-    // brought back up to its level after the dab.
+    // The dry columns lowered: those beside water are brought back up to
+    // its level after the dab. Only the ground level holds water.
+    let ground = edit.level_index() == 0;
     let banks = std::sync::Mutex::new(Vec::new());
     edit.par_tiles(footprint.tiles(), footprint, false, |pos, clip, tile| {
         let mut lowered_dry = Vec::new();
-        let mut down = false;
         let mut sunk = false;
         let mut f = per_tile(pos, clip);
         let Tile { top, bottom, fluid, .. } = tile;
@@ -195,23 +186,11 @@ fn edit_heights_by_tile<G>(
                         }
                     }
                 }
-                if top[i] < was && keep_dry {
-                    let water = fluid.get(i);
-                    if water == NO_FLUID || water as i32 <= block_top(was) {
-                        if water != NO_FLUID && water as i32 > block_top(top[i]) {
-                            fluid.set(i, NO_FLUID);
-                            sunk = true;
-                        }
+                if top[i] < was {
+                    let kept = crate::water::keep_dry(fluid, i, was, top[i]);
+                    sunk |= kept.cleared;
+                    if kept.dry && ground {
                         lowered_dry.push((x, z));
-                    }
-                } else if top[i] < was {
-                    down = true;
-                    if let Some(sea) = sea {
-                        let water = fluid.get(i);
-                        if water != NO_FLUID && water > sea && water as i32 <= block_top(was) && water as i32 > block_top(top[i]) {
-                            fluid.set(i, sea);
-                            sunk = true;
-                        }
                     }
                 }
             }
@@ -219,46 +198,13 @@ fn edit_heights_by_tile<G>(
         if sunk {
             fluid.compact();
         }
-        if down {
-            lowered.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
         if !lowered_dry.is_empty() {
             banks.lock().unwrap_or_else(|e| e.into_inner()).append(&mut lowered_dry);
         }
     });
     let banks = banks.into_inner().unwrap_or_else(|e| e.into_inner());
-    if !banks.is_empty() && edit.level_index() == 0 {
-        hold_banks(edit, &banks);
-    }
-    // The ground lowered beside water fills with it (raised only, there is
-    // nothing to fill: reading the water around each dab took a third of
-    // a big brush's time).
-    if lowered.into_inner() {
-        crate::water::fill_lowered(edit, footprint);
-    }
-}
-
-/// The dry columns `banks`, lowered under the level of the water beside
-/// them, brought back up to it: water never stands beside lower dry land.
-fn hold_banks(edit: &mut Edit, banks: &[(i32, i32)]) {
-    let wet = |edit: &Edit, x: i32, z: i32| -> Option<i16> {
-        let t = edit.view(TilePos::containing(x, z))?;
-        let j = local_index(x, z);
-        let f = t.fluid.get(j);
-        (t.present(j) && f != NO_FLUID && f as i32 > block_top(t.top.get(j))).then_some(f)
-    };
-    let raised: Vec<(i32, i32, i16)> = banks
-        .iter()
-        .filter_map(|&(x, z)| {
-            let level = [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().filter_map(|(dx, dz)| wet(edit, x + dx, z + dz)).max()?;
-            let top = edit.view(TilePos::containing(x, z))?.top.get(local_index(x, z));
-            (level as i32 > block_top(top)).then_some((x, z, level))
-        })
-        .collect();
-    for (x, z, level) in raised {
-        if let Some(t) = edit.tile_mut(TilePos::containing(x, z)) {
-            t.top.set(local_index(x, z), level as f32);
-        }
+    if !banks.is_empty() {
+        crate::water::hold_banks(edit, &banks);
     }
 }
 
@@ -456,7 +402,7 @@ pub fn smooth(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, surface: Surface
         .collect();
 
     let strength = brush.strength.clamp(0.0, 1.0);
-    edit_heights_by_tile(edit, brush, cx, cz, surface, true, |pos, clip| {
+    edit_heights_by_tile(edit, brush, cx, cz, surface, |pos, clip| {
         let avg = averages.get(&pos);
         let cw = clip.width() as usize;
         move |h, wgt, x, z| {
@@ -2499,10 +2445,12 @@ mod tests {
         assert!(n > 1000 && n < 1400, "{n}");
     }
 
-    /// Lowered or flattened, the shore of a lake goes under its water: no
-    /// dry hole beside it, nothing past the brush; undone with the stroke.
+    /// Lowered or flattened, the shore of a lake stays dry: the ground
+    /// beside the water stops at its level, the land further off goes
+    /// down dry, no water runs out; nothing past the brush; undone with
+    /// the stroke.
     #[test]
-    fn the_shore_lowered_goes_under_the_lake() {
+    fn the_shore_lowered_stays_dry_beside_the_lake() {
         for flatten_it in [false, true] {
             let mut w = world(1);
             let positions: Vec<TilePos> = w.dims[0].ground().positions().collect();
@@ -2536,8 +2484,10 @@ mod tests {
                 let t = w.dims[0].ground().view(TilePos::containing(x, z)).unwrap();
                 (crate::compose::block_top(t.top.get(local_index(x, z))), t.fluid.get(local_index(x, z)))
             };
+            let dry = |(top, fluid): (i32, i16)| fluid == NO_FLUID || fluid as i32 <= top;
+            assert_eq!(at(&w, 20, 0), (75, NO_FLUID), "the bank beside the lake stops at its level");
             let (top, fluid) = at(&w, 22, 0);
-            assert!(top < 75 && fluid == 75, "the shore under the lake: ground {top}, water {fluid}");
+            assert!(top < 75 && dry((top, fluid)), "the shore lowered dry: ground {top}, water {fluid}");
             let held = crate::water::check(&w.dims[0]);
             let mut spills = Vec::new();
             for p in w.dims[0].ground().positions() {
@@ -3191,8 +3141,8 @@ mod tests {
 
     /// Smoothing a coast never raises the sea: the land keeps a water
     /// level of 65 under its ground, as a WorldPainter map's does, and
-    /// the land lowered under it fills from the sea at 63, or stays dry,
-    /// never at 65 (Kitt's coasts). The lake a Flood made keeps its own.
+    /// the land lowered under it stays dry, never at 65 (Kitt's coasts).
+    /// The lake a Flood made keeps its own.
     #[test]
     fn smoothing_a_coast_keeps_the_sea_level() {
         let mut w = world(1);
@@ -3231,15 +3181,15 @@ mod tests {
             smooth(&mut hist.edit(&mut w, 0), &hard_brush(14.0), 0.0, z, Surface::Top);
             smooth(&mut hist.edit(&mut w, 0), &hard_brush(14.0), 6.0, z, Surface::Top);
         }
-        // And the land dug under the sea's level, away from it: the sea's
-        // water, as digging under it always gave, not the 65 kept there.
+        // And the land dug under the sea's level, away from it: dry, as it
+        // was (Flood fills it), not the 65 kept there.
         raise(&mut hist.edit(&mut w, 0), &hard_brush(4.0), 60.0, 40.0, -14.0, Surface::Top);
         hist.commit();
         assert!(h(&w, 2, 0) < 64.5, "the coast smoothed: {}", h(&w, 2, 0));
         assert_eq!(wet(&w), [63].into(), "only the sea's water by the coast");
         let t = w.dims[0].ground().view(TilePos::containing(60, 40)).unwrap();
         assert!(block_top(t.top.get(local_index(60, 40))) < 63, "dug under the sea");
-        assert_eq!(t.fluid.get(local_index(60, 40)), 63, "a hole inland holds the sea's level");
+        assert_eq!(t.fluid.get(local_index(60, 40)), NO_FLUID, "a hole dug inland stays dry");
         let t = w.dims[0].ground().view(TilePos::containing(110, 10)).unwrap();
         assert_eq!(t.fluid.get(local_index(110, 10)), 68, "the lake keeps its level");
     }
@@ -3290,6 +3240,67 @@ mod tests {
         assert!((79.5..81.5).contains(&h(&w, 1, 0)), "the bank smoothed down to the river: {}", h(&w, 1, 0));
         let held = crate::water::check(&w.dims[0]);
         assert_eq!(held.spills, 0, "{held:?}");
+    }
+
+    /// Every tool that moves the ground, dabbed along a river's bank over
+    /// the sea's level (Fenrir's map): no water spreads onto the land,
+    /// whatever level its columns kept under them (the river's, as in a
+    /// WorldPainter map, or the sea's), and none runs out of its bed.
+    #[test]
+    fn no_sculpting_tool_floods_a_river_bank() {
+        type Tool = fn(&mut Edit, f32, f32);
+        let tools: [(&str, Tool); 9] = [
+            ("lower", |e, x, z| raise(e, &hard_brush(12.0), x, z, -20.0, Surface::Top)),
+            ("raise", |e, x, z| raise(e, &hard_brush(12.0), x, z, 6.0, Surface::Top)),
+            ("smooth", |e, x, z| smooth(e, &hard_brush(12.0), x, z, Surface::Top)),
+            ("flatten", |e, x, z| flatten(e, &hard_brush(12.0), x, z, 70.0, Surface::Top)),
+            ("flatten lower only", |e, x, z| flatten_with(e, &hard_brush(12.0), x, z, 70.0, Surface::Top, FlattenMode::LowerOnly, None)),
+            ("flatten up", |e, x, z| flatten(e, &hard_brush(12.0), x, z, 90.0, Surface::Top)),
+            ("set height", |e, x, z| set_height(e, &hard_brush(12.0), x, z, 66.0, Surface::Top)),
+            ("roughen", |e, x, z| roughen(e, &hard_brush(12.0), x, z, 12.0, 7, Surface::Top)),
+            ("roughen down", |e, x, z| roughen(e, &hard_brush(12.0), x, z, -12.0, 3, Surface::Top)),
+        ];
+        let wet = |w: &World| -> std::collections::BTreeSet<(i32, i32)> {
+            let mut out = std::collections::BTreeSet::new();
+            for z in -TILE_SIZE..TILE_SIZE {
+                for x in -TILE_SIZE..TILE_SIZE {
+                    let t = w.dims[0].ground().view(TilePos::containing(x, z)).unwrap();
+                    let i = local_index(x, z);
+                    if t.fluid.get(i) != NO_FLUID && t.fluid.get(i) as i32 > block_top(t.top.get(i)) {
+                        out.insert((x, z));
+                    }
+                }
+            }
+            out
+        };
+        for kept in [80, 62] {
+            for (name, tool) in tools {
+                let mut w = world(1);
+                let ground = w.dims[0].ground_mut();
+                for z in -TILE_SIZE..TILE_SIZE {
+                    for x in -TILE_SIZE..TILE_SIZE {
+                        let tile = ground.tile_mut(TilePos::containing(x, z)).unwrap();
+                        let i = local_index(x, z);
+                        // A river at 80 along x < 0, its bed at 76, the sea
+                        // at 62; its bank east rising from 81.
+                        let (top, water) = if x < 0 { (76.0, 80) } else { (81.0 + x as f32 * 0.5, kept) };
+                        tile.top.set(i, top);
+                        tile.fluid.set(i, water);
+                    }
+                }
+                let before = wet(&w);
+                let mut hist = History::default();
+                hist.begin(name, 0);
+                for k in 0..20 {
+                    tool(&mut hist.edit(&mut w, 0), 6.0, -40.0 + k as f32 * 4.0);
+                }
+                hist.commit();
+                let new: Vec<_> = wet(&w).difference(&before).copied().collect();
+                assert!(new.is_empty(), "{name} (level {kept} kept): {} columns flooded, as {:?}", new.len(), &new[..new.len().min(5)]);
+                let held = crate::water::check(&w.dims[0]);
+                assert_eq!(held.spills, 0, "{name} (level {kept} kept): {held:?}");
+            }
+        }
     }
 
     #[test]

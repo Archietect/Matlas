@@ -2594,6 +2594,8 @@ mod tests {
         {
             let mut e = h.edit(&mut w, 0);
             ops::set_height(&mut e, &hard(30.0), -60.0, -60.0, 50.0, Surface::Top);
+            // Dug land stays dry: filled with Flood.
+            ops::flood_fill(&mut e, -60, -60, ops::Flood::Fill(63), usize::MAX).unwrap();
             ops::set_height(&mut e, &hard(20.0), 60.0, 60.0, 90.0, Surface::Top);
             ops::paint_cover(&mut e, &hard(10.0), -70.0, -60.0, frost, 1);
             ops::paint_cover(&mut e, &hard(8.0), -45.0, -60.0, lava, 2);

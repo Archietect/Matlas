@@ -232,6 +232,69 @@ pub fn check(dim: &Dimension) -> WaterCheck {
     tiles.par_iter().map(|&p| check_tile(dim, p)).reduce(WaterCheck::default, WaterCheck::add)
 }
 
+/// What [`keep_dry`] found of a column the ground went down in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeptDry {
+    /// The column was dry before (no water, or a level kept under its
+    /// ground), so it is dry still.
+    pub dry: bool,
+    /// Its level, which the ground went under, was dropped.
+    pub cleared: bool,
+}
+
+/// The rule every tool that moves the ground keeps to, so that sculpting
+/// never spills water onto land: column `i`, whose ground went from `was`
+/// down to `now`, stays dry if it was dry. A dry column often keeps a water
+/// level under its ground (a WorldPainter map one in every column, a
+/// generated map the sea's, a lake's shore the lake's): the ground lowered
+/// under it, that level is dropped rather than left standing over the
+/// land. Water already over the ground stays (a lake's bed dug deeper).
+#[inline]
+pub fn keep_dry(fluid: &mut crate::plane::Plane<i16>, i: usize, was: f32, now: f32) -> KeptDry {
+    use crate::compose::block_top;
+    use crate::tile::NO_FLUID;
+    let water = fluid.get(i);
+    if water != NO_FLUID && water as i32 > block_top(was) {
+        return KeptDry { dry: false, cleared: false };
+    }
+    let cleared = water != NO_FLUID && water as i32 > block_top(now);
+    if cleared {
+        fluid.set(i, NO_FLUID);
+    }
+    KeptDry { dry: true, cleared }
+}
+
+/// The dry columns `banks` of the ground level, lowered by a tool, brought
+/// back up to the level of the water beside them where they went under it:
+/// water never stands beside lower dry land, where the game would run it
+/// out of its bed. With [`keep_dry`], the rule of the sculpting tools.
+pub fn hold_banks(edit: &mut crate::history::Edit, banks: &[(i32, i32)]) {
+    use crate::compose::block_top;
+    use crate::tile::NO_FLUID;
+    if edit.level_index() != 0 {
+        return;
+    }
+    let wet = |edit: &crate::history::Edit, x: i32, z: i32| -> Option<i16> {
+        let t = edit.view(TilePos::containing(x, z))?;
+        let j = local_index(x, z);
+        let f = t.fluid.get(j);
+        (t.present(j) && f != NO_FLUID && f as i32 > block_top(t.top.get(j))).then_some(f)
+    };
+    let raised: Vec<(i32, i32, i16)> = banks
+        .iter()
+        .filter_map(|&(x, z)| {
+            let level = [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().filter_map(|(dx, dz)| wet(edit, x + dx, z + dz)).max()?;
+            let top = edit.view(TilePos::containing(x, z))?.top.get(local_index(x, z));
+            (level as i32 > block_top(top)).then_some((x, z, level))
+        })
+        .collect();
+    for (x, z, level) in raised {
+        if let Some(t) = edit.tile_mut(TilePos::containing(x, z)) {
+            t.top.set(local_index(x, z), level as f32);
+        }
+    }
+}
+
 /// Water runs into the land lowered beside it: over `rect` of the ground
 /// level, each dry column whose ground lies under the surface of the water
 /// beside it takes that water, the highest first, and so on across `rect`
