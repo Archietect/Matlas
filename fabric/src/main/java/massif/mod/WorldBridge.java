@@ -25,6 +25,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.lighting.ChunkSkyLightSources;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.lighting.LightEngine;
 
@@ -65,15 +66,19 @@ public final class WorldBridge {
 		List<Long> at = new ArrayList<>();
 		List<BlockState> was = new ArrayList<>(), now = new ArrayList<>();
 		Direct d = new Direct(level);
-		for (int k = 0; k < pos.length; k++) {
-			if (level.isOutsideBuildHeight(BlockPos.getY(pos[k]))) continue;
-			BlockState old = d.set(pos[k], state[k]);
-			if (old == state[k]) continue;
-			at.add(pos[k]);
-			was.add(old);
-			now.add(state[k]);
+		// Should a block fail, those written before it are still saved and sent.
+		try {
+			for (int k = 0; k < pos.length; k++) {
+				if (level.isOutsideBuildHeight(BlockPos.getY(pos[k]))) continue;
+				BlockState old = d.set(pos[k], state[k]);
+				if (old == state[k]) continue;
+				at.add(pos[k]);
+				was.add(old);
+				now.add(state[k]);
+			}
+		} finally {
+			d.done();
 		}
-		d.done();
 		Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomesWere = biomes(level, biomes), biomesNow = new HashMap<>();
 		biomesWere.forEach((chunk, sections) -> sections.keySet().forEach(y -> biomesNow.computeIfAbsent(chunk, c -> new HashMap<>()).put(y, biomes.get(chunk).get(y))));
 		return new Written(at.stream().mapToLong(Long::longValue).toArray(), was.toArray(BlockState[]::new), now.toArray(BlockState[]::new), biomesWere, biomesNow);
@@ -87,12 +92,15 @@ public final class WorldBridge {
 	public static int swap(ServerLevel level, long[] pos, BlockState[] from, BlockState[] to, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes) {
 		int n = 0;
 		Direct d = new Direct(level);
-		for (int k = pos.length - 1; k >= 0; k--) {
-			if (level.isOutsideBuildHeight(BlockPos.getY(pos[k])) || d.get(pos[k]) != from[k]) continue;
-			d.set(pos[k], to[k]);
-			n++;
+		try {
+			for (int k = pos.length - 1; k >= 0; k--) {
+				if (level.isOutsideBuildHeight(BlockPos.getY(pos[k])) || d.get(pos[k]) != from[k]) continue;
+				d.set(pos[k], to[k]);
+				n++;
+			}
+		} finally {
+			d.done();
 		}
-		d.done();
 		biomes(level, biomes);
 		return n;
 	}
@@ -189,11 +197,13 @@ public final class WorldBridge {
 				light.updateSectionStatus(p, s.hasOnlyAir());
 				level.getChunkSource().onSectionEmptinessChanged(p.getX() >> 4, SectionPos.blockToSectionCoord(y), p.getZ() >> 4, s.hasOnlyAir());
 			}
+			changed.computeIfAbsent(at, c -> new ArrayList<>()).add(pos);
 			if (LightEngine.hasDifferentLightProperties(old, to)) {
-				chunk.getSkyLightSources().update(chunk, x, y, z);
+				// Null under a mod's light engine (ScalableLux, Starlight), which keeps its own sources and takes checkBlock.
+				ChunkSkyLightSources sky = chunk.getSkyLightSources();
+				if (sky != null) sky.update(chunk, x, y, z);
 				light.checkBlock(p);
 			}
-			changed.computeIfAbsent(at, c -> new ArrayList<>()).add(pos);
 			return old;
 		}
 

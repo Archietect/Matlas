@@ -37,6 +37,9 @@ dependencies {
 
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	// -PextraMods=<folder>: the game and its tests run with the mods' jars in it too (ScalableLux, C2ME…).
+	if (project.hasProperty('extraMods')) runtimeOnly fileTree(project.property('extraMods')) { include '*.jar' }
 }
 
 test {
