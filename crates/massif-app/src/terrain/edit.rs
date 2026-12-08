@@ -722,11 +722,12 @@ impl TerrainPanel {
             })
             .collect();
         let index: BTreeMap<&str, usize> = ids.iter().enumerate().map(|(k, id)| (id.as_str(), k)).collect();
-        let mut wires = Vec::new();
+        let (mut wires, mut keys) = (Vec::new(), Vec::new());
         for (to, n) in &self.graph.nodes {
-            for src in n.inputs.values() {
+            for (input, src) in &n.inputs {
                 if let (Some(&a), Some(&b)) = (index.get(Source::parse(src).node), index.get(to.as_str())) {
                     wires.push((a, b));
+                    keys.push(self.lkey(&format!("{to}.{input}")));
                 }
             }
         }
@@ -742,6 +743,16 @@ impl TerrainPanel {
         for (fid, r) in &out.frames {
             if let Some(f) = g.frames.get_mut(fid) {
                 f.rect = [origin[0] + r[0], origin[1] + r[1], r[2], r[3]];
+            }
+        }
+        // A long wire runs through the gaps between layers; the reroute
+        // points a wire had are dropped with the places they were for.
+        let layout = self.edit_layout();
+        for (key, via) in keys.into_iter().zip(out.routes) {
+            if via.is_empty() {
+                layout.reroutes.remove(&key);
+            } else {
+                layout.reroutes.insert(key, via.iter().map(|p| [origin[0] + p[0], origin[1] + p[1]]).collect());
             }
         }
         self.end_edit();

@@ -5,6 +5,9 @@
 //! from barycentres swept back and forth (the order with the fewest
 //! crossings kept), their heights from each node's real size, each piece
 //! drawn toward what it is wired to without overlapping its neighbours.
+//! Each piece then takes the layer, between what feeds it and what it
+//! feeds, where its wires are shortest, and a wire crossing layers runs
+//! through reroute points in the gaps between them, not over the nodes.
 //! What is wired to nothing at a level waits in rows under the rest.
 
 use std::collections::BTreeMap;
@@ -50,6 +53,9 @@ pub struct Input {
 pub struct Output {
     pub pos: Vec<[f32; 2]>,
     pub frames: BTreeMap<String, [f32; 4]>,
+    /// Each wire's reroute points (none for a wire between neighbouring
+    /// layers).
+    pub routes: Vec<Vec<[f32; 2]>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -71,6 +77,8 @@ struct Lay<'a> {
 struct Block {
     place: Vec<(Unit, [f32; 2])>,
     size: [f32; 2],
+    /// Long wires between two of its pieces, through the layers between.
+    routes: Vec<(Unit, Unit, Vec<[f32; 2]>)>,
 }
 
 impl<'a> Lay<'a> {
@@ -174,23 +182,31 @@ impl<'a> Lay<'a> {
             }
         }
         let hints: Vec<f32> = units.iter().map(|u| self.hint(*u)).collect();
-        let (at, size) = layered(&foot, &edges, &hints);
+        let (at, size, routes) = layered(&foot, &edges, &hints);
+        let routes = routes.into_iter().map(|((a, b), pts)| (units[a], units[b], pts)).collect();
         let place = units.iter().zip(at).map(|(u, a)| {
             let p = pad(*u);
             (*u, [a[0] + p[0], a[1] + p[1]])
         }).collect();
-        Block { place, size }
+        Block { place, size, routes }
     }
 
     fn run(&self) -> Output {
         let mut blocks = BTreeMap::new();
         let top = self.level(None, &mut blocks);
-        let mut out = Output { pos: self.inp.nodes.iter().map(|n| n.pos).collect(), frames: BTreeMap::new() };
-        self.put(&top, [0.0, 0.0], &blocks, &mut out);
+        let mut out = Output { pos: self.inp.nodes.iter().map(|n| n.pos).collect(), frames: BTreeMap::new(), routes: vec![Vec::new(); self.inp.wires.len()] };
+        self.put(None, &top, [0.0, 0.0], &blocks, &mut out);
         out
     }
 
-    fn put(&self, b: &Block, at: [f32; 2], blocks: &BTreeMap<usize, Block>, out: &mut Output) {
+    fn put(&self, c: Option<usize>, b: &Block, at: [f32; 2], blocks: &BTreeMap<usize, Block>, out: &mut Output) {
+        for (ua, ub, pts) in &b.routes {
+            for (k, &(a, w)) in self.inp.wires.iter().enumerate() {
+                if self.unit_in(a, c) == Some(*ua) && self.unit_in(w, c) == Some(*ub) {
+                    out.routes[k] = pts.iter().map(|p| [at[0] + p[0], at[1] + p[1]]).collect();
+                }
+            }
+        }
         for (u, p) in &b.place {
             let p = [at[0] + p[0], at[1] + p[1]];
             match *u {
@@ -207,7 +223,7 @@ impl<'a> Lay<'a> {
                         out.frames.insert(self.frame_ids[f].clone(), [p[0], p[1], r[2], r[3]]);
                     } else if let Some(inner) = blocks.get(&f) {
                         out.frames.insert(self.frame_ids[f].clone(), [p[0], p[1], inner.size[0], inner.size[1]]);
-                        self.put(inner, p, blocks, out);
+                        self.put(Some(f), inner, p, blocks, out);
                     }
                 }
             }
@@ -223,11 +239,11 @@ pub fn layout(inp: &Input) -> Output {
 /// Pieces of sizes `size` wired by `edges` (from, to), laid out in layers
 /// from left to right; `hint` (where each stood, top to bottom) orders
 /// them at first. Each piece's top left, and the whole's size.
-pub fn layered(size: &[[f32; 2]], edges: &[(usize, usize)], hint: &[f32]) -> (Vec<[f32; 2]>, [f32; 2]) {
+pub fn layered(size: &[[f32; 2]], edges: &[(usize, usize)], hint: &[f32]) -> (Vec<[f32; 2]>, [f32; 2], Vec<Route>) {
     let n = size.len();
     let mut out = vec![[0.0f32; 2]; n];
     if n == 0 {
-        return (out, [0.0, 0.0]);
+        return (out, [0.0, 0.0], Vec::new());
     }
     // Wires that would close a loop are left out.
     let mut succ: Vec<Vec<usize>> = vec![Vec::new(); n];
@@ -292,6 +308,31 @@ pub fn layered(size: &[[f32; 2]], edges: &[(usize, usize)], hint: &[f32]) -> (Ve
             layer[v] = succ[v].iter().map(|&w| layer[w]).min().unwrap_or(1).saturating_sub(1);
         }
     }
+    // Then each piece moves, between what feeds it and what it feeds, to
+    // the layer where its wires are shortest: an input used only near the
+    // output sits near the output.
+    let top = (0..n).filter(|&v| wired[v]).map(|v| layer[v]).max().unwrap_or(0);
+    for _ in 0..8 {
+        let mut moved = false;
+        for &v in topo.iter().rev().chain(topo.iter()) {
+            let lo = pred[v].iter().map(|&u| layer[u] + 1).max().unwrap_or(0);
+            let hi = succ[v].iter().map(|&w| layer[w]).min().map_or(top, |m| m.saturating_sub(1));
+            if lo >= hi {
+                continue;
+            }
+            let mut near: Vec<usize> = pred[v].iter().chain(&succ[v]).map(|&u| layer[u]).collect();
+            near.sort_unstable();
+            let (a, b) = (near[(near.len() - 1) / 2], near[near.len() / 2]);
+            let want = layer[v].clamp(a.min(b), a.max(b)).clamp(lo, hi);
+            if want != layer[v] {
+                layer[v] = want;
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
     let layers = (0..n).filter(|&v| wired[v]).map(|v| layer[v] + 1).max().unwrap_or(0);
     // Vertices: the pieces, then a stand-in for each layer a wire crosses.
     struct V {
@@ -310,8 +351,13 @@ pub fn layered(size: &[[f32; 2]], edges: &[(usize, usize)], hint: &[f32]) -> (Ve
     }
     let mut up: Vec<Vec<usize>> = vec![Vec::new(); vs.len()];
     let mut down: Vec<Vec<usize>> = vec![Vec::new(); vs.len()];
+    // Each long wire's stand-ins, in order.
+    let mut long: Vec<((usize, usize), Vec<usize>)> = Vec::new();
     for (a, s) in succ.iter().enumerate() {
         for &b in s {
+            if layer[b] > layer[a] + 1 {
+                long.push(((a, b), (vs.len()..vs.len() + layer[b] - layer[a] - 1).collect()));
+            }
             let mut from = vix[a];
             for l in layer[a] + 1..layer[b] {
                 let d = vs.len();
@@ -438,6 +484,26 @@ pub fn layered(size: &[[f32; 2]], edges: &[(usize, usize)], hint: &[f32]) -> (Ve
             h = h.max(out[r][1] + size[r][1]);
         }
     }
+    // A long wire runs level through each layer it crosses, in the slot
+    // its stand-in keeps there: a point where the layer starts and one where
+    // it ends.
+    let routes: Vec<Route> = long
+        .into_iter()
+        .map(|(e, ds)| {
+            let pts = ds.iter().flat_map(|&d| {
+                let l = vs[d].layer;
+                let yy = y[d] - top + DUMMY_H * 0.5;
+                let x1 = (xs[l + 1] - GAP_X).max(xs[l]);
+                [[xs[l], yy], [x1, yy]]
+            });
+            // Only where it turns: a point on the level between two others
+            // is left out.
+            let pts: Vec<[f32; 2]> = pts.collect();
+            let keep = (0..pts.len()).filter(|&k| k == 0 || k + 1 == pts.len() || (pts[k - 1][1] - pts[k][1]).abs() > 0.5 || (pts[k + 1][1] - pts[k][1]).abs() > 0.5);
+            let pts = keep.map(|k| pts[k]).collect();
+            (e, pts)
+        })
+        .collect();
     // What is wired to nothing: in rows under the rest, in the order it
     // stood.
     let mut lone: Vec<usize> = (0..n).filter(|&v| !wired[v]).collect();
@@ -458,8 +524,12 @@ pub fn layered(size: &[[f32; 2]], edges: &[(usize, usize)], hint: &[f32]) -> (Ve
             h = h.max(y0 + size[v][1]);
         }
     }
-    (out, [w, h])
+    (out, [w, h], routes)
 }
+
+/// A long wire's way between two pieces: from, to, and the points it
+/// passes through, from the block's corner.
+pub type Route = ((usize, usize), Vec<[f32; 2]>);
 
 /// Tops as near `want` as can be (least squares), in their order, each at
 /// least its `step` (height and gap) under the one before: pool adjacent
@@ -494,11 +564,49 @@ fn closest_in_order(want: &[f32], step: &[f32]) -> Vec<f32> {
     out.iter().zip(&offset).map(|(z, o)| z + o).collect()
 }
 
+/// The wires' total length, as straight lines from an output's side to an
+/// input's.
+pub fn wire_length(nodes: &[([f32; 2], [f32; 2], Option<String>)], wires: &[(usize, usize)], via: &[Vec<[f32; 2]>]) -> f32 {
+    paths(nodes, wires, via).iter().flatten().map(|(p, q)| (q[0] - p[0]).hypot(q[1] - p[1])).sum()
+}
+
+/// Each wire as straight pieces from an output's side to an input's,
+/// through its reroute points.
+fn paths(nodes: &[([f32; 2], [f32; 2], Option<String>)], wires: &[(usize, usize)], via: &[Vec<[f32; 2]>]) -> Vec<Vec<([f32; 2], [f32; 2])>> {
+    wires
+        .iter()
+        .enumerate()
+        .map(|(k, &(a, b))| {
+            let mut stops = vec![[nodes[a].0[0] + nodes[a].1[0], nodes[a].0[1] + nodes[a].1[1] * 0.5]];
+            stops.extend(via.get(k).into_iter().flatten().copied());
+            stops.push([nodes[b].0[0], nodes[b].0[1] + nodes[b].1[1] * 0.5]);
+            stops.windows(2).map(|w| (w[0], w[1])).collect()
+        })
+        .collect()
+}
+
+/// Wires drawn over a node they do not touch.
+pub fn over_nodes(nodes: &[([f32; 2], [f32; 2], Option<String>)], wires: &[(usize, usize)], via: &[Vec<[f32; 2]>]) -> usize {
+    let through = |(p, q): ([f32; 2], [f32; 2]), r: [f32; 4]| {
+        (0..=16).any(|k| {
+            let t = k as f32 / 16.0;
+            let (x, y) = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t);
+            x > r[0] && x < r[0] + r[2] && y > r[1] && y < r[1] + r[3]
+        })
+    };
+    let seg = paths(nodes, wires, via);
+    let mut n = 0;
+    for (k, &(a, b)) in wires.iter().enumerate() {
+        n += (0..nodes.len()).filter(|&m| m != a && m != b && seg[k].iter().any(|s| through(*s, [nodes[m].0[0], nodes[m].0[1], nodes[m].1[0], nodes[m].1[1]]))).count();
+    }
+    n
+}
+
 /// How readable a layout is: wires crossing (as straight lines from an
 /// output's side to an input's), and pieces overlapping (two nodes, a node
 /// and a frame it is not in, two frames neither in the other).
-pub fn measure(nodes: &[([f32; 2], [f32; 2], Option<String>)], wires: &[(usize, usize)], frames: &BTreeMap<String, ([f32; 4], Vec<String>)>) -> (usize, usize) {
-    let seg: Vec<([f32; 2], [f32; 2])> = wires.iter().map(|&(a, b)| ([nodes[a].0[0] + nodes[a].1[0], nodes[a].0[1] + nodes[a].1[1] * 0.5], [nodes[b].0[0], nodes[b].0[1] + nodes[b].1[1] * 0.5])).collect();
+pub fn measure(nodes: &[([f32; 2], [f32; 2], Option<String>)], wires: &[(usize, usize)], via: &[Vec<[f32; 2]>], frames: &BTreeMap<String, ([f32; 4], Vec<String>)>) -> (usize, usize) {
+    let seg = paths(nodes, wires, via);
     let cross = |p: ([f32; 2], [f32; 2]), q: ([f32; 2], [f32; 2])| {
         let o = |a: [f32; 2], b: [f32; 2], c: [f32; 2]| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
         let (d1, d2, d3, d4) = (o(q.0, q.1, p.0), o(q.0, q.1, p.1), o(p.0, p.1, q.0), o(p.0, p.1, q.1));
@@ -507,7 +615,7 @@ pub fn measure(nodes: &[([f32; 2], [f32; 2], Option<String>)], wires: &[(usize, 
     let mut crossings = 0;
     for i in 0..seg.len() {
         for j in i + 1..seg.len() {
-            if cross(seg[i], seg[j]) {
+            if seg[i].iter().any(|p| seg[j].iter().any(|q| cross(*p, *q))) {
                 crossings += 1;
             }
         }
@@ -561,10 +669,10 @@ mod tests {
     fn a_tree_flows_left_to_right() {
         let size = vec![[100.0, 60.0]; 5];
         let edges = [(0, 2), (1, 2), (2, 4), (3, 4)];
-        let (at, _) = layered(&size, &edges, &[0.0, 1.0, 2.0, 3.0, 4.0]);
+        let (at, _, _) = layered(&size, &edges, &[0.0, 1.0, 2.0, 3.0, 4.0]);
         assert!(at[0][0] < at[2][0] && at[2][0] < at[4][0]);
         assert_eq!(at[3][0], at[2][0], "a source sits just before what it feeds");
         let nodes: Vec<([f32; 2], [f32; 2], Option<String>)> = at.iter().zip(&size).map(|(a, s)| (*a, *s, None)).collect();
-        assert_eq!(measure(&nodes, &edges, &BTreeMap::new()), (0, 0));
+        assert_eq!(measure(&nodes, &edges, &[], &BTreeMap::new()), (0, 0));
     }
 }

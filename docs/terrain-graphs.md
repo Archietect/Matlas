@@ -515,7 +515,10 @@ builds a graph into a world.
   layers from their sources on the left to their output on the right, each
   node spaced by its real size so that none overlaps another, the order in
   each layer the one where the fewest wires cross, each node drawn toward
-  what it is wired to. A frame is laid out as a block: its nodes inside
+  what it is wired to and put in the layer where its wires are shortest.
+  A wire that crosses several layers runs through reroute points in the
+  gaps between them rather than over the nodes (the points it had before
+  are dropped). A frame is laid out as a block: its nodes inside
   it, the frame fitted round them, placed whole among the rest; a folded
   frame moves as one piece. Nodes wired to nothing wait in rows under the
   rest. With nodes selected only they move; it is one step to undo. A

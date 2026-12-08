@@ -163,7 +163,7 @@ fn arrange_in_columns(p: &mut super::TerrainPanel) {
 }
 
 /// Crossing wires and overlapping pieces of the graph as it is drawn.
-fn graph_readability(p: &super::TerrainPanel) -> (usize, usize) {
+fn graph_readability(p: &super::TerrainPanel) -> (usize, usize, usize, usize) {
     use std::collections::BTreeMap;
     let ids: Vec<String> = p.graph.nodes.keys().cloned().collect();
     let index: BTreeMap<&str, usize> = ids.iter().enumerate().map(|(k, id)| (id.as_str(), k)).collect();
@@ -171,20 +171,23 @@ fn graph_readability(p: &super::TerrainPanel) -> (usize, usize) {
         let s = super::canvas::node_size(p, id);
         (p.pos(id), [s.x, s.y], p.frame_of(id))
     }).collect();
-    let mut wires = Vec::new();
+    let (mut wires, mut via) = (Vec::new(), Vec::new());
     for (to, n) in &p.graph.nodes {
-        for src in n.inputs.values() {
+        for (input, src) in &n.inputs {
             if let Some(&a) = index.get(massif_terrain::model::Source::parse(src).node) {
                 wires.push((a, index[to.as_str()]));
+                via.push(p.layout.reroutes.get(&p.lkey(&format!("{to}.{input}"))).cloned().unwrap_or_default());
             }
         }
     }
     let frames = p.graph.frames.keys().filter(|f| !p.frame_hidden(f)).map(|f| (f.clone(), (p.frame_rect(f), p.frame_tree(f)))).collect();
-    super::arrange::measure(&nodes, &wires, &frames)
+    let (crossings, overlaps) = super::arrange::measure(&nodes, &wires, &via, &frames);
+    (crossings, overlaps, super::arrange::wire_length(&nodes, &wires, &via).round() as usize, super::arrange::over_nodes(&nodes, &wires, &via))
 }
 
 /// Arrange lays a big graph out in layers, its frames as blocks: no piece
-/// overlaps another, fewer wires cross than in columns, a selection moves
+/// overlaps another, fewer wires cross than in columns and fewer run over
+/// a node (long ones go through reroute points between layers), a selection moves
 /// alone, and one undo puts it all back. MASSIF_SNAPSHOT_DIR renders each
 /// graph as loaded, arranged in columns as before, and arranged now.
 #[test]
@@ -212,9 +215,10 @@ fn arranging_lays_out_in_layers() {
         new.arrange();
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         let (a, b, c) = (graph_readability(&loaded), graph_readability(&old), graph_readability(&new));
-        eprintln!("{name} ({} nodes, {} frames): crossings / overlaps as loaded {a:?}, in columns {b:?}, arranged {c:?} in {ms:.1} ms", graph.nodes.len(), graph.frames.len());
+        eprintln!("{name} ({} nodes, {} frames): crossings / overlaps / wire length / wires over nodes as loaded {a:?}, in columns {b:?}, arranged {c:?} in {ms:.1} ms", graph.nodes.len(), graph.frames.len());
         assert_eq!(c.1, 0, "{name}: nothing overlaps");
         assert!(c.0 <= b.0, "{name}: fewer crossings than in columns");
+        assert!(c.3 <= b.3, "{name}: fewer wires over nodes than in columns");
         // Every node stays in its frames, each frame round its nodes.
         for (f, fr) in &new.graph.frames {
             if new.frame_hidden(f) {
@@ -229,6 +233,7 @@ fn arranging_lays_out_in_layers() {
         // One step to undo.
         new.undo();
         assert!(graph.nodes.keys().all(|id| new.pos(id) == loaded.pos(id)), "{name}: one undo");
+        assert_eq!(new.layout.reroutes, loaded.layout.reroutes, "{name}: the reroute points too");
         if let Some(dir) = &dir {
             for (tag, panel) in [("loaded", loaded), ("columns", old), ("layers", {
                 let mut p = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
