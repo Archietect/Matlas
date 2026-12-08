@@ -1899,12 +1899,6 @@ fn cpu() -> f64 {
     t(&u.user) + t(&u.system)
 }
 
-/// Elsewhere (Windows): not measured.
-#[cfg(not(unix))]
-fn cpu() -> f64 {
-    0.0
-}
-
 /// How long Apply takes, the archipelago example written over new maps of
 /// 2048², 4096² and 8192² blocks (MASSIF_APPLY_SIZES), best of
 /// MASSIF_APPLY_RUNS: wall and CPU time, and where it went.
