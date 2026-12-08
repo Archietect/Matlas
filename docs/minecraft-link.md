@@ -10,7 +10,18 @@ Massif's mod for Fabric links a Minecraft world with Massif, in singleplayer or 
 
 Massif opens in its own window on the 33 × 33 chunks around you (528 × 528 blocks), or with **Whole world** on all of it (see below), read as **File ▸ Import Minecraft World…** reads them, with what stands on the ground and the underground kept block for block. Keep both windows side by side: the game keeps running while you work in Massif (its pause on lost focus is off while linked, and back as it was once you leave the world).
 
+## Keys
+
+| Where | Key | What it does |
+| --- | --- | --- |
+| Game | **G** | Opens the link's screen; the first time in a world, asks Massif for the land around you. G again closes it. |
+| Massif | **Ctrl+Z** / **Ctrl+Y** (⌘Z / ⌘⇧Z on a Mac) | Undo and Redo: the world follows, as with the buttons in the game. |
+
+G is changed in Options ▸ Controls ▸ Key Binds ▸ Massif.
+
 ## What G shows
+
+![The link's screen: Live or Preview, Apply and Discard, Undo and Redo, New area here and Whole world](images/minecraft-link-screen.png)
 
 - **Mode: Live**: each change made in Massif is written into the world at once, and outlined in your colour for a few seconds, for everyone there. **Undo** and **Redo** step Massif's own history, as Ctrl+Z and Ctrl+Y in Massif do, and the world follows: the game and Massif keep one history. With Massif closed, **Undo** puts back your last change written, from the world's build log, and **Redo** writes it again.
 - **Mode: Preview**: Massif's changes are shown to you only, outlined in your colour, and the world keeps its blocks: walk around them, then **Apply** writes them into the world (one change to undo), **Discard** shows the world as it is again. Going back to Live applies them.
@@ -18,6 +29,10 @@ Massif opens in its own window on the 33 × 33 chunks around you (528 × 528 blo
 - **Whole world**, beside it: Massif opens on every chunk the dimension has saved, with the 33 × 33 around you, the nearest first, up to 16,384 chunks (a square of 2,048 blocks a side); past that, the status says how many of how many came in. Changes far from any player are written all the same: the server loads their chunks in the background, then writes them, without holding up the game; a player's changes are written in the order they were made, undos and redos from the log too.
 - **Admin…**, for admins only: the build log and who may link (see Admins below).
 - G again, or **Back to game**, closes the screen; the link stays.
+
+| Live: written at once, outlined in your colour | Preview: shown to you only until Apply |
+| --- | --- |
+| ![A tower of gold written by Massif, outlined](images/minecraft-live.png) | ![A pillar of diamond in the preview, beside the outline of a change undone](images/minecraft-preview.png) |
 
 ## On a server
 
@@ -35,6 +50,8 @@ The mod works on a multiplayer server as in singleplayer, once it is installed o
 Operators of the server (level 2 and above), and the host of a singleplayer or LAN world, are its admins: they may always link with Massif, and G shows them **Admin…**:
 
 - **Build log**: every change written from Massif, newest first: when, who (in their colour), how many blocks and chunks of biomes. **Shown: everyone** picks one player at a time. **Undo** takes a change back, **Redo** writes it again. A block comes back only where the world still holds what that change wrote (for a redo, what it replaced), so what others built since stays. The player's Massif no longer matches the world there until they press **New area here**.
+![The build log: each change with its time, its player in their colour, its blocks, and Undo](images/minecraft-admin.png)
+
 - **Players**: everyone who has linked with Massif, in their colour. Each is **Allowed**, **Denied** or **Default**, which follows **Players not decided for** at the top (denied until an admin allows them). An admin is always allowed.
 
 Who may link, the colours and the log are kept in the world's folder, `massif/journal.json`, with what each change replaced and wrote in `massif/log/<id>.nbt`: the last 1,000 changes. The server's own log names each change, undo and choice as it is made.

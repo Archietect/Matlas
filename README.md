@@ -150,6 +150,27 @@ structure files, painted as layers.
 </tr>
 </table>
 
+<table>
+<tr>
+<td width="50%">
+
+### Live in Minecraft
+
+Massif's mod for Fabric (Minecraft 26.3) links a world with Massif: press
+**G** in the game, Massif opens on the land around you, and every change you
+make shows in the game half a second later, without exporting anything.
+Write it at once (Live) or walk around it first (Preview); Undo and Redo keep
+one history with Massif. On a server, each player links with their own
+Massif, in their own colour, and admins can take back any change from the
+world's build log ([Live in Minecraft](docs/minecraft-link.md)).
+
+</td>
+<td width="50%">
+<img alt="A tower of gold written into the world by Massif, outlined in the player's colour" src="docs/images/minecraft-live.png" width="400">
+</td>
+</tr>
+</table>
+
 ### And also
 
 - **WorldPainter import.** `.world` files are read directly, without Java: a
