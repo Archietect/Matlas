@@ -5558,7 +5558,7 @@ impl View3d {
         ui.toggle_value(&mut self.xray, theme::glyph(Icon::ScanEye).to_string())
             .on_hover_text(tr!("X-ray: the caves under the ground drawn through it, warm near the surface, cold deep down"));
         ui.toggle_value(self.objects_mut(), theme::glyph(Icon::TreePine).to_string())
-            .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, shown or hidden. They show by default in Terrain and True Colour, and hide in the other views"));
+            .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, shown or hidden"));
         ui.toggle_value(&mut self.density, theme::glyph(Icon::Grid3x3).to_string())
             .on_hover_text(tr!("Density: the land coloured by how many objects its layers will place, from few (blue) to many (red); the objects step aside meanwhile"));
         let id = egui::Id::unique("3d view shaders");
