@@ -270,6 +270,11 @@ impl Geo {
 /// when `cancel` says so (giving `Err`).
 pub type GeometryFn = fn(&Ctx, &[Option<&Grid>], &(dyn Fn() -> bool + Sync)) -> Result<Vec<Geo>, String>;
 
+/// The raster outputs of a geometry node at the samples `ctx.rect` of
+/// `ctx.lod`, from the geometry it made (its geometry outputs, in order):
+/// `out` has one plane set per output, the geometry ones left empty.
+pub type RasterizeFn = fn(&Ctx, &[Arc<Geo>], &mut [Vec<f32>]);
+
 /// Blocks a side of a brick of a volume.
 pub const BRICK: i32 = 16;
 

@@ -15550,6 +15550,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "points.forest"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/points.forest"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "village.site"
               }
             },
@@ -16147,6 +16162,7 @@
                 "combine.blend@2",
                 "points.scatter",
                 "points.mask",
+                "points.forest",
                 "village.site",
                 "village.roads",
                 "village.walls",
@@ -16703,6 +16719,11 @@
               "$ref": "#/$defs/source",
               "description": "The ground cover layer of each column (grass, flowers, moss…), by its number among the world's covers, and how strongly. (layer) Left empty: the map's.",
               "title": "Ground cover"
+            },
+            "forest": {
+              "$ref": "#/$defs/source",
+              "description": "Trees to stand, from a Forest node: Apply grows each species with the tree generator and stands them on the ground as written; a re-Apply replaces those the graph stood. (points) Left empty: none.",
+              "title": "Forest"
             },
             "height": {
               "$ref": "#/$defs/source",
@@ -17484,6 +17505,834 @@
         "type"
       ],
       "title": "Mesas and buttes",
+      "type": "object"
+    },
+    "points.forest": {
+      "additionalProperties": false,
+      "description": "Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns, for the ground cover or the understory. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "biome": {
+              "$ref": "#/$defs/source",
+              "description": "The biomes, as Biomes gives them, for the species' biomes. (biome) Left empty: any species.",
+              "title": "Biome"
+            },
+            "density": {
+              "$ref": "#/$defs/source",
+              "description": "How densely trees grow, from 0 to 1 (Biomes' Trees). (mask) Left empty: 1 everywhere.",
+              "title": "Density"
+            },
+            "exclude": {
+              "$ref": "#/$defs/source",
+              "description": "Where no tree stands (a village's ground, a road): over a half. (mask) Left empty: nowhere.",
+              "title": "Exclude"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief: the trees' heights, slopes, and the sea under the sea level. (height) Left empty: the sea level.",
+              "title": "Height"
+            },
+            "humidity": {
+              "$ref": "#/$defs/source",
+              "description": "The humidity, from 0 to 1, for the species' ranges. (mask) Left empty: any species.",
+              "title": "Humidity"
+            },
+            "temperature": {
+              "$ref": "#/$defs/source",
+              "description": "The temperature, as Temperature gives it, for the species' ranges. (mask) Left empty: any species.",
+              "title": "Temperature"
+            },
+            "water": {
+              "$ref": "#/$defs/source",
+              "description": "The surface of rivers and lakes: no tree where it lies over the ground. (height) Left empty: the sea only.",
+              "title": "Water"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "biomes.1": {
+              "default": "",
+              "description": "The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any.",
+              "title": "Biomes 1",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "biomes.2": {
+              "default": "",
+              "description": "The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any.",
+              "title": "Biomes 2",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "biomes.3": {
+              "default": "",
+              "description": "The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any.",
+              "title": "Biomes 3",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "biomes.4": {
+              "default": "",
+              "description": "The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any.",
+              "title": "Biomes 4",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "cold.1": {
+              "default": 4.0,
+              "description": "The coldest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Coldest 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "cold.2": {
+              "default": -25.0,
+              "description": "The coldest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Coldest 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "cold.3": {
+              "default": 0.0,
+              "description": "The coldest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Coldest 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "cold.4": {
+              "default": -30.0,
+              "description": "The coldest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Coldest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "dry.1": {
+              "default": 0.3,
+              "description": "The driest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Driest 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "dry.2": {
+              "default": 0.2,
+              "description": "The driest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Driest 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "dry.3": {
+              "default": 0.35,
+              "description": "The driest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Driest 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "dry.4": {
+              "default": 0.0,
+              "description": "The driest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Driest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "high": {
+              "default": 320.0,
+              "description": "No tree stands higher than this height, in blocks: the tree line. Usually -64 to 320.",
+              "maximum": 2048.0,
+              "minimum": -64.0,
+              "title": "Highest",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "low": {
+              "default": -64.0,
+              "description": "No tree stands lower than this height, in blocks. Usually -64 to 320.",
+              "maximum": 2048.0,
+              "minimum": -64.0,
+              "title": "Lowest",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "share.1": {
+              "default": 1.0,
+              "description": "How many of the trees where it may grow are of this species, against the others that may grow there.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Share 1",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "share.2": {
+              "default": 1.0,
+              "description": "How many of the trees where it may grow are of this species, against the others that may grow there.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Share 2",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "share.3": {
+              "default": 1.0,
+              "description": "How many of the trees where it may grow are of this species, against the others that may grow there.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Share 3",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "share.4": {
+              "default": 1.0,
+              "description": "How many of the trees where it may grow are of this species, against the others that may grow there.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Share 4",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "size.1": {
+              "default": 1.0,
+              "description": "Its height, times its kind's (an oak is 22 blocks).",
+              "maximum": 3.0,
+              "minimum": 0.2,
+              "title": "Size 1",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.2,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "size.2": {
+              "default": 1.0,
+              "description": "Its height, times its kind's (an oak is 22 blocks).",
+              "maximum": 3.0,
+              "minimum": 0.2,
+              "title": "Size 2",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.2,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "size.3": {
+              "default": 1.0,
+              "description": "Its height, times its kind's (an oak is 22 blocks).",
+              "maximum": 3.0,
+              "minimum": 0.2,
+              "title": "Size 3",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.2,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "size.4": {
+              "default": 1.0,
+              "description": "Its height, times its kind's (an oak is 22 blocks).",
+              "maximum": 3.0,
+              "minimum": 0.2,
+              "title": "Size 4",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.2,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "slope": {
+              "default": 38.0,
+              "description": "No tree stands on ground steeper than this. In degrees.",
+              "maximum": 90.0,
+              "minimum": 0.0,
+              "title": "Max slope",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                90.0
+              ],
+              "x-unit": "degrees"
+            },
+            "spacing": {
+              "default": 8.0,
+              "description": "The least distance between two trunks, in blocks: a dense forest at 6, open woodland at 16. Usually 3 to 48.",
+              "maximum": 512.0,
+              "minimum": 2.0,
+              "title": "Spacing",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                3.0,
+                48.0
+              ],
+              "x-unit": "blocks"
+            },
+            "species.1": {
+              "default": "oak",
+              "description": "The kind of tree, grown by the tree generator as the Tree Editor grows it.",
+              "enum": [
+                "none",
+                "oak",
+                "spruce",
+                "birch",
+                "cherry",
+                "palm",
+                "willow",
+                "acacia",
+                "dead",
+                "great_oak",
+                "giant_sequoia"
+              ],
+              "title": "Species 1",
+              "x-options": [
+                {
+                  "help": "No species in this place.",
+                  "label": "None",
+                  "value": "none"
+                },
+                {
+                  "help": "A broad oak with a round crown.",
+                  "label": "Oak",
+                  "value": "oak"
+                },
+                {
+                  "help": "A tall, narrow spruce.",
+                  "label": "Spruce",
+                  "value": "spruce"
+                },
+                {
+                  "help": "A slender birch.",
+                  "label": "Birch",
+                  "value": "birch"
+                },
+                {
+                  "help": "A cherry with a wide, low crown.",
+                  "label": "Cherry",
+                  "value": "cherry"
+                },
+                {
+                  "help": "A palm with fronds at its top.",
+                  "label": "Palm",
+                  "value": "palm"
+                },
+                {
+                  "help": "A willow whose leaves hang in curtains.",
+                  "label": "Willow",
+                  "value": "willow"
+                },
+                {
+                  "help": "An acacia with a flat crown.",
+                  "label": "Acacia",
+                  "value": "acacia"
+                },
+                {
+                  "help": "A bare, dead tree.",
+                  "label": "Dead tree",
+                  "value": "dead"
+                },
+                {
+                  "help": "A great oak, 60 blocks high.",
+                  "label": "Great oak",
+                  "value": "great_oak"
+                },
+                {
+                  "help": "A giant sequoia, 100 blocks high.",
+                  "label": "Giant sequoia",
+                  "value": "giant_sequoia"
+                }
+              ],
+              "x-section": "shape"
+            },
+            "species.2": {
+              "default": "spruce",
+              "description": "The kind of tree, grown by the tree generator as the Tree Editor grows it.",
+              "enum": [
+                "none",
+                "oak",
+                "spruce",
+                "birch",
+                "cherry",
+                "palm",
+                "willow",
+                "acacia",
+                "dead",
+                "great_oak",
+                "giant_sequoia"
+              ],
+              "title": "Species 2",
+              "x-options": [
+                {
+                  "help": "No species in this place.",
+                  "label": "None",
+                  "value": "none"
+                },
+                {
+                  "help": "A broad oak with a round crown.",
+                  "label": "Oak",
+                  "value": "oak"
+                },
+                {
+                  "help": "A tall, narrow spruce.",
+                  "label": "Spruce",
+                  "value": "spruce"
+                },
+                {
+                  "help": "A slender birch.",
+                  "label": "Birch",
+                  "value": "birch"
+                },
+                {
+                  "help": "A cherry with a wide, low crown.",
+                  "label": "Cherry",
+                  "value": "cherry"
+                },
+                {
+                  "help": "A palm with fronds at its top.",
+                  "label": "Palm",
+                  "value": "palm"
+                },
+                {
+                  "help": "A willow whose leaves hang in curtains.",
+                  "label": "Willow",
+                  "value": "willow"
+                },
+                {
+                  "help": "An acacia with a flat crown.",
+                  "label": "Acacia",
+                  "value": "acacia"
+                },
+                {
+                  "help": "A bare, dead tree.",
+                  "label": "Dead tree",
+                  "value": "dead"
+                },
+                {
+                  "help": "A great oak, 60 blocks high.",
+                  "label": "Great oak",
+                  "value": "great_oak"
+                },
+                {
+                  "help": "A giant sequoia, 100 blocks high.",
+                  "label": "Giant sequoia",
+                  "value": "giant_sequoia"
+                }
+              ],
+              "x-section": "shape"
+            },
+            "species.3": {
+              "default": "birch",
+              "description": "The kind of tree, grown by the tree generator as the Tree Editor grows it.",
+              "enum": [
+                "none",
+                "oak",
+                "spruce",
+                "birch",
+                "cherry",
+                "palm",
+                "willow",
+                "acacia",
+                "dead",
+                "great_oak",
+                "giant_sequoia"
+              ],
+              "title": "Species 3",
+              "x-options": [
+                {
+                  "help": "No species in this place.",
+                  "label": "None",
+                  "value": "none"
+                },
+                {
+                  "help": "A broad oak with a round crown.",
+                  "label": "Oak",
+                  "value": "oak"
+                },
+                {
+                  "help": "A tall, narrow spruce.",
+                  "label": "Spruce",
+                  "value": "spruce"
+                },
+                {
+                  "help": "A slender birch.",
+                  "label": "Birch",
+                  "value": "birch"
+                },
+                {
+                  "help": "A cherry with a wide, low crown.",
+                  "label": "Cherry",
+                  "value": "cherry"
+                },
+                {
+                  "help": "A palm with fronds at its top.",
+                  "label": "Palm",
+                  "value": "palm"
+                },
+                {
+                  "help": "A willow whose leaves hang in curtains.",
+                  "label": "Willow",
+                  "value": "willow"
+                },
+                {
+                  "help": "An acacia with a flat crown.",
+                  "label": "Acacia",
+                  "value": "acacia"
+                },
+                {
+                  "help": "A bare, dead tree.",
+                  "label": "Dead tree",
+                  "value": "dead"
+                },
+                {
+                  "help": "A great oak, 60 blocks high.",
+                  "label": "Great oak",
+                  "value": "great_oak"
+                },
+                {
+                  "help": "A giant sequoia, 100 blocks high.",
+                  "label": "Giant sequoia",
+                  "value": "giant_sequoia"
+                }
+              ],
+              "x-section": "shape"
+            },
+            "species.4": {
+              "default": "none",
+              "description": "The kind of tree, grown by the tree generator as the Tree Editor grows it.",
+              "enum": [
+                "none",
+                "oak",
+                "spruce",
+                "birch",
+                "cherry",
+                "palm",
+                "willow",
+                "acacia",
+                "dead",
+                "great_oak",
+                "giant_sequoia"
+              ],
+              "title": "Species 4",
+              "x-options": [
+                {
+                  "help": "No species in this place.",
+                  "label": "None",
+                  "value": "none"
+                },
+                {
+                  "help": "A broad oak with a round crown.",
+                  "label": "Oak",
+                  "value": "oak"
+                },
+                {
+                  "help": "A tall, narrow spruce.",
+                  "label": "Spruce",
+                  "value": "spruce"
+                },
+                {
+                  "help": "A slender birch.",
+                  "label": "Birch",
+                  "value": "birch"
+                },
+                {
+                  "help": "A cherry with a wide, low crown.",
+                  "label": "Cherry",
+                  "value": "cherry"
+                },
+                {
+                  "help": "A palm with fronds at its top.",
+                  "label": "Palm",
+                  "value": "palm"
+                },
+                {
+                  "help": "A willow whose leaves hang in curtains.",
+                  "label": "Willow",
+                  "value": "willow"
+                },
+                {
+                  "help": "An acacia with a flat crown.",
+                  "label": "Acacia",
+                  "value": "acacia"
+                },
+                {
+                  "help": "A bare, dead tree.",
+                  "label": "Dead tree",
+                  "value": "dead"
+                },
+                {
+                  "help": "A great oak, 60 blocks high.",
+                  "label": "Great oak",
+                  "value": "great_oak"
+                },
+                {
+                  "help": "A giant sequoia, 100 blocks high.",
+                  "label": "Giant sequoia",
+                  "value": "giant_sequoia"
+                }
+              ],
+              "x-section": "shape"
+            },
+            "variants": {
+              "default": 12,
+              "description": "How many trees Apply grows for each species, each turned and mirrored four ways as it stands.",
+              "maximum": 16,
+              "minimum": 8,
+              "title": "Variants",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "variation": {
+              "default": 0.25,
+              "description": "How much the trees' sizes differ, more or less than their species' size.",
+              "maximum": 0.9,
+              "minimum": 0.0,
+              "title": "Size variation",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                0.9
+              ],
+              "x-unit": "ratio"
+            },
+            "warm.1": {
+              "default": 26.0,
+              "description": "The warmest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warmest 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "warm.2": {
+              "default": 12.0,
+              "description": "The warmest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warmest 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "warm.3": {
+              "default": 18.0,
+              "description": "The warmest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warmest 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "warm.4": {
+              "default": 45.0,
+              "description": "The warmest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warmest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "wet.1": {
+              "default": 1.0,
+              "description": "The wettest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wettest 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "wet.2": {
+              "default": 1.0,
+              "description": "The wettest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wettest 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "wet.3": {
+              "default": 1.0,
+              "description": "The wettest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wettest 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "wet.4": {
+              "default": 1.0,
+              "description": "The wettest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wettest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "points.forest"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Forest",
       "type": "object"
     },
     "points.mask": {

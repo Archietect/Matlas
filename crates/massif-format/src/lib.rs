@@ -170,6 +170,10 @@ struct DimDoc {
     /// metadata: a few numbers each.
     #[serde(default, skip_serializing_if = "massif_core::settlements::Settlements::is_empty")]
     settlements: massif_core::settlements::Settlements,
+    /// The trees of Forest nodes (1.5 on): where each stands, packed (see
+    /// [`massif_core::forest`]).
+    #[serde(default, skip_serializing_if = "massif_core::forest::Forest::is_empty")]
+    forest: massif_core::forest::Forest,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -380,6 +384,7 @@ impl Layout {
                 structures,
                 areas,
                 settlements: (*dim.settlements).clone(),
+                forest: (*dim.forest).clone(),
             });
         }
         Ok(dims)
@@ -970,6 +975,9 @@ fn read_dims(parsed: &Parsed, docs: &[DimDoc], frames: &mut Frames, keep: bool) 
         }
         if !dim.settlements.is_empty() {
             dimension.settlements = std::sync::Arc::new(dim.settlements.clone());
+        }
+        if !dim.forest.is_empty() {
+            dimension.forest = std::sync::Arc::new(dim.forest.clone());
         }
         dims.push(dimension);
     }

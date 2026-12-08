@@ -45,6 +45,8 @@ struct Step {
     areas: Option<Vec<Arc<crate::areas::GraphArea>>>,
     /// Pre-image of the villages and buildings, when the step changed them.
     settlements: Option<Arc<crate::settlements::Settlements>>,
+    /// Pre-image of the trees of Forest nodes, when the step changed them.
+    forest: Option<Arc<crate::forest::Forest>>,
     /// Pre-image of the map's settings alone (its spawn point moved).
     meta: Option<Box<crate::world::WorldMeta>>,
     /// Pre-image of the map's registry, when the step added layers to it.
@@ -97,6 +99,7 @@ impl Step {
             placed: None,
             areas: None,
             settlements: None,
+            forest: None,
             meta: None,
             registry: None,
             whole: None,
@@ -115,7 +118,7 @@ impl Step {
     }
 
     fn is_empty(&self) -> bool {
-        self.tiles.is_empty() && self.structure.is_none() && self.voxels.is_empty() && self.selection.is_none() && self.caves.is_none() && self.placed.is_none() && self.areas.is_none() && self.settlements.is_none() && self.meta.is_none() && self.registry.is_none() && self.whole.is_none()
+        self.tiles.is_empty() && self.structure.is_none() && self.voxels.is_empty() && self.selection.is_none() && self.caves.is_none() && self.placed.is_none() && self.areas.is_none() && self.settlements.is_none() && self.forest.is_none() && self.meta.is_none() && self.registry.is_none() && self.whole.is_none()
     }
 }
 
@@ -279,6 +282,9 @@ impl History {
         }
         if let Some(settlements) = &step.settlements {
             dim.settlements = settlements.clone();
+        }
+        if let Some(forest) = &step.forest {
+            dim.forest = forest.clone();
         }
         for (pos, state) in step.voxels.iter().rev() {
             dim.voxels.restore(*pos, state.clone());
@@ -530,6 +536,9 @@ fn swap(step: Step, world: &mut World) -> Step {
     }
     if let Some(settlements) = step.settlements {
         inverse.settlements = Some(std::mem::replace(&mut dim.settlements, settlements));
+    }
+    if let Some(forest) = step.forest {
+        inverse.forest = Some(std::mem::replace(&mut dim.forest, forest));
     }
     for (pos, state) in step.voxels.into_iter().rev() {
         inverse.voxels.push((pos, dim.voxels.get_shared(pos)));
@@ -1063,6 +1072,16 @@ impl Edit<'_> {
         self.step.settlements.get_or_insert(before);
         let s = self.dim.settlements.clone();
         crate::settlements::rebuild(self.structures_mut(), &s);
+    }
+
+    /// Give the dimension the trees `forest` in the step (what they were
+    /// kept to undo).
+    pub fn set_forest(&mut self, forest: crate::forest::Forest) {
+        if *self.dim.forest == forest {
+            return;
+        }
+        let before = std::mem::replace(&mut self.dim.forest, Arc::new(forest));
+        self.step.forest.get_or_insert(before);
     }
 
     /// The graph areas of the dimension, to change: what they were is kept

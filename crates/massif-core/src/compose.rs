@@ -98,6 +98,11 @@ impl<'a> TileStack<'a> {
         Some(stack)
     }
 
+    /// The dimension it was gathered from, when it was.
+    pub fn dimension(&self) -> Option<&'a Dimension> {
+        self.around
+    }
+
     /// The object layer, sub-canopy layer and tree size painted on the
     /// ground of column `(x, z)`, anywhere on the map, when the stack was
     /// gathered from a dimension: to space objects across the edges of

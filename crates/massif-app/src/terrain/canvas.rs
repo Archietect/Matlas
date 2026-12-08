@@ -57,7 +57,7 @@ pub fn output_group(name: &str) -> &'static str {
         "temperature" | "humidity" => "climate",
         "vegetation" => "life",
         "caves" | "pockets" => "underground",
-        "cover" | "objects" | "understory" | "annotations" | "structures" | "roads" => "life",
+        "cover" | "objects" | "understory" | "annotations" | "structures" | "forest" | "roads" => "life",
         n if n.starts_with("level.") || n.starts_with("layer.") => "rock",
         n if n.starts_with("mask.") => "masks",
         _ => "other",

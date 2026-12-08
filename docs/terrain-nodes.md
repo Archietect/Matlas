@@ -3111,6 +3111,80 @@ Outputs:
 }
 ```
 
+### Forest — `points.forest`
+
+Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns, for the ground cover or the understory. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.
+
+It makes geometry over the whole terrain at once, reading reliefs and masks at the simulations' resolution.
+
+Inputs:
+
+- `density` (mask, optional) — How densely trees grow, from 0 to 1 (Biomes' Trees). Left empty: 1 everywhere.
+- `height` (height, optional) — The relief: the trees' heights, slopes, and the sea under the sea level. Left empty: the sea level.
+- `water` (height, optional) — The surface of rivers and lakes: no tree where it lies over the ground. Left empty: the sea only.
+- `temperature` (mask, optional) — The temperature, as Temperature gives it, for the species' ranges. Left empty: any species.
+- `humidity` (mask, optional) — The humidity, from 0 to 1, for the species' ranges. Left empty: any species.
+- `biome` (biome, optional) — The biomes, as Biomes gives them, for the species' biomes. Left empty: any species.
+- `exclude` (mask, optional) — Where no tree stands (a village's ground, a road): over a half. Left empty: nowhere.
+
+Outputs:
+
+- `trees` (points) — The trunks: each tree's species, size and turn.
+- `coverage` (mask) — 1 under the trees' crowns.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `spacing` | number | 8 | 2 to 512 blocks | The least distance between two trunks, in blocks: a dense forest at 6, open woodland at 16. Usually 3 to 48. |
+| `slope` | number | 38 | 0 to 90 degrees | No tree stands on ground steeper than this. In degrees. |
+| `low` | number | -64 | -64 to 2048 blocks | No tree stands lower than this height, in blocks. Usually -64 to 320. |
+| `high` | number | 320 | -64 to 2048 blocks | No tree stands higher than this height, in blocks: the tree line. Usually -64 to 320. |
+| `variation` | number | 0.25 | 0 to 0.9 | How much the trees' sizes differ, more or less than their species' size. |
+| `variants` | integer | 12 | 8 to 16 | How many trees Apply grows for each species, each turned and mirrored four ways as it stands. |
+| `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
+| `species.1` | choice | `oak` | `none`, `oak`, `spruce`, `birch`, `cherry`, `palm`, `willow`, `acacia`, `dead`, `great_oak`, `giant_sequoia` | The kind of tree, grown by the tree generator as the Tree Editor grows it. `none`: No species in this place. `oak`: A broad oak with a round crown. `spruce`: A tall, narrow spruce. `birch`: A slender birch. `cherry`: A cherry with a wide, low crown. `palm`: A palm with fronds at its top. `willow`: A willow whose leaves hang in curtains. `acacia`: An acacia with a flat crown. `dead`: A bare, dead tree. `great_oak`: A great oak, 60 blocks high. `giant_sequoia`: A giant sequoia, 100 blocks high. |
+| `share.1` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
+| `size.1` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
+| `cold.1` | number | 4 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
+| `warm.1` | number | 26 | -30 to 45 °C | The warmest it grows at, when a temperature is given. In °C. |
+| `dry.1` | number | 0.3 | 0 to 1 | The driest it grows at, when a humidity is given. |
+| `wet.1` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
+| `biomes.1` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+| `species.2` | choice | `spruce` | `none`, `oak`, `spruce`, `birch`, `cherry`, `palm`, `willow`, `acacia`, `dead`, `great_oak`, `giant_sequoia` | The kind of tree, grown by the tree generator as the Tree Editor grows it. `none`: No species in this place. `oak`: A broad oak with a round crown. `spruce`: A tall, narrow spruce. `birch`: A slender birch. `cherry`: A cherry with a wide, low crown. `palm`: A palm with fronds at its top. `willow`: A willow whose leaves hang in curtains. `acacia`: An acacia with a flat crown. `dead`: A bare, dead tree. `great_oak`: A great oak, 60 blocks high. `giant_sequoia`: A giant sequoia, 100 blocks high. |
+| `share.2` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
+| `size.2` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
+| `cold.2` | number | -25 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
+| `warm.2` | number | 12 | -30 to 45 °C | The warmest it grows at, when a temperature is given. In °C. |
+| `dry.2` | number | 0.2 | 0 to 1 | The driest it grows at, when a humidity is given. |
+| `wet.2` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
+| `biomes.2` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+| `species.3` | choice | `birch` | `none`, `oak`, `spruce`, `birch`, `cherry`, `palm`, `willow`, `acacia`, `dead`, `great_oak`, `giant_sequoia` | The kind of tree, grown by the tree generator as the Tree Editor grows it. `none`: No species in this place. `oak`: A broad oak with a round crown. `spruce`: A tall, narrow spruce. `birch`: A slender birch. `cherry`: A cherry with a wide, low crown. `palm`: A palm with fronds at its top. `willow`: A willow whose leaves hang in curtains. `acacia`: An acacia with a flat crown. `dead`: A bare, dead tree. `great_oak`: A great oak, 60 blocks high. `giant_sequoia`: A giant sequoia, 100 blocks high. |
+| `share.3` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
+| `size.3` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
+| `cold.3` | number | 0 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
+| `warm.3` | number | 18 | -30 to 45 °C | The warmest it grows at, when a temperature is given. In °C. |
+| `dry.3` | number | 0.35 | 0 to 1 | The driest it grows at, when a humidity is given. |
+| `wet.3` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
+| `biomes.3` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+| `species.4` | choice | `none` | `none`, `oak`, `spruce`, `birch`, `cherry`, `palm`, `willow`, `acacia`, `dead`, `great_oak`, `giant_sequoia` | The kind of tree, grown by the tree generator as the Tree Editor grows it. `none`: No species in this place. `oak`: A broad oak with a round crown. `spruce`: A tall, narrow spruce. `birch`: A slender birch. `cherry`: A cherry with a wide, low crown. `palm`: A palm with fronds at its top. `willow`: A willow whose leaves hang in curtains. `acacia`: An acacia with a flat crown. `dead`: A bare, dead tree. `great_oak`: A great oak, 60 blocks high. `giant_sequoia`: A giant sequoia, 100 blocks high. |
+| `share.4` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
+| `size.4` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
+| `cold.4` | number | -30 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
+| `warm.4` | number | 45 | -30 to 45 °C | The warmest it grows at, when a temperature is given. In °C. |
+| `dry.4` | number | 0 | 0 to 1 | The driest it grows at, when a humidity is given. |
+| `wet.4` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
+| `biomes.4` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "forest": { "type": "points.forest" },
+    "out": { "type": "output.map", "inputs": { "height": "relief" } },
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
+  }
+}
+```
+
 ### Village site — `village.site`
 
 Where a village's squares go: on flat dry land of the area, one for each district. The first stage of a village. The squares stand where the land is flattest and driest near the middle of the area, as much as Flat ground asks; a village of more than forty houses gets more districts, each round its own square. Houses, Density and Spread set how far the village reaches, which the roads follow.
@@ -3802,6 +3876,7 @@ Inputs:
 - `cave_biomes` (layer, optional) — Cave biomes (lush, dripstone, deep dark) between their heights, from Cave Biome nodes: its first plane is the key of a Cave Biome node's settings (or of two merged with Both), its second how much of the area takes them. Left empty: the map's.
 - `annotations` (layer, optional) — The annotation colour of each column. Left empty: the map's.
 - `structures` (instances, optional) — Buildings, villages and the game's structures to place, each built on the generated ground; a re-Apply replaces those the graph placed, never those placed by hand. Left empty: none.
+- `forest` (points, optional) — Trees to stand, from a Forest node: Apply grows each species with the tree generator and stands them on the ground as written; a re-Apply replaces those the graph stood. Left empty: none.
 - `roads` (splines, optional) — Roads and paths laid along their lines, with their width and kind. Left empty: none.
 - `volume.carve` (density, optional) — A volume cut out of the ground: where its value (about the distance to its surface, in blocks) is negative, air, written into the map's sculpted blocks. Left empty: none.
 - `volume.add` (density, optional) — A volume of rock added: where its value (about the distance to its surface, in blocks) is negative, rock of the column's terrain (arches, overhangs, floating rock), written into the map's sculpted blocks. Left empty: none.

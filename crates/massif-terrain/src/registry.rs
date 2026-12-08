@@ -510,6 +510,10 @@ pub struct NodeSpec {
     /// finer than the simulations' (see [`crate::kernel::RefineFn`]); the
     /// others bring their whole result there smoothly.
     pub refine: Option<crate::kernel::RefineFn>,
+    /// A geometry node's raster outputs (a Forest's coverage), made tile by
+    /// tile from its geometry (see [`crate::kernel::RasterizeFn`]); its
+    /// geometry outputs come first.
+    pub rasterize: Option<crate::kernel::RasterizeFn>,
 }
 
 impl NodeSpec {
@@ -532,6 +536,7 @@ impl NodeSpec {
         kernel: Kernel::Output,
         reads: Reads::Nothing,
         refine: None,
+        rasterize: None,
     };
 }
 

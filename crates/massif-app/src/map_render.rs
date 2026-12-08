@@ -806,9 +806,16 @@ pub struct Colorizer<'a> {
     mat: massif_core::compose::Materializer<'a>,
     /// The structures placed, drawn over the land where they stand on it.
     structures: &'a [Arc<massif_core::structures::Structure>],
+    /// The trees of Forest nodes.
+    forest: Option<&'a massif_core::forest::Forest>,
 }
 
 impl<'a> Colorizer<'a> {
+    /// The same, drawing the trees of Forest nodes `forest` too.
+    pub fn with_forest(self, forest: &'a massif_core::forest::Forest) -> Self {
+        Self { forest: Some(forest), ..self }
+    }
+
     /// The same, drawing the structures `structures` too.
     pub fn with_structures(self, structures: &'a [Arc<massif_core::structures::Structure>]) -> Self {
         Self { structures, ..self }
@@ -840,6 +847,7 @@ impl<'a> Colorizer<'a> {
             truth: (style.mode == MapMode::TrueColour).then(|| crate::true_color::current(reg)),
             mat: massif_core::compose::Materializer::new(reg, style.seed, -64),
             structures: &[],
+            forest: None,
         }
     }
 
@@ -1606,6 +1614,28 @@ fn chunk_objects(key: ChunkKey, sources: &Sources, colorizer: &Colorizer) -> Vec
             }
         }
     }
+    // The trees of Forest nodes reaching over the chunk.
+    if let Some(forest) = colorizer.forest.filter(|f| !f.is_empty()) {
+        for tz in t0.z..=t1.z {
+            for tx in t0.x..=t1.x {
+                for t in forest.in_tile(TilePos::new(tx, tz)) {
+                    let Some(def) = reg.objects.get(t.object as usize) else { continue };
+                    let r = def.reach() as i64;
+                    if (t.x as i64) + r < x0 || (t.x as i64) - r >= x0 + span || (t.z as i64) + r < z0 || (t.z as i64) - r >= z0 + span {
+                        continue;
+                    }
+                    if reg.object_layer(t.layer).is_some_and(|l| l.hidden || l.removed) {
+                        continue;
+                    }
+                    let at = sources.sample(0, t.x, t.z);
+                    if at.is_empty() || at.water_depth() > 0.0 {
+                        continue;
+                    }
+                    placed.push(massif_core::objects::Placement { layer: t.layer, object: t.object, x: t.x, y: 0, z: t.z, turn: t.turn, mirror: t.mirror, under: false });
+                }
+            }
+        }
+    }
     // The sub-canopy first: the canopy hides it from above.
     placed.sort_unstable_by_key(|p| (!p.under, p.layer, p.x, p.z));
     placed
@@ -1943,7 +1973,7 @@ impl MapCache {
         if todo.is_empty() {
             return false;
         }
-        let colorizer = Colorizer::new(reg, style, sea).with_structures(&dim.structures);
+        let colorizer = Colorizer::new(reg, style, sea).with_structures(&dim.structures).with_forest(&dim.forest);
         let ground = dim.ground();
         let mut cursor = 0;
         // The chunk whose tiles are being read: the tiles it needs, and those
@@ -2210,7 +2240,7 @@ pub fn render_region(
     chunks_x: i32,
     chunks_z: i32,
 ) -> ColorImage {
-    let colorizer = Colorizer::new(reg, style, sea).with_structures(&dim.structures);
+    let colorizer = Colorizer::new(reg, style, sea).with_structures(&dim.structures).with_forest(&dim.forest);
     let first = ChunkKey {
         lod,
         x: x0.div_euclid((CHUNK_PX as i32) << lod),

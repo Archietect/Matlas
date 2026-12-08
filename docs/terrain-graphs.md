@@ -390,6 +390,51 @@ Everything is deterministic. On the example `m5-climate` (4,096 blocks),
 Wind takes 120 ms and Humidity 190 ms at the preview's 512 samples, 180 ms
 each at Apply's 4,096.
 
+### Forest
+
+The **Forest** node (Massif 1.5) stands trees over the terrain, and Apply
+grows them as blocks.
+
+- **Where.** Candidate trunks lie one in each square of Spacing ÷ √2
+  blocks, at a place and a rank of their own drawn from the seed; taken
+  in the order of their ranks, each is kept where no trunk kept stands
+  within **Spacing** (Poisson disks, Matérn's third process). The layout
+  depends on the seed and the terrain's size only. Each trunk is then
+  kept where a draw falls under the **Density** there and **Exclude** is
+  under a half, on ground over the sea level and not under **Water**, no
+  steeper than **Max slope** (over two blocks each way), between
+  **Lowest** and **Highest**. A mask of 0.5 keeps half the trunks: the
+  forest's density follows the mask, and since the masks are read only
+  where the trunks stand, the same trees grow whether the viewer makes
+  the terrain at 256 samples or Apply at 4,096.
+- **Which.** Up to four species, each a kind of the tree generator (oak,
+  spruce, birch, cherry, palm, willow, acacia, dead tree, great oak,
+  giant sequoia) with its **Size** (times the kind's height), share the
+  trunks by their **Share** among those whose ranges hold there: from
+  **Coldest** to **Warmest** (°C, from the Temperature input), from
+  **Driest** to **Wettest** (the Humidity input), and in its **Biomes**
+  (names such as `forest, birch_forest`, from the Biome input). The
+  ranges are blurred by a few degrees so that woods mingle where they
+  meet. Each tree's size varies by up to **Size variation**, and it is
+  turned at random.
+- **Outputs.** **Trees** are the trunks (points: the species' name as
+  their kind, their size as their scale, their turn); **Coverage** is 1
+  under their crowns, for a ground cover or an understory.
+- **Apply.** Connected to the Map Output's **Forest**, the trees are
+  grown with the tree generator: **Variants** trees of each species
+  (8 to 16; a few sizes spread over the variation, three shapes each),
+  kept as the map's objects in an object layer of the species' own,
+  "Forest · Oak", made again at each Apply. Each trunk takes the variant
+  nearest its size, turned a quarter turn and mirrored as its point
+  says. The map keeps only where each tree stands; the map, the 3D view
+  and the export stand them on the ground as it is, never in water nor
+  past the top of the world. A re-Apply replaces the trees the graph
+  stood (over a graph area, those inside it). Everything is
+  deterministic: the same graph exports byte for byte the same.
+
+The example `m5-forest` feeds the Forest from `m5-climate`'s Biomes:
+oaks, spruces and birches by the climate.
+
 ### Large maps: erosion by regions
 
 A simulation runs once over the whole terrain at the simulation

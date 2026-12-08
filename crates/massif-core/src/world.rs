@@ -172,6 +172,9 @@ pub struct Dimension {
     /// [`crate::settlements`]); their blocks are structures of
     /// [`Dimension::structures`] each owns.
     pub settlements: std::sync::Arc<crate::settlements::Settlements>,
+    /// The trees terrain graphs' Forest nodes stood on it (see
+    /// [`crate::forest`]).
+    pub forest: std::sync::Arc<crate::forest::Forest>,
     next_level_id: u32,
 }
 
@@ -189,6 +192,7 @@ impl Dimension {
             structures: Vec::new(),
             areas: Vec::new(),
             settlements: Default::default(),
+            forest: Default::default(),
             next_level_id: 1,
         }
     }
@@ -211,6 +215,7 @@ impl Dimension {
             structures: Vec::new(),
             areas: Vec::new(),
             settlements: Default::default(),
+            forest: Default::default(),
             next_level_id,
         }
     }
@@ -274,6 +279,7 @@ impl Dimension {
             structures: self.structures.clone(),
             areas: self.areas.clone(),
             settlements: self.settlements.clone(),
+            forest: self.forest.clone(),
             next_level_id: self.next_level_id,
         }
     }
@@ -291,6 +297,7 @@ impl Dimension {
             structures: self.structures.clone(),
             areas: self.areas.clone(),
             settlements: self.settlements.clone(),
+            forest: self.forest.clone(),
             next_level_id: self.next_level_id,
         }
     }

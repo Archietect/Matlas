@@ -10,7 +10,7 @@ use super::panel::TerrainPanel;
 use crate::doc::Document;
 use crate::theme::Palette;
 use crate::widgets;
-use massif_core::geometry::{Instances, Splines};
+use massif_core::geometry::{Instances, Points, Splines};
 use massif_core::graph::{ClimateTable, Extent, GroundWrite, Outputs, Painting};
 use massif_core::{BlockRect, TILE_SIZE, TerrainId, TilePos};
 use massif_terrain::compile::Compiled;
@@ -31,8 +31,9 @@ enum Msg {
     /// A window of the terrain made: where its samples lie, what they are,
     /// the tiles of the map it writes.
     Window(Extent, Box<Outputs>, Vec<TilePos>),
-    /// The Map Output's structures and roads, once every window is sent.
-    Geometry(Option<Instances>, Option<Splines>),
+    /// The Map Output's structures, roads and trees, once every window is
+    /// sent.
+    Geometry(Option<Instances>, Option<Splines>, Option<Points>),
     Failed(String),
 }
 
@@ -83,6 +84,8 @@ pub struct Applying {
     folder: PathBuf,
     revision: u64,
     geometry: Option<(Option<Instances>, Option<Splines>)>,
+    /// The Map Output's trees, from a Forest.
+    trees: Option<Points>,
     /// What Apply has to say once done.
     notes: Vec<String>,
     /// Whether the graph makes heights (sculpted chunks on the old ground
@@ -255,6 +258,8 @@ pub struct Timings {
     pub write: f64,
     pub underground: f64,
     pub villages: f64,
+    /// Growing and standing the trees of a Forest.
+    pub forest: f64,
     pub commit: f64,
 }
 
@@ -266,6 +271,8 @@ pub struct Done {
     pub timings: Timings,
     pub caves: massif_terrain::underground::Applied,
     pub villages: usize,
+    /// Trees a Forest stood.
+    pub trees: usize,
     pub notes: Vec<String>,
 }
 
@@ -285,6 +292,9 @@ impl Done {
             0 => {}
             1 => text.push_str(t!(", a village")),
             n => text.push_str(&t!(", {n} villages", n = n)),
+        }
+        if self.trees > 0 {
+            text.push_str(&t!(", {n} trees", n = self.trees));
         }
         if let Some(first) = self.notes.first() {
             text.push_str(&format!(" · {first}"));
@@ -394,7 +404,7 @@ impl Applying {
             .name("terrain apply".into())
             .spawn(move || work(e, c, side, cells, only, tx, stop, count, took, g))
             .map_err(|e| e.to_string())?;
-        Ok(Applying { rx, cancel, made, gauge, making, refined, shown: Default::default(), timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept, clip, budget })
+        Ok(Applying { rx, cancel, made, gauge, making, refined, shown: Default::default(), timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, trees: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept, clip, budget })
     }
 
     /// Stops it: what was written is taken back.
@@ -464,8 +474,9 @@ impl Applying {
                     self.timings.write += t.elapsed().as_secs_f64();
                     self.written += 1;
                 }
-                Ok(Msg::Geometry(s, r)) => {
+                Ok(Msg::Geometry(s, r, f)) => {
                     self.geometry = Some((s, r));
+                    self.trees = f;
                     self.phase = Phase::Underground;
                     self.under_from = Some(Instant::now());
                     // What goes underground, worked out off the interface's
@@ -536,6 +547,9 @@ impl Applying {
                 let villages = self.write_villages(doc, lib);
                 self.timings.villages = t.elapsed().as_secs_f64();
                 let t = Instant::now();
+                let trees = self.write_forest(doc);
+                self.timings.forest = t.elapsed().as_secs_f64();
+                let t = Instant::now();
                 doc.commit();
                 doc.clamp_active_level();
                 self.timings.commit = t.elapsed().as_secs_f64();
@@ -544,7 +558,7 @@ impl Applying {
                 let notes: Vec<String> = std::mem::take(&mut self.notes);
                 let seconds = self.started.elapsed().as_secs_f64();
                 log::info!("terrain apply: {seconds:.2} s, {:?}", self.timings);
-                Some(Ok(Done { windows: self.written, seconds, timings: self.timings, caves, villages, notes }))
+                Some(Ok(Done { windows: self.written, seconds, timings: self.timings, caves, villages, trees, notes }))
             }
         }
     }
@@ -720,6 +734,131 @@ impl Applying {
     }
 }
 
+impl Applying {
+    /// The graph's trees: each species of the Forest feeding the Map
+    /// Output grown with the tree generator (its variants become objects
+    /// of an object layer of its own, made again each time), then stood at
+    /// their trunks, replacing the trees the graph stood before over the
+    /// part of the map written. Gives how many.
+    fn write_forest(&mut self, doc: &mut Document) -> usize {
+        let points = self.trees.take();
+        let made = points.as_ref().map(|p| forest_trees(&self.compiled, p, &doc.world.registry, doc.world.meta.seed as u64));
+        let mut forest = (*doc.dimension().forest).clone();
+        // The graph's trees over the part written go.
+        match &self.clip {
+            Some(c) => forest.retain(|t| c.weights.get(t.x, t.z) < 0.5),
+            None => forest = Default::default(),
+        }
+        let mut count = 0;
+        if let Some((reg, mut trees)) = made {
+            if let Some(c) = &self.clip {
+                trees.retain(|t| c.weights.get(t.x, t.z) >= 0.5);
+            }
+            count = trees.len();
+            forest.extend(massif_core::forest::Forest::new(trees));
+            doc.history.set_settings(&mut doc.world, None, Some(reg));
+        }
+        doc.history.edit(&mut doc.world, 0).set_forest(forest);
+        count
+    }
+}
+
+/// The trees of points `points` (from a Forest, else all oaks): the
+/// registry `reg` given the objects and layers of their species, and each
+/// tree's object, turn and mirror. The same points and seed give the same
+/// trees.
+pub fn forest_trees(c: &Compiled, points: &Points, reg: &massif_core::registry::Registry, seed: u64) -> (massif_core::registry::Registry, Vec<massif_core::forest::Tree>) {
+    let mut reg = reg.clone();
+    let reg = &mut reg;
+    use massif_terrain::forest::{Species, slot_of, species_of};
+    use rayon::prelude::*;
+    let node = c.output("forest").map(|o| massif_terrain::engine::resolve(c, o).0).map(|n| &c.nodes[n]).filter(|n| n.spec.id == "points.forest");
+    let (species, variants, variation): (Vec<Species>, usize, f32) = match node {
+        Some(n) => (species_of(&n.params), n.params.int("variants").clamp(1, 64) as usize, n.params.f("variation").clamp(0.0, 0.9)),
+        None => (Vec::new(), 12, 0.25),
+    };
+    // A tree's species: its slot's, or an oak where the points carry none.
+    let oak = || massif_core::treegen::TreePreset::Oak;
+    let mut kinds: Vec<(usize, massif_core::treegen::TreeParams, String)> = species.iter().map(|s| (s.slot, s.params(), s.preset.name().to_owned())).collect();
+    if kinds.is_empty() {
+        kinds.push((0, oak().params(), oak().name().to_owned()));
+    }
+    // Each species' variants: a few sizes spread over its variation, three
+    // shapes of each (each its own seed).
+    let sizes = variants.div_ceil(3);
+    let scales: Vec<f32> = (0..variants).map(|k| if sizes == 1 { 1.0 } else { 1.0 - variation + 2.0 * variation * (k % sizes) as f32 / (sizes - 1) as f32 }).collect();
+    let grown: Vec<Vec<massif_core::objects::ObjectDef>> = kinds
+        .par_iter()
+        .map(|(slot, p, name)| {
+            (0..variants)
+                .into_par_iter()
+                .map(|k| {
+                    let mut q = p.clone();
+                    q.height = (p.height * scales[k]).max(4.0);
+                    q.trunk = (p.trunk * scales[k].sqrt()).max(1.0);
+                    q.seed = seed.wrapping_mul(0x9E37_79B9).wrapping_add((*slot as u64) << 20 | k as u64);
+                    massif_core::treegen::grow(&q, &format!("Forest {name} {}", k + 1))
+                })
+                .collect()
+        })
+        .collect();
+    // Their layers, found again by name: the graph's, made again.
+    let mut layer_of: Vec<Option<(u16, Vec<u32>)>> = vec![None; massif_terrain::forest::SPECIES];
+    for ((slot, p, name), defs) in kinds.iter().zip(grown) {
+        let mut label = format!("Forest · {name}");
+        if kinds.iter().filter(|k| k.2 == *name).count() > 1 {
+            label = format!("{label} {}", slot + 1);
+        }
+        let leaves = if p.leaf_density > 0.0 { format!("minecraft:{}_leaves", p.leaves) } else { format!("minecraft:{}_log", p.wood) };
+        let found = reg.object_layers.iter().position(|l| l.name == label && !l.removed);
+        // Its objects: those it had, given the new trees, then more.
+        let mut had: Vec<u32> = found.map(|k| reg.object_layers[k].objects.iter().map(|o| o.0).collect()).unwrap_or_default();
+        had.retain(|&o| reg.objects.get(o as usize).is_some_and(|d| d.source == massif_core::treegen::SOURCE));
+        let mut objects = Vec::with_capacity(defs.len());
+        for (k, def) in defs.into_iter().enumerate() {
+            match had.get(k) {
+                Some(&o) => {
+                    reg.objects[o as usize] = def;
+                    objects.push(o);
+                }
+                None => {
+                    reg.objects.push(def);
+                    objects.push(reg.objects.len() as u32 - 1);
+                }
+            }
+        }
+        let n = match found {
+            Some(k) => {
+                reg.object_layers[k].objects = objects.iter().map(|&o| (o, 1)).collect();
+                k as u16 + 1
+            }
+            None => {
+                let mut layer = massif_core::objects::ObjectLayerDef::new(&label, &objects, reg);
+                layer.color = massif_core::objects::guess_color(&leaves);
+                // Painted by hand, it spreads trees as the Forest's spacing.
+                layer.density = 0.5;
+                reg.add_object_layer(layer)
+            }
+        };
+        layer_of[*slot] = Some((n, objects));
+    }
+    let fallback = layer_of.iter().flatten().next().cloned();
+    let trees = points
+        .items
+        .iter()
+        .filter_map(|p| {
+            let (layer, objects) = layer_of.get(slot_of(p)).cloned().flatten().or_else(|| fallback.clone())?;
+            // A variant of the size nearest its own, by its id among those.
+            let best = scales.iter().map(|s| (s - p.scale).abs()).fold(f32::MAX, f32::min);
+            let near: Vec<usize> = (0..scales.len()).filter(|&k| (scales[k] - p.scale).abs() <= best + 1e-4).collect();
+            let k = near[(p.id >> 3) as usize % near.len()];
+            let turn = ((p.turn / 90.0).round() as i32).rem_euclid(4) as u8;
+            Some(massif_core::forest::Tree { x: p.pos[0].floor() as i32, z: p.pos[2].floor() as i32, object: objects[k.min(objects.len() - 1)], layer, turn, mirror: p.id >> 2 & 1 == 1 })
+        })
+        .collect();
+    (reg.clone(), trees)
+}
+
 impl Drop for Applying {
     fn drop(&mut self) {
         self.engine.set_cache_budget(self.budget);
@@ -803,7 +942,15 @@ fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, cells: Vec<(u32, u32)>
             return;
         }
     };
-    let _ = tx.send(Msg::Geometry(structures, roads));
+    let forest = match geo("forest") {
+        Ok(Some(Geo::Points(p))) => Some(p),
+        Ok(_) => None,
+        Err(e) => {
+            let _ = tx.send(Msg::Failed(e));
+            return;
+        }
+    };
+    let _ = tx.send(Msg::Geometry(structures, roads, forest));
 }
 
 /// The dialog over the window while Apply runs: how far, Cancel.

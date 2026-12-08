@@ -945,6 +945,36 @@ fn draw_geometry(rgba: &mut [u8], size: [usize; 2], geo: &massif_terrain::kernel
         line((a.0, b.1), a, plot);
     };
     match geo {
+        Geo::Points(p) if p.items.iter().any(|q| species_color(&q.kind).is_some()) => {
+            // A Forest's trees: a small disc each, of its species' colour,
+            // its crown's size where the picture is close enough.
+            let scale = fit / side;
+            for q in &p.items {
+                let (x, y) = px(q.pos[0], q.pos[2]);
+                if x < -8.0 || y < -8.0 || x >= w + 8.0 || y >= h + 8.0 {
+                    continue;
+                }
+                let tint = species_color(&q.kind).unwrap_or([color[0], color[1], color[2]]);
+                let r = (scale * 3.5 * q.scale as f64).clamp(1.1, 9.0);
+                let ri = r.ceil() as i32 + 1;
+                for dz in -ri..=ri {
+                    for dx in -ri..=ri {
+                        let d = ((dx * dx + dz * dz) as f64).sqrt();
+                        let (fx, fy) = (x + dx as f64, y + dz as f64);
+                        if fx < 0.0 || fy < 0.0 || fx >= w || fy >= h || d > r + 0.8 {
+                            continue;
+                        }
+                        // A dark rim round a disc large enough reads over any
+                        // ground; a dot is its colour alone.
+                        let (c, a) = if r >= 2.5 && d > r - 0.3 { ([12u8, 16, 12], 0.55) } else if d > r { (tint, 0.5) } else { (tint, 1.0) };
+                        let k = (fy as usize * size[0] + fx as usize) * 4;
+                        for ch in 0..3 {
+                            rgba[k + ch] = (rgba[k + ch] as f32 * (1.0 - a) + c[ch] as f32 * a) as u8;
+                        }
+                    }
+                }
+            }
+        }
         Geo::Points(p) => {
             let r = (fit / side * 3.0).clamp(1.0, 3.0);
             for q in &p.items {
@@ -982,6 +1012,24 @@ fn draw_geometry(rgba: &mut [u8], size: [usize; 2], geo: &massif_terrain::kernel
             }
         }
     }
+}
+
+/// The colour a Forest's species is drawn in, by the tree generator's
+/// name of its kind; `None` for points of anything else.
+pub(crate) fn species_color(kind: &str) -> Option<[u8; 3]> {
+    Some(match kind {
+        "Oak" => [104, 178, 74],
+        "Spruce" => [38, 118, 98],
+        "Birch" => [206, 220, 120],
+        "Cherry" => [240, 150, 196],
+        "Palm" => [170, 214, 64],
+        "Willow" => [128, 196, 160],
+        "Acacia" => [218, 160, 64],
+        "Dead tree" => [150, 116, 84],
+        "Great oak" => [58, 144, 52],
+        "Giant sequoia" => [184, 92, 56],
+        _ => return None,
+    })
 }
 
 /// The first Vector output of node `n`: a wind the 2D viewer draws as

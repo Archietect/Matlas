@@ -36,6 +36,7 @@ pub mod curve;
 pub mod filter;
 pub mod fingerprint;
 pub mod flow;
+pub mod forest;
 pub mod generate;
 pub mod geometry;
 pub mod gradient;

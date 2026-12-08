@@ -4237,3 +4237,117 @@ fn climate_biomes_show_in_3d() {
     let n = relief.colors.len();
     assert!(green * 20 > n && yellow * 50 > n, "{green} green, {yellow} yellow of {n}");
 }
+
+// ---------------------------------------------------------------- forest --
+
+/// The trees standing on `doc`'s map, as the map, the 3D view and the
+/// export stand them: where, what, turned how, and whether in water.
+fn standing_trees(doc: &crate::doc::Document) -> Vec<(i32, i32, i32, u32, u8, bool, bool)> {
+    let w = &doc.world;
+    let dim = doc.dimension();
+    let mat = massif_core::compose::Materializer::new(&w.registry, w.meta.seed, dim.min_y);
+    let mut all = Vec::new();
+    for pos in dim.ground().positions() {
+        let stack = massif_core::compose::TileStack::new(dim, pos, true).unwrap();
+        for p in massif_core::objects::tile_placements(&w.registry, &mat, w.meta.seed as u64, false, &stack, pos) {
+            let wet = massif_core::ops::height_at(dim, 0, p.x, p.z, massif_core::ops::Surface::Top).is_some_and(|h| (h as i32) < w.meta.sea_level - 1);
+            all.push((p.x, p.y, p.z, p.object, p.turn, p.mirror, wet));
+        }
+    }
+    all.sort_unstable();
+    all
+}
+
+const FOREST_GRAPH: &str = r#"{ "nodes": {
+    "land": { "type": "noise.fbm", "params": { "scale": 300, "height": 50, "base": 55, "seed": 2 } },
+    "forest": { "type": "points.forest", "inputs": { "height": "land" }, "params": { "spacing": 9, "seed": 3, "species.2": "birch", "species.3": "none", "variants": 8 } },
+    "out": { "type": "output.map", "inputs": { "height": "land", "forest": "forest.trees" } } } }"#;
+
+/// Apply grows a Forest's species, stands its trees on dry ground, the
+/// same each time; undo takes them away, and a graph without a forest
+/// leaves the map's objects as they were.
+#[test]
+fn apply_stands_a_forest() {
+    let fresh = || crate::doc::Document::new(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Flat, ..Default::default() }), None, 1);
+    let graph = Graph::from_json(FOREST_GRAPH).unwrap();
+    let mut doc = fresh();
+    let objects_before = doc.world.registry.objects.len();
+    let done = apply_to(&mut doc, &graph, None);
+    let trees = standing_trees(&doc);
+    eprintln!("{} trees stood of {} ({:.2} s growing and standing them)", trees.len(), done.trees, done.timings.forest);
+    assert!(done.trees > 500 && done.trees == doc.dimension().forest.len(), "{} trees", done.trees);
+    assert!(trees.len() * 10 >= done.trees * 9, "{} of {} stand", trees.len(), done.trees);
+    assert!(trees.iter().all(|t| !t.6), "no tree in water");
+    let reg = &doc.world.registry;
+    let layers: Vec<&str> = reg.object_layers.iter().filter(|l| l.name.starts_with("Forest · ")).map(|l| l.name.as_str()).collect();
+    assert_eq!(layers, ["Forest · Oak", "Forest · Birch"]);
+    assert_eq!(reg.objects.len(), objects_before + 16, "eight variants a species");
+    assert!(trees.iter().any(|t| t.4 != 0) && trees.iter().any(|t| t.5), "turned and mirrored");
+    // The same again, on another map: the same trees, the same objects.
+    let mut again = fresh();
+    apply_to(&mut again, &graph, None);
+    assert_eq!(standing_trees(&again), trees);
+    assert_eq!(again.world.registry.objects, doc.world.registry.objects);
+    // Applied again over itself: the layers are made again, not added.
+    apply_to(&mut doc, &graph, None);
+    assert_eq!(doc.world.registry.objects.len(), objects_before + 16);
+    assert_eq!(standing_trees(&doc), trees);
+    // Undone: the trees go with the step.
+    doc.undo();
+    doc.undo();
+    assert!(doc.dimension().forest.is_empty(), "undone, no forest");
+    // A graph without a Forest stands none, and adds no object.
+    let mut plain = fresh();
+    let n = plain.world.registry.objects.len();
+    apply_to(&mut plain, &Graph::from_json(r#"{ "nodes": { "land": { "type": "noise.fbm" }, "out": { "type": "output.map", "inputs": { "height": "land" } } } }"#).unwrap(), None);
+    assert!(plain.dimension().forest.is_empty() && plain.world.registry.objects.len() == n);
+    // Saved and read back, the trees are the same.
+    apply_to(&mut doc, &graph, None);
+    let mut bytes = Vec::new();
+    massif_format::write(&doc.world.snapshot(), &mut bytes).unwrap();
+    let back = massif_format::read(&bytes).unwrap();
+    assert!(!back.dims[0].forest.is_empty());
+    assert_eq!(back.dims[0].forest, doc.dimension().forest);
+}
+
+/// The example m5-forest applied over a map of 4,096 blocks, timed, with
+/// MASSIF_FOREST_4K=<folder>: the map is saved there as forest-4k.massif
+/// (for `saved_maps_seen_close_in_3d`), and the Generator Viewer's
+/// pictures of its trees and their coverage drawn there.
+#[test]
+fn forest_on_a_4k_map() {
+    let Some(dir) = std::env::var_os("MASSIF_FOREST_4K").map(std::path::PathBuf::from) else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let graph = example("m5-forest");
+    if let Some(gpu) = Gpu::headless() {
+        let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+        let whole = [0.0, 0.0, 1.0, 1.0];
+        for (name, port, three_d, window) in [("forest-viewer-trees", "trees", false, whole), ("forest-viewer-trees-close", "trees", false, [0.42, 0.3, 0.58, 0.46]), ("forest-viewer-coverage", "coverage", false, whole), ("forest-viewer-trees-3d", "trees", true, whole)] {
+            render_editor(&dir, name, egui::Theme::Dark, 1.0, engine.clone(), graph.clone(), |p| {
+                p.viewed = Some((Vec::new(), super::eval::Shown { node: "forest".into(), port: Some(port.into()) }));
+                p.selected = vec!["forest".into()];
+                p.look.three_d = three_d;
+                p.look.center = [(window[0] + window[2]) / 2.0, (window[1] + window[3]) / 2.0];
+                p.look.span = window[2] - window[0];
+            });
+        }
+    }
+    let mut doc = crate::doc::Document::new(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 32, tiles_z: 32, landform: massif_core::generate::Landform::Flat, ..Default::default() }), None, 1);
+    let cpu_seconds = || {
+        let out = std::process::Command::new("ps").args(["-o", "time=", "-p", &std::process::id().to_string()]).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().split(':').fold(0.0, |acc, p| acc * 60.0 + p.parse::<f64>().unwrap_or(0.0))
+    };
+    let cpu = cpu_seconds();
+    let done = apply_to(&mut doc, &graph, None);
+    eprintln!("m5-forest at 4096²: {:.1} s ({:.1} s of CPU), {} trees; {:?}", done.seconds, cpu_seconds() - cpu, done.trees, done.timings);
+    // Without the forest, for the difference.
+    let mut plain_graph = graph.clone();
+    plain_graph.nodes.remove("forest");
+    if let Some(out) = plain_graph.nodes.get_mut("out") {
+        out.inputs.remove("forest");
+    }
+    let mut plain = crate::doc::Document::new(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 32, tiles_z: 32, landform: massif_core::generate::Landform::Flat, ..Default::default() }), None, 1);
+    let plain_done = apply_to(&mut plain, &plain_graph, None);
+    eprintln!("m5-climate alone at 4096²: {:.1} s; {:?}", plain_done.seconds, plain_done.timings);
+    massif_format::save(&doc.world.snapshot(), &dir.join("forest-4k.massif")).unwrap();
+}

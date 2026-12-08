@@ -815,7 +815,23 @@ impl Engine {
                     .collect()
             }
             Kernel::Output => unreachable!("outputs are not made"),
-            Kernel::Geometry { .. } | Kernel::Volume { .. } => unreachable!("not made by tiles"),
+            Kernel::Geometry { .. } => {
+                // A geometry node's raster outputs, from its geometry.
+                let Some(rasterize) = node.spec.rasterize else { unreachable!("not made by tiles") };
+                let own: Vec<Arc<Geo>> = (0..node.spec.outputs.len()).take_while(|&p| node.spec.outputs[p].kind.is_geometry()).map(|p| self.geometry(c, (n, p as u8), cancel)).collect::<Result<_, _>>()?;
+                tiles
+                    .par_iter()
+                    .map(|&(l, x, z)| {
+                        if cancel() {
+                            return Err(EvalError::Cancelled);
+                        }
+                        let mut outs = fresh();
+                        rasterize(&ctx_of(c, &geos, n, l, Rect::tile(x, z), &[], &[]), &own, &mut outs);
+                        Ok(done(outs))
+                    })
+                    .collect()
+            }
+            Kernel::Volume { .. } => unreachable!("not made by tiles"),
         }
     }
 
@@ -914,7 +930,8 @@ impl Engine {
         let started = std::time::Instant::now();
         let made = cpu(&ctx_of(c, &geos, n, run, whole, &[], &[]), &refs, cancel).map_err(|why| if cancel() { EvalError::Cancelled } else { EvalError::Broken { node: node.id.clone(), why } })?;
         self.counters.add(&node.id, 1, started.elapsed().as_secs_f64() * 1000.0);
-        if made.len() != node.spec.outputs.len() || made.iter().zip(node.spec.outputs).any(|(g, o)| g.kind() != o.kind) {
+        let geometric = node.spec.outputs.iter().take_while(|o| o.kind.is_geometry()).count();
+        if made.len() != geometric || made.iter().zip(node.spec.outputs).any(|(g, o)| g.kind() != o.kind) {
             return Err(EvalError::Broken { node: node.id.clone(), why: "its kernel gave other types than its outputs".to_owned() });
         }
         let made: Vec<Arc<Geo>> = made.into_iter().map(Arc::new).collect();
@@ -1306,7 +1323,7 @@ fn assemble(have: &HashMap<At, Arc<TileData>>, (s, p): (usize, u8), lod: u8, rec
 }
 
 /// An output node's place in a request: what feeds it.
-fn resolve(c: &Compiled, out: (usize, u8)) -> (usize, u8) {
+pub fn resolve(c: &Compiled, out: (usize, u8)) -> (usize, u8) {
     let node = &c.nodes[out.0];
     if node.spec.is_output()
         && let Some(src) = node.inputs.first().copied().flatten()
