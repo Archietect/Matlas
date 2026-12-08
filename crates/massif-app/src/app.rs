@@ -5371,7 +5371,8 @@ impl MassifApp {
         let pal = Palette::of(ui);
         let (h, inset) = if compact { (22.0, 2) } else { (24.0, 3) };
         let shown = self.layout.side();
-        let tip = if compact { format!("{}\n{}", tr!("Right-click: reset, duplicate, delete"), maximise_hint()) } else { tr!("Right-click: reset, duplicate, delete").to_owned() };
+        let tip = if compact { format!("{}\n{}", tr!("Double-click: rename · Right-click: rename, reset, duplicate, delete"), maximise_hint()) } else { tr!("Double-click: rename · Right-click: rename, reset, duplicate, delete").to_owned() };
+        let rename_id = egui::Id::unique("workspace-rename");
         let mut remove = None;
         egui::Frame::new()
             .fill(pal.panel)
@@ -5387,7 +5388,28 @@ impl MassifApp {
                         }
                         let active = self.layout.active == i;
                         let name = crate::i18n::tr_name(&self.layout.workspaces[i].name).to_owned();
-                        let text = RichText::new(name).color(if active { pal.text } else { pal.weak });
+                        // Renamed in place: Return or a click away keeps the
+                        // name typed, Escape the one it had.
+                        let renaming = ui.data(|d| d.get_temp::<(usize, String)>(rename_id)).filter(|(k, _)| *k == i);
+                        if let Some((_, mut typed)) = renaming {
+                            let width = ui.painter().layout_no_wrap(typed.clone(), egui::TextStyle::Button.resolve(ui.style()), pal.text).size().x.max(60.0) + 16.0;
+                            let edit = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(width).min_size(vec2(0.0, h)).align(egui::Align2::LEFT_CENTER));
+                            if !edit.has_focus() && !edit.lost_focus() {
+                                edit.request_focus();
+                            }
+                            let cancel = ui.input(|input| input.key_pressed(egui::Key::Escape));
+                            if edit.lost_focus() || cancel {
+                                ui.data_mut(|d| d.remove::<(usize, String)>(rename_id));
+                                let typed = typed.trim();
+                                if !cancel && !typed.is_empty() && typed != name {
+                                    self.layout.workspaces[i].name = typed.to_owned();
+                                }
+                            } else {
+                                ui.data_mut(|d| d.insert_temp(rename_id, (i, typed)));
+                            }
+                            continue;
+                        }
+                        let text = RichText::new(name.clone()).color(if active { pal.text } else { pal.weak });
                         let button = egui::Button::new(if active { text.medium() } else { text })
                             .fill(if active { pal.accent_soft } else { Color32::TRANSPARENT })
                             .stroke(Stroke::NONE)
@@ -5398,7 +5420,13 @@ impl MassifApp {
                             self.layout.activate(i);
                             crate::sounds::play(Cue::Navigate);
                         }
+                        if r.double_clicked() {
+                            ui.data_mut(|d| d.insert_temp(rename_id, (i, name.clone())));
+                        }
                         r.context_menu(|ui| {
+                            if ui.button(theme::with_icon(Icon::PenLine, tr!("Rename"))).clicked() {
+                                ui.data_mut(|d| d.insert_temp(rename_id, (i, name.clone())));
+                            }
                             if ui
                                 .add_enabled(self.layout.can_reset(i), egui::Button::new(theme::with_icon(Icon::RotateCcw, tr!("Reset"))))
                                 .on_hover_text(tr!("Back to how this workspace was at first"))
