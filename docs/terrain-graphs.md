@@ -346,7 +346,10 @@ blocks the valleys narrower than 8 blocks were not there. Erosion
 (version 3), Micro erosion and Rock slide now refine their result where
 the map is made finer than that (Apply, a close view): window by window
 of 2048 samples with 128 more all around, each starting from the whole
-run's result there, Erosion cutting on the finer levels only, Micro
+run's result there, Erosion cutting on the finer levels only where they are
+no finer than its Erosion scale (a river is never cut narrower than its
+smallest valleys: finer, it would be a groove of one block running straight
+down the slope), Micro
 erosion and Rock slide running on the window's own relief. Neighbouring
 windows overlap and are blended over 128 samples, so no seam shows; a
 chain of these nodes passes each window on before blending, so it costs

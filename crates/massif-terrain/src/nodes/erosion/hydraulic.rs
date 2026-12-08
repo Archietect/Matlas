@@ -361,8 +361,21 @@ fn run_levels(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, rain:
     // never under [`FINEST_SIDE`] samples a side, so that rivers end two
     // or more samples wide rather than notches of one.
     let mut finest = 0;
-    while finest < 2 && finest + 1 < sizes.len() && sizes[finest + 1] >= FINEST_SIDE && sp0 * (2u32 << finest) as f32 <= p.width {
-        finest += 1;
+    if dt.is_some() {
+        // A refinement window (finer than the whole run): no level finer
+        // than the smallest valleys is simulated, however many that skips,
+        // and none at all when the whole run's grid is already that fine.
+        // On a level finer than the valleys' width each river is cut one
+        // sample wide, along the steepest of eight ways down the smooth
+        // enlarged relief: grooves of one block running straight across
+        // the slopes.
+        while finest < sizes.len() && sp0 * (2u32 << finest) as f32 <= p.width {
+            finest += 1;
+        }
+    } else {
+        while finest < 2 && finest + 1 < sizes.len() && sizes[finest + 1] >= FINEST_SIDE && sp0 * (2u32 << finest) as f32 <= p.width {
+            finest += 1;
+        }
     }
     if finest >= sizes.len() {
         let z = vec![0.0; n * n];

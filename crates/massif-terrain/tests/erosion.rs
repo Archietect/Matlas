@@ -834,3 +834,50 @@ fn written_water_never_stands_over_a_lower_dry_column() {
     // sample's while its ground lies between samples, lower on a slope.
     assert!(worst <= 2.0, "water stands {worst} blocks over a dry column beside it");
 }
+
+/// The same crop of a terrain of 16,384 blocks made at 8K (a sample every
+/// 2 blocks, shown doubled) and at 16K (a sample a block), side by side, the
+/// simulations run whole at 4096 and refined as Apply does:
+/// `MASSIF_PROOF_GRAPH=<.terrain.json> MASSIF_EROSION_RENDERS=<dir> cargo
+/// test --release -p massif-terrain --test erosion -- --ignored
+/// --nocapture resolution_proof` (`MASSIF_PROOF_AT=x,z` the crop's centre
+/// in fractions of the side, `MASSIF_PROOF_SIDE` its side in blocks).
+#[test]
+#[ignore]
+fn resolution_proof() {
+    let (Ok(path), Ok(dir)) = (std::env::var("MASSIF_PROOF_GRAPH"), std::env::var("MASSIF_EROSION_RENDERS")) else { return };
+    let dir = std::path::PathBuf::from(dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut g = graph(&std::fs::read_to_string(path).unwrap());
+    g.terrain.size = None;
+    let c = compiled(&g, 16384, 4096);
+    for n in &c.nodes {
+        if matches!(n.spec.kernel, massif_terrain::registry::Kernel::Global { .. }) {
+            println!("  simulation {} ({}): {}", n.id, n.spec.id, if n.spec.refine.is_some() { "refined" } else { "enlarged" });
+        }
+    }
+    let e = engine(false);
+    let out = c.output("height").unwrap();
+    let sea = c.space.sea_level;
+    let over = e.region(&c, out, 5, c.space.whole(5), &never).unwrap();
+    write(&dir.join("proof-overview.png"), &shade(&over, sea, None), over.rect.w, over.rect.h);
+    let at: Vec<f64> = std::env::var("MASSIF_PROOF_AT").ok().map(|s| s.split(',').filter_map(|v| v.trim().parse().ok()).collect()).unwrap_or(vec![0.5, 0.5]);
+    let side: u32 = std::env::var("MASSIF_PROOF_SIDE").ok().and_then(|s| s.parse().ok()).unwrap_or(768);
+    let (x0, z0) = (((at[0] * 16384.0) as i32 - side as i32 / 2) & !1, ((at[1] * 16384.0) as i32 - side as i32 / 2) & !1);
+    let t0 = Instant::now();
+    let fine = e.region(&c, out, 0, massif_terrain::space::Rect::new(x0, z0, side, side), &never).unwrap();
+    let t_fine = t0.elapsed().as_secs_f64();
+    let t0 = Instant::now();
+    let half = e.region(&c, out, 1, massif_terrain::space::Rect::new(x0 / 2, z0 / 2, side / 2, side / 2), &never).unwrap();
+    let t_half = t0.elapsed().as_secs_f64();
+    // 8K doubled to the blocks, sample for sample.
+    let n = side as usize;
+    let doubled = Grid::new(0, fine.rect, (0..n * n).map(|k| half.data[(k / n / 2) * (n / 2) + (k % n) / 2]).collect());
+    // Sharpness: the mean change of slope from a block to the next.
+    let curv = |g: &Grid| (1..n - 1).flat_map(|z| (1..n - 1).map(move |x| (z, x))).map(|(z, x)| (g.data[z * n + x + 1] + g.data[z * n + x - 1] + g.data[(z + 1) * n + x] + g.data[(z - 1) * n + x] - 4.0 * g.data[z * n + x]).abs() as f64).sum::<f64>() / ((n - 2) * (n - 2)) as f64;
+    let (p8, p16) = (shade(&doubled, sea, None), shade(&fine, sea, None));
+    write(&dir.join("proof-8k.png"), &p8, side, side);
+    write(&dir.join("proof-16k.png"), &p16, side, side);
+    sheet(&dir.join("proof-8k-16k.png"), &[p8, p16], side, 2);
+    println!("crop {side}² blocks at ({x0}, {z0}): 8K {t_half:.1} s, 16K {t_fine:.1} s; mean |Laplacian| 8K {:.3}, 16K {:.3}", curv(&doubled), curv(&fine));
+}
