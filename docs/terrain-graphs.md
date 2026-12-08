@@ -512,7 +512,14 @@ builds a graph into a world.
   the selected nodes go, and what they fed is wired from what fed them, by
   their first wired input, when what it carries fits.
 - **Arrange**: the grid button lays the selected nodes (or all) out in
-  columns, from their sources to their output; a node's menu also aligns
+  layers from their sources on the left to their output on the right, each
+  node spaced by its real size so that none overlaps another, the order in
+  each layer the one where the fewest wires cross, each node drawn toward
+  what it is wired to. A frame is laid out as a block: its nodes inside
+  it, the frame fitted round them, placed whole among the rest; a folded
+  frame moves as one piece. Nodes wired to nothing wait in rows under the
+  rest. With nodes selected only they move; it is one step to undo. A
+  node's menu also aligns
   the selected nodes' left edges or tops, and spaces them evenly.
 - **Zoom and move**: a mouse wheel or a pinch zooms around the pointer,
   from far enough out to see a big graph whole to close enough to read a

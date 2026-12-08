@@ -1,0 +1,3 @@
+**Arrange lays the graph out in layers**
+
+The Generator Graph's Arrange button lays the nodes out from their sources on the left to the output on the right, in layers, rather than in columns by depth. Each node is spaced by its real size, so none overlaps another; the order within each layer is the one where the fewest wires cross, and each node sits level with what it is wired to. Frames such as a "Misty Mountains" group are laid out as blocks, their nodes inside them and the frame fitted round them, instead of being torn apart. Nodes wired to nothing are set aside in rows under the rest, a selection is arranged without moving the other nodes, and the whole arrangement is one step to undo.

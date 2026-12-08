@@ -2400,7 +2400,7 @@ fn header_commands(p: &mut TerrainPanel, ui: &mut Ui) {
         p.layout.no_snap = snap;
         p.dirty_layout();
     }
-    if icon_button(ui, Icon::LayoutGrid, t!("Arrange the selected nodes, or all, in columns"), editable && !p.graph.nodes.is_empty()) {
+    if icon_button(ui, Icon::LayoutGrid, t!("Arrange the selected nodes, or all, from the sources to the output"), editable && !p.graph.nodes.is_empty()) {
         p.arrange();
     }
     if icon_button(ui, Icon::Frame, t!("Frame the selected nodes (⌘J)"), editable && !p.selected.is_empty()) {

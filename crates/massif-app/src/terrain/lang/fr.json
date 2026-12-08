@@ -428,7 +428,7 @@
   "Align tops": "Aligner en haut",
   "An empty composite: add nodes, and wire them from its inputs to its outputs.": "Un composite vide : ajoutez des nodes et reliez-les de ses entrées à ses sorties.",
   "Arrange": "Ranger",
-  "Arrange the selected nodes, or all, in columns": "Ranger les nodes sélectionnés, ou tous, en colonnes",
+  "Arrange the selected nodes, or all, from the sources to the output": "Ranger les nodes sélectionnés, ou tous, des sources à la sortie",
   "Bypass": "Contourner",
   "Bypassed": "Contourné",
   "Cancel": "Annuler",

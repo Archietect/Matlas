@@ -120,6 +120,144 @@ impl eframe::App for PanelApp {
     }
 }
 
+/// The arrangement before 1.4.2's, in columns by depth, to compare with.
+fn arrange_in_columns(p: &mut super::TerrainPanel) {
+    use massif_terrain::model::Source;
+    use std::collections::BTreeMap;
+    let ids: Vec<String> = p.graph.nodes.keys().cloned().collect();
+    let origin = ids.iter().map(|id| p.pos(id)).fold([f32::MAX; 2], |a, q| [a[0].min(q[0]), a[1].min(q[1])]);
+    fn depth_of(g: &Graph, id: &str, memo: &mut BTreeMap<String, usize>, guard: usize) -> usize {
+        if let Some(d) = memo.get(id) {
+            return *d;
+        }
+        let d = if guard > 64 { 0 } else { g.nodes.get(id).map_or(0, |n| n.inputs.values().map(|s| depth_of(g, Source::parse(s).node, memo, guard + 1) + 1).max().unwrap_or(0)) };
+        memo.insert(id.to_owned(), d);
+        d
+    }
+    let mut depth = BTreeMap::new();
+    let mut cols: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for id in &ids {
+        cols.entry(depth_of(&p.graph, id, &mut depth, 0)).or_default().push(id.clone());
+    }
+    for col in cols.values_mut() {
+        col.sort_by(|a, b| p.pos(a)[1].total_cmp(&p.pos(b)[1]));
+    }
+    let mut place = Vec::new();
+    let mut x = origin[0];
+    for col in cols.values() {
+        let w = col.iter().map(|id| super::canvas::node_size(p, id).x).fold(0.0, f32::max);
+        let mut y = origin[1];
+        for id in col {
+            place.push((id.clone(), [x, y]));
+            y += super::canvas::node_size(p, id).y + 36.0;
+        }
+        x += w + 72.0;
+    }
+    let g = p.edit();
+    for (id, pos) in place {
+        if let Some(u) = g.ui.get_mut(&id) {
+            u.pos = pos;
+        }
+    }
+    p.end_edit();
+}
+
+/// Crossing wires and overlapping pieces of the graph as it is drawn.
+fn graph_readability(p: &super::TerrainPanel) -> (usize, usize) {
+    use std::collections::BTreeMap;
+    let ids: Vec<String> = p.graph.nodes.keys().cloned().collect();
+    let index: BTreeMap<&str, usize> = ids.iter().enumerate().map(|(k, id)| (id.as_str(), k)).collect();
+    let nodes: Vec<([f32; 2], [f32; 2], Option<String>)> = ids.iter().map(|id| {
+        let s = super::canvas::node_size(p, id);
+        (p.pos(id), [s.x, s.y], p.frame_of(id))
+    }).collect();
+    let mut wires = Vec::new();
+    for (to, n) in &p.graph.nodes {
+        for src in n.inputs.values() {
+            if let Some(&a) = index.get(massif_terrain::model::Source::parse(src).node) {
+                wires.push((a, index[to.as_str()]));
+            }
+        }
+    }
+    let frames = p.graph.frames.keys().filter(|f| !p.frame_hidden(f)).map(|f| (f.clone(), (p.frame_rect(f), p.frame_tree(f)))).collect();
+    super::arrange::measure(&nodes, &wires, &frames)
+}
+
+/// Arrange lays a big graph out in layers, its frames as blocks: no piece
+/// overlaps another, fewer wires cross than in columns, a selection moves
+/// alone, and one undo puts it all back. MASSIF_SNAPSHOT_DIR renders each
+/// graph as loaded, arranged in columns as before, and arranged now.
+#[test]
+fn arranging_lays_out_in_layers() {
+    let engine = Arc::new(Engine::new(Default::default()));
+    let dir = snapshot_dir();
+    let scrambled = |mut g: Graph| {
+        let mut seed = 7u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f32 / (1u64 << 31) as f32
+        };
+        for u in g.ui.values_mut() {
+            u.pos = [(next() * 3600.0 / 12.0).round() * 12.0, (next() * 2400.0 / 12.0).round() * 12.0];
+        }
+        g
+    };
+    let cases = [("showcase", example("showcase-a-z.terrain")), ("golden", example("golden-scene.terrain")), ("showcase-scrambled", scrambled(example("showcase-a-z.terrain")))];
+    for (name, graph) in cases {
+        let loaded = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+        let mut old = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+        arrange_in_columns(&mut old);
+        let mut new = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+        let t0 = std::time::Instant::now();
+        new.arrange();
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let (a, b, c) = (graph_readability(&loaded), graph_readability(&old), graph_readability(&new));
+        eprintln!("{name} ({} nodes, {} frames): crossings / overlaps as loaded {a:?}, in columns {b:?}, arranged {c:?} in {ms:.1} ms", graph.nodes.len(), graph.frames.len());
+        assert_eq!(c.1, 0, "{name}: nothing overlaps");
+        assert!(c.0 <= b.0, "{name}: fewer crossings than in columns");
+        // Every node stays in its frames, each frame round its nodes.
+        for (f, fr) in &new.graph.frames {
+            if new.frame_hidden(f) {
+                continue;
+            }
+            let r = new.frame_rect(f);
+            for m in &fr.members {
+                let q = new.pos(m);
+                assert!(q[0] >= r[0] && q[1] >= r[1] && q[0] <= r[0] + r[2] && q[1] <= r[1] + r[3], "{name}: {m} in {f}");
+            }
+        }
+        // One step to undo.
+        new.undo();
+        assert!(graph.nodes.keys().all(|id| new.pos(id) == loaded.pos(id)), "{name}: one undo");
+        if let Some(dir) = &dir {
+            for (tag, panel) in [("loaded", loaded), ("columns", old), ("layers", {
+                let mut p = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+                p.arrange();
+                p
+            })] {
+                let mut panel = panel;
+                panel.split = 0.08;
+                panel.frame_all_pending = true;
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1800.0, 1100.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+                h.run_steps(8);
+                h.render().unwrap().save(dir.join(format!("arrange-{name}-{tag}.png"))).unwrap();
+            }
+        }
+    }
+    // A selection moves alone.
+    let graph = example("showcase-a-z.terrain");
+    let mut p = super::TerrainPanel::with_graph(engine, graph.clone());
+    let chosen: Vec<String> = graph.nodes.keys().take(6).cloned().collect();
+    p.selected = chosen.clone();
+    let before: Vec<[f32; 2]> = graph.nodes.keys().map(|id| p.pos(id)).collect();
+    p.arrange();
+    for (id, was) in graph.nodes.keys().zip(before) {
+        if !chosen.contains(id) {
+            assert_eq!(p.pos(id), was, "{id} stays");
+        }
+    }
+}
+
 /// The viewer in 3D draws the generator's output as the graph's viewport
 /// does: sky or a dark backdrop, soft light, clouds and sea, light and
 /// dark.

@@ -15,6 +15,7 @@ pub mod edit;
 pub mod eval;
 pub mod library;
 pub mod panel;
+pub mod arrange;
 pub mod place;
 pub mod region;
 pub mod props;

@@ -6,7 +6,7 @@
 use super::panel::{TerrainPanel, base_kind};
 use massif_terrain::format::Op;
 use massif_terrain::lower::component;
-use massif_terrain::model::{Component, Frame, Graph, Node, NodeUi, Source, is_component_type};
+use massif_terrain::model::{Component, Frame, Node, NodeUi, Source, is_component_type};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -681,56 +681,67 @@ impl TerrainPanel {
         self.end_edit();
     }
 
-    /// Lays the selected nodes (or all) out in columns by depth, from their
-    /// sources to the output, where the first of them stood.
+    /// Lays the selected nodes (or all) out in layers from their sources
+    /// on the left to the output on the right ([`super::arrange`]): each
+    /// frame as a block holding its nodes, the order with the fewest
+    /// crossings, nothing overlapping; where the first of them stood, in one
+    /// step to undo.
     pub fn arrange(&mut self) {
-        let ids: Vec<String> = if self.selected.len() > 1 { self.selected.clone() } else { self.graph.nodes.keys().cloned().collect() };
-        let set: BTreeSet<&String> = ids.iter().collect();
+        let ids: Vec<String> = if self.selected.len() > 1 { self.selected.iter().filter(|id| self.graph.nodes.contains_key(*id)).cloned().collect() } else { self.graph.nodes.keys().cloned().collect() };
         if ids.is_empty() {
             return;
         }
+        let set: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
         let origin = ids.iter().map(|id| self.pos(id)).fold([f32::MAX; 2], |a, p| [a[0].min(p[0]), a[1].min(p[1])]);
-        let mut sub = Graph::default();
-        for id in &ids {
-            let mut n = self.graph.nodes[id].clone();
-            n.inputs.retain(|_, s| set.contains(&Source::parse(s).node.to_owned()));
-            sub.nodes.insert(id.clone(), n);
-        }
-        let mut depth: BTreeMap<String, usize> = BTreeMap::new();
-        fn depth_of(g: &Graph, id: &str, memo: &mut BTreeMap<String, usize>, guard: usize) -> usize {
-            if let Some(d) = memo.get(id) {
-                return *d;
+        // The frames holding any of them, shown (a folded frame moves as one
+        // piece with the frames inside it).
+        let mut frames: BTreeMap<String, super::arrange::FrameIn> = BTreeMap::new();
+        for fid in self.graph.frames.keys() {
+            if self.frame_hidden(fid) || !self.frame_nodes(fid).iter().any(|m| set.contains(m.as_str())) {
+                continue;
             }
-            let d = if guard > 64 { 0 } else { g.nodes.get(id).map_or(0, |n| n.inputs.values().map(|s| depth_of(g, Source::parse(s).node, memo, guard + 1) + 1).max().unwrap_or(0)) };
-            memo.insert(id.to_owned(), d);
-            d
+            let f = &self.graph.frames[fid];
+            frames.insert(fid.clone(), super::arrange::FrameIn { parent: f.parent.clone(), folded: f.collapsed.then(|| self.frame_rect(fid)) });
         }
-        for id in &ids {
-            depth_of(&sub, id, &mut depth, 0);
-        }
-        // Columns by depth, each node in the order of what it feeds.
-        let mut cols: BTreeMap<usize, Vec<String>> = BTreeMap::new();
-        for id in &ids {
-            cols.entry(depth[id]).or_default().push(id.clone());
-        }
-        for col in cols.values_mut() {
-            col.sort_by(|a, b| self.pos(a)[1].total_cmp(&self.pos(b)[1]));
-        }
-        let mut place = Vec::new();
-        let mut x = origin[0];
-        for col in cols.values() {
-            let w = col.iter().map(|id| super::canvas::node_size(self, id).x).fold(0.0, f32::max);
-            let mut y = origin[1];
-            for id in col {
-                place.push((id.clone(), [x, y]));
-                y += super::canvas::node_size(self, id).y + GRID * 3.0;
+        let innermost = |id: &str| {
+            let mut at = self.frame_of(id);
+            for _ in 0..64 {
+                match at {
+                    Some(f) if frames.contains_key(&f) => return Some(f),
+                    Some(f) => at = self.graph.frames.get(&f).and_then(|x| x.parent.clone()),
+                    None => return None,
+                }
             }
-            x += w + GRID * 6.0;
+            None
+        };
+        let nodes: Vec<super::arrange::NodeIn> = ids
+            .iter()
+            .map(|id| {
+                let s = super::canvas::node_size(self, id);
+                super::arrange::NodeIn { id: id.clone(), size: [s.x, s.y], pos: self.pos(id), frame: innermost(id) }
+            })
+            .collect();
+        let index: BTreeMap<&str, usize> = ids.iter().enumerate().map(|(k, id)| (id.as_str(), k)).collect();
+        let mut wires = Vec::new();
+        for (to, n) in &self.graph.nodes {
+            for src in n.inputs.values() {
+                if let (Some(&a), Some(&b)) = (index.get(Source::parse(src).node), index.get(to.as_str())) {
+                    wires.push((a, b));
+                }
+            }
         }
+        let out = super::arrange::layout(&super::arrange::Input { nodes, frames, wires });
+        let snap = |v: f32| (v / GRID).round() * GRID;
         let g = self.edit();
-        for (id, pos) in place {
-            if let Some(u) = g.ui.get_mut(&id) {
-                u.pos = [(pos[0] / GRID).round() * GRID, (pos[1] / GRID).round() * GRID];
+        for (id, pos) in ids.iter().zip(&out.pos) {
+            if let Some(u) = g.ui.get_mut(id) {
+                u.pos = [snap(origin[0] + pos[0]), snap(origin[1] + pos[1])];
+            }
+        }
+        // A frame keeping its own size is given the one it takes now.
+        for (fid, r) in &out.frames {
+            if let Some(f) = g.frames.get_mut(fid) {
+                f.rect = [origin[0] + r[0], origin[1] + r[1], r[2], r[3]];
             }
         }
         self.end_edit();
