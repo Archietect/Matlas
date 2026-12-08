@@ -131,13 +131,34 @@ pub fn protected(areas: &[Arc<massif_core::areas::GraphArea>], but: u32) -> Opti
     out
 }
 
+/// How far round a placed building or wall Apply's land fades into the
+/// land kept under it.
+pub const SETTLEMENT_FADE: u32 = 6;
+
+/// The weights Apply keeps the land of: the protected areas but `but`,
+/// and the villages' buildings and walls (a locked village whole), each
+/// with a fade of [`SETTLEMENT_FADE`] blocks round it.
+pub fn kept(doc: &Document, but: u32) -> Option<massif_core::areas::Weights> {
+    let dim = doc.dimension();
+    let areas = protected(&dim.areas, but);
+    let fade = SETTLEMENT_FADE as i32;
+    let built = dim.settlements.coverage(fade).map(|c| massif_core::areas::Weights::of(&c, SETTLEMENT_FADE, massif_core::areas::Falloff::Smooth));
+    match (areas, built) {
+        (Some(a), Some(b)) => {
+            let lets = massif_core::areas::Weights::everywhere().without(&a).without(&b);
+            Some(massif_core::areas::Weights::everywhere().without(&lets))
+        }
+        (a, b) => a.or(b),
+    }
+}
+
 /// The weights area `id` of `doc`'s map writes with: its own, less the
-/// protected areas.
+/// protected areas and what the villages keep.
 pub fn area_weights(doc: &Document, id: u32) -> Option<massif_core::areas::Weights> {
     let areas = &doc.dimension().areas;
     let area = areas.iter().find(|a| a.id == id)?;
     let w = area.weights();
-    Some(match protected(areas, id) {
+    Some(match kept(doc, id) {
         Some(p) => w.without(&p),
         None => w,
     })
@@ -299,7 +320,7 @@ impl Applying {
                 // whole sooner.
                 Some((id, if eroded { weights.boosted(ERODED_REACH) } else { weights }))
             }
-            None => protected(&doc.dimension().areas, 0).map(|p| (0, massif_core::areas::Weights::everywhere().without(&p))),
+            None => kept(doc, 0).map(|p| (0, massif_core::areas::Weights::everywhere().without(&p))),
         };
         let folder = doc.path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         let cancel = Arc::new(AtomicBool::new(false));

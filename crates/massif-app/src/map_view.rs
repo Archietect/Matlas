@@ -1770,6 +1770,12 @@ impl MapView {
                 if !secondary {
                     self.spawn_drag = Some((bx, bz));
                 }
+            } else if crate::settlements_ui::is_settle(tools.tool) {
+                // Villages, buildings, walls: drawn, placed, picked.
+                if let Some(p) = pointer {
+                    let screen = |a: f64, b: f64| self.to_screen(canvas, a, b);
+                    *feedback = crate::settlements_ui::press(doc, tools, (x, z), p, &screen, modifiers.shift || modifiers.command, secondary).or(feedback.take());
+                }
             } else if tools.tool.is_select() {
                 let op = crate::select::combine_of(modifiers, secondary, tools.select_mode);
                 self.select.begin(tools.tool, (x, z), op, secondary, &tools.brush);
@@ -1856,6 +1862,21 @@ impl MapView {
             } else {
                 *feedback = crate::building_tool::release(doc, tools).or(feedback.take());
             }
+        }
+        // A gesture of the Village, Building or Selection tool follows the
+        // pointer; let go, it draws, moves, turns or spreads.
+        if crate::settlements_ui::dragging(tools) {
+            if down[0] && crate::settlements_ui::is_settle(tools.tool) {
+                if let Some(at) = world_pointer {
+                    crate::settlements_ui::drag(tools, at);
+                }
+                ui.ctx().request_repaint();
+            } else {
+                *feedback = crate::settlements_ui::release(doc, tools).or(feedback.take());
+            }
+        }
+        if response.hovered() && crate::settlements_ui::is_settle(tools.tool) {
+            *feedback = crate::settlements_ui::keys(ui.ctx(), doc, tools, world_pointer).or(feedback.take());
         }
         // A drag of the Structures tool follows the pointer; let go, it
         // places, moves or resizes.
@@ -2429,6 +2450,11 @@ impl MapView {
             self.river_bar(ui, &painter, canvas, response.id, doc, tools, feedback);
         } else {
             self.river_bar = None;
+        }
+        if crate::settlements_ui::is_settle(tools.tool) || !doc.dimension().settlements.is_empty() {
+            let screen = |a: f64, b: f64| self.to_screen(canvas, a, b);
+            let hover = pointer.filter(|_| response.hovered()).map(|p| self.to_world(canvas, p));
+            crate::settlements_ui::draw(ui, &painter, &screen, hover, doc, tools);
         }
         if tools.tool == Tool::Building {
             let screen = |q: (f32, f32)| self.to_screen(canvas, q.0 as f64, q.1 as f64);

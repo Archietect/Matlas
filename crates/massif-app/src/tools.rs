@@ -152,6 +152,13 @@ pub enum Tool {
     /// tool: a click sets it, the marker dragged moves it.
     Spawn,
     Pan,
+    /// Villages drawn on the map, with their districts (1.6, a preview).
+    VillagePlan,
+    /// Buildings placed one by one, and walls along a line.
+    BuildingPlace,
+    /// Villages, districts, buildings and walls picked: moved, turned,
+    /// spread, copied, deleted.
+    Selection,
 }
 
 /// The names of the groups of tools the WorldPainter tour points at.
@@ -160,7 +167,7 @@ pub const SELECT_GROUP: &str = tn!("Select");
 pub const WATER_GROUP: &str = tn!("Water");
 
 impl Tool {
-    pub const GROUPS: [(&'static str, Icon, &'static [Tool]); 8] = [
+    pub const GROUPS: [(&'static str, Icon, &'static [Tool]); 9] = [
         (
             SCULPT_GROUP,
             Icon::Mountain,
@@ -176,7 +183,8 @@ impl Tool {
         (WATER_GROUP, Icon::Droplet, &[Tool::Water, Tool::Flood, Tool::River, Tool::Stream]),
         (tn!("Underground"), Icon::Pickaxe, &[Tool::Layer, Tool::Caves, Tool::CaveBiome]),
         (tn!("Levels"), Icon::Layers, &[Tool::StampSlab, Tool::EraseSlab]),
-        (tn!("Navigate"), Icon::Compass, &[Tool::Pan, Tool::Eyedropper, Tool::Measure, Tool::TravelRange, Tool::Spawn]),
+        (tn!("Villages"), Icon::Castle, &[Tool::VillagePlan, Tool::BuildingPlace]),
+        (tn!("Navigate"), Icon::Compass, &[Tool::Pan, Tool::Selection, Tool::Eyedropper, Tool::Measure, Tool::TravelRange, Tool::Spawn]),
     ];
 
     /// Tools new in this version: the Tools panel marks them until they
@@ -205,7 +213,10 @@ impl Tool {
             Tool::Layer => tr!("Layer"),
             Tool::Combined => tr!("Combined layer"),
             Tool::Structure => tr!("Structures"),
-            Tool::Building => tr!("Building"),
+            Tool::Building => tr!("Pack building"),
+            Tool::VillagePlan => tr!("Village"),
+            Tool::BuildingPlace => tr!("Building"),
+            Tool::Selection => tr!("Selection"),
             Tool::Village => tr!("Village brush"),
             Tool::AutoBiome => tr!("Auto biome"),
             Tool::AutoPaint => tr!("Auto paint"),
@@ -253,6 +264,9 @@ impl Tool {
             Tool::Combined => Icon::Combine,
             Tool::Structure => Icon::Castle,
             Tool::Building => Icon::SquareMousePointer,
+            Tool::VillagePlan => Icon::Castle,
+            Tool::BuildingPlace => Icon::House,
+            Tool::Selection => Icon::MousePointer2,
             Tool::Village => Icon::House,
             Tool::AutoBiome => Icon::Earth,
             Tool::AutoPaint => Icon::WandSparkles,
@@ -364,11 +378,14 @@ impl Tool {
             Tool::Measure => tr!("Measure distances, heights and slopes along a line, or the area, volume and cover of a part of the map."),
             Tool::Spawn => tr!("Click where players appear in the world: the spawn point goes there, on the ground. Drag it to move it."),
             Tool::Pan => tr!("Move the map (also: middle button, Space)."),
+            Tool::VillagePlan => tr!("Draw a village on the map, then its districts; its buildings and districts are listed in Tool Settings. A preview: the buildings' blocks are placeholders."),
+            Tool::BuildingPlace => tr!("Place a building with a click (R turns it), of a type or a random type of a list, or draw a wall along a line."),
+            Tool::Selection => tr!("Select buildings, walls and villages: one, Shift for more, a box. Move, turn and spread them with the box; copy, paste, delete."),
         }
     }
 
     pub const fn uses_brush(self) -> bool {
-        !matches!(self, Tool::Eyedropper | Tool::Measure | Tool::TravelRange | Tool::Spawn | Tool::Flood | Tool::Pan | Tool::River | Tool::Road | Tool::SelectRect | Tool::SelectEllipse | Tool::SelectLasso | Tool::Structure | Tool::Building | Tool::Village)
+        !matches!(self, Tool::Eyedropper | Tool::Measure | Tool::TravelRange | Tool::Spawn | Tool::Flood | Tool::Pan | Tool::River | Tool::Road | Tool::SelectRect | Tool::SelectEllipse | Tool::SelectLasso | Tool::Structure | Tool::Building | Tool::Village | Tool::VillagePlan | Tool::BuildingPlace | Tool::Selection)
     }
 
     /// The tools that draw the selection.
@@ -411,7 +428,7 @@ impl Tool {
             Tool::Smooth3d => Use3d::Smooth,
             Tool::PaintTerrain => Use3d::Paint,
             Tool::Eyedropper | Tool::Measure | Tool::TravelRange | Tool::Spawn | Tool::Flood | Tool::Structure | Tool::Village => Use3d::Click,
-            Tool::Building => Use3d::MapOnly,
+            Tool::Building | Tool::VillagePlan | Tool::BuildingPlace | Tool::Selection => Use3d::MapOnly,
             Tool::Pan | Tool::Road | Tool::River | Tool::Annotate | Tool::SelectRect | Tool::SelectEllipse | Tool::SelectLasso | Tool::SelectBrush => Use3d::MapOnly,
             Tool::Smooth
             | Tool::Flatten
@@ -824,6 +841,8 @@ pub struct ToolState {
     /// The Building tool: the building selected, a move under way.
     #[serde(skip)]
     pub building: crate::building_tool::BuildingState,
+    /// The Village, Building and Selection tools (1.6).
+    pub settle: crate::settlements_ui::SettleState,
 }
 
 /// The 3D Sculpt editor's own settings. It works with the tool of the
@@ -1566,6 +1585,7 @@ impl Default for ToolState {
             open_library: None,
             show_terrain: false,
             building: Default::default(),
+            settle: Default::default(),
         }
     }
 }
@@ -2324,7 +2344,7 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
                     massif_core::voxel::sculpt(&mut edit, brush, [x, y, z], strength, mode);
                 }
             }
-            Tool::Eyedropper | Tool::Measure | Tool::TravelRange | Tool::Spawn | Tool::Flood | Tool::Pan | Tool::River | Tool::Road | Tool::SelectRect | Tool::SelectEllipse | Tool::SelectLasso | Tool::SelectBrush | Tool::Structure | Tool::Building | Tool::Village => {}
+            Tool::Eyedropper | Tool::Measure | Tool::TravelRange | Tool::Spawn | Tool::Flood | Tool::Pan | Tool::River | Tool::Road | Tool::SelectRect | Tool::SelectEllipse | Tool::SelectLasso | Tool::SelectBrush | Tool::Structure | Tool::Building | Tool::Village | Tool::VillagePlan | Tool::BuildingPlace | Tool::Selection => {}
         }
     }
     if let (Some(rect), Some(defs)) = (dabbed, &streams) {
@@ -3224,7 +3244,7 @@ pub fn click(doc: &mut Document, tools: &mut ToolState, x: i32, z: i32, inverse:
             set_spawn(doc, x, z)
         }
         Tool::Structure => crate::structure_tool::click(doc, tools, x, z, inverse),
-        Tool::Building => None,
+        Tool::Building | Tool::VillagePlan | Tool::BuildingPlace | Tool::Selection => None,
         Tool::Village => crate::structure_tool::village_click(doc, tools, x, z),
         // Flood's own button, the right one: a block lower (Shift: drained
         // whole).
@@ -4872,7 +4892,7 @@ mod tests {
         for (_, _, list) in Tool::GROUPS {
             for &tool in list {
                 // What draws on the map only: its selections, points, marks.
-                let map_only = matches!(tool, Tool::Pan | Tool::Road | Tool::River | Tool::Annotate | Tool::Building) || tool.is_select();
+                let map_only = matches!(tool, Tool::Pan | Tool::Road | Tool::River | Tool::Annotate | Tool::Building | Tool::VillagePlan | Tool::BuildingPlace | Tool::Selection) || tool.is_select();
                 assert_eq!(tool.in_3d() == Use3d::MapOnly, map_only, "{tool:?}");
             }
         }

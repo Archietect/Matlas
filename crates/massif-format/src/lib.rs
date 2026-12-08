@@ -166,6 +166,10 @@ struct DimDoc {
     /// Id of the `AREA` section holding the graph areas, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     areas: Option<u32>,
+    /// Its villages, districts, buildings and walls (1.6 on), kept in the
+    /// metadata: a few numbers each.
+    #[serde(default, skip_serializing_if = "massif_core::settlements::Settlements::is_empty")]
+    settlements: massif_core::settlements::Settlements,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -375,6 +379,7 @@ impl Layout {
                 caves: dim.caves.to_vec(),
                 structures,
                 areas,
+                settlements: (*dim.settlements).clone(),
             });
         }
         Ok(dims)
@@ -963,6 +968,9 @@ fn read_dims(parsed: &Parsed, docs: &[DimDoc], frames: &mut Frames, keep: bool) 
             };
             dimension.areas = massif_core::areas::decode(raw).map_err(FormatError::Corrupt)?;
         }
+        if !dim.settlements.is_empty() {
+            dimension.settlements = std::sync::Arc::new(dim.settlements.clone());
+        }
         dims.push(dimension);
     }
     if dims.is_empty() {
@@ -1218,6 +1226,7 @@ pub(crate) mod tests {
             source: massif_core::structures::StructureSource::User,
             recipe: None,
             ground: Vec::new(),
+            owner: None,
         };
         hut.finish();
         hist.edit(&mut world, 0).structures_mut().push(std::sync::Arc::new(hut));
@@ -1336,6 +1345,27 @@ pub(crate) mod tests {
         assert_eq!(back.dims[0].caves, world.dims[0].caves);
         let mut ground = back.dims[0].ground().clone();
         assert_eq!(ground.tile_mut(pos).unwrap().caves.get(5), 1);
+    }
+
+    /// A dimension's villages and buildings are saved with it; a map
+    /// without any is written as before.
+    #[test]
+    fn settlements_round_trip() {
+        use massif_core::settlements::*;
+        let mut world = sample_world();
+        let plain = to_bytes(&mut world);
+        assert!(!String::from_utf8_lossy(&plain).contains("\"settlements\""), "nothing written for no village");
+        let mut s = Settlements::default();
+        let id = s.take_id();
+        s.villages.push(Village { id, name: "Northbrook".into(), outline: vec![[0, 0], [40, 0], [40, 40], [0, 40]], districts: Vec::new(), pack: None, seed: 3, locked: true });
+        let b = s.take_id();
+        s.buildings.push(Building::new(b, [4, 64, 4], BuildingSource::Architecture { pack: "preview".into(), style: "House".into() }));
+        s.settle(b);
+        world.dims[0].settlements = std::sync::Arc::new(s);
+        let bytes = to_bytes(&mut world);
+        let back = read(&bytes).unwrap();
+        assert_eq!(back.dims[0].settlements, world.dims[0].settlements);
+        assert_eq!(back.dims[0].settlements.buildings[0].village, Some(id));
     }
 
     #[test]

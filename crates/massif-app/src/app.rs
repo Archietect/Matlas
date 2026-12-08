@@ -543,6 +543,8 @@ enum Dialog {
     Snowfall(Box<crate::snowfall_ui::SnowfallForm>),
     Populate(Box<crate::populate_ui::PopulateForm>),
     GrowTrees(Box<crate::grow_trees::GrowForm>),
+    /// The Building Designer, on one building of the map (1.6).
+    BuildingDesigner(Box<crate::settlements_ui::Designer>),
     /// The survival check of the whole map.
     Analysis(Box<crate::analysis::AnalysisView>),
     /// The ores the export lays.
@@ -6650,6 +6652,11 @@ impl MassifApp {
             self.tools.library_tab = tab;
             self.show_editor(EditorKind::AssetLibrary);
         }
+        if let Some(id) = self.tools.settle.open_designer.take()
+            && let Some(b) = self.doc.dimension().settlements.building(id)
+        {
+            self.dialog = Some(Dialog::BuildingDesigner(Box::new(crate::settlements_ui::Designer::new(b.clone()))));
+        }
         if std::mem::take(&mut self.tools.grow_trees) {
             self.dialog = Some(Dialog::GrowTrees(Box::new(crate::grow_trees::GrowForm::new())));
         }
@@ -7104,6 +7111,29 @@ impl MassifApp {
                 }
                 if keep {
                     self.dialog = Some(Dialog::Populate(form));
+                }
+            }
+            Dialog::BuildingDesigner(mut designer) => {
+                use crate::settlements_ui::DesignerAction;
+                let mut action = DesignerAction::Keep;
+                let response = modal(ctx, "building designer").show(ctx, |ui| {
+                    action = designer.ui(ui);
+                });
+                if response.should_close() {
+                    keep = false;
+                }
+                match action {
+                    DesignerAction::Keep => {}
+                    DesignerAction::Close => keep = false,
+                    DesignerAction::Apply => {
+                        keep = false;
+                        if let Some(note) = crate::settlements_ui::apply_designer(&mut self.doc, &designer) {
+                            self.tools.structure.rt.say(note);
+                        }
+                    }
+                }
+                if keep {
+                    self.dialog = Some(Dialog::BuildingDesigner(designer));
                 }
             }
             Dialog::GrowTrees(mut form) => {
@@ -10132,6 +10162,9 @@ mod map_legend_tests;
 #[cfg(test)]
 #[path = "structures_tests.rs"]
 mod structures_tests;
+#[cfg(test)]
+#[path = "settlements_tests.rs"]
+mod settlements_tests;
 #[cfg(test)]
 #[path = "populate_tests.rs"]
 mod populate_tests;

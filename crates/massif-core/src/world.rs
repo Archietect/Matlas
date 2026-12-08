@@ -168,6 +168,10 @@ pub struct Dimension {
     /// The parts of the map terrain graphs are applied to, and those kept
     /// from them (see [`crate::areas`]).
     pub areas: Vec<std::sync::Arc<crate::areas::GraphArea>>,
+    /// Its villages, their districts, buildings and walls (see
+    /// [`crate::settlements`]); their blocks are structures of
+    /// [`Dimension::structures`] each owns.
+    pub settlements: std::sync::Arc<crate::settlements::Settlements>,
     next_level_id: u32,
 }
 
@@ -184,6 +188,7 @@ impl Dimension {
             caves: Default::default(),
             structures: Vec::new(),
             areas: Vec::new(),
+            settlements: Default::default(),
             next_level_id: 1,
         }
     }
@@ -205,6 +210,7 @@ impl Dimension {
             caves: Default::default(),
             structures: Vec::new(),
             areas: Vec::new(),
+            settlements: Default::default(),
             next_level_id,
         }
     }
@@ -267,6 +273,7 @@ impl Dimension {
             caves: self.caves.clone(),
             structures: self.structures.clone(),
             areas: self.areas.clone(),
+            settlements: self.settlements.clone(),
             next_level_id: self.next_level_id,
         }
     }
@@ -283,6 +290,7 @@ impl Dimension {
             caves: self.caves.clone(),
             structures: self.structures.clone(),
             areas: self.areas.clone(),
+            settlements: self.settlements.clone(),
             next_level_id: self.next_level_id,
         }
     }
