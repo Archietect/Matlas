@@ -93,7 +93,9 @@ block) and **Seed**. Its gullies run down every flank and its relief is
 rugged at every scale, as if worn a little already. **Edges** eases it down
 before the terrain's edges (**Fall off**) or runs it on to them, cut as by
 a wall (**Walls**, for a piece of a larger land); **Drawn range**, the range
-that follows a line you draw, has the same setting. **Transform** then moves, turns, scales, stretches and
+that follows a line you draw, has the same setting (its version 2, the one
+new nodes get, blends the line's segments into each other where version 1
+drew straight seams across the flanks from each bend). **Transform** then moves, turns, scales, stretches and
 deforms a relief, at full detail, tile by tile (its first version worked at
 the simulations' resolution and stays for graphs made with it). **Combine**
 gathers any number of reliefs: connect **In 1**, and an empty **In 2**
@@ -408,8 +410,10 @@ one window per node. On an M4 a window of 2048² blocks takes about 0.8 s
 of Erosion, 3.4 s of Micro erosion and 1.8 s of Rock slide (35 s for a
 square of 2048 blocks straddling four windows of an 8192 map simulated at
 1024, with all three). Thermal erosion refines too: each window starts
-from the whole run's result and slides again at its own spacing, so slopes
-come to the Talus angle a block at a time (about 1 s a window of 2304²; an
+from the whole run's result and slides again at its own spacing for a few
+passes (at most 8: the whole run slid the large slopes, and more passes at a
+block smear a long smooth slope into streaks), so the window's own detail
+comes to the Talus angle (about 1 s a window of 2304²; an
 8192 map of a range and Thermal erosion applies in 19 s). Rivers and Lakes
 refine their water to the finer ground. The other simulations (Glaciers,
 Glacial valleys, Wind, Particle and Stream erosion before version 3) keep

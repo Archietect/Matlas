@@ -215,6 +215,15 @@ impl Curve {
     /// to the other, and this keeps what follows it from jumping too. The
     /// distance stays the true one. `soft` is in blocks.
     pub fn nearest_soft(&self, segments: &[Segment], x: f64, z: f64, reach: f64, soft: f64) -> Option<Near> {
+        self.nearest_blended(segments, x, z, reach, soft, false)
+    }
+
+    /// As [`Self::nearest_soft`], `tapered` easing each segment's weight to
+    /// nothing where it stops counting (four `soft` farther than the
+    /// nearest) rather than dropping it there: what is read along the line
+    /// then never steps, where the dropped weight drew straight seams out
+    /// from the line's bends.
+    pub fn nearest_blended(&self, segments: &[Segment], x: f64, z: f64, reach: f64, soft: f64, tapered: bool) -> Option<Near> {
         let project = |sg: &Segment| {
             let (dx, dz) = (sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]);
             let l2 = dx * dx + dz * dz;
@@ -235,7 +244,7 @@ impl Curve {
             if excess > 4.0 {
                 continue;
             }
-            let w = (-excess).exp();
+            let w = if tapered { ((-excess).exp() - (-4.0f64).exp()).max(0.0) } else { (-excess).exp() };
             let (a, b) = (self.pts[k], self.pts[k + 1]);
             let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
             let l = dx.hypot(dz).max(1e-9);

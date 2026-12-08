@@ -12734,6 +12734,366 @@
       "title": "Drawn range",
       "type": "object"
     },
+    "mountain.range@2": {
+      "additionalProperties": false,
+      "description": "A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Edges can ease the relief down before the terrain's edges. Combine with a coastline or a plain with Max, or Add with Base 0.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "@height": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Height”: each place takes the value it has there."
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "asymmetry": {
+              "default": 0.0,
+              "description": "Makes one flank wider and gentler, the other steeper: positive widens the left of the way the spine runs.",
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "title": "Asymmetry",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                -1.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "base": {
+              "default": 70.0,
+              "description": "The height of the ground at the mountains' feet, in blocks (0 to add them to another relief). Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -2048.0,
+              "title": "Base",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "detail": {
+              "default": 150.0,
+              "description": "The size of the largest relief on the slopes (ridges, gullies), in blocks. Usually 32 to 2000.",
+              "maximum": 8000.0,
+              "minimum": 16.0,
+              "title": "Detail size",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                32.0,
+                2000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "edges": {
+              "default": "walls",
+              "description": "Whether the relief eases down before the terrain's edges or runs on to them.",
+              "enum": [
+                "falloff",
+                "walls"
+              ],
+              "title": "Edges",
+              "x-options": [
+                {
+                  "help": "The relief eases down before the terrain's edges, as a range seen whole.",
+                  "label": "Fall off",
+                  "value": "falloff"
+                },
+                {
+                  "help": "The relief runs on to the edges, cut there as by a wall: for a piece of a larger land.",
+                  "label": "Walls",
+                  "value": "walls"
+                }
+              ],
+              "x-section": "main"
+            },
+            "height": {
+              "default": 230.0,
+              "description": "How high the summits rise over Base, in blocks (a Minecraft world stops at 320 unless a data pack raises it). Usually 0 to 600. A field connected to the input `@height` drives it place by place.",
+              "maximum": 4096.0,
+              "minimum": 0.0,
+              "title": "Height",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                600.0
+              ],
+              "x-unit": "blocks"
+            },
+            "peak_spacing": {
+              "default": 450.0,
+              "description": "How far apart the summits stand along the crest, in blocks. Usually 100 to 4000.",
+              "maximum": 16000.0,
+              "minimum": 32.0,
+              "title": "Peak spacing",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                100.0,
+                4000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "profile": {
+              "default": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.25,
+                  0.14
+                ],
+                [
+                  0.6,
+                  0.62
+                ],
+                [
+                  1.0,
+                  1.0
+                ]
+              ],
+              "description": "The shape of the flanks, from the foot (left) to the crest (right).",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "minItems": 2,
+              "title": "Profile",
+              "type": "array",
+              "x-section": "shape"
+            },
+            "roughness": {
+              "default": 0.5,
+              "description": "How much small relief the slopes carry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Roughness",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "saddles": {
+              "default": 0.45,
+              "description": "How deep the crest dips between summits.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Saddles",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "sharpness": {
+              "default": 0.75,
+              "description": "0 gives rounded crests and smooth valleys, 1 knife-edge arêtes.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Sharpness",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "spine": {
+              "default": [],
+              "description": "The line the crest follows, drawn on the viewer; each point can make the range higher or wider there.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "height": {
+                        "default": 1.0,
+                        "description": "How high the range is at this point, as a share of Height.",
+                        "maximum": 3.0,
+                        "minimum": 0.0,
+                        "title": "Height",
+                        "type": "number"
+                      },
+                      "width": {
+                        "default": 1.0,
+                        "description": "How wide the range is at this point, as a share of Width.",
+                        "maximum": 3.0,
+                        "minimum": 0.1,
+                        "title": "Width",
+                        "type": "number"
+                      },
+                      "x": {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      "z": {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "z"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 4,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "default": 1.0,
+                        "description": "How high the range is at this point, as a share of Height.",
+                        "maximum": 3.0,
+                        "minimum": 0.0,
+                        "title": "Height",
+                        "type": "number"
+                      },
+                      {
+                        "default": 1.0,
+                        "description": "How wide the range is at this point, as a share of Width.",
+                        "maximum": 3.0,
+                        "minimum": 0.1,
+                        "title": "Width",
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "title": "Spine",
+              "type": "array",
+              "x-closed": false,
+              "x-section": "main"
+            },
+            "spur_spacing": {
+              "default": 260.0,
+              "description": "How far apart the side ridges are, in blocks. Usually 100 to 2000.",
+              "maximum": 8000.0,
+              "minimum": 32.0,
+              "title": "Spur spacing",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                100.0,
+                2000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "spurs": {
+              "default": 0.6,
+              "description": "How strongly side ridges run down the flanks, valleys between them.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Spurs",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "warp": {
+              "default": 0.35,
+              "description": "How far the mountains' lines wander from straight.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wander",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "width": {
+              "default": 1800.0,
+              "description": "How wide the range is from foot to foot, in blocks. Usually 300 to 10000.",
+              "maximum": 32000.0,
+              "minimum": 64.0,
+              "title": "Width",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                300.0,
+                10000.0
+              ],
+              "x-unit": "blocks"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "mountain.range@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Drawn range",
+      "type": "object"
+    },
     "mountain.rounded": {
       "additionalProperties": false,
       "description": "Old, worn mountains: rounded summits, broad shoulders and gentle valleys, like the Appalachians or the Vosges. Mountains over an area: summits about Peak spacing apart joined by ridges, valleys between them, and the relief of Detail size on their slopes. Connect a mask to Area to say where they stand (a painted area, a coastline's land), or let Coverage spread them. Height is the summits' height over Base; the Profile shapes the massif from its edges to its heart. Run erosion after them for valleys carved by water.",
@@ -13909,6 +14269,21 @@
           },
           "then": {
             "$ref": "#/$defs/mountain.full_range"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mountain.range@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/mountain.range@2"
           }
         },
         {
@@ -15687,6 +16062,7 @@
                 "mountain.alpine",
                 "mountain.rounded",
                 "mountain.full_range",
+                "mountain.range@2",
                 "mountain.range",
                 "mountain.peaks",
                 "mountain.volcano@2",

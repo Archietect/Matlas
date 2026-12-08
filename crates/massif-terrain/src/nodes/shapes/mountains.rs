@@ -483,7 +483,7 @@ fn default_spine() -> Vec<Point> {
     [(0.12, 0.68), (0.4, 0.42), (0.62, 0.38), (0.88, 0.22)].iter().map(|&(x, z)| Point { x, z, values: vec![1.0, 1.0] }).collect()
 }
 
-pub static RANGE: NodeSpec = NodeSpec {
+const RANGE_SPEC: NodeSpec = NodeSpec {
     id: "mountain.range",
     label: "Drawn range",
     family: Family::Shape,
@@ -513,6 +513,11 @@ pub static RANGE: NodeSpec = NodeSpec {
     kernel: Kernel::Point { cpu: range_cpu, gpu: None },
     ..NodeSpec::BASE
 };
+
+pub static RANGE: NodeSpec = RANGE_SPEC;
+
+/// Drawn range as version 1, with no straight seams across its flanks.
+pub static RANGE_2: NodeSpec = NodeSpec { version: 2, ..RANGE_SPEC };
 
 fn range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let p = ctx.params;
@@ -555,10 +560,14 @@ fn range_cpu(ctx: &Ctx, _: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let (spur_spacing, spurs) = (p.num("spur_spacing"), p.f("spurs"));
     let spur_bend = Fbm::new(spur_spacing * 2.0, 3, 0.5, seed ^ 0x7f4a_7c15);
     let roughness = p.f("roughness");
+    // Version 2 eases the segments of the spine into each other: version 1
+    // dropped a segment's share at once, a step that drew straight seams
+    // across the flanks from each bend of the spine.
+    let eased = p.spec().version >= 2;
     for (k, x, z) in samples(ctx) {
         let (wx, wz) = warp.at(x, z);
         let (i, j) = (k % ctx.rect.w as usize / CELL, k / ctx.rect.w as usize / CELL);
-        let Some(near) = curve.nearest_soft(&cells[j * nx + i], wx, wz, reach, soft) else {
+        let Some(near) = curve.nearest_blended(&cells[j * nx + i], wx, wz, reach, soft, eased) else {
             out[0][k] = base;
             out[1][k] = 0.0;
             continue;

@@ -432,7 +432,7 @@ pub(super) fn thermal_pass(h: &[f32], next: &mut [f32], shed: &mut [f32], total:
 fn thermal_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     let src = inputs[0].expect("thermal erosion has its input");
     debug_assert_eq!(src.rect.w, src.rect.h);
-    thermal_run(ctx, src.data.clone(), &src.data, src.rect.w as usize, inputs.get(1).copied().flatten().map(|g| g.plane(0)), cancel)
+    thermal_run(ctx, src.data.clone(), &src.data, src.rect.w as usize, inputs.get(1).copied().flatten().map(|g| g.plane(0)), ctx.params.int("iterations") as usize, cancel)
 }
 
 /// Thermal erosion over a window finer than the simulations': the whole
@@ -442,12 +442,20 @@ fn thermal_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool +
 /// this level rather than at the simulations' coarser one.
 fn thermal_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], _: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     let src = inputs[0].expect("thermal erosion has its input");
-    thermal_run(ctx, coarse[0].data.clone(), &src.data, ctx.rect.w as usize, inputs.get(1).copied().flatten().map(|g| g.plane(0)), cancel)
+    // A few passes: the whole run has slid the large slopes already, the
+    // window's own detail needs only a few samples' sliding. All of them
+    // smear a smooth slope steeper than the talus into streaks down the
+    // grid's eight ways.
+    let passes = (ctx.params.int("iterations") as usize).min(REFINE_PASSES);
+    thermal_run(ctx, coarse[0].data.clone(), &src.data, ctx.rect.w as usize, inputs.get(1).copied().flatten().map(|g| g.plane(0)), passes, cancel)
 }
+
+/// The most thermal passes a refinement window runs.
+const REFINE_PASSES: usize = 8;
 
 /// The thermal passes from `h` over an `n` × `n` grid, then the talus as
 /// what came to rest over `src`, the relief given to the node.
-fn thermal_run(ctx: &Ctx, mut h: Vec<f32>, src: &[f32], n: usize, hard: Option<&[f32]>, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+fn thermal_run(ctx: &Ctx, mut h: Vec<f32>, src: &[f32], n: usize, hard: Option<&[f32]>, passes: usize, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     let spacing = ctx.spacing() as f32;
     let slope = ctx.params.f("angle").to_radians().tan();
     let drop = [slope * spacing, slope * spacing * std::f32::consts::SQRT_2];
@@ -455,7 +463,7 @@ fn thermal_run(ctx: &Ctx, mut h: Vec<f32>, src: &[f32], n: usize, hard: Option<&
     let mut next = vec![0.0; n * n];
     let (mut shed, mut total) = (vec![0.0; n * n], vec![0.0; n * n]);
     let strata = Strata::of(ctx);
-    for _ in 0..ctx.params.int("iterations") {
+    for _ in 0..passes {
         if cancel() {
             return None;
         }

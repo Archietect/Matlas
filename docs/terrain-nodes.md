@@ -522,7 +522,7 @@ Outputs:
 }
 ```
 
-### Drawn range — `mountain.range`
+### Drawn range — `mountain.range@2`
 
 A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Edges can ease the relief down before the terrain's edges. Combine with a coastline or a plain with Max, or Add with Base 0.
 
@@ -555,7 +555,7 @@ Outputs:
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "range" } },
-    "range": { "type": "mountain.range", "params": { "spine": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } }
+    "range": { "type": "mountain.range@2", "params": { "spine": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } }
   }
 }
 ```
