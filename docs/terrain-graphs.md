@@ -882,7 +882,8 @@ another side stops it too.
   setting, in Node Properties with no node selected) is also its
   resolution: the samples the viewer makes and those of the height maps
   saved (16-bit PNG, OpenEXR) for Blender and other tools. A level finer
-  than the terrain says what it makes instead, as **8K asked · 2K made**
+  than the terrain says what it makes instead, as **8K → 2K** in the
+  resolution and **8K asked · 2K made**
   over a terrain of 2,048 blocks, and a click on that line raises the
   Terrain size to match (mountains keep their size in blocks, so the
   terrain grows around them). A graph covers the whole map unless its Terrain

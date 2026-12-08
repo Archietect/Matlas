@@ -165,9 +165,9 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
 /// A resolution finer than the terrain's size makes a sample a block: says
 /// so under the quick bar, and raises the Terrain size to match in a click.
 fn raise_size(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect) {
-    if fit_to_map(p, ui, pic) {
-        return;
-    }
+    // Under the line a terrain smaller than the map shows, when it does:
+    // both are said.
+    let under = if fit_to_map(p, ui, pic) { 28.0 } else { 0.0 };
     let (r, size) = (p.look.resolution, p.space.size);
     let made = made_at(r, size);
     if r == 0 || made >= r || pic.width() < 300.0 || pic.height() < 120.0 {
@@ -175,7 +175,7 @@ fn raise_size(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect) {
     }
     let to = size_for(r, ui.ctx());
     let text = if to > size { t!("{asked} asked · {made} made · Terrain size to {to} blocks", asked = samples_label(r), made = samples_label(made), to = crate::home::thousands(to as i32)) } else { t!("{asked} asked · {made} made", asked = samples_label(r), made = samples_label(made)) };
-    let y = if p.viewer.as_ref().is_some_and(|v| !v.1.sharp) { 74.0 } else { 46.0 };
+    let y = under + if p.viewer.as_ref().is_some_and(|v| !v.1.sharp) { 74.0 } else { 46.0 };
     let g = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(11.0), Color32::WHITE);
     let pad = ui.spacing().button_padding;
     let rect = Align2::RIGHT_TOP.anchor_size(pic.right_top() + vec2(-10.0, y), g.size() + 2.0 * pad + vec2(2.0, 0.0));
@@ -253,7 +253,11 @@ fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
                 res = offered.iter().filter(|(r, c)| *r != 0 && c.fits && c.made <= made_at(res, size)).map(|(r, _)| *r).max().unwrap_or(0);
             }
             let label = |r: u32| if r == 0 { t!("Auto").to_owned() } else { samples_label(r) };
-            widgets::combo("terrain viewer quick resolution").width(if wide { 64.0 } else { 52.0 }).selected_text(label(res)).show_ui(ui, |ui| {
+            // A level finer than the terrain says what it makes, never
+            // passing for what was asked: "32K → 4K".
+            let made = made_at(res, size);
+            let (text, cw) = if res != 0 && made < res { (format!("{} → {}", label(res), samples_label(made)), if wide { 92.0 } else { 80.0 }) } else { (label(res), if wide { 64.0 } else { 52.0 }) };
+            widgets::combo("terrain viewer quick resolution").width(cw).selected_text(text).show_ui(ui, |ui| {
                 for (r, _) in &offered {
                     let c = cost(*r, size, planes, last);
                     ui.add_enabled_ui(c.fits, |ui| ui.selectable_value(&mut res, *r, label(*r))).response.on_hover_text(resolution_help(*r, size, &c)).on_disabled_hover_text(resolution_help(*r, size, &c));

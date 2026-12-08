@@ -3686,6 +3686,7 @@ fn a_level_finer_than_the_terrain_says_so_and_raises_its_size() {
         h.render().unwrap().save(dir.join("viewer-raise-size.png")).unwrap();
     }
     use egui_kittest::kittest::Queryable;
+    assert!(h.query_by_value("8K → 2K").is_some(), "the resolution never passes for what was asked");
     h.get_by_label("8K asked · 2K made · Terrain size to 8,192 blocks").click();
     h.run_steps(3);
     assert_eq!(h.state().panel.space.size, 8192);
