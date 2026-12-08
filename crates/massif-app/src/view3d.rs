@@ -1934,10 +1934,12 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         if (g.sun.w > 0.5) {
             let sky = sky_color(reflect(-v, nw));
             let h = normalize(v + g.sun.xyz);
-            // The sun's glint, as sharp as a pixel allows: far off, a
-            // broad sheen rather than sparks that come and go.
-            let sharp = mix(60.0, 900.0, calm);
-            let glint = pow(max(dot(nw, h), 0.0), sharp) * mix(0.25, 1.1, calm) * max(n.y, 0.0);
+            // The sun's glint: a soft patch the waves only ruffle. Their
+            // sines are regular, so a sharp glint on their crests made a
+            // lattice of white dots; kept under white, and broad far off.
+            let ng = normalize(mix(n, nw, 0.4));
+            let sharp = mix(40.0, 300.0, calm);
+            let glint = pow(max(dot(ng, h), 0.0), sharp) * mix(0.15, 0.35, calm) * max(n.y, 0.0);
             c = mix(c, sky, 0.1 + 0.7 * fres) + vec3<f32>(glint);
         } else {
             fres = 0.0;
@@ -2407,14 +2409,20 @@ fn game_column(cell: vec2<i32>, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t:
     let col = column(cell);
     let height = terrain.origin.z + f32(col & 0xfffu);
     let base = column_base(col, p, world, n, t, view_d);
-    // Under water the light fades a level a block, as in the game.
-    var light = column_light(cell, p, n, height, t);
-    let depth = f32(col >> 24u);
-    if (depth > 0.0) {
-        light *= water_light(depth + height - p.y);
-    }
+    let light = column_light(cell, p, n, height, t) * under_water(col, p.y);
     let c = game_light(base, n, light, t);
     return game_marks(c, world, n, t);
+}
+
+/// The light at height `y` of a column under water: it fades a level a
+/// block, as in the game, so that a deep floor does not show through the
+/// sea as a shallow one does.
+fn under_water(col: u32, y: f32) -> f32 {
+    let depth = f32(col >> 24u);
+    if (depth <= 0.0) {
+        return 1.0;
+    }
+    return water_light(depth + terrain.origin.z + f32(col & 0xfffu) - y);
 }
 
 /// The game's light `deep` blocks under water (in its gamma, at its default
@@ -2587,11 +2595,11 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
             let up = vec3<f32>(0.0, 1.0, 0.0);
             c = mix(c, view_column(hit.cell, col, vec3<f32>(p.x, top, p.z), vec3<f32>(world.x, top, world.z), up, hill, hit.t, view_d), sliver);
         }
-        out.color = vec4<f32>(c, 1.0);
+        out.color = vec4<f32>(c * under_water(col, p.y), 1.0);
     } else {
         var tint = 1.0;
         if (hit.level == 0 && stride == 1.0) {
-            tint = block_tint(world, normal, hit.t);
+            tint = block_tint(world, normal, hit.t) * under_water(column(hit.cell), p.y);
         }
         if (sliver > 0.0) {
             base = mix(base, surface_color(column(hit.cell), p.y, true), sliver);
@@ -8690,6 +8698,35 @@ mod tests {
         assert!(share > 0.3, "terrain covers only {:.0}% of the frame", share * 100.0);
         assert!(colours.len() > 200, "{} colours", colours.len());
         assert!(renderer.bytes() > 0);
+    }
+
+    /// The sea of an island map in the 3D view, from above and into the sun
+    /// (MASSIF_SNAPSHOT_DIR): `sea-*.png`, to see the floor fade with depth
+    /// and the sun's glint.
+    #[test]
+    fn the_sea_in_3d_renders() {
+        let Some(out) = std::env::var_os("MASSIF_SNAPSHOT_DIR") else { return };
+        let Some((device, queue)) = gpu() else { return };
+        let mut world = generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: Landform::Islands, seed: 3, ..GenParams::default() });
+        let cat = massif_assets::load_newest().and_then(Result::ok);
+        if let Some(cat) = &cat {
+            massif_assets::apply_colors(&mut world.registry, cat);
+        }
+        let (cancel, done) = (std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicUsize::new(0));
+        let (mut still, _) = Still3d::build(&device, &queue, &world, 0, cat.as_ref(), &cancel, &done).unwrap();
+        let sea = world.meta.sea_level as f64;
+        for (name, pitch, distance) in [("above", 0.9f32, 160.0f32), ("low", 0.3, 90.0), ("far", 0.12, 250.0)] {
+            let camera = Camera { target: [0.0, sea, 0.0], yaw: 0.0, pitch, distance };
+            // The sun ahead, low over the sea: its glint on the water.
+            let image = still.draw(&camera, Sky::GAME, Some([0.0, 0.45, -1.0]), 512.0, [1200, 800]).unwrap();
+            image.save(std::path::Path::new(&out).join(format!("sea-{name}.png"))).unwrap();
+            if name == "above" {
+                // The glint stays a soft patch: no dots of white (sand and
+                // grass, the only other things in sight, are far from it).
+                let white = image.pixels().filter(|p| p.0[..3].iter().all(|&c| c > 235)).count();
+                assert!(white < 50, "{white} pixels of white on the sea (337 with the sharp glint of before)");
+            }
+        }
     }
 }
 
