@@ -318,6 +318,7 @@ pub static THERMAL: NodeSpec = NodeSpec {
         ParamSpec::seed(),
     ],
     kernel: Kernel::Global { cpu: thermal_cpu, gpu: Some(thermal_gpu), carry: &[Some(0), None] },
+    refine: Some(thermal_refine),
     ..NodeSpec::BASE
 };
 
@@ -430,13 +431,27 @@ pub(super) fn thermal_pass(h: &[f32], next: &mut [f32], shed: &mut [f32], total:
 
 fn thermal_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     let src = inputs[0].expect("thermal erosion has its input");
-    let n = src.rect.w as usize;
     debug_assert_eq!(src.rect.w, src.rect.h);
+    thermal_run(ctx, src.data.clone(), &src.data, src.rect.w as usize, inputs.get(1).copied().flatten().map(|g| g.plane(0)), cancel)
+}
+
+/// Thermal erosion over a window finer than the simulations': the whole
+/// run's result brought to the window (the window's own input, its fine
+/// detail kept, plus the whole run's change) slides again at the window's
+/// spacing, so that slopes come to the talus angle sample by sample at
+/// this level rather than at the simulations' coarser one.
+fn thermal_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], _: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    let src = inputs[0].expect("thermal erosion has its input");
+    thermal_run(ctx, coarse[0].data.clone(), &src.data, ctx.rect.w as usize, inputs.get(1).copied().flatten().map(|g| g.plane(0)), cancel)
+}
+
+/// The thermal passes from `h` over an `n` × `n` grid, then the talus as
+/// what came to rest over `src`, the relief given to the node.
+fn thermal_run(ctx: &Ctx, mut h: Vec<f32>, src: &[f32], n: usize, hard: Option<&[f32]>, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     let spacing = ctx.spacing() as f32;
     let slope = ctx.params.f("angle").to_radians().tan();
     let drop = [slope * spacing, slope * spacing * std::f32::consts::SQRT_2];
     let strength = ctx.params.f("strength");
-    let mut h = src.data.clone();
     let mut next = vec![0.0; n * n];
     let (mut shed, mut total) = (vec![0.0; n * n], vec![0.0; n * n]);
     let strata = Strata::of(ctx);
@@ -444,10 +459,10 @@ fn thermal_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool +
         if cancel() {
             return None;
         }
-        thermal_pass(&h, &mut next, &mut shed, &mut total, n, drop, strength, inputs.get(1).copied().flatten().map(|g| g.plane(0)), &strata);
+        thermal_pass(&h, &mut next, &mut shed, &mut total, n, drop, strength, hard, &strata);
         std::mem::swap(&mut h, &mut next);
     }
-    let talus: Vec<f32> = h.par_iter().zip(&src.data).map(|(a, b)| ((a - b) / 2.0).clamp(0.0, 1.0)).collect();
+    let talus: Vec<f32> = h.par_iter().zip(src).map(|(a, b)| ((a - b) / 2.0).clamp(0.0, 1.0)).collect();
     Some(vec![h, talus])
 }
 

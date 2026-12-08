@@ -117,3 +117,60 @@ viewer the user asked for.
   it does now.
 - Simulations finer than a block were never run: erosion constants tuned at
   a block or coarser may need a clamp on the spacing.
+
+## Terrains of 16K and more, computed rather than enlarged
+
+Status: measured 2026-12-08; refinement of thermal erosion built.
+
+A terrain larger than its simulations' level (Apply: 4,096; the viewer:
+8,192, or the Simulation resolution) is made in three ways at once:
+
+- **Local nodes** (noise, shapes, masks, adjustments, colours) are computed
+  at every level: a 16K terrain has 16K of their detail.
+- **Refining simulations** run whole at the simulations' level, then again
+  over windows of 2,304² at the level asked (`Engine::window`), their whole
+  result giving each window its large shapes and the window its detail. The
+  windows overlap by 128 samples and are blended. These are Erosion (v3),
+  Micro erosion, Rock slide, Rivers, Lakes and, since this change, Thermal
+  erosion.
+- **The other simulations** are enlarged from the simulations' level
+  (bicubic, their change added to their input's fine relief).
+
+### Measured (M-series Mac, 16 GB)
+
+| Caldera, Apply | Windows | Time (CPU) | Memory at most |
+|---|---|---|---|
+| 8,192 | 64, each once | 497 s (899 s) | 4.0 GB |
+| 9,088 | 100, each once | 422 s (786 s) | 4.1 GB |
+| 16,384 | 256, each once | 609 s (2,018 s) | 5.7 GB |
+
+The cache holds the refinement windows: Apply raises it to half the
+computer's memory (8ce13981). A row of Apply's windows reads two rows of
+refinement windows, so the windows held are a few rows' worth, not the whole
+terrain's: memory grows with the terrain's side, not its area. The viewer
+makes terrains past 8K by regions of 4,096² (`eval::by_regions`), each
+brought down to the 8K picture.
+
+### What is left, in order
+
+1. **More simulations refine.** Each one a `RefineFn`: the local ones
+   (Thermal erosion, done; Wind and Particle erosion, Deposit) start from the
+   whole result brought to the window and run again at the window's spacing.
+   The ones that carry water across the whole terrain (Stream erosion v1/v2,
+   Flow, Glaciers, Sea) keep their whole run's paths: their refinement only
+   sharpens the beds along the paths the whole run found.
+2. **Parallel windows.** Windows run one after another (Caldera at 16K:
+   2,018 s of CPU in 609 s, about three cores busy). Making the windows of a
+   row side by side, as many as half the memory allows, would bring Caldera at
+   16K to about 4 minutes.
+3. **32K behind a memory check.** At 32K a row of windows is 14 windows
+   a refining node; with four refining nodes and three planes a window, about
+   2.5 GB. Apply checks it against half the memory before starting and says
+   so rather than swapping.
+4. **Windows on disk past the memory.** Above that, the windows of rows
+   already passed are written to a scratch file (one file a node, 2,304²
+   f32 per window) and mapped back when a later row reads them, so that no
+   window is made twice.
+5. **Progress.** Apply's bar counts Apply's windows, not the refinement
+   windows they wait on: it shows 74 % when a 16K Apply ends. It should
+   count the refinement windows made over those to make.

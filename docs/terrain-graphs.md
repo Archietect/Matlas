@@ -353,8 +353,13 @@ chain of these nodes passes each window on before blending, so it costs
 one window per node. On an M4 a window of 2048² blocks takes about 0.8 s
 of Erosion, 3.4 s of Micro erosion and 1.8 s of Rock slide (35 s for a
 square of 2048 blocks straddling four windows of an 8192 map simulated at
-1024, with all three). The other simulations (Glaciers, Glacial valleys,
-rivers) keep the whole run's result, smoothly enlarged.
+1024, with all three). Thermal erosion refines too: each window starts
+from the whole run's result and slides again at its own spacing, so slopes
+come to the Talus angle a block at a time (about 1 s a window of 2304²; an
+8192 map of a range and Thermal erosion applies in 19 s). Rivers and Lakes
+refine their water to the finer ground. The other simulations (Glaciers,
+Glacial valleys, Wind, Particle and Stream erosion before version 3) keep
+the whole run's result, smoothly enlarged.
 
 ### Bake
 

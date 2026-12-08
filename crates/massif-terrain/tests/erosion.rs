@@ -689,6 +689,47 @@ fn regional_erosion_refines_without_seams() {
     assert_eq!(fine.data, again.data);
 }
 
+/// Thermal erosion over a map finer than its simulation slides again in
+/// each window at the blocks: slopes come to the talus angle a block at a
+/// time, where the simulation's change brought to the blocks left the
+/// input's steep detail standing; no seam where two windows meet.
+#[test]
+fn thermal_erosion_refines_to_the_talus_angle() {
+    let g = graph(
+        r#"{ "terrain": { "size": 4096, "seed": 5 }, "nodes": {
+            "peaks": { "type": "noise.fbm", "params": { "style": "ridged", "scale": 300, "height": 300, "base": 70 } },
+            "t": { "type": "erosion.thermal", "inputs": { "height": "peaks" }, "params": { "angle": 35, "iterations": 50 } } } }"#,
+    );
+    let c = compiled(&g, 4096, 512);
+    assert!(c.sim_lod() == 3);
+    let e = engine(false);
+    let rect = massif_terrain::space::Rect::new(1920, 1920, 256, 256);
+    let fine = e.region(&c, c.source("t", None).unwrap(), 0, rect, &never).unwrap();
+    let input = e.region(&c, c.source("peaks", None).unwrap(), 0, rect, &never).unwrap();
+    // Samples steeper than 1.5 × the talus slope to a neighbour.
+    let steep = |h: &[f32]| (0..255 * 256).filter(|&k| k % 256 < 255 && ((h[k + 1] - h[k]).abs() > 1.05 || (h[k + 256] - h[k]).abs() > 1.05)).count();
+    // The simulation's change brought to the blocks over the input, as
+    // the window was before it slid again.
+    let (t3, p3) = (e.whole(&c, c.source("t", None).unwrap(), 3, &never).unwrap(), e.whole(&c, c.source("peaks", None).unwrap(), 3, &never).unwrap());
+    let enlarged: Vec<f32> = (0..rect.area()).map(|k| {
+        let (u, v) = ((1920 + (k % 256) as i32) as f64 / 8.0, (1920 + (k / 256) as i32) as f64 / 8.0);
+        input.data[k] + t3.bicubic(u, v) - p3.bicubic(u, v)
+    }).collect();
+    // The same erosion run whole at the blocks.
+    let whole = compiled(&g, 4096, 4096);
+    let native = engine(false).region(&whole, whole.source("t", None).unwrap(), 0, rect, &never).unwrap();
+    let (before, after, real) = (steep(&enlarged), steep(&fine.data), steep(&native.data));
+    eprintln!("steep: input {}, enlarged {before}, refined {after}, whole at the blocks {real}", steep(&input.data));
+    assert!(after * 2 < before, "steep enlarged {before}, refined {after}");
+    let step = |x: usize| (0..256).map(|z| (fine.data[z * 256 + x + 1] - fine.data[z * 256 + x]).abs()).sum::<f32>() / 256.0;
+    let at = step(127);
+    let mut all: Vec<f32> = (0..255).filter(|&x| x != 127).map(step).collect();
+    all.sort_by(f32::total_cmp);
+    assert!(at <= all[all.len() - 3] * 1.2, "across the junction {at}, elsewhere up to {}", all[all.len() - 1]);
+    let again = engine(false).region(&c, c.source("t", None).unwrap(), 0, rect, &never).unwrap();
+    assert_eq!(fine.data, again.data);
+}
+
 /// A baked result reads back number for number, at its level, and the
 /// Baked node gives it.
 #[test]
