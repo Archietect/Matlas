@@ -1342,6 +1342,9 @@ fn stand_objects(ctx: &ExportContext, objects: &[Placement], x0: i32, z0: i32, b
         // A grown tree's roots and root ground, under its foot, go into the
         // ground only: never into the air where a slope falls away.
         let rooted = def.source == massif_core::treegen::SOURCE;
+        // Its fallen leaves and petals lie on the ground only: never in the
+        // air where a slope falls away.
+        let fallen: Vec<bool> = if rooted { def.palette.iter().map(|s| s.starts_with("minecraft:leaf_litter") || s.starts_with("minecraft:pink_petals")).collect() } else { Vec::new() };
         for bz in 0..l {
             for bx in 0..w {
                 let (x, _, z) = p.world(def, bx, 0, bz);
@@ -1394,6 +1397,12 @@ fn stand_objects(ctx: &ExportContext, objects: &[Placement], x0: i32, z0: i32, b
                     };
                     if !place {
                         continue;
+                    }
+                    if fallen.get(k as usize).copied().unwrap_or(false) {
+                        let below = if y > min_y { blocks[i - 256] } else { 0 };
+                        if below == 0 || below == ctx.water || (below >= ctx.first_extra && below < ctx.first_ore) {
+                            continue;
+                        }
                     }
                     // In still water, a block that can hold water does.
                     let manage = rules.is_none_or(|r| r.manage_waterlogged);

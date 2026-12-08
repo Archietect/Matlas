@@ -1541,17 +1541,28 @@ Great oak) and change what makes it:
 | Survival friendly | Only logs and leaves, the blocks a tree of the game has (on at first; off for fences, walls, stairs and slabs) |
 | More settings | The trunk's flare, how far up it goes, where the limbs start, branch levels (1 to 4), their angle, length and how crooked they grow |
 
-The trunk flares into roots at its foot, smoothed with stairs and slabs.
-Every tree but a palm has roots as thick as its trunk (a thin one, one to
-four logs lying at its foot); they dip into the ground so that they hold
-to a slope, and the ground round the foot turns to rooted and coarse dirt
-(plain dirt before 1.17). A conifer's roots stay near the surface; a palm
-has a small bulb. Below the foot, roots and root ground only replace
+The trunk flares at its foot, smoothed with stairs and slabs. A tree
+whose trunk is two blocks wide or more has short roots of bark that spread
+low round its foot and sink into the ground, so that they hold to a slope,
+and the ground round the foot turns to rooted and coarse dirt (plain dirt
+before 1.17); a thin trunk, a birch's or a small tree's, has none, and a
+palm has a small bulb. Below the foot, roots and root ground only replace
 ground, never air. In the tree,
-thick wood is logs laid along their axis, thinner branches walls (of the
+the trunk is logs laid along its axis, its limbs bark all round, thinner branches walls (of the
 stone closest to the bark), the thinnest fences (of the planks closest to
-it) that vanish into the leaves, whose clumps leave gaps the wood shows
-through; every leaf is persistent and
+it) that vanish into the leaves. The trunk bends a little on its way up
+(a conifer's and a palm's keep their own line) and narrows towards the top.
+The leaves gather in lobed clusters round the ends of the twigs, uneven
+and rough at their rim, thinner underneath, with round gaps the wood shows
+through; the twigs' wood stops short of their tips and every log end that
+would look out of the crown is under a leaf. A conifer's needles lie in
+plates along its branches, layer over layer, the leader leafy only near
+the top. Oaks mix in some dark oak leaves (and dark oaks some oak);
+willows and trees of jungle, dark oak or mangrove leaves have vines
+hanging from their crown; oaks, dark and pale oaks and birches drop leaf
+litter on the ground under them (cherries, pink petals), which lies only
+on the ground in the export and is not drawn in the 3D View. Every leaf
+is persistent and
 within the game's reach of wood (a palm's fronds reach further). Nothing
 floats: every block holds to the trunk. The picture shows the tree of the
 seed, and those of the next four seeds under it; a click on one takes its

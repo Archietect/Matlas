@@ -284,6 +284,9 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
         // A grown tree's roots and root ground, under its foot, go into the
         // ground only, as in the export: none where a slope falls away.
         let foot = if def.source == massif_core::treegen::SOURCE { def.anchor[1] as i32 } else { 0 };
+        // Its fallen leaves and petals, which the view would draw as whole
+        // blocks, are left to the game.
+        let fallen: Vec<bool> = if foot > 0 { def.palette.iter().map(|s| s.starts_with("minecraft:leaf_litter") || s.starts_with("minecraft:pink_petals")).collect() } else { Vec::new() };
         for bz in 0..bl {
             for bx in 0..bw {
                 let (x, y, z) = p.world(def, bx, 0, bz);
@@ -295,7 +298,7 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
                 let column = &mut blocks[j as usize * w + i as usize];
                 for by in 0..bh {
                     let k = def.at(bx as usize, by as usize, bz as usize);
-                    if k != 0 && (by >= foot || top.is_some_and(|t| y + by < t)) {
+                    if k != 0 && (by >= foot || top.is_some_and(|t| y + by < t)) && !fallen.get(k as usize).copied().unwrap_or(false) {
                         column.push((y + by, def.color(k), material(base + k as u32)));
                     }
                 }
@@ -9255,6 +9258,53 @@ mod gradient_shots {
                 let h = ops::height_at(&world.dims[0], 0, v[0] as i32, v[1] as i32, Surface::Top).unwrap_or(70.0) as f64;
                 let camera = Camera { target: [v[0], h, v[1]], yaw: v[2] as f32, pitch: v[3] as f32, distance: v[4] as f32 };
                 game_look(&device, &queue, &world, &vanilla, camera, [1200, 760]).save(dir.join(format!("{stem}-{k}.png"))).unwrap();
+            }
+        }
+    }
+
+    /// Each kind of the tree generator, three of a kind on a flat meadow,
+    /// seen close in the game's look and from above the canopy, to
+    /// MASSIF_SNAPSHOT_DIR with MASSIF_SEE_TREES=1: `trees-<kind>-<view>.png`.
+    /// Needs Minecraft.
+    #[test]
+    fn grown_trees_seen_close_in_3d() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from).filter(|_| std::env::var_os("MASSIF_SEE_TREES").is_some()) else {
+            return;
+        };
+        let Some((vanilla, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        for preset in massif_core::treegen::TreePreset::ALL {
+            let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, seed: 3, ..GenParams::default() });
+            let reg = &mut world.registry;
+            let first = reg.objects.len() as u32;
+            for k in 0..3 {
+                let mut p = preset.params();
+                p.seed = k + 1;
+                reg.objects.push(massif_core::treegen::grow(&p, preset.name()));
+            }
+            let defs: Vec<u32> = (first..first + 3).collect();
+            let layer = massif_core::objects::ObjectLayerDef::new(preset.name(), &defs, reg);
+            let layer = reg.add_object_layer(layer);
+            let reach = defs.iter().map(|&o| reg.objects[o as usize].reach()).max().unwrap_or(4) as i32;
+            let tall = defs.iter().map(|&o| reg.objects[o as usize].size[1]).max().unwrap_or(10) as f32;
+            let gap = reach * 2 + 2;
+            world.dims[0].forest = std::sync::Arc::new(massif_core::forest::Forest::new((0..3).map(|k| massif_core::forest::Tree { x: (k - 1) * gap, z: 0, object: first + k as u32, layer, turn: 0, mirror: false })));
+            massif_assets::apply_colors(&mut world.registry, &vanilla);
+            let h = ops::height_at(&world.dims[0], 0, 0, 0, Surface::Top).unwrap_or(70.0) as f64;
+            let name = preset.name().to_lowercase().replace(' ', "-");
+            let near = (gap as f32 * 1.9).max(tall * 1.5);
+            for (k, (yaw, pitch, distance, lift)) in [(0.6, 0.12, near, tall as f64 * 0.45), (0.6, 0.55, near * 1.25, 0.0)].into_iter().enumerate() {
+                let camera = Camera { target: [0.0, h + lift, 0.0], yaw, pitch, distance };
+                game_look(&device, &queue, &world, &vanilla, camera, [1200, 760]).save(dir.join(format!("trees-{name}-{k}.png"))).unwrap();
             }
         }
     }

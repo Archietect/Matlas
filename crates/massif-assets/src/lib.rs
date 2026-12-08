@@ -1319,6 +1319,8 @@ fn tint_of(id: &str) -> Tint {
         // tint: pink and pale grey as their textures.
         "cherry_leaves" | "pale_oak_leaves" => Tint::None,
         "lily_pad" => Tint::Fixed([0x20, 0x80, 0x30]),
+        // By the biome's dry foliage colour (a temperate wood's here).
+        "leaf_litter" => Tint::Fixed([0xa0, 0x77, 0x3c]),
         "redstone_wire" => Tint::Fixed([0xd0, 0x10, 0x10]),
         _ if n.contains("water") || n == "bubble_column" => Tint::Water,
         _ if n.contains("leaves") || n == "vine" => Tint::Foliage,
