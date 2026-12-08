@@ -173,18 +173,28 @@ impl Resync {
 }
 
 impl Synced {
-    pub fn tiles(&self) -> usize {
-        self.tiles.len()
-    }
-
     /// Puts the tiles in the map's dimension of the world's, in place of its own,
     /// with the blocks and layers the import added. Not a step to undo:
     /// the world changed, not the map, and undoing what was made in Massif
     /// does not take back what the players built.
     // shortcut: an undo of a change of the map's settings made before a sync gives back a registry without what the sync added; keep the registry out of the settings' steps if syncs and settings meet.
-    pub fn apply(self, map: &mut World) {
-        let Some(d) = map.dims.iter_mut().find(|d| d.kind == self.kind) else { return };
+    /// Returns the tiles that changed: a chunk the game sent again as it was
+    /// (its state alone changed, or it was only loaded) changes none.
+    pub fn apply(self, map: &mut World) -> usize {
+        let Some(d) = map.dims.iter_mut().find(|d| d.kind == self.kind) else { return 0 };
+        let mut changed = 0;
         for (pos, blob, voxels) in self.tiles {
+            let same = d.ground_mut().blob(pos) == blob && {
+                let mut had: Vec<(ChunkPos, &VoxelChunk)> = d.voxels.in_tile(pos).collect();
+                had.sort_by_key(|(p, _)| *p);
+                let mut now: Vec<(ChunkPos, &VoxelChunk)> = voxels.iter().map(|(p, v)| (*p, &**v)).collect();
+                now.sort_by_key(|(p, _)| *p);
+                had == now
+            };
+            if same {
+                continue;
+            }
+            changed += 1;
             match blob {
                 Some(blob) => d.ground_mut().insert_blob(pos, blob),
                 None => {
@@ -198,7 +208,10 @@ impl Synced {
                 d.voxels.insert(p, v);
             }
         }
-        map.registry = self.registry;
+        if changed > 0 {
+            map.registry = self.registry;
+        }
+        changed
     }
 }
 
@@ -260,7 +273,7 @@ mod tests {
         let synced = resync.run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
         sync.done(Some(&synced));
         let (terrains, covers) = (imported.registry.terrains.len(), imported.registry.covers.len());
-        synced.apply(&mut imported);
+        assert_eq!(synced.apply(&mut imported), 1);
         // Its terrains, its covers and the blocks of its trees taken again, not made anew.
         assert_eq!((imported.registry.terrains.len(), imported.registry.covers.len()), (terrains, covers));
         let now = height(&imported, raised).unwrap();
@@ -268,6 +281,24 @@ mod tests {
         assert_eq!(height(&imported, kept), kept_before);
         sync.checked -= EVERY;
         assert!(sync.poll().is_none(), "taken in");
+
+        // The raised tile's chunks saved again as they are, as the game does with chunks it only loaded: read, and nothing changed.
+        for r in region::region_files(&a.join("region")) {
+            let mut bytes = std::fs::read(&r.path).unwrap();
+            for i in 0..1024 {
+                let (x, z) = (r.x * 32 + (i % 32) as i32, r.z * 32 + (i / 32) as i32);
+                let t = u32::from_be_bytes(bytes[4096 + i * 4..4100 + i * 4].try_into().unwrap());
+                if t != 0 && TilePos::new(x.div_euclid(TILE_CHUNKS), z.div_euclid(TILE_CHUNKS)) == raised {
+                    bytes[4096 + i * 4..4100 + i * 4].copy_from_slice(&(t + 20).to_be_bytes());
+                }
+            }
+            std::fs::write(&r.path, bytes).unwrap();
+        }
+        sync.checked -= EVERY;
+        let resync = sync.poll().expect("the tile saved again");
+        assert_eq!(resync.tiles, BTreeSet::from([raised]));
+        let synced = resync.run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
+        assert_eq!(synced.apply(&mut imported), 0, "a tile saved as it was changes nothing");
         let _ = (std::fs::remove_dir_all(&a), std::fs::remove_dir_all(&b));
     }
 }

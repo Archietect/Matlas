@@ -4592,8 +4592,10 @@ impl MassifApp {
                         continue;
                     };
                     sync.done(Some(&s));
-                    let tiles = s.tiles();
-                    s.apply(&mut self.doc.world);
+                    let tiles = s.apply(&mut self.doc.world);
+                    if tiles == 0 {
+                        continue;
+                    }
                     self.doc.mark_changed();
                     if let Some(link) = self.game_link.as_mut().filter(|_| linked) {
                         link.sent = Some((self.doc.generation, self.doc.revision));
