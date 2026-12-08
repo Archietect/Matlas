@@ -10499,6 +10499,174 @@
       "title": "Openness",
       "type": "object"
     },
+    "mask.region": {
+      "additionalProperties": false,
+      "description": "The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside. Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it, so it follows the basin's real outline rather than a circle. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief to measure. (height)",
+              "title": "Height"
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "fade": {
+              "default": 8.0,
+              "description": "How far the edge fades, in blocks (0 sharp). Usually 0 to 256.",
+              "maximum": 4096.0,
+              "minimum": 0.0,
+              "title": "Fade",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                256.0
+              ],
+              "x-unit": "blocks"
+            },
+            "floor": {
+              "default": 0.25,
+              "description": "How much of the basin's depth, from its bottom, counts as its Floor.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Floor share",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "keep": {
+              "default": "inside",
+              "description": "What the mask covers.",
+              "enum": [
+                "floor",
+                "inside",
+                "rim",
+                "outside"
+              ],
+              "title": "Keep",
+              "x-options": [
+                {
+                  "help": "The bottom of the basin only, its lowest Floor share.",
+                  "label": "Floor",
+                  "value": "floor"
+                },
+                {
+                  "help": "The floor and the inner walls, up to the crest.",
+                  "label": "Inside",
+                  "value": "inside"
+                },
+                {
+                  "help": "A band Rim width wide along the crest, over both its walls.",
+                  "label": "Rim",
+                  "value": "rim"
+                },
+                {
+                  "help": "Everything beyond the crest.",
+                  "label": "Outside",
+                  "value": "outside"
+                }
+              ],
+              "x-section": "main"
+            },
+            "rim_width": {
+              "default": 48.0,
+              "description": "How wide the Rim band is, across the crest, in blocks. Usually 2 to 512.",
+              "maximum": 4096.0,
+              "minimum": 1.0,
+              "title": "Rim width",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                2.0,
+                512.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seeds": {
+              "default": [],
+              "description": "Where the region grows from, placed on the viewer: one in each basin wanted.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      "z": {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "z"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "maxItems": 8,
+              "title": "Seeds",
+              "type": "array",
+              "x-section": "main"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "mask.region"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
     "mask.slope": {
       "additionalProperties": false,
       "description": "Where the ground is steep: 0 below From degrees, 1 above To, a smooth step between (and back to 0 above Upper, when set). Picks slopes by their steepness: cliffs for rock, gentle ground for grass and snow (inverted). Upper keeps only a band of slopes (scree between 30° and 40°, say). The slope is measured between neighbouring samples, so a coarse preview shows slopes a little gentler than the final build.",
@@ -13987,6 +14155,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "mask.region"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/mask.region"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "mask.threshold"
               }
             },
@@ -14830,6 +15013,7 @@
                 "mask.snow",
                 "mask.wetness",
                 "mask.distance",
+                "mask.region",
                 "mask.threshold",
                 "mask.invert",
                 "mask.expand",

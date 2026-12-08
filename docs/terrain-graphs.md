@@ -50,10 +50,29 @@ along a chain, coastlines), adjustments (levels, curves, terraces, strata,
 folds, warps, sharpening, transforms), simulations (thermal and stream
 erosion, water flow), climate (temperature, wind, rainfall with rain shadows,
 humidity, the game's biomes), masks of what the relief is (slope, height,
-curvature, facing, sunlight, openness, snow, wetness, distance), colours
+curvature, facing, sunlight, openness, snow, wetness, distance, region), colours
 (gradients from nature, mixes) and terrains (layers by masks). Positions are
 fractions of the terrain, distances and heights blocks. Every node and
 setting is listed in [terrain-nodes.md](terrain-nodes.md).
+
+### Region: a basin's own outline
+
+**Region** (Masks) follows a basin's real outline rather than a circle. Its
+**Seeds** are placed on the Generator Viewer: with the node selected, click
+the terrain (in 2D, or on the 3D relief) to add one, drag one to move it,
+right-click one to take it away. From its seeds the region grows over its
+**Height** input as water rising there would, while water rises from the
+terrain's edges too: the two meet along the crest that rings the basin, so
+the region of a crater or a caldera stops on its rim's crest all round,
+whatever the rim's notches, and a seed in a valley takes the valley up to
+its ridges. **Keep** says what the mask covers: **Floor**, the bottom of the
+basin (its lowest **Floor share** of the depth, a quarter at first);
+**Inside**, the floor and the inner walls up to the crest; **Rim**, a band
+**Rim width** blocks wide astride the crest; **Outside**, everything beyond
+it. **Fade** softens the edge over that many blocks (0: sharp). While the
+node is selected, the viewer draws the outline of what it keeps, in 2D and
+on the 3D relief. In MassifScript it is `RegionMask`, or `Basin` and
+`Watershed`: `RegionMask(height, seeds: [{ x: 0.5, z: 0.5 }], keep: "rim")`.
 
 ### Light primitives, Transform and Combine
 
@@ -493,7 +512,17 @@ builds a graph into a world.
   the selected nodes go, and what they fed is wired from what fed them, by
   their first wired input, when what it carries fits.
 - **Arrange**: the grid button lays the selected nodes (or all) out in
-  columns, from their sources to their output; a node's menu also aligns
+  layers from their sources on the left to their output on the right, each
+  node spaced by its real size so that none overlaps another, the order in
+  each layer the one where the fewest wires cross, each node drawn toward
+  what it is wired to and put in the layer where its wires are shortest.
+  A wire that crosses several layers runs through reroute points in the
+  gaps between them rather than over the nodes (the points it had before
+  are dropped). A frame is laid out as a block: its nodes inside
+  it, the frame fitted round them, placed whole among the rest; a folded
+  frame moves as one piece. Nodes wired to nothing wait in rows under the
+  rest. With nodes selected only they move; it is one step to undo. A
+  node's menu also aligns
   the selected nodes' left edges or tops, and spaces them evenly.
 - **Zoom and move**: a mouse wheel or a pinch zooms around the pointer,
   from far enough out to see a big graph whole to close enough to read a
@@ -647,7 +676,12 @@ active one.
 The selected node's settings are made from the node's own description, in
 groups: its main settings, **Shape**, **Detail**, and **Advanced** on demand.
 Every setting has its editor: a slider with its unit for a number (the
-slider covers the usual range; a value beyond it can be typed), a switch, a
+slider covers the usual range; a value beyond it can be typed, and the
+slider then stays at its end; a horizontal size in blocks (a radius, a
+width, a spacing, a scale) slides from 0 up to the
+terrain's own size, 0 to 1,024 on a 1K terrain, and is typed up to
+100,000, kept as typed when the graph is saved and opened; a height keeps
+the world's limits), a switch, a
 choice, a colour, a seed with a die for another one, a file, points and
 lines (placed on the viewer, or typed in a table), a curve from 0 to 1
 (drag its points, double-click to add one, right-click to remove one), and
@@ -703,6 +737,14 @@ another side stops it too.
 - 3D: drag to turn around the terrain, scroll to come closer; turning
   keeps the camera's distance, only the wheel changes it.
 - **Shift + drag** turns the sun, in both.
+- A **Shape** node selected shows its outline over the picture, in 2D and
+  laid on the relief in 3D. Click the terrain to place its centre (in 3D the
+  click lands on the ground under the pointer), drag the centre to move it
+  and the handle on its outline to set its radius. The pointer's place, in
+  blocks, shows at the bottom right: the same numbers as the Centre's x and
+  z in Node Properties. **Fit to basin**, under its settings, moves the
+  centre to the middle of the basin around it (a crater, a valley's floor)
+  and grows the radius to its nearest rim, from the Map Output's heights.
 - At the picture's top right, the settings changed most often are at
   hand: **Relief** (how much it is exaggerated), **Mask** (the opacity of a
   mask over its relief), the **Resolution**, and in 2D the contour lines.

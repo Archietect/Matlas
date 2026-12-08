@@ -481,6 +481,7 @@ impl Default for MapStyle {
             slabs: false,
             palette: 0,
             cut: None,
+            objects: true,
         }
     }
 }
@@ -553,6 +554,8 @@ pub struct MapStyle {
     /// The map cut through at this height: its caves, their water and
     /// lava, the rock around them, as a plan.
     pub cut: Option<i32>,
+    /// The objects of the layers drawn, seen from above.
+    pub objects: bool,
 }
 
 /// How the contour lines are drawn: as WorldPainter's, a dark line every
@@ -1453,7 +1456,7 @@ fn build_chunk(key: ChunkKey, sources: &Sources, colorizer: &Colorizer) -> Color
 /// asked of the same grid as the export, from the columns the map knows.
 fn draw_objects(key: ChunkKey, sources: &Sources, colorizer: &Colorizer, pixels: &mut [Color32]) {
     let reg = colorizer.reg;
-    if key.lod > 2 || colorizer.style.mode == MapMode::Slope || !reg.object_layers.iter().any(|l| !l.removed && !l.hidden && !l.objects.is_empty()) {
+    if key.lod > 2 || !colorizer.style.objects || !reg.object_layers.iter().any(|l| !l.removed && !l.hidden && !l.objects.is_empty()) {
         return;
     }
     let lod = key.lod as i64;

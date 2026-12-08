@@ -290,25 +290,23 @@ pub fn input_labels(p: &TerrainPanel, id: &str) -> Vec<String> {
     rows(p, id).into_iter().filter_map(|r| if let Row::Input { label, .. } = r { Some(label) } else { None }).collect()
 }
 
-/// The inputs of a node whose inputs grow (a Combine): those connected in
-/// their order, each after the first with its mask, then an empty one, the
-/// next number, for the next wire.
+/// The inputs of a node whose inputs grow (a Combine, Mix colours): every
+/// letter from A up to the last one connected, each after A with its mask,
+/// then an empty one, the next letter, for the next wire. A letter left
+/// unconnected between them keeps its row, so that A is always first and
+/// every row after it has its mask.
 fn growing_rows(spec: &'static NodeSpec, node: &massif_terrain::model::Node) -> Vec<Row> {
     let (Some(open), true) = (spec.open_inputs, spec.grows()) else { return Vec::new() };
-    let mut names: Vec<&String> = node.inputs.keys().filter(|k| k.starts_with(open.name) && spec.open_input(k).is_some()).collect();
-    names.sort_by(|a, b| registry::open_order(a).cmp(&registry::open_order(b)));
+    let last = node.inputs.keys().filter(|k| k.starts_with(open.name) && spec.open_input(k).is_some()).filter_map(|k| k[open.name.len()..].parse::<u64>().ok()).max().unwrap_or(0);
     let mut out = Vec::new();
-    let mut next = 1;
-    for (k, name) in names.iter().enumerate() {
-        let tail = &name[open.name.len()..];
-        out.push(Row::Input { name: (*name).clone(), label: registry::open_label(spec, super::text::name(open.label), tail), kind: open.kind, form: sockets::shape(open.kind), default: String::new() });
-        if let (Some(mask), true) = (spec.open_masks, k > 0) {
-            let label = if spec.open_letters { format!("{} {}", super::text::name(mask.label), registry::open_label(spec, "", tail)) } else { format!("{} {tail}", super::text::name(mask.label)) };
+    for n in 1..=last + 1 {
+        let tail = n.to_string();
+        out.push(Row::Input { name: format!("{}{tail}", open.name), label: registry::open_label(spec, super::text::name(open.label), &tail), kind: open.kind, form: sockets::shape(open.kind), default: String::new() });
+        if let (Some(mask), true) = (spec.open_masks, n > 1 && n <= last) {
+            let label = if spec.open_letters { format!("{} {}", super::text::name(mask.label), registry::open_label(spec, "", &tail)) } else { format!("{} {tail}", super::text::name(mask.label)) };
             out.push(Row::Input { name: format!("{}{tail}", mask.name), label, kind: mask.kind, form: sockets::shape(mask.kind), default: "none".to_owned() });
         }
-        next = next.max(tail.parse::<u64>().map_or(next, |n| n + 1));
     }
-    out.push(Row::Input { name: format!("{}{next}", open.name), label: registry::open_label(spec, super::text::name(open.label), &next.to_string()), kind: open.kind, form: sockets::shape(open.kind), default: String::new() });
     out
 }
 
@@ -2402,7 +2400,7 @@ fn header_commands(p: &mut TerrainPanel, ui: &mut Ui) {
         p.layout.no_snap = snap;
         p.dirty_layout();
     }
-    if icon_button(ui, Icon::LayoutGrid, t!("Arrange the selected nodes, or all, in columns"), editable && !p.graph.nodes.is_empty()) {
+    if icon_button(ui, Icon::LayoutGrid, t!("Arrange the selected nodes, or all, from the sources to the output"), editable && !p.graph.nodes.is_empty()) {
         p.arrange();
     }
     if icon_button(ui, Icon::Frame, t!("Frame the selected nodes (⌘J)"), editable && !p.selected.is_empty()) {

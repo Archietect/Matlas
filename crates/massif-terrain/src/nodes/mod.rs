@@ -14,7 +14,7 @@ pub(crate) use erosion::hold_water;
 mod geometry;
 mod inputs;
 mod legacy;
-mod masks;
+pub(crate) mod masks;
 mod output;
 mod primitives;
 pub mod satmap;

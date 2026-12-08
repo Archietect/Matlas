@@ -2559,6 +2559,39 @@ Outputs:
 }
 ```
 
+### Region — `mask.region`
+
+The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside. Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it, so it follows the basin's real outline rather than a circle. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.
+
+A simulation: it works over the whole terrain at the simulations' resolution.
+
+Inputs:
+
+- `height` (height) — The relief to measure.
+
+Outputs:
+
+- `mask` (mask) — 1 on the part of the basin kept, 0 elsewhere.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `seeds` | points | none | up to 8; each `x`, `z` | Where the region grows from, placed on the viewer: one in each basin wanted. |
+| `keep` | choice | `inside` | `floor`, `inside`, `rim`, `outside` | What the mask covers. `floor`: The bottom of the basin only, its lowest Floor share. `inside`: The floor and the inner walls, up to the crest. `rim`: A band Rim width wide along the crest, over both its walls. `outside`: Everything beyond the crest. |
+| `fade` | number | 8 | 0 to 4096 blocks | How far the edge fades, in blocks (0 sharp). Usually 0 to 256. |
+| `rim_width` | number | 48 | 1 to 4096 blocks | How wide the Rim band is, across the crest, in blocks. Usually 2 to 512. |
+| `floor` | number | 0.25 | 0 to 1 | How much of the basin's depth, from its bottom, counts as its Floor. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "region" } },
+    "region": { "type": "mask.region", "inputs": { "height": "relief" }, "params": { "seeds": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } },
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
+  }
+}
+```
+
 ### Threshold — `mask.threshold`
 
 A mask made sharp: 1 above At, 0 below, over Softness. Turns a soft mask (or any field) into a crisp one. Softness 0 gives a hard edge; a little softness keeps it from stair-stepping.

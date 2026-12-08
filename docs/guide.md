@@ -248,7 +248,10 @@ The header of the map picks what it shows:
 Picking **Paint biome** shows the Biome mode and **Paint terrain** the Terrain mode, and the view comes back when you change tools; **Settings ▸ Appearance ▸ Switch the map's view with the tool** turns that off.
 
 The 2D map's header picks what it shows (Terrain, Height, Slope, Biome,
-Relief, True Colour) and what goes over it: contour lines, **Block steps** and the grid
+Relief, True Colour) and what goes over it: contour lines, **Block steps**, **Objects** (the trees, bushes and rocks
+of the layers: shown with the Decor tools and in True Colour, hidden in
+the Slope, Biome and Relief views and with the Sculpt and Paint tools;
+on, the button keeps them shown everywhere) and the grid
 of chunks (16 blocks), tiles (128 blocks) and region files (512 blocks).
 The region files' borders are the strong lines, each region named in its
 corner as the game names its file (`r.1.-2.mca`), and the map's footer adds
@@ -2259,7 +2262,7 @@ of the ground; the water and the ice of Frost stay as they are.
 
 - Left drag turns the view, right drag moves it. Scroll flies toward the land under the cursor and back; Alt + scroll comes closer around the point the view turns about, Shift + scroll moves the view. Double-click looks at the point under the cursor.
 - **W A S D** or the arrows fly over the map, **Q** and **E** go down and up (Shift: faster).
-- The header picks the mode (**Terrain**, **Height**, **Slope**, **Biome**, **Relief**, **True Colour**), **Show water**, **X-ray** (the caves under the ground drawn through it, warm near the surface, cold deep down), **Objects** (the trees, bushes and rocks of the layers shown or hidden) and **Density** (the land coloured by how many objects its layers will place, from few in blue to many in red), **Shaders** (the sun: the look of a Minecraft shader pack, with the sun's shadows cast by the hills and the trees, shade where blocks close in, warmer sunlight and the Render side's AgX colours; remembered from one session to the next), and buttons to look at the middle of the map view or show the whole map.
+- The header picks the mode (**Terrain**, **Height**, **Slope**, **Biome**, **Relief**, **True Colour**), **Show water**, **X-ray** (the caves under the ground drawn through it, warm near the surface, cold deep down), **Objects** (the trees, bushes and rocks of the layers shown or hidden: shown by default in Terrain and True Colour, hidden in Height, Slope, Biome and Relief, each family of modes keeping its own choice) and **Density** (the land coloured by how many objects its layers will place, from few in blue to many in red), **Shaders** (the sun: the look of a Minecraft shader pack, with the sun's shadows cast by the hills and the trees, shade where blocks close in, warmer sunlight and the Render side's AgX colours; remembered from one session to the next), **Studio** (the aperture: a plain dark sky, without fog, haze, clouds or shaders, and the land's surface alone, without the map's outer sides; remembered from one session to the next), and buttons to look at the middle of the map view or show the whole map. In Height, Slope and Biome the map's outer sides are drawn in a neutral grey rather than in each edge column's colour all the way down.
 - In the **Terrain** look every block shows its texture from the game and from the mods and resource packs read in the Blocks panel. **Settings ▸ Graphics ▸ Game textures in the 3D views** turns it off.
 - Large maps are drawn coarser far away and every block near the eyes; **Settings ▸ Graphics** sets how much the views load (see [Settings](#settings)).
 

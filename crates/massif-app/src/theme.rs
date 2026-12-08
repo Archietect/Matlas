@@ -631,6 +631,16 @@ fn system_faces() -> Faces {
     })
 }
 
+/// Windows' symbols (Segoe UI Symbol), for the shapes Segoe UI lacks, such
+/// as the ▸ of menu paths; elsewhere none is needed.
+fn system_symbols() -> Option<&'static [u8]> {
+    static SYMBOLS: OnceLock<Option<&'static [u8]>> = OnceLock::new();
+    *SYMBOLS.get_or_init(|| {
+        let bytes = if cfg!(target_os = "windows") { std::fs::read("C:\\Windows\\Fonts\\seguisym.ttf").ok() } else { None };
+        bytes.map(|b| &*Box::leak(b.into_boxed_slice()))
+    })
+}
+
 /// The typefaces the interface can be set in: the system's own, or one of
 /// those built into Massif — variable fonts under the SIL Open Font
 /// License, each with real weights (assets/fonts).
@@ -750,6 +760,10 @@ pub fn set_typeface(ctx: &egui::Context, face: Typeface) {
     lucide.tweak.scale = 1.08;
     lucide.tweak.y_offset_factor = 0.07;
     fonts.font_data.insert("lucide".to_owned(), Arc::new(lucide));
+    // After Lucide: Segoe UI Symbol has glyphs of its own where Lucide's are.
+    if let Some(symbols) = system_symbols() {
+        fonts.font_data.insert("system symbols".to_owned(), Arc::new(FontData::from_static(symbols)));
+    }
 
     let family = |first: Typeface| -> Vec<String> {
         let mut names = vec![first.key().to_owned()];
@@ -757,6 +771,9 @@ pub fn set_typeface(ctx: &egui::Context, face: Typeface) {
             names.push(Typeface::System.key().to_owned());
         }
         names.push("lucide".to_owned());
+        if system_symbols().is_some() {
+            names.push("system symbols".to_owned());
+        }
         names.extend(fallback.iter().cloned());
         names
     };

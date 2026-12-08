@@ -125,6 +125,7 @@ impl Params {
             match p.kind {
                 ParamKind::Float { min, max, unit, .. } => match v.as_f64() {
                     Some(x) => {
+                        let max = crate::registry::typed_max(p.name, unit, max);
                         let c = x.clamp(min, max);
                         if c != x {
                             diags.push(Diagnostic::warning(here.clone(), format!("“{name}” goes from {min} to {max} {}: {x} taken as {c}", unit.id())));

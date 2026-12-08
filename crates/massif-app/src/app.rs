@@ -5614,7 +5614,8 @@ impl MassifApp {
         let pal = Palette::of(ui);
         let (h, inset) = if compact { (22.0, 2) } else { (24.0, 3) };
         let shown = self.layout.side();
-        let tip = if compact { format!("{}\n{}", tr!("Right-click: reset, duplicate, delete"), maximise_hint()) } else { tr!("Right-click: reset, duplicate, delete").to_owned() };
+        let tip = if compact { format!("{}\n{}", tr!("Double-click: rename · Right-click: rename, reset, duplicate, delete"), maximise_hint()) } else { tr!("Double-click: rename · Right-click: rename, reset, duplicate, delete").to_owned() };
+        let rename_id = egui::Id::unique("workspace-rename");
         let mut remove = None;
         egui::Frame::new()
             .fill(pal.panel)
@@ -5630,7 +5631,28 @@ impl MassifApp {
                         }
                         let active = self.layout.active == i;
                         let name = crate::i18n::tr_name(&self.layout.workspaces[i].name).to_owned();
-                        let text = RichText::new(name).color(if active { pal.text } else { pal.weak });
+                        // Renamed in place: Return or a click away keeps the
+                        // name typed, Escape the one it had.
+                        let renaming = ui.data(|d| d.get_temp::<(usize, String)>(rename_id)).filter(|(k, _)| *k == i);
+                        if let Some((_, mut typed)) = renaming {
+                            let width = ui.painter().layout_no_wrap(typed.clone(), egui::TextStyle::Button.resolve(ui.style()), pal.text).size().x.max(60.0) + 16.0;
+                            let edit = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(width).min_size(vec2(0.0, h)).align(egui::Align2::LEFT_CENTER));
+                            if !edit.has_focus() && !edit.lost_focus() {
+                                edit.request_focus();
+                            }
+                            let cancel = ui.input(|input| input.key_pressed(egui::Key::Escape));
+                            if edit.lost_focus() || cancel {
+                                ui.data_mut(|d| d.remove::<(usize, String)>(rename_id));
+                                let typed = typed.trim();
+                                if !cancel && !typed.is_empty() && typed != name {
+                                    self.layout.workspaces[i].name = typed.to_owned();
+                                }
+                            } else {
+                                ui.data_mut(|d| d.insert_temp(rename_id, (i, typed)));
+                            }
+                            continue;
+                        }
+                        let text = RichText::new(name.clone()).color(if active { pal.text } else { pal.weak });
                         let button = egui::Button::new(if active { text.medium() } else { text })
                             .fill(if active { pal.accent_soft } else { Color32::TRANSPARENT })
                             .stroke(Stroke::NONE)
@@ -5641,7 +5663,13 @@ impl MassifApp {
                             self.layout.activate(i);
                             crate::sounds::play(Cue::Navigate);
                         }
+                        if r.double_clicked() {
+                            ui.data_mut(|d| d.insert_temp(rename_id, (i, name.clone())));
+                        }
                         r.context_menu(|ui| {
+                            if ui.button(theme::with_icon(Icon::PenLine, tr!("Rename"))).clicked() {
+                                ui.data_mut(|d| d.insert_temp(rename_id, (i, name.clone())));
+                            }
                             if ui
                                 .add_enabled(self.layout.can_reset(i), egui::Button::new(theme::with_icon(Icon::RotateCcw, tr!("Reset"))))
                                 .on_hover_text(tr!("Back to how this workspace was at first"))
@@ -16643,6 +16671,44 @@ mod tests {
                 assert!(frames < 4000, "the 3D view never finished");
             }
             h.run_steps(6);
+            h.render().unwrap().save(dir.join(format!("{name}-{ppp}x.png"))).unwrap();
+        }
+        // The analysis modes: the forest hidden by default (Objects on for
+        // them shows it again), the map's sides grey; then the studio.
+        h.state_mut().view3d.density = false;
+        h.state_mut().view3d.objects = true;
+        use crate::map_render::MapMode;
+        for (name, mode, analysis, studio) in [("view3d-slope", MapMode::Slope, false, false), ("view3d-slope-objects", MapMode::Slope, true, false), ("view3d-biome", MapMode::Biome, false, false), ("view3d-studio", MapMode::Terrain, false, true)] {
+            let v = &mut h.state_mut().view3d;
+            v.mode = mode;
+            v.objects_analysis = analysis;
+            v.studio = studio;
+            assert_eq!(v.objects_on(), mode == MapMode::Terrain || analysis);
+            let mut frames = 0;
+            while frames < 6 || h.state().view3d.pending() > 0 {
+                h.step();
+                frames += 1;
+                assert!(frames < 4000, "the 3D view never finished");
+            }
+            h.run_steps(6);
+            h.render().unwrap().save(dir.join(format!("{name}-{ppp}x.png"))).unwrap();
+        }
+        h.state_mut().view3d.studio = false;
+        // The 2D map in Biome with Paint biome in hand: the forest steps
+        // aside; the map bar's Objects button brings it back.
+        let k = h.state().layout.workspaces.iter().position(|w| w.root.shows(EditorKind::Map)).unwrap_or(0);
+        h.state_mut().layout.active = k;
+        h.state_mut().tools.select(Tool::PaintBiome);
+        // The workspace's map views are made as it is first shown.
+        h.run_steps(5);
+        for (name, forced) in [("map2d-biome-paint", false), ("map2d-biome-paint-objects", true)] {
+            for m in h.state_mut().maps.values_mut() {
+                m.mode = MapMode::Biome;
+                m.objects = forced;
+                assert_eq!(m.objects_shown(Tool::PaintBiome), forced);
+                assert!(m.objects_shown(Tool::Objects), "shown with the Decor tools");
+            }
+            h.run_steps(40);
             h.render().unwrap().save(dir.join(format!("{name}-{ppp}x.png"))).unwrap();
         }
     }

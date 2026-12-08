@@ -68,6 +68,7 @@ Aliases read like the words people use. Some give settings of their own:
 - `Multiply`, `Add`, `Max`… are Blend in that mode.
 - `RidgedNoise` is FractalNoise in its ridged style.
 - `Remap` is Levels; `DomainWarp` is Warp; `HydraulicErosion` and `StreamErosion` are Erosion.
+- `Basin` and `Watershed` are `RegionMask`, the Region mask: `Basin(height, seeds: [{ x: 0.42, z: 0.6 }], keep: "inside", fade: 8)`.
 
 A type can always be called by its id (`noise.fbm(…)`, `"massif:mountain"(…)`), and a call makes the latest version of a type: an older version is called with `@`, as `Erosion@1(…)` (the Stream erosion of 1.2) or `Transform@1(…)`, and the script pane writes it so.
 

@@ -2025,6 +2025,11 @@ pub struct TerrainView {
     moved: Option<Instant>,
     /// egui shows the image drawn while the view moves.
     shows_small: bool,
+    /// Where the view was last drawn, and where it was last clicked
+    /// (without a drag) since the caller took it: points of the relief
+    /// are placed there (see [`Self::pick`]).
+    pub rect: Rect,
+    pub clicked: Option<egui::Pos2>,
     /// A plain backdrop (sRGB) in place of the sky behind the relief.
     pub backdrop: Option<[u8; 3]>,
     /// The sides of the relief, down to its base (else its top alone, a
@@ -2046,6 +2051,8 @@ impl Default for TerrainView {
             last: None,
             moved: None,
             shows_small: false,
+            rect: Rect::NOTHING,
+            clicked: None,
             backdrop: None,
             sides: true,
         }
@@ -2160,6 +2167,10 @@ impl TerrainView {
         let pal = Palette::of(ui);
         let rect = ui.available_rect_before_wrap();
         let response = ui.allocate_rect(rect, Sense::click_and_drag());
+        self.rect = rect;
+        if response.clicked() {
+            self.clicked = response.interact_pointer_pos();
+        }
         let painter = ui.painter_at(rect);
         let Some(state) = state else {
             painter.rect_filled(rect, 0, pal.canvas);
@@ -2278,6 +2289,81 @@ impl TerrainView {
             ui.ctx().set_cursor_icon(if response.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
         }
         (data.exaggeration - self.render.exaggeration).abs() > 1e-3
+    }
+
+    /// The drawn height of the relief at `(u, v)`, shares of its side,
+    /// between its samples.
+    fn drawn_height(&self, data: &ViewData, u: f32, v: f32) -> f32 {
+        let n = data.n;
+        if n == 0 || data.heights.len() < n * n {
+            return 0.0;
+        }
+        let (x, z) = ((u * n as f32 - 0.5).clamp(0.0, (n - 1) as f32), (v * n as f32 - 0.5).clamp(0.0, (n - 1) as f32));
+        let (i, j) = ((x as usize).min(n.saturating_sub(2)), (z as usize).min(n.saturating_sub(2)));
+        let (fx, fz) = (x - i as f32, z - j as f32);
+        let h = |i: usize, j: usize| data.heights[j.min(n - 1) * n + i.min(n - 1)];
+        let a = h(i, j) + (h(i + 1, j) - h(i, j)) * fx;
+        let b = h(i, j + 1) + (h(i + 1, j + 1) - h(i, j + 1)) * fx;
+        (a + (b - a) * fz) * self.render.exaggeration
+    }
+
+    /// Where the point of the relief's surface at `(u, v)` (shares of its
+    /// side, as a node's points are placed) shows on the view as last
+    /// drawn; `None` behind the eye or without a relief.
+    pub fn project(&self, u: f32, v: f32) -> Option<egui::Pos2> {
+        let data = self.data.as_deref()?;
+        let rect = self.rect;
+        let uni = self.uniforms(data, rect.width() / rect.height().max(1.0), Quality::Still);
+        let size = data.size.max(1.0);
+        let p = Vec4::new(u * size - size * 0.5, self.drawn_height(data, u, v), v * size - size * 0.5, 1.0);
+        let clip = Mat4::from_cols_array_2d(&uni.view_proj) * p;
+        if clip.w <= 1e-4 {
+            return None;
+        }
+        let (x, y) = (clip.x / clip.w, clip.y / clip.w);
+        Some(pos2(rect.left() + (x + 1.0) * 0.5 * rect.width(), rect.top() + (1.0 - y) * 0.5 * rect.height()))
+    }
+
+    /// The point of the relief's surface under `at` on the view as last
+    /// drawn, as shares of its side: the ray from the eye through it,
+    /// marched over the heights then narrowed down to the ground.
+    pub fn pick(&self, at: egui::Pos2) -> Option<[f32; 2]> {
+        let data = self.data.as_deref()?;
+        let rect = self.rect;
+        let uni = self.uniforms(data, rect.width() / rect.height().max(1.0), Quality::Still);
+        let (nx, ny) = ((at.x - rect.left()) / rect.width().max(1.0) * 2.0 - 1.0, 1.0 - (at.y - rect.top()) / rect.height().max(1.0) * 2.0);
+        let v3 = |a: [f32; 4]| Vec3::new(a[0], a[1], a[2]);
+        let d = (v3(uni.cam_f) + v3(uni.cam_s) * nx * uni.cam[0] + v3(uni.cam_u) * ny * uni.cam[1]).normalize();
+        let eye = v3(uni.eye);
+        let size = data.size.max(1.0);
+        let share = |p: Vec3| ((p.x + size * 0.5) / size, (p.z + size * 0.5) / size);
+        let above = |p: Vec3| {
+            let (u, v) = share(p);
+            p.y - self.drawn_height(data, u, v)
+        };
+        let step = size / (data.n.max(64) as f32) * 0.75;
+        let far = eye.length() + size * 3.0;
+        let (mut t, mut last) = (0.0f32, None);
+        while t < far {
+            let p = eye + d * t;
+            let (u, v) = share(p);
+            let inside = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v);
+            if inside && above(p) <= 0.0 {
+                // Between the last step over the ground and this one.
+                let (mut lo, mut hi) = (last.unwrap_or(t - step).max(0.0), t);
+                for _ in 0..24 {
+                    let mid = 0.5 * (lo + hi);
+                    if above(eye + d * mid) > 0.0 { lo = mid } else { hi = mid }
+                }
+                let (u, v) = share(eye + d * hi);
+                return Some([u.clamp(0.0, 1.0), v.clamp(0.0, 1.0)]);
+            }
+            if inside {
+                last = Some(t);
+            }
+            t += step;
+        }
+        None
     }
 
     /// Render the view at `size` pixels, at full quality, as RGBA.

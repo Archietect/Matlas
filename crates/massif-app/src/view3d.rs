@@ -1227,8 +1227,15 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
     let mut wall = |x: i32, z: i32, nx: i32, nz: i32, pieces: &mut Vec<Piece>| {
         pieces.clear();
         let (i, j) = ((x - cx) as usize, (z - cz) as usize);
+        // The map's sides where the view colours its columns: a neutral
+        // grey, not each edge column's colour down to the bottom.
+        let edge = colors.whole_walls() && grid.spans(nx, nz).is_empty();
         for (k, s) in grid.spans(x, z).iter().enumerate() {
             uncovered(s.y0, s.y1, grid.spans(nx, nz), &mut gaps);
+            if edge && s.color.is_none() {
+                pieces.extend(gaps.iter().map(|&(a, b)| (a, b, rgba(SIDE_GREY, 255), 0)));
+                continue;
+            }
             if let Some(c) = s.color {
                 pieces.extend(gaps.iter().map(|&(a, b)| (a, b, rgba(c, 255), s.mat)));
                 continue;
@@ -1626,6 +1633,10 @@ struct TerrainUniform {
     hole: [i32; 4],
 }
 
+/// The map's sides where the view colours its columns (Height, Slope,
+/// Biome): a neutral grey (`SIDE_GREY` in the shaders).
+const SIDE_GREY: [u8; 3] = [143, 143, 148];
+
 /// Colours of the rock under the soil, shown on cliffs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Substrate {
@@ -1681,6 +1692,9 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
 /// Light and haze of a surface of colour `base` facing `n`, `d` blocks
 /// away: the light of the whole sky (strongest from above) and of the sun,
 /// so that tops keep their colour and walls stay readable.
+/// The map's sides where the view colours its columns (sRGB).
+const SIDE_GREY: vec3<f32> = vec3<f32>(0.56, 0.56, 0.58);
+
 fn shade(base: vec3<f32>, n: vec3<f32>, d: f32) -> vec3<f32> {
     return shade_lit(to_linear(base), n, d, 1.0);
 }
@@ -1920,10 +1934,12 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         if (g.sun.w > 0.5) {
             let sky = sky_color(reflect(-v, nw));
             let h = normalize(v + g.sun.xyz);
-            // The sun's glint, as sharp as a pixel allows: far off, a
-            // broad sheen rather than sparks that come and go.
-            let sharp = mix(60.0, 900.0, calm);
-            let glint = pow(max(dot(nw, h), 0.0), sharp) * mix(0.25, 1.1, calm) * max(n.y, 0.0);
+            // The sun's glint: a soft patch the waves only ruffle. Their
+            // sines are regular, so a sharp glint on their crests made a
+            // lattice of white dots; kept under white, and broad far off.
+            let ng = normalize(mix(n, nw, 0.4));
+            let sharp = mix(40.0, 300.0, calm);
+            let glint = pow(max(dot(ng, h), 0.0), sharp) * mix(0.15, 0.35, calm) * max(n.y, 0.0);
             c = mix(c, sky, 0.1 + 0.7 * fres) + vec3<f32>(glint);
         } else {
             fres = 0.0;
@@ -2393,14 +2409,20 @@ fn game_column(cell: vec2<i32>, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t:
     let col = column(cell);
     let height = terrain.origin.z + f32(col & 0xfffu);
     let base = column_base(col, p, world, n, t, view_d);
-    // Under water the light fades a level a block, as in the game.
-    var light = column_light(cell, p, n, height, t);
-    let depth = f32(col >> 24u);
-    if (depth > 0.0) {
-        light *= water_light(depth + height - p.y);
-    }
+    let light = column_light(cell, p, n, height, t) * under_water(col, p.y);
     let c = game_light(base, n, light, t);
     return game_marks(c, world, n, t);
+}
+
+/// The light at height `y` of a column under water: it fades a level a
+/// block, as in the game, so that a deep floor does not show through the
+/// sea as a shallow one does.
+fn under_water(col: u32, y: f32) -> f32 {
+    let depth = f32(col >> 24u);
+    if (depth <= 0.0) {
+        return 1.0;
+    }
+    return water_light(depth + terrain.origin.z + f32(col & 0xfffu) - y);
 }
 
 /// The game's light `deep` blocks under water (in its gamma, at its default
@@ -2466,6 +2488,24 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
         return out;
     }
     let p = o + d * hit.t;
+    // The map's sides (a wall with nothing beyond it): left out in the
+    // studio (g.cam_s.w 2), the sky behind; a neutral grey where the view
+    // colours the columns (1), not each edge column's colour down to the
+    // bottom of the world in stripes.
+    let off_map = hit.normal.y < 0.5 && column(vec2<i32>(floor(p.xz + vec2<f32>(hit.normal.x, hit.normal.z) * 0.5))) == 0u;
+    if (off_map && g.cam_s.w > 1.5) {
+        out.color = vec4<f32>(background(view_d), 1.0);
+        out.depth = 1.0;
+        return out;
+    }
+    if (off_map && g.cam_s.w > 0.5) {
+        let world = vec3<f32>(p.x * stride + terrain.origin.x, p.y, p.z * stride + terrain.origin.y);
+        haze_xz = world.xz;
+        out.color = vec4<f32>(shade(SIDE_GREY, hit.normal, hit.t), 1.0);
+        let clip = g.view_proj * vec4<f32>(world, 1.0);
+        out.depth = clamp(clip.z / clip.w, 0.0, 1.0);
+        return out;
+    }
     var base: vec3<f32>;
     var normal = hit.normal;
     // A block about a pixel wide: its side is a sliver of the pixel, the
@@ -2555,11 +2595,11 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
             let up = vec3<f32>(0.0, 1.0, 0.0);
             c = mix(c, view_column(hit.cell, col, vec3<f32>(p.x, top, p.z), vec3<f32>(world.x, top, world.z), up, hill, hit.t, view_d), sliver);
         }
-        out.color = vec4<f32>(c, 1.0);
+        out.color = vec4<f32>(c * under_water(col, p.y), 1.0);
     } else {
         var tint = 1.0;
         if (hit.level == 0 && stride == 1.0) {
-            tint = block_tint(world, normal, hit.t);
+            tint = block_tint(world, normal, hit.t) * under_water(column(hit.cell), p.y);
         }
         if (sliver > 0.0) {
             base = mix(base, surface_color(column(hit.cell), p.y, true), sliver);
@@ -5228,8 +5268,15 @@ pub struct View3d {
     walk: Option<Walk>,
     /// The caves under the ground drawn through it.
     pub xray: bool,
-    /// The objects of the world's layers drawn.
+    /// The objects of the world's layers drawn in Terrain and True Colour,
+    /// and in the views that colour the land by what it is (Height, Slope,
+    /// Biome, Relief), where they hide by default: see [`Self::objects_on`].
     pub objects: bool,
+    pub objects_analysis: bool,
+    /// The studio: a plain dark sky, no fog, clouds nor shaders, the
+    /// surface alone without the map's sides.
+    pub studio: bool,
+    studio_read: bool,
     /// The land tinted by how many objects its layers place.
     pub density: bool,
     /// The look of a shader pack: the sun's shadows, the blocks' shade,
@@ -5284,6 +5331,9 @@ pub struct View3d {
 /// graphics card's memory it holds are given back (seconds): switching
 /// workspaces back and forth finds it as it was.
 const HIDDEN_RELEASE: f64 = 20.0;
+
+/// The studio's sky: one dark grey, the same in both themes.
+const STUDIO_SKY: [u8; 3] = [30, 31, 34];
 
 /// The height of the bar along the bottom of the player's view.
 const BAR_HEIGHT: f32 = 36.0;
@@ -5449,6 +5499,9 @@ impl Default for View3d {
             walk: None,
             xray: false,
             objects: true,
+            objects_analysis: false,
+            studio: false,
+            studio_read: false,
             density: false,
             shaders: false,
             shaders_read: false,
@@ -5475,6 +5528,17 @@ impl Default for View3d {
 }
 
 impl View3d {
+    /// Whether the objects stand on the land in the view's mode: shown by
+    /// default in Terrain and True Colour, hidden in the others.
+    pub fn objects_on(&self) -> bool {
+        if matches!(self.mode, MapMode::Terrain | MapMode::TrueColour) { self.objects } else { self.objects_analysis }
+    }
+
+    /// The Objects button's state for the view's mode.
+    pub fn objects_mut(&mut self) -> &mut bool {
+        if matches!(self.mode, MapMode::Terrain | MapMode::TrueColour) { &mut self.objects } else { &mut self.objects_analysis }
+    }
+
     /// The annotations as the style shows them (see [`Style::notes`]).
     fn notes(&self, doc: &Document) -> Option<(u64, bool)> {
         Some((doc.world.registry.annotations.fingerprint(), self.annotations))
@@ -5501,7 +5565,7 @@ impl View3d {
             .on_hover_text(tr!("Show water"));
         ui.toggle_value(&mut self.xray, theme::glyph(Icon::ScanEye).to_string())
             .on_hover_text(tr!("X-ray: the caves under the ground drawn through it, warm near the surface, cold deep down"));
-        ui.toggle_value(&mut self.objects, theme::glyph(Icon::TreePine).to_string())
+        ui.toggle_value(self.objects_mut(), theme::glyph(Icon::TreePine).to_string())
             .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, shown or hidden"));
         ui.toggle_value(&mut self.density, theme::glyph(Icon::Grid3x3).to_string())
             .on_hover_text(tr!("Density: the land coloured by how many objects its layers will place, from few (blue) to many (red); the objects step aside meanwhile"));
@@ -5516,6 +5580,19 @@ impl View3d {
             .changed()
         {
             ui.ctx().data_mut(|d| d.insert_persisted(id, self.shaders));
+            self.needs_render = true;
+        }
+        let id = egui::Id::unique("3d view studio");
+        if !self.studio_read {
+            self.studio = ui.ctx().data_mut(|d| d.get_persisted::<bool>(id)).unwrap_or(false);
+            self.studio_read = true;
+        }
+        if ui
+            .toggle_value(&mut self.studio, theme::glyph(Icon::Aperture).to_string())
+            .on_hover_text(tr!("Studio: a plain dark sky, without fog, clouds or shaders, and the land's surface alone, without the map's sides"))
+            .changed()
+        {
+            ui.ctx().data_mut(|d| d.insert_persisted(id, self.studio));
             self.needs_render = true;
         }
         if ui
@@ -5561,7 +5638,7 @@ impl View3d {
             notes: self.notes(doc),
             caves: self.caves_drawn(),
             xray: self.xray,
-            objects: self.objects,
+            objects: self.objects_on(),
             density: self.density,
         };
         let eye = self.camera.eye();
@@ -6394,7 +6471,7 @@ impl View3d {
             notes: self.notes(doc),
             caves: self.caves_drawn(),
             xray: self.xray,
-            objects: self.objects,
+            objects: self.objects_on(),
             density: self.density,
         };
         let stride = self.grid.as_ref().map_or(1, |g| g.stride);
@@ -6875,7 +6952,7 @@ impl View3d {
             notes: self.notes(doc),
             caves: self.caves_drawn(),
             xray: self.xray,
-            objects: self.objects,
+            objects: self.objects_on(),
             density: self.density,
         };
         let smooth_changed = set_smooth(&doc.world.meta.smooth);
@@ -7329,9 +7406,11 @@ impl View3d {
         };
         // The player's view looks like the game: its blocks, light, sky and
         // clouds, the brush marking the blocks it takes as Axiom does.
-        let game = walking && matches!(self.mode, MapMode::Terrain | MapMode::TrueColour);
+        let game = walking && !self.studio && matches!(self.mode, MapMode::Terrain | MapMode::TrueColour);
         let under_water = under && self.water;
-        let sky = if under_water {
+        let sky = if self.studio && !under_water {
+            Sky::flat(STUDIO_SKY)
+        } else if under_water {
             Sky::under_water(if doc.world.meta.lava { [150, 52, 12] } else { [22, 64, 112] })
         } else if game {
             Sky::GAME
@@ -7343,15 +7422,18 @@ impl View3d {
         // No fog (Settings ▸ Graphics): nothing veiled far off. Under water
         // the water's own murk stays.
         globals.sun[3] = graphics.reflections as u8 as f32;
-        if !graphics.fog && !under_water {
+        if (!graphics.fog || self.studio) && !under_water {
             globals.mist[3] = 0.0;
         }
+        // The map's sides: left out in the studio, a neutral grey where the
+        // view colours the columns.
+        globals.cam_s[3] = if self.studio { 2.0 } else if matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome) { 1.0 } else { 0.0 };
         // Loading around the view: past the view distance the land fades a
         // little into the haze, over the coarser rings of detail beyond (see
         // `crate::lod`), seen through it out to the map's edge; not under
         // water, whose murk is nearer, nor without fog.
         let load = crate::graphics::loading();
-        if !load.whole && graphics.fog && !under_water {
+        if !load.whole && graphics.fog && !self.studio && !under_water {
             let d = load.distance as f32;
             let (tx, tz) = (self.camera.target[0] - origin.0 as f64, self.camera.target[2] - origin.1 as f64);
             globals.edge = [tx as f32, tz as f32, d, d * 8.0];
@@ -7456,7 +7538,7 @@ impl View3d {
                 }
             };
             renderer.fine = fine;
-            renderer.shaders = self.shaders;
+            renderer.shaders = self.shaders && !self.studio;
             self.last_fine = fine;
             renderer.render(&globals, origin, &meshed, dim.min_y, substrate, region);
             crate::graphics::drew_3d();
@@ -8616,6 +8698,35 @@ mod tests {
         assert!(share > 0.3, "terrain covers only {:.0}% of the frame", share * 100.0);
         assert!(colours.len() > 200, "{} colours", colours.len());
         assert!(renderer.bytes() > 0);
+    }
+
+    /// The sea of an island map in the 3D view, from above and into the sun
+    /// (MASSIF_SNAPSHOT_DIR): `sea-*.png`, to see the floor fade with depth
+    /// and the sun's glint.
+    #[test]
+    fn the_sea_in_3d_renders() {
+        let Some(out) = std::env::var_os("MASSIF_SNAPSHOT_DIR") else { return };
+        let Some((device, queue)) = gpu() else { return };
+        let mut world = generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: Landform::Islands, seed: 3, ..GenParams::default() });
+        let cat = massif_assets::load_newest().and_then(Result::ok);
+        if let Some(cat) = &cat {
+            massif_assets::apply_colors(&mut world.registry, cat);
+        }
+        let (cancel, done) = (std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicUsize::new(0));
+        let (mut still, _) = Still3d::build(&device, &queue, &world, 0, cat.as_ref(), &cancel, &done).unwrap();
+        let sea = world.meta.sea_level as f64;
+        for (name, pitch, distance) in [("above", 0.9f32, 160.0f32), ("low", 0.3, 90.0), ("far", 0.12, 250.0)] {
+            let camera = Camera { target: [0.0, sea, 0.0], yaw: 0.0, pitch, distance };
+            // The sun ahead, low over the sea: its glint on the water.
+            let image = still.draw(&camera, Sky::GAME, Some([0.0, 0.45, -1.0]), 512.0, [1200, 800]).unwrap();
+            image.save(std::path::Path::new(&out).join(format!("sea-{name}.png"))).unwrap();
+            if name == "above" {
+                // The glint stays a soft patch: no dots of white (sand and
+                // grass, the only other things in sight, are far from it).
+                let white = image.pixels().filter(|p| p.0[..3].iter().all(|&c| c > 235)).count();
+                assert!(white < 50, "{white} pixels of white on the sea (337 with the sharp glint of before)");
+            }
+        }
     }
 }
 

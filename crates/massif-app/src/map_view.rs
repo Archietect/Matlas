@@ -262,6 +262,9 @@ pub struct MapView {
     /// Shading from the smooth heights rather than whole blocks.
     pub smooth: bool,
     pub grid: bool,
+    /// The objects drawn whatever the tool and the view (see
+    /// [`MapView::objects_shown`]).
+    pub objects: bool,
     /// The map cut through at this height, its caves as a plan (see
     /// [`MapStyle::cut`]); `None`: seen from above.
     pub cut: Option<i32>,
@@ -378,6 +381,7 @@ impl Default for MapView {
             contours: true,
             smooth: false,
             grid: false,
+            objects: false,
             cut: None,
             cut_y: 0,
             layer_synced: 0,
@@ -521,6 +525,19 @@ impl MapView {
     /// The view that shows what `tool` paints: the biomes for Paint biome
     /// and Auto biome, the terrains for Paint terrain and the Gradient
     /// brush.
+    /// Whether the objects of the layers (trees, bushes, rocks) are drawn:
+    /// with the Decor tools and in True Colour; not in the views that colour
+    /// the land by what it is (Slope, Biome, Relief) nor with the tools
+    /// that shape or paint it, where they hide what is worked on; always
+    /// when the map bar's Objects button is on.
+    pub fn objects_shown(&self, tool: Tool) -> bool {
+        let in_group = |name: &str| Tool::GROUPS.iter().any(|g| g.0 == name && g.2.contains(&tool));
+        if self.objects || in_group("Decor") || self.mode == MapMode::TrueColour {
+            return true;
+        }
+        !(matches!(self.mode, MapMode::Slope | MapMode::Biome | MapMode::Relief) || in_group(tools::SCULPT_GROUP) || in_group("Paint"))
+    }
+
     fn view_for(tool: Tool) -> Option<MapMode> {
         match tool {
             Tool::PaintBiome | Tool::AutoBiome => Some(MapMode::Biome),
@@ -574,6 +591,8 @@ impl MapView {
         {
             self.smooth = !steps;
         }
+        ui.toggle_value(&mut self.objects, theme::glyph(Icon::TreePine).to_string())
+            .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, always shown. Off, they show with the Decor tools and in True Colour, and hide in the Slope, Biome and Relief views and with the Sculpt and Paint tools"));
         ui.toggle_value(&mut self.grid, theme::glyph(Icon::Grid3x3).to_string())
             .on_hover_text(tr!("Grid of chunks, tiles and region files (r.x.z.mca, 512 blocks)"));
         ui.toggle_value(&mut tools.show_annotations, theme::glyph(Icon::PenLine).to_string())
@@ -2123,6 +2142,7 @@ impl MapView {
             slabs: tools.tool == tools::Tool::Slabs,
             palette: if self.mode == MapMode::TrueColour { crate::true_color::key(&doc.world.registry) } else { 0 },
             cut: self.cut,
+            objects: self.objects_shown(tools.tool),
         };
         let ppp = ui.ctx().pixels_per_point();
         let blocks_per_px = 1.0 / (self.zoom * ppp);

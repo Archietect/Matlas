@@ -120,6 +120,149 @@ impl eframe::App for PanelApp {
     }
 }
 
+/// The arrangement before 1.4.2's, in columns by depth, to compare with.
+fn arrange_in_columns(p: &mut super::TerrainPanel) {
+    use massif_terrain::model::Source;
+    use std::collections::BTreeMap;
+    let ids: Vec<String> = p.graph.nodes.keys().cloned().collect();
+    let origin = ids.iter().map(|id| p.pos(id)).fold([f32::MAX; 2], |a, q| [a[0].min(q[0]), a[1].min(q[1])]);
+    fn depth_of(g: &Graph, id: &str, memo: &mut BTreeMap<String, usize>, guard: usize) -> usize {
+        if let Some(d) = memo.get(id) {
+            return *d;
+        }
+        let d = if guard > 64 { 0 } else { g.nodes.get(id).map_or(0, |n| n.inputs.values().map(|s| depth_of(g, Source::parse(s).node, memo, guard + 1) + 1).max().unwrap_or(0)) };
+        memo.insert(id.to_owned(), d);
+        d
+    }
+    let mut depth = BTreeMap::new();
+    let mut cols: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for id in &ids {
+        cols.entry(depth_of(&p.graph, id, &mut depth, 0)).or_default().push(id.clone());
+    }
+    for col in cols.values_mut() {
+        col.sort_by(|a, b| p.pos(a)[1].total_cmp(&p.pos(b)[1]));
+    }
+    let mut place = Vec::new();
+    let mut x = origin[0];
+    for col in cols.values() {
+        let w = col.iter().map(|id| super::canvas::node_size(p, id).x).fold(0.0, f32::max);
+        let mut y = origin[1];
+        for id in col {
+            place.push((id.clone(), [x, y]));
+            y += super::canvas::node_size(p, id).y + 36.0;
+        }
+        x += w + 72.0;
+    }
+    let g = p.edit();
+    for (id, pos) in place {
+        if let Some(u) = g.ui.get_mut(&id) {
+            u.pos = pos;
+        }
+    }
+    p.end_edit();
+}
+
+/// Crossing wires and overlapping pieces of the graph as it is drawn.
+fn graph_readability(p: &super::TerrainPanel) -> (usize, usize, usize, usize) {
+    use std::collections::BTreeMap;
+    let ids: Vec<String> = p.graph.nodes.keys().cloned().collect();
+    let index: BTreeMap<&str, usize> = ids.iter().enumerate().map(|(k, id)| (id.as_str(), k)).collect();
+    let nodes: Vec<([f32; 2], [f32; 2], Option<String>)> = ids.iter().map(|id| {
+        let s = super::canvas::node_size(p, id);
+        (p.pos(id), [s.x, s.y], p.frame_of(id))
+    }).collect();
+    let (mut wires, mut via) = (Vec::new(), Vec::new());
+    for (to, n) in &p.graph.nodes {
+        for (input, src) in &n.inputs {
+            if let Some(&a) = index.get(massif_terrain::model::Source::parse(src).node) {
+                wires.push((a, index[to.as_str()]));
+                via.push(p.layout.reroutes.get(&p.lkey(&format!("{to}.{input}"))).cloned().unwrap_or_default());
+            }
+        }
+    }
+    let frames = p.graph.frames.keys().filter(|f| !p.frame_hidden(f)).map(|f| (f.clone(), (p.frame_rect(f), p.frame_tree(f)))).collect();
+    let (crossings, overlaps) = super::arrange::measure(&nodes, &wires, &via, &frames);
+    (crossings, overlaps, super::arrange::wire_length(&nodes, &wires, &via).round() as usize, super::arrange::over_nodes(&nodes, &wires, &via))
+}
+
+/// Arrange lays a big graph out in layers, its frames as blocks: no piece
+/// overlaps another, fewer wires cross than in columns and fewer run over
+/// a node (long ones go through reroute points between layers), a selection moves
+/// alone, and one undo puts it all back. MASSIF_SNAPSHOT_DIR renders each
+/// graph as loaded, arranged in columns as before, and arranged now.
+#[test]
+fn arranging_lays_out_in_layers() {
+    let engine = Arc::new(Engine::new(Default::default()));
+    let dir = snapshot_dir();
+    let scrambled = |mut g: Graph| {
+        let mut seed = 7u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f32 / (1u64 << 31) as f32
+        };
+        for u in g.ui.values_mut() {
+            u.pos = [(next() * 3600.0 / 12.0).round() * 12.0, (next() * 2400.0 / 12.0).round() * 12.0];
+        }
+        g
+    };
+    let cases = [("showcase", example("showcase-a-z.terrain")), ("golden", example("golden-scene.terrain")), ("showcase-scrambled", scrambled(example("showcase-a-z.terrain")))];
+    for (name, graph) in cases {
+        let loaded = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+        let mut old = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+        arrange_in_columns(&mut old);
+        let mut new = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+        let t0 = std::time::Instant::now();
+        new.arrange();
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let (a, b, c) = (graph_readability(&loaded), graph_readability(&old), graph_readability(&new));
+        eprintln!("{name} ({} nodes, {} frames): crossings / overlaps / wire length / wires over nodes as loaded {a:?}, in columns {b:?}, arranged {c:?} in {ms:.1} ms", graph.nodes.len(), graph.frames.len());
+        assert_eq!(c.1, 0, "{name}: nothing overlaps");
+        assert!(c.0 <= b.0, "{name}: fewer crossings than in columns");
+        assert!(c.3 <= b.3, "{name}: fewer wires over nodes than in columns");
+        // Every node stays in its frames, each frame round its nodes.
+        for (f, fr) in &new.graph.frames {
+            if new.frame_hidden(f) {
+                continue;
+            }
+            let r = new.frame_rect(f);
+            for m in &fr.members {
+                let q = new.pos(m);
+                assert!(q[0] >= r[0] && q[1] >= r[1] && q[0] <= r[0] + r[2] && q[1] <= r[1] + r[3], "{name}: {m} in {f}");
+            }
+        }
+        // One step to undo.
+        new.undo();
+        assert!(graph.nodes.keys().all(|id| new.pos(id) == loaded.pos(id)), "{name}: one undo");
+        assert_eq!(new.layout.reroutes, loaded.layout.reroutes, "{name}: the reroute points too");
+        if let Some(dir) = &dir {
+            for (tag, panel) in [("loaded", loaded), ("columns", old), ("layers", {
+                let mut p = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+                p.arrange();
+                p
+            })] {
+                let mut panel = panel;
+                panel.split = 0.08;
+                panel.frame_all_pending = true;
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1800.0, 1100.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+                h.run_steps(8);
+                h.render().unwrap().save(dir.join(format!("arrange-{name}-{tag}.png"))).unwrap();
+            }
+        }
+    }
+    // A selection moves alone.
+    let graph = example("showcase-a-z.terrain");
+    let mut p = super::TerrainPanel::with_graph(engine, graph.clone());
+    let chosen: Vec<String> = graph.nodes.keys().take(6).cloned().collect();
+    p.selected = chosen.clone();
+    let before: Vec<[f32; 2]> = graph.nodes.keys().map(|id| p.pos(id)).collect();
+    p.arrange();
+    for (id, was) in graph.nodes.keys().zip(before) {
+        if !chosen.contains(id) {
+            assert_eq!(p.pos(id), was, "{id} stays");
+        }
+    }
+}
+
 /// The viewer in 3D draws the generator's output as the graph's viewport
 /// does: sky or a dark backdrop, soft light, clouds and sea, light and
 /// dark.
@@ -611,6 +754,17 @@ fn blend_grows_on_the_canvas() {
     assert_eq!(super::canvas::input_labels(&p, "n"), ["A", "B", "Mask B", "C", "Mask C", "D"]);
     // A new Blend from the library is the version that grows.
     assert_eq!(massif_terrain::registry::latest("combine.blend").unwrap().version, 2);
+}
+
+/// Mix colours names its inputs A, B, C… from A, each after A with its
+/// mask, even when A is left unconnected (it read "B, C, Mask C, D").
+#[test]
+fn mix_colours_names_its_inputs_from_a() {
+    let mut p = cpu_panel();
+    p.set_graph(Graph::from_json(r#"{ "nodes": { "a": { "type": "color.solid" }, "b": { "type": "color.solid" }, "n": { "type": "color.mix@2", "inputs": { "in.2": "a", "in.3": "b" } } } }"#).unwrap());
+    assert_eq!(super::canvas::input_labels(&p, "n"), ["A", "B", "Mask B", "C", "Mask C", "D"]);
+    p.set_graph(Graph::from_json(r#"{ "nodes": { "a": { "type": "color.solid" }, "b": { "type": "color.solid" }, "n": { "type": "color.mix@2", "inputs": { "in.1": "a", "in.2": "b" } } } }"#).unwrap());
+    assert_eq!(super::canvas::input_labels(&p, "n"), ["A", "B", "Mask B", "C"]);
 }
 
 /// A link between sockets of types nothing converts is refused, saying
@@ -1743,6 +1897,12 @@ fn cpu() -> f64 {
     }
     let t = |t: &Timeval| t.sec as f64 + (t.usec & 0xffff_ffff) as f64 / 1e6;
     t(&u.user) + t(&u.system)
+}
+
+/// Elsewhere (Windows): not measured.
+#[cfg(not(unix))]
+fn cpu() -> f64 {
+    0.0
 }
 
 /// How long Apply takes, the archipelago example written over new maps of
@@ -3827,4 +3987,201 @@ fn node_headers_render() {
         }
     }
     super::canvas::SWEEP_AT.with(|t| t.set(None));
+}
+
+/// A Shape placed on a Caldera's crater: its circle starts off the crater,
+/// then Fit to basin brings it onto the rim, and the Mix colours it masks
+/// fills the floor. Renders shape-<before|fitted>-<2d|3d>.png with
+/// MASSIF_SNAPSHOT_DIR.
+#[test]
+fn a_shape_fits_the_crater() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let graph = Graph::from_json(r##"{"terrain": {"size": 2048, "seed": 3}, "nodes": {
+        "caldera": {"type": "mountain.volcano", "params": {"kind": "caldera", "crater": 0.35}},
+        "satmap": {"type": "color.satmap", "inputs": {"height": "caldera"}},
+        "fill": {"type": "color.solid", "params": {"color": "#f2c230"}},
+        "disc": {"type": "pattern.shape", "params": {"center": [{"x": 0.62, "z": 0.42}], "radius": 160, "softness": 20}},
+        "mix": {"type": "color.mix@2", "inputs": {"in.1": "satmap", "in.2": "fill", "mask.2": "disc"}},
+        "out": {"type": "output.map", "inputs": {"height": "caldera", "albedo": "mix"}}}}"##).unwrap();
+    let dir = snapshot_dir();
+    let run = |panel: super::TerrainPanel, three_d: bool| {
+        let mut panel = panel;
+        panel.look.three_d = three_d;
+        panel.selected = vec!["disc".to_owned()];
+        panel.split = 0.62;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        h.run_steps(3);
+        let t0 = std::time::Instant::now();
+        let ready = |p: &super::TerrainPanel| p.previews_idle() && if p.look.three_d { p.viewer3d.as_ref().is_some_and(|v| v.sharp) } else { p.viewer.as_ref().is_some_and(|v| v.1.sharp) };
+        while !ready(&h.state().panel) && t0.elapsed().as_secs() < 90 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        h.run_steps(5);
+        (h.render().unwrap(), h)
+    };
+    let panel = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+    let (fit, r) = super::place::fit_to_basin(&panel, "disc").unwrap();
+    eprintln!("fitted: centre {fit:?}, radius {r}");
+    // The caldera stands in the middle; its crater, a third of its radius
+    // (860 blocks), its floor narrower.
+    assert!((fit[0] - 0.5).abs() < 0.04 && (fit[1] - 0.5).abs() < 0.04, "{fit:?}");
+    assert!(r > 150.0 && r < 300.0, "{r}");
+    for (tag, fitted) in [("before", false), ("fitted", true)] {
+        for three_d in [false, true] {
+            let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+            if fitted {
+                super::place::set_center(&mut panel, "disc", fit);
+                super::place::set_radius(&mut panel, "disc", r);
+                panel.end_edit();
+                let s = super::place::placed(&panel, "disc").unwrap();
+                assert!((s.center[0] - fit[0]).abs() < 1e-3 && (s.center[1] - fit[1]).abs() < 1e-3 && s.radius == r, "{s:?}");
+            }
+            let (img, h) = run(panel, three_d);
+            if three_d {
+                // The outline lies on the relief: its centre projects inside the view.
+                assert!(h.state().panel.view3d.project(0.5, 0.5).is_some());
+            }
+            if let Some(dir) = &dir {
+                img.save(dir.join(format!("shape-{tag}-{}.png", if three_d { "3d" } else { "2d" }))).unwrap();
+            }
+        }
+    }
+}
+
+/// A size in blocks slides over the terrain's width, not the node's whole
+/// range: Shape's radius runs from 10 to 1,024 on a 1K terrain rather than
+/// to 8,000. A larger number typed is kept, the slider at its end, and the
+/// graph saves and loads it as it is (MASSIF_SNAPSHOT_DIR renders the
+/// panel with a radius of 220, then of 5,000).
+#[test]
+fn a_size_slider_fits_the_terrain() {
+    use massif_terrain::registry::{ParamKind, Unit};
+    assert_eq!(super::props::slider_range("radius", Unit::Blocks, [10.0, 8000.0], 1024.0), 10.0..=1024.0);
+    assert_eq!(super::props::slider_range("radius", Unit::Blocks, [10.0, 8000.0], 16384.0), 10.0..=8000.0);
+    assert_eq!(super::props::slider_range("low", Unit::Blocks, [-64.0, 320.0], 256.0), -64.0..=320.0, "heights keep their range");
+    assert_eq!(super::props::slider_range("height", Unit::Blocks, [0.0, 2000.0], 1024.0), 0.0..=2000.0, "heights keep their range");
+    assert_eq!(super::props::slider_range("radius", Unit::Ratio, [0.0, 4.0], 1.0), 0.0..=4.0);
+    // A height keeps the world's limit, typed or loaded.
+    assert_eq!(massif_terrain::registry::typed_max("height", Unit::Blocks, 4096.0), 4096.0);
+    assert_eq!(massif_terrain::registry::typed_max("radius", Unit::Blocks, 4096.0), 100_000.0);
+    // Every setting it narrows on a 1K terrain, for the record.
+    let mut touched = Vec::new();
+    for spec in massif_terrain::registry::all() {
+        for q in spec.params {
+            if let ParamKind::Float { soft, unit, .. } = q.kind
+                && *super::props::slider_range(q.name, unit, soft, 1024.0).end() != soft[1]
+            {
+                touched.push(format!("{}.{} ({}–{})", spec.id, q.name, soft[0], soft[1]));
+            }
+        }
+    }
+    eprintln!("{} settings slide over the terrain:\n{}", touched.len(), touched.join("\n"));
+    assert!(touched.iter().any(|t| t.starts_with("pattern.shape.radius")));
+    // Typed past the slider, kept through a save and a load; past 100,000,
+    // brought back.
+    let graph = |r: f64| Graph::from_json(&format!(r##"{{"terrain": {{"size": 1024, "seed": 3}}, "nodes": {{
+        "disc": {{"type": "pattern.shape", "params": {{"center": [{{"x": 0.5, "z": 0.5}}], "radius": {r}}}}},
+        "out": {{"type": "output.map", "inputs": {{"height": "disc"}}}}}}}}"##)).unwrap();
+    for (typed, kept) in [(220.0, 220.0), (5000.0, 5000.0), (65536.0, 65536.0), (99_999.0, 99_999.0), (250_000.0, 100_000.0)] {
+        let again = Graph::from_json(&graph(typed).to_json()).unwrap();
+        assert_eq!(again.nodes["disc"].params["radius"].as_f64(), Some(typed), "saved as typed");
+        let mut diags = Vec::new();
+        let p = massif_terrain::params::Params::decode(massif_terrain::registry::spec("pattern.shape").unwrap(), "disc", &again.nodes["disc"].params, "x", &mut diags);
+        assert_eq!(p.num("radius"), kept, "{diags:?}");
+        assert_eq!(diags.is_empty(), typed == kept, "{diags:?}");
+    }
+    let Some(dir) = snapshot_dir() else { return };
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    for r in [220.0, 5000.0] {
+        let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph(r));
+        panel.selected = vec!["disc".to_owned()];
+        panel.split = 0.62;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        h.run_steps(3);
+        let t0 = std::time::Instant::now();
+        while !h.state().panel.previews_idle() && t0.elapsed().as_secs() < 60 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        h.run_steps(5);
+        assert_eq!(h.state().panel.graph.nodes["disc"].params["radius"].as_f64(), Some(r), "shown, not changed");
+        h.render().unwrap().save(dir.join(format!("size-slider-shape-{r}.png"))).unwrap();
+    }
+}
+
+/// The Region mask on a caldera, on a 2K and on a 1K terrain: Inside's
+/// outline lies on the crest (the highest ground along each ray from the
+/// middle), Rim's band astride it. MASSIF_SNAPSHOT_DIR renders each Keep in
+/// 2D and in 3D, the node selected and its outline drawn.
+#[test]
+fn a_region_reaches_the_crest() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let dir = snapshot_dir();
+    for size in [2048u32, 1024] {
+        let graph = |keep: &str| {
+            Graph::from_json(&format!(
+                r##"{{"terrain": {{"size": {size}, "seed": 3}}, "nodes": {{
+                "caldera": {{"type": "mountain.volcano", "params": {{"kind": "caldera", "crater": 0.35}}}},
+                "region": {{"type": "mask.region", "inputs": {{"height": "caldera"}}, "params": {{"seeds": [{{"x": 0.53, "z": 0.47}}], "keep": "{keep}", "fade": 4}}}},
+                "satmap": {{"type": "color.satmap", "inputs": {{"height": "caldera"}}}},
+                "out": {{"type": "output.map", "inputs": {{"height": "caldera", "albedo": "satmap"}}}}}}}}"##
+            ))
+            .unwrap()
+        };
+        // The crest along each ray from the middle, in shares.
+        let panel = super::TerrainPanel::with_graph(engine.clone(), graph("inside"));
+        let (c, _) = compile(&panel.graph, panel.space, 1024);
+        let lod = c.space.lod_for(256);
+        let n = c.space.samples(lod) as usize;
+        let rect = massif_terrain::space::Rect { x: 0, z: 0, w: n as u32, h: n as u32 };
+        let h = engine.region(&c, c.output("height").unwrap(), lod, rect, &never).unwrap();
+        let at = |u: f32, v: f32| h.data[((v * n as f32) as usize).min(n - 1) * n + ((u * n as f32) as usize).min(n - 1)];
+        let crest = |theta: f32| {
+            let (mut best, mut best_d) = (f32::MIN, 0.0);
+            for k in 1..n / 2 {
+                let d = k as f32 / n as f32;
+                let v = at(0.5 + d * theta.cos(), 0.5 + d * theta.sin());
+                if v > best {
+                    (best, best_d) = (v, d);
+                }
+            }
+            best_d
+        };
+        let segs = super::region::outline(&panel, "region").expect("an outline");
+        assert!(!segs.is_empty());
+        let mut off: Vec<f32> = segs
+            .iter()
+            .map(|s| {
+                let (x, z) = (s[0][0] - 0.5, s[0][1] - 0.5);
+                (x.hypot(z) - crest(z.atan2(x))).abs() * size as f32
+            })
+            .collect();
+        off.sort_by(f32::total_cmp);
+        let (median, p90) = (off[off.len() / 2], off[off.len() * 9 / 10]);
+        eprintln!("{size}: Inside's outline from the crest: median {median:.1} blocks, 90 % within {p90:.1} ({} pieces)", segs.len());
+        assert!(median < size as f32 * 0.015 && p90 < size as f32 * 0.04, "median {median}, 90 % {p90}");
+        let Some(dir) = &dir else { continue };
+        for keep in ["floor", "inside", "rim", "outside"] {
+            for three_d in [false, true] {
+                let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph(keep));
+                panel.look.three_d = three_d;
+                panel.selected = vec!["region".to_owned()];
+                panel.split = 0.62;
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+                h.run_steps(3);
+                let t0 = std::time::Instant::now();
+                let ready = |p: &super::TerrainPanel| p.previews_idle() && if p.look.three_d { p.viewer3d.as_ref().is_some_and(|v| v.sharp) } else { p.viewer.as_ref().is_some_and(|v| v.1.sharp) };
+                while !ready(&h.state().panel) && t0.elapsed().as_secs() < 90 {
+                    h.step();
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                h.run_steps(5);
+                h.render().unwrap().save(dir.join(format!("region-{size}-{keep}-{}.png", if three_d { "3d" } else { "2d" }))).unwrap();
+            }
+        }
+    }
 }
