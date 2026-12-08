@@ -836,9 +836,10 @@ fn frame_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str) {
 /// The node's inputs: what feeds each, or what an empty one stands for.
 fn inputs_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str, shape: &NodeShape) {
     let pal = Palette::of(ui);
-    let mut names: Vec<(String, String, PortKind, String, String)> = shape.inputs.iter().map(|i| (i.name.clone(), i.label.clone(), i.kind, i.default.clone(), i.help.clone())).collect();
+    // An optional input left empty says so; only a required one is red.
+    let mut names: Vec<(String, String, PortKind, String, String, bool)> = shape.inputs.iter().map(|i| (i.name.clone(), i.label.clone(), i.kind, i.default.clone(), i.help.clone(), i.optional)).collect();
     if let Some(spec) = shape.spec() {
-        names.extend(spec.params.iter().filter(|q| q.drivable && p.graph.nodes[id].inputs.contains_key(&format!("@{}", q.name))).map(|q| (format!("@{}", q.name), super::text::name(q.label).to_string(), PortKind::Mask, String::new(), q.help.to_owned())));
+        names.extend(spec.params.iter().filter(|q| q.drivable && p.graph.nodes[id].inputs.contains_key(&format!("@{}", q.name))).map(|q| (format!("@{}", q.name), super::text::name(q.label).to_string(), PortKind::Mask, String::new(), q.help.to_owned(), true)));
     }
     if names.is_empty() {
         return;
@@ -849,7 +850,7 @@ fn inputs_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str, shape: &NodeShape) {
     let mut cut = None;
     let read_only = p.read_only();
     widgets::well(ui, |ui| {
-        for (name, label, kind, default, help) in &names {
+        for (name, label, kind, default, help, optional) in &names {
             let top = ui.cursor().top();
             let src = p.graph.nodes[id].inputs.get(name).cloned();
             widgets::row(ui, label, |ui| {
@@ -862,8 +863,9 @@ fn inputs_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str, shape: &NodeShape) {
                         ui.label(egui::RichText::new(p.display_name(from.node)).size(12.0));
                     }
                     None => {
-                        let text = if default.is_empty() { t!("required").to_owned() } else { super::text::name_owned(default) };
-                        weak_text(ui, &text, if default.is_empty() { pal.danger } else { pal.weak });
+                        let required = default.is_empty() && !optional;
+                        let text = if required { t!("required").to_owned() } else if default.is_empty() { t!("optional").to_owned() } else { super::text::name_owned(default) };
+                        weak_text(ui, &text, if required { pal.danger } else { pal.weak });
                     }
                 }
                 let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());

@@ -294,6 +294,18 @@ fn the_climate_example_works() {
         if perf {
             eprintln!("{line}");
         }
+        // The wind turns round the range and along its valleys: its way
+        // spreads over tens of degrees, its speed by a factor of several.
+        let w = e.whole(&c, c.source("wind", None).unwrap(), lod, &never).unwrap();
+        let mut angles: Vec<f32> = (0..w.rect.area()).map(|k| w.plane(1)[k].atan2(w.plane(0)[k]).to_degrees()).collect();
+        angles.sort_by(f32::total_cmp);
+        let pick = |q: f32| angles[((angles.len() - 1) as f32 * q) as usize];
+        let kmh = e.whole(&c, c.source("wind", Some("kmh")).unwrap(), lod, &never).unwrap();
+        let (slow, fast) = kmh.range();
+        if perf {
+            eprintln!("sims {sims}: wind way {:.0}° to {:.0}° (5–95 %), {:.0}° to {:.0}° in all; {slow:.0} to {fast:.0} km/h", pick(0.05), pick(0.95), pick(0.0), pick(1.0));
+        }
+        assert!(pick(0.95) - pick(0.05) > 20.0 && fast > 2.5 * slow, "{} {} {slow} {fast}", pick(0.05), pick(0.95));
         let t = e.whole(&c, c.source("temp", Some("celsius")).unwrap(), lod, &never).unwrap();
         let (lo, hi) = t.range();
         assert!(lo > -25.0 && hi < 40.0 && hi - lo > 10.0, "{lo}..{hi}");

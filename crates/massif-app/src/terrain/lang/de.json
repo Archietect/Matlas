@@ -213,6 +213,7 @@
   "none": "keine",
   "nothing yet": "noch nichts",
   "required": "erforderlich",
+  "optional": "optional",
   "samples over the terrain": "Werte über dem Gelände",
   "stands for nothing inside": "steht für nichts im Inneren",
   "terrain {size} blocks": "Gelände {size} Blöcke",

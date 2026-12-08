@@ -4187,8 +4187,19 @@ fn climate_renders() {
         ("climate-rain", "hum", Some("rain"), false),
         ("climate-biomes", "biomes", Some("color"), false),
         ("climate-trees", "biomes", Some("trees"), false),
-        ("climate-biomes-3d", "biomes", Some("color"), true),
+        ("climate-inputs-optional", "hum", Some("humidity"), false),
     ];
+    // The same wind, strong and steered hard by the relief.
+    let mut strong = example("m5-climate");
+    strong.nodes.insert("wind".into(), massif_terrain::model::Node::new("climate.wind@2").input("height", "land").with("direction", 10).with("speed", 80).with("scale", 300).with("deflection", 1.0).with("channelling", 1.0).with("ridges", 1.2));
+    for (name, port) in [("climate-wind-strong-speed-arrows", Some("speed")), ("climate-wind-strong-way-arrows", None)] {
+        render_editor(&dir, name, egui::Theme::Dark, 1.0, engine.clone(), strong.clone(), |p| {
+            p.viewed = Some((Vec::new(), super::eval::Shown { node: "wind".into(), port: port.map(Into::into) }));
+            p.selected = vec!["wind".into()];
+            p.look.three_d = false;
+            p.look.overlay = 1.0;
+        });
+    }
     for (name, node, port, three_d) in shots {
         render_editor(&dir, name, egui::Theme::Dark, 1.0, engine.clone(), example("m5-climate"), |p| {
             p.viewed = Some((Vec::new(), super::eval::Shown { node: node.into(), port: port.map(Into::into) }));
@@ -4196,4 +4207,33 @@ fn climate_renders() {
             p.look.three_d = three_d;
         });
     }
+}
+
+/// Biomes version 2's colours in the 3D viewer, as the app draws it (the
+/// panel's harness has no 3D view): the climate example's biomes, coloured.
+#[test]
+fn climate_biomes_show_in_3d() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let mut panel = super::TerrainPanel::with_graph(engine, example("m5-climate"));
+    panel.viewed = Some((Vec::new(), super::eval::Shown { node: "biomes".into(), port: Some("color".into()) }));
+    panel.selected = vec!["biomes".into()];
+    panel.look.three_d = true;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    h.run_steps(3);
+    let t0 = std::time::Instant::now();
+    while !(h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp)) && t0.elapsed().as_secs() < 60 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.run_steps(3);
+    if let Some(dir) = snapshot_dir() {
+        h.render().unwrap().save(dir.join("climate-biomes-3d.png")).unwrap();
+    }
+    let relief = h.state().panel.view3d.data().expect("the 3D relief");
+    // Greens of forests and yellows of deserts and beaches, not one colour.
+    let green = relief.colors.iter().filter(|c| c[1] as i32 > c[0] as i32 + 20 && c[1] as i32 > c[2] as i32 + 20).count();
+    let yellow = relief.colors.iter().filter(|c| c[0] > 180 && c[1] > 150 && (c[2] as i32) < c[1] as i32 - 40).count();
+    let n = relief.colors.len();
+    assert!(green * 20 > n && yellow * 50 > n, "{green} green, {yellow} yellow of {n}");
 }
