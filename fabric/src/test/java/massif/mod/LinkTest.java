@@ -39,6 +39,15 @@ class LinkTest {
 		Link.Sent sent = link.sent();
 		assertEquals(3, sent.n());
 		assertEquals(Path.of("C:\\link\\sent-7-3"), sent.sent());
+		assertNull(sent.chunks());
+		// A send of what changed, nothing met for the first time; one passed over, read from its own folder.
+		Files.writeString(dir.resolve("sent.json"), "{\"seq\": 7, \"n\": 5, \"base\": null, \"sent\": \"C:\\\\link\\\\sent-7-5\", \"chunks\": [[-1, -1, 8, 8]]}");
+		assertNull(link.sent().base());
+		assertEquals("[-1, -1, 8, 8]", java.util.Arrays.toString(link.sent().chunks()[0]));
+		Files.createDirectories(dir.resolve("sent-7-4"));
+		Files.writeString(dir.resolve("sent-7-4/send.json"), "{\"seq\": 7, \"n\": 4, \"base\": \"C:\\\\link\\\\base-7-4\", \"sent\": \"C:\\\\link\\\\sent-7-4\", \"chunks\": null}");
+		assertEquals(Path.of("C:\\link\\base-7-4"), link.sent(7, 4).base());
+		assertNull(link.sent(7, 3));
 		Files.writeString(dir.resolve("sent.json"), "{\"seq\": 7, \"n\"");
 		assertNull(link.sent());
 	}

@@ -2,9 +2,13 @@ package massif.mod;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -22,8 +26,8 @@ import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import net.minecraft.world.level.dimension.DimensionType;
 
 /**
- * What each change of Massif's map changes in the world, block by block and biome by biome. A send is compared
- * with what Massif sent before for the same chunks, the land as first imported to begin with: only what Massif
+ * What each change of Massif's map changes in the world, block by block and biome by biome. A send names the chunks
+ * to compare, each with what Massif sent before for it, the land as first imported to begin with: only what Massif
  * changed comes out, whatever tool changed it, and never what an import and an export round off on their way
  * (the same both times). Runs on a thread of its own; nothing here touches the world.
  */
@@ -44,7 +48,8 @@ final class Diff {
 	private final int[] area;
 	/** Massif's sections as last seen, block states and biomes: chunk → section Y → section. */
 	private final Map<Long, Map<Integer, CompoundTag>> known = new HashMap<>();
-	private Path base;
+	/** The send each chunk was last compared in, to compare again once the world grows taller. */
+	private final Map<Long, Path> latest = new HashMap<>();
 	private volatile int minSection, maxSection;
 
 	Diff(PalettedContainerFactory factory, ResourceKey<Level> dimension, int[] area, int minSection, int maxSection) {
@@ -63,49 +68,81 @@ final class Diff {
 		this.maxSection = maxSection;
 	}
 
-	/** What {@code sent} changes since the send before, or since {@code base} (the land as imported). */
-	Changes next(Path base, Path sent) throws IOException {
-		if (!base.equals(this.base)) {
-			known.clear();
-			this.base = base;
-		}
+	/**
+	 * What a send changes, chunk by chunk among those it says to compare: since the send before for a chunk the game
+	 * compared already, since the land as imported ({@code base}) for one met for the first time.
+	 */
+	Changes next(Link.Sent sent) throws IOException {
 		LongArrays out = new LongArrays();
 		Map<Long, Map<Integer, Tag>> biomes = new HashMap<>();
-		try (RegionFileStorage from = storage(base); RegionFileStorage to = storage(sent)) {
-			for (int cz = area[1]; cz <= area[3]; cz++) {
-				for (int cx = area[0]; cx <= area[2]; cx++) {
-					ChunkPos pos = new ChunkPos(cx, cz);
-					CompoundTag now = to.read(pos);
-					if (now == null) continue;
-					long key = ChunkPos.pack(cx, cz);
-					Map<Integer, CompoundTag> was = known.get(key);
-					if (was == null) {
-						CompoundTag first = from.read(pos);
-						// Not in the land as imported: nothing to compare it with, so nothing of it is trusted.
-						if (first == null) continue;
-						was = sections(first);
-					}
-					Map<Integer, CompoundTag> is = sections(now), keep = new HashMap<>(was);
-					TreeSet<Integer> ys = new TreeSet<>(was.keySet());
-					ys.addAll(is.keySet());
-					int min = minSection, max = maxSection;
-					for (int y : ys) {
-						if (y < min || y > max) continue;
-						CompoundTag a = was.get(y), b = is.get(y);
-						Tag statesA = a == null ? null : a.get("block_states"), statesB = b == null ? null : b.get("block_states");
-						if (!Objects.equals(statesA, statesB)) blocks(cx, y, cz, states(statesA), states(statesB), out);
-						Tag biomesA = a == null ? null : a.get("biomes"), biomesB = b == null ? null : b.get("biomes");
-						if (biomesA != null && biomesB != null && !biomesA.equals(biomesB)) {
-							biomes.computeIfAbsent(key, k -> new HashMap<>()).put(y, biomesB);
-						}
-						if (b == null) keep.remove(y);
-						else keep.put(y, b);
-					}
-					known.put(key, keep);
+		try (RegionFileStorage to = storage(sent.sent()); RegionFileStorage from = sent.base() == null ? null : storage(sent.base())) {
+			for (long key : chunks(sent.chunks())) {
+				ChunkPos pos = ChunkPos.unpack(key);
+				CompoundTag now = to.read(pos);
+				if (now == null) continue;
+				Map<Integer, CompoundTag> was = known.get(key);
+				if (was == null) {
+					CompoundTag first = from == null ? null : from.read(pos);
+					// Not in the land as imported: nothing to compare it with, so nothing of it is trusted.
+					if (first == null) continue;
+					was = sections(first);
+				}
+				compare(key, was, sections(now), out, biomes);
+				latest.put(key, sent.sent());
+			}
+		}
+		return new Changes(out.pos(), out.states(), biomes);
+	}
+
+	/** What the sends hold past the world's limits as they were: compared again, once the world grew taller. */
+	Changes again() throws IOException {
+		LongArrays out = new LongArrays();
+		Map<Long, Map<Integer, Tag>> biomes = new HashMap<>();
+		Map<Path, List<Long>> byFolder = new HashMap<>();
+		latest.forEach((key, folder) -> byFolder.computeIfAbsent(folder, f -> new ArrayList<>()).add(key));
+		for (Map.Entry<Path, List<Long>> e : byFolder.entrySet()) {
+			try (RegionFileStorage to = storage(e.getKey())) {
+				for (long key : e.getValue()) {
+					CompoundTag now = to.read(ChunkPos.unpack(key));
+					if (now != null) compare(key, known.get(key), sections(now), out, biomes);
 				}
 			}
 		}
 		return new Changes(out.pos(), out.states(), biomes);
+	}
+
+	/** The chunks to compare: those of the boxes, or of the whole area. */
+	private Set<Long> chunks(int[][] boxes) {
+		Set<Long> out = new LinkedHashSet<>();
+		for (int[] b : boxes != null ? boxes : new int[][] {area}) {
+			if (b.length != 4) continue;
+			for (int cz = b[1]; cz <= b[3]; cz++) {
+				for (int cx = b[0]; cx <= b[2]; cx++) out.add(ChunkPos.pack(cx, cz));
+			}
+		}
+		return out;
+	}
+
+	/** A chunk's sections as Massif had them ({@code was}) and has them now, the blocks and biomes that differ added. */
+	private void compare(long key, Map<Integer, CompoundTag> was, Map<Integer, CompoundTag> is, LongArrays out, Map<Long, Map<Integer, Tag>> biomes) {
+		int cx = ChunkPos.getX(key), cz = ChunkPos.getZ(key);
+		Map<Integer, CompoundTag> keep = new HashMap<>(was);
+		TreeSet<Integer> ys = new TreeSet<>(was.keySet());
+		ys.addAll(is.keySet());
+		int min = minSection, max = maxSection;
+		for (int y : ys) {
+			if (y < min || y > max) continue;
+			CompoundTag a = was.get(y), b = is.get(y);
+			Tag statesA = a == null ? null : a.get("block_states"), statesB = b == null ? null : b.get("block_states");
+			if (!Objects.equals(statesA, statesB)) blocks(cx, y, cz, states(statesA), states(statesB), out);
+			Tag biomesA = a == null ? null : a.get("biomes"), biomesB = b == null ? null : b.get("biomes");
+			if (biomesA != null && biomesB != null && !biomesA.equals(biomesB)) {
+				biomes.computeIfAbsent(key, k -> new HashMap<>()).put(y, biomesB);
+			}
+			if (b == null) keep.remove(y);
+			else keep.put(y, b);
+		}
+		known.put(key, keep);
 	}
 
 	private RegionFileStorage storage(Path world) {

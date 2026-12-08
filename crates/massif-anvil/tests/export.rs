@@ -2346,6 +2346,51 @@ fn a_test_export_writes_its_regions_as_the_whole_export() {
     let _ = std::fs::remove_dir_all(temp_dir("test-cancel"));
 }
 
+/// The chunk records of a region file, by their place in it.
+fn chunk_records(path: &Path) -> HashMap<usize, Vec<u8>> {
+    let bytes = std::fs::read(path).unwrap();
+    (0..1024)
+        .filter_map(|i| {
+            let at = (u32::from_be_bytes([0, bytes[i * 4], bytes[i * 4 + 1], bytes[i * 4 + 2]]) as usize) * 4096;
+            let len = (at > 0).then(|| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize)?;
+            Some((i, bytes[at..at + 4 + len].to_vec()))
+        })
+        .collect()
+}
+
+/// What changed of a map, sent again to the game linked: the tiles asked
+/// for alone, their water written as the map holds it, each chunk byte for
+/// byte as an export of the whole map without settling its water writes
+/// it, whatever the other tiles written with it.
+#[test]
+fn a_send_writes_its_tiles_as_the_whole_export() {
+    let mut world = generate(&GenParams { tiles_x: 8, tiles_z: 4, landform: Landform::Islands, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    let quick = ExportOptions { settle_water: false, ..ExportOptions::default() };
+    let whole = temp_dir("send-whole");
+    let all = export(&world, &whole, &quick, &Progress::default()).unwrap();
+    assert_eq!(all.tiles.len(), 32);
+
+    // A column of the map, and a tile of its own.
+    let corner = all.tiles[0];
+    let tiles: Vec<TilePos> = all.tiles.iter().copied().filter(|p| p.x == corner.x + 1 || *p == corner.offset(6, 2)).collect();
+    assert_eq!(tiles.len(), 5);
+    let part = temp_dir("send-part");
+    let options = ExportOptions { tiles: Some(tiles.iter().copied().collect()), ..quick };
+    let stats = export(&world, &part, &options, &Progress::default()).unwrap();
+    assert_eq!(stats.tiles, tiles);
+    assert_eq!(stats.chunks, tiles.len() * 64);
+    for name in std::fs::read_dir(region_dir(&part)).unwrap().map(|e| e.unwrap().file_name()) {
+        let (mine, theirs) = (chunk_records(&region_dir(&part).join(&name)), chunk_records(&region_dir(&whole).join(&name)));
+        assert!(!mine.is_empty());
+        for (i, record) in &mine {
+            assert!(theirs.get(i) == Some(record), "{name:?}: chunk {i} differs from the whole map's");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&whole);
+    let _ = std::fs::remove_dir_all(&part);
+}
+
 /// Smooth terrain with Conquest Reforged's families, as its recipes link
 /// them: the game's stone is smoothed by eighths with the mod's
 /// `limestone_slab` (the mod's name for stone), black terracotta with its

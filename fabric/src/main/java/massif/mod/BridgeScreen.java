@@ -15,7 +15,7 @@ import net.minecraft.network.chat.Component;
 final class BridgeScreen extends Screen {
 	private static final int TEXT = 0xFFE6E6E6, DIM = 0xFFA0A0A0, W = 240;
 	private final Bridge b;
-	private Button mode, apply, discard, undo, redo, area, rejoin;
+	private Button mode, apply, discard, undo, redo, area, whole, rejoin;
 	/** Laid out with the Admin button: the server said the player is an admin. */
 	private boolean admin;
 
@@ -33,7 +33,8 @@ final class BridgeScreen extends Screen {
 		undo = addRenderableWidget(Button.builder(Component.translatable("massif.undo"), e -> b.undo(minecraft)).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.undo.tip"))).build());
 		redo = addRenderableWidget(Button.builder(Component.translatable("massif.redo"), e -> b.redo(minecraft)).bounds(x + half + 4, y, half, 20).build());
 		area = addRenderableWidget(Button.builder(Component.translatable("massif.new_area"), e -> b.request(minecraft)).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.new_area.tip"))).build());
-		addRenderableWidget(Button.builder(Component.translatable("massif.find"), e -> find()).bounds(x + half + 4, y, half, 20).build());
+		whole = addRenderableWidget(Button.builder(Component.translatable("massif.whole_world"), e -> b.request(minecraft, true)).bounds(x + half + 4, y, half, 20).tooltip(Tooltip.create(Component.translatable("massif.whole_world.tip", MassifServer.MOST))).build());
+		addRenderableWidget(Button.builder(Component.translatable("massif.find"), e -> find()).bounds(x, y += 24, W, 20).build());
 		admin = Bridge.standing != null && Bridge.standing.admin();
 		if (admin) addRenderableWidget(Button.builder(Component.translatable("massif.admin.open"), e -> minecraft.gui.setScreen(new AdminScreen(this))).bounds(x, y + 24, half, 20).build());
 		addRenderableWidget(Button.builder(Component.translatable("massif.back"), e -> onClose()).bounds(admin ? x + half + 4 : x, y += 24, admin ? half : W, 20).build());
@@ -69,7 +70,7 @@ final class BridgeScreen extends Screen {
 		Bridge.Standing s = Bridge.standing;
 		undo.active = !b.busy && (open || s != null && s.undos() > 0);
 		redo.active = !b.busy && (open || s != null && s.redos() > 0);
-		area.active = !b.asking;
+		area.active = whole.active = !b.asking;
 		rejoin.visible = b.rejoin;
 		if (admin != (s != null && s.admin())) rebuildWidgets();
 	}
@@ -88,9 +89,9 @@ final class BridgeScreen extends Screen {
 		return super.keyPressed(e);
 	}
 
-	/** The top of the title: the status (two lines), the help (three) and the six rows of buttons below it, centred. */
+	/** The top of the title: the status (two lines), the help (three) and the seven rows of buttons below it, centred. */
 	private int top() {
-		return Math.max(8, (height - 74 - 6 * 24) / 2);
+		return Math.max(8, (height - 74 - 7 * 24) / 2);
 	}
 
 	@Override

@@ -2,6 +2,7 @@ package massif.mod;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
@@ -22,8 +23,12 @@ final class Link {
 	/** The land around the player, asked of Massif. {@code area} is in chunks, {@code [x0, z0, x1, z1]} inclusive. */
 	record Request(long seq, String world, String dimension, int[] area, String version) {}
 
-	/** A change of Massif's map, exported to {@code sent}; {@code base} is the land as first imported. */
-	record Sent(long seq, long n, Path base, Path sent) {}
+	/**
+	 * A change of Massif's map, exported to {@code sent}: {@code base} holds the land as imported of the chunks the game
+	 * meets for the first time (null when there are none), and {@code chunks} the boxes of chunks to compare,
+	 * {@code [x0, z0, x1, z1]} inclusive each (null: all of the area).
+	 */
+	record Sent(long seq, long n, Path base, Path sent, int[][] chunks) {}
 
 	/**
 	 * Where Massif looks, in blocks: its eye (above the middle of its 2D map, or a 3D view's camera), the point it
@@ -58,11 +63,20 @@ final class Link {
 
 	/** What Massif last told of, or null. */
 	Sent sent() {
-		Path file = dir.resolve("sent.json");
+		return read(dir.resolve("sent.json"));
+	}
+
+	/** Send {@code n} of the request {@code seq}, as told in its own folder; null if it cannot be read. */
+	Sent sent(long seq, long n) {
+		return read(dir.resolve("sent-" + seq + "-" + n).resolve("send.json"));
+	}
+
+	private static Sent read(Path file) {
 		if (!Files.isRegularFile(file)) return null;
 		try {
 			JsonObject o = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-			return new Sent(o.get("seq").getAsLong(), o.get("n").getAsLong(), Path.of(o.get("base").getAsString()), Path.of(o.get("sent").getAsString()));
+			JsonElement base = o.get("base"), chunks = o.get("chunks");
+			return new Sent(o.get("seq").getAsLong(), o.get("n").getAsLong(), base == null || base.isJsonNull() ? null : Path.of(base.getAsString()), Path.of(o.get("sent").getAsString()), chunks == null || chunks.isJsonNull() ? null : GSON.fromJson(chunks, int[][].class));
 		} catch (IOException | RuntimeException e) {
 			return null;
 		}

@@ -145,12 +145,19 @@ public final class Bridge {
 
 	/** Asks the server for the land around the player, for Massif; the server says if the player may not. */
 	void request(Minecraft mc) {
+		request(mc, false);
+	}
+
+	/** Asks the server for the land around the player, or ({@code whole}) all the world's, for Massif. */
+	void request(Minecraft mc, boolean whole) {
 		if (busy || asking || mc.player == null) return;
 		discardPreview(mc);
 		asking = true;
 		receiving = 0;
 		status = Component.translatable("massif.status.asking");
-		toServer(Net.op("area"));
+		CompoundTag m = Net.op("area");
+		m.putBoolean("whole", whole);
+		toServer(m);
 	}
 
 	/** What the server says (see {@link MassifServer}), on the game's thread. */
@@ -304,24 +311,32 @@ public final class Bridge {
 			limits = now;
 			diff.limits(now[0], now[1]);
 			if (last != null) {
-				receive(mc, last);
+				receive(mc, null);
 				return;
 			}
 		}
 		Link.Sent sent = link.sent();
-		if (sent != null && sent.seq() == request.seq() && sent.n() > handled) receive(mc, sent);
+		if (sent != null && sent.seq() == request.seq() && sent.n() > handled) {
+			// Each send in turn: a send holds only what changed since the one before.
+			Link.Sent next = sent.n() == handled + 1 ? sent : link.sent(request.seq(), handled + 1);
+			receive(mc, next != null ? next : sent);
+		}
 	}
 
+	/** A send taken, or ({@code sent} null) what the sends held past the world's old limits. */
 	private void receive(Minecraft mc, Link.Sent sent) {
 		busy = true;
-		last = sent;
-		handled = Math.max(handled, sent.n());
+		if (sent != null) {
+			last = sent;
+			handled = Math.max(handled, sent.n());
+		}
+		Link.Sent of = last;
 		Diff d = diff;
 		CompletableFuture.supplyAsync(() -> {
 			try {
 				long t = System.nanoTime();
-				Diff.Changes changes = d.next(sent.base(), sent.sent());
-				LOG.info("Massif send {}: {} blocks, biomes of {} chunks changed, found in {} ms", sent.n(), changes.blocks(), changes.biomes().size(), (System.nanoTime() - t) / 1_000_000);
+				Diff.Changes changes = sent == null ? d.again() : d.next(sent);
+				LOG.info("Massif send {}: {} blocks, biomes of {} chunks changed, found in {} ms", of.n(), changes.blocks(), changes.biomes().size(), (System.nanoTime() - t) / 1_000_000);
 				return changes;
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
@@ -332,7 +347,7 @@ public final class Bridge {
 				fail(error);
 				return;
 			}
-			height(mc, sent);
+			height(mc, of);
 			if (changes.isEmpty()) return;
 			if (mode == Mode.PREVIEW) addPreview(mc, changes);
 			else send(changes);
@@ -474,7 +489,7 @@ public final class Bridge {
 		if (!dimension.equals(Level.OVERWORLD)) return;
 		try {
 			if (!packKnown) {
-				pack = packOf(sent.base());
+				pack = packOf(sent.base() != null ? sent.base() : sent.sent());
 				packKnown = true;
 			}
 			String now = packOf(sent.sent());

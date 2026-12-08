@@ -3918,8 +3918,7 @@ impl MassifApp {
     // ------------------------------------------------------------ actions --
 
     /// Minecraft asks for the land around its player (`file`, see
-    /// `game_link`): imported, then exported untouched for the game to
-    /// compare what is sent with. The map as last sent is in the game
+    /// `game_link`): imported, and each change of it sent from then on. The map as last sent is in the game
     /// already: replaced without asking to save it.
     fn link_game(&mut self, ctx: &egui::Context, file: PathBuf) {
         let request = match crate::game_link::Request::read(&file) {
@@ -3948,6 +3947,9 @@ impl MassifApp {
             mod_blocks: crate::blocks::mod_block_ids(self.blocks.catalogue.as_deref()),
             families: crate::blocks::block_families(self.blocks.catalogue.as_deref()),
             hooks: crate::workshop::export_hooks(&self.settings.extensions_off),
+            // Settled, water takes ten times as long, and a part of the map
+            // reads the tiles around it.
+            settle_water: false,
             ..ExportOptions::default()
         }
     }
@@ -3990,11 +3992,10 @@ impl MassifApp {
                 return self.say(ctx, e, true, None);
             }
         };
-        let (dir, tell) = link.next_send();
+        let Some(send) = link.send(self.doc.world.snapshot(), options) else { return };
         link.sent = Some((self.doc.generation, revision));
         link.sending = true;
-        let snapshot = self.doc.world.snapshot();
-        self.jobs.push(Job::send_to_game(ctx, snapshot, dir, options, tell));
+        self.jobs.push(Job::send_to_game(ctx, send));
     }
 
     /// Where Massif looks, from the view the pointer was last over: above
@@ -4052,7 +4053,7 @@ impl MassifApp {
             Pending::LinkGame(what) => {
                 let (world, mut link) = *what;
                 link.importing = true;
-                self.jobs.push(Job::link_game(ctx, world, link.request.clone(), link.base(), self.game_export_options()));
+                self.jobs.push(Job::link_game(ctx, world, link.request.clone()));
                 self.game_link = Some(link);
             }
             Pending::Open(path) => {
@@ -4546,8 +4547,13 @@ impl MassifApp {
                     self.task_done(ctx, Cue::Ready, tr!("Export done"), &msg, secs);
                     self.say(ctx, msg, false, Some(dir));
                 }
-                Outcome::Sent { stats } => {
-                    self.say(ctx, tr!("Sent to Minecraft in {as_secs_f32:.1} s", as_secs_f32 = stats.elapsed.as_secs_f32()), false, None);
+                Outcome::Sent(sent) => {
+                    if let Some(stats) = &sent.stats {
+                        self.say(ctx, tr!("Sent to Minecraft in {as_secs_f32:.1} s", as_secs_f32 = stats.elapsed.as_secs_f32()), false, None);
+                    }
+                    if let Some(link) = &mut self.game_link {
+                        link.done(*sent);
+                    }
                 }
                 Outcome::Failed(message) => {
                     if job.kind == jobs::JobKind::Structure {
@@ -4577,6 +4583,7 @@ impl MassifApp {
                     if let Some(link) = self.game_link.as_mut().filter(|l| l.importing) {
                         link.importing = false;
                         link.sent = Some((self.doc.generation, self.doc.revision));
+                        link.imported(self.doc.world.snapshot());
                         let msg = tr!("Opened the land around the player in {display_name} in {secs:.1} s: the changes you make show in Minecraft as you make them", display_name = jobs::display_name(&source), secs);
                         self.task_done(ctx, Cue::Ready, tr!("Import done"), &msg, secs);
                         self.say(ctx, msg, false, None);

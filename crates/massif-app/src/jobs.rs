@@ -34,9 +34,7 @@ pub enum Outcome {
     },
     /// A change of the map, exported for the game linked, and the game told
     /// (see `game_link`).
-    Sent {
-        stats: ExportStats,
-    },
+    Sent(Box<crate::game_link::Sent>),
     /// A backup left by a run that closed without saving, read back (see
     /// `autosave`).
     Recovered {
@@ -385,38 +383,30 @@ impl Job {
     }
 
     /// The land around the player in Minecraft, imported for the link with
-    /// the game (see `game_link`), and exported at once as it came in: the
-    /// base the game compares each send with.
-    pub fn link_game(ctx: &egui::Context, world: massif_legacy::minecraft::McWorld, request: crate::game_link::Request, base: PathBuf, export: ExportOptions) -> Job {
+    /// the game (see `game_link`).
+    pub fn link_game(ctx: &egui::Context, world: massif_legacy::minecraft::McWorld, request: crate::game_link::Request) -> Job {
         let opts = request.import_options(&world);
         let progress = Arc::new(ImportProgress::default());
         let label = tr!("Importing {file}", file = world.name.clone());
         let p = progress.clone();
         Job::spawn(JobKind::Import, label, Some(progress as Arc<dyn JobProgress>), ctx, move || {
-            let (imported, report) = match massif_legacy::minecraft::import(&world, &opts, Some(&p)) {
-                Ok(done) => done,
-                Err(massif_legacy::ImportError::Cancelled) => return Outcome::Cancelled,
-                Err(e) => return Outcome::Failed(tr!("Could not import {file}: {e}", file = world.name.clone(), e)),
-            };
-            let written = request.export_options(&imported, export).and_then(|o| massif_anvil::export(&imported, &base, &o, &Progress::default()).map_err(|e| tr!("Export failed: {e}", e)));
-            match written {
-                Ok(_) => Outcome::Imported { world: imported, report: Box::new(report), source: world.root.clone() },
-                Err(e) => Outcome::Failed(e),
+            match massif_legacy::minecraft::import(&world, &opts, Some(&p)) {
+                Ok((imported, report)) => Outcome::Imported { world: imported, report: Box::new(report), source: world.root.clone() },
+                Err(massif_legacy::ImportError::Cancelled) => Outcome::Cancelled,
+                Err(e) => Outcome::Failed(tr!("Could not import {file}: {e}", file = world.name.clone(), e)),
             }
         })
     }
 
-    /// A change of the map, exported for the game linked; then `tell` lets
-    /// the game know. Editing goes on meanwhile.
-    pub fn send_to_game(ctx: &egui::Context, snapshot: World, dir: PathBuf, options: ExportOptions, tell: impl FnOnce() -> std::io::Result<()> + Send + 'static) -> Job {
+    /// A change of the map, exported for the game linked, and the game told.
+    /// Editing goes on meanwhile.
+    pub fn send_to_game(ctx: &egui::Context, send: crate::game_link::ToSend) -> Job {
         let progress = Arc::new(Progress::default());
         let label = tr!("Sending to Minecraft").to_owned();
         let p = progress.clone();
-        Job::spawn(JobKind::Export, label, Some(progress as Arc<dyn JobProgress>), ctx, move || {
-            match massif_anvil::export(&snapshot, &dir, &options, &p).map_err(|e| tr!("Export failed: {e}", e)).and_then(|stats| tell().map(|()| stats).map_err(|e| massif_core::atomic::describe(&e, &dir))) {
-                Ok(stats) => Outcome::Sent { stats },
-                Err(e) => Outcome::Failed(e),
-            }
+        Job::spawn(JobKind::Export, label, Some(progress as Arc<dyn JobProgress>), ctx, move || match send.run(&p) {
+            Ok(sent) => Outcome::Sent(Box::new(sent)),
+            Err(e) => Outcome::Failed(e),
         })
     }
 

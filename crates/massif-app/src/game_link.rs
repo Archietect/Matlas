@@ -1,30 +1,35 @@
 
 //! The live link with Minecraft: Massif's mod for Fabric opens Massif on
-//! the land around the player, and every change made to the map then shows
-//! in the game as it is made, written into the world being played or shown
-//! there as a preview.
+//! the land around the player, or on all of its world, and every change
+//! made to the map then shows in the game as it is made, written into the
+//! world being played or shown there as a preview.
 //!
 //! The game and Massif talk through a folder of the game's
-//! (`massif-link`). G in the game saves the world, writes
-//! `request.massiflink` there and opens Massif on it, or a Massif linked
-//! already sees the file change. Massif imports the area as File ▸ Import
-//! Minecraft World does, keeping what stands on the ground and lies under
-//! it block for block, and exports it at once, untouched, to `base-<seq>`:
-//! the land as Massif writes it before any change. Each change of the map
-//! is then exported to `sent-<seq>-<n>`, and `sent.json` names it. The game
-//! takes only the blocks and biomes that differ from what it was sent
-//! before: the changes made in Massif, whatever tool made them, and never
-//! what an import and an export round off on their way.
+//! (`massif-link`). G in the game writes `request.massiflink` there and
+//! opens Massif on it, or a Massif linked already sees the file change.
+//! Massif imports the area as File ▸ Import Minecraft World does, keeping
+//! what stands on the ground and lies under it block for block. Each change
+//! of the map is then exported to `sent-<seq>-<n>`: only the tiles it
+//! changed and those around them it reaches, with, in `base-<seq>-<n>`, the
+//! land as imported of those the game is sent for the first time. The
+//! send's `send.json`, also written as `sent.json` to tell the game, names
+//! both and the chunks to compare (see [`ToSend`]). The game takes each send
+//! in turn, and only the blocks and biomes that differ from what it was
+//! sent before: the changes made in Massif, whatever tool made them, and
+//! never what an import and an export round off on their way.
 //!
 //! Massif also tells the game where it looks (`view.json`, see [`Pov`]):
 //! the game shows it as an eye over its land. The game's Undo and Redo step
 //! Massif's history (`history.json`, see [`History`]), whose change then
 //! goes to the game as any other.
 
-use massif_anvil::{ExportOptions, Target};
+use massif_anvil::{ExportError, ExportOptions, ExportStats, Progress, Target};
+use massif_core::TilePos;
+use massif_core::versions::SavePoint;
 use massif_core::world::{DimensionKind, World};
 use massif_legacy::minecraft::{Above, McWorld, Options};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -46,13 +51,136 @@ pub struct Request {
     pub version: String,
 }
 
-/// What Massif tells the game once a send is written.
+/// What Massif tells the game of a send once it is written, in the send's
+/// folder (`send.json`) and as `sent.json`: the game takes each send in
+/// turn, reading those it did not see told in their folders.
 #[derive(Serialize)]
-struct Sent<'a> {
+struct Told<'a> {
     seq: u64,
     n: u64,
-    base: &'a Path,
+    /// The land as imported of the chunks the game is sent for the first
+    /// time; `None` when there are none.
+    base: Option<&'a Path>,
     sent: &'a Path,
+    /// The chunks to compare, `[x0, z0, x1, z1]` inclusive each; `None`:
+    /// all those of the area.
+    chunks: Option<&'a [[i32; 4]]>,
+}
+
+/// The chunks of a tile, a side.
+const TILE_CHUNKS: i32 = massif_core::TILE_SIZE / 16;
+
+fn tile_of((x, z): (i32, i32)) -> TilePos {
+    TilePos::new(x.div_euclid(TILE_CHUNKS), z.div_euclid(TILE_CHUNKS))
+}
+
+/// The tiles of dimension `dim` whose land may differ between the maps `a`
+/// and `b`: those changed, and those under a structure placed, taken away
+/// or put in another order. `None` when the change reaches all of the map:
+/// its settings, its blocks, its levels, the dimension's height, its caves,
+/// the areas of its terrain graphs.
+pub fn changed(a: &World, b: &World, dim: usize) -> Option<BTreeSet<TilePos>> {
+    let (da, db) = (a.dims.get(dim)?, b.dims.get(dim)?);
+    let levels = |d: &massif_core::Dimension| d.levels.iter().map(|l| (l.id, l.kind)).collect::<Vec<_>>();
+    if a.meta != b.meta || a.registry != b.registry || (da.kind, da.min_y, da.max_y) != (db.kind, db.min_y, db.max_y) || levels(da) != levels(db) || da.caves != db.caves || da.areas != db.areas {
+        return None;
+    }
+    let mut tiles: BTreeSet<TilePos> = SavePoint::changed_tiles(a, b, dim).into_iter().collect();
+    for k in 0..da.structures.len().max(db.structures.len()) {
+        let (sa, sb) = (da.structures.get(k), db.structures.get(k));
+        if sa == sb {
+            continue;
+        }
+        for s in sa.into_iter().chain(sb) {
+            let (lo, hi) = (TilePos::containing(s.min[0], s.min[2]), TilePos::containing(s.max[0], s.max[2]));
+            tiles.extend((lo.z..=hi.z).flat_map(|z| (lo.x..=hi.x).map(move |x| TilePos::new(x, z))));
+        }
+    }
+    Some(tiles)
+}
+
+/// A send to make, away from the frames: the map now, and what the game
+/// has of it.
+pub struct ToSend {
+    seq: u64,
+    n: u64,
+    dir: PathBuf,
+    map: World,
+    last: World,
+    imported: World,
+    known: HashSet<(i32, i32)>,
+    options: ExportOptions,
+}
+
+/// A send made.
+pub struct Sent {
+    seq: u64,
+    n: u64,
+    /// The map as sent.
+    map: World,
+    /// What was written; `None`: nothing of the land changed, and the game
+    /// was told nothing.
+    pub stats: Option<ExportStats>,
+    /// The chunks the game compares for it.
+    compared: Vec<(i32, i32)>,
+}
+
+impl ToSend {
+    /// Exports the tiles changed since the last send, and those around them
+    /// they change too (their neighbours, whose edges are smoothed with
+    /// theirs, and as far as their objects reach), with the land as
+    /// imported of the chunks the game compares for the first time; then
+    /// tells the game.
+    pub fn run(self, progress: &Progress) -> Result<Sent, String> {
+        let ToSend { seq, n, dir, map, last, imported, known, options } = self;
+        let changed = changed(&last, &map, options.dimension);
+        let mut done = Sent { seq, n, map, stats: None, compared: Vec::new() };
+        if changed.as_ref().is_some_and(BTreeSet::is_empty) {
+            return Ok(done);
+        }
+        let reach = massif_anvil::chunk::object_reach(&done.map.registry);
+        let ring = ((reach + massif_core::TILE_SIZE - 1) / massif_core::TILE_SIZE).max(1);
+        let tiles = changed.as_ref().map(|t| t.iter().flat_map(|p| (-ring..=ring).flat_map(move |dz| (-ring..=ring).map(move |dx| p.offset(dx, dz)))).collect());
+        let sent = dir.join(format!("sent-{seq}-{n}"));
+        // What a send that failed left there is not this one's.
+        let _ = std::fs::remove_dir_all(&sent);
+        let stats = match massif_anvil::export(&done.map, &sent, &ExportOptions { tiles, ..options.clone() }, progress) {
+            Ok(stats) => stats,
+            // The tiles changed are gone from the map: nothing to write.
+            Err(ExportError::Empty) => return Ok(done),
+            Err(e) => return Err(tr!("Export failed: {e}", e)),
+        };
+        // The chunks to compare: those of the tiles changed, and as far
+        // around as their objects reach (a chunk at least, for the edges),
+        // of the tiles written.
+        let written: HashSet<TilePos> = stats.tiles.iter().copied().collect();
+        let margin = (reach.max(1) + 15) / 16;
+        let rects: Option<Vec<[i32; 4]>> = changed.map(|t| t.iter().map(|p| [p.x * TILE_CHUNKS - margin, p.z * TILE_CHUNKS - margin, (p.x + 1) * TILE_CHUNKS - 1 + margin, (p.z + 1) * TILE_CHUNKS - 1 + margin]).collect());
+        let compared: HashSet<(i32, i32)> = match &rects {
+            Some(rects) => rects.iter().flat_map(|&[x0, z0, x1, z1]| (z0..=z1).flat_map(move |z| (x0..=x1).map(move |x| (x, z)))).filter(|&c| written.contains(&tile_of(c))).collect(),
+            None => written.iter().flat_map(|p| (0..TILE_CHUNKS).flat_map(move |z| (0..TILE_CHUNKS).map(move |x| (p.x * TILE_CHUNKS + x, p.z * TILE_CHUNKS + z)))).collect(),
+        };
+        // The land as imported of the chunks met for the first time, which
+        // the game compares the send with.
+        let first: BTreeSet<TilePos> = compared.iter().filter(|c| !known.contains(c)).map(|&c| tile_of(c)).collect();
+        let base = dir.join(format!("base-{seq}-{n}"));
+        let _ = std::fs::remove_dir_all(&base);
+        let based = !first.is_empty()
+            && match massif_anvil::export(&imported, &base, &ExportOptions { tiles: Some(first), ..options }, &Progress::default()) {
+                Ok(_) => true,
+                // Land made in Massif: the game takes nothing of what it has
+                // no land as imported of.
+                Err(ExportError::Empty) => false,
+                Err(e) => return Err(tr!("Export failed: {e}", e)),
+            };
+        let told = Told { seq, n, base: based.then_some(base.as_path()), sent: &sent, chunks: rects.as_deref() };
+        let json = serde_json::to_vec_pretty(&told).map_err(|e| e.to_string())?;
+        massif_core::atomic::write(&sent.join("send.json"), &json, false).map_err(|e| massif_core::atomic::describe(&e, &sent))?;
+        massif_core::atomic::write(&dir.join("sent.json"), &json, false).map_err(|e| massif_core::atomic::describe(&e, &dir))?;
+        done.stats = Some(stats);
+        done.compared = compared.into_iter().collect();
+        Ok(done)
+    }
 }
 
 /// Where Massif looks, shown in the game as an eye over its land: above the
@@ -137,6 +265,13 @@ pub struct Link {
     /// The steps back the game asked for ([`History`]) as last read, and
     /// when its file was written then.
     back: (i64, Option<SystemTime>),
+    /// The map as imported: the land the game compares the chunks it is
+    /// sent for the first time with.
+    imported: Option<World>,
+    /// The map as last sent: what changed since goes with the next send.
+    last: Option<World>,
+    /// The chunks the game compared already.
+    known: HashSet<(i32, i32)>,
 }
 
 /// The game's Undo and Redo, in `history.json`: how many steps back they
@@ -151,10 +286,38 @@ struct History {
 impl Link {
     pub fn new(file: PathBuf, request: Request) -> Link {
         let modified = std::fs::metadata(&file).and_then(|m| m.modified()).ok();
-        let mut link = Link { file, request, modified, checked: Instant::now(), sends: 0, sent: None, importing: false, sending: false, seen: None, shown: None, back: (0, None) };
-        // Asked of a Massif before, opened again on the same request: done then.
+        let mut link = Link { file, request, modified, checked: Instant::now(), sends: 0, sent: None, importing: false, sending: false, seen: None, shown: None, back: (0, None), imported: None, last: None, known: HashSet::new() };
+        // Asked of a Massif before, opened again on the same request: done
+        // then, and its sends go on after those it made.
         link.history_steps();
+        let made = format!("sent-{}-", link.request.seq);
+        link.sends = std::fs::read_dir(link.dir()).into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.strip_prefix(&made)?.parse().ok()).max().unwrap_or(0);
         link
+    }
+
+    /// The map as imported, which the game has: sends are of what changes
+    /// of it.
+    pub fn imported(&mut self, map: World) {
+        self.last = Some(map.clone());
+        self.imported = Some(map);
+        self.known.clear();
+    }
+
+    /// The next send, of the map as it is now, once its land is imported.
+    pub fn send(&self, map: World, options: ExportOptions) -> Option<ToSend> {
+        Some(ToSend { seq: self.request.seq, n: self.sends + 1, dir: self.dir().to_owned(), last: self.last.clone()?, imported: self.imported.clone()?, known: self.known.clone(), map, options })
+    }
+
+    /// A send made: the next is of what changes since.
+    pub fn done(&mut self, sent: Sent) {
+        if sent.seq != self.request.seq {
+            return;
+        }
+        if sent.stats.is_some() {
+            self.sends = sent.n;
+        }
+        self.known.extend(sent.compared);
+        self.last = Some(sent.map);
     }
 
     /// The steps of the map's history the game asked for since last read:
@@ -174,25 +337,6 @@ impl Link {
 
     fn dir(&self) -> &Path {
         self.file.parent().unwrap_or(Path::new("."))
-    }
-
-    /// Where the land is exported as imported, untouched.
-    pub fn base(&self) -> PathBuf {
-        self.dir().join(format!("base-{}", self.request.seq))
-    }
-
-    /// The folder the next send is exported to, and what tells the game
-    /// once it is written: `sent.json`, moved into place whole.
-    pub fn next_send(&mut self) -> (PathBuf, impl FnOnce() -> std::io::Result<()> + Send + 'static) {
-        self.sends += 1;
-        let (seq, n, dir, base) = (self.request.seq, self.sends, self.dir().to_owned(), self.base());
-        let sent = dir.join(format!("sent-{seq}-{n}"));
-        let to = sent.clone();
-        let tell = move || {
-            let json = serde_json::to_vec_pretty(&Sent { seq, n, base: &base, sent: &to }).map_err(std::io::Error::other)?;
-            massif_core::atomic::write(&dir.join("sent.json"), &json, false)
-        };
-        (sent, tell)
     }
 
     /// How long until where Massif looks may go to the game again; `None`:
@@ -250,14 +394,12 @@ mod tests {
         assert!(is_request(&file));
         let request = Request::read(&file).unwrap();
         assert_eq!((request.seq, request.kind(), request.area), (1, DimensionKind::Nether, [-16, -16, 15, 15]));
+        // Sends a Massif made before on the same request: the next goes on
+        // after them.
+        std::fs::create_dir_all(dir.join("sent-1-4")).unwrap();
+        std::fs::create_dir_all(dir.join("sent-12-9")).unwrap();
         let mut link = Link::new(file.clone(), request);
-        assert_eq!(link.base(), dir.join("base-1"));
-        let (sent, tell) = link.next_send();
-        assert_eq!(sent, dir.join("sent-1-1"));
-        tell().unwrap();
-        let told: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("sent.json")).unwrap()).unwrap();
-        assert_eq!((told["seq"].as_u64(), told["n"].as_u64()), (Some(1), Some(1)));
-        assert_eq!(told["base"].as_str().map(PathBuf::from), Some(dir.join("base-1")));
+        assert_eq!(link.sends, 4);
         // Written again by the game: seen once a second has gone by.
         write(2);
         link.checked -= Duration::from_secs(2);
@@ -290,6 +432,64 @@ mod tests {
         assert_eq!(link.history_steps(), 0);
         history(1, 3);
         assert_eq!(Link::new(file.clone(), link.request.clone()).history_steps(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A send writes the tiles changed since the last and their neighbours,
+    /// names the chunks to compare, and the land as imported of those the
+    /// game meets for the first time only.
+    #[test]
+    fn a_send_writes_what_changed_and_the_land_as_imported_once() {
+        use massif_core::generate::{GenParams, generate};
+        let dir = std::env::temp_dir().join(format!("massif-link-send-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("request.massiflink");
+        std::fs::write(&file, r#"{"seq": 3, "world": "C:/saves/New World", "dimension": "overworld", "area": [0, 0, 31, 31], "version": "26.3"}"#).unwrap();
+        let mut link = Link::new(file.clone(), Request::read(&file).unwrap());
+        let mut map = generate(&GenParams { tiles_x: 4, tiles_z: 4, seed: 5, ..GenParams::default() });
+        let options = link.request.export_options(&map, ExportOptions { settle_water: false, ..ExportOptions::default() }).unwrap();
+        let read = |p: &Path| serde_json::from_slice::<serde_json::Value>(&std::fs::read(p).unwrap()).unwrap();
+        let cold = map.snapshot();
+        assert!(link.send(cold.clone(), options.clone()).is_none(), "nothing imported yet");
+        link.imported(cold.clone());
+        // Nothing changed: nothing written, nothing told.
+        let sent = link.send(cold, options.clone()).unwrap().run(&Progress::default()).unwrap();
+        assert!(sent.stats.is_none());
+        link.done(sent);
+        assert_eq!(link.sends, 0);
+        assert!(!dir.join("sent.json").exists());
+        // A tile raised: it and its neighbours written; its chunks and those
+        // around compared, with the land as imported of all of them.
+        let corner = map.dims[0].ground().positions().min_by_key(|p| (p.z, p.x)).unwrap();
+        let pos = corner.offset(1, 1);
+        let raise = |map: &mut World, h: f32| {
+            let tile = map.dims[0].ground_mut().tile_mut(pos).unwrap();
+            (0..massif_core::TILE_AREA).for_each(|i| tile.top.set(i, h));
+        };
+        raise(&mut map, 90.0);
+        let sent = link.send(map.snapshot(), options.clone()).unwrap().run(&Progress::default()).unwrap();
+        assert_eq!(sent.stats.as_ref().map(|s| s.tiles.len()), Some(9));
+        link.done(sent);
+        assert_eq!(link.sends, 1);
+        let told = read(&dir.join("sent.json"));
+        assert_eq!(told, read(&dir.join("sent-3-1/send.json")));
+        let m = (massif_anvil::chunk::object_reach(&map.registry).max(1) + 15) / 16;
+        let (x, z) = (pos.x * TILE_CHUNKS, pos.z * TILE_CHUNKS);
+        assert_eq!(told["chunks"], serde_json::json!([[x - m, z - m, x + 7 + m, z + 7 + m]]));
+        assert_eq!(told["base"].as_str().map(PathBuf::from), Some(dir.join("base-3-1")));
+        // The same tile again: the game knows its land already.
+        raise(&mut map, 91.0);
+        link.done(link.send(map.snapshot(), options.clone()).unwrap().run(&Progress::default()).unwrap());
+        let told = read(&dir.join("sent.json"));
+        assert_eq!(told["n"], 2);
+        assert!(told["base"].is_null());
+        // The map's settings changed: all of it sent, compared in full.
+        map.meta.sea_level += 1;
+        link.done(link.send(map.snapshot(), options).unwrap().run(&Progress::default()).unwrap());
+        let told = read(&dir.join("sent.json"));
+        assert!(told["chunks"].is_null());
+        assert!(!told["base"].is_null(), "the tiles not compared yet");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

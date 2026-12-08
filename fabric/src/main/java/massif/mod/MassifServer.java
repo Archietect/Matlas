@@ -1,14 +1,24 @@
 package massif.mod;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -37,7 +47,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.SerializableChunkData;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,7 +60,7 @@ import org.slf4j.LoggerFactory;
  * everyone in the player's colour and logged by player and time, and undone or redone, by the player for their own
  * changes and by the admins (operators, the singleplayer host) for anyone's. What it keeps is in {@link Journal}.
  *
- * <p>What the game asks ({@code op}): {@code area} (the land around the player), {@code more} (its next chunks),
+ * <p>What the game asks ({@code op}): {@code area} (the land around the player, or all the world's), {@code more} (its next chunks),
  * {@code write} (a change, in parts), {@code undo} and {@code redo} (an entry of the log, or the player's last),
  * {@code admin} (the players and the log) and {@code permit} (an admin's choice). What it answers: {@code chunks},
  * {@code state} (the player's standing, and what just happened), {@code flash} (what changed, outlined) and
@@ -58,26 +70,46 @@ public final class MassifServer implements ModInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger("massif");
 	/** Chunks sent each side of the player's: 33 × 33 chunks, 528 blocks a side. */
 	static final int RADIUS = 16;
+	/** Chunks sent at most for the whole world, the nearest to the player first: 128 × 128 chunks, 2,048 blocks a side. */
+	static final int MOST = 16_384;
+	private static final Pattern REGION = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
 	/** Chunks sent per message: the game asks for the next ones as each comes in. */
 	private static final int BATCH = 32;
 	static Journal journal;
 	/** Each player's link. Kept while the game runs, so that a singleplayer world rejoined for a new height keeps it. */
 	private static final Map<UUID, Session> sessions = new HashMap<>();
 
-	/** The land sent to a player's Massif, how much of it is sent, and a change coming in parts. */
+	/**
+	 * The land sent to a player's Massif: its chunks in the order sent, and the box around them; how much of it is
+	 * sent, a change coming in parts, and the player's writes still to do, one after the other.
+	 */
 	private static final class Session {
 		final Path world;
 		final long seq;
 		final ResourceKey<Level> dimension;
-		final int[] area;
+		final long[] order;
+		final Set<Long> chunks = new HashSet<>();
+		final int[] area = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
 		int sent;
 		final List<WorldBridge.Written> parts = new ArrayList<>();
+		CompletableFuture<?> queue = CompletableFuture.completedFuture(null);
 
-		Session(Path world, long seq, ResourceKey<Level> dimension, int[] area) {
+		Session(Path world, long seq, ResourceKey<Level> dimension, long[] order) {
 			this.world = world;
 			this.seq = seq;
 			this.dimension = dimension;
-			this.area = area;
+			this.order = order;
+			for (long c : order) {
+				chunks.add(c);
+				area[0] = Math.min(area[0], ChunkPos.getX(c));
+				area[1] = Math.min(area[1], ChunkPos.getZ(c));
+				area[2] = Math.max(area[2], ChunkPos.getX(c));
+				area[3] = Math.max(area[3], ChunkPos.getZ(c));
+			}
+		}
+
+		boolean inside(int cx, int cz) {
+			return chunks.contains(ChunkPos.pack(cx, cz));
 		}
 	}
 
@@ -90,7 +122,7 @@ public final class MassifServer implements ModInitializer {
 			Journal.flush();
 		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> state(handler.player, null));
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> commit(handler.player));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> after(handler.player, () -> commit(handler.player)));
 		ServerPlayNetworking.registerGlobalReceiver(Net.ToServer.TYPE, (m, ctx) -> receive(ctx.player(), m.body()));
 	}
 
@@ -104,10 +136,10 @@ public final class MassifServer implements ModInitializer {
 		boolean admin = admin(server, p.nameAndId());
 		String op = m.getStringOr("op", "");
 		switch (op) {
-			case "area" -> area(p, admin);
+			case "area" -> after(p, () -> area(p, admin, m.getBooleanOr("whole", false)));
 			case "more" -> more(p, m.getLongOr("seq", 0));
 			case "write" -> write(p, m, admin);
-			case "undo", "redo" -> undo(p, m.getIntOr("id", -1), op.equals("redo"), admin);
+			case "undo", "redo" -> after(p, () -> undo(p, m.getIntOr("id", -1), op.equals("redo"), admin));
 			case "admin" -> {
 				if (admin) Net.send(p, adminData(server));
 			}
@@ -133,18 +165,82 @@ public final class MassifServer implements ModInitializer {
 		Net.send(p, m);
 	}
 
-	/** The land around the player, for their Massif: sent in batches, the first at once. */
-	private static void area(ServerPlayer p, boolean admin) {
+	/**
+	 * The land around the player, or all the world's ({@code whole}: the chunks saved in the dimension and those
+	 * around the player, the nearest first, at most {@link #MOST}), for their Massif: sent in batches, the first at once.
+	 */
+	private static void area(ServerPlayer p, boolean admin, boolean whole) {
 		if (!journal.allowed(p.getUUID(), admin)) {
 			state(p, Component.translatable("massif.status.denied"));
 			return;
 		}
 		commit(p);
 		ChunkPos at = p.chunkPosition();
-		Session s = new Session(p.level().getServer().getWorldPath(LevelResource.ROOT), System.currentTimeMillis(), p.level().dimension(), new int[] {at.x() - RADIUS, at.z() - RADIUS, at.x() + RADIUS, at.z() + RADIUS});
+		Set<Long> all = new HashSet<>();
+		for (int dz = -RADIUS; dz <= RADIUS; dz++) {
+			for (int dx = -RADIUS; dx <= RADIUS; dx++) all.add(ChunkPos.pack(at.x() + dx, at.z() + dz));
+		}
+		Path root = p.level().getServer().getWorldPath(LevelResource.ROOT);
+		if (whole) saved(DimensionType.getStorageFolder(p.level().dimension(), root).resolve("region"), all);
+		long[] order = all.stream().sorted(Comparator.comparingLong(c -> {
+			long dx = ChunkPos.getX(c) - at.x(), dz = ChunkPos.getZ(c) - at.z();
+			return dx * dx + dz * dz;
+		})).limit(MOST).mapToLong(Long::longValue).toArray();
+		Session s = new Session(root, System.currentTimeMillis(), p.level().dimension(), order);
 		sessions.put(p.getUUID(), s);
-		state(p, null);
+		state(p, all.size() > MOST ? Component.translatable("massif.status.most", MOST, all.size()) : null);
 		more(p, s.seq);
+	}
+
+	/** Adds the chunks a dimension's region files hold, as their headers list them. */
+	static void saved(Path region, Set<Long> out) {
+		if (!Files.isDirectory(region)) return;
+		try (Stream<Path> files = Files.list(region)) {
+			for (Path f : files.toList()) {
+				Matcher n = REGION.matcher(f.getFileName().toString());
+				if (!n.matches()) continue;
+				int rx = Integer.parseInt(n.group(1)), rz = Integer.parseInt(n.group(2));
+				byte[] header;
+				try (InputStream in = Files.newInputStream(f)) {
+					header = in.readNBytes(4096);
+				}
+				if (header.length < 4096) continue;
+				ByteBuffer b = ByteBuffer.wrap(header);
+				for (int i = 0; i < 1024; i++) {
+					if (b.getInt(i * 4) != 0) out.add(ChunkPos.pack(rx * 32 + (i & 31), rz * 32 + (i >> 5)));
+				}
+			}
+		} catch (IOException e) {
+			LOG.warn("Massif: the region files in {} could not all be read", region, e);
+		}
+	}
+
+	/** Runs once the player's writes asked for so far are done, or at once without a link. */
+	private static void after(ServerPlayer p, Runnable r) {
+		Session s = session(p);
+		if (s == null) {
+			r.run();
+			return;
+		}
+		s.queue = s.queue.thenRunAsync(r, p.level().getServer()).exceptionally(e -> {
+			LOG.error("Massif", e);
+			return null;
+		});
+	}
+
+	/**
+	 * Loads in the background the chunks of these blocks, and the chunks {@code more}, that are not loaded: written
+	 * beyond the players' sight, they are not read one by one on the server's thread.
+	 */
+	static CompletableFuture<?> load(ServerLevel level, long[] pos, Set<Long> more) {
+		Set<Long> chunks = new HashSet<>(more);
+		for (long q : pos) chunks.add(ChunkPos.pack(BlockPos.getX(q) >> 4, BlockPos.getZ(q) >> 4));
+		List<CompletableFuture<?>> loading = new ArrayList<>();
+		for (long c : chunks) {
+			int x = ChunkPos.getX(c), z = ChunkPos.getZ(c);
+			if (level.getChunkSource().getChunkNow(x, z) == null) loading.add(level.getChunkSource().getChunkFuture(x, z, ChunkStatus.FULL, true));
+		}
+		return CompletableFuture.allOf(loading.toArray(CompletableFuture[]::new));
 	}
 
 	/** The player's link in this world: one left from another world opened in the same game is not theirs here. */
@@ -158,11 +254,11 @@ public final class MassifServer implements ModInitializer {
 		Session s = session(p);
 		ServerLevel level = s == null || s.seq != seq ? null : p.level().getServer().getLevel(s.dimension);
 		if (level == null) return;
-		int w = s.area[2] - s.area[0] + 1, total = w * (s.area[3] - s.area[1] + 1);
+		int total = s.order.length;
 		List<CompletableFuture<Optional<CompoundTag>>> chunks = new ArrayList<>();
 		List<ChunkPos> where = new ArrayList<>();
 		for (; s.sent < total && chunks.size() < BATCH; s.sent++) {
-			ChunkPos pos = new ChunkPos(s.area[0] + s.sent % w, s.area[1] + s.sent / w);
+			ChunkPos pos = ChunkPos.unpack(s.order[s.sent]);
 			LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x(), pos.z());
 			// One read from disk may be the copy waiting to be written: changed only once copied.
 			chunks.add(chunk != null ? CompletableFuture.completedFuture(Optional.of(SerializableChunkData.copyOf(level, chunk).write())) : level.getChunkSource().chunkMap.read(pos).thenApply(t -> t.map(CompoundTag::copy)));
@@ -215,7 +311,6 @@ public final class MassifServer implements ModInitializer {
 			return;
 		}
 		ServerLevel level = server.getLevel(s.dimension);
-		if (m.getBooleanOr("first", true)) commit(p);
 		if (level == null || !journal.allowed(p.getUUID(), admin)) {
 			state(p, Component.translatable("massif.status.denied"));
 			return;
@@ -229,7 +324,7 @@ public final class MassifServer implements ModInitializer {
 		for (int k = 0; k < n; k++) {
 			BlockState state = Block.BLOCK_STATE_REGISTRY.byId(ids[k]);
 			b.set(pos[k]);
-			if (state == null || !inside(s.area, b.getX() >> 4, b.getZ() >> 4) || level.isOutsideBuildHeight(b)) continue;
+			if (state == null || !s.inside(b.getX() >> 4, b.getZ() >> 4) || level.isOutsideBuildHeight(b)) continue;
 			at[kept] = pos[k];
 			to[kept++] = state;
 		}
@@ -239,19 +334,25 @@ public final class MassifServer implements ModInitializer {
 		for (Tag t : m.getListOrEmpty("biomes")) {
 			if (!(t instanceof CompoundTag c) || c.get("biomes") == null) continue;
 			long chunk = c.getLongOr("chunk", 0);
-			if (!inside(s.area, ChunkPos.getX(chunk), ChunkPos.getZ(chunk))) continue;
+			if (!s.inside(ChunkPos.getX(chunk), ChunkPos.getZ(chunk))) continue;
 			factory.biomeContainerCodec().parse(NbtOps.INSTANCE, c.get("biomes")).result().ifPresent(section -> biomes.computeIfAbsent(chunk, k -> new HashMap<>()).put(c.getIntOr("y", 0), section));
 		}
-		WorldBridge.Written w = WorldBridge.write(level, Arrays.copyOf(at, kept), Arrays.copyOf(to, kept), biomes);
-		s.parts.add(w);
-		flash(level, w.pos(), journal.member(p.getUUID(), p.getPlainTextName()).color);
-		if (m.getBooleanOr("more", false)) return;
-		Journal.Entry e = commit(p);
-		if (e != null) state(p, e.chunks == 0 ? Component.translatable("massif.status.written", e.blocks) : Component.translatable("massif.status.written_biomes", e.blocks, e.chunks));
-	}
-
-	private static boolean inside(int[] area, int cx, int cz) {
-		return cx >= area[0] && cz >= area[1] && cx <= area[2] && cz <= area[3];
+		long[] where = Arrays.copyOf(at, kept);
+		BlockState[] what = Arrays.copyOf(to, kept);
+		boolean first = m.getBooleanOr("first", true), more = m.getBooleanOr("more", false);
+		// After the player's writes before it, once its chunks are loaded.
+		s.queue = s.queue.thenComposeAsync(v -> load(level, where, biomes.keySet()), server).thenRunAsync(() -> {
+			if (first) commit(p);
+			WorldBridge.Written w = WorldBridge.write(level, where, what, biomes);
+			s.parts.add(w);
+			flash(level, w.pos(), journal.member(p.getUUID(), p.getPlainTextName()).color);
+			if (more) return;
+			Journal.Entry e = commit(p);
+			if (e != null) state(p, e.chunks == 0 ? Component.translatable("massif.status.written", e.blocks) : Component.translatable("massif.status.written_biomes", e.blocks, e.chunks));
+		}, server).exceptionally(error -> {
+			LOG.error("Massif: {}'s change could not be written", p.getPlainTextName(), error);
+			return null;
+		});
 	}
 
 	/** The parts of a player's change written so far, logged as one change; null if nothing changed. */
@@ -282,7 +383,10 @@ public final class MassifServer implements ModInitializer {
 		e.undone = !redo;
 		Journal j = journal;
 		j.save();
-		j.read(e, level.registryAccess().lookupOrThrow(Registries.BLOCK), PalettedContainerFactory.create(server.registryAccess())).whenCompleteAsync((w, error) -> {
+		j.read(e, level.registryAccess().lookupOrThrow(Registries.BLOCK), PalettedContainerFactory.create(server.registryAccess()))
+			// Its chunks loaded first, in the background.
+			.thenComposeAsync(w -> load(level, w.pos(), (redo ? w.biomesNow() : w.biomesWere()).keySet()).thenApply(v -> w), server)
+			.whenCompleteAsync((w, error) -> {
 			if (error != null) {
 				e.undone = redo;
 				j.save();
