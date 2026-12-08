@@ -16373,6 +16373,44 @@ mod tests {
             h.run_steps(6);
             h.render().unwrap().save(dir.join(format!("{name}-{ppp}x.png"))).unwrap();
         }
+        // The analysis modes: the forest hidden by default (Objects on for
+        // them shows it again), the map's sides grey; then the studio.
+        h.state_mut().view3d.density = false;
+        h.state_mut().view3d.objects = true;
+        use crate::map_render::MapMode;
+        for (name, mode, analysis, studio) in [("view3d-slope", MapMode::Slope, false, false), ("view3d-slope-objects", MapMode::Slope, true, false), ("view3d-biome", MapMode::Biome, false, false), ("view3d-studio", MapMode::Terrain, false, true)] {
+            let v = &mut h.state_mut().view3d;
+            v.mode = mode;
+            v.objects_analysis = analysis;
+            v.studio = studio;
+            assert_eq!(v.objects_on(), mode == MapMode::Terrain || analysis);
+            let mut frames = 0;
+            while frames < 6 || h.state().view3d.pending() > 0 {
+                h.step();
+                frames += 1;
+                assert!(frames < 4000, "the 3D view never finished");
+            }
+            h.run_steps(6);
+            h.render().unwrap().save(dir.join(format!("{name}-{ppp}x.png"))).unwrap();
+        }
+        h.state_mut().view3d.studio = false;
+        // The 2D map in Biome with Paint biome in hand: the forest steps
+        // aside; the map bar's Objects button brings it back.
+        let k = h.state().layout.workspaces.iter().position(|w| w.root.shows(EditorKind::Map)).unwrap_or(0);
+        h.state_mut().layout.active = k;
+        h.state_mut().tools.select(Tool::PaintBiome);
+        // The workspace's map views are made as it is first shown.
+        h.run_steps(5);
+        for (name, forced) in [("map2d-biome-paint", false), ("map2d-biome-paint-objects", true)] {
+            for m in h.state_mut().maps.values_mut() {
+                m.mode = MapMode::Biome;
+                m.objects = forced;
+                assert_eq!(m.objects_shown(Tool::PaintBiome), forced);
+                assert!(m.objects_shown(Tool::Objects), "shown with the Decor tools");
+            }
+            h.run_steps(40);
+            h.render().unwrap().save(dir.join(format!("{name}-{ppp}x.png"))).unwrap();
+        }
     }
 
     #[test]
