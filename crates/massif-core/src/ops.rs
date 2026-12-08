@@ -1418,6 +1418,8 @@ pub fn paint_gradient(
             if at.iter().all(|p| p.is_nan()) {
                 continue;
             }
+            // The heights, for the bands' highest lines.
+            let heights = gradient.has_max_height().then(|| crate::filter::heights_and_slopes(edit.dim(), square, false).0);
             let sw = square.width() as usize;
             edit.par_tiles(square.tiles(), square, false, |_, clip, tile| {
                 let slab = tile.bottom.is_some();
@@ -1435,12 +1437,76 @@ pub fn paint_gradient(
                         if slab && !tile.present(i) {
                             continue;
                         }
-                        tile.terrain.set(i, gradient.terrain(p, x, z).0);
+                        let h = heights.as_ref().map_or(f32::NAN, |h| h[(z - square.z0) as usize * sw + (x - square.x0) as usize]);
+                        if let Some(t) = gradient.terrain_at(p, x, z, h) {
+                            tile.terrain.set(i, t.0);
+                        }
                     }
                 }
             });
         }
     }
+}
+
+/// Lay a gradient by slope (see [`crate::gradient::SlopeLayout`]) over the
+/// selection when there is one (its soft edge dithered), over the whole
+/// level otherwise: every column takes the band its slope, and its height,
+/// call for. Square by square, so that a large map takes bounded memory.
+/// Returns how many columns changed.
+pub fn fill_gradient_by_slope(edit: &mut Edit, gradient: &crate::gradient::GradientSampler) -> usize {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let selection = edit.dim().selection.clone();
+    let bounds = match &selection {
+        Some(sel) => sel.bounds(),
+        None => edit.level().bounds().map(|(lo, hi)| BlockRect::new(lo.x * TILE_SIZE, lo.z * TILE_SIZE, (hi.x + 1) * TILE_SIZE, (hi.z + 1) * TILE_SIZE)),
+    };
+    let Some(bounds) = bounds else { return 0 };
+    let g = gradient.gradient();
+    let changed = AtomicUsize::new(0);
+    const SQUARE: i32 = 1024;
+    let squares = |lo: i32, hi: i32| lo.div_euclid(SQUARE)..=(hi - 1).div_euclid(SQUARE);
+    for sz in squares(bounds.z0, bounds.z1) {
+        for sx in squares(bounds.x0, bounds.x1) {
+            let square = bounds.intersect(&BlockRect::new(sx * SQUARE, sz * SQUARE, (sx + 1) * SQUARE, (sz + 1) * SQUARE));
+            let tiles: Vec<TilePos> = square.tiles().filter(|p| edit.level().contains(*p) && selection.as_ref().is_none_or(|s| s.weights(p.rect()).is_some())).collect();
+            if tiles.is_empty() {
+                continue;
+            }
+            let (heights, slopes) = crate::filter::heights_and_slopes(edit.dim(), square, true);
+            let sw = square.width() as usize;
+            edit.par_tiles(tiles, square, false, |_, clip, tile| {
+                let slab = tile.bottom.is_some();
+                let mut n = 0;
+                for z in clip.z0..clip.z1 {
+                    for x in clip.x0..clip.x1 {
+                        if let Some(sel) = &selection {
+                            let w = sel.weight(x, z);
+                            if w <= 0.0 || (w < 1.0 && crate::compose::hash2(x, z, 0x005e_1ec7) as f32 / u32::MAX as f32 >= w) {
+                                continue;
+                            }
+                        }
+                        let at = (z - square.z0) as usize * sw + (x - square.x0) as usize;
+                        let p = g.slope_position(slopes[at]);
+                        if p.is_nan() {
+                            continue;
+                        }
+                        let i = local_index(x, z);
+                        if slab && !tile.present(i) {
+                            continue;
+                        }
+                        if let Some(t) = gradient.terrain_at(p, x, z, heights[at])
+                            && tile.terrain.get(i) != t.0
+                        {
+                            tile.terrain.set(i, t.0);
+                            n += 1;
+                        }
+                    }
+                }
+                changed.fetch_add(n, Ordering::Relaxed);
+            });
+        }
+    }
+    changed.into_inner()
 }
 
 /// What a pattern would paint under a brush, for a picture of it drawn

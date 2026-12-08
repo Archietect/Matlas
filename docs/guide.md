@@ -780,7 +780,7 @@ first goes further out. A band can be any terrain of the map, a terrain mix,
 or any block of the game or of the mods read in Blocks (Conquest Reforged's,
 say): a block becomes a terrain the first time it is picked.
 
-**Across an edge**, the brush's main way, every column takes the band its
+**Edge**, across an edge, the brush's main way: every column takes the band its
 distance to the boundary says. The bands before the **edge** lie on the side
 of the gradient's first terrain, those after it on the side of its last; out
 of the box the edge falls in the first transition, so the first terrain
@@ -796,7 +796,7 @@ its first click left half painted. Past the gradient's ends the ground is
 left as it is. **Wander** widens and narrows the bands along the edge, so
 that a rim is wide here and thin there as on real ground; the edge itself
 stays where it is. With a selection, the gradient runs in from the
-selection's edge instead. **From the centre** lays it from the brush's centre
+selection's edge instead. **Centre** lays it from the brush's centre
 (its start) to its rim (its end): a patch with a core and rings. The right
 button paints the gradient the other way round.
 
@@ -807,6 +807,32 @@ and a stroke is one step to undo. The gradient is laid in world coordinates
 from the map's seed and its own: the same stroke paints the same ground, and
 strokes side by side join without a seam. A brush thousands of blocks wide
 is worked out a square of 1,024 blocks at a time.
+
+**Slope** lays the gradient by the slope of the ground instead of by
+distance: flat ground takes the first band, the steepest the last, and the
+bands between share the slopes in between, as WorldPainter's Slope Terrain
+Gradient plugin does. The slope is measured as the map's **Slope** view and
+the brush's slope filter measure it (the trend of the hillside over nine
+blocks), so the bands follow what the Slope view shows. In the editor,
+**Minimum slope** and **Maximum slope** bound the range: ground flatter than
+the minimum takes the first band, or is left as it is with **Flat ground ▸
+Untouched**; ground steeper than the maximum takes the last. Each band (and
+transition) takes its width's share of the range, its **Share**, and the bar
+shows the slopes each one covers; **Curve** gives the gentle bands more of
+the range (below 0) or the steep ones (above 0). The transitions blend the
+bands into each other as they do across an edge, so there are no contour
+lines. Any band can have a **Max height**: above it (a ragged line a few
+blocks either side) the band yields to the next, grass only below y 150 say,
+and the last band leaves the ground as it is. Paint with it, or click **Fill
+the selection** (with a selection; make one from a mask or a layer to fill
+that) or **Fill the whole map** in Tool Settings: one step to undo, the same
+ground every time and at any zoom, under water left as it is. A whole map of
+4,096 × 4,096 blocks fills in about a third of a second. The built-in
+**Alpine** (grass below y 150, coarse dirt, gravel, stone, andesite), **Desert
+canyon** (sand, red sand, sandstone, terracotta) and **Temperate hills**
+(grass, moss, coarse dirt, stone) are laid by slope: picking one switches the
+brush to Slope, and a gradient you save with slope settings keeps them,
+in the map, in your gradients and in packs.
 
 **Edit…** opens the gradient's editor. **Presets** along its top are the
 built-in gradients, yours and the map's: a click starts from one. The bar

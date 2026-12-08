@@ -430,6 +430,35 @@ impl Filter {
 /// Blocks around a column the slope is measured over, each way.
 pub const SLOPE_REACH: i32 = 4;
 
+/// The height of the ground and its slope, in degrees, at every column of
+/// `rect` (row-major; NaN for both where there is no column, the slope NaN
+/// where the ground is under water), the slope measured as the slope filter
+/// and the Slope view of the map measure it.
+/// Without `slopes`, the heights alone (the slopes all NaN).
+pub fn heights_and_slopes(dim: &Dimension, rect: BlockRect, slopes: bool) -> (Vec<f32>, Vec<f32>) {
+    let ring = if slopes { SLOPE_REACH } else { 0 };
+    let surface = Surface::gather(dim, rect.expand(ring), false);
+    let (sw, sd) = (surface.rect.width() as usize, surface.rect.depth() as usize);
+    let all: Vec<f32> = surface.columns.iter().map(|c| c.map_or(f32::NAN, |c| c.height)).collect();
+    let gradients = slopes.then(|| trend_gradients(&all, sw, sd, SLOPE_REACH));
+    let (w, d) = (rect.width().max(0) as usize, rect.depth().max(0) as usize);
+    let (mut heights, mut out) = (vec![f32::NAN; w * d], vec![f32::NAN; w * d]);
+    heights.par_chunks_mut(w.max(1)).zip(out.par_chunks_mut(w.max(1))).enumerate().for_each(|(j, (hs, ss))| {
+        let z = rect.z0 + j as i32;
+        for (i, (h, s)) in hs.iter_mut().zip(ss.iter_mut()).enumerate() {
+            let at = surface.index(rect.x0 + i as i32, z);
+            *h = all[at];
+            if let Some(g) = &gradients
+                && surface.columns[at].is_some_and(|c| !c.wet)
+            {
+                let (gx, gz) = g[at];
+                *s = gx.hypot(gz).atan().to_degrees();
+            }
+        }
+    });
+    (heights, out)
+}
+
 /// The slope, in degrees, of the plane that best fits the heights around a
 /// point (least squares over a square of `2 r + 1` samples a side): the
 /// trend of the hillside there, not the steps between single blocks.

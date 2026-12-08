@@ -19671,6 +19671,80 @@ mod tests {
         }
     }
 
+    /// The Gradient laid by slope on mountains: the Alpine preset picked,
+    /// the whole map filled in one click, one undo; the map before and
+    /// after, its Slope view, and the editor in slope mode. Renders with
+    /// MASSIF_SNAPSHOT_DIR (with the game's textures when a Minecraft jar
+    /// is installed).
+    #[test]
+    fn gradient_by_slope_fills_mountains_and_its_editor_renders() {
+        use egui_kittest::kittest::Queryable;
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) else {
+            return;
+        };
+        let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+        for (theme, suffix) in [(ThemeChoice::Light, "light"), (ThemeChoice::Dark, "dark")] {
+            let mut h = egui_kittest::Harness::builder()
+                .with_size(vec2(1600.0, 1000.0))
+                .with_pixels_per_point(ppp)
+                .with_accessibility_check(false)
+                .wgpu()
+                .build_eframe(move |cc| {
+                    theme::install(&cc.egui_ctx);
+                    let world = generate(&GenParams { tiles_x: 6, tiles_z: 6, landform: Landform::Mountains, seed: 77, ..GenParams::default() });
+                    let mut app = MassifApp::for_tests(world);
+                    app.settings.theme = theme;
+                    app
+                });
+            let ctx = h.ctx.clone();
+            if !massif_assets::find_jars().is_empty() {
+                h.state_mut().blocks.load(&ctx, None, Vec::new());
+                let started = std::time::Instant::now();
+                while h.state().blocks.catalogue.is_none() && started.elapsed().as_secs() < 60 {
+                    h.step();
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+            }
+            h.run_steps(5);
+            let map_png = |app: &MassifApp, mode: crate::map_render::MapMode, name: &str| {
+                let style = crate::map_render::MapStyle { seed: app.doc.world.meta.seed, mode, ..crate::map_render::MapStyle::default() };
+                let image = crate::map_render::render_region(app.doc.dimension(), &app.doc.world.registry, app.doc.world.meta.sea_level as f32, style, 0, -384, -384, 6, 6);
+                let rgba: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
+                image::save_buffer(dir.join(name), &rgba, image.width() as u32, image.height() as u32, image::ColorType::Rgba8).unwrap();
+            };
+            if suffix == "light" {
+                map_png(h.state(), crate::map_render::MapMode::Terrain, "slope-gradient-map-before.png");
+                map_png(h.state(), crate::map_render::MapMode::Slope, "slope-gradient-map-slope-view.png");
+            }
+            {
+                let app = h.state_mut();
+                app.tools.select(Tool::Gradient);
+                let alpine = massif_core::gradient::built_in().into_iter().find(|g| g.name == "Alpine").unwrap();
+                app.tools.gradient.choose(alpine);
+                assert_eq!(app.tools.gradient.layout, massif_core::gradient::Layout::Slope, "a slope preset lays the brush by slope");
+            }
+            h.run_steps(4);
+            h.get_by_label_contains("Fill the whole map").scroll_to_me();
+            h.run_steps(4);
+            h.get_by_label_contains("Fill the whole map").click();
+            h.run_steps(20);
+            let app = h.state();
+            assert_eq!(app.doc.history.undo_label(), Some("Fill the map by slope"));
+            assert!(app.tools.gradient.last_fill.is_some_and(|n| n > 10_000), "{:?}", app.tools.gradient.last_fill);
+            if suffix == "light" {
+                map_png(app, crate::map_render::MapMode::Terrain, "slope-gradient-map-after.png");
+            }
+            h.render().unwrap().save(dir.join(format!("slope-gradient-window-{suffix}.png"))).unwrap();
+            // The editor on Alpine, its grass band chosen (highest y 150).
+            h.state_mut().tools.gradient.edit(false);
+            h.run_steps(24);
+            h.render().unwrap().save(dir.join(format!("slope-gradient-editor-{suffix}.png"))).unwrap();
+            h.state_mut().tools.gradient.editor.as_mut().unwrap().selected = 1;
+            h.run_steps(24);
+            h.render().unwrap().save(dir.join(format!("slope-gradient-editor-transition-{suffix}.png"))).unwrap();
+        }
+    }
+
     /// The Gradient brush's editor on a gradient of Conquest Reforged's
     /// blocks, as the terraformers who asked for it would build one: the
     /// bands with the mod's textures, a transition chosen, then a band's

@@ -9139,6 +9139,50 @@ mod gradient_shots {
         h.commit();
     }
 
+    /// Mountains laid by slope with the Alpine gradient, in the game's look
+    /// (MASSIF_SNAPSHOT_DIR; needs Minecraft): grass on the gentle ground
+    /// below y 150, coarse dirt and gravel on the steeper, stone and
+    /// andesite on the cliffs.
+    #[test]
+    fn alpine_slope_gradient_in_3d_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some((cat, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut world = generate(&GenParams { tiles_x: 6, tiles_z: 6, landform: Landform::Mountains, seed: 77, ..GenParams::default() });
+        massif_assets::apply_colors(&mut world.registry, &cat);
+        // Ground near y 140 near the middle, under the grass's highest line,
+        // with steep ground around it, to look at.
+        let (mut best, mut at) = (f32::MAX, (0, 0, 0.0));
+        for z in (-240..240).step_by(8) {
+            for x in (-240..240).step_by(8) {
+                if let Some(h) = ops::height_at(&world.dims[0], 0, x, z, Surface::Top)
+                    && (h - 140.0).abs() < best
+                {
+                    (best, at) = ((h - 140.0).abs(), (x, z, h));
+                }
+            }
+        }
+        let size = [1400, 860];
+        let camera = Camera { target: [at.0 as f64, at.2 as f64, at.1 as f64], yaw: 0.6, pitch: 0.38, distance: 170.0 };
+        game_look(&device, &queue, &world, &cat, camera, size).save(dir.join("slope-gradient-3d-before.png")).unwrap();
+        let g = massif_core::gradient::built_in().into_iter().find(|g| g.name == "Alpine").unwrap();
+        let sampler = g.sampler(&world.registry, world.meta.seed).unwrap();
+        edit(&mut world, |e| {
+            ops::fill_gradient_by_slope(e, &sampler);
+        });
+        game_look(&device, &queue, &world, &cat, camera, size).save(dir.join("slope-gradient-3d-after.png")).unwrap();
+    }
+
     /// Smooth terrain on hills, off and on, in the game's look, at 1× and
     /// 2× (MASSIF_SNAPSHOT_DIR; needs Minecraft, and with MASSIF_CONQUEST_JAR
     /// the grass takes Conquest Reforged's layers): grass west, stone east.
