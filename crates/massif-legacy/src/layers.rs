@@ -73,13 +73,18 @@ pub enum Conv {
     /// WorldPainter's River: a river dug where painted, once the whole
     /// dimension is read.
     River,
+    /// A custom ground cover of water: water standing where painted, as
+    /// Flood keeps it (a level in each column), once the whole dimension is
+    /// read. `sink`: how many blocks of the ground it takes the place of;
+    /// `rise`: how many it stands over the ground.
+    Water { sink: u8, rise: u8 },
 }
 
 impl Conv {
     /// Whether it is applied once the whole dimension is read, rather than
     /// tile by tile.
     pub fn after(self) -> bool {
-        matches!(self, Conv::Caves(_) | Conv::GroundCover(_) | Conv::Tunnel(_) | Conv::River)
+        matches!(self, Conv::Caves(_) | Conv::GroundCover(_) | Conv::Tunnel(_) | Conv::River | Conv::Water { .. })
     }
 }
 
@@ -269,6 +274,13 @@ impl Converter {
                 let snow = matches!(&blocks[..], [(s, _)] if s == "minecraft:snow[layers=8]");
                 let smooth = (arena.field(key, "smooth").and_then(|v| arena.bool(v)).unwrap_or(false) || snow) && thickness > 0;
                 let blocks = if smooth { blocks.into_iter().map(|(state, n)| (whole_layers(&state), n)).collect() } else { blocks };
+                // A cover of water alone (a Conquest map's rivers and
+                // streams): water, as the map's own water, rather than a
+                // cover of water blocks the 2D map and Flood know nothing of.
+                if self.lay_covers && blocks.iter().all(|(state, _)| state == "minecraft:water" || state == "minecraft:water[level=0]") {
+                    let n = thickness.unsigned_abs().min(64) as u8;
+                    return vec![(if thickness < 0 { Conv::Water { sink: n, rise: 0 } } else { Conv::Water { sink: 0, rise: n } }, 1.0)];
+                }
                 let cover = GroundCover { name, blocks, thickness };
                 if self.lay_covers {
                     let mut def = cover_def(&cover);
@@ -923,6 +935,12 @@ pub fn apply_after(dim: &mut Dimension, painted: &[(TilePos, After)], conv: &Con
         }
     }
 
+    // Water laid where painted.
+    let waters: Vec<(TilePos, Conv, &Vec<u8>)> = painted.iter().flat_map(|(pos, parts)| parts.iter().filter(|(c, _)| matches!(c, Conv::Water { .. })).map(move |(c, s)| (*pos, *c, s))).collect();
+    if !waters.is_empty() {
+        lay_water(dim, &waters);
+    }
+
     // Rivers, dug into the ground where painted.
     let rivers: Vec<(TilePos, &Vec<u8>)> = of(Conv::River).collect();
     if !rivers.is_empty() {
@@ -1212,6 +1230,51 @@ pub fn dig_painted_rivers(dim: &mut Dimension, tiles: &[(TilePos, &Vec<u8>)], re
         let rect = massif_core::coords::BlockRect::new(lo.x * 128 - 1, lo.z * 128 - 1, (hi.x + 1) * 128 + 1, (hi.z + 1) * 128 + 1);
         massif_core::water::seal_level(dim.ground_mut(), rect, &|x, z| dug.get(&(x, z)).copied().unwrap_or(f32::MIN), &|x, z| river(x, z), i16::MIN);
     }
+}
+
+/// WorldPainter's ground covers of water ([`Conv::Water`]) as the map's
+/// water, the way Flood keeps it: each column painted takes a water level
+/// up to the top of the water the cover lays (the ground going down under
+/// a cover that takes its place), or keeps its own where that is higher.
+/// Then the water is made to hold, as a dug river's is
+/// ([`massif_core::water::seal_level`]): down a slope, where a column's
+/// water stands over the lower ground beside it, that ground rises back to
+/// what it had, or the water goes down to what holds it.
+fn lay_water(dim: &mut Dimension, waters: &[(TilePos, Conv, &Vec<u8>)]) {
+    use massif_core::compose::block_top;
+    const AREA: usize = massif_core::TILE_AREA;
+    // The ground each column painted had: its banks may rise back to it.
+    let mut dug: HashMap<TilePos, Vec<f32>> = HashMap::new();
+    for &(pos, conv, strength) in waters {
+        let Conv::Water { sink, rise } = conv else { continue };
+        let Some(tile) = dim.ground_mut().tile_mut(pos) else { continue };
+        let was = dug.entry(pos).or_insert_with(|| vec![f32::MIN; AREA]);
+        let (ox, oz) = pos.origin();
+        for (i, &s) in strength.iter().enumerate() {
+            let (x, z) = (ox + (i & 127) as i32, oz + (i >> 7) as i32);
+            if s == 0 || !tile.present(i) || !kept(s, Curve::Linear, x, z, 0x7761_7465_7200) {
+                continue;
+            }
+            // Twice painted: the ground goes down once.
+            let ground = if was[i] == f32::MIN { tile.top.get(i) } else { was[i] };
+            let (top, surface) = if sink > 0 { (ground - sink as f32, block_top(ground)) } else { (ground, block_top(ground) + rise as i32) };
+            let f = tile.fluid.get(i);
+            let own = if f != NO_FLUID && f as i32 > block_top(ground) { f as i32 } else { i32::MIN };
+            was[i] = ground;
+            tile.top.set(i, top.min(tile.top.get(i)));
+            tile.fluid.set(i, surface.max(own).clamp(i16::MIN as i32 + 1, i16::MAX as i32) as i16);
+        }
+        tile.compact();
+    }
+    let painted = |x: i32, z: i32| dug.get(&TilePos::containing(x, z)).map(|w| w[massif_core::coords::local_index(x, z)]).filter(|&h| h != f32::MIN);
+    // A part of eight tiles a side at a time, where water was laid.
+    const PART: i32 = 8;
+    let mut parts: Vec<(i32, i32)> = dug.keys().map(|p| (p.x.div_euclid(PART), p.z.div_euclid(PART))).collect();
+    parts.sort_unstable();
+    parts.dedup();
+    let size = PART * massif_core::TILE_SIZE;
+    let parts: Vec<massif_core::coords::BlockRect> = parts.into_iter().map(|(px, pz)| massif_core::coords::BlockRect::new(px * size, pz * size, (px + 1) * size, (pz + 1) * size)).collect();
+    massif_core::water::seal_parts(dim.ground_mut(), &parts, &|x, z| painted(x, z).unwrap_or(f32::MIN), &|x, z| painted(x, z).is_some(), i16::MIN);
 }
 
 /// A block state with a `layers` property made whole (`layers=8`); others

@@ -1854,7 +1854,7 @@ mod tests {
     #[test]
     fn ground_covers_stay_layers_over_the_terrains() {
         let covers = [
-            ("Water Block", -1, "minecraft:water", 0..40),
+            ("Laid Mud", -1, "minecraft:mud", 0..20),
             ("Small stones", 1, "minecraft:stone_button", 20..80),
             ("Gravel", 2, "minecraft:gravel", 60..110),
             ("Moss", 1, "minecraft:moss_carpet", 90..128),
@@ -1880,9 +1880,50 @@ mod tests {
             assert_eq!(tile.cover.get(own * 128 + 7), n, "{name} on row {own}");
             assert!(tile.cover.dense().iter().filter(|&&v| v == n).count() >= 128, "{name}");
         }
-        assert_eq!(tile.top.get(5 * 128), 70.0, "the ground goes down under water laid into it");
+        assert_eq!(tile.top.get(5 * 128), 70.0, "the ground goes down under mud laid into it");
         assert_eq!(tile.top.get(100 * 128), 71.0, "and stays under other covers");
         assert_eq!(world.dims[0].ground().stats().hot_tiles, 0, "every tile stored, none decoded");
+    }
+
+    /// WorldPainter's ground covers of water (a Conquest map's rivers and
+    /// streams) import as water, a level in each column as Flood keeps it,
+    /// which the 2D map shows, rather than as covers of water blocks: laid
+    /// into the ground, the ground goes down under it and the water's top is
+    /// the ground's; over the ground, it stands on it, and runs down to
+    /// what holds it.
+    #[test]
+    fn ground_covers_of_water_import_as_water() {
+        let covers = [
+            ("River", -2, "minecraft:water[level=0]", 10..30),
+            ("Stream", -1, "minecraft:water", 50..52),
+            ("Gravel", 2, "minecraft:gravel", 70..80),
+            ("Puddle", 1, "minecraft:water", 74..76),
+        ];
+        let bytes = layered_world(&covers);
+        let progress = ImportProgress::default();
+        let (world, report) = import_stream(&bytes[..], &progress).unwrap();
+        let reg = &world.registry;
+        assert!(report.layers.is_empty(), "nothing left out: {:?}", report.layers);
+        for name in ["River", "Stream", "Puddle"] {
+            assert!(!reg.covers.iter().any(|c| c.name == name), "{name} is water, not a cover");
+        }
+        assert!(reg.covers.iter().any(|c| c.name == "Gravel"));
+        let tile = world.dims[0].ground().view(TilePos::new(0, 0)).unwrap();
+        let at = |row: usize| (tile.top.get(row * 128 + 64), tile.fluid.get(row * 128 + 64));
+        let water = |row: usize| massif_core::ops::water_at(&world.dims[0], 64, row as i32);
+        // The ground at 71 (its top block 70); the river two blocks into it.
+        assert_eq!(at(5), (71.0, at(5).1));
+        assert_eq!(water(5), None, "dry beside the river");
+        assert_eq!(at(20), (69.0, 71), "the river: ground down 2, water to the ground's top");
+        assert_eq!(water(20), Some(71));
+        assert_eq!(at(51), (70.0, 71), "the stream");
+        assert_eq!(tile.cover.get(20 * 128 + 64), 0, "no cover of water blocks");
+        // Over the gravel (73), the puddle holds nowhere: it runs off.
+        assert_eq!(water(75), None);
+        // What the game finds: no water out of its bed.
+        let held = massif_core::water::check(&world.dims[0]);
+        assert_eq!((held.spills, held.floating), (0, 0), "{held:?}");
+        assert!(held.columns >= 22 * 128, "{held:?}");
     }
 
     /// A layer WorldPainter never exports ("Don't export", a placeholder
