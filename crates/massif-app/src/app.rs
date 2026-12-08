@@ -4026,7 +4026,8 @@ impl MassifApp {
     /// most 320 blocks over the ground there), or a 3D view's camera; the
     /// block under the pointer is what it looks at.
     fn game_pov(&self) -> Option<crate::game_link::Pov> {
-        let ground = |x: f64, z: f64| crate::tools::probe(&self.doc, x.floor() as i32, z.floor() as i32).map(|p| p.height as f64);
+        // On water, its surface: the eye and what it points at stay above the sea, not on its floor.
+        let ground = |x: f64, z: f64| crate::tools::probe(&self.doc, x.floor() as i32, z.floor() as i32).map(|p| if p.fluid != massif_core::tile::NO_FLUID { p.height.max(p.fluid as f32) } else { p.height } as f64);
         let pointed = |or: [f64; 3]| self.hover.and_then(|(x, z)| ground(x as f64 + 0.5, z as f64 + 0.5).map(|y| [x as f64 + 0.5, y, z as f64 + 0.5])).unwrap_or(or);
         let camera = |v: &View3d| crate::game_link::Pov { eye: v.camera.eye(), target: pointed(v.camera.target), area: None };
         match self.pov_from? {
