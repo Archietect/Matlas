@@ -9,7 +9,7 @@ use crate::registry::{Choice, Family, Kernel, NodeSpec, ParamSpec, PortKind, Por
 use crate::space::Space;
 
 /// The node types of this family, in the library's order.
-pub static NODES: &[&NodeSpec] = &[&HEIGHT, &SLOPE, &CURVATURE, &FACING, &EXPOSURE, &OCCLUSION, &SNOW, &WETNESS, &DISTANCE, &THRESHOLD, &INVERT, &EXPAND];
+pub static NODES: &[&NodeSpec] = &[&HEIGHT, &SLOPE, &CURVATURE, &FACING, &EXPOSURE, &OCCLUSION, &SNOW, &WETNESS, &DISTANCE, &REGION, &THRESHOLD, &INVERT, &EXPAND];
 
 const RELIEF: PortSpec = PortSpec::new("height", "Height", PortKind::Height, "The relief to measure.");
 const MASK_IN: PortSpec = PortSpec::new("mask", "Mask", PortKind::Mask, "The mask to work on.");
@@ -433,6 +433,172 @@ fn distance_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], _: &(dyn Fn() -> bool + Syn
     Some(vec![near, blocks])
 }
 
+// ---------------------------------------------------------------- region --
+
+const KEEPS: &[Choice] = &[
+    Choice { value: "floor", label: "Floor", help: "The bottom of the basin only, its lowest Floor share." },
+    Choice { value: "inside", label: "Inside", help: "The floor and the inner walls, up to the crest." },
+    Choice { value: "rim", label: "Rim", help: "A band Rim width wide along the crest, over both its walls." },
+    Choice { value: "outside", label: "Outside", help: "Everything beyond the crest." },
+];
+
+pub static REGION: NodeSpec = NodeSpec {
+    id: "mask.region",
+    label: "Region",
+    family: Family::Mask,
+    summary: "The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside.",
+    help: "Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it, so it follows the basin's real outline rather than a circle. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.",
+    keywords: &["region", "basin", "watershed", "crater", "caldera", "valley", "hollow", "rim", "crest", "floor", "fill", "catchment"],
+    inputs: &[RELIEF],
+    outputs: &[mask_out("1 on the part of the basin kept, 0 elsewhere.")],
+    params: &[
+        ParamSpec::points("seeds", "Seeds", &[], 8, "Where the region grows from, placed on the viewer: one in each basin wanted."),
+        ParamSpec::choice("keep", "Keep", KEEPS, "inside", "What the mask covers."),
+        ParamSpec::float("fade", "Fade", Unit::Blocks, 8.0, 0.0, 4096.0, "How far the edge fades, in blocks (0 sharp).").soft(0.0, 256.0),
+        ParamSpec::float("rim_width", "Rim width", Unit::Blocks, 48.0, 1.0, 4096.0, "How wide the Rim band is, across the crest, in blocks.").soft(2.0, 512.0),
+        ParamSpec::float("floor", "Floor share", Unit::Ratio, 0.25, 0.0, 1.0, "How much of the basin's depth, from its bottom, counts as its Floor.").section(Section::Shape),
+    ],
+    kernel: Kernel::Global { cpu: region_cpu, gpu: None, carry: &[None] },
+    ..NodeSpec::BASE
+};
+
+/// A height for the flood's queue, lowest first, then first come.
+#[derive(PartialEq)]
+struct Level(f32, u32, u32);
+impl Eq for Level {}
+impl PartialOrd for Level {
+    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl Ord for Level {
+    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+        o.0.total_cmp(&self.0).then(o.1.cmp(&self.1))
+    }
+}
+
+/// Which samples of a relief `n_x` × `n_z` belong to the basins of `seeds`
+/// (sample indices): water rising from the seeds and from the terrain's
+/// edges at once, each sample taken by the first to reach it, so that the
+/// two meet along the crest between them (a marker watershed).
+pub fn basin(h: &[f32], n_x: usize, n_z: usize, seeds: &[usize]) -> Vec<bool> {
+    use std::collections::BinaryHeap;
+    // 0 not reached yet, 1 the seeds', 2 the edges'.
+    let mut label = vec![0u8; n_x * n_z];
+    let mut queue = BinaryHeap::new();
+    let mut order = 0u32;
+    for &k in seeds {
+        if k < label.len() && label[k] == 0 {
+            label[k] = 1;
+            queue.push(Level(h[k], order, k as u32));
+            order += 1;
+        }
+    }
+    for k in 0..n_x * n_z {
+        let (x, z) = (k % n_x, k / n_x);
+        if (x == 0 || z == 0 || x + 1 == n_x || z + 1 == n_z) && label[k] == 0 {
+            label[k] = 2;
+            queue.push(Level(h[k], order, k as u32));
+            order += 1;
+        }
+    }
+    while let Some(Level(level, _, k)) = queue.pop() {
+        let k = k as usize;
+        let (x, z) = (k % n_x, k / n_x);
+        let mut reach = |n: usize| {
+            if label[n] == 0 {
+                label[n] = label[k];
+                // A sample under the water's level fills at that level.
+                queue.push(Level(h[n].max(level), order, n as u32));
+                order += 1;
+            }
+        };
+        if x > 0 {
+            reach(k - 1);
+        }
+        if x + 1 < n_x {
+            reach(k + 1);
+        }
+        if z > 0 {
+            reach(k - n_x);
+        }
+        if z + 1 < n_z {
+            reach(k + n_x);
+        }
+    }
+    label.into_iter().map(|l| l == 1).collect()
+}
+
+/// What a Region keeps of its basin: Keep's value, the Floor share, the
+/// Rim width and the Fade in blocks, and the blocks between samples.
+#[derive(Debug, Clone, Copy)]
+pub struct Keep<'a> {
+    pub keep: &'a str,
+    pub floor: f32,
+    pub rim: f32,
+    pub fade: f32,
+    pub spacing: f32,
+}
+
+/// What the Keep setting covers, from the basin.
+pub fn region_keep(h: &[f32], n_x: usize, n_z: usize, inside: &[bool], k: Keep) -> Vec<f32> {
+    let Keep { keep, floor, rim, fade, spacing } = k;
+    let n = n_x * n_z;
+    // The basin's edge: inside samples beside one outside.
+    let edge = |k: usize| {
+        let (x, z) = (k % n_x, k / n_x);
+        inside[k] && ((x > 0 && !inside[k - 1]) || (x + 1 < n_x && !inside[k + 1]) || (z > 0 && !inside[k - n_x]) || (z + 1 < n_z && !inside[k + n_x]))
+    };
+    // How far inside the kept part each sample lies, in blocks (negative
+    // outside it).
+    let signed: Vec<f32> = if keep == "rim" {
+        let d = filters::distance(n_x, n_z, edge);
+        d.iter().map(|v| if *v == f32::MAX { -1e9 } else { rim * 0.5 - v * spacing }).collect()
+    } else {
+        let kept: Vec<bool> = match keep {
+            "outside" => inside.iter().map(|i| !i).collect(),
+            "floor" => {
+                let low = (0..n).filter(|&k| inside[k]).map(|k| h[k]).fold(f32::MAX, f32::min);
+                let mut crest: Vec<f32> = (0..n).filter(|&k| edge(k)).map(|k| h[k]).collect();
+                crest.sort_by(f32::total_cmp);
+                let top = crest.get(crest.len() / 2).copied().unwrap_or(low);
+                let at = low + (top - low).max(0.0) * floor;
+                (0..n).map(|k| inside[k] && h[k] <= at).collect()
+            }
+            _ => inside.to_vec(),
+        };
+        let to_in = filters::distance(n_x, n_z, |k| kept[k]);
+        let to_out = filters::distance(n_x, n_z, |k| !kept[k]);
+        (0..n)
+            .map(|k| {
+                let far = |v: f32| if v == f32::MAX { 1e9 } else { (v - 0.5) * spacing };
+                if kept[k] { far(to_out[k]) } else { -far(to_in[k]) }
+            })
+            .collect()
+    };
+    signed.iter().map(|&s| smoothstep(-fade * 0.5, fade * 0.5, s)).collect()
+}
+
+fn region_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], _: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    let g = inputs[0].expect("region has its relief");
+    let p = ctx.params;
+    let (n_x, n_z) = (g.rect.w as usize, g.rect.h as usize);
+    let spacing = ctx.spacing();
+    let size = ctx.space.size as f64;
+    let cell = |x: f64, z: f64| {
+        let i = ((x * size / spacing).floor() as i64 - g.rect.x as i64).clamp(0, n_x as i64 - 1) as usize;
+        let j = ((z * size / spacing).floor() as i64 - g.rect.z as i64).clamp(0, n_z as i64 - 1) as usize;
+        j * n_x + i
+    };
+    let mut seeds: Vec<usize> = p.points("seeds").iter().map(|s| cell(s.x, s.z)).collect();
+    if seeds.is_empty() {
+        seeds.push(cell(0.5, 0.5));
+    }
+    let h = &g.data[..n_x * n_z];
+    let inside = basin(h, n_x, n_z, &seeds);
+    Some(vec![region_keep(h, n_x, n_z, &inside, Keep { keep: p.choice("keep"), floor: p.f("floor"), rim: p.f("rim_width"), fade: p.f("fade"), spacing: spacing as f32 })])
+}
+
 // ------------------------------------------------------- threshold, etc. --
 
 pub static THRESHOLD: NodeSpec = NodeSpec {
@@ -507,4 +673,45 @@ fn expand_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
     let samples = (r.abs() / Space::spacing(src.lod)).round() as i32;
     let g = filters::extreme(src, samples, r > 0.0);
     filters::resample(ctx, &g, &mut out[0]);
+}
+
+#[cfg(test)]
+mod region_tests {
+    use super::*;
+
+    /// A caldera, its crest a ring of radius 60 samples with a notch lower
+    /// than the rest, and bumps on its floor: the basin reaches the crest
+    /// all round, notch included, and no further.
+    #[test]
+    fn the_basin_reaches_the_crest() {
+        let n = 200;
+        let h: Vec<f32> = (0..n * n)
+            .map(|k| {
+                let (x, z) = ((k % n) as f32 - 100.0, (k / n) as f32 - 100.0);
+                let (d, a) = (x.hypot(z), z.atan2(x));
+                let crest = 200.0 - if a.abs() < 0.2 { 80.0 } else { 0.0 };
+                let bumps = 6.0 * (x * 0.4).sin() * (z * 0.3).cos();
+                if d < 60.0 { 40.0 + (crest - 40.0) * (d / 60.0).powi(3) + bumps } else { crest - (d - 60.0) * 3.0 }
+            })
+            .collect();
+        let inside = basin(&h, n, n, &[100 * n + 100]);
+        for (k, &is) in inside.iter().enumerate() {
+            let d = ((k % n) as f32 - 100.0).hypot((k / n) as f32 - 100.0);
+            if d < 58.0 {
+                assert!(is, "inside at {d}");
+            }
+            if d > 62.0 {
+                assert!(!is, "outside at {d}");
+            }
+        }
+        // Rim: a band astride the crest; Outside: the rest.
+        let rim = region_keep(&h, n, n, &inside, Keep { keep: "rim", floor: 0.25, rim: 10.0, fade: 0.0, spacing: 1.0 });
+        assert_eq!(rim[100 * n + 160], 1.0);
+        assert_eq!(rim[100 * n + 100], 0.0);
+        let out = region_keep(&h, n, n, &inside, Keep { keep: "outside", floor: 0.25, rim: 10.0, fade: 0.0, spacing: 1.0 });
+        assert_eq!((out[100 * n + 100], out[100 * n + 190]), (0.0, 1.0));
+        // Floor: the bottom only.
+        let floor = region_keep(&h, n, n, &inside, Keep { keep: "floor", floor: 0.25, rim: 10.0, fade: 0.0, spacing: 1.0 });
+        assert_eq!((floor[100 * n + 100], floor[100 * n + 155]), (1.0, 0.0));
+    }
 }

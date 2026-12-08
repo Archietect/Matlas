@@ -732,6 +732,7 @@
   "Shadows": "Ombres",
   "Save the picture as an image, at the resolution it was made": "Enregistrer l'image, à la résolution où elle a été faite",
   "Save the view as an image, at full quality ({w} × {h})": "Enregistrer la vue en image, en pleine qualité ({w} × {h})",
+  "Region: click the terrain to add a seed, drag one to move it, right-click one to take it away": "Région : cliquez sur le terrain pour ajouter une graine, tirez-en une pour la déplacer, clic droit pour l'enlever",
   "Shape: click the terrain to place its centre, drag the handle on its outline for its radius": "Forme : cliquez sur le terrain pour placer son centre, tirez la poignée de son contour pour son rayon",
   "Fit to basin": "Ajuster au bassin",
   "Moves the centre to the middle of the basin around it and grows the radius to its nearest rim, from the Map Output's heights": "Place le centre au milieu du bassin qui l'entoure et étend le rayon jusqu'au bord le plus proche, d'après les hauteurs de la sortie Map",

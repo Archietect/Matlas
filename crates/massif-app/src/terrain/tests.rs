@@ -3954,3 +3954,77 @@ fn a_size_slider_fits_the_terrain() {
         h.render().unwrap().save(dir.join(format!("size-slider-shape-{r}.png"))).unwrap();
     }
 }
+
+/// The Region mask on a caldera, on a 2K and on a 1K terrain: Inside's
+/// outline lies on the crest (the highest ground along each ray from the
+/// middle), Rim's band astride it. MASSIF_SNAPSHOT_DIR renders each Keep in
+/// 2D and in 3D, the node selected and its outline drawn.
+#[test]
+fn a_region_reaches_the_crest() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let dir = snapshot_dir();
+    for size in [2048u32, 1024] {
+        let graph = |keep: &str| {
+            Graph::from_json(&format!(
+                r##"{{"terrain": {{"size": {size}, "seed": 3}}, "nodes": {{
+                "caldera": {{"type": "mountain.volcano", "params": {{"kind": "caldera", "crater": 0.35}}}},
+                "region": {{"type": "mask.region", "inputs": {{"height": "caldera"}}, "params": {{"seeds": [{{"x": 0.53, "z": 0.47}}], "keep": "{keep}", "fade": 4}}}},
+                "satmap": {{"type": "color.satmap", "inputs": {{"height": "caldera"}}}},
+                "out": {{"type": "output.map", "inputs": {{"height": "caldera", "albedo": "satmap"}}}}}}}}"##
+            ))
+            .unwrap()
+        };
+        // The crest along each ray from the middle, in shares.
+        let panel = super::TerrainPanel::with_graph(engine.clone(), graph("inside"));
+        let (c, _) = compile(&panel.graph, panel.space, 1024);
+        let lod = c.space.lod_for(256);
+        let n = c.space.samples(lod) as usize;
+        let rect = massif_terrain::space::Rect { x: 0, z: 0, w: n as u32, h: n as u32 };
+        let h = engine.region(&c, c.output("height").unwrap(), lod, rect, &never).unwrap();
+        let at = |u: f32, v: f32| h.data[((v * n as f32) as usize).min(n - 1) * n + ((u * n as f32) as usize).min(n - 1)];
+        let crest = |theta: f32| {
+            let (mut best, mut best_d) = (f32::MIN, 0.0);
+            for k in 1..n / 2 {
+                let d = k as f32 / n as f32;
+                let v = at(0.5 + d * theta.cos(), 0.5 + d * theta.sin());
+                if v > best {
+                    (best, best_d) = (v, d);
+                }
+            }
+            best_d
+        };
+        let segs = super::region::outline(&panel, "region").expect("an outline");
+        assert!(!segs.is_empty());
+        let mut off: Vec<f32> = segs
+            .iter()
+            .map(|s| {
+                let (x, z) = (s[0][0] - 0.5, s[0][1] - 0.5);
+                (x.hypot(z) - crest(z.atan2(x))).abs() * size as f32
+            })
+            .collect();
+        off.sort_by(f32::total_cmp);
+        let (median, p90) = (off[off.len() / 2], off[off.len() * 9 / 10]);
+        eprintln!("{size}: Inside's outline from the crest: median {median:.1} blocks, 90 % within {p90:.1} ({} pieces)", segs.len());
+        assert!(median < size as f32 * 0.015 && p90 < size as f32 * 0.04, "median {median}, 90 % {p90}");
+        let Some(dir) = &dir else { continue };
+        for keep in ["floor", "inside", "rim", "outside"] {
+            for three_d in [false, true] {
+                let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph(keep));
+                panel.look.three_d = three_d;
+                panel.selected = vec!["region".to_owned()];
+                panel.split = 0.62;
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+                h.run_steps(3);
+                let t0 = std::time::Instant::now();
+                let ready = |p: &super::TerrainPanel| p.previews_idle() && if p.look.three_d { p.viewer3d.as_ref().is_some_and(|v| v.sharp) } else { p.viewer.as_ref().is_some_and(|v| v.1.sharp) };
+                while !ready(&h.state().panel) && t0.elapsed().as_secs() < 90 {
+                    h.step();
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                h.run_steps(5);
+                h.render().unwrap().save(dir.join(format!("region-{size}-{keep}-{}.png", if three_d { "3d" } else { "2d" }))).unwrap();
+            }
+        }
+    }
+}

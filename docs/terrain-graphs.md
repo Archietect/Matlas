@@ -50,10 +50,29 @@ along a chain, coastlines), adjustments (levels, curves, terraces, strata,
 folds, warps, sharpening, transforms), simulations (thermal and stream
 erosion, water flow), climate (temperature, wind, rainfall with rain shadows,
 humidity, the game's biomes), masks of what the relief is (slope, height,
-curvature, facing, sunlight, openness, snow, wetness, distance), colours
+curvature, facing, sunlight, openness, snow, wetness, distance, region), colours
 (gradients from nature, mixes) and terrains (layers by masks). Positions are
 fractions of the terrain, distances and heights blocks. Every node and
 setting is listed in [terrain-nodes.md](terrain-nodes.md).
+
+### Region: a basin's own outline
+
+**Region** (Masks) follows a basin's real outline rather than a circle. Its
+**Seeds** are placed on the Generator Viewer: with the node selected, click
+the terrain (in 2D, or on the 3D relief) to add one, drag one to move it,
+right-click one to take it away. From its seeds the region grows over its
+**Height** input as water rising there would, while water rises from the
+terrain's edges too: the two meet along the crest that rings the basin, so
+the region of a crater or a caldera stops on its rim's crest all round,
+whatever the rim's notches, and a seed in a valley takes the valley up to
+its ridges. **Keep** says what the mask covers: **Floor**, the bottom of the
+basin (its lowest **Floor share** of the depth, a quarter at first);
+**Inside**, the floor and the inner walls up to the crest; **Rim**, a band
+**Rim width** blocks wide astride the crest; **Outside**, everything beyond
+it. **Fade** softens the edge over that many blocks (0: sharp). While the
+node is selected, the viewer draws the outline of what it keeps, in 2D and
+on the 3D relief. In MassifScript it is `RegionMask`, or `Basin` and
+`Watershed`: `RegionMask(height, seeds: [{ x: 0.5, z: 0.5 }], keep: "rim")`.
 
 ### Light primitives, Transform and Combine
 

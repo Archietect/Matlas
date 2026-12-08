@@ -16,6 +16,7 @@ pub mod eval;
 pub mod library;
 pub mod panel;
 pub mod place;
+pub mod region;
 pub mod props;
 pub mod script;
 pub mod shape;

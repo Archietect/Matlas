@@ -50,3 +50,5 @@ pub mod world;
 pub use space::TILE;
 /// SatMap's palettes: their colours, blocks, swatches and previews.
 pub use nodes::satmap;
+/// The Region mask's basin and what it keeps, for the viewer's outline.
+pub use nodes::masks::{Keep, basin, region_keep};

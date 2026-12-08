@@ -362,6 +362,7 @@ fn three_d(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pic).layout(egui::Layout::top_down(egui::Align::Min)));
         child.set_clip_rect(pic.intersect(ui.clip_rect()));
         v.ui_with(&mut child, p.gpu_view.as_ref());
+        super::region::overlay_3d(p, ui, pic);
         super::place::overlay_3d(p, ui, pic);
     } else {
         let text = if p.graph.nodes.is_empty() {
@@ -880,6 +881,10 @@ fn points_overlay(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
     // A Shape is placed by its own handles: its centre, its radius.
     if super::place::selected_shape(p).is_some() {
         super::place::overlay_2d(p, ui, pic, &to_screen, &|s| to_terrain(s));
+        return;
+    }
+    if super::region::selected_region(p).is_some() {
+        super::region::overlay_2d(p, ui, pic, &to_screen, &|s| to_terrain(s));
         return;
     }
     let painter = ui.painter_at(pic);
