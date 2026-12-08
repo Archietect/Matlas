@@ -71,6 +71,18 @@ class LinkTest {
 	}
 
 	@Test
+	void a_view_goes_to_the_other_players_in_sixteenths_of_a_block() {
+		Link.View v = Bridge.Seen.unpack(Bridge.Seen.pack(new Link.View(new double[] {-800.5, 300, -400.5}, new double[] {1.03, 64, 2}, new double[] {-1000, -600, -600, -200})));
+		assertEquals(-800.5, v.eye()[0]);
+		assertEquals(1.0, v.target()[0]);
+		assertEquals(-200.0, v.area()[3]);
+		assertNull(Bridge.Seen.unpack(Bridge.Seen.pack(new Link.View(new double[] {0, 0, 0}, new double[] {0, 0, 0}, null))).area());
+		// Massif closed, or something else sent: no eye.
+		assertNull(Bridge.Seen.unpack(Bridge.Seen.pack(null)));
+		assertNull(Bridge.Seen.unpack(new int[7]));
+	}
+
+	@Test
 	void changes_are_boxed_by_column_then_by_chunk() {
 		List<AABB> one = Bridge.boxes(WorldBridge.boxes(new long[] {BlockPos.asLong(5, 70, -3), BlockPos.asLong(5, 64, -3), BlockPos.asLong(5, 66, -3)}));
 		assertEquals(List.of(new AABB(5, 64, -3, 6, 71, -2)), one);

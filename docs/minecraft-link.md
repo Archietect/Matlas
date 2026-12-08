@@ -27,7 +27,8 @@ The mod works on a multiplayer server as in singleplayer, once it is installed o
 - What you change in Massif goes to the server, which writes it into the world. Everyone sees it outlined in **your colour**: each player gets one of their own the first time they link, and keeps it.
 - **Preview** stays yours alone until you apply it, as in singleplayer.
 - **Undo** and **Redo**: while Massif is open, they step Massif's own history, and what comes of it is written as any change. Once Massif is closed, they take back your last change, or write again the last you took back, from the server's log.
-- A server's height is its admins' to change: a map made taller in Massif comes in up to the world's height, and the screen says so.
+- **Massif's eye** is seen by everyone in the same dimension: each player's in their colour and with their name.
+- A server's height is its admins' to change: when an admin's map is made taller or lower in Massif, its data pack goes to the server's world, which takes it once the server restarts. A player's map made taller comes in up to the world's height, and the screen says so.
 
 ## Admins
 
@@ -54,7 +55,6 @@ Only what Massif changed. Massif exports the land as it first read it, then, aft
 ## Limits
 
 - The Overworld, the Nether and the End as the player stands in them.
-- On a server, the other players do not see your Massif's eye, and a taller map does not change the server's height.
 - A chest, a sign or another block that holds data comes in empty.
 - In Preview, chunks the game unloads and loads again (far away and back) show the world's blocks until the next change.
 - Biomes are not part of the preview: they come with Apply. A new height is taken by the world in either mode, once rejoined.

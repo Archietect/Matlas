@@ -25,6 +25,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.level.chunk.storage.RegionFileStorage;
@@ -150,6 +151,41 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 			});
 			ctx.waitTicks(4);
 			ctx.takeScreenshot("massif-4-applied");
+
+			// A large change written straight into the sections: the same blocks as through the level, its heightmaps and light kept, in a fraction of the time.
+			sp.getServer().runOnServer(server -> {
+				ServerLevel level = server.overworld();
+				int y0 = Math.max(level.getMinY(), foot.getY() - 40), y1 = y0 + 60;
+				java.util.List<Long> at = new java.util.ArrayList<>();
+				for (int x = 40; x < 104; x++) for (int z = -32; z < 32; z++) for (int y = y0; y < y1; y++) at.add(BlockPos.asLong(foot.getX() + x, y, foot.getZ() + z));
+				long[] pos = at.stream().mapToLong(Long::longValue).toArray();
+				long t = System.nanoTime();
+				for (long q : pos) level.setBlock(BlockPos.of(q), Blocks.ANDESITE.defaultBlockState(), WorldBridge.FLAGS);
+				long viaLevel = System.nanoTime() - t;
+				BlockState[] deepslate = new BlockState[pos.length], air = new BlockState[pos.length];
+				java.util.Arrays.fill(deepslate, Blocks.DEEPSLATE.defaultBlockState());
+				java.util.Arrays.fill(air, Blocks.AIR.defaultBlockState());
+				t = System.nanoTime();
+				WorldBridge.Written w = WorldBridge.write(level, pos, deepslate, Map.of());
+				long direct = System.nanoTime() - t;
+				long[] top = java.util.Arrays.stream(pos).filter(q -> BlockPos.getY(q) >= y0 + 30).toArray();
+				t = System.nanoTime();
+				WorldBridge.write(level, top, java.util.Arrays.copyOf(air, top.length), Map.of());
+				long cleared = System.nanoTime() - t;
+				System.out.printf("Massif bench: %d blocks through the level in %d ms, straight into the sections in %d ms; %d cleared to air (light changed) in %d ms%n", pos.length, viaLevel / 1_000_000, direct / 1_000_000, top.length, cleared / 1_000_000);
+				if (w.blocks() != pos.length) throw new AssertionError(w.blocks() + " of " + pos.length + " blocks written");
+				BlockPos mid = new BlockPos(foot.getX() + 72, y0 + 10, foot.getZ());
+				if (!level.getBlockState(mid).is(Blocks.DEEPSLATE)) throw new AssertionError("left " + level.getBlockState(mid));
+				int h = level.getHeight(Heightmap.Types.WORLD_SURFACE, mid.getX(), mid.getZ());
+				if (h != y0 + 30) throw new AssertionError("the heightmap says " + h + ", not " + (y0 + 30));
+			});
+			ctx.waitTicks(40);
+			sp.getServer().runOnServer(server -> {
+				BlockPos above = new BlockPos(foot.getX() + 72, Math.max(server.overworld().getMinY(), foot.getY() - 40) + 31, foot.getZ());
+				int sky = server.overworld().getBrightness(net.minecraft.world.level.LightLayer.SKY, above);
+				if (sky < 14) throw new AssertionError("the sky light where the land was cleared is " + sky);
+			});
+			ctx.takeScreenshot("massif-4b-direct");
 
 			String cli = System.getenv("MASSIF_CLI");
 			if (cli != null) realMassif(ctx, sp, cli, System.getenv("MASSIF_JAR"));

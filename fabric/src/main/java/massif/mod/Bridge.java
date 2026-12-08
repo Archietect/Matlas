@@ -76,6 +76,34 @@ public final class Bridge {
 	/** Null until a server with Massif's mod says it. */
 	static Standing standing;
 	static final List<Flash> flashes = new ArrayList<>();
+
+	/**
+	 * Another player's Massif, as the server relays where it looks: drawn as one's own, in their colour and name, gone
+	 * once not heard of for {@link Link#VIEW_ALIVE} (Massif says it every two seconds).
+	 */
+	static final class Seen {
+		final Eye eye = new Eye();
+		Link.View view;
+		String name;
+		int color;
+		long time;
+
+		/** A view in sixteenths of a block: the eye, the point looked at, and the 2D map's area if any; none for Massif closed. */
+		static int[] pack(Link.View v) {
+			if (v == null) return new int[0];
+			double[] all = v.area() != null && v.area().length == 4 ? new double[] {v.eye()[0], v.eye()[1], v.eye()[2], v.target()[0], v.target()[1], v.target()[2], v.area()[0], v.area()[1], v.area()[2], v.area()[3]} : new double[] {v.eye()[0], v.eye()[1], v.eye()[2], v.target()[0], v.target()[1], v.target()[2]};
+			return Arrays.stream(all).mapToInt(d -> (int) Math.round(Math.clamp(d, -1e8, 1e8) * 16)).toArray();
+		}
+
+		static Link.View unpack(int[] p) {
+			if (p.length != 6 && p.length != 10) return null;
+			double[] d = Arrays.stream(p).mapToDouble(i -> i / 16.0).toArray();
+			return new Link.View(Arrays.copyOfRange(d, 0, 3), Arrays.copyOfRange(d, 3, 6), d.length == 10 ? Arrays.copyOfRange(d, 6, 10) : null);
+		}
+	}
+
+	/** The other players' Massifs, by player. */
+	static final Map<java.util.UUID, Seen> seen = new HashMap<>();
 	/** Massif, as the game launched it: told of a new request through the file while it runs. */
 	// shortcut: a Massif launched before the game restarted is not known, so G launches another; look for it by its process when that matters.
 	private static Process massif;
@@ -86,6 +114,9 @@ public final class Bridge {
 	final ResourceKey<Level> dimension;
 	final Link link;
 	private final Eye eye = new Eye();
+	/** The view last told to the server, and when. */
+	private Link.View told;
+	private long toldAt;
 	Link.Request request;
 	/** The land asked of the server and not all in yet, and its request once its first chunks came (0 before). */
 	boolean asking;
@@ -173,6 +204,24 @@ public final class Bridge {
 			}
 			case "chunks" -> {
 				if (current != null) current.land(mc, m);
+			}
+			case "eye" -> {
+				java.util.UUID who;
+				try {
+					who = java.util.UUID.fromString(m.getStringOr("player", ""));
+				} catch (IllegalArgumentException e) {
+					return;
+				}
+				Link.View v = Seen.unpack(m.getIntArray("view").orElse(new int[0]));
+				if (v == null) {
+					seen.remove(who);
+					return;
+				}
+				Seen s = seen.computeIfAbsent(who, k -> new Seen());
+				s.view = v;
+				s.name = m.getStringOr("name", "");
+				s.color = m.getIntOr("color", 0xFFFFFF);
+				s.time = System.currentTimeMillis();
 			}
 			case "flash" -> flashes.add(new Flash(boxes(m.getIntArray("boxes").orElse(new int[0])), m.getIntOr("color", 0xFFFFFF), System.currentTimeMillis() + FLASH));
 			case "admin" -> {
@@ -291,6 +340,9 @@ public final class Bridge {
 			return;
 		}
 		highlight();
+		long now = System.currentTimeMillis();
+		seen.values().removeIf(s -> now - s.time > Link.VIEW_ALIVE);
+		seen.values().forEach(s -> s.eye.draw(mc, s.view, s.name, s.color));
 		if (current != null) current.tick(mc);
 	}
 
@@ -302,7 +354,9 @@ public final class Bridge {
 			mc.options.pauseOnLostFocus = false;
 		}
 		if (!previewBoxes.isEmpty()) draw(previewBoxes, color(), 1);
-		eye.draw(mc, link.view());
+		Link.View view = link.view();
+		eye.draw(mc, view, mc.player.getName().getString(), color());
+		tell(view);
 		if (busy || ++ticks % 5 != 0 || !worldOf(mc).equals(world) || !mc.level.dimension().equals(dimension)) return;
 		int[] now = {mc.level.getMinSectionY(), mc.level.getMaxSectionY()};
 		boolean taller = now[0] != limits[0] || now[1] != limits[1];
@@ -321,6 +375,17 @@ public final class Bridge {
 			Link.Sent next = sent.n() == handled + 1 ? sent : link.sent(request.seq(), handled + 1);
 			receive(mc, next != null ? next : sent);
 		}
+	}
+
+	/** Where Massif looks, told to the server for the other players to see, five times a second at most; and once that it is closed. */
+	private void tell(Link.View view) {
+		long now = System.currentTimeMillis();
+		if (view == told || view != null && now - toldAt < 200) return;
+		told = view;
+		toldAt = now;
+		CompoundTag m = Net.op("view");
+		m.putIntArray("view", Seen.pack(view));
+		toServer(m);
 	}
 
 	/** A send taken, or ({@code sent} null) what the sends held past the world's old limits. */
@@ -483,7 +548,7 @@ public final class Bridge {
 
 	/**
 	 * Massif's world height, when it changed: in singleplayer, its data pack put into the world, which takes it once
-	 * rejoined; a server's height is its admins' to change.
+	 * rejoined; on a server, sent to it if the player is an admin, and taken once the server restarts.
 	 */
 	private void height(Minecraft mc, Link.Sent sent) {
 		if (!dimension.equals(Level.OVERWORLD)) return;
@@ -497,7 +562,17 @@ public final class Bridge {
 			pack = now;
 			IntegratedServer server = mc.getSingleplayerServer();
 			if (server == null) {
-				status = Component.translatable("massif.status.height_server");
+				// An admin's Massif gives the server its height, which it takes once restarted.
+				if (standing == null || !standing.admin()) {
+					status = Component.translatable("massif.status.height_server");
+					return;
+				}
+				CompoundTag m = Net.op("height");
+				if (now != null) {
+					m.putString("pack", Files.readString(sent.sent().resolve("datapacks/massif_build_limits/pack.mcmeta")));
+					m.putString("overworld", now);
+				}
+				toServer(m);
 				return;
 			}
 			Path to = server.getWorldPath(LevelResource.ROOT).resolve("datapacks").resolve("massif_build_limits");
@@ -554,6 +629,7 @@ public final class Bridge {
 		standing = null;
 		AdminScreen.data = null;
 		flashes.clear();
+		seen.clear();
 	}
 
 	private void say(Minecraft mc, Component text) {

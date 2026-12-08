@@ -37,6 +37,7 @@
 	"massif.status.redo_asked": "Massif redoes its change.",
 	"massif.status.height": "The world's height changed in Massif: rejoin the world to take it.",
 	"massif.status.height_server": "Massif's map is taller than this server's world: what goes past its height is left out.",
+	"massif.status.height_restart": "The server has Massif's height now: it takes it once restarted.",
 	"massif.status.failed": "Failed: %s",
 	"massif.admin": "Massif: admin",
 	"massif.admin.open": "Admin…",

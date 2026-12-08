@@ -19,7 +19,7 @@ final class Eye {
 	private static final int SEGMENTS = 16;
 	private Vec3 eye, look;
 
-	void draw(Minecraft mc, Link.View view) {
+	void draw(Minecraft mc, Link.View view, String name, int color) {
 		if (view == null || mc.player == null || mc.level == null) {
 			eye = look = null;
 			return;
@@ -31,7 +31,7 @@ final class Eye {
 		// Seen from afar it keeps a size on the screen.
 		double r = Math.clamp(far * 0.025, 0.6, 16);
 		// In the player's colour, which outlines their changes for everyone.
-		int color = Bridge.color(), line = 0xE0000000 | color;
+		int line = 0xE0000000 | color;
 		// The sphere: its circles of latitude, and eight half meridians.
 		GizmoStyle ring = GizmoStyle.stroke(line, 2);
 		for (int i = -3; i <= 3; i++) {
@@ -67,7 +67,7 @@ final class Eye {
 			Gizmos.circle(look.add(0, 0.05, 0), 1.5f, GizmoStyle.strokeAndFill(line, 2, 0x40000000 | color));
 		}
 		float scale = (float) Math.max(1, far / 20) * TextGizmo.Style.DEFAULT_SCALE;
-		Gizmos.billboardText(mc.player.getName().getString(), eye.add(0, r + 0.4 + scale * 6, 0), TextGizmo.Style.forColorAndCentered(0xFFFFFFFF).withScale(scale)).setAlwaysOnTop();
+		Gizmos.billboardText(name, eye.add(0, r + 0.4 + scale * 6, 0), TextGizmo.Style.forColorAndCentered(0xFFFFFFFF).withScale(scale)).setAlwaysOnTop();
 		if (view.area() != null && view.area().length == 4) area(mc.level, view.area(), 0x90000000 | color);
 	}
 

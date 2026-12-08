@@ -9,8 +9,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -19,6 +24,9 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.lighting.LevelLightEngine;
+import net.minecraft.world.level.lighting.LightEngine;
 
 /** Massif's changes written into the world, and put back. Every method runs on the server thread. */
 public final class WorldBridge {
@@ -56,16 +64,16 @@ public final class WorldBridge {
 	public static Written write(ServerLevel level, long[] pos, BlockState[] state, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes) {
 		List<Long> at = new ArrayList<>();
 		List<BlockState> was = new ArrayList<>(), now = new ArrayList<>();
-		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+		Direct d = new Direct(level);
 		for (int k = 0; k < pos.length; k++) {
-			p.set(pos[k]);
-			BlockState old = level.getBlockState(p);
-			if (old == state[k] || level.isOutsideBuildHeight(p)) continue;
+			if (level.isOutsideBuildHeight(BlockPos.getY(pos[k]))) continue;
+			BlockState old = d.set(pos[k], state[k]);
+			if (old == state[k]) continue;
 			at.add(pos[k]);
 			was.add(old);
 			now.add(state[k]);
-			level.setBlock(p, state[k], FLAGS);
 		}
+		d.done();
 		Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomesWere = biomes(level, biomes), biomesNow = new HashMap<>();
 		biomesWere.forEach((chunk, sections) -> sections.keySet().forEach(y -> biomesNow.computeIfAbsent(chunk, c -> new HashMap<>()).put(y, biomes.get(chunk).get(y))));
 		return new Written(at.stream().mapToLong(Long::longValue).toArray(), was.toArray(BlockState[]::new), now.toArray(BlockState[]::new), biomesWere, biomesNow);
@@ -78,13 +86,13 @@ public final class WorldBridge {
 	 */
 	public static int swap(ServerLevel level, long[] pos, BlockState[] from, BlockState[] to, Map<Long, Map<Integer, PalettedContainerRO<Holder<Biome>>>> biomes) {
 		int n = 0;
-		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+		Direct d = new Direct(level);
 		for (int k = pos.length - 1; k >= 0; k--) {
-			p.set(pos[k]);
-			if (level.getBlockState(p) != from[k]) continue;
-			level.setBlock(p, to[k], FLAGS);
+			if (level.isOutsideBuildHeight(BlockPos.getY(pos[k])) || d.get(pos[k]) != from[k]) continue;
+			d.set(pos[k], to[k]);
 			n++;
 		}
+		d.done();
 		biomes(level, biomes);
 		return n;
 	}
@@ -126,6 +134,88 @@ public final class WorldBridge {
 		int[] ys = m.computeIfAbsent(key, k -> new int[] {y, y});
 		ys[0] = Math.min(ys[0], y);
 		ys[1] = Math.max(ys[1], y);
+	}
+
+	/**
+	 * Blocks written straight into their chunks' sections, as FastAsyncWorldEdit does, rather than one by one through the
+	 * level: only what keeps the world whole is done for each (its heightmaps, a section turning empty or not, the light
+	 * where it changes), and the players get a chunk changed in many places whole, once, rather than block by block.
+	 * Blocks that hold data or are a point of interest (a chest, a bed, a portal) go through the level, which keeps those.
+	 */
+	static final class Direct {
+		/** Changed blocks past which a chunk is sent again whole. */
+		private static final int RESEND = 256;
+		private final ServerLevel level;
+		private final LevelLightEngine light;
+		private final BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+		private final Map<Long, List<Long>> changed = new HashMap<>();
+		private LevelChunk chunk;
+		private long at = Long.MIN_VALUE;
+
+		Direct(ServerLevel level) {
+			this.level = level;
+			this.light = level.getChunkSource().getLightEngine();
+		}
+
+		private LevelChunkSection section(long pos) {
+			p.set(pos);
+			long c = ChunkPos.pack(p.getX() >> 4, p.getZ() >> 4);
+			if (c != at) {
+				chunk = level.getChunk(p.getX() >> 4, p.getZ() >> 4);
+				at = c;
+			}
+			return chunk.getSection(chunk.getSectionIndex(p.getY()));
+		}
+
+		BlockState get(long pos) {
+			return section(pos).getBlockState(p.getX() & 15, p.getY() & 15, p.getZ() & 15);
+		}
+
+		/** Writes a block within the world's height; returns what it replaced. */
+		BlockState set(long pos, BlockState to) {
+			LevelChunkSection s = section(pos);
+			int x = p.getX() & 15, y = p.getY(), z = p.getZ() & 15;
+			BlockState old = s.getBlockState(x, y & 15, z);
+			if (old == to) return old;
+			if (old.hasBlockEntity() || to.hasBlockEntity() || PoiTypes.hasPoi(old) || PoiTypes.hasPoi(to)) {
+				level.setBlock(p, to, FLAGS);
+				return old;
+			}
+			boolean empty = s.hasOnlyAir();
+			// The server's thread only: no lock.
+			s.setBlockState(x, y & 15, z, to, false);
+			for (Map.Entry<Heightmap.Types, Heightmap> h : chunk.getHeightmaps()) h.getValue().update(x, y, z, to);
+			if (empty != s.hasOnlyAir()) {
+				light.updateSectionStatus(p, s.hasOnlyAir());
+				level.getChunkSource().onSectionEmptinessChanged(p.getX() >> 4, SectionPos.blockToSectionCoord(y), p.getZ() >> 4, s.hasOnlyAir());
+			}
+			if (LightEngine.hasDifferentLightProperties(old, to)) {
+				chunk.getSkyLightSources().update(chunk, x, y, z);
+				light.checkBlock(p);
+			}
+			changed.computeIfAbsent(at, c -> new ArrayList<>()).add(pos);
+			return old;
+		}
+
+		/** The chunks changed saved, and shown to the players who see them. */
+		void done() {
+			ChunkMap map = level.getChunkSource().chunkMap;
+			changed.forEach((c, blocks) -> {
+				LevelChunk ch = level.getChunk(ChunkPos.getX(c), ChunkPos.getZ(c));
+				ch.markUnsaved();
+				if (blocks.size() <= RESEND) {
+					for (long b : blocks) level.getChunkSource().blockChanged(p.set(b));
+					return;
+				}
+				List<ServerPlayer> players = map.getPlayers(ch.getPos(), false);
+				// Its light follows as the light engine works it out, as for any change.
+				if (!players.isEmpty()) {
+					ClientboundLevelChunkWithLightPacket packet = new ClientboundLevelChunkWithLightPacket(ch, light, null, null);
+					for (ServerPlayer q : players) q.connection.send(packet);
+				}
+			});
+			changed.clear();
+		}
 	}
 
 	/** Gives whole sections their biomes, and sends the chunks' biomes to the players; returns those replaced. */

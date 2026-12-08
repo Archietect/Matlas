@@ -37,6 +37,7 @@
 	"massif.status.redo_asked": "Massif rétablit son changement.",
 	"massif.status.height": "La hauteur du monde a changé dans Massif : rejoignez le monde pour la prendre.",
 	"massif.status.height_server": "La carte de Massif est plus haute que le monde de ce serveur : ce qui dépasse sa hauteur est laissé de côté.",
+	"massif.status.height_restart": "Le serveur a la hauteur de Massif : il la prend une fois redémarré.",
 	"massif.status.failed": "Échec : %s",
 	"massif.admin": "Massif : admin",
 	"massif.admin.open": "Admin…",

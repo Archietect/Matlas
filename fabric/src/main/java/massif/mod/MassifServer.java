@@ -63,9 +63,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>What the game asks ({@code op}): {@code area} (the land around the player, or all the world's), {@code more} (its next chunks),
  * {@code write} (a change, in parts), {@code undo} and {@code redo} (an entry of the log, or the player's last),
- * {@code admin} (the players and the log) and {@code permit} (an admin's choice). What it answers: {@code chunks},
- * {@code state} (the player's standing, and what just happened), {@code flash} (what changed, outlined) and
- * {@code admin}.
+ * {@code admin} (the players and the log), {@code permit} (an admin's choice), {@code view} (where the player's Massif looks) and
+ * {@code height} (an admin's Massif's height). What it answers: {@code chunks}, {@code state} (the player's standing, and what
+ * just happened), {@code flash} (what changed, outlined), {@code eye} (where another player's Massif looks) and {@code admin}.
  */
 public final class MassifServer implements ModInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger("massif");
@@ -75,7 +75,7 @@ public final class MassifServer implements ModInitializer {
 	static final int MOST = 16_384;
 	private static final Pattern REGION = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
 	/** Blocks written per task of the server's: about 40 ms of it, the world ticking between them. */
-	private static final int SLICE = 50_000;
+	private static final int SLICE = 120_000;
 	/** Chunks sent per message: the game asks for the next ones as each comes in. */
 	private static final int BATCH = 32;
 	static Journal journal;
@@ -125,7 +125,10 @@ public final class MassifServer implements ModInitializer {
 			Journal.flush();
 		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> state(handler.player, null));
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> after(handler.player, () -> commit(handler.player)));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			eye(handler.player, new int[0]);
+			after(handler.player, () -> commit(handler.player));
+		});
 		ServerPlayNetworking.registerGlobalReceiver(Net.ToServer.TYPE, (m, ctx) -> receive(ctx.player(), m.body()));
 	}
 
@@ -148,6 +151,12 @@ public final class MassifServer implements ModInitializer {
 			}
 			case "permit" -> {
 				if (admin) permit(server, p, m);
+			}
+			case "view" -> {
+				if (session(p) != null && journal.allowed(p.getUUID(), admin)) eye(p, m.getIntArray("view").orElse(new int[0]));
+			}
+			case "height" -> {
+				if (admin) height(p, m);
 			}
 			default -> LOG.warn("Massif: {} sent {}, unknown", p.getPlainTextName(), op);
 		}
@@ -343,11 +352,17 @@ public final class MassifServer implements ModInitializer {
 		long[] where = Arrays.copyOf(at, kept);
 		BlockState[] what = Arrays.copyOf(to, kept);
 		boolean first = m.getBooleanOr("first", true), more = m.getBooleanOr("more", false);
+		long[] took = {0};
 		// After the player's writes before it, once its chunks are loaded.
 		s.queue = s.queue.thenComposeAsync(v -> load(level, where, biomes.keySet()), server).thenComposeAsync(v -> {
 			if (first) commit(p);
-			return sliced(server, where.length, false, (lo, hi, last) -> s.parts.add(WorldBridge.write(level, Arrays.copyOfRange(where, lo, hi), Arrays.copyOfRange(what, lo, hi), last ? biomes : Map.of())));
+			return sliced(server, where.length, false, (lo, hi, last) -> {
+				long t = System.nanoTime();
+				s.parts.add(WorldBridge.write(level, Arrays.copyOfRange(where, lo, hi), Arrays.copyOfRange(what, lo, hi), last ? biomes : Map.of()));
+				took[0] += System.nanoTime() - t;
+			});
 		}, server).thenRunAsync(() -> {
+			LOG.info("Massif: {} blocks of {}'s written in {} ms of the server's", where.length, p.getPlainTextName(), took[0] / 1_000_000);
 			flash(level, where, journal.member(p.getUUID(), p.getPlainTextName()).color);
 			if (more) return;
 			Journal.Entry e = commit(p);
@@ -487,6 +502,47 @@ public final class MassifServer implements ModInitializer {
 		m.put("players", players);
 		m.put("log", log);
 		return m;
+	}
+
+	/** Where a player's Massif looks ({@code Bridge.Seen#pack}; empty for closed), for the others in their level to see, in their colour. */
+	private static void eye(ServerPlayer p, int[] view) {
+		if (journal == null || view.length != 0 && view.length != 6 && view.length != 10) return;
+		CompoundTag m = Net.op("eye");
+		m.putString("player", p.getUUID().toString());
+		m.putString("name", p.getPlainTextName());
+		m.putInt("color", journal.member(p.getUUID(), p.getPlainTextName()).color);
+		m.putIntArray("view", view);
+		for (ServerPlayer q : p.level().players()) if (q != p) Net.send(q, m);
+	}
+
+	/**
+	 * An admin's Massif made the world taller or lower: its data pack put into the world's datapacks (or taken out for
+	 * the game's own height), which the server takes once restarted.
+	 */
+	private static void height(ServerPlayer p, CompoundTag m) {
+		Path pack = p.level().getServer().getWorldPath(LevelResource.DATAPACK_DIR).resolve("massif_build_limits");
+		String mcmeta = m.getStringOr("pack", ""), overworld = m.getStringOr("overworld", "");
+		try {
+			if (overworld.isEmpty()) {
+				if (Files.isDirectory(pack)) try (Stream<Path> all = Files.walk(pack)) {
+					for (Path f : all.sorted(Comparator.reverseOrder()).toList()) Files.delete(f);
+				}
+			} else {
+				// From a player's game: JSON, or nothing written.
+				com.google.gson.JsonParser.parseString(mcmeta).getAsJsonObject();
+				com.google.gson.JsonParser.parseString(overworld).getAsJsonObject();
+				Path type = pack.resolve("data/minecraft/dimension_type/overworld.json");
+				Files.createDirectories(type.getParent());
+				Files.writeString(pack.resolve("pack.mcmeta"), mcmeta);
+				Files.writeString(type, overworld);
+			}
+		} catch (IOException | RuntimeException e) {
+			LOG.warn("Massif: the height {} sent could not be kept", p.getPlainTextName(), e);
+			state(p, Component.translatable("massif.status.failed", String.valueOf(e.getMessage())));
+			return;
+		}
+		LOG.info("Massif: {} set the world's height to {}; the server takes it once restarted", p.getPlainTextName(), overworld.isEmpty() ? "the game's own" : "Massif's");
+		state(p, Component.translatable("massif.status.height_restart"));
 	}
 
 	/** Everyone in the level sees what changed outlined, in the colour of the player whose change it is. */
