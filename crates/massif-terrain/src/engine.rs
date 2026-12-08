@@ -250,6 +250,11 @@ impl Cache {
             self.order.remove(&last);
         }
         self.order.insert(self.tick, key);
+        self.trim();
+    }
+
+    /// Lets entries go until the cache is within its budget.
+    fn trim(&mut self) {
         if self.bytes <= self.budget {
             return;
         }
@@ -336,6 +341,21 @@ impl Engine {
         let mut c = self.cache.lock().expect("lock");
         let budget = c.budget;
         *c = Cache { budget, ..Default::default() };
+    }
+
+    /// Sets the memory the cache may hold, in bytes, letting entries go at
+    /// once if it holds more; gives the budget it had.
+    pub fn set_cache_budget(&self, bytes: usize) -> usize {
+        let mut c = self.cache.lock().expect("lock");
+        let was = c.budget;
+        c.budget = bytes;
+        c.trim();
+        was
+    }
+
+    /// The memory the cache may hold, in bytes.
+    pub fn cache_budget(&self) -> usize {
+        self.cache.lock().expect("lock").budget
     }
 
     /// Bytes the cache holds.
@@ -1060,6 +1080,11 @@ impl Engine {
         let ctx = ctx_of(c, &geos, n, l, rect, &driven, &[]);
         let ins: Vec<Option<&Grid>> = inputs.iter().map(Option::as_ref).collect();
         let outs = refine(&ctx, &ins, &coarse, run, cancel).ok_or(EvalError::Cancelled)?;
+        // MASSIF_TRACE_WINDOWS: each window made, to see that none is made
+        // twice (apply_perf_tests).
+        if std::env::var_os("MASSIF_TRACE_WINDOWS").is_some() {
+            eprintln!("window {} l{l} ({wx},{wz}) {:.0} ms, cache {} MB", node.id, started.elapsed().as_secs_f64() * 1000.0, self.cache_bytes() >> 20);
+        }
         self.counters.add(&node.id, 1, started.elapsed().as_secs_f64() * 1000.0);
         let grids: Vec<Arc<Grid>> = outs.into_iter().map(|o| Arc::new(Grid::new(l, rect, o))).collect();
         for (k, g) in keys.into_iter().zip(&grids) {
@@ -1308,5 +1333,22 @@ mod cache_tests {
         assert!(c.get(&Key::Whole { hash: 1, port: 0, lod: 2 }).is_some(), "the simulation stays");
         assert!(c.get(&Key::Window { hash: 2, port: 0, lod: 0, x: 0, z: 0 }).is_none(), "the oldest window went");
         assert!(c.get(&Key::Window { hash: 2, port: 0, lod: 0, x: 2, z: 0 }).is_some());
+    }
+
+    /// A budget set lower lets entries go at once; set back, it keeps what
+    /// was made.
+    #[test]
+    fn a_budget_set_lower_trims_at_once() {
+        let e = Engine::new(Settings { cache_mb: 1 });
+        let grid = || Entry::Whole(Arc::new(Grid::new(0, Rect::new(0, 0, 256, 256), vec![0.0; 65536])));
+        let was = e.set_cache_budget(4 << 20);
+        assert_eq!(was, 1 << 20);
+        for x in 0..3 {
+            e.put(Key::Window { hash: 2, port: 0, lod: 0, x, z: 0 }, grid());
+        }
+        assert_eq!(e.cache_bytes(), 3 << 18, "three windows of 256 KB kept under 4 MB");
+        e.set_cache_budget(300 << 10);
+        assert_eq!(e.cache_bytes(), 1 << 18, "one left under 300 KB");
+        assert_eq!(e.cache_budget(), 300 << 10);
     }
 }

@@ -10100,6 +10100,10 @@ mod water_ux_tests;
 mod apply_rivers_tests;
 
 #[cfg(test)]
+#[path = "apply_perf_tests.rs"]
+mod apply_perf_tests;
+
+#[cfg(test)]
 #[path = "brush_edge_tests.rs"]
 mod brush_edge_tests;
 

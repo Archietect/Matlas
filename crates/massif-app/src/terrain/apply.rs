@@ -99,6 +99,9 @@ pub struct Applying {
     /// The part of the map written, when not all of it: a graph area's,
     /// or the map less its protected areas.
     clip: Option<Clip>,
+    /// The engine's cache budget before Apply raised it, given back when
+    /// Apply ends.
+    budget: usize,
 }
 
 /// Where an Apply writes, when not over the whole map (see
@@ -347,6 +350,11 @@ impl Applying {
             }
             Clip { area: id, weights: Arc::new(weights), base: Arc::new(base) }
         });
+        // Past the simulations' level, every window of the map reads the
+        // simulations' refinement windows around it, made again when the
+        // cache let them go (a window of 2,304² of Caldera's erosion takes
+        // 15 to 20 s): the cache holds as many as the computer can.
+        let budget = engine.set_cache_budget(apply_budget(engine.cache_budget()));
         let making = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let gauge = Arc::new(Gauge::default());
         let (e, c, stop, count, took, g) = (engine.clone(), compiled.clone(), cancel.clone(), made.clone(), making.clone(), gauge.clone());
@@ -354,7 +362,7 @@ impl Applying {
             .name("terrain apply".into())
             .spawn(move || work(e, c, side, cells, only, tx, stop, count, took, g))
             .map_err(|e| e.to_string())?;
-        Ok(Applying { rx, cancel, made, gauge, making, timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept, clip })
+        Ok(Applying { rx, cancel, made, gauge, making, timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept, clip, budget })
     }
 
     /// Stops it: what was written is taken back.
@@ -659,6 +667,19 @@ impl Applying {
             }
         }
     }
+}
+
+impl Drop for Applying {
+    fn drop(&mut self) {
+        self.engine.set_cache_budget(self.budget);
+    }
+}
+
+/// The engine's cache budget while Apply runs, in bytes: half the
+/// computer's memory, never less than it had.
+fn apply_budget(had: usize) -> usize {
+    let ram = crate::report::ram_bytes().unwrap_or(0) as usize;
+    had.max(ram / 2)
 }
 
 /// The thread: each window's terrain, then the geometry.
