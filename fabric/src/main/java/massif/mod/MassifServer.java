@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -73,6 +74,8 @@ public final class MassifServer implements ModInitializer {
 	/** Chunks sent at most for the whole world, the nearest to the player first: 128 × 128 chunks, 2,048 blocks a side. */
 	static final int MOST = 16_384;
 	private static final Pattern REGION = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
+	/** Blocks written per task of the server's: about 40 ms of it, the world ticking between them. */
+	private static final int SLICE = 50_000;
 	/** Chunks sent per message: the game asks for the next ones as each comes in. */
 	private static final int BATCH = 32;
 	static Journal journal;
@@ -341,11 +344,11 @@ public final class MassifServer implements ModInitializer {
 		BlockState[] what = Arrays.copyOf(to, kept);
 		boolean first = m.getBooleanOr("first", true), more = m.getBooleanOr("more", false);
 		// After the player's writes before it, once its chunks are loaded.
-		s.queue = s.queue.thenComposeAsync(v -> load(level, where, biomes.keySet()), server).thenRunAsync(() -> {
+		s.queue = s.queue.thenComposeAsync(v -> load(level, where, biomes.keySet()), server).thenComposeAsync(v -> {
 			if (first) commit(p);
-			WorldBridge.Written w = WorldBridge.write(level, where, what, biomes);
-			s.parts.add(w);
-			flash(level, w.pos(), journal.member(p.getUUID(), p.getPlainTextName()).color);
+			return sliced(server, where.length, false, (lo, hi, last) -> s.parts.add(WorldBridge.write(level, Arrays.copyOfRange(where, lo, hi), Arrays.copyOfRange(what, lo, hi), last ? biomes : Map.of())));
+		}, server).thenRunAsync(() -> {
+			flash(level, where, journal.member(p.getUUID(), p.getPlainTextName()).color);
 			if (more) return;
 			Journal.Entry e = commit(p);
 			if (e != null) state(p, e.chunks == 0 ? Component.translatable("massif.status.written", e.blocks) : Component.translatable("massif.status.written_biomes", e.blocks, e.chunks));
@@ -394,15 +397,41 @@ public final class MassifServer implements ModInitializer {
 				state(p, Component.translatable("massif.status.failed", String.valueOf(error.getMessage())));
 				return;
 			}
-			int n = redo ? WorldBridge.swap(level, w.pos(), w.was(), w.now(), w.biomesNow()) : WorldBridge.swap(level, w.pos(), w.now(), w.was(), w.biomesWere());
-			Journal.Member owner = j.members.get(e.player);
-			flash(level, w.pos(), owner != null ? owner.color : 0xFFFFFF);
-			LOG.info("Massif: {} {} change {} by {}: {} of its {} blocks", p.getPlainTextName(), redo ? "redid" : "undid", e.id, e.name, n, w.blocks());
-			state(p, Component.translatable(redo ? "massif.status.redone" : "massif.status.undone", n));
-			ServerPlayer player = server.getPlayerList().getPlayer(e.player);
-			if (player != null && player != p) state(player, null);
-			if (admin) Net.send(p, adminData(server));
+			BlockState[] from = redo ? w.was() : w.now(), to = redo ? w.now() : w.was();
+			var biomes = redo ? w.biomesNow() : w.biomesWere();
+			AtomicInteger written = new AtomicInteger();
+			// The last block first, as it was written.
+			sliced(server, w.blocks(), true, (a, b, last) -> written.addAndGet(WorldBridge.swap(level, Arrays.copyOfRange(w.pos(), a, b), Arrays.copyOfRange(from, a, b), Arrays.copyOfRange(to, a, b), last ? biomes : Map.of()))).thenRun(() -> {
+				int n = written.get();
+				Journal.Member owner = j.members.get(e.player);
+				flash(level, w.pos(), owner != null ? owner.color : 0xFFFFFF);
+				LOG.info("Massif: {} {} change {} by {}: {} of its {} blocks", p.getPlainTextName(), redo ? "redid" : "undid", e.id, e.name, n, w.blocks());
+				state(p, Component.translatable(redo ? "massif.status.redone" : "massif.status.undone", n));
+				ServerPlayer player = server.getPlayerList().getPlayer(e.player);
+				if (player != null && player != p) state(player, null);
+				if (admin) Net.send(p, adminData(server));
+			});
 		}, server);
+	}
+
+	/** One slice of a large write: blocks {@code from} to {@code to}; the {@code last} one written also gives the biomes. */
+	private interface Slice {
+		void write(int from, int to, boolean last);
+	}
+
+	/**
+	 * Writes {@code n} blocks in slices of {@link #SLICE}, each a task of the server's own, in order (from the end when
+	 * {@code back}): the server ticks between them, so that a large change does not hold up the world.
+	 */
+	private static CompletableFuture<Void> sliced(MinecraftServer server, int n, boolean back, Slice slice) {
+		CompletableFuture<Void> done = CompletableFuture.completedFuture(null);
+		int count = Math.max(1, (n + SLICE - 1) / SLICE);
+		for (int i = 0; i < count; i++) {
+			int k = back ? count - 1 - i : i, from = k * SLICE, to = Math.min(n, from + SLICE);
+			boolean last = i == count - 1;
+			done = done.thenRunAsync(() -> slice.write(from, to, last), server);
+		}
+		return done;
 	}
 
 	/** An admin's choice: whether a player may link with Massif (1 allowed, 0 denied, -1 as the default), or the default itself. */
@@ -463,9 +492,12 @@ public final class MassifServer implements ModInitializer {
 	/** Everyone in the level sees what changed outlined, in the colour of the player whose change it is. */
 	private static void flash(ServerLevel level, long[] pos, int color) {
 		if (pos.length == 0) return;
-		CompoundTag m = Net.op("flash");
-		m.putInt("color", color);
-		m.putIntArray("boxes", WorldBridge.boxes(pos));
-		for (ServerPlayer q : level.players()) Net.send(q, m);
+		// Boxed away from the server's thread: millions of blocks take a while.
+		CompletableFuture.supplyAsync(() -> WorldBridge.boxes(pos)).thenAcceptAsync(boxes -> {
+			CompoundTag m = Net.op("flash");
+			m.putInt("color", color);
+			m.putIntArray("boxes", boxes);
+			for (ServerPlayer q : level.players()) Net.send(q, m);
+		}, level.getServer());
 	}
 }

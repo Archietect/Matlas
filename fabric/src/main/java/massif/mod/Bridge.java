@@ -543,7 +543,9 @@ public final class Bridge {
 	}
 
 	private static void draw(List<AABB> boxes, int color, float a) {
-		GizmoStyle style = GizmoStyle.strokeAndFill((Math.round(a * 0xE0) << 24) | color, 2, (Math.round(a * 0x50) << 24) | color);
+		// Filled only when few: a large change outlined, not hidden behind a wall of colour.
+		int stroke = (Math.round(a * 0xE0) << 24) | color;
+		GizmoStyle style = boxes.size() > 64 ? GizmoStyle.stroke(stroke, 1) : GizmoStyle.strokeAndFill(stroke, 2, (Math.round(a * 0x50) << 24) | color);
 		for (AABB b : boxes) Gizmos.cuboid(b, style);
 	}
 

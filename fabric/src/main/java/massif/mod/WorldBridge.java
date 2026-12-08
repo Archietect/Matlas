@@ -90,27 +90,31 @@ public final class WorldBridge {
 	}
 
 	/**
-	 * Boxes around what changed, {@code x0, y0, z0, x1, y1, z1} each: a column each, or a chunk each when there are
-	 * more than {@link #COLUMNS} columns, so that a large change stays quick to send and to draw.
+	 * Boxes around what changed, {@code x0, y0, z0, x1, y1, z1} each: a column each, or a square of 16, 128 or 1,024
+	 * blocks each, the smallest that gives no more than {@link #COLUMNS} boxes, so that a large change stays quick to
+	 * send and to draw.
 	 */
 	static int[] boxes(long[] pos) {
 		Map<Long, int[]> columns = new HashMap<>();
-		for (long p : pos) span(columns, ((long) BlockPos.getX(p) << 32) | (BlockPos.getZ(p) & 0xFFFFFFFFL), BlockPos.getY(p));
-		boolean chunks = columns.size() > COLUMNS;
-		if (chunks) {
-			Map<Long, int[]> byChunk = new HashMap<>();
-			columns.forEach((column, ys) -> {
-				long c = column, key = ChunkPos.pack((int) (c >> 32) >> 4, (int) c >> 4);
-				span(byChunk, key, ys[0]);
-				span(byChunk, key, ys[1]);
+		for (long p : pos) span(columns, ChunkPos.pack(BlockPos.getX(p), BlockPos.getZ(p)), BlockPos.getY(p));
+		int shift = 0;
+		for (int by : new int[] {4, 7, 10}) {
+			if (columns.size() <= COLUMNS) break;
+			Map<Long, int[]> coarser = new HashMap<>();
+			int step = by - shift;
+			columns.forEach((cell, ys) -> {
+				long key = ChunkPos.pack(ChunkPos.getX(cell) >> step, ChunkPos.getZ(cell) >> step);
+				span(coarser, key, ys[0]);
+				span(coarser, key, ys[1]);
 			});
-			columns = byChunk;
+			columns = coarser;
+			shift = by;
 		}
 		int[] out = new int[columns.size() * 6];
-		int size = chunks ? 16 : 1, i = 0;
+		int size = 1 << shift, i = 0;
 		for (Map.Entry<Long, int[]> e : columns.entrySet()) {
 			long c = e.getKey();
-			int x = chunks ? ChunkPos.getX(c) * 16 : (int) (c >> 32), z = chunks ? ChunkPos.getZ(c) * 16 : (int) c;
+			int x = ChunkPos.getX(c) << shift, z = ChunkPos.getZ(c) << shift;
 			int[] ys = e.getValue();
 			System.arraycopy(new int[] {x, ys[0], z, x + size, ys[1] + 1, z + size}, 0, out, i, 6);
 			i += 6;
