@@ -205,6 +205,33 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 			}
 			ctx.runOnClient(mc -> Bridge.current.sync(false));
 
+			// Whole world asked twice: the second time, only the chunk changed since goes, into the same land.
+			sp.getServer().runOnServer(server -> server.saveEverything(true, true, true));
+			// Header times are in seconds, compared with a second's margin.
+			ctx.waitTicks(60);
+			long seq = ctx.computeOnClient(mc -> Bridge.current.request.seq());
+			ctx.runOnClient(mc -> Bridge.current.request(mc, true));
+			ctx.waitFor(mc -> !Bridge.current.asking, 1200);
+			if (ctx.computeOnClient(mc -> Bridge.current.request.seq()) != seq) throw new AssertionError("Whole world made a new land rather than adding to it");
+			ctx.waitTicks(60);
+			BlockPos gold = foot.offset(-24, 0, -24);
+			sp.getServer().runOnServer(server -> server.overworld().setBlock(gold, Blocks.GOLD_BLOCK.defaultBlockState(), Block.UPDATE_ALL));
+			Path goldRegion = DimensionType.getStorageFolder(Level.OVERWORLD, Path.of(request.world())).resolve("region");
+			Map<String, Integer> was = times(goldRegion);
+			ctx.runOnClient(mc -> Bridge.current.request(mc, true));
+			ctx.waitFor(mc -> !Bridge.current.asking, 1200);
+			if (ctx.computeOnClient(mc -> Bridge.current.request.seq()) != seq) throw new AssertionError("Whole world made a new land rather than adding to it");
+			Map<String, Integer> now = times(goldRegion);
+			long resent = now.entrySet().stream().filter(e -> !e.getValue().equals(was.get(e.getKey()))).count();
+			System.out.printf("Massif: Whole world asked again wrote %d of the land's %d chunks%n", resent, now.size());
+			if (resent < 1 || resent > 16) throw new AssertionError("Whole world asked again wrote " + resent + " chunks, not the one changed");
+			try (RegionFileStorage storage = new RegionFileStorage(new RegionStorageInfo("test", Level.OVERWORLD, "chunk"), goldRegion, false)) {
+				CompoundTag chunk = storage.read(new ChunkPos(gold.getX() >> 4, gold.getZ() >> 4));
+				if (chunk == null || !chunk.toString().contains("minecraft:gold_block")) throw new AssertionError("the chunk changed did not come into the land");
+			} catch (IOException e) {
+				throw new AssertionError(e);
+			}
+
 			String cli = System.getenv("MASSIF_CLI");
 			if (cli != null) realMassif(ctx, sp, cli, System.getenv("MASSIF_JAR"));
 			save = sp.getWorldSave();
@@ -229,6 +256,22 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 	}
 
 	/** When a region file says its chunk {@code slot} was last written, in seconds; 0 when the file is not there yet. */
+	/** When each chunk of a folder of region files was written, by file and slot. */
+	private static Map<String, Integer> times(Path dir) {
+		Map<String, Integer> out = new java.util.HashMap<>();
+		try (var files = Files.list(dir)) {
+			for (Path f : files.toList()) {
+				for (int i = 0; i < 1024; i++) {
+					int t = time(f, i);
+					if (t != 0) out.put(f.getFileName() + ":" + i, t);
+				}
+			}
+		} catch (IOException e) {
+			throw new AssertionError(e);
+		}
+		return out;
+	}
+
 	private static int time(Path region, int slot) {
 		try (var in = Files.newInputStream(region)) {
 			byte[] head = in.readNBytes(8192);

@@ -19,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -91,7 +92,11 @@ public final class MassifServer implements ModInitializer {
 		final Path world;
 		final long seq;
 		final ResourceKey<Level> dimension;
+		/** The chunks the player's Massif has; those sent for this request, the nearest first ({@link #send}). */
 		final long[] order;
+		long[] send;
+		/** When it was asked: what was saved since is sent again by a Whole world asked once more. */
+		final long since = System.currentTimeMillis();
 		final Set<Long> chunks = new HashSet<>();
 		final int[] area = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
 		int sent;
@@ -105,6 +110,7 @@ public final class MassifServer implements ModInitializer {
 			this.seq = seq;
 			this.dimension = dimension;
 			this.order = order;
+			this.send = order;
 			for (long c : order) {
 				chunks.add(c);
 				area[0] = Math.min(area[0], ChunkPos.getX(c));
@@ -146,7 +152,7 @@ public final class MassifServer implements ModInitializer {
 		boolean admin = admin(server, p.nameAndId());
 		String op = m.getStringOr("op", "");
 		switch (op) {
-			case "area" -> after(p, () -> area(p, admin, m.getBooleanOr("whole", false), m.getBooleanOr("sync", false)));
+			case "area" -> after(p, () -> area(p, admin, m.getBooleanOr("whole", false), m.getBooleanOr("sync", false), m.getLongOr("keep", -1)));
 			case "sync" -> {
 				Session s = session(p);
 				if (s != null) s.sync = m.getBooleanOr("on", false);
@@ -189,8 +195,10 @@ public final class MassifServer implements ModInitializer {
 	/**
 	 * The land around the player, or all the world's ({@code whole}: the chunks saved in the dimension and those
 	 * around the player, the nearest first, at most {@link #MOST}), for their Massif: sent in batches, the first at once.
+	 * A Whole world asked again while the player's game still has the land it was sent ({@code keep}, that request's
+	 * seq) sends only the chunks it lacks and those saved or changed since, into that land.
 	 */
-	private static void area(ServerPlayer p, boolean admin, boolean whole, boolean sync) {
+	private static void area(ServerPlayer p, boolean admin, boolean whole, boolean sync, long keep) {
 		if (!journal.allowed(p.getUUID(), admin)) {
 			state(p, Component.translatable("massif.status.denied"));
 			return;
@@ -202,12 +210,29 @@ public final class MassifServer implements ModInitializer {
 			for (int dx = -RADIUS; dx <= RADIUS; dx++) all.add(ChunkPos.pack(at.x() + dx, at.z() + dz));
 		}
 		Path root = p.level().getServer().getWorldPath(LevelResource.ROOT);
-		if (whole) saved(DimensionType.getStorageFolder(p.level().dimension(), root).resolve("region"), all);
+		Map<Long, Integer> stamps = new HashMap<>();
+		if (whole) saved(DimensionType.getStorageFolder(p.level().dimension(), root).resolve("region"), stamps);
+		all.addAll(stamps.keySet());
 		long[] order = all.stream().sorted(Comparator.comparingLong(c -> {
 			long dx = ChunkPos.getX(c) - at.x(), dz = ChunkPos.getZ(c) - at.z();
 			return dx * dx + dz * dz;
 		})).limit(MOST).mapToLong(Long::longValue).toArray();
-		Session s = new Session(root, System.currentTimeMillis(), p.level().dimension(), order);
+		Session before = session(p);
+		Session s;
+		if (whole && before != null && before.seq == keep && before.dimension.equals(p.level().dimension())) {
+			ServerLevel level = p.level();
+			// The game saves a chunk's header time in seconds: a second's margin.
+			long since = before.since / 1000 - 1;
+			long[] send = Arrays.stream(order).filter(c -> {
+				if (!before.chunks.contains(c) || stamps.getOrDefault(c, 0) >= since) return true;
+				LevelChunk loaded = level.getChunkSource().getChunkNow(ChunkPos.getX(c), ChunkPos.getZ(c));
+				return loaded != null && loaded.isUnsaved();
+			}).toArray();
+			s = new Session(root, keep, before.dimension, LongStream.concat(Arrays.stream(before.order), Arrays.stream(order)).distinct().toArray());
+			s.send = send;
+		} else {
+			s = new Session(root, System.currentTimeMillis(), p.level().dimension(), order);
+		}
 		s.sync = sync;
 		sessions.put(p.getUUID(), s);
 		syncing();
@@ -215,8 +240,8 @@ public final class MassifServer implements ModInitializer {
 		more(p, s.seq);
 	}
 
-	/** Adds the chunks a dimension's region files hold, as their headers list them. */
-	static void saved(Path region, Set<Long> out) {
+	/** Adds the chunks a dimension's region files hold, as their headers list them, with when each was saved (seconds). */
+	static void saved(Path region, Map<Long, Integer> out) {
 		if (!Files.isDirectory(region)) return;
 		try (Stream<Path> files = Files.list(region)) {
 			for (Path f : files.toList()) {
@@ -225,12 +250,12 @@ public final class MassifServer implements ModInitializer {
 				int rx = Integer.parseInt(n.group(1)), rz = Integer.parseInt(n.group(2));
 				byte[] header;
 				try (InputStream in = Files.newInputStream(f)) {
-					header = in.readNBytes(4096);
+					header = in.readNBytes(8192);
 				}
-				if (header.length < 4096) continue;
+				if (header.length < 8192) continue;
 				ByteBuffer b = ByteBuffer.wrap(header);
 				for (int i = 0; i < 1024; i++) {
-					if (b.getInt(i * 4) != 0) out.add(ChunkPos.pack(rx * 32 + (i & 31), rz * 32 + (i >> 5)));
+					if (b.getInt(i * 4) != 0) out.put(ChunkPos.pack(rx * 32 + (i & 31), rz * 32 + (i >> 5)), b.getInt(4096 + i * 4));
 				}
 			}
 		} catch (IOException e) {
@@ -277,11 +302,11 @@ public final class MassifServer implements ModInitializer {
 		Session s = session(p);
 		ServerLevel level = s == null || s.seq != seq ? null : p.level().getServer().getLevel(s.dimension);
 		if (level == null) return;
-		int total = s.order.length;
+		int total = s.send.length;
 		List<CompletableFuture<Optional<CompoundTag>>> chunks = new ArrayList<>();
 		List<ChunkPos> where = new ArrayList<>();
 		for (; s.sent < total && chunks.size() < BATCH; s.sent++) {
-			ChunkPos pos = ChunkPos.unpack(s.order[s.sent]);
+			ChunkPos pos = ChunkPos.unpack(s.send[s.sent]);
 			LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x(), pos.z());
 			// One read from disk may be the copy waiting to be written: changed only once copied.
 			chunks.add(chunk != null ? CompletableFuture.completedFuture(Optional.of(saved(level, chunk))) : level.getChunkSource().chunkMap.read(pos).thenApply(t -> t.map(CompoundTag::copy)));

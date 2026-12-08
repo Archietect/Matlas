@@ -19,6 +19,7 @@
 	"massif.sync.off": "Synchro depuis le monde : non",
 	"massif.sync.tip": "Ce qui change dans le monde (blocs posés ou cassés, le Massif des autres joueurs) arrive dans votre Massif toutes les deux secondes, sans réimporter.",
 	"massif.status.synced": "%s chunks changés dans le monde sont arrivés dans Massif.",
+	"massif.status.refreshed": "%s chunks nouveaux ou changés depuis envoyés à Massif, dans le terrain qu'il a déjà.",
 	"massif.whole_world.tip": "Massif s'ouvre sur tous les chunks de cette dimension que le monde a enregistrés, les plus proches d'abord, jusqu'à %s chunks. Les changements loin de vous sont écrits quand même.",
 	"massif.status.most": "Massif s'ouvre sur les %1$s chunks les plus proches de vous, sur les %2$s que cette dimension a enregistrés.",
 	"massif.rejoin": "Rejoindre pour prendre la hauteur de Massif",

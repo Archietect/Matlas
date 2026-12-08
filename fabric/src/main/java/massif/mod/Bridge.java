@@ -191,6 +191,8 @@ public final class Bridge {
 		CompoundTag m = Net.op("area");
 		m.putBoolean("whole", whole);
 		m.putBoolean("sync", sync);
+		// The land Massif has already: the server sends into it only what is new or changed.
+		if (whole && request != null && Files.isDirectory(Path.of(request.world()))) m.putLong("keep", request.seq());
 		toServer(m);
 	}
 
@@ -290,6 +292,14 @@ public final class Bridge {
 				return;
 			}
 			asking = false;
+			// Whole world asked again: the new and changed chunks went into the land Massif follows, its sends go on.
+			if (request != null && request.seq() == seq && diff != null) {
+				request = r;
+				diff.area(area);
+				status = Component.translatable("massif.status.refreshed", total);
+				if (massif == null || !massif.isAlive()) launch(mc);
+				return;
+			}
 			request = r;
 			diff = new Diff(factory, dim, area, min, max);
 			limits = new int[] {min, max};

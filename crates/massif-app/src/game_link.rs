@@ -373,7 +373,8 @@ impl Link {
     }
 
     /// A new request the game wrote since (G pressed again), looked for
-    /// once a second.
+    /// once a second; the same `seq` over a wider area when the game's Whole
+    /// world sent only the chunks new or changed into the land already here.
     pub fn poll(&mut self) -> Option<(PathBuf, Request)> {
         if self.checked.elapsed() < Duration::from_secs(1) {
             return None;
@@ -385,7 +386,7 @@ impl Link {
         }
         self.modified = modified;
         let request = Request::read(&self.file).ok()?;
-        (request.seq != self.request.seq).then(|| (self.file.clone(), request))
+        (request.seq != self.request.seq || request.area != self.request.area).then(|| (self.file.clone(), request))
     }
 }
 

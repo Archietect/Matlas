@@ -45,7 +45,7 @@ final class Diff {
 
 	private final PalettedContainerFactory factory;
 	private final ResourceKey<Level> dimension;
-	private final int[] area;
+	private volatile int[] area;
 	/** Massif's sections as last seen, block states and biomes: chunk → section Y → section. */
 	private final Map<Long, Map<Integer, CompoundTag>> known = new HashMap<>();
 	/** The send each chunk was last compared in, to compare again once the world grows taller. */
@@ -57,6 +57,11 @@ final class Diff {
 		this.dimension = dimension;
 		this.area = area;
 		limits(minSection, maxSection);
+	}
+
+	/** The land grown (Whole world asked again): a send of all of it compares the chunks added too. */
+	void area(int[] area) {
+		this.area = area;
 	}
 
 	/**

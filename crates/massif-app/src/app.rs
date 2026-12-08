@@ -9035,9 +9035,16 @@ impl MassifApp {
             // shortcut: wakes once a second while linked to see the request even with Massif in the background; a watcher thread if that ever costs.
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
             if !link.importing
-                && let Some((file, _)) = link.poll()
+                && let Some((file, request)) = link.poll()
             {
-                self.link_game(&ctx, file);
+                // Whole world asked again: the chunks new or changed came into the land here, which the map follows.
+                match self.world_sync.as_mut().filter(|s| request.seq == link.request.seq && s.generation == self.doc.generation) {
+                    Some(sync) => {
+                        sync.grow(request.area);
+                        link.request = request;
+                    }
+                    None => self.link_game(&ctx, file),
+                }
             }
         }
         // The game's Undo and Redo: steps of the map's history, read even

@@ -127,6 +127,22 @@ impl WorldSync {
         Some(Resync { world, opts: self.opts.clone(), tiles, times })
     }
 
+    /// The area grown to `area` (the game's Whole world asked again, with
+    /// chunks it had not sent): the chunks it adds are read at the next
+    /// beat, as if written since.
+    pub fn grow(&mut self, area: [i32; 4]) {
+        let Some([x0, z0, x1, z1]) = self.opts.area.replace(area) else { return };
+        for r in self.regions() {
+            let Some(times) = self.times.get_mut(&r.path) else { continue };
+            for (i, t) in times.iter_mut().enumerate() {
+                let (x, z) = (r.x * 32 + (i % 32) as i32, r.z * 32 + (i / 32) as i32);
+                if !((x0..=x1).contains(&x) && (z0..=z1).contains(&z)) {
+                    *t = 0;
+                }
+            }
+        }
+    }
+
     /// A sync put in the map (or not, `None`): the world is read from then
     /// on as it was then.
     pub fn done(&mut self, synced: Option<&Synced>) {
@@ -246,7 +262,7 @@ mod tests {
         let world = massif_legacy::minecraft::scan(std::slice::from_ref(&a)).unwrap();
         let opts = Options::new(&world, massif_core::world::DimensionKind::Overworld);
         let (mut imported, _) = massif_legacy::minecraft::import(&world, &opts, None).unwrap();
-        let mut sync = WorldSync::new(world, opts, 1);
+        let mut sync = WorldSync::new(world, opts.clone(), 1);
         sync.checked -= EVERY;
         assert!(sync.poll().is_none(), "nothing written since");
 
@@ -299,6 +315,18 @@ mod tests {
         assert_eq!(resync.tiles, BTreeSet::from([raised]));
         let synced = resync.run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
         assert_eq!(synced.apply(&mut imported), 0, "a tile saved as it was changes nothing");
+
+        // Followed on the raised tile alone, then on all four, as when the
+        // game's Whole world adds chunks: the three added come in, though
+        // written before.
+        let world = massif_legacy::minecraft::scan(std::slice::from_ref(&a)).unwrap();
+        let tile = |p: TilePos| [p.x * TILE_CHUNKS, p.z * TILE_CHUNKS, (p.x + 1) * TILE_CHUNKS - 1, (p.z + 1) * TILE_CHUNKS - 1];
+        let mut part = WorldSync::new(world, Options { area: Some(tile(raised)), ..opts.clone() }, 1);
+        let all = positions.iter().map(|&p| tile(p)).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]).unwrap();
+        part.grow(all);
+        part.checked -= EVERY;
+        let added = part.poll().expect("the chunks added");
+        assert_eq!(added.tiles, positions.iter().copied().filter(|&p| p != raised).collect());
         let _ = (std::fs::remove_dir_all(&a), std::fs::remove_dir_all(&b));
     }
 }
