@@ -3892,3 +3892,65 @@ fn a_shape_fits_the_crater() {
         }
     }
 }
+
+/// A size in blocks slides over the terrain's width, not the node's whole
+/// range: Shape's radius runs from 10 to 1,024 on a 1K terrain rather than
+/// to 8,000. A larger number typed is kept, the slider at its end, and the
+/// graph saves and loads it as it is (MASSIF_SNAPSHOT_DIR renders the
+/// panel with a radius of 220, then of 5,000).
+#[test]
+fn a_size_slider_fits_the_terrain() {
+    use massif_terrain::registry::{ParamKind, Unit};
+    assert_eq!(super::props::slider_range("radius", Unit::Blocks, [10.0, 8000.0], 1024.0), 10.0..=1024.0);
+    assert_eq!(super::props::slider_range("radius", Unit::Blocks, [10.0, 8000.0], 16384.0), 10.0..=8000.0);
+    assert_eq!(super::props::slider_range("low", Unit::Blocks, [-64.0, 320.0], 256.0), -64.0..=320.0, "heights keep their range");
+    assert_eq!(super::props::slider_range("height", Unit::Blocks, [0.0, 2000.0], 1024.0), 0.0..=2000.0, "heights keep their range");
+    assert_eq!(super::props::slider_range("radius", Unit::Ratio, [0.0, 4.0], 1.0), 0.0..=4.0);
+    // A height keeps the world's limit, typed or loaded.
+    assert_eq!(massif_terrain::registry::typed_max("height", Unit::Blocks, 4096.0), 4096.0);
+    assert_eq!(massif_terrain::registry::typed_max("radius", Unit::Blocks, 4096.0), 100_000.0);
+    // Every setting it narrows on a 1K terrain, for the record.
+    let mut touched = Vec::new();
+    for spec in massif_terrain::registry::all() {
+        for q in spec.params {
+            if let ParamKind::Float { soft, unit, .. } = q.kind
+                && *super::props::slider_range(q.name, unit, soft, 1024.0).end() != soft[1]
+            {
+                touched.push(format!("{}.{} ({}–{})", spec.id, q.name, soft[0], soft[1]));
+            }
+        }
+    }
+    eprintln!("{} settings slide over the terrain:\n{}", touched.len(), touched.join("\n"));
+    assert!(touched.iter().any(|t| t.starts_with("pattern.shape.radius")));
+    // Typed past the slider, kept through a save and a load; past 100,000,
+    // brought back.
+    let graph = |r: f64| Graph::from_json(&format!(r##"{{"terrain": {{"size": 1024, "seed": 3}}, "nodes": {{
+        "disc": {{"type": "pattern.shape", "params": {{"center": [{{"x": 0.5, "z": 0.5}}], "radius": {r}}}}},
+        "out": {{"type": "output.map", "inputs": {{"height": "disc"}}}}}}}}"##)).unwrap();
+    for (typed, kept) in [(220.0, 220.0), (5000.0, 5000.0), (65536.0, 65536.0), (99_999.0, 99_999.0), (250_000.0, 100_000.0)] {
+        let again = Graph::from_json(&graph(typed).to_json()).unwrap();
+        assert_eq!(again.nodes["disc"].params["radius"].as_f64(), Some(typed), "saved as typed");
+        let mut diags = Vec::new();
+        let p = massif_terrain::params::Params::decode(massif_terrain::registry::spec("pattern.shape").unwrap(), "disc", &again.nodes["disc"].params, "x", &mut diags);
+        assert_eq!(p.num("radius"), kept, "{diags:?}");
+        assert_eq!(diags.is_empty(), typed == kept, "{diags:?}");
+    }
+    let Some(dir) = snapshot_dir() else { return };
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    for r in [220.0, 5000.0] {
+        let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph(r));
+        panel.selected = vec!["disc".to_owned()];
+        panel.split = 0.62;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        h.run_steps(3);
+        let t0 = std::time::Instant::now();
+        while !h.state().panel.previews_idle() && t0.elapsed().as_secs() < 60 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        h.run_steps(5);
+        assert_eq!(h.state().panel.graph.nodes["disc"].params["radius"].as_f64(), Some(r), "shown, not changed");
+        h.render().unwrap().save(dir.join(format!("size-slider-shape-{r}.png"))).unwrap();
+    }
+}

@@ -211,6 +211,26 @@ impl PortSpec {
     }
 }
 
+/// The most a horizontal size in blocks can be typed to.
+pub const TYPED_BLOCKS: f64 = 100_000.0;
+
+/// Whether a setting in blocks is a horizontal size (a radius, a width, a
+/// spacing, a scale), by its name, rather than a height, which keeps the
+/// world's limits.
+pub fn is_span(name: &str, unit: Unit) -> bool {
+    const SPANS: &[&str] = &["radius", "width", "spacing", "scale", "size", "softness", "reach", "spread", "inland", "shelf", "largest", "smallest", "detail", "fade", "distance", "length"];
+    unit == Unit::Blocks && !name.contains("height") && !name.contains("depth") && SPANS.iter().any(|w| name.contains(w))
+}
+
+/// The most setting `name` can be typed to, its spec's `max` being where
+/// its slider can go: a horizontal size up to [`TYPED_BLOCKS`] whatever the
+/// terrain, kept so when the graph is saved and loaded; anything else, its
+/// `max`.
+pub fn typed_max(name: &str, unit: Unit, max: f64) -> f64 {
+    if is_span(name, unit) { max.max(TYPED_BLOCKS) } else { max }
+}
+
+
 /// The unit of a number setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {

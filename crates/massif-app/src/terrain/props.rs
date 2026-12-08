@@ -17,7 +17,7 @@ use massif_terrain::compile::Diagnostic;
 use massif_terrain::format::Op;
 use massif_terrain::model::{Component, Exposed, OutputDecl, PortDecl};
 use massif_terrain::params::{Params, Point, Value, color_hex, eval_gradient, eval_profile};
-use massif_terrain::registry::{NodeSpec, ParamKind, ParamSpec, PortKind, Section, Unit};
+use massif_terrain::registry::{NodeSpec, ParamKind, ParamSpec, PortKind, Section, Unit, is_span, typed_max};
 
 /// A setting as its JSON.
 pub fn encode(spec: &ParamSpec, v: &Value) -> serde_json::Value {
@@ -441,8 +441,9 @@ fn grown_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str, spec: &'static NodeSpec
                             }
                             ParamKind::Float { min, max, soft, unit, default } => {
                                 let mut x = given.as_ref().and_then(|v| v.as_f64()).unwrap_or(default);
-                                if ui.add(widgets::Field::new(&mut x, soft[0]..=soft[1]).suffix(unit.suffix()).max_decimals(2).width(width)).changed() {
-                                    write(p, serde_json::Value::from(x.clamp(min, max)));
+                                let range = slider_range(q.name, unit, soft, p.space.size as f64);
+                                if ui.add(widgets::Field::new(&mut x, range).suffix(unit.suffix()).max_decimals(2).clamping(egui::SliderClamping::Never).width(width)).changed() {
+                                    write(p, serde_json::Value::from(x.clamp(min, typed_max(q.name, unit, max))));
                                 }
                             }
                             _ => {}
@@ -981,6 +982,17 @@ fn default_of(q: &ParamSpec) -> Option<Value> {
     })
 }
 
+/// The values setting `name`'s slider runs over on a terrain `size` blocks
+/// wide. A horizontal size in blocks ([`is_span`]) reaches no further than
+/// the terrain, so that a drag stays precise on a small one (a radius of 0
+/// to 1,024 on a 1K terrain, not to 8K); a larger number is typed, up to
+/// [`typed_max`], and the slider then stays at its end. Heights keep their
+/// own range and the world's limits.
+pub(crate) fn slider_range(name: &str, unit: Unit, soft: [f64; 2], size: f64) -> std::ops::RangeInclusive<f64> {
+    let hi = if is_span(name, unit) && soft[0] >= 0.0 && soft[1] > size && size > 0.0 { size.max(soft[0] + 1.0) } else { soft[1] };
+    soft[0]..=hi
+}
+
 fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec, v: &Value, expose_on: bool) {
     let pal = Palette::of(ui);
     let label = super::text::name_owned(q.label);
@@ -1064,9 +1076,10 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
             (ParamKind::Float { min, max, soft, unit, .. }, Value::Num(x)) => {
                 let mut x = *x;
                 let decimals = if unit == Unit::Blocks || unit == Unit::Degrees || soft[1] - soft[0] >= 200.0 { 0 } else if soft[1] - soft[0] >= 10.0 { 1 } else { 2 };
-                let r = ui.add(widgets::Field::new(&mut x, soft[0]..=soft[1]).suffix(unit.suffix()).max_decimals(decimals).clamping(egui::SliderClamping::Never).width(width));
+                let range = slider_range(q.name, unit, soft, p.space.size as f64);
+                let r = ui.add(widgets::Field::new(&mut x, range).suffix(unit.suffix()).max_decimals(decimals).clamping(egui::SliderClamping::Never).width(width));
                 if r.changed() {
-                    set(p, id, q, &Value::Num(x.clamp(min, max)));
+                    set(p, id, q, &Value::Num(x.clamp(min, typed_max(q.name, unit, max))));
                 }
             }
             (ParamKind::Int { min, max, .. }, Value::Num(x)) => {

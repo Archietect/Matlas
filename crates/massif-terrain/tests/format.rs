@@ -76,7 +76,7 @@ fn checking_points_at_mistakes() {
     says(&format::validate("{ nodes: }"), "", "not JSON");
     says(&format::validate(r#"{ "version": 9, "nodes": {} }"#), "version", "newer");
     says(&format::validate(r#"{ "format": "something", "nodes": {} }"#), "format", "massif.terrain-graph");
-    // Out of range: taken, with a warning.
+    // Out of range (a height stays within its own): taken, with a warning.
     let d = format::validate(r#"{ "nodes": { "a": { "type": "noise.fbm", "params": { "height": 99999 } } } }"#);
     assert!(errors(&d).is_empty() && d.iter().any(|d| d.path == "nodes.a.params.height"), "{d:#?}");
 }

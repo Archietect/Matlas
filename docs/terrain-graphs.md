@@ -647,7 +647,12 @@ active one.
 The selected node's settings are made from the node's own description, in
 groups: its main settings, **Shape**, **Detail**, and **Advanced** on demand.
 Every setting has its editor: a slider with its unit for a number (the
-slider covers the usual range; a value beyond it can be typed), a switch, a
+slider covers the usual range; a value beyond it can be typed, and the
+slider then stays at its end; a horizontal size in blocks (a radius, a
+width, a spacing, a scale) slides from 0 up to the
+terrain's own size, 0 to 1,024 on a 1K terrain, and is typed up to
+100,000, kept as typed when the graph is saved and opened; a height keeps
+the world's limits), a switch, a
 choice, a colour, a seed with a die for another one, a file, points and
 lines (placed on the viewer, or typed in a table), a curve from 0 to 1
 (drag its points, double-click to add one, right-click to remove one), and

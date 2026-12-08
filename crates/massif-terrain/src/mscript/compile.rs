@@ -714,7 +714,8 @@ impl<'l> Compiler<'l> {
         let _ = kind;
         let bad = |want: &str| err(span, format!("{label}'s setting “{name}” takes {want}, not {}", v.what()));
         match (pk, v) {
-            (ParamKind::Float { min, max, .. }, Val::Num(n)) => {
+            (ParamKind::Float { min, max, unit, .. }, Val::Num(n)) => {
+                let max = &crate::registry::typed_max(name, *unit, *max);
                 if *n < *min || *n > *max {
                     self.warnings.push(Error::warning(span, format!("{label}'s “{name}” goes from {} to {}: {} is brought back into it", super::decompile::number(*min), super::decompile::number(*max), super::decompile::number(*n))));
                 }
