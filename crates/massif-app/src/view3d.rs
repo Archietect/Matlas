@@ -965,9 +965,6 @@ pub struct TileBuild {
     pub heights: Vec<u16>,
     /// Per column, its colours: an index into `pairs`.
     pub colors: Vec<u16>,
-    /// Per column, how deep under water its top is (empty: dry): the game
-    /// darkens what lies deep.
-    pub depths: Vec<u8>,
     /// What the tile's traced columns show: colours and blocks.
     pub pairs: Vec<Skin>,
     /// Per column the meshes draw, where its air lies, packed for the
@@ -1109,12 +1106,10 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
         }
     }
 
-    // The traced columns: height, colours and the water over them; the
-    // air of the others.
+    // The traced columns: height and colours; the air of the others.
     let mut heights = vec![0u16; n * n];
     let mut airs = vec![0u32; if every.is_some() { 0 } else { n * n }];
     let mut column_colors = vec![0u16; n * n];
-    let mut depths = vec![0u8; n * n];
     let mut pairs: Vec<Skin> = Vec::new();
     let mut known: HashMap<Skin, u16> = HashMap::new();
     for j in 0..n {
@@ -1129,10 +1124,6 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
             let c = j * n + i;
             let top = grid.spans(x, z)[0].y1;
             heights[c] = (top - min_y).clamp(1, HEIGHT_MASK as i32) as u16;
-            let wet = grid.water[grid.cell(x, z)];
-            if wet != i32::MIN {
-                depths[c] = (wet - top).clamp(0, 255) as u8;
-            }
             let pair = tops[c][0];
             column_colors[c] = *known.entry(pair).or_insert_with(|| {
                 pairs.push(pair);
@@ -1145,7 +1136,6 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
         return TileBuild {
             heights,
             colors: column_colors,
-            depths,
             pairs,
             airs,
             faces: ChunkFaces::default(),
@@ -1469,7 +1459,6 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
     TileBuild {
         heights,
         colors: column_colors,
-        depths,
         pairs,
         airs,
         faces: out,
@@ -1519,8 +1508,7 @@ impl Pairs {
         k
     }
 
-    /// The columns of a tile, packed for the tracer: height, then colours,
-    /// then the depth of water over it.
+    /// The columns of a tile, packed for the tracer: height, then colours.
     /// A colour a build does not have (it never should) is the list's
     /// first, rather than a panic in the middle of a frame.
     pub fn pack(&mut self, b: &TileBuild) -> Vec<u32> {
@@ -1529,7 +1517,7 @@ impl Pairs {
             .iter()
             .zip(&b.colors)
             .enumerate()
-            .map(|(k, (&h, &c))| if h == 0 { b.airs.get(k).copied().unwrap_or(0) } else { h as u32 | map.get(c as usize).copied().unwrap_or(0) << HEIGHT_BITS | (b.depths.get(k).copied().unwrap_or(0) as u32) << 24 })
+            .map(|(k, (&h, &c))| if h == 0 { b.airs.get(k).copied().unwrap_or(0) } else { h as u32 | map.get(c as usize).copied().unwrap_or(0) << HEIGHT_BITS })
             .collect()
     }
 
@@ -1891,6 +1879,45 @@ fn game_fragment(in: VertexOut, n: vec3<f32>, d: f32) -> vec4<f32> {
     return vec4<f32>(mix(c, cl.rgb, cl.a), in.color.a);
 }
 
+/// A random number in -1..1 for each cell `c` of a grid.
+fn cell_hash(c: vec2<i32>) -> f32 {
+    var h = (bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u);
+    h = (h ^ (h >> 13u)) * 0x2c1b3c6du;
+    h = h ^ (h >> 16u);
+    return f32(h & 0xffffu) / 32767.5 - 1.0;
+}
+
+/// Value noise at `p` (in cells), smooth between the random numbers of the
+/// cells' corners: its value, then its slope across and down.
+fn ripple(p: vec2<f32>) -> vec3<f32> {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let du = 6.0 * f * (1.0 - f);
+    let c = vec2<i32>(i);
+    let a = cell_hash(c);
+    let b = cell_hash(c + vec2<i32>(1, 0));
+    let d = cell_hash(c + vec2<i32>(0, 1));
+    let k = a - b - d + cell_hash(c + vec2<i32>(1, 1));
+    return vec3<f32>(a + (b - a) * u.x + (d - a) * u.y + k * u.x * u.y, du.x * (b - a + k * u.y), du.y * (d - a + k * u.x));
+}
+
+/// The slope of the water's small waves at `q` (blocks), each of their three
+/// sizes weighed by `w`: noise, each size turned from the last so that no
+/// grid shows. Regular waves (sines) made a lattice of the sky and the sun
+/// mirrored in them.
+fn ripples(q: vec2<f32>, w: vec3<f32>) -> vec2<f32> {
+    let m0 = mat2x2<f32>(0.8, 0.6, -0.6, 0.8);
+    let m1 = mat2x2<f32>(-0.5, 0.866, -0.866, -0.5);
+    let m2 = mat2x2<f32>(0.28, -0.96, 0.96, 0.28);
+    // Heights of about 0.13, 0.04 and 0.015 blocks over 6, 2.6 and 1.3
+    // blocks: slopes of some 0.04 in all, as gentle as the game's water.
+    let a = transpose(m0) * ripple(m0 * q / 6.0).yz;
+    let b = transpose(m1) * ripple(m1 * q / 2.6).yz;
+    let c = transpose(m2) * ripple(m2 * q / 1.3).yz;
+    return w.x * 0.022 * a + w.y * 0.016 * b + w.z * 0.011 * c;
+}
+
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let n = normalize(in.normal);
@@ -1918,14 +1945,14 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         // finer than the screen, waves only make moiré (rings far off).
         var nw = n;
         var calm = 1.0;
-        let p = in.world.xz;
         if (n.y > 0.5) {
-            let w0 = 1.0 - smoothstep(0.6, 1.6, 0.8 * fw);
-            let w1 = 0.6 * (1.0 - smoothstep(0.6, 1.6, 2.3 * fw));
-            let w2 = 0.35 * (1.0 - smoothstep(0.6, 1.6, 4.6 * fw));
-            let rx = w0 * sin(p.x * 0.73 + p.y * 0.31) + w1 * sin(p.x * 1.91 - p.y * 1.27) + w2 * sin(p.x * 3.7 + p.y * 2.9);
-            let rz = w0 * cos(p.y * 0.67 - p.x * 0.29) + w1 * cos(p.y * 2.03 + p.x * 1.11) + w2 * cos(p.y * 3.3 - p.x * 3.1);
-            nw = normalize(vec3<f32>(rx * 0.045, 1.0, rz * 0.045));
+            let w0 = 1.0 - smoothstep(0.6, 1.6, 0.6 * fw);
+            let w1 = 1.0 - smoothstep(0.6, 1.6, 1.5 * fw);
+            let w2 = 1.0 - smoothstep(0.6, 1.6, 3.0 * fw);
+            // From the world's origin, not the frame's: the waves stay put
+            // as the view moves.
+            let s = ripples(in.world.xz + vec2<f32>(g.eye.w, g.cam_k.w), vec3<f32>(w0, w1, w2));
+            nw = normalize(vec3<f32>(-s.x, 1.0, -s.y));
             calm = w0;
         }
         var fres = pow(1.0 - max(dot(nw, v), 0.0), 3.0);
@@ -2409,29 +2436,8 @@ fn game_column(cell: vec2<i32>, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t:
     let col = column(cell);
     let height = terrain.origin.z + f32(col & 0xfffu);
     let base = column_base(col, p, world, n, t, view_d);
-    let light = column_light(cell, p, n, height, t) * under_water(col, p.y);
-    let c = game_light(base, n, light, t);
+    let c = game_light(base, n, column_light(cell, p, n, height, t), t);
     return game_marks(c, world, n, t);
-}
-
-/// The light at height `y` of a column under water: it fades a level a
-/// block, as in the game, so that a deep floor does not show through the
-/// sea as a shallow one does.
-fn under_water(col: u32, y: f32) -> f32 {
-    let depth = f32(col >> 24u);
-    if (depth <= 0.0) {
-        return 1.0;
-    }
-    return water_light(depth + terrain.origin.z + f32(col & 0xfffu) - y);
-}
-
-/// The game's light `deep` blocks under water (in its gamma, at its default
-/// brightness): the sky's 15 levels, one fewer a block.
-fn water_light(deep: f32) -> f32 {
-    let f = clamp(15.0 - deep, 0.0, 15.0) / 15.0;
-    let g = f / (4.0 - 3.0 * f);
-    let lifted = 1.0 - pow(1.0 - g, 4.0);
-    return max(mix(g, lifted, 0.5), 0.05);
 }
 
 @fragment
@@ -2595,11 +2601,11 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
             let up = vec3<f32>(0.0, 1.0, 0.0);
             c = mix(c, view_column(hit.cell, col, vec3<f32>(p.x, top, p.z), vec3<f32>(world.x, top, world.z), up, hill, hit.t, view_d), sliver);
         }
-        out.color = vec4<f32>(c * under_water(col, p.y), 1.0);
+        out.color = vec4<f32>(c, 1.0);
     } else {
         var tint = 1.0;
         if (hit.level == 0 && stride == 1.0) {
-            tint = block_tint(world, normal, hit.t) * under_water(column(hit.cell), p.y);
+            tint = block_tint(world, normal, hit.t);
         }
         if (sliver > 0.0) {
             base = mix(base, surface_color(column(hit.cell), p.y, true), sliver);
@@ -2753,7 +2759,8 @@ fn grade(c: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_post(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let ip = vec2<i32>(pos.xy);
-    let c = textureLoad(scene, ip, 0).rgb;
+    let frame = textureLoad(scene, ip, 0);
+    let c = frame.rgb;
     let z = depth_at(ip);
     if (z >= 1.0) {
         return vec4<f32>(grade(c), 1.0);
@@ -2776,19 +2783,29 @@ fn fs_post(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     haze_xz = pc.xz;
     let jitter = fract(52.9829189 * fract(dot(pos.xy, vec2<f32>(0.06711056, 0.00583715))));
     let ndl = max(dot(n, g.sun.xyz), 0.0);
+    // Seen through water (the frame's alpha taken away, see the marked
+    // water): what the depth holds is the sea floor, whose shadows and
+    // corners stay out of the sea, evenly lit as in the game.
+    let wet = smoothstep(0.0, 0.4, 1.0 - frame.a);
     var vis = 0.0;
-    if (ndl > 0.0) {
+    if (ndl > 0.0 && wet < 1.0) {
         // Off the surface a little: a block's top is its column's top.
         let o = pc + n * (0.06 + dist * 0.002);
         vis = ground_shadow(o + vec3<f32>(0.0, 0.5, 0.0)) * contact_shadow(o, dist, jitter);
     }
-    let ao = occlusion(pc, n, dist, jitter);
+    var ao = 1.0;
+    if (wet < 1.0) {
+        ao = occlusion(pc, n, dist, jitter);
+    }
     // The light the frame was drawn in (see `shade_lit`), and the light
     // with shadows: the sun warmer, the shade a little bluer.
     let amb = g.fog.z * (0.72 + 0.28 * n.y);
     let sun = g.fog.w * ndl;
     let light = amb * ao * vec3<f32>(0.68, 0.76, 0.92) + sun * vis * vec3<f32>(1.2, 1.08, 0.92);
-    let lit = c * light / max(amb + sun, 1.0e-3);
+    // Over water, the light of its open surface.
+    let open_sun = g.fog.w * max(g.sun.y, 0.0);
+    let open = (g.fog.z * vec3<f32>(0.68, 0.76, 0.92) + open_sun * vec3<f32>(1.2, 1.08, 0.92)) / max(g.fog.z + open_sun, 1.0e-3);
+    let lit = c * mix(light / max(amb + sun, 1.0e-3), open, wet);
     // The haze far off keeps its colour.
     let f = clamp((dist - g.fog.x) / max(g.fog.y - g.fog.x, 1.0), 0.0, 1.0);
     return vec4<f32>(grade(mix(lit, c, max(f * f * g.mist.w, edge_haze()))), 1.0);
@@ -2957,6 +2974,9 @@ pub struct Renderer3d {
     /// In each [`Look`].
     opaque_pipeline: [wgpu::RenderPipeline; 3],
     water_pipeline: [wgpu::RenderPipeline; 3],
+    /// The same under the Shaders, the water marked in the frame (see
+    /// `fs_post`).
+    water_marked_pipeline: [wgpu::RenderPipeline; 3],
     /// The caves through the ground: see-through, over everything.
     xray_pipeline: [wgpu::RenderPipeline; 3],
     trace_pipeline: [wgpu::RenderPipeline; 3],
@@ -3250,6 +3270,13 @@ impl Renderer3d {
         };
         let opaque_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d opaque", wgpu::BlendState::REPLACE, true, wgpu::CompareFunction::Less, Some(wgpu::Face::Back), m));
         let water_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Less, None, m));
+        // Under the Shaders the water takes the alpha of the frame away, which
+        // the opaque draw left at 1: their pass tells it by that.
+        let marked = wgpu::BlendState {
+            color: wgpu::BlendState::ALPHA_BLENDING.color,
+            alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
+        };
+        let water_marked_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water, marked", marked, false, wgpu::CompareFunction::Less, None, m));
         let xray_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d x-ray", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Always, None, m));
         let trace = |trace_shader: &wgpu::ShaderModule, compare: wgpu::CompareFunction| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("massif 3d tracer"),
@@ -3351,6 +3378,7 @@ impl Renderer3d {
             samples,
             opaque_pipeline,
             water_pipeline,
+            water_marked_pipeline,
             xray_pipeline,
             trace_pipeline,
             trace_fine_pipeline,
@@ -4311,7 +4339,8 @@ impl Renderer3d {
                 if runs.is_empty() {
                     continue;
                 }
-                pass.set_pipeline([&self.opaque_pipeline[look], &self.water_pipeline[look], &self.xray_pipeline[look]][kind]);
+                let water = if post { &self.water_marked_pipeline } else { &self.water_pipeline };
+                pass.set_pipeline([&self.opaque_pipeline[look], &water[look], &self.xray_pipeline[look]][kind]);
                 pass.set_bind_group(1, &self.chunk_group, &[]);
                 let mut page = u32::MAX;
                 for r in runs {
@@ -4936,7 +4965,6 @@ fn build_glimpse(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, cell: Til
     TileBuild {
         heights,
         colors,
-        depths: Vec::new(),
         pairs,
         airs: Vec::new(),
         faces: ChunkFaces::default(),
@@ -5037,7 +5065,6 @@ fn build_sampled(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, cell: Til
     TileBuild {
         heights,
         colors,
-        depths: Vec::new(),
         pairs,
         airs: Vec::new(),
         faces: ChunkFaces::default(),
@@ -8078,7 +8105,6 @@ mod tests {
                     for i in (stride / 2..128).step_by(stride) {
                         let c = j * 128 + i;
                         assert_eq!(part.heights[c], whole.heights[c], "{tile:?} ({i}, {j})");
-                        assert_eq!(part.depths[c], whole.depths[c]);
                         if whole.heights[c] != 0 {
                             assert_eq!(part.pairs[part.colors[c] as usize], whole.pairs[whole.colors[c] as usize]);
                             kept += 1;
@@ -8164,9 +8190,9 @@ mod tests {
         // Under it, a block of floor at the bottom of the world, 126 blocks
         // deep, for the tracer.
         for c in [40 * 128 + 40, 80 * 128 + 80] {
-            assert_eq!((b.heights[c], b.depths[c]), (1, 126));
+            assert_eq!(b.heights[c], 1);
         }
-        assert_eq!((b.heights[10 * 128 + 10], b.depths[10 * 128 + 10]), (20 + 64, 43));
+        assert_eq!(b.heights[10 * 128 + 10], 20 + 64);
     }
 
     #[test]
@@ -8449,7 +8475,6 @@ mod tests {
         let b = TileBuild {
             heights: vec![10, 0, 20],
             colors: vec![0, 0, 1],
-            depths: Vec::new(),
             pairs: vec![grass, Skin::flat([7, 8, 9], [1, 1, 1])],
             airs: Vec::new(),
             faces: ChunkFaces::default(),
@@ -8701,8 +8726,8 @@ mod tests {
     }
 
     /// The sea of an island map in the 3D view, from above and into the sun
-    /// (MASSIF_SNAPSHOT_DIR): `sea-*.png`, to see the floor fade with depth
-    /// and the sun's glint.
+    /// (MASSIF_SNAPSHOT_DIR): `sea-*.png`, to see its floor, the sun's glint
+    /// and the waves, with and without the Shaders.
     #[test]
     fn the_sea_in_3d_renders() {
         let Some(out) = std::env::var_os("MASSIF_SNAPSHOT_DIR") else { return };
@@ -8715,18 +8740,40 @@ mod tests {
         let (cancel, done) = (std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicUsize::new(0));
         let (mut still, _) = Still3d::build(&device, &queue, &world, 0, cat.as_ref(), &cancel, &done).unwrap();
         let sea = world.meta.sea_level as f64;
-        for (name, pitch, distance) in [("above", 0.9f32, 160.0f32), ("low", 0.3, 90.0), ("far", 0.12, 250.0)] {
+        let mut shots = HashMap::new();
+        for (name, pitch, distance, shaders) in [("above", 0.9f32, 160.0f32, false), ("low", 0.3, 90.0, false), ("far", 0.12, 250.0, false), ("high", 1.06, 480.0, false), ("high-shaders", 1.06, 480.0, true)] {
             let camera = Camera { target: [0.0, sea, 0.0], yaw: 0.0, pitch, distance };
-            // The sun ahead, low over the sea: its glint on the water.
-            let image = still.draw(&camera, Sky::GAME, Some([0.0, 0.45, -1.0]), 512.0, [1200, 800]).unwrap();
+            still.renderer.shaders = shaders;
+            // The sun ahead, low over the sea: its glint on the water; from
+            // high up, lower still, for the hills' shadows over the sea.
+            let sun = if name.starts_with("high") { [0.0, 0.2, -1.0] } else { [0.0, 0.45, -1.0] };
+            let image = still.draw(&camera, Sky::GAME, Some(sun), 512.0, [1200, 800]).unwrap();
             image.save(std::path::Path::new(&out).join(format!("sea-{name}.png"))).unwrap();
-            if name == "above" {
-                // The glint stays a soft patch: no dots of white (sand and
-                // grass, the only other things in sight, are far from it).
-                let white = image.pixels().filter(|p| p.0[..3].iter().all(|&c| c > 235)).count();
-                assert!(white < 50, "{white} pixels of white on the sea (337 with the sharp glint of before)");
+            shots.insert(name, image);
+        }
+        // The glint stays a soft patch: no dots of white (sand and grass,
+        // the only other things in sight, are far from it).
+        let white = shots["above"].pixels().filter(|p| p.0[..3].iter().all(|&c| c > 235)).count();
+        assert!(white < 50, "{white} pixels of white on the sea (337 with the sharp glint of before)");
+        // Under the Shaders the sea stays evenly lit: the shadows and
+        // corners of its floor stay out of it. They made sharp edges on the
+        // sea (its light a twentieth brighter or darker four pixels on).
+        let sea = |p: &image::Rgba<u8>| p[2] as i32 > p[0] as i32 + 30 && p[2] > p[1];
+        let lum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&c| c as f32).sum::<f32>();
+        let step = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| (lum(a) - lum(b)).abs() > 0.05 * lum(a).max(1.0);
+        let (plain, shaded) = (&shots["high"], &shots["high-shaders"]);
+        let (mut edges, mut shaded_edges) = (0, 0);
+        for y in (0..796).step_by(2) {
+            for x in (0..1196).step_by(2) {
+                let ps = [plain.get_pixel(x, y), plain.get_pixel(x + 4, y + 4), shaded.get_pixel(x, y), shaded.get_pixel(x + 4, y + 4)];
+                if ps.iter().all(|p| sea(p)) {
+                    edges += step(ps[0], ps[1]) as u32;
+                    shaded_edges += step(ps[2], ps[3]) as u32;
+                }
             }
         }
+        eprintln!("edges on the sea: {edges} without the Shaders, {shaded_edges} with");
+        assert!(edges > 1000 && shaded_edges * 4 < edges * 5, "{shaded_edges} edges on the sea under the Shaders, {edges} without (10,149 and 6,747 with its floor's shadows)");
     }
 }
 
