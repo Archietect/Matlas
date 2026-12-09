@@ -369,6 +369,15 @@ const GLIDE_RATE: f32 = 15.0;
 /// How long a fling lasts: its speed falls by e every this many seconds.
 const FLING_DECAY: f32 = 0.25;
 
+/// See [`MapView::framing`].
+#[derive(Debug, Clone, Copy)]
+pub struct Framing {
+    center: [f64; 2],
+    zoom: f32,
+    fitted: Option<u64>,
+    fit_view: Option<([f64; 2], f32, Vec2)>,
+}
+
 impl Default for MapView {
     fn default() -> Self {
         Self {
@@ -1358,6 +1367,18 @@ impl MapView {
             return true;
         }
         self.goal.is_none() && self.fit_view.is_some_and(|(c, z, size)| c == self.center && z == self.zoom && (canvas.x > size.x * 1.5 || canvas.y > size.y * 1.5))
+    }
+
+    /// Where the view looks: its centre, zoom and framing, to open
+    /// another map where this one is (a workspace's map shows the part of
+    /// the map the last one did).
+    pub fn framing(&self) -> Framing {
+        Framing { center: self.center, zoom: self.zoom, fitted: self.fitted, fit_view: self.fit_view }
+    }
+
+    /// A view looking where `framing` says.
+    pub fn with_framing(framing: Framing) -> Self {
+        Self { center: framing.center, zoom: framing.zoom, fitted: framing.fitted, fit_view: framing.fit_view, ..Self::default() }
     }
 
     /// Glide to the whole map.

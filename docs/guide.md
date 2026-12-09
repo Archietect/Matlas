@@ -154,7 +154,7 @@ or **View ▸ Compact mode** puts the top of the window on one row, for small sc
 
 ### Workspaces
 
-Workspaces are the tabs along the top: arrangements of panels. **+** duplicates the one in front; right-click a tab to **reset** it (back to how it came, a copy back to what it was copied from), duplicate it, rename it or delete it. **View ▸ Reset workspaces** puts every one back as it came. The layout is saved and comes back the next time Massif opens.
+Workspaces are the tabs along the top: arrangements of panels. **+** duplicates the one in front; right-click a tab to **reset** it (back to how it came, a copy back to what it was copied from), duplicate it, rename it or delete it. **View ▸ Reset workspaces** puts every one back as it came. The layout is saved and comes back the next time Massif opens. Switching workspace keeps the 2D map where it was: the new workspace's map shows the same spot at the same zoom.
 
 ### Areas and the panel chooser
 

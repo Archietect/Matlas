@@ -704,6 +704,9 @@ pub struct MassifApp {
     inspected: Option<Inspected>,
     legend: Option<Legend>,
     map_center: Option<[f64; 2]>,
+    /// Where the map last used looked: a map opened anew (another
+    /// workspace's) looks there too, as the 3D view keeps its own.
+    map_framing: Option<crate::map_view::Framing>,
     /// The map editor keyboard zooming applies to: the last one used.
     active_map: Option<AreaId>,
     jobs: Vec<Job>,
@@ -1414,6 +1417,7 @@ impl MassifApp {
             legend: None,
             map_center: None,
             active_map: None,
+            map_framing: None,
             jobs: Vec::new(),
             dialog: None,
             wp_import: None,
@@ -1473,6 +1477,13 @@ impl MassifApp {
             backdrop_preview: Default::default(),
             sample: None,
         }
+    }
+
+    /// The view of map area `id`, opened where the last map looked
+    /// (`framing`) when it is new: a workspace's map shows the part of the
+    /// map the last one did.
+    fn map_view(maps: &mut HashMap<AreaId, MapView>, framing: Option<crate::map_view::Framing>, id: AreaId) -> &mut MapView {
+        maps.entry(id).or_insert_with(|| framing.map(MapView::with_framing).unwrap_or_default())
     }
 
     /// The open map, for tests outside this module.
@@ -3823,7 +3834,7 @@ impl MassifApp {
             .or_else(|| areas.iter().find(|(_, k)| *k == EditorKind::Map).map(|(id, _)| *id));
         match map {
             Some(id) => {
-                self.maps.entry(id).or_default().show_spot(x as f64 + 0.5, z as f64 + 0.5);
+                Self::map_view(&mut self.maps, self.map_framing, id).show_spot(x as f64 + 0.5, z as f64 + 0.5);
                 self.active_map = Some(id);
             }
             None => self.say(ctx, tr!("{x}, {z}: no map is shown in this workspace", x, z), false, None),
@@ -6076,7 +6087,7 @@ impl MassifApp {
         match editor {
             EditorKind::Map => {
                 hui.add_space(8.0);
-                self.maps.entry(id).or_default().header(&mut hui, &mut self.settings.overlays, &mut self.tools);
+                Self::map_view(&mut self.maps, self.map_framing, id).header(&mut hui, &mut self.settings.overlays, &mut self.tools);
                 if crate::map_view::solo_chip(&mut hui, &self.doc.world.registry) {
                     self.doc.world.registry.unsolo();
                     self.doc.mark_changed();
@@ -6175,7 +6186,7 @@ impl MassifApp {
                 }
                 let overlay = self.versions.overlay(cui.ctx(), &self.doc);
                 let shows_3d = self.layout.current().root.shows(EditorKind::View3d);
-                let view = self.maps.entry(id).or_default();
+                let view = Self::map_view(&mut self.maps, self.map_framing, id);
                 view.follow_tool(self.tools.tool, self.settings.map_follows_tool);
                 view.ui(
                     &mut cui,
@@ -6196,6 +6207,9 @@ impl MassifApp {
                 );
                 if self.map_center.is_none() {
                     self.map_center = Some(view.center);
+                }
+                if self.active_map.is_none_or(|a| a == id) {
+                    self.map_framing = Some(view.framing());
                 }
             }
             EditorKind::View3d => {
@@ -11442,6 +11456,59 @@ mod tests {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Comma);
         h.run_steps(2);
         assert!(matches!(h.state().dialog, Some(Dialog::Preferences(_))));
+    }
+
+    /// Another workspace's map shows the part of the map the last one did,
+    /// at its zoom, rather than the whole map again (as the 3D View keeps
+    /// its own). With MASSIF_SNAPSHOT_DIR, renders Layout zoomed in, then
+    /// Painting and Sculpting as they open (keep-view-*.png), and Painting
+    /// as it opened before (keep-view-before-painting.png).
+    #[test]
+    fn a_workspace_opens_on_the_map_view_of_the_last() {
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        let save = |h: &mut egui_kittest::Harness<'static, MassifApp>, name: &str| {
+            if let Some(dir) = &dir {
+                h.render().expect("rendered").save(dir.join(format!("keep-view-{name}.png"))).unwrap();
+            }
+        };
+        let index = |h: &egui_kittest::Harness<'static, MassifApp>, name: &str| h.state().layout.workspaces.iter().position(|w| w.name == name && !w.terrain).unwrap();
+        let map = |h: &egui_kittest::Harness<'static, MassifApp>| {
+            let areas: Vec<AreaId> = h.state().maps.keys().copied().collect();
+            assert_eq!(areas.len(), 1, "one map in the workspace");
+            let v = &h.state().maps[&areas[0]];
+            (areas[0], v.center, v.zoom)
+        };
+        let mut h = harness(ThemeChoice::Dark);
+        let layout = index(&h, "Layout");
+        h.state_mut().layout.activate(layout);
+        h.run_steps(6);
+        let (id, ..) = map(&h);
+        {
+            let view = h.state_mut().maps.get_mut(&id).unwrap();
+            view.center = [300.5, -200.5];
+            view.zoom = 3.0;
+        }
+        h.run_steps(4);
+        save(&mut h, "layout");
+        for name in ["Painting", "Sculpting", "Layout"] {
+            let k = index(&h, name);
+            h.state_mut().layout.activate(k);
+            h.run_steps(6);
+            let (other, center, zoom) = map(&h);
+            if name != "Layout" {
+                assert_ne!(other, id, "{name} has a map of its own");
+            }
+            assert_eq!((center, zoom), ([300.5, -200.5], 3.0), "{name} opens where the last map was");
+            save(&mut h, &name.to_lowercase());
+        }
+        // As before: a map with nothing to follow frames the whole map.
+        h.state_mut().map_framing = None;
+        let painting = index(&h, "Painting");
+        h.state_mut().layout.activate(painting);
+        h.run_steps(6);
+        let (_, _, zoom) = map(&h);
+        assert!(zoom < 3.0, "framed the whole map");
+        save(&mut h, "before-painting");
     }
 
     /// The 2D map shows where the 3D View is and the way it looks, in the
