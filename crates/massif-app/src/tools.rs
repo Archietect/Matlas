@@ -356,7 +356,7 @@ impl Tool {
             Tool::River => {
                 tr!("Click a source: the water finds its way down. Drag it to guide it.")
             }
-            Tool::Stream => tr!("Paint a stream, a brook or a pond of the profile chosen: its bed cut into the land, its water under its banks. Right button: rub it out, the land as it was."),
+            Tool::Stream => tr!("Paint a stream, a brook or a pond of the profile chosen: a layer, its bed and water made on export. Right button: rub it out."),
             Tool::StampSlab => {
                 tr!("Add rock to the active level. Right button: erase.")
             }
@@ -1443,7 +1443,7 @@ fn draw_course(doc: &mut Document, tools: &mut ToolState, draft: &RiverDraft, sp
     doc.history.begin(tr!("River"), doc.dim);
     let mut edit = doc.history.edit(&mut doc.world, 0);
     let mut done = 0.0;
-    let mut dabbed: Option<massif_core::BlockRect> = None;
+    let mut dabbed: Vec<massif_core::BlockRect> = Vec::new();
     for (k, &(x, z)) in course.iter().enumerate() {
         if k > 0 {
             done += (x - course[k - 1].0).hypot(z - course[k - 1].1);
@@ -1453,22 +1453,20 @@ fn draw_course(doc: &mut Document, tools: &mut ToolState, draft: &RiverDraft, sp
         match paint {
             Paint::Terrain(t) => ops::paint_terrain(&mut edit, &brush, x, z, t, 0),
             Paint::Stream(n) => {
-                ops::paint_streams(&mut edit, &brush, x, z, n, 0);
+                massif_core::streams::paint(&mut edit, &brush, x, z, n, 0);
                 let r = brush.radius.ceil() as i32 + 1;
                 let (bx, bz) = (x.floor() as i32, z.floor() as i32);
-                let rect = massif_core::BlockRect::new(bx - r, bz - r, bx + r + 1, bz + r + 1);
-                dabbed = Some(dabbed.map_or(rect, |d| d.union(&rect)));
-                // The bed worked out a stretch at a time, not over the
-                // whole box of a long river.
-                if k % 64 == 63 && let Some(rect) = dabbed.take() {
-                    massif_core::streams::apply(&mut edit, rect, &streams);
-                }
+                dabbed.push(massif_core::BlockRect::new(bx - r, bz - r, bx + r + 1, bz + r + 1));
             }
         }
     }
-    if let Some(rect) = dabbed {
-        massif_core::streams::apply(&mut edit, rect, &streams);
+    // The views draw again the tiles along the course, a stretch at a time
+    // (not the whole box of a long river).
+    let mut near = std::collections::HashSet::new();
+    for rect in dabbed {
+        near.extend(massif_core::streams::reach(rect));
     }
+    doc.dimension_mut().ground_mut().mark_dirty(near);
     doc.commit();
     let note = tr!("Drew a river {summary}", summary = draft.summary());
     tools.river_note = Some(note.clone());
@@ -2231,7 +2229,8 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
     doc.history.locks = massif_core::registry::Locks::of(&doc.world.registry);
     let surface = tools.surface();
     let slabs = if stroke.tool == Tool::Slabs { slab_value(tools, &mut doc.world.registry) } else { 0 };
-    // The streams are made again around the dabs once they are all laid.
+    // The streams' layer only is painted; the views draw again the tiles
+    // around the dabs, whose bed and water it changes.
     let streams = (stroke.tool == Tool::Stream).then(|| doc.world.registry.streams.clone());
     let mut dabbed: Option<massif_core::BlockRect> = None;
     let mut edit = doc.history.edit(&mut doc.world, level);
@@ -2403,8 +2402,8 @@ fn apply_stroke(doc: &mut Document, tools: &ToolState, stroke: &mut Stroke) {
             Tool::Eyedropper | Tool::Measure | Tool::TravelRange | Tool::Spawn | Tool::Flood | Tool::Pan | Tool::River | Tool::Road | Tool::SelectRect | Tool::SelectEllipse | Tool::SelectLasso | Tool::SelectBrush | Tool::Structure | Tool::Building | Tool::Village | Tool::VillagePlan | Tool::BuildingPlace | Tool::Selection => {}
         }
     }
-    if let (Some(rect), Some(defs)) = (dabbed, &streams) {
-        massif_core::streams::apply(&mut edit, rect, defs);
+    if let Some(rect) = dabbed {
+        doc.dimension_mut().ground_mut().mark_dirty(massif_core::streams::reach(rect));
     }
     // A combined layer's pockets, painted from another level: the same
     // dabs on the ground's.

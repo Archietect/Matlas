@@ -1034,6 +1034,12 @@ fn read_from(src: &dyn Source) -> Result<World> {
     if meta.head.is_none() {
         meta.head = points.last().map(|p| p.id);
     }
+    let mut dims = dims;
+    // The streams of 1.4 and 1.5 were cut into the land: it is given back,
+    // the streams made on export.
+    for dim in &mut dims {
+        massif_core::streams::migrate(dim, &parsed.meta.registry.streams);
+    }
     Ok(World {
         meta,
         registry: parsed.meta.registry,

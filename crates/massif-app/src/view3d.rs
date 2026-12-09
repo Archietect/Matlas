@@ -1015,6 +1015,10 @@ pub fn build_tile(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: Ti
 /// each `every` × `every` square of the tile, without faces: what a coarse
 /// cell of the grid keeps of it (see [`build_coarse`]).
 fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: TilePos, style: Style, every: Option<usize>) -> TileBuild {
+    // The streams painted near it drawn as the export makes them: their bed
+    // cut, their water, on a copy of the tiles around.
+    let baked = crate::streams_ui::excerpt(dim, tile, &reg.streams);
+    let dim = baked.as_ref().unwrap_or(dim);
     let n = TILE_SIZE as usize;
     let wanted = |i: usize, j: usize| every.is_none_or(|e| i % e == e / 2 && j % e == e / 2);
     let (cx, cz) = (tile.x * TILE_SIZE, tile.z * TILE_SIZE);
@@ -9427,16 +9431,15 @@ mod gradient_shots {
             ops::set_height(e, &plateau, 0.0, 0.0, top, Surface::Top);
         });
         world.registry.streams = vec![massif_core::streams::StreamDef { name: "Brook".into(), cut: 0.6, max_depth: 1.5, bed: gravel, ..Default::default() }];
-        let defs = world.registry.streams.clone();
         let nib = Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Circle, Profile::Constant, 2.5) };
         let pond = Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Circle, Profile::Constant, 7.0) };
         edit(&mut world, |e| {
             for k in 0..=200 {
                 let t = k as f32 / 200.0;
                 let (x, z) = (-70.0 + 140.0 * t, 10.0 * (t * 9.0).sin());
-                massif_core::streams::paint(e, &nib, x, z, 1, k, &defs);
+                massif_core::streams::paint(e, &nib, x, z, 1, k);
             }
-            massif_core::streams::paint(e, &pond, 18.0, -20.0, 1, 999, &defs);
+            massif_core::streams::paint(e, &pond, 18.0, -20.0, 1, 999);
         });
         let camera = Camera { target: [6.0, top as f64, -6.0], yaw: 0.6, pitch: 0.55, distance: 52.0 };
         let wide = Camera { target: [0.0, top as f64, 0.0], yaw: 0.9, pitch: 0.6, distance: 110.0 };

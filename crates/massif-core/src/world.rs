@@ -197,6 +197,26 @@ impl Dimension {
         }
     }
 
+    /// A copy of the dimension holding only the tiles at `positions` of each
+    /// of its levels, with all its structures, caves and voxels: for a view
+    /// to draw a few tiles changed (see [`crate::streams::baked_excerpt`]).
+    pub fn excerpt(&self, positions: &[TilePos]) -> Dimension {
+        Dimension {
+            kind: self.kind,
+            min_y: self.min_y,
+            max_y: self.max_y,
+            levels: self.levels.iter().map(|l| l.excerpt(positions)).collect(),
+            voxels: self.voxels.clone(),
+            selection: None,
+            caves: self.caves.clone(),
+            structures: self.structures.clone(),
+            areas: self.areas.clone(),
+            settlements: self.settlements.clone(),
+            forest: self.forest.clone(),
+            next_level_id: self.next_level_id,
+        }
+    }
+
     /// Rebuild a dimension from loaded levels (the first must be the ground).
     pub fn from_levels(kind: DimensionKind, min_y: i32, max_y: i32, levels: Vec<Level>) -> Self {
         assert!(

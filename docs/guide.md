@@ -1707,34 +1707,49 @@ step to undo.
 
 ## Streams
 
-The **Streams** tool (Water group) paints streams, brooks and ponds with a
-profile, the way a brush paints a terrain. Profiles are kept with the map
-and grouped by **Palette**; **New stream** copies the one chosen, and
-**Delete** takes it away. A profile has:
+The **Streams** tool (Water group) paints streams, brooks and ponds as a
+layer, the way WorldPainter paints its layers: the map's heights, terrains
+and water stay as they are. What a stream makes, its bed cut into the land,
+its water, its banks and its bed's terrain, is made when the world is
+exported, from the land as it is then; the 2D map and the 3D view show it
+already. Rub a stream out with the right button and nothing of it is left,
+even where the land was sculpted under it since; change its profile and
+every stream painted with it changes.
 
-- **Cut**: how far its bed lies under the land a block in from its banks;
-  twice as far two blocks in, and so on.
-- **Max depth**: the deepest its bed goes. A wide stream reaches it in its
-  middle; a narrow one stays shallower.
-- **Streambed**: a terrain for its bed, or **As painted** to keep the one
-  painted there.
-- **Non-full blocks** on the streambed and on the banks: layers, slabs and
-  stairs, waterlogged under the water, whatever the map's smoothing switch
-  says. **Width** is how far from the water the banks are smoothed.
-- **Smooth water** and **Water height**: the water stands under the land at
-  its banks, never over it, by the height given. Without Smooth water the
-  height is whole blocks. With it the height is in eighths of a block, kept
-  for a mod that makes water of part of a block, through its extension; the
-  game's own water stays in whole blocks under it. Where such water is a
-  block deep or less it takes the place of the streambed's non-full blocks,
-  and the settings warn of it.
+Profiles are kept with the map and grouped by **Palette**; **New stream**
+copies the one chosen, and **Delete** takes it away, with what its streams
+made. A profile has:
+
+- **Bed**: **Cut** is how far its bed lies under the land a
+  block in from its banks; twice as far two blocks in, and so on. **Max
+  depth** is the deepest it goes: a wide stream reaches it in its middle, a
+  narrow one stays shallower. **Terrain** is the terrain of its
+  bed, or **As painted** to keep the one painted there.
+- **Non-full blocks** **On the streambed** and **On the banks**: layers for
+  the mods that have them (Conquest Reforged), else slabs and stairs,
+  waterlogged under the water, whatever the map's smoothing switch says.
+  The banks are wrapped as smoothed land is: no side of a full block shows
+  along them. **Bank width** is how far from the water they are smoothed.
+- **Water**: the water stands under the land at its banks, never over it.
+  water **Height** lowers it, for a stream run dry: whole blocks, or with
+  **Smooth water** eighths of a block, kept for the Water Levels extension,
+  which writes them for the mod; the game's own water stays in whole blocks
+  under it. Without that extension, smooth water a block deep or less takes
+  the place of the streambed's non-full blocks, and the settings warn of it.
 
 Painted over flat land, a stream is a still pool, a pond shallower than a
-block included. Its water never stands higher than the land at its edges.
-The right button rubs a stream out and gives the land back as it was: a
-stream only notes how far it cut each column, so painting it again, or
-another over it, recomputes the bed. Trees, rocks and plants painted over
-it stand on its bed and banks at their height.
+block included. On layered land (Smooth terrain with layers or slabs) its
+water stands at the true height of its lowest bank, as Flood's does, and
+the layers under its waterline are waterlogged. A stream painted into a
+lake leaves the lake's water as it is and deepens its bed. Trees, rocks and
+plants painted over it stand on its bed and banks at their height.
+
+The River tool's **Draw only** paints a river's course with a stream's
+profile instead of digging it.
+
+Maps saved by Massif 1.4 and 1.5, whose streams were cut into the land, get
+their land back when opened; their streams are then made on export like
+the others.
 
 ## Rivers
 

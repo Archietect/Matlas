@@ -9211,6 +9211,7 @@ impl MassifApp {
         self.autosave_tick(&ctx);
 
         let dirty = self.doc.take_dirty();
+        crate::streams_ui::track(&self.doc, &dirty);
         if !dirty.is_empty() {
             self.map_cache.invalidate(&dirty);
             self.view3d.invalidate(&dirty);

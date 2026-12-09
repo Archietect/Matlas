@@ -161,6 +161,28 @@ fn ground_sample(top: f32, terrain: u16, fluid: i16, biome: u16, (cover, cover_u
     }
 }
 
+/// The streams' profiles of the map drawn (see [`set_streams`]).
+static STREAMS: std::sync::RwLock<Option<Arc<Vec<massif_core::streams::StreamDef>>>> = std::sync::RwLock::new(None);
+
+/// The streams' profiles of the map drawn: the tiles near a stream are
+/// drawn as the export makes them, its bed cut and its water. Whether they
+/// changed.
+pub fn set_streams(defs: &[massif_core::streams::StreamDef]) -> bool {
+    let Ok(mut s) = STREAMS.write() else { return false };
+    if s.as_deref().map(|v| v.as_slice()) == Some(defs) {
+        return false;
+    }
+    *s = Some(Arc::new(defs.to_vec()));
+    true
+}
+
+/// Tile `pos` and those around with their streams made, if one is painted
+/// near it.
+fn with_streams(dim: &Dimension, pos: TilePos) -> Option<Dimension> {
+    let defs = STREAMS.read().ok().and_then(|s| s.clone())?;
+    crate::streams_ui::excerpt(dim, pos, &defs)
+}
+
 /// Reusable buffers for composing columns.
 #[derive(Default)]
 pub struct ColumnSampler {
@@ -286,6 +308,8 @@ const CUT_SKIN: i32 = 4;
 
 impl Columns {
     pub fn of(dim: &Dimension, pos: TilePos) -> Option<Columns> {
+        let baked = with_streams(dim, pos);
+        let dim = baked.as_ref().unwrap_or(dim);
         let stack = TileStack::new(dim, pos, false)?;
         let mut c = Columns { min_y: stack.min_y, start: Vec::with_capacity(TILE_AREA + 1), spans: Vec::new(), fstart: Vec::with_capacity(TILE_AREA + 1), fluids: Vec::new(), annotations: Vec::with_capacity(TILE_AREA), cave_biomes: stack.ground().cave_biomes.clone() };
         let (mut spans, mut ground, mut caves) = (Vec::new(), Vec::new(), Vec::new());
@@ -354,6 +378,8 @@ impl SurfaceGrid {
     }
 
     pub fn build(dim: &Dimension, pos: TilePos) -> Option<SurfaceGrid> {
+        let baked = with_streams(dim, pos);
+        let dim = baked.as_ref().unwrap_or(dim);
         let stack = TileStack::from_above(dim, pos, false)?;
         let samples = if stack.is_ground_only() {
             let g = stack.ground();
@@ -403,6 +429,8 @@ impl Summary {
     }
 
     pub fn build(dim: &Dimension, pos: TilePos, size: usize) -> Option<Summary> {
+        let baked = with_streams(dim, pos);
+        let dim = baked.as_ref().unwrap_or(dim);
         let stack = TileStack::from_above(dim, pos, false)?;
         let mut sampler = ColumnSampler::default();
         let step = 128 / size;
@@ -1940,6 +1968,9 @@ impl MapCache {
         budget: Duration,
     ) -> bool {
         profiling::scope!("map tiles");
+        // The tiles a profile changed touches are made dirty by the Streams
+        // settings.
+        set_streams(&reg.streams);
         // Cut through at another height: every column read again.
         if style.cut != self.cut {
             self.cut = style.cut;

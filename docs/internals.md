@@ -259,3 +259,33 @@ Left to do, in order:
   clouds' wind (their drift), exposure.
 - **Undo** of keyframe edits, and a camera path drawn in the viewport
   and on the 2D map.
+
+## Streams
+
+The Streams tool paints a layer, `Tile::streams` (a profile's number, 0 for
+none), and nothing else: heights, terrains and water are never changed by
+it. `massif_core::streams::bake` makes the streams of a dimension on a copy:
+for each column of a stream, its depth from a chamfer distance to its banks
+(`cut × distance`, at most `max_depth`), its water under the lowest bank
+around (whole blocks, or eighths in `fluid_eighths`), lowered until none
+stands a block over a dry column beside it, its bed's terrain, and the
+marks (`stream_marks`: `BED`, `BANK`) that have `shapes` smooth its bed and
+banks with layers, slabs or stairs whatever the map's switch. The copy
+notes how far each column was lowered (`stream_cut`) and its terrain before
+(`stream_was`), so that blocks of 4 × 4 tiles baked one after the other
+agree where they overlap; a stream reaches at most `REACH` (24) blocks from
+its banks.
+
+- The export (`massif_anvil::export`) bakes the dimension exported on a
+  copy of the world when a profile is live; the map is left as it is.
+- The views draw a tile with `baked_excerpt`: the tile and its eight
+  neighbours copied (`Dimension::excerpt`) and baked. The app keeps the
+  tiles where a stream is painted (`streams_ui::track`, from the tiles made
+  dirty) so that other tiles are not read twice. A stroke marks the tiles
+  within `2 × REACH` of it dirty; a profile changed marks those around the
+  painted tiles.
+- Maps of 1.4 and 1.5 cut their streams into the land and noted the cut on
+  the map's own tiles: `streams::migrate`, when a file is read, adds the cut
+  back to the height, puts back the terrain and takes the stream's water
+  away (a lake's stays), then clears the notes. A stream whose profile was
+  deleted stays cut, as 1.5 left it.
