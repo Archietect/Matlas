@@ -131,6 +131,8 @@ public final class Bridge {
 	long handled;
 	/** The Undo presses less the Redo ones asked of Massif for this request ({@code history.json}). */
 	long back;
+	/** Set by {@link #step}, for the one {@link #receive} its diff arrives in: it may cross back into blocks already written for real (past the last Apply), which must then be written for real again, not previewed once more. */
+	private boolean historyMove;
 	/** Massif's height pack as last seen ({@code overworld.json}), and whether it is known yet. */
 	private String pack;
 	private boolean packKnown;
@@ -468,7 +470,11 @@ public final class Bridge {
 				return;
 			}
 			height(mc, of);
-			if (mode == Mode.PREVIEW) {
+			// An Undo/Redo past the last Apply reaches blocks already written for real, with nothing left in the preview
+			// to unwind: write it for real again, the same as Live, rather than opening a fresh, never-applied preview.
+			boolean applied = historyMove && preview.isEmpty() && previewBiomes.isEmpty();
+			historyMove = false;
+			if (mode == Mode.PREVIEW && !applied) {
 				if (!changes.isEmpty()) addPreview(mc, changes);
 			} else {
 				// Even with nothing to write: the server then knows the world has this send (see MassifServer.written).
@@ -599,6 +605,7 @@ public final class Bridge {
 		try {
 			link.history(request.seq(), back + by);
 			back += by;
+			historyMove = true;
 			say(mc, Component.translatable(by > 0 ? "massif.status.undo_asked" : "massif.status.redo_asked"));
 		} catch (IOException e) {
 			fail(e);
