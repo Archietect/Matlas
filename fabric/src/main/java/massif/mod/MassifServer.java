@@ -102,6 +102,8 @@ public final class MassifServer implements ModInitializer {
 		int sent;
 		/** What changes in the world goes to the player's Massif (the G screen's Sync switch). */
 		boolean sync;
+		/** The last of the player's Massif's sends written whole: what a chunk sent back to it then holds. */
+		long written;
 		final List<WorldBridge.Written> parts = new ArrayList<>();
 		CompletableFuture<?> queue = CompletableFuture.completedFuture(null);
 
@@ -352,6 +354,12 @@ public final class MassifServer implements ModInitializer {
 	private static int ticks;
 	/** Some player's Massif is kept in sync: only then are the changes of the world noted, block by block. */
 	private static boolean syncing;
+	/**
+	 * The world changing by itself (random and scheduled ticks: water flowing, kelp growing, leaves falling, see
+	 * {@code ServerLevelMixin}): not built by anyone, it is not sent to the Massifs kept in sync, which would take
+	 * their chunks in again for nothing, often around what they just sent.
+	 */
+	public static int natural;
 
 	private static void syncing() {
 		syncing = sessions.values().stream().anyMatch(s -> s.sync);
@@ -359,7 +367,7 @@ public final class MassifServer implements ModInitializer {
 
 	/** A block of a server's world changed (see {@code LevelChunkMixin}), or Massif wrote into the chunk. */
 	public static void touched(ServerLevel level, long chunk) {
-		if (!syncing || journal == null || !level.getServer().isSameThread()) return;
+		if (!syncing || journal == null || natural > 0 && writer == null || !level.getServer().isSameThread()) return;
 		changes.computeIfAbsent(level.dimension(), d -> new HashMap<>()).merge(chunk, writer != null ? writer : GAME, (a, b) -> a.equals(b) ? a : GAME);
 	}
 
@@ -368,6 +376,8 @@ public final class MassifServer implements ModInitializer {
 	 * kept in sync, as the world holds them now; but those only their own Massif changed, which it has already.
 	 */
 	private static void heartbeat(MinecraftServer server) {
+		// No tick runs now: a tick cut short by an error does not leave the world's changes ignored.
+		natural = 0;
 		if (++ticks % BEAT != 0 || changes.isEmpty()) return;
 		Map<ResourceKey<Level>, Map<Long, UUID>> changed = new HashMap<>(changes);
 		changes.clear();
@@ -388,6 +398,7 @@ public final class MassifServer implements ModInitializer {
 				}
 				CompoundTag m = Net.op("synced");
 				m.putLong("seq", s.seq);
+				m.putLong("n", s.written);
 				m.putLongArray("at", at.stream().mapToLong(Long::longValue).toArray());
 				m.put("chunks", list);
 				Net.send(p, m);
@@ -447,6 +458,12 @@ public final class MassifServer implements ModInitializer {
 		long[] where = Arrays.copyOf(at, kept);
 		BlockState[] what = Arrays.copyOf(to, kept);
 		boolean first = m.getBooleanOr("first", true), more = m.getBooleanOr("more", false);
+		long send = m.getLongOr("n", 0);
+		if (first && !more && where.length == 0 && biomes.isEmpty()) {
+			// A send that changed nothing here: the world has it all the same, once the writes before it are in.
+			after(p, () -> s.written = Math.max(s.written, send));
+			return;
+		}
 		long[] took = {0};
 		// After the player's writes before it, once its chunks are loaded.
 		s.queue = s.queue.thenComposeAsync(v -> load(level, where, biomes.keySet()), server).thenComposeAsync(v -> {
@@ -465,6 +482,7 @@ public final class MassifServer implements ModInitializer {
 			LOG.info("Massif: {} blocks of {}'s written in {} ms of the server's", where.length, p.getPlainTextName(), took[0] / 1_000_000);
 			flash(level, where, journal.member(p.getUUID(), p.getPlainTextName()).color);
 			if (more) return;
+			s.written = Math.max(s.written, send);
 			Journal.Entry e = commit(p);
 			if (e != null) state(p, e.chunks == 0 ? Component.translatable("massif.status.written", e.blocks) : Component.translatable("massif.status.written_biomes", e.blocks, e.chunks));
 		}, server).exceptionally(error -> {

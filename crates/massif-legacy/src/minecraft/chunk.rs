@@ -195,6 +195,18 @@ pub fn finished(status: &str) -> bool {
     !matches!(s, "empty" | "structure_starts" | "structure_references" | "biomes" | "noise" | "surface" | "carvers" | "liquid_carvers" | "carved" | "base")
 }
 
+/// The last of Massif's sends a chunk holds all of, as the game wrote it into
+/// the land Massif follows (`MassifSend`, see the Fabric mod's
+/// `Bridge.synced`); `None` when the chunk does not say.
+pub fn massif_send(nbt: &[u8]) -> Option<u64> {
+    #[derive(Deserialize)]
+    struct Stamp {
+        #[serde(rename = "MassifSend")]
+        send: Option<i64>,
+    }
+    fastnbt::from_bytes::<Stamp>(nbt).ok()?.send.and_then(|s| u64::try_from(s).ok())
+}
+
 /// What went wrong reading a chunk.
 #[derive(Debug)]
 pub enum ChunkError {
@@ -475,5 +487,10 @@ mod tests {
         assert_eq!(d.states, ["minecraft:stone", "minecraft:glow_lichen[up=true,waterlogged=false]"]);
         let blocks = d.section(0).unwrap();
         assert_eq!((blocks.get(0), blocks.get(1)), (1, 0));
+        // The game's chunks say nothing of Massif's sends; those it syncs to Massif do.
+        assert_eq!(massif_send(&nbt), None);
+        let Value::Compound(mut stamped) = root else { unreachable!() };
+        stamped.insert("MassifSend".into(), Value::Long(7));
+        assert_eq!(massif_send(&fastnbt::to_bytes(&Value::Compound(stamped)).unwrap()), Some(7));
     }
 }

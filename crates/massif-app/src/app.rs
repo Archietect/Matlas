@@ -4593,14 +4593,15 @@ impl MassifApp {
                         continue;
                     };
                     sync.done(Some(&s));
-                    let tiles = s.apply(&mut self.doc.world);
+                    let link = self.game_link.as_ref().filter(|_| linked);
+                    let (tiles, taken) = s.apply(&mut self.doc.world, |c| link.map_or(0, |l| l.sent_to(c)));
                     if tiles == 0 {
                         continue;
                     }
                     self.doc.mark_changed();
                     if let Some(link) = self.game_link.as_mut().filter(|_| linked) {
                         link.sent = Some((self.doc.generation, self.doc.revision));
-                        link.synced(self.doc.world.snapshot());
+                        link.synced(self.doc.world.snapshot(), &taken);
                     }
                     self.say(ctx, trn!("{n} tile synced from Minecraft", "{n} tiles synced from Minecraft", n = tiles), false, None);
                 }

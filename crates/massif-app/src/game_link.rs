@@ -29,7 +29,7 @@ use massif_core::versions::SavePoint;
 use massif_core::world::{DimensionKind, World};
 use massif_legacy::minecraft::{Above, McWorld, Options};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -65,6 +65,10 @@ struct Told<'a> {
     /// The chunks to compare, `[x0, z0, x1, z1]` inclusive each; `None`:
     /// all those of the area.
     chunks: Option<&'a [[i32; 4]]>,
+    /// The chunks taken from the game since the last send (see
+    /// `game_sync`): compared from then on with the land as taken in, in
+    /// `base` when compared, no longer with what they were sent before.
+    rebased: &'a [(i32, i32)],
 }
 
 /// The chunks of a tile, a side.
@@ -109,6 +113,7 @@ pub struct ToSend {
     last: World,
     imported: World,
     known: HashSet<(i32, i32)>,
+    rebased: Vec<(i32, i32)>,
     options: ExportOptions,
 }
 
@@ -132,7 +137,7 @@ impl ToSend {
     /// imported of the chunks the game compares for the first time; then
     /// tells the game.
     pub fn run(self, progress: &Progress) -> Result<Sent, String> {
-        let ToSend { seq, n, dir, map, last, imported, known, options } = self;
+        let ToSend { seq, n, dir, map, last, imported, known, rebased, options } = self;
         let changed = changed(&last, &map, options.dimension);
         let mut done = Sent { seq, n, map, stats: None, compared: Vec::new() };
         if changed.as_ref().is_some_and(BTreeSet::is_empty) {
@@ -173,7 +178,7 @@ impl ToSend {
                 Err(ExportError::Empty) => false,
                 Err(e) => return Err(tr!("Export failed: {e}", e)),
             };
-        let told = Told { seq, n, base: based.then_some(base.as_path()), sent: &sent, chunks: rects.as_deref() };
+        let told = Told { seq, n, base: based.then_some(base.as_path()), sent: &sent, chunks: rects.as_deref(), rebased: &rebased };
         let json = serde_json::to_vec_pretty(&told).map_err(|e| e.to_string())?;
         massif_core::atomic::write(&sent.join("send.json"), &json, false).map_err(|e| massif_core::atomic::describe(&e, &sent))?;
         massif_core::atomic::write(&dir.join("sent.json"), &json, false).map_err(|e| massif_core::atomic::describe(&e, &dir))?;
@@ -270,8 +275,12 @@ pub struct Link {
     imported: Option<World>,
     /// The map as last sent: what changed since goes with the next send.
     last: Option<World>,
-    /// The chunks the game compared already.
-    known: HashSet<(i32, i32)>,
+    /// The chunks the game compared already, each with the last send that
+    /// compared it.
+    known: HashMap<(i32, i32), u64>,
+    /// The chunks taken from the game since the last send told (see
+    /// [`Told::rebased`]).
+    rebased: BTreeSet<(i32, i32)>,
 }
 
 /// The game's Undo and Redo, in `history.json`: how many steps back they
@@ -286,7 +295,7 @@ struct History {
 impl Link {
     pub fn new(file: PathBuf, request: Request) -> Link {
         let modified = std::fs::metadata(&file).and_then(|m| m.modified()).ok();
-        let mut link = Link { file, request, modified, checked: Instant::now(), sends: 0, sent: None, importing: false, sending: false, seen: None, shown: None, back: (0, None), imported: None, last: None, known: HashSet::new() };
+        let mut link = Link { file, request, modified, checked: Instant::now(), sends: 0, sent: None, importing: false, sending: false, seen: None, shown: None, back: (0, None), imported: None, last: None, known: HashMap::new(), rebased: BTreeSet::new() };
         // Asked of a Massif before, opened again on the same request: done
         // then, and its sends go on after those it made.
         link.history_steps();
@@ -301,20 +310,33 @@ impl Link {
         self.last = Some(map.clone());
         self.imported = Some(map);
         self.known.clear();
+        self.rebased.clear();
     }
 
-    /// The map with what changed in the game come in (see `game_sync`),
-    /// everything before sent: the game has it all, so nothing of it is
-    /// sent back, and the chunks met for the first time are compared with
-    /// it.
-    pub fn synced(&mut self, map: World) {
+    /// The map with the chunks `taken` from the game come in (see
+    /// `game_sync`), everything before sent: the game has it all, so
+    /// nothing of it is sent back, and the chunks met for the first time,
+    /// and those taken, are compared with it. Compared with what was sent
+    /// before, a chunk taken would send back what its import and export
+    /// round off, over what the game built.
+    pub fn synced(&mut self, map: World, taken: &[(i32, i32)]) {
         self.last = Some(map.clone());
         self.imported = Some(map);
+        for c in taken {
+            self.known.remove(c);
+            self.rebased.insert(*c);
+        }
+    }
+
+    /// The last send that compared chunk `c`; 0 for none: what the game
+    /// writes of it before it had that send is older than the map.
+    pub fn sent_to(&self, c: (i32, i32)) -> u64 {
+        self.known.get(&c).copied().unwrap_or(0)
     }
 
     /// The next send, of the map as it is now, once its land is imported.
     pub fn send(&self, map: World, options: ExportOptions) -> Option<ToSend> {
-        Some(ToSend { seq: self.request.seq, n: self.sends + 1, dir: self.dir().to_owned(), last: self.last.clone()?, imported: self.imported.clone()?, known: self.known.clone(), map, options })
+        Some(ToSend { seq: self.request.seq, n: self.sends + 1, dir: self.dir().to_owned(), last: self.last.clone()?, imported: self.imported.clone()?, known: self.known.keys().copied().collect(), rebased: self.rebased.iter().copied().collect(), map, options })
     }
 
     /// A send made: the next is of what changes since.
@@ -324,8 +346,10 @@ impl Link {
         }
         if sent.stats.is_some() {
             self.sends = sent.n;
+            // Told: no sync comes in while a send is made, so these are the ones it named.
+            self.rebased.clear();
         }
-        self.known.extend(sent.compared);
+        self.known.extend(sent.compared.into_iter().map(|c| (c, sent.n)));
         self.last = Some(sent.map);
     }
 
@@ -494,6 +518,19 @@ mod tests {
         let told = read(&dir.join("sent.json"));
         assert_eq!(told["n"], 2);
         assert!(told["base"].is_null());
+        assert_eq!(told["rebased"], serde_json::json!([]));
+        // A chunk of it synced from the game: compared again from the land as taken in, which the next send names.
+        assert_eq!(link.sent_to((x, z)), 2);
+        link.synced(map.snapshot(), &[(x, z)]);
+        assert_eq!(link.sent_to((x, z)), 0, "what the game writes of it from then on is newer than the map");
+        raise(&mut map, 92.0);
+        link.done(link.send(map.snapshot(), options.clone()).unwrap().run(&Progress::default()).unwrap());
+        let told = read(&dir.join("sent.json"));
+        assert_eq!((told["n"].as_u64(), &told["rebased"]), (Some(3), &serde_json::json!([[x, z]])));
+        assert!(!told["base"].is_null(), "the chunk synced compared with the land as taken in");
+        raise(&mut map, 93.0);
+        link.done(link.send(map.snapshot(), options.clone()).unwrap().run(&Progress::default()).unwrap());
+        assert_eq!(read(&dir.join("sent.json"))["rebased"], serde_json::json!([]), "named once");
         // The map's settings changed: all of it sent, compared in full.
         map.meta.sea_level += 1;
         link.done(link.send(map.snapshot(), options).unwrap().run(&Progress::default()).unwrap());

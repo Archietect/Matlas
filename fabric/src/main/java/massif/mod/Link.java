@@ -26,9 +26,10 @@ final class Link {
 	/**
 	 * A change of Massif's map, exported to {@code sent}: {@code base} holds the land as imported of the chunks the game
 	 * meets for the first time (null when there are none), and {@code chunks} the boxes of chunks to compare,
-	 * {@code [x0, z0, x1, z1]} inclusive each (null: all of the area).
+	 * {@code [x0, z0, x1, z1]} inclusive each (null: all of the area). {@code rebased}, {@code [x, z]} each: the chunks
+	 * Massif took from the world since its last send, compared from then on with its land as taken in ({@code base}).
 	 */
-	record Sent(long seq, long n, Path base, Path sent, int[][] chunks) {}
+	record Sent(long seq, long n, Path base, Path sent, int[][] chunks, int[][] rebased) {}
 
 	/**
 	 * Where Massif looks, in blocks: its eye (above the middle of its 2D map, or a 3D view's camera), the point it
@@ -75,8 +76,8 @@ final class Link {
 		if (!Files.isRegularFile(file)) return null;
 		try {
 			JsonObject o = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-			JsonElement base = o.get("base"), chunks = o.get("chunks");
-			return new Sent(o.get("seq").getAsLong(), o.get("n").getAsLong(), base == null || base.isJsonNull() ? null : Path.of(base.getAsString()), Path.of(o.get("sent").getAsString()), chunks == null || chunks.isJsonNull() ? null : GSON.fromJson(chunks, int[][].class));
+			JsonElement base = o.get("base"), chunks = o.get("chunks"), rebased = o.get("rebased");
+			return new Sent(o.get("seq").getAsLong(), o.get("n").getAsLong(), base == null || base.isJsonNull() ? null : Path.of(base.getAsString()), Path.of(o.get("sent").getAsString()), chunks == null || chunks.isJsonNull() ? null : GSON.fromJson(chunks, int[][].class), rebased == null || rebased.isJsonNull() ? new int[0][] : GSON.fromJson(rebased, int[][].class));
 		} catch (IOException | RuntimeException e) {
 			return null;
 		}

@@ -80,6 +80,12 @@ final class Diff {
 	Changes next(Link.Sent sent) throws IOException {
 		LongArrays out = new LongArrays();
 		Map<Long, Map<Integer, Tag>> biomes = new HashMap<>();
+		// Taken in by Massif as the world has them: what it sent before no longer says what changed.
+		for (int[] c : sent.rebased()) {
+			if (c.length != 2) continue;
+			known.remove(ChunkPos.pack(c[0], c[1]));
+			latest.remove(ChunkPos.pack(c[0], c[1]));
+		}
 		try (RegionFileStorage to = storage(sent.sent()); RegionFileStorage from = sent.base() == null ? null : storage(sent.base())) {
 			for (long key : chunks(sent.chunks())) {
 				ChunkPos pos = ChunkPos.unpack(key);

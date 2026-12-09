@@ -3,7 +3,10 @@
 //! hand. Every two seconds Massif reads the table of times at the head of
 //! the world's region files (when each chunk was last written); the tiles
 //! of the chunks written since are imported again, with the map's own
-//! blocks and layers, and put in place of the map's, nothing else touched.
+//! blocks and layers, and those chunks put in place of the map's, nothing
+//! else touched: the rest of a tile is the map's own, which may be newer
+//! than what the world followed holds of it (the game's land, which Massif's
+//! sends never come back into).
 //!
 //! Two ways in: **Keep in sync with the world** in File ▸ Import Minecraft
 //! World (the world's own region files, as the game saves them), and the
@@ -15,10 +18,11 @@
 use massif_core::TilePos;
 use massif_core::level::Blob;
 use massif_core::registry::Registry;
+use massif_core::tile::Tile as Columns;
 use massif_core::voxel::{ChunkPos, VoxelChunk};
 use massif_core::world::World;
 use massif_legacy::minecraft::{McWorld, Options, RegionFile, region};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -29,11 +33,17 @@ pub const EVERY: Duration = Duration::from_secs(2);
 /// The chunks of a tile, a side.
 const TILE_CHUNKS: i32 = massif_core::TILE_SIZE / 16;
 
+fn tile_of((x, z): (i32, i32)) -> TilePos {
+    TilePos::new(x.div_euclid(TILE_CHUNKS), z.div_euclid(TILE_CHUNKS))
+}
+
 /// Chunks' times by region file: when each was last written.
 type Times = HashMap<PathBuf, Box<[u32; 1024]>>;
 
-/// A tile imported again: its land (`None`: gone) and its sculpted chunks.
-type Tile = (TilePos, Option<Blob>, Vec<(ChunkPos, Arc<VoxelChunk>)>);
+/// A tile imported again: its land (`None`: gone), its sculpted chunks, and
+/// the chunks of it the world wrote, each with the last of Massif's sends it
+/// holds when the game says so (see [`massif_legacy::minecraft::chunk::massif_send`]).
+type Tile = (TilePos, Option<Blob>, Vec<(ChunkPos, Arc<VoxelChunk>)>, Vec<((i32, i32), Option<u64>)>);
 
 /// A world the map follows.
 pub struct WorldSync {
@@ -48,11 +58,12 @@ pub struct WorldSync {
     pub busy: bool,
 }
 
-/// The tiles to import again, away from the frames.
+/// The tiles to import again, away from the frames, for the chunks written.
 pub struct Resync {
     world: McWorld,
     opts: Options,
     tiles: BTreeSet<TilePos>,
+    written: Vec<(i32, i32)>,
     times: Times,
 }
 
@@ -119,12 +130,12 @@ impl WorldSync {
             self.times = times;
             return None;
         }
-        let tiles = written.iter().map(|&(x, z)| TilePos::new(x.div_euclid(TILE_CHUNKS), z.div_euclid(TILE_CHUNKS))).collect();
+        let tiles = written.iter().map(|&c| tile_of(c)).collect();
         let mut world = self.world.clone();
         if let Some(d) = world.dimensions.iter_mut().find(|d| d.kind == self.opts.dimension) {
             d.regions = self.regions();
         }
-        Some(Resync { world, opts: self.opts.clone(), tiles, times })
+        Some(Resync { world, opts: self.opts.clone(), tiles, written, times })
     }
 
     /// The area grown to `area` (the game's Whole world asked again, with
@@ -160,7 +171,15 @@ impl Resync {
     /// tried again at the next beat.
     pub fn run(self, mut registry: Registry, generation: u64) -> Result<Option<Synced>, String> {
         let mut tiles = Vec::new();
+        let regions = self.world.dimension(self.opts.dimension).map_or(&[][..], |d| &d.regions[..]);
+        let mut open: HashMap<(i32, i32), Option<region::Region>> = HashMap::new();
         for pos in &self.tiles {
+            // shortcut: a chunk that cannot be read says no send, and comes in; read it with the import if a damaged copy matters.
+            let written: Vec<((i32, i32), Option<u64>)> = self.written.iter().filter(|&&c| tile_of(c) == *pos).map(|&(x, z)| {
+                let r = open.entry((x.div_euclid(32), z.div_euclid(32))).or_insert_with_key(|&(rx, rz)| regions.iter().find(|f| (f.x, f.z) == (rx, rz)).and_then(|f| region::Region::open(f).ok()));
+                let nbt = r.as_ref().and_then(|r| r.chunk(x.rem_euclid(32) as usize, z.rem_euclid(32) as usize).ok().flatten());
+                ((x, z), nbt.and_then(|n| massif_legacy::minecraft::chunk::massif_send(&n)))
+            }).collect();
             let mut area = [pos.x * TILE_CHUNKS, pos.z * TILE_CHUNKS, (pos.x + 1) * TILE_CHUNKS - 1, (pos.z + 1) * TILE_CHUNKS - 1];
             if let Some([x0, z0, x1, z1]) = self.opts.area {
                 area = [area[0].max(x0), area[1].max(z0), area[2].min(x1), area[3].min(z1)];
@@ -170,7 +189,7 @@ impl Resync {
                 Ok(done) => done,
                 // Nothing left there: the tile goes.
                 Err(massif_legacy::ImportError::Unsupported(_)) => {
-                    tiles.push((*pos, None, Vec::new()));
+                    tiles.push((*pos, None, Vec::new(), written));
                     continue;
                 }
                 Err(e) => return Err(e.to_string()),
@@ -181,7 +200,7 @@ impl Resync {
             let Some(dim) = world.dims.first_mut() else { continue };
             let blob = dim.ground_mut().blob(*pos);
             let voxels = dim.voxels.in_tile(*pos).map(|(p, _)| p).collect::<Vec<_>>().into_iter().filter_map(|p| Some((p, dim.voxels.get_shared(p)?))).collect();
-            tiles.push((*pos, blob, voxels));
+            tiles.push((*pos, blob, voxels, written));
             registry = world.registry;
         }
         Ok(Some(Synced { generation, kind: self.opts.dimension, registry, tiles, times: self.times }))
@@ -189,45 +208,78 @@ impl Resync {
 }
 
 impl Synced {
-    /// Puts the tiles in the map's dimension of the world's, in place of its own,
-    /// with the blocks and layers the import added. Not a step to undo:
+    /// Puts the chunks the world wrote in the map's dimension of the
+    /// world's, in place of its own, with the blocks and layers the import
+    /// added; a tile the map has not (or the world no longer) comes in
+    /// whole. Not those the game wrote before it had all Massif sent them
+    /// (`sent`: the last send that compared a chunk, 0 for none), which
+    /// would take back what was made in Massif since. Not a step to undo:
     /// the world changed, not the map, and undoing what was made in Massif
     /// does not take back what the players built.
     // shortcut: an undo of a change of the map's settings made before a sync gives back a registry without what the sync added; keep the registry out of the settings' steps if syncs and settings meet.
-    /// Returns the tiles that changed: a chunk the game sent again as it was
-    /// (its state alone changed, or it was only loaded) changes none.
-    pub fn apply(self, map: &mut World) -> usize {
-        let Some(d) = map.dims.iter_mut().find(|d| d.kind == self.kind) else { return 0 };
-        let mut changed = 0;
-        for (pos, blob, voxels) in self.tiles {
-            let same = d.ground_mut().blob(pos) == blob && {
-                let mut had: Vec<(ChunkPos, &VoxelChunk)> = d.voxels.in_tile(pos).collect();
-                had.sort_by_key(|(p, _)| *p);
-                let mut now: Vec<(ChunkPos, &VoxelChunk)> = voxels.iter().map(|(p, v)| (*p, &**v)).collect();
-                now.sort_by_key(|(p, _)| *p);
-                had == now
+    /// Returns the tiles that changed, and the chunks taken in them: a chunk
+    /// the game sent again as it was (its state alone changed, or it was
+    /// only loaded) changes none.
+    pub fn apply(self, map: &mut World, sent: impl Fn((i32, i32)) -> u64) -> (usize, Vec<(i32, i32)>) {
+        let Some(d) = map.dims.iter_mut().find(|d| d.kind == self.kind) else { return (0, Vec::new()) };
+        let (mut changed, mut taken) = (0, Vec::new());
+        for (pos, blob, voxels, written) in self.tiles {
+            let take: HashSet<(i32, i32)> = written.into_iter().filter(|&(c, stamp)| stamp.is_none_or(|s| s >= sent(c))).map(|(c, _)| c).collect();
+            if take.is_empty() {
+                continue;
+            }
+            let had = d.ground_mut().blob(pos);
+            let whole = had.is_none() || blob.is_none();
+            let ours = |p: &ChunkPos| whole || take.contains(&(p.x, p.z));
+            // The map's tile with the chunks taken: the rest of it may hold what Massif sent since the world followed had it.
+            let spliced = match (&had, &blob) {
+                (Some(had), Some(blob)) => {
+                    let (Ok(mut was), Ok(from)) = (Columns::decode(had), Columns::decode(blob)) else { continue };
+                    was.compact();
+                    let mut tile = was.clone();
+                    for &(cx, cz) in &take {
+                        for z in cz * 16..cz * 16 + 16 {
+                            for x in cx * 16..cx * 16 + 16 {
+                                tile.take_column(&from, massif_core::coords::local_index(x, z));
+                            }
+                        }
+                    }
+                    tile.compact();
+                    Some((tile != was).then(|| Blob::from(tile.encode())))
+                }
+                _ => None,
             };
-            if same {
+            let land = match &spliced {
+                Some(new) => new.is_some(),
+                None => had != blob,
+            };
+            let mut were: Vec<(ChunkPos, &VoxelChunk)> = d.voxels.in_tile(pos).filter(|(p, _)| ours(p)).collect();
+            were.sort_by_key(|(p, _)| *p);
+            let mut now: Vec<(ChunkPos, &VoxelChunk)> = voxels.iter().filter(|(p, _)| ours(p)).map(|(p, v)| (*p, &**v)).collect();
+            now.sort_by_key(|(p, _)| *p);
+            if !land && were == now {
                 continue;
             }
             changed += 1;
-            match blob {
-                Some(blob) => d.ground_mut().insert_blob(pos, blob),
-                None => {
+            match (spliced, blob) {
+                (Some(Some(new)), _) | (None, Some(new)) => d.ground_mut().insert_blob(pos, new),
+                (Some(None), _) => {}
+                (None, None) => {
                     d.ground_mut().remove(pos);
                 }
             }
-            for p in d.voxels.in_tile(pos).map(|(p, _)| p).collect::<Vec<_>>() {
+            for p in d.voxels.in_tile(pos).map(|(p, _)| p).filter(ours).collect::<Vec<_>>() {
                 d.voxels.remove(p);
             }
-            for (p, v) in voxels {
+            for (p, v) in voxels.into_iter().filter(|(p, _)| ours(p)) {
                 d.voxels.insert(p, v);
             }
+            taken.extend(take);
         }
         if changed > 0 {
             map.registry = self.registry;
         }
-        changed
+        (changed, taken)
     }
 }
 
@@ -271,25 +323,29 @@ mod tests {
         let at = |p: TilePos| (p.x * 128 + 64, p.z * 128 + 64);
         let height = |w: &World, p: TilePos| height_at(&w.dims[0], 0, at(p).0, at(p).1, Surface::Top).map(massif_core::compose::block_top);
         let kept_before = height(&imported, kept);
+        // The world's region files, from the export `from` if given, with the times of the chunks `which` moved on by `by`.
+        let rewrite = |from: Option<&std::path::Path>, which: &dyn Fn((i32, i32)) -> bool, by: u32| {
+            for r in region::region_files(&a.join("region")) {
+                let old = std::fs::read(&r.path).unwrap();
+                let mut bytes = from.map_or_else(|| old.clone(), |f| std::fs::read(f.join("region").join(r.path.file_name().unwrap())).unwrap());
+                for i in 0..1024 {
+                    let t = u32::from_be_bytes(old[4096 + i * 4..4100 + i * 4].try_into().unwrap());
+                    let t = if t != 0 && which((r.x * 32 + (i % 32) as i32, r.z * 32 + (i / 32) as i32)) { t + by } else { t };
+                    bytes[4096 + i * 4..4100 + i * 4].copy_from_slice(&t.to_be_bytes());
+                }
+                std::fs::write(&r.path, bytes).unwrap();
+            }
+        };
         (0..massif_core::TILE_AREA).for_each(|i| map.dims[0].ground_mut().tile_mut(raised).unwrap().top.set(i, 90.0));
         massif_anvil::export(&map.snapshot(), &b, &ExportOptions::default(), &Progress::default()).unwrap();
-        for r in region::region_files(&a.join("region")) {
-            let old = region::times(&r.path).unwrap();
-            let mut bytes = std::fs::read(b.join("region").join(r.path.file_name().unwrap())).unwrap();
-            for (i, t) in old.iter().enumerate() {
-                let (x, z) = (r.x * 32 + (i % 32) as i32, r.z * 32 + (i / 32) as i32);
-                let t = if TilePos::new(x.div_euclid(TILE_CHUNKS), z.div_euclid(TILE_CHUNKS)) == raised { t + 10 } else { *t };
-                bytes[4096 + i * 4..4100 + i * 4].copy_from_slice(&t.to_be_bytes());
-            }
-            std::fs::write(&r.path, bytes).unwrap();
-        }
+        rewrite(Some(&b), &|c| tile_of(c) == raised, 10);
         sync.checked -= EVERY;
         let resync = sync.poll().expect("the tile written");
         assert_eq!(resync.tiles, BTreeSet::from([raised]));
         let synced = resync.run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
         sync.done(Some(&synced));
         let (terrains, covers) = (imported.registry.terrains.len(), imported.registry.covers.len());
-        assert_eq!(synced.apply(&mut imported), 1);
+        assert_eq!(synced.apply(&mut imported, |_| 0).0, 1);
         // Its terrains, its covers and the blocks of its trees taken again, not made anew.
         assert_eq!((imported.registry.terrains.len(), imported.registry.covers.len()), (terrains, covers));
         let now = height(&imported, raised).unwrap();
@@ -299,22 +355,46 @@ mod tests {
         assert!(sync.poll().is_none(), "taken in");
 
         // The raised tile's chunks saved again as they are, as the game does with chunks it only loaded: read, and nothing changed.
-        for r in region::region_files(&a.join("region")) {
-            let mut bytes = std::fs::read(&r.path).unwrap();
-            for i in 0..1024 {
-                let (x, z) = (r.x * 32 + (i % 32) as i32, r.z * 32 + (i / 32) as i32);
-                let t = u32::from_be_bytes(bytes[4096 + i * 4..4100 + i * 4].try_into().unwrap());
-                if t != 0 && TilePos::new(x.div_euclid(TILE_CHUNKS), z.div_euclid(TILE_CHUNKS)) == raised {
-                    bytes[4096 + i * 4..4100 + i * 4].copy_from_slice(&(t + 20).to_be_bytes());
-                }
-            }
-            std::fs::write(&r.path, bytes).unwrap();
-        }
+        rewrite(None, &|c| tile_of(c) == raised, 20);
         sync.checked -= EVERY;
         let resync = sync.poll().expect("the tile saved again");
         assert_eq!(resync.tiles, BTreeSet::from([raised]));
         let synced = resync.run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
-        assert_eq!(synced.apply(&mut imported), 0, "a tile saved as it was changes nothing");
+        sync.done(Some(&synced));
+        assert_eq!(synced.apply(&mut imported, |_| 0).0, 0, "a tile saved as it was changes nothing");
+
+        // A stroke in Massif on a chunk of the kept tile, which the world followed has not (Massif's sends never come
+        // back into it); then the world writes another chunk of that tile: that chunk comes in, the stroke stays.
+        let (stroke, built) = ((kept.x * TILE_CHUNKS, kept.z * TILE_CHUNKS), (kept.x * TILE_CHUNKS + 2, kept.z * TILE_CHUNKS));
+        let set = |t: &mut massif_core::tile::Tile, (cx, cz): (i32, i32), h: f32| (cz * 16..cz * 16 + 16).for_each(|z| (cx * 16..cx * 16 + 16).for_each(|x| t.top.set(massif_core::coords::local_index(x, z), h)));
+        let height_in = |w: &World, (cx, cz): (i32, i32)| height_at(&w.dims[0], 0, cx * 16 + 8, cz * 16 + 8, Surface::Top).map(massif_core::compose::block_top);
+        set(imported.dims[0].ground_mut().tile_mut(kept).unwrap(), stroke, 120.0);
+        set(map.dims[0].ground_mut().tile_mut(kept).unwrap(), built, 100.0);
+        let c = tmp("c");
+        massif_anvil::export(&map.snapshot(), &c, &ExportOptions::default(), &Progress::default()).unwrap();
+        rewrite(Some(&c), &|at| at == built, 30);
+        sync.checked -= EVERY;
+        let synced = sync.poll().expect("the chunk written").run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
+        sync.done(Some(&synced));
+        assert_eq!(synced.apply(&mut imported, |_| 0), (1, vec![built]));
+        let now = height_in(&imported, built).unwrap();
+        assert!((99..=101).contains(&now), "the chunk built is at {now}");
+        assert!(matches!(height_in(&imported, stroke), Some(119..=121)), "the stroke made in Massif stays");
+        assert_eq!(height(&imported, kept), kept_before);
+
+        // Massif strokes the built chunk again and sends it (its third send), and the world writes that chunk as it had it
+        // before the send came: not taken, the stroke would go. Written once the game has the send, it comes in.
+        set(imported.dims[0].ground_mut().tile_mut(kept).unwrap(), built, 50.0);
+        rewrite(None, &|at| at == built, 40);
+        for (said, taken) in [(2, 0), (3, 1)] {
+            sync.checked -= EVERY;
+            let mut synced = sync.poll().expect("the chunk written").run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
+            synced.tiles.iter_mut().flat_map(|t| t.3.iter_mut()).for_each(|w| w.1 = Some(said));
+            sync.done(None);
+            assert_eq!(synced.apply(&mut imported, |_| 3).0, taken, "written with send {said} in");
+        }
+        let now = height_in(&imported, built).unwrap();
+        assert!((99..=101).contains(&now), "the chunk built is at {now}");
 
         // Followed on the raised tile alone, then on all four, as when the
         // game's Whole world adds chunks: the three added come in, though
@@ -327,6 +407,6 @@ mod tests {
         part.checked -= EVERY;
         let added = part.poll().expect("the chunks added");
         assert_eq!(added.tiles, positions.iter().copied().filter(|&p| p != raised).collect());
-        let _ = (std::fs::remove_dir_all(&a), std::fs::remove_dir_all(&b));
+        let _ = (std::fs::remove_dir_all(&a), std::fs::remove_dir_all(&b), std::fs::remove_dir_all(&c));
     }
 }

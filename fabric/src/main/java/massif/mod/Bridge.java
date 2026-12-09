@@ -328,10 +328,16 @@ public final class Bridge {
 		if (request == null || request.seq() != seq || !sync) return;
 		long[] at = m.getLongArray("at").orElse(new long[0]);
 		ListTag chunks = m.getListOrEmpty("chunks");
+		// The last of Massif's sends the world had whole then: Massif leaves out a chunk older than what it sent it since.
+		long upTo = m.getLongOr("n", -1);
 		Path region = DimensionType.getStorageFolder(dimension, Path.of(request.world())).resolve("region");
 		CompletableFuture.runAsync(() -> {
 			try (RegionFileStorage storage = new RegionFileStorage(new RegionStorageInfo("massif", dimension, "chunk"), region, false)) {
-				for (int k = 0; k < chunks.size() && k < at.length; k++) storage.write(ChunkPos.unpack(at[k]), chunks.getCompoundOrEmpty(k));
+				for (int k = 0; k < chunks.size() && k < at.length; k++) {
+					CompoundTag chunk = chunks.getCompoundOrEmpty(k);
+					if (upTo >= 0) chunk.putLong("MassifSend", upTo);
+					storage.write(ChunkPos.unpack(at[k]), chunk);
+				}
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
 			}
@@ -459,14 +465,17 @@ public final class Bridge {
 				return;
 			}
 			height(mc, of);
-			if (changes.isEmpty()) return;
-			if (mode == Mode.PREVIEW) addPreview(mc, changes);
-			else send(changes);
+			if (mode == Mode.PREVIEW) {
+				if (!changes.isEmpty()) addPreview(mc, changes);
+			} else {
+				// Even with nothing to write: the server then knows the world has this send (see MassifServer.written).
+				send(changes, of.n());
+			}
 		}, mc);
 	}
 
-	/** A change for the server to write and log, in parts of {@link #PART} blocks that it logs as one. */
-	private void send(Diff.Changes c) {
+	/** A change for the server to write and log, in parts of {@link #PART} blocks that it logs as one: Massif's sends up to {@code upTo} once written. */
+	private void send(Diff.Changes c, long upTo) {
 		int n = c.blocks(), parts = Math.max(1, (n + PART - 1) / PART);
 		for (int i = 0; i < parts; i++) {
 			int from = i * PART, to = Math.min(n, from + PART);
@@ -474,6 +483,7 @@ public final class Bridge {
 			for (int k = from; k < to; k++) states[k - from] = Block.getId(c.state()[k]);
 			CompoundTag m = Net.op("write");
 			m.putLong("seq", request.seq());
+			m.putLong("n", upTo);
 			m.putBoolean("first", i == 0);
 			m.putBoolean("more", i < parts - 1);
 			m.putLongArray("pos", Arrays.copyOfRange(c.pos(), from, to));
@@ -526,7 +536,7 @@ public final class Bridge {
 			pos[k] = e.getKey();
 			state[k++] = e.getValue();
 		}
-		send(new Diff.Changes(pos, state, new HashMap<>(previewBiomes)));
+		send(new Diff.Changes(pos, state, new HashMap<>(previewBiomes)), handled);
 		preview.clear();
 		under.clear();
 		previewBiomes.clear();

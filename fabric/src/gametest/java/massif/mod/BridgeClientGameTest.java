@@ -200,9 +200,24 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 			try (RegionFileStorage storage = new RegionFileStorage(new RegionStorageInfo("test", Level.OVERWORLD, "chunk"), region.getParent(), false)) {
 				CompoundTag chunk = storage.read(new ChunkPos(placed.getX() >> 4, placed.getZ() >> 4));
 				if (chunk == null || !chunk.toString().contains("minecraft:emerald_block")) throw new AssertionError("the chunk synced has no emerald");
+				// It says the last of Massif's sends the world had whole: Massif leaves out a chunk older than what it sent it.
+				long handled = ctx.computeOnClient(mc -> Bridge.current.handled);
+				if (chunk.getLongOr("MassifSend", -1) != handled) throw new AssertionError("the chunk synced says send " + chunk.getLongOr("MassifSend", -1) + ", not " + handled);
 			} catch (IOException e) {
 				throw new AssertionError(e);
 			}
+			// The world changing by itself (lava running down, in its scheduled ticks) is not sent: the lava poured is, once.
+			BlockPos lava = new BlockPos(((foot.getX() - 36) & ~15) + 8, foot.getY() + 30, ((foot.getZ() - 36) & ~15) + 8);
+			Path lavaRegion = region.resolveSibling("r." + (lava.getX() >> 9) + "." + (lava.getZ() >> 9) + ".mca");
+			int lavaSlot = ((lava.getZ() >> 4) & 31) * 32 + ((lava.getX() >> 4) & 31), beforeLava = time(lavaRegion, lavaSlot);
+			sp.getServer().runOnServer(server -> server.overworld().setBlock(lava, Blocks.LAVA.defaultBlockState(), Block.UPDATE_ALL));
+			ctx.waitFor(mc -> time(lavaRegion, lavaSlot) > beforeLava, 200);
+			int poured = time(lavaRegion, lavaSlot);
+			ctx.waitTicks(160);
+			sp.getServer().runOnServer(server -> {
+				if (server.overworld().getBlockState(lava.below(2)).getFluidState().isEmpty()) throw new AssertionError("the lava did not run");
+			});
+			if (time(lavaRegion, lavaSlot) != poured) throw new AssertionError("the lava running down was sent to Massif");
 			ctx.runOnClient(mc -> Bridge.current.sync(false));
 
 			// Whole world asked twice: the second time, only the chunk changed since goes, into the same land.

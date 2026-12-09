@@ -241,6 +241,33 @@ impl Tile {
         }
     }
 
+    /// Column `i` as `from` has it, but for what only the map holds: its
+    /// annotations and the cave biomes painted (see `game_sync`, where a
+    /// chunk the game wrote comes into the map).
+    pub fn take_column(&mut self, from: &Tile, i: usize) {
+        // Only where it differs: a plane written unpacks, and the tile taken as it was would no longer compare equal.
+        fn take<T: Copy + PartialEq>(to: &mut Plane<T>, from: &Plane<T>, i: usize) {
+            let v = from.get(i);
+            if to.get(i) != v {
+                to.set(i, v);
+            }
+        }
+        take(&mut self.top, &from.top, i);
+        if let (Some(b), Some(f)) = (&mut self.bottom, &from.bottom) {
+            take(b, f, i);
+        }
+        for (to, from) in [(&mut self.terrain, &from.terrain), (&mut self.biome, &from.biome), (&mut self.cover, &from.cover), (&mut self.objects, &from.objects), (&mut self.understory, &from.understory), (&mut self.sizes, &from.sizes), (&mut self.pockets, &from.pockets), (&mut self.slabs, &from.slabs), (&mut self.caves, &from.caves), (&mut self.fluid_eighths, &from.fluid_eighths), (&mut self.streams, &from.streams), (&mut self.stream_cut, &from.stream_cut), (&mut self.stream_was, &from.stream_was), (&mut self.stream_marks, &from.stream_marks)] {
+            take(to, from, i);
+        }
+        take(&mut self.fluid, &from.fluid, i);
+        if self.stacked.has(i) || from.stacked.has(i) {
+            use crate::layer_stack::Kind;
+            let notes: Vec<_> = self.stacked.entries(i).filter(|e| e.kind == Kind::Note).collect();
+            let entries: Vec<_> = from.stacked.entries(i).filter(|e| e.kind != Kind::Note).chain(notes).collect();
+            self.stacked.set(i, &entries);
+        }
+    }
+
     pub fn is_empty_slab(&self) -> bool {
         let Some(bottom) = &self.bottom else {
             return false;
