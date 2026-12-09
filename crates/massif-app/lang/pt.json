@@ -4302,5 +4302,11 @@
  "From flat ground above to the steepest below": "Do terreno plano em cima ao mais íngreme embaixo",
  "Its share of the slopes, against the other bands' and transitions'": "Sua parte dos declives, diante das outras faixas e transições",
  "Max height": "Altura máx.",
- "Above this height the band yields to the next one; the last leaves the ground as it is": "Acima desta altura a faixa cede à seguinte; a última deixa o terreno como está"
+ "Above this height the band yields to the next one; the last leaves the ground as it is": "Acima desta altura a faixa cede à seguinte; a última deixa o terreno como está",
+ "only nearby": "só perto de",
+ "Act only near these: water, a terrain, a layer or a structure's blocks.": "Agir só perto disto: água, um terreno, uma camada ou os blocos de uma estrutura.",
+ "In full within this distance: next to the water is 1 block from it.": "Por inteiro dentro desta distância: ao lado da água fica a 1 bloco.",
+ "around": "ao redor",
+ "Beyond the distance, the brush fades out over this many blocks (0: at once).": "Além da distância, o pincel desvanece ao longo destes blocos (0: de uma vez).",
+ "Add what to stay near": "Adicione de que ficar perto"
 }

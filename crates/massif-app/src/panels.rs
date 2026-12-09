@@ -1273,8 +1273,9 @@ pub fn brush_settings(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLib
         ui.label(tr!("blocks around"));
     });
 
-    section(ui, Icon::Ruler, tr!("Keep away"));
+    section(ui, Icon::Ruler, tr!("Distance"));
     crate::keep_away_ui::keep_away_editor(ui, &mut f.keep_away, reg, &|| crate::keep_away_ui::structure_blocks(structures), "brush keep away", true);
+    crate::keep_away_ui::only_near_editor(ui, &mut f.only_near, reg, &|| crate::keep_away_ui::structure_blocks(structures), "brush only near");
 }
 
 /// The pattern of the Paint tool: its shape, its terrains and their

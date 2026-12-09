@@ -4389,5 +4389,11 @@
  "From flat ground above to the steepest below": "Du sol plat en haut au plus raide en bas",
  "Its share of the slopes, against the other bands' and transitions'": "Sa part des pentes, face à celles des autres bandes et transitions",
  "Max height": "Hauteur max.",
- "Above this height the band yields to the next one; the last leaves the ground as it is": "Au-dessus de cette hauteur, la bande cède la place à la suivante ; la dernière laisse le sol tel quel"
+ "Above this height the band yields to the next one; the last leaves the ground as it is": "Au-dessus de cette hauteur, la bande cède la place à la suivante ; la dernière laisse le sol tel quel",
+ "only nearby": "seulement près de",
+ "Act only near these: water, a terrain, a layer or a structure's blocks.": "N'agir que près de ceci : l'eau, un terrain, une couche ou les blocs d'une structure.",
+ "In full within this distance: next to the water is 1 block from it.": "Pleinement à cette distance : à côté de l'eau, on est à 1 bloc.",
+ "around": "autour",
+ "Beyond the distance, the brush fades out over this many blocks (0: at once).": "Au-delà de la distance, le pinceau s'estompe sur ce nombre de blocs (0 : d'un coup).",
+ "Add what to stay near": "Ajoutez ce dont il faut rester près"
 }

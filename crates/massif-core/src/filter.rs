@@ -98,6 +98,10 @@ pub struct Filter {
     /// Do nothing near these blocks, layers or structures (see
     /// [`crate::keep_away`]).
     pub keep_away: Option<crate::keep_away::KeepAway>,
+    /// Act only near these blocks, layers or structures: within the
+    /// distance in full, fading out over the soft edge beyond (the
+    /// inverse of `keep_away`).
+    pub only_near: Option<crate::keep_away::KeepAway>,
 }
 
 /// Sharp height limits, as a height tool keeps to them.
@@ -168,6 +172,7 @@ impl Default for Filter {
             facing: 180.0,
             facing_spread: 60.0,
             keep_away: None,
+            only_near: None,
         }
     }
 }
@@ -210,6 +215,7 @@ impl Filter {
             || self.bumps
             || self.facing_on
             || self.keeps_away()
+            || self.only_near.as_ref().is_some_and(|k| k.is_active())
     }
 
     /// The "Keep away from…" test, when it is on.
@@ -410,6 +416,12 @@ impl Filter {
                     let far = keep.weights(dim, part);
                     for (v, f) in out.iter_mut().zip(far) {
                         *v = ((*v as u32 * f as u32 + 127) / 255) as u8;
+                    }
+                }
+                if let Some(near) = self.only_near.as_ref().filter(|k| k.is_active()) {
+                    let far = near.weights(dim, part);
+                    for (v, f) in out.iter_mut().zip(far) {
+                        *v = ((*v as u32 * (255 - f) as u32 + 127) / 255) as u8;
                     }
                 }
                 (part, out)
@@ -674,7 +686,7 @@ impl Surface {
                             height,
                             terrain,
                             biome: biomes[cell],
-                            wet: fluid != NO_FLUID && fluid as f32 > height,
+                            wet: fluid != NO_FLUID && fluid as i32 > block_top(height),
                             slope: 0.0,
                             relief: 0.0,
                             aspect: None,

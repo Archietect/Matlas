@@ -438,7 +438,10 @@ what the map shows:
   brush acts on, between the limits' lines, is in the accent. Each limit is
   a line across, dragged up or down (Shift: finely) or typed in. Under it,
   the share of the map the brush acts on.
-- **Only on / except on**: terrains, biomes, water or dry land, and layers:
+- **Only on / except on**: terrains, biomes, water or dry land, and layers.
+  Water and dry land are as the game has them: a column is under water
+  when its water stands over its top block, so a bank whose top block is
+  at the water's level is dry land. Then the layers:
   ground covers (ferns, tall grass, Frost…), tree and object layers, the
   layers under the trees, underground pockets and annotations. As in
   WorldPainter, **only on** asks for every kind listed at once: a ground
@@ -476,6 +479,12 @@ what the map shows:
   columns on either side bare. A **soft edge** brings the brush back over
   that many blocks beyond, rather than at once. The brush outline hatches
   the columns it leaves alone, denser the less it acts there.
+- **Only nearby**: the inverse of Keep away — the brush acts only within a
+  distance of what you list, from the same list: sand along the water,
+  moss beside a village's paths, snow near a terrain. Within the
+  **distance** it acts in full; a **soft edge** fades it out over that many
+  blocks beyond. Both can be on at once: near the water but not on the
+  path. With **Dry land** in Only on, it paints a ring of the shore.
 
 The options are read by squares of 4 × 4 tiles in parallel, each with the
 ring of columns around it its tests need, so that a brush of any size takes
