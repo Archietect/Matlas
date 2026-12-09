@@ -9,6 +9,7 @@
 use egui::epaint::Vertex;
 use egui::{Color32, FontId, Mesh, Painter, Pos2, Rect, TextureHandle, TextureId, pos2, vec2};
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::net::{Shutdown, TcpStream};
@@ -175,11 +176,19 @@ fn faces(p: &Player, eye: V3, to_screen: &impl Fn(V3) -> Option<Pos2>) -> Vec<([
     faces.into_iter().map(|(_, s, uv, light)| (s, uv, light)).collect()
 }
 
+/// Beyond this many blocks from the eyes, a player's name gives way to a
+/// half-seen head; near the pointer, the head comes back whole and the name
+/// with it.
+const FAR_NAME: f64 = 32.0;
+const HEAD_SIDE: f32 = 16.0;
+
 /// Draws the players over a 3D view whose eyes are at `eye`, `to_screen`
 /// placing a point in blocks on the screen (`None` behind the eyes): their
-/// model with its skin, farthest player first, and their name over them.
+/// model with its skin, farthest player first, and over them, near, their
+/// name; far, a dim head that `pointer` (in screen space) brings back
+/// whole, name included.
 // shortcut: drawn over the land, seen through hills too; a depth test against the 3D view if that misleads.
-pub fn draw_3d(painter: &Painter, shown: &Shown, eye: V3, to_screen: impl Fn(V3) -> Option<Pos2>) {
+pub fn draw_3d(painter: &Painter, shown: &Shown, eye: V3, pointer: Option<Pos2>, to_screen: impl Fn(V3) -> Option<Pos2>) {
     let mut players: Vec<&Player> = shown.players().iter().collect();
     players.sort_by(|a, b| dot(sub(b.at, eye), sub(b.at, eye)).total_cmp(&dot(sub(a.at, eye), sub(a.at, eye))));
     for p in players {
@@ -195,8 +204,17 @@ pub fn draw_3d(painter: &Painter, shown: &Shown, eye: V3, to_screen: impl Fn(V3)
             mesh.indices.extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
         }
         painter.add(mesh);
-        if let Some(at) = to_screen([p.at[0], p.at[1] + 2.2, p.at[2]]) {
-            name_tag(painter, &p.name, at);
+        let Some(at) = to_screen([p.at[0], p.at[1] + 2.2, p.at[2]]) else { continue };
+        let name = short_name(&p.name);
+        if dot(sub(p.at, eye), sub(p.at, eye)) <= FAR_NAME * FAR_NAME {
+            name_tag(painter, &name, at);
+            continue;
+        }
+        let badge = Rect::from_center_size(at, vec2(HEAD_SIDE, HEAD_SIDE));
+        let hovered = pointer.is_some_and(|p| badge.contains(p));
+        head(painter, skin, badge, if hovered { 255 } else { 120 });
+        if hovered {
+            name_tag(painter, &name, at + vec2(0.0, HEAD_SIDE));
         }
     }
 }
@@ -209,19 +227,31 @@ pub fn draw_heads(painter: &Painter, shown: &Shown, to_screen: impl Fn(f64, f64)
         let at = to_screen(p.at[0], p.at[2]);
         let face = Rect::from_center_size(at, vec2(SIDE, SIDE));
         painter.rect_filled(face.expand(1.5), crate::theme::MIN_RADIUS / 2, Color32::from_black_alpha(160));
-        match shown.skins.get(&p.skin) {
-            Some(&id) => {
-                // The skin's face, then its hat over it.
-                let px = |x: f32, y: f32| Rect::from_min_size(pos2(x / 64.0, y / 64.0), vec2(8.0 / 64.0, 8.0 / 64.0));
-                painter.image(id, face, px(8.0, 8.0), Color32::WHITE);
-                painter.image(id, face, px(40.0, 8.0), Color32::WHITE);
-            }
-            None => {
-                painter.rect_filled(face, 0, Color32::GRAY);
-            }
-        }
-        name_tag(painter, &p.name, at + vec2(0.0, SIDE / 2.0 + 10.0));
+        head(painter, shown.skins.get(&p.skin).copied(), face, 255);
+        name_tag(painter, &short_name(&p.name), at + vec2(0.0, SIDE / 2.0 + 10.0));
     }
+}
+
+/// A player's face, then its hat over it, tinted by `alpha` (255 whole, less
+/// half-seen); grey, at `alpha`, without a skin yet.
+fn head(painter: &Painter, skin: Option<TextureId>, rect: Rect, alpha: u8) {
+    match skin {
+        Some(id) => {
+            let px = |x: f32, y: f32| Rect::from_min_size(pos2(x / 64.0, y / 64.0), vec2(8.0 / 64.0, 8.0 / 64.0));
+            let tint = Color32::from_white_alpha(alpha);
+            painter.image(id, rect, px(8.0, 8.0), tint);
+            painter.image(id, rect, px(40.0, 8.0), tint);
+        }
+        None => {
+            painter.rect_filled(rect, 0, Color32::from_gray(128).gamma_multiply(alpha as f32 / 255.0));
+        }
+    }
+}
+
+/// `name`, up to 14 letters, then `…`: short enough not to crowd the screen,
+/// long enough to still tell players apart.
+fn short_name(name: &str) -> Cow<'_, str> {
+    if name.chars().count() <= 14 { Cow::Borrowed(name) } else { Cow::Owned(format!("{}…", name.chars().take(13).collect::<String>())) }
 }
 
 /// A name on a dark tag, centred on `at`, as the game shows it.
@@ -235,6 +265,14 @@ fn name_tag(painter: &Painter, name: &str, at: Pos2) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_are_short_enough_for_the_screen() {
+        assert_eq!(short_name("Steve"), "Steve");
+        let long = short_name("AVeryLongPlayerNameIndeed");
+        assert_eq!(long.chars().count(), 14, "13 letters and the ellipsis: {long}");
+        assert!(long.ends_with('…'));
+    }
 
     #[test]
     fn frames_come_live_and_faces_turned_away_are_left_out() {
@@ -317,7 +355,7 @@ mod tests {
                 let origin = (camera.target[0].floor() as i32, camera.target[2].floor() as i32);
                 let g = camera.globals(origin, rect.width() / rect.height(), 512.0, crate::view3d::Sky::flat([0; 3]), 300);
                 let m = glam::Mat4::from_cols_array_2d(&g.view_proj);
-                draw_3d(&ui.painter_at(rect), &shown, camera.eye(), |q| {
+                draw_3d(&ui.painter_at(rect), &shown, camera.eye(), None, |q| {
                     let v = m * glam::Vec4::new((q[0] - origin.0 as f64) as f32, q[1] as f32, (q[2] - origin.1 as f64) as f32, 1.0);
                     (v.w > 0.1).then(|| pos2(rect.center().x + v.x / v.w * rect.width() * 0.5, rect.center().y - v.y / v.w * rect.height() * 0.5))
                 });

@@ -46,7 +46,7 @@ While linked, the game shows where you look in Massif: a sphere in your colour b
 
 ## The players in Massif
 
-While linked, Massif shows the game's players as they move, live, with no delay. In the 3D views and Sculpt 3D each one stands in the land with their skin and their pose as the game draws them (walking, crouching, swimming, gliding, lying in bed, their arms swinging), their name over them; on the 2D maps their face stands where they are, their name under it. Only the players in the map's dimension show, those the game sees (on a server, those near enough to be seen), and not the invisible. Their skins come as the game has them. They show over the land, through hills too.
+While linked, Massif shows the game's players as they move, live, with no delay. In the 3D views and Sculpt 3D each one stands in the land with their skin and their pose as the game draws them (walking, crouching, swimming, gliding, lying in bed, their arms swinging), their name over them, shortened past 14 letters; on the 2D maps their face stands where they are, their name under it. Only the players in the map's dimension show, those the game sees (on a server, those near enough to be seen), and not the invisible. Their skins come as the game has them. They show over the land, through hills too. In the 3D views, a player more than 32 blocks from the eyes shows as a small, half-seen head instead of their name, so a crowd does not crowd the screen; the pointer over that head brings it back whole, with the name beside it.
 
 ## What comes into the world
 
