@@ -61,6 +61,7 @@ Each column gets the height of its ground, its top block as terrain (a terrain o
 ## Save points
 - **File ▸ Save Point…** keeps the map as it is now under a name, to come back to it. The **Versions** panel lists the points with a picture and their date.
 - **Restore** puts the map back as it was then, as one step to undo. **Compare** shows on the 2D map where the land is higher or lower (accent) or painted differently (grey).
+- **Restore a zone…** puts back only the chunks you pick on the map: click or drag over chunks, **Shift** to add, **Cmd** (**Ctrl**) to take out, **Add the selection** for a selection's chunks. **Now** and **Version** show them as the map is and as the version had them; **Restore** puts back their heights, water, terrains, layers, caves, sculpted blocks and the structures wholly within them, as one step to undo.
 - In a point's **…** menu, **Open as a copy** opens it as a new map; **Open read-only** only shows it. **Rename…** and **Delete…** too.
 - The points are kept in the `.massif` file and share its unchanged tiles: a point costs only what changed since. Older versions open the file as the map alone.
 - The points are the map's **versions**, drawn as a **timeline**: the map's line on the left, a lane for each branch, curves where a branch leaves and is merged, a ring on a merge. Click one for its picture and **Restore**, **Compare**, **Open as a copy**, **Open read-only**, **Rename…**, **Delete…**. **Current** marks the one the map stands on.

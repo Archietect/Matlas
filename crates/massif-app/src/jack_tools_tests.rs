@@ -941,3 +941,80 @@ fn travel_times_and_the_travel_range_tool() {
         assert!(h.state().tools.travel.pin.is_none(), "Esc lets it go");
     }
 }
+
+// ---------------------------------------------------- Restore a zone --
+
+/// Versions ▸ Restore a zone…: chunks picked on the map with a click and a
+/// Shift click, the version shown in them, then restored as one step; the
+/// chunks around keep the map as it is, and undo brings the land back.
+#[test]
+fn a_zone_of_chunks_is_restored_from_a_version() {
+    use egui_kittest::kittest::Queryable;
+    for ppp in densities() {
+        let mut h = app(ppp, Tool::Raise);
+        let ctx = h.ctx.clone();
+        let tile = massif_core::TilePos::new(2, 2);
+        let top = |h: &Harness<'_, MassifApp>, x: i32, z: i32| h.state().doc.world.dims[0].ground().view(massif_core::TilePos::containing(x, z)).unwrap().top.get(local_index(x, z));
+        {
+            let app = h.state_mut();
+            let point = massif_core::versions::SavePoint::new(&mut app.doc.world, "Before the hill", 0);
+            app.doc.world.points.push(point);
+            // The tile of blocks 256 to 384 raised by 20 blocks.
+            let doc = &mut app.doc;
+            doc.history.begin("Raise", 0);
+            let mut edit = doc.history.edit(&mut doc.world, 0);
+            let t = edit.tile_mut(tile).unwrap();
+            for i in 0..massif_core::coords::TILE_AREA {
+                t.top.set(i, t.top.get(i) + 20.0);
+            }
+            doc.commit();
+            app.map_cache.invalidate_all();
+        }
+        let then = |x: i32, z: i32, h: &Harness<'_, MassifApp>| h.state().doc.world.points[0].world.dims[0].ground().view(massif_core::TilePos::containing(x, z)).unwrap().top.get(local_index(x, z));
+        let raised = top(&h, 330, 300);
+        assert_eq!(raised, then(330, 300, &h) + 20.0);
+        look(&mut h, 310.0, 300.0, 4.0);
+        h.state_mut().versions_action(&ctx, crate::versions::Action::RestoreZone(0));
+        h.run_steps(4);
+        // Chunk (18, 18), then (21, 18) added with Shift.
+        let revision = h.state().doc.revision;
+        let p = map(&h).screen_of(300.0, 300.0);
+        super::tests::click_on(&mut h, p, PointerButton::Primary);
+        let p = map(&h).screen_of(340.0, 300.0);
+        h.event(egui::Event::PointerMoved(p));
+        h.step();
+        h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+        press(&mut h, p, true, Modifiers::SHIFT);
+        press(&mut h, p, false, Modifiers::SHIFT);
+        h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+        h.run_steps(4);
+        assert_eq!(h.state().doc.revision, revision, "the tool did nothing");
+        assert_eq!(h.state().tools.chunk_pick.as_ref().unwrap().chunks.iter().copied().collect::<Vec<_>>(), [(18, 18), (21, 18)]);
+        assert!(h.query_by_label_contains("2 chunks to restore from “Before the hill”").is_some());
+        save(&mut h, "restore-zone-pick", ppp);
+        // The version shown in them: the restore itself, taken back on Now.
+        h.get_by_label("Version").click();
+        h.run_steps(6);
+        assert_eq!(top(&h, 300, 300), then(300, 300, &h), "the version in the chunks");
+        assert_eq!(top(&h, 330, 300), raised, "the map around");
+        save(&mut h, "restore-zone-preview", ppp);
+        h.get_by_label("Now").click();
+        h.run_steps(6);
+        assert_eq!(top(&h, 300, 300), then(300, 300, &h) + 20.0, "the map as it is again");
+        assert_eq!(h.state().doc.history.undo_label(), Some("Raise"));
+        h.get_by_label("Restore").click();
+        h.run_steps(4);
+        assert!(h.state().tools.chunk_pick.is_none());
+        for (x, z) in [(288, 288), (303, 303), (336, 288), (351, 303)] {
+            assert_eq!(top(&h, x, z), then(x, z, &h), "restored at {x}, {z}");
+        }
+        for (x, z) in [(287, 300), (304, 300), (320, 300), (335, 300), (352, 300), (300, 287), (300, 304), (260, 260)] {
+            assert_eq!(top(&h, x, z), then(x, z, &h) + 20.0, "untouched at {x}, {z}");
+        }
+        assert_eq!(h.state().doc.history.undo_label(), Some("Restore a zone of “Before the hill”"));
+        h.state_mut().undo(&ctx);
+        h.run_steps(2);
+        assert_eq!(top(&h, 300, 300), then(300, 300, &h) + 20.0, "undone");
+        assert_eq!(h.state().doc.history.undo_label(), Some("Raise"));
+    }
+}

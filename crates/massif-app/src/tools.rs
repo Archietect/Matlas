@@ -801,6 +801,10 @@ pub struct ToolState {
     /// takes whole region files rather than the tool acting.
     #[serde(skip)]
     pub region_pick: Option<RegionPick>,
+    /// Versions ▸ Restore a zone…: the chunks to put back as a version
+    /// holds them, picked on the map.
+    #[serde(skip)]
+    pub chunk_pick: Option<ChunkPick>,
     /// What a new shape does to the selection when no key says otherwise.
     pub select_mode: massif_core::selection::Combine,
     /// Blocks over which a new shape's edge fades, on either side.
@@ -1566,6 +1570,7 @@ impl Default for ToolState {
             terrain_recoloured: false,
             eyedrop_at: None,
             region_pick: None,
+            chunk_pick: None,
             select_mode: Default::default(),
             select_feather: 0,
             measure_kind: Default::default(),
@@ -1718,6 +1723,57 @@ impl RegionPick {
             self.regions.insert(r);
         } else {
             self.regions.remove(&r);
+        }
+    }
+}
+
+/// Versions ▸ Restore a zone…: the chunks of 16 × 16 blocks picked on the
+/// map, to put back as a version holds them.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ChunkPick {
+    /// The version: its date and name, to find it wherever it is in the
+    /// list.
+    pub point: (u64, String),
+    /// Those picked, by their coordinates in chunks.
+    pub chunks: std::collections::BTreeSet<(i32, i32)>,
+    /// A drag under way: whether it takes (`true`) or leaves the chunks it
+    /// goes over.
+    pub drag: Option<bool>,
+    /// The version shown in the chunks picked rather than the map as it is.
+    pub preview: bool,
+    /// The chunks restored for the preview, and the undo steps there were
+    /// then: the preview is a step to undo, taken back on leaving it.
+    pub applied: Option<(std::collections::BTreeSet<(i32, i32)>, usize)>,
+}
+
+impl ChunkPick {
+    /// The button pressed or held over block `(x, z)`. A press starts the
+    /// pick again, with Shift it adds to it, with Cmd (Ctrl) it takes chunks
+    /// out; a drag goes on as its press began.
+    pub fn press(&mut self, x: i32, z: i32, first: bool, shift: bool, command: bool) {
+        let c = (x.div_euclid(16), z.div_euclid(16));
+        if first || self.drag.is_none() {
+            if !shift && !command {
+                self.chunks.clear();
+            }
+            self.drag = Some(!command);
+        }
+        if self.drag == Some(true) {
+            self.chunks.insert(c);
+        } else {
+            self.chunks.remove(&c);
+        }
+    }
+
+    /// Add the chunks the selection touches.
+    pub fn add_selection(&mut self, selection: &massif_core::selection::Selection) {
+        let Some(r) = selection.bounds() else { return };
+        for cz in r.z0.div_euclid(16)..=(r.z1 - 1).div_euclid(16) {
+            for cx in r.x0.div_euclid(16)..=(r.x1 - 1).div_euclid(16) {
+                if (0..16).any(|z| (0..16).any(|x| selection.get(cx * 16 + x, cz * 16 + z) > 0)) {
+                    self.chunks.insert((cx, cz));
+                }
+            }
         }
     }
 }

@@ -3293,12 +3293,25 @@ impl MassifApp {
                 if self.doc.read_only.is_some() {
                     return;
                 }
+                self.end_chunk_pick(ctx, false);
                 if let Some(name) = self.doc.restore_point(index) {
-                    self.map_cache.invalidate_all();
-                    self.view3d.invalidate_all();
-                    self.sculpt3d.invalidate_all();
-                    self.extra3d.iter_mut().for_each(View3d::invalidate_all);
+                    self.redraw_all();
                     self.say(ctx, tr!("Restored “{name}”: undo to take it back", name), false, None);
+                }
+            }
+            Action::RestoreZone(index) => {
+                if self.doc.read_only.is_some() {
+                    return;
+                }
+                if let Some(point) = self.doc.world.points.get(index).map(|p| (p.created, p.name.clone())) {
+                    self.end_chunk_pick(ctx, false);
+                    let mut pick = crate::tools::ChunkPick { point, ..Default::default() };
+                    // A selection made already gives the zone to start from.
+                    if let Some(sel) = &self.doc.dimension().selection {
+                        pick.add_selection(sel);
+                    }
+                    self.tools.chunk_pick = Some(pick);
+                    self.versions.compare_with(&self.doc.world.points, Some(index));
                 }
             }
             Action::Open { index, read_only } => {
@@ -3804,6 +3817,133 @@ impl MassifApp {
                 form.testing = true;
                 self.dialog = Some(Dialog::Export(Box::new(form)));
             }
+        }
+    }
+
+    /// The map shown again after a change made outside a stroke (a zone
+    /// restored, or its preview undone).
+    fn redraw_all(&mut self) {
+        self.map_cache.invalidate_all();
+        self.view3d.invalidate_all();
+        self.sculpt3d.invalidate_all();
+        self.extra3d.iter_mut().for_each(View3d::invalidate_all);
+    }
+
+    /// Take back the preview of Restore a zone, if it is the last step.
+    fn unpreview_zone(&mut self) {
+        let Some(pick) = &mut self.tools.chunk_pick else { return };
+        if let Some((_, count)) = pick.applied.take()
+            && self.doc.history.undo_count() == count + 1
+        {
+            self.doc.undo();
+            self.redraw_all();
+        }
+    }
+
+    /// Leave Restore a zone: its chunks restored (`keep`) or the preview
+    /// taken back.
+    fn end_chunk_pick(&mut self, ctx: &egui::Context, keep: bool) {
+        if self.tools.chunk_pick.is_none() {
+            return;
+        }
+        if !keep {
+            self.unpreview_zone();
+        }
+        self.tools.chunk_pick = None;
+        self.versions.compare_with(&self.doc.world.points, None);
+        let _ = ctx;
+    }
+
+    /// Versions ▸ Restore a zone…: a bar at the foot of the window says how
+    /// many chunks are picked, shows the map as it is or as the version
+    /// had it in them, and restores them; Esc cancels. The preview is the
+    /// restore itself, a step taken back on leaving it.
+    fn chunk_pick_ui(&mut self, ctx: &egui::Context) {
+        let Some(pick) = &self.tools.chunk_pick else { return };
+        let Some(index) = self.doc.world.points.iter().position(|p| (p.created, &p.name) == (pick.point.0, &pick.point.1)) else {
+            self.end_chunk_pick(ctx, false);
+            return;
+        };
+        if self.doc.read_only.is_some() {
+            self.end_chunk_pick(ctx, false);
+            return;
+        }
+        // The preview follows the chunks once a drag is over.
+        let stale = match (&pick.applied, pick.preview) {
+            (Some((chunks, _)), true) => *chunks != pick.chunks && pick.drag.is_none(),
+            (Some(_), false) => true,
+            (None, true) => pick.drag.is_none() && !pick.chunks.is_empty(),
+            (None, false) => false,
+        };
+        if stale && !self.doc.history.is_recording() {
+            self.unpreview_zone();
+            let pick = self.tools.chunk_pick.as_mut().expect("checked above");
+            if pick.preview && !pick.chunks.is_empty() {
+                let chunks: Vec<_> = pick.chunks.iter().copied().collect();
+                let (set, count) = (pick.chunks.clone(), self.doc.history.undo_count());
+                if self.doc.restore_zone(index, &chunks) {
+                    self.tools.chunk_pick.as_mut().expect("checked above").applied = Some((set, count));
+                    self.redraw_all();
+                }
+            }
+        }
+        let pick = self.tools.chunk_pick.as_ref().expect("checked above");
+        let (n, mut preview) = (pick.chunks.len(), pick.preview);
+        let name = self.doc.world.points[index].name.clone();
+        let selection = self.doc.dimension().selection.is_some();
+        let mut done = None;
+        let mut take_selection = false;
+        if crate::keymap::peek(ctx, crate::keymap::Action::Cancel) && !ctx.egui_wants_keyboard_input() {
+            done = Some(false);
+        }
+        let screen = ctx.content_rect();
+        egui::Area::new(Id::unique("chunk pick")).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -48.0)).show(ctx, |ui| {
+            let pal = Palette::of(ui);
+            egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
+                ui.set_max_width(screen.width() - 32.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(theme::glyph(Icon::Grid3x3).to_string()).color(pal.accent));
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.label(trn!("{n} chunk to restore from “{name}”", "{n} chunks to restore from “{name}”", n = n, name = name));
+                        ui.label(RichText::new(tr!("Click or drag over chunks; Shift adds, Cmd takes out")).size(11.5).color(pal.weak));
+                    });
+                    ui.add_space(6.0);
+                    if let Some(k) = crate::widgets::button_group(ui, "chunk pick preview", &[tr!("Now"), tr!("Version")], &[!preview, preview]) {
+                        preview = k == 1;
+                    }
+                    if selection && ui.button(tr!("Add the selection")).clicked() {
+                        take_selection = true;
+                    }
+                    if ui.button(tr!("Cancel")).clicked() {
+                        done = Some(false);
+                    }
+                    if ui.add_enabled(n > 0, theme::primary_button(ui, tr!("Restore"))).clicked() {
+                        done = Some(true);
+                    }
+                });
+            });
+        });
+        let pick = self.tools.chunk_pick.as_mut().expect("checked above");
+        pick.preview = preview;
+        if take_selection && let Some(sel) = &self.doc.dimension().selection {
+            pick.add_selection(sel);
+        }
+        match done {
+            Some(true) => {
+                let chunks: Vec<_> = pick.chunks.iter().copied().collect();
+                let applied = pick.applied.as_ref().is_some_and(|(set, count)| *set == pick.chunks && self.doc.history.undo_count() == count + 1);
+                if !applied {
+                    self.unpreview_zone();
+                    self.doc.restore_zone(index, &chunks);
+                    self.redraw_all();
+                }
+                self.end_chunk_pick(ctx, true);
+                let n = chunks.len();
+                self.say(ctx, trn!("Restored {n} chunk from “{name}”: undo to take it back", "Restored {n} chunks from “{name}”: undo to take them back", n = n, name = name), false, None);
+            }
+            Some(false) => self.end_chunk_pick(ctx, false),
+            None => {}
         }
     }
 
@@ -9003,6 +9143,7 @@ impl MassifApp {
         self.filter_pick_ui(&ctx);
         self.eyedrop_ui(&ctx);
         self.region_pick_ui(&ctx);
+        self.chunk_pick_ui(&ctx);
         self.ui_size_tag(&ctx);
         // A flood beyond a hollow to ask about.
         if self.dialog.is_none()

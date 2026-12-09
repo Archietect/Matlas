@@ -1522,7 +1522,7 @@ impl MapView {
         references.pan = tools.tool == Tool::Pan;
         let mut placed = false;
         // The handles of the graph area the Terrain Generator works on.
-        let on_area = self.stroke.is_none() && !self.view3d_grab && tools.filter_pick.is_none() && tools.region_pick.is_none() && {
+        let on_area = self.stroke.is_none() && !self.view3d_grab && tools.filter_pick.is_none() && tools.region_pick.is_none() && tools.chunk_pick.is_none() && {
             let mut areas = std::mem::take(&mut self.areas);
             let on = areas.interact(doc, pointer.filter(|_| response.hovered() || down[0]), pressed[0] && response.is_pointer_button_down_on(), down[0], &|x, z| self.to_screen(canvas, x, z), &|p| self.to_world(canvas, p));
             self.areas = areas;
@@ -1532,6 +1532,7 @@ impl MapView {
             && !self.view3d_grab
             && tools.filter_pick.is_none()
             && tools.region_pick.is_none()
+            && tools.chunk_pick.is_none()
             && references.interact(
                 ui,
                 &mut doc.world.meta.references,
@@ -1684,6 +1685,12 @@ impl MapView {
                 // Test Export's regions: a click takes or leaves one.
                 if !secondary {
                     pick.press(bx, bz);
+                }
+            } else if let Some(pick) = &mut tools.chunk_pick {
+                // Restore a zone's chunks: a click picks them anew, Shift
+                // adds, Cmd takes out.
+                if !secondary {
+                    pick.press(bx, bz, true, modifiers.shift, modifiers.command);
                 }
             } else if tools.filter_pick.is_some() {
                 // The filters' eyedropper: what is here is offered to pick
@@ -1969,6 +1976,14 @@ impl MapView {
             let _ = tools::end_stroke(doc, stroke);
             doc.undo();
             *feedback = Some(tr!("Stroke cancelled").into());
+        }
+        // Restore a zone's chunks: a drag goes on as its press began.
+        if let Some(pick) = &mut tools.chunk_pick {
+            match world_pointer {
+                Some((x, z)) if down[0] && pick.drag.is_some() => pick.press(x.floor() as i32, z.floor() as i32, false, false, false),
+                _ if !down[0] => pick.drag = None,
+                _ => {}
+            }
         }
         // Test Export's regions: a drag goes on taking or leaving them.
         if let Some(pick) = &mut tools.region_pick {
@@ -2288,7 +2303,9 @@ impl MapView {
 
             if let Some((tex, r)) = &overlay {
                 let rect = Rect::from_min_max(self.to_screen(canvas, r[0] as f64, r[1] as f64), self.to_screen(canvas, r[2] as f64, r[3] as f64));
-                painter.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                // Faint while chunks are picked to restore, under them.
+                let tint = if tools.chunk_pick.is_some() { Color32::WHITE.gamma_multiply(0.4) } else { Color32::WHITE };
+                painter.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
             }
             // The terrain generator's Live preview, over the map as it is.
             for (tex, r, uv) in &self.live {
@@ -2318,7 +2335,34 @@ impl MapView {
                 }
             }
         }
-        if self.grid || tools.region_pick.is_some() {
+        // The chunks picked to restore from a version.
+        if let Some(pick) = &tools.chunk_pick {
+            // In the ink of the text, over the comparison's accent.
+            let stroke = Line::new(2.0, pal.text);
+            let fill = pal.text.gamma_multiply(if pick.preview { 0.06 } else { 0.22 });
+            let picked = |c: (i32, i32)| pick.chunks.contains(&c);
+            for &(cx, cz) in &pick.chunks {
+                let r = Rect::from_min_max(self.to_screen(canvas, cx as f64 * 16.0, cz as f64 * 16.0), self.to_screen(canvas, (cx + 1) as f64 * 16.0, (cz + 1) as f64 * 16.0));
+                if !r.intersects(canvas) {
+                    continue;
+                }
+                painter.rect_filled(r, 0, fill);
+                // The outline of the zone only, not of each chunk.
+                if !picked((cx - 1, cz)) {
+                    painter.vline(r.min.x, r.y_range(), stroke);
+                }
+                if !picked((cx + 1, cz)) {
+                    painter.vline(r.max.x, r.y_range(), stroke);
+                }
+                if !picked((cx, cz - 1)) {
+                    painter.hline(r.x_range(), r.min.y, stroke);
+                }
+                if !picked((cx, cz + 1)) {
+                    painter.hline(r.x_range(), r.max.y, stroke);
+                }
+            }
+        }
+        if self.grid || tools.region_pick.is_some() || tools.chunk_pick.is_some() {
             self.draw_grid(&painter, canvas, pal);
         }
 
@@ -2499,7 +2543,7 @@ impl MapView {
         if let Some(p) = pointer.filter(|p| canvas.contains(*p))
             && (response.hovered() || self.stroke.is_some())
         {
-            if tools.region_pick.is_some() && !panning {
+            if (tools.region_pick.is_some() || tools.chunk_pick.is_some()) && !panning {
                 ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
             } else if tools.filter_pick.is_some() && !panning {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);

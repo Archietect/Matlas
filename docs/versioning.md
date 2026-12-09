@@ -35,6 +35,20 @@ the branch it is on. Click a version for its picture and what to do with
 it: **Restore**, **Compare**, **Open as a copy**, **Open read-only**,
 **Rename…**, **Delete…**.
 
+**Restore a zone…** puts back only a part of the map, chunk by chunk (16 ×
+16 blocks), and leaves the rest as it is: say a village was right in an
+older version and everything around it has moved on since. The map shows
+its chunk grid, and where the version differs as **Compare** does. Click a
+chunk or drag over chunks to pick them; **Shift** adds to the pick, **Cmd**
+(**Ctrl**) takes chunks out; **Add the selection** takes the chunks a
+selection made before touches (a selection already there when the zone
+opens is its start). **Now** and **Version**, in the bar at the foot of the
+window, show the picked chunks as the map is and as the version had them,
+on the 2D map and in 3D. **Restore** puts back everything in them as the
+version holds it: heights, water, terrains, biomes, layers, caves, streams,
+the blocks sculpted in 3D, and the structures standing wholly within them,
+as one step to undo. **Cancel** or **Esc** leaves the map as it was.
+
 The **Versions** button at the right of the top bar names the version the
 map stands on (with its branch) and opens the panel; a dot on it says that
 a contribution waits in the map's shared folder or is under review.

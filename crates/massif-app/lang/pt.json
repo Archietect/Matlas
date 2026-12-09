@@ -4308,5 +4308,20 @@
  "In full within this distance: next to the water is 1 block from it.": "Por inteiro dentro desta distância: ao lado da água fica a 1 bloco.",
  "around": "ao redor",
  "Beyond the distance, the brush fades out over this many blocks (0: at once).": "Além da distância, o pincel desvanece ao longo destes blocos (0: de uma vez).",
- "Add what to stay near": "Adicione de que ficar perto"
+ "Add what to stay near": "Adicione de que ficar perto",
+ "Restore a zone…": "Restaurar uma zona…",
+ "Pick chunks on the map and put only those back as they were then": "Escolha chunks no mapa e devolva só esses ao que eram então",
+ "Restore a zone of “{name}”": "Restaurar uma zona de «{name}»",
+ "Click or drag over chunks; Shift adds, Cmd takes out": "Clique ou arraste sobre chunks; Shift adiciona, Cmd retira",
+ "Now": "Agora",
+ "Version": "Versão",
+ "Add the selection": "Adicionar a seleção",
+ "{n} chunks to restore from “{name}”": {
+  "one": "{n} chunk a restaurar de «{name}»",
+  "other": "{n} chunks a restaurar de «{name}»"
+ },
+ "Restored {n} chunks from “{name}”: undo to take them back": {
+  "one": "{n} chunk restaurado de «{name}»: desfaça para voltar atrás",
+  "other": "{n} chunks restaurados de «{name}»: desfaça para voltar atrás"
+ }
 }

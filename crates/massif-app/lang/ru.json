@@ -4290,5 +4290,24 @@
  "In full within this distance: next to the water is 1 block from it.": "Полностью в пределах этого расстояния: рядом с водой — 1 блок.",
  "around": "вокруг",
  "Beyond the distance, the brush fades out over this many blocks (0: at once).": "За пределами расстояния кисть затухает на столько блоков (0: сразу).",
- "Add what to stay near": "Добавьте, рядом с чем действовать"
+ "Add what to stay near": "Добавьте, рядом с чем действовать",
+ "Restore a zone…": "Восстановить область…",
+ "Pick chunks on the map and put only those back as they were then": "Выберите чанки на карте и верните только их в тогдашний вид",
+ "Restore a zone of “{name}”": "Восстановить область из «{name}»",
+ "Click or drag over chunks; Shift adds, Cmd takes out": "Щёлкните или проведите по чанкам; Shift добавляет, Cmd убирает",
+ "Now": "Сейчас",
+ "Version": "Версия",
+ "Add the selection": "Добавить выделение",
+ "{n} chunks to restore from “{name}”": {
+  "one": "{n} чанк для восстановления из «{name}»",
+  "few": "{n} чанка для восстановления из «{name}»",
+  "many": "{n} чанков для восстановления из «{name}»",
+  "other": "{n} чанка для восстановления из «{name}»"
+ },
+ "Restored {n} chunks from “{name}”: undo to take them back": {
+  "one": "Восстановлен {n} чанк из «{name}»: отмените, чтобы вернуть",
+  "few": "Восстановлено {n} чанка из «{name}»: отмените, чтобы вернуть",
+  "many": "Восстановлено {n} чанков из «{name}»: отмените, чтобы вернуть",
+  "other": "Восстановлено {n} чанка из «{name}»: отмените, чтобы вернуть"
+ }
 }

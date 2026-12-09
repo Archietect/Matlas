@@ -71,6 +71,35 @@ impl CaveBiomes {
         changed
     }
 
+    /// Take the cells `cx0..cx1` × `cz0..cz1` (across the tile, every
+    /// height) from `from`.
+    pub fn copy_cells(&mut self, from: &CaveBiomes, (cx0, cx1): (usize, usize), (cz0, cz1): (usize, usize)) {
+        if self.is_empty() && from.is_empty() {
+            return;
+        }
+        let mut heights: Vec<i16> = self.layers.iter().chain(&from.layers).map(|l| l.0).collect();
+        heights.sort_unstable();
+        heights.dedup();
+        for cy in heights {
+            let src = from.layers.binary_search_by_key(&cy, |l| l.0).ok().map(|k| from.layers[k].1.clone());
+            let k = match self.layers.binary_search_by_key(&cy, |l| l.0) {
+                Ok(k) => k,
+                Err(at) => {
+                    self.layers.insert(at, (cy, Box::new([0; LAYER])));
+                    at
+                }
+            };
+            let layer = &mut self.layers[k].1;
+            for cz in cz0..cz1.min(CELLS) {
+                for cx in cx0..cx1.min(CELLS) {
+                    let i = cz * CELLS + cx;
+                    layer[i] = src.as_ref().map_or(0, |s| s[i]);
+                }
+            }
+        }
+        self.layers.retain(|l| l.1.iter().any(|&b| b != 0));
+    }
+
     /// The runs of cave biome over the 4 × 4 column of cells `(cx, cz)`, as
     /// `(y0, y1, biome)` in blocks, bottom up.
     pub fn column(&self, cx: usize, cz: usize, out: &mut Vec<(i32, i32, u16)>) {

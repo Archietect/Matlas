@@ -22,6 +22,8 @@ pub enum Action {
     /// Save a new point (its name asked first).
     Make,
     Restore(usize),
+    /// Put back only chunks picked on the map, as the point holds them.
+    RestoreZone(usize),
     /// Open a point as a map of its own: read-only, or as a copy to change.
     Open { index: usize, read_only: bool },
     Rename(usize),
@@ -480,6 +482,9 @@ impl VersionsUi {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
             if ui.add(egui::Button::new(tr!("Restore")).truncate()).on_hover_text(tr!("Put the map back as it was then, as one step to undo")).clicked() {
                 action = Some(Action::Restore(index));
+            }
+            if ui.add(egui::Button::new(tr!("Restore a zone…")).truncate()).on_hover_text(tr!("Pick chunks on the map and put only those back as they were then")).clicked() {
+                action = Some(Action::RestoreZone(index));
             }
             let label = if active { tr!("Stop") } else { tr!("Compare") };
             let r = ui.add(egui::Button::new(label).truncate());
