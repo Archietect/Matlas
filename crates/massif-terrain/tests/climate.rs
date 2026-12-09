@@ -311,3 +311,85 @@ fn the_climate_example_works() {
         assert!(lo > -25.0 && hi < 40.0 && hi - lo > 10.0, "{lo}..{hi}");
     }
 }
+
+
+/// `src` of `g` (an output of a composite as well), worked out whole.
+fn made(g: &Graph, c: &Compiled, src: &str, lod: i8) -> Grid {
+    let s = massif_terrain::lower::resolve(g, src).unwrap_or_else(|| panic!("{src}"));
+    let (node, port) = s.split_once('.').map_or((s.as_str(), None), |(n, p)| (n, Some(p)));
+    grid(c, node, port, lod)
+}
+
+/// A graph and what it compiles to.
+fn both(json: &str) -> (Graph, Compiled) {
+    let g = Graph::from_json(json).unwrap();
+    let (c, diags) = compile(&g, Space::new(2048), 512);
+    assert!(diags.is_empty(), "{diags:?}");
+    (g, c)
+}
+
+/// A relief with sea, a coast and a range, for the Climate hub's tests.
+const RELIEF: &str = r#""coast": { "type": "coast.coastline", "params": { "land": 0.55, "scale": 1500, "height": 70 } },
+        "range": { "type": "mountain.range", "params": { "spine": [{"x":0.3,"z":0.2},{"x":0.5,"z":0.6},{"x":0.6,"z":0.9}], "height": 180, "width": 600, "base": 0 } },
+        "land": { "type": "combine.blend", "inputs": { "a": "coast", "b": "range" }, "params": { "mode": "add" } }"#;
+
+/// The hub and its outputs, as the nodes inside give them.
+const HUB_PORTS: &[(&str, &str, &str)] = &[("wind", "wind", "wind"), ("temperature", "temp", "temperature"), ("humidity", "hum", "humidity"), ("rain", "hum", "rain"), ("biome", "biomes", "biome"), ("trees", "biomes", "trees"), ("color", "biomes", "color")];
+
+/// The Climate hub gives the same maps as Wind, Humidity, Temperature and
+/// Biomes wired by hand with the same settings.
+#[test]
+fn the_climate_hub_is_its_nodes_wired_by_hand() {
+    let (g, c) = both(&format!(
+        r#"{{ "nodes": {{ {RELIEF},
+        "hub": {{ "type": "massif:climate", "inputs": {{ "height": "land" }}, "params": {{ "seed": 7, "direction": 20, "speed": 40, "warm": 25, "cold": 0, "inland": 2000, "peaks": 150 }} }},
+        "wind": {{ "type": "climate.wind@2", "inputs": {{ "height": "land" }}, "params": {{ "direction": 20, "speed": 40 }} }},
+        "hum": {{ "type": "climate.humidity@2", "inputs": {{ "height": "land", "wind": "wind.wind" }}, "params": {{ "direction": 20, "inland": 2000, "seed": 7 }} }},
+        "temp": {{ "type": "climate.temperature@2", "inputs": {{ "height": "land", "humidity": "hum.humidity" }}, "params": {{ "warm": 25, "cold": 0, "seed": 7 }} }},
+        "biomes": {{ "type": "climate.biomes@2", "inputs": {{ "temperature": "temp.temperature", "humidity": "hum.humidity", "height": "land" }}, "params": {{ "peaks": 150, "seed": 7 }} }}
+    }} }}"#
+    ));
+    for lod in [3, 2] {
+        for (out, node, port) in HUB_PORTS {
+            let (a, b) = (made(&g, &c, &format!("hub.{out}"), lod), grid(&c, node, Some(port), lod));
+            assert_eq!(a.data, b.data, "{out} at lod {lod}");
+        }
+    }
+}
+
+/// The same hub twice gives the same climate, and another seed another.
+#[test]
+fn the_climate_hub_is_deterministic() {
+    let json = |seed: u32| format!(r#"{{ "nodes": {{ {RELIEF}, "hub": {{ "type": "massif:climate", "inputs": {{ "height": "land" }}, "params": {{ "seed": {seed} }} }} }} }}"#);
+    let (a, b, other) = (both(&json(3)), both(&json(3)), both(&json(4)));
+    let at = |(g, c): &(Graph, Compiled), out: &str| made(g, c, &format!("hub.{out}"), 3).data;
+    for (out, _, _) in HUB_PORTS {
+        assert_eq!(at(&a, out), at(&b, out), "{out}");
+    }
+    assert_ne!(at(&a, "temperature"), at(&other, "temperature"));
+}
+
+/// The example of Height → Climate → Forest builds, gives trees, and
+/// MassifScript writes it and makes it again.
+#[test]
+fn the_climate_hub_example_feeds_a_forest_and_round_trips() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/graphs/climate-forest.terrain.json");
+    let g = Graph::from_json(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let (c, diags) = compile(&g, Space::new(4096), 512);
+    assert!(diags.is_empty(), "{diags:?}");
+    let e = Engine::new(Settings::default());
+    let lod = c.sim_lod();
+    let src = massif_terrain::lower::resolve(&g, "climate.trees").unwrap();
+    let (node, port) = src.split_once('.').unwrap();
+    let trees = e.whole(&c, c.source(node, Some(port)).unwrap(), lod, &never).unwrap();
+    let (lo, hi) = trees.range();
+    assert!(lo >= 0.0 && hi > 0.5, "{lo}..{hi}");
+    let coverage = e.whole(&c, c.source("forest", Some("coverage")).unwrap(), lod, &never).unwrap();
+    assert!(coverage.data.iter().any(|v| *v > 0.5), "the forest grows");
+    let script = massif_terrain::mscript::decompile(&g, Some("Climate"));
+    assert!(script.contains("Climate("), "{script}");
+    let again = massif_terrain::mscript::build(&script).unwrap_or_else(|e| panic!("{e:?}\n{script}"));
+    assert_eq!(massif_terrain::mscript::decompile(&again, Some("Climate")), script);
+    assert_eq!(again.nodes["climate"].kind, "massif:climate");
+    assert_eq!(again.nodes["climate"].params, g.nodes["climate"].params);
+}

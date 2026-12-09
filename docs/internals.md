@@ -260,6 +260,44 @@ Left to do, in order:
 - **Undo** of keyframe edits, and a camera path drawn in the viewport
   and on the 2D map.
 
+## The Climate hub
+
+`massif:climate` (`crates/massif-terrain/components/climate.json`) is a
+composite Massif ships, as `massif:cave-system` is: plain nodes in JSON,
+lowered into the graph like any composite, so it has no kernel, cache or
+result of its own and the editor opens it read only (Edit a copy makes a
+`project:` one). Its category, Climate, puts it in the Climate section of
+the Node Library.
+
+- **Input**: `height` only. Water, Heat and Flow stay unconnected inside
+  (the sea only, no hot ground, the flow from the relief); a map that
+  needs them edits a copy.
+- **Inside**: `wind` (`climate.wind@2`) ← height; `humidity`
+  (`climate.humidity@2`) ← height, wind; `temperature`
+  (`climate.temperature@2`) ← height, humidity; `biomes`
+  (`climate.biomes@2`) ← temperature, humidity, height. This is the wiring
+  of the example `m5-climate`; it is the one feedback the climate has, and
+  it never loops.
+- **Outputs**: `color` (colour, first: the node's picture), `wind` (vector), `temperature`, `humidity`, `rain`,
+  `trees` (masks), `biome` (biome). Speed, km/h and
+  degrees stay inside.
+- **Exposed settings**: `seed` (the three seeded nodes share it),
+  `direction` (Wind's and Humidity's, so they never disagree), `speed`,
+  `scale`; `toward`, `warm`, `cold`, `lapse`, `block_height`;
+  `moisture`, `inland`, `orographic`; `peaks`, `beach`, `wiggle`. The
+  nodes' own defaults are the hub's: nothing is set inside, so the hub with
+  its defaults and the four nodes with theirs agree.
+- **Biomes** are picked by `climate.biomes@2` itself (Whittaker's diagram,
+  `real::whittaker`, with `coast_biome` for oceans, beaches and peaks):
+  there is no second set of rules.
+
+A change to what it makes ships as `climate@2.json`, as nodes' versions
+do. `tests/climate.rs` checks that the hub gives, sample for sample, what
+the four nodes wired by hand give with the same settings, that it is
+deterministic, and that the example `climate-forest` (Height → Climate →
+Forest) builds, grows trees and makes the same graph again through
+MassifScript (`Climate(...)`).
+
 ## Streams
 
 The Streams tool paints a layer, `Tile::streams` (a profile's number, 0 for

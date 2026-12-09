@@ -423,5 +423,7 @@
   "Studio": "Estudio",
   "Shadows": "Sombras",
   "Save the picture as an image, at the resolution it was made": "Guardar la imagen, a la resolución con la que se hizo",
-  "Save the view as an image, at full quality ({w} × {h})": "Guardar la vista como imagen, a calidad completa ({w} × {h})"
+  "Save the view as an image, at full quality ({w} × {h})": "Guardar la vista como imagen, a calidad completa ({w} × {h})",
+  "Climate and forest": "Clima y bosque",
+  "A relief through one Climate node to a Forest: wind, temperature, humidity and biomes made inside, trees where they grow.": "Un relieve a través de un solo nodo Clima hasta un Bosque: viento, temperatura, humedad y biomas hechos dentro, árboles donde crecen."
 }

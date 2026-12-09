@@ -826,6 +826,9 @@ fn the_search_offers_composites() {
     assert!(super::canvas::find_in(&g, "mount", None).iter().all(|e| e.id != "massif:mountain"));
     let heights = super::canvas::find_in(&g, "", Some(massif_terrain::registry::PortKind::Height));
     assert!(heights.iter().any(|e| e.id == "massif:cave-system"), "it takes a relief");
+    // The Climate hub, in the Climate family.
+    let climate = super::canvas::find_in(&g, "climate", None);
+    assert!(climate.iter().any(|e| e.id == "massif:climate" && e.is_composite() && e.family == massif_terrain::registry::Family::Climate), "{:?}", climate.iter().map(|e| &e.id).collect::<Vec<_>>());
 }
 
 /// A graph showing what the editor does: one of Massif's composites, a
@@ -4307,6 +4310,36 @@ fn climate_renders() {
             p.look.three_d = three_d;
         });
     }
+}
+
+/// The Climate hub, with MASSIF_SNAPSHOT_DIR: closed between the relief
+/// and the Forest, opened on the climate nodes inside, and its outputs in
+/// the viewer.
+#[test]
+fn climate_hub_renders() {
+    let Some(dir) = snapshot_dir() else { return };
+    let Some(gpu) = Gpu::headless() else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let graph = example("climate-forest.terrain");
+    render_editor(&dir, "climate-hub-closed", egui::Theme::Dark, 1.0, engine.clone(), graph.clone(), |p| {
+        p.selected = vec!["climate".into()];
+    });
+    render_editor(&dir, "climate-hub-opened", egui::Theme::Dark, 1.0, engine.clone(), graph.clone(), |p| {
+        assert!(p.open("climate"));
+        p.selected = vec!["biomes".into()];
+    });
+    for out in ["wind", "temperature", "humidity", "rain", "biome", "trees", "color"] {
+        render_editor(&dir, &format!("climate-hub-{out}"), egui::Theme::Dark, 1.0, engine.clone(), graph.clone(), |p| {
+            p.viewed = Some((Vec::new(), super::eval::Shown { node: "climate".into(), port: Some(out.into()) }));
+            p.selected = vec!["climate".into()];
+            p.look.three_d = false;
+        });
+    }
+    render_editor(&dir, "climate-hub-forest", egui::Theme::Dark, 1.0, engine.clone(), graph, |p| {
+        p.viewed = Some((Vec::new(), super::eval::Shown { node: "forest".into(), port: Some("trees".into()) }));
+        p.selected = vec!["forest".into()];
+        p.look.three_d = false;
+    });
 }
 
 /// Biomes version 2's colours in the 3D viewer, as the app draws it (the

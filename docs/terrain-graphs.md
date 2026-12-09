@@ -391,6 +391,24 @@ Everything is deterministic. On the example `m5-climate` (4,096 blocks),
 Wind takes 120 ms and Humidity 190 ms at the preview's 512 samples, 180 ms
 each at Apply's 4,096.
 
+The **Climate** composite (`massif:climate`, in the Node Library's Climate
+section) is the whole of it in one node: one input, **Height**, and the
+outputs **Wind**, **Temperature**, **Humidity**, **Rain**, **Biome**,
+**Trees** and **Colour**. Inside, Wind feeds Humidity, Humidity feeds
+Temperature (dry air is warmer), and both feed Biomes, each reading the
+relief; it gives exactly what those four nodes give wired so by hand. Its
+settings are the ones most maps change: **Wind direction** and **Wind
+speed** (and **Wind scale**), **Warm side**, **Warm**, **Cold** (and
+**Lapse**, **Block height**), **Moisture**, **Inland** (and
+**Orographic**), **Peaks**, **Beach** (and **Wiggle**), and one **Seed**
+for the temperature's and humidity's patches and the biomes' borders. The
+rest keep the nodes' defaults: open it (double-click, or Tab) to see the
+four nodes, and **Edit a copy** to change any of them, add Water or Heat,
+or rewire it. Plug its Temperature, Humidity, Biome and Trees into a
+**Forest** (Trees into its Density) and into the Map Output: the example
+`climate-forest` does Height → Climate → Forest. In MassifScript it is
+`Climate(height, direction: 10, warm: 27)`.
+
 ### Forest
 
 The **Forest** node (Massif 1.5) stands trees over the terrain, and Apply
@@ -682,8 +700,9 @@ A composite is a node that holds a graph of its own, with inputs, outputs
 and settings it exposes. Massif ships **Alpine Range** (a chain along a drawn crest, its rivers
 cutting valleys up every flank, snow above a line), **Eroded Massif** (a
 worn massif of crests, troughs, gullies, scree and rivers), **Canyon Lands** (a
-plateau cut by its rivers into stepped canyons), **Cave System** and
-**Village Generator**; any nodes can be made into one of the world's own.
+plateau cut by its rivers into stepped canyons), **Cave System**,
+**Village Generator** and **Climate** (wind, temperature, humidity and
+biomes from a relief); any nodes can be made into one of the world's own.
 
 - **Make a composite**: select nodes and press **⌘G** (or the composite
   button). They go inside a new composite, one node of it in their place;

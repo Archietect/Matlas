@@ -809,5 +809,7 @@
   "Humidity 2": "Humidité 2",
   "Plant 3": "Plante 3",
   "Amount 3": "Quantité 3",
-  "Humidity 3": "Humidité 3"
+  "Humidity 3": "Humidité 3",
+  "Climate and forest": "Climat et forêt",
+  "A relief through one Climate node to a Forest: wind, temperature, humidity and biomes made inside, trees where they grow.": "Un relief passé par un seul nœud Climat jusqu'à une Forêt : vent, température, humidité et biomes faits à l'intérieur, des arbres là où ils poussent."
 }
