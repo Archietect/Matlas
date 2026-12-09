@@ -4404,6 +4404,38 @@ fn apply_stands_a_forest() {
     assert_eq!(back.dims[0].forest, doc.dimension().forest);
 }
 
+/// A Forest's species are the map's: one made in Grow trees and a tree
+/// pack's, grown as every other tool grows them, and grown again when the
+/// species is saved.
+#[test]
+fn a_forest_grows_the_maps_species() {
+    use massif_core::species::{Recipe, Species, find, save};
+    let mut doc = crate::doc::Document::new(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Flat, ..Default::default() }), None, 1);
+    let mut fir = massif_core::treegen::TreePreset::Spruce.params();
+    fir.height = 30.0;
+    save(&mut doc.world.registry, Species { id: "my_fir".into(), name: "My fir".into(), recipe: Recipe::Grown(fir.clone()) });
+    let graph = Graph::from_json(&FOREST_GRAPH.replace(r#""species.2": "birch""#, r#""species.1": "my_fir", "species.2": "big_oaks""#)).unwrap();
+    let done = apply_to(&mut doc, &graph, None);
+    assert!(done.trees > 300, "{} trees", done.trees);
+    let reg = &doc.world.registry;
+    let layers: Vec<&str> = reg.object_layers.iter().filter(|l| l.name.starts_with("Forest · ")).map(|l| l.name.as_str()).collect();
+    assert_eq!(layers, ["Forest · My fir", "Forest · Big oaks"]);
+    let of = |id: &str| reg.objects.iter().filter(|o| o.origin.as_ref().is_some_and(|g| g.species == id)).cloned().collect::<Vec<_>>();
+    assert_eq!(of("my_fir").len(), 8);
+    // The tree pack's big oaks are the pack's, as Populate and the Packs
+    // panel lay them.
+    let pack: Vec<Vec<u16>> = massif_core::treepack::TreeKind::BigOak.trees().into_iter().map(|t| t.blocks).collect();
+    assert!(of("big_oaks").iter().all(|o| pack.contains(&o.blocks)), "the pack's own trees");
+    // The fir saved taller: the Forest's firs grow again, before any Apply.
+    let firs: Vec<Vec<u16>> = of("my_fir").into_iter().map(|o| o.blocks).collect();
+    fir.height = 40.0;
+    let mut reg = doc.world.registry.clone();
+    assert_eq!(save(&mut reg, Species { id: "my_fir".into(), name: "My fir".into(), recipe: Recipe::Grown(fir) }), 8);
+    let after: Vec<Vec<u16>> = reg.objects.iter().filter(|o| o.origin.as_ref().is_some_and(|g| g.species == "my_fir")).map(|o| o.blocks.clone()).collect();
+    assert!(firs.iter().zip(&after).all(|(a, b)| a != b));
+    assert!(find(&reg.species, "My fir").is_some());
+}
+
 /// The example m5-forest applied over a map of 4,096 blocks, timed, with
 /// MASSIF_FOREST_4K=<folder>: the map is saved there as forest-4k.massif
 /// (for `saved_maps_seen_close_in_3d`), and the Generator Viewer's

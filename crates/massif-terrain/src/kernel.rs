@@ -439,6 +439,12 @@ pub trait Env: Send + Sync {
         let _ = name;
         None
     }
+
+    /// The species of tree `key` names (an id, or an older name): the
+    /// map's, else a built-in one.
+    fn species(&self, key: &str) -> Option<massif_core::species::Species> {
+        massif_core::species::find(&[], key)
+    }
 }
 
 /// No map, no files.

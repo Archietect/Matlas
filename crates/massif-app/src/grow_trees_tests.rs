@@ -21,13 +21,11 @@ fn grown_trees_go_to_a_new_layer_and_to_the_one_picked() {
     assert!(matches!(h.state().dialog, Some(Dialog::GrowTrees(_))), "the dialog opens");
     if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
         let _ = std::fs::create_dir_all(&dir);
-        for preset in [massif_core::treegen::TreePreset::Oak, massif_core::treegen::TreePreset::Willow, massif_core::treegen::TreePreset::Palm] {
+        for name in ["oak", "willow", "palm"] {
             if let Some(Dialog::GrowTrees(f)) = &mut h.state_mut().dialog {
-                f.preset = preset;
-                f.params = preset.params();
+                f.pick(&massif_core::species::find(&[], name).unwrap());
             }
             h.run_steps(4);
-            let name = preset.name().to_lowercase().replace(' ', "-");
             h.render().expect("rendered").save(dir.join(format!("grow-trees-{name}@{}x.png", ppp()))).unwrap();
         }
     }
@@ -43,6 +41,7 @@ fn grown_trees_go_to_a_new_layer_and_to_the_one_picked() {
     let layer = reg.object_layers.last().unwrap();
     assert_eq!(layer.objects.iter().filter(|o| o.1 > 0).count(), 6);
     assert!(reg.objects[objects..].iter().all(|o| o.source == massif_core::treegen::SOURCE));
+    assert!(reg.objects[objects..].iter().all(|o| o.origin.is_some()), "trees of a species");
     assert_eq!(h.state().tools.object_layer as usize, reg.object_layers.len(), "the new layer is picked");
     // Again, into the layer picked.
     h.state_mut().tools.grow_trees = true;
@@ -52,4 +51,25 @@ fn grown_trees_go_to_a_new_layer_and_to_the_one_picked() {
     let reg = &h.state().doc.world.registry;
     assert_eq!(reg.object_layers.len(), layers + 1, "no other layer");
     assert_eq!(reg.object_layers.last().unwrap().objects.len(), 24);
+    // Drooping oaks, saved as the species: every oak of the map grows
+    // again, and the map keeps the species.
+    let oaks: Vec<usize> = reg.objects.iter().enumerate().filter(|(_, o)| o.origin.as_ref().is_some_and(|g| g.species == "oak")).map(|(k, _)| k).collect();
+    let before: Vec<Vec<u16>> = oaks.iter().map(|&k| reg.objects[k].blocks.clone()).collect();
+    h.state_mut().tools.grow_trees = true;
+    h.run_steps(20);
+    if let Some(Dialog::GrowTrees(f)) = &mut h.state_mut().dialog {
+        f.pick(&massif_core::species::find(&[], "oak").unwrap());
+        f.params.gravity = 0.95;
+    }
+    h.run_steps(4);
+    h.get_by_label("Save species").click();
+    h.run_steps(4);
+    let reg = &h.state().doc.world.registry;
+    assert_eq!(reg.species.len(), 1, "the edited oak, kept in the map");
+    assert_eq!(massif_core::species::find(&reg.species, "Oak").unwrap().recipe, massif_core::species::Recipe::Grown(reg.species[0].recipe.clone().grown().unwrap()));
+    let after: Vec<Vec<u16>> = oaks.iter().map(|&k| reg.objects[k].blocks.clone()).collect();
+    assert!(!oaks.is_empty() && before.iter().zip(&after).all(|(a, b)| a != b), "every oak grown again");
+    if let Some(Dialog::GrowTrees(f)) = &h.state().dialog {
+        assert!(f.said.as_deref().is_some_and(|s| s.contains(&oaks.len().to_string())), "{:?}", f.said);
+    }
 }

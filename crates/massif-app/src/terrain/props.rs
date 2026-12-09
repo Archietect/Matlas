@@ -1145,6 +1145,11 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                 }
                 ui.label(egui::RichText::new(color_hex(*c)).size(11.5).color(pal.weak).monospace());
             }
+            (ParamKind::Text { .. }, Value::Text(s)) if q.picker == massif_terrain::registry::Picker::Species => {
+                if let Some(picked) = crate::species_ui::picker(ui, (id, q.name), s, width, true, false) {
+                    set(p, id, q, &Value::Text(picked));
+                }
+            }
             (ParamKind::Text { .. }, Value::Text(s)) => {
                 let mut s = s.clone();
                 if ui.add(egui::TextEdit::singleline(&mut s).desired_width(width)).changed() {

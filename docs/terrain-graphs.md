@@ -408,9 +408,12 @@ grows them as blocks.
   forest's density follows the mask, and since the masks are read only
   where the trunks stand, the same trees grow whether the viewer makes
   the terrain at 256 samples or Apply at 4,096.
-- **Which.** Up to four species, each a kind of the tree generator (oak,
-  spruce, birch, cherry, palm, willow, acacia, dead tree, great oak,
-  giant sequoia) with its **Size** (times the kind's height), share the
+- **Which.** Up to four species, each one of the map's species of trees
+  (see the guide's *Species of trees*: the generator's `oak`, `spruce`…,
+  the tree pack's `tall_spruces`, `big_oaks`…, or the map's own made in
+  Grow trees), picked from a list or written by id in MassifScript
+  (`species.1: "spruce"`), with its **Size** (times the species' height;
+  the tree pack's trees keep theirs), share the
   trunks by their **Share** among those whose ranges hold there: from
   **Coldest** to **Warmest** (°C, from the Temperature input), from
   **Driest** to **Wettest** (the Humidity input), and in its **Biomes**
@@ -422,7 +425,7 @@ grows them as blocks.
   their kind, their size as their scale, their turn); **Coverage** is 1
   under their crowns, for a ground cover or an understory.
 - **Apply.** Connected to the Map Output's **Forest**, the trees are
-  grown with the tree generator: **Variants** trees of each species
+  grown as their species says: **Variants** trees of each species
   (8 to 16; a few sizes spread over the variation, three shapes each),
   kept as the map's objects in an object layer of the species' own,
   "Forest · Oak", made again at each Apply. Each trunk takes the variant

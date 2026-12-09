@@ -1534,13 +1534,36 @@ deep they go into the ground) and **replace the ground** (otherwise their
 blocks only take the place of air, water and plants). The right button takes
 a layer off; Add objects… reads more files into a layer.
 
+### Species of trees
+
+Every tool that grows trees picks them from one list, the map's **species**,
+so that a spruce is the same spruce wherever it grows:
+
+- the tree generator's ten (`oak`, `spruce`, `birch`, `cherry`, `palm`,
+  `willow`, `acacia`, `dead`, `great_oak`, `giant_sequoia`);
+- the tree pack's sixteen (`tall_spruces`, `slender_spruces`, `firs`,
+  `larches`, `giant_redwoods`, `big_oaks`, `pale_oaks`, `birches`,
+  `cherry_trees`, `acacias`, `willows`, `rainforest_giants`, `palm_trees`,
+  `dead_trees`, `bushes`, `azalea_bushes`), always the same trees;
+- the map's own, made with **Grow trees…**, and the generator's species
+  edited there (listed as *Edited for this map*).
+
+The Forest node's species, Populate's **Trees** of each family of biomes,
+vegetation groups, the Packs panel, the WorldPainter import and scripts
+all take them. A species is named by its id or its name (`Big oaks`,
+`big_oaks`), so maps, graphs and groups of before keep their trees. Every
+tree grown from a species remembers it: saving the species in Grow trees
+grows them all again (one step to undo). Trees added before 1.5.1 stay as
+they are.
+
 ### Growing trees
 
 **Grow trees…**, in the Objects tool's settings and beside Add objects… in
 a layer's, grows trees from a few settings rather than reading them from
-files. Start from a kind (Oak, Spruce, Birch, Cherry, Palm, Willow, Acacia,
-Dead tree, and two giants: Giant sequoia, about a hundred blocks tall, and
-Great oak) and change what makes it:
+files. It is the editor of the map's **species of trees**: start from a
+species (Oak, Spruce, Birch, Cherry, Palm, Willow, Acacia, Dead tree, two
+giants — Giant sequoia, about a hundred blocks tall, and Great oak — or one
+of the map's own) and change what makes it:
 
 | Setting | What it does |
 |---|---|
@@ -1552,6 +1575,12 @@ Great oak) and change what makes it:
 | Wood, Leaves | The blocks |
 | Survival friendly | Only logs and leaves, the blocks a tree of the game has (on at first; off for fences, walls, stairs and slabs) |
 | More settings | The trunk's flare, how far up it goes, where the limbs start, branch levels (1 to 4), their angle, length and how crooked they grow |
+
+**Save species** keeps the settings as that species in the map, and every
+tree of the map grown from it grows again as it now says — the Forest
+node's, Populate's, a vegetation group's, the Packs panel's and those Grow
+trees added. Type a name under **New species** to save them as a new
+species of the map instead. See [Species of trees](#species-of-trees).
 
 The trunk flares at its foot, smoothed with stairs and slabs. A tree
 whose trunk is two blocks wide or more has short roots of bark that spread
@@ -2230,8 +2259,10 @@ savanna, or as a jungle by its river, stays bare.
 - **Trees**: how many, 100 % as the game.
 - **Clumping**: from trees one by one (0 %) to woods with wide clearings
   (100 %).
-- **Tree layer**: the tree pack's species, or one of the map's own object
-  layers (an imported schematic of palms) grown in their place.
+- **Trees**: the biome's own mix of the tree pack's species, one of the
+  map's [species](#species-of-trees) (the list the Forest node picks from),
+  or one of the map's own object layers (an imported schematic of palms)
+  grown in their place.
 - **Ground plants** and **Flowers**: how much of the ground grows plants,
   how many of them are flowers.
 - **Bushes** under the trees; in deserts, **Cacti**: the share of the

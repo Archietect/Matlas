@@ -7445,6 +7445,11 @@ impl MassifApp {
                         keep = false;
                         crate::grow_trees::add(&form, if new_layer { None } else { Some(n) }, &mut self.doc, &mut self.tools);
                     }
+                    Choice::Save(new) => {
+                        crate::grow_trees::save(&mut form, new, &mut self.doc);
+                        self.map_cache.invalidate_all();
+                        self.view3d.invalidate_all();
+                    }
                 }
                 if keep {
                     self.dialog = Some(Dialog::GrowTrees(form));
@@ -9328,6 +9333,8 @@ impl eframe::App for MassifApp {
         theme::set_square(ui.ctx(), self.settings.compact);
         // GitHub's answer about new versions, once it came.
         self.updates.poll();
+        // The map's species, for every picker of trees.
+        crate::species_ui::publish(ui.ctx(), &self.doc.world.registry.species);
         // A panic in the frame is stopped here, the map kept (see
         // `after_panic`); the next frame goes on.
         let drawn = crate::startup::catch(|| {

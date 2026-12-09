@@ -7,7 +7,8 @@ use crate::tools::ToolState;
 use crate::widgets::{Field, row, switch, well};
 use egui::{RichText, TextureHandle, TextureOptions, Ui, vec2};
 use massif_core::objects::{ObjectDef, ObjectLayerDef};
-use massif_core::treegen::{Crown, TreeParams, TreePreset, grow, variants};
+use massif_core::species::{Origin, Recipe, Species};
+use massif_core::treegen::{Crown, TreeParams, grow, variants};
 use crate::doc::Document;
 
 /// The woods offered, as the game names them.
@@ -20,8 +21,18 @@ type Picture = (TextureHandle, [usize; 2]);
 
 /// The dialog of Grow trees.
 pub struct GrowForm {
-    pub preset: TreePreset,
+    /// The species edited, by its id (see `massif_core::species`).
+    pub species: String,
+    /// Its name, as shown.
+    pub name: String,
     pub params: TreeParams,
+    /// The species' settings when it was picked or saved: Reset goes back
+    /// to them, and trees grown of them stay of the species.
+    base: TreeParams,
+    /// The name of a new species to save the settings as.
+    pub new_name: String,
+    /// What the last save did.
+    pub said: Option<String>,
     /// How many variants to add.
     pub count: usize,
     more: bool,
@@ -36,12 +47,46 @@ pub enum Choice {
     Close,
     /// Add the trees to the layer picked (`false`) or to a new one.
     Add(bool),
+    /// Keep the settings as the species (`None`), or as a new one of this
+    /// name: every tree of it in the map grows again.
+    Save(Option<String>),
 }
 
 impl GrowForm {
     pub fn new() -> Self {
-        let preset = TreePreset::Oak;
-        Self { preset, params: preset.params(), count: 6, more: false, pictures: None }
+        let oak = massif_core::species::find(&[], "oak").expect("a built-in species");
+        let mut form = Self { species: String::new(), name: String::new(), params: oak_params(), base: oak_params(), new_name: String::new(), said: None, count: 6, more: false, pictures: None };
+        form.pick(&oak);
+        form
+    }
+
+    /// Edit species `s` (one the generator grows), the seed and the blocks'
+    /// survival kept.
+    pub fn pick(&mut self, s: &Species) {
+        let Recipe::Grown(p) = &s.recipe else { return };
+        let (seed, survival) = (self.params.seed, self.params.survival);
+        self.species = s.id.clone();
+        self.name = s.name.clone();
+        self.base = p.clone();
+        self.params = p.clone();
+        if !self.species.is_empty() {
+            self.params.seed = seed;
+            self.params.survival = survival;
+        }
+    }
+
+    /// Whether the settings are the species' own (the seed aside).
+    pub fn unchanged(&self) -> bool {
+        TreeParams { seed: self.base.seed, ..self.params.clone() } == self.base
+    }
+
+    /// The settings saved: they are the species' now.
+    pub fn saved(&mut self, s: &Species, regrown: usize) {
+        self.species = s.id.clone();
+        self.name = s.name.clone();
+        self.base = self.params.clone();
+        self.new_name.clear();
+        self.said = Some(trn!("Saved {name}: {n} tree of the map grown again", "Saved {name}: {n} trees of the map grown again", n = regrown, name = crate::i18n::tr_name(&s.name)));
     }
 
     pub fn ui(&mut self, ui: &mut Ui, layer: Option<&str>) -> Choice {
@@ -88,14 +133,25 @@ impl GrowForm {
             if ui.button(tr!("Cancel")).clicked() {
                 choice = Choice::Close;
             }
+            let new_name = self.new_name.trim();
+            if !new_name.is_empty() {
+                if ui.button(tr!("Save as {name}", name = new_name)).on_hover_text(tr!("Keep these settings as a new species of the map, for the Forest node, Populate and the Packs panel")).clicked() {
+                    choice = Choice::Save(Some(new_name.to_owned()));
+                }
+            } else if ui.add_enabled(!self.unchanged(), egui::Button::new(tr!("Save species"))).on_hover_text(tr!("Keep these settings as this species in the map: every tree of it grows again")).clicked() {
+                choice = Choice::Save(None);
+            }
             if ui.button(theme::with_icon(Icon::FileBox, &trn!("Export {n} as .schem…", "Export {n} as .schem…", n = n))).on_hover_text(tr!("Each as a Sponge schematic of its own, its anchor the origin: to paste with WorldEdit or bring into another map")).clicked() {
-                let (trees, _) = trees(&self.params, self.preset.name(), n);
+                let (trees, _) = trees(&self.params, &self.name, n);
                 let refs: Vec<&ObjectDef> = trees.iter().collect();
                 if let Some(said) = crate::object_list::export_schematics(&refs) {
                     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("grow trees schematics said"), said));
                 }
             }
         });
+        if let Some(said) = &self.said {
+            ui.label(RichText::new(said).size(11.5).color(pal.weak));
+        }
         if let Some(said) = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::unique("grow trees schematics said"))) {
             ui.label(RichText::new(said).size(11.5).color(pal.weak));
         }
@@ -109,17 +165,21 @@ impl GrowForm {
             ui.label(RichText::new(name).size(11.5).color(pal.weak).medium());
             ui.add_space(2.0);
         };
-        head(ui, tr!("Kind"));
-        let names: Vec<&str> = TreePreset::ALL.iter().map(|p| tr(p.name())).collect();
-        let on: Vec<bool> = TreePreset::ALL.iter().map(|&p| p == self.preset).collect();
-        if let Some(k) = crate::widgets::button_rows(ui, "grow preset", &names, &on) {
-            let seed = self.params.seed;
-            let survival = self.params.survival;
-            self.preset = TreePreset::ALL[k];
-            self.params = self.preset.params();
-            self.params.seed = seed;
-            self.params.survival = survival;
-        }
+        head(ui, tr!("Species"));
+        well(ui, |ui| {
+            row(ui, tr!("Species"), |ui| {
+                if let Some(id) = crate::species_ui::picker(ui, "grow trees", &self.species, 190.0, false, true)
+                    && let Some(s) = massif_core::species::find(&crate::species_ui::own(ui.ctx()), &id)
+                {
+                    self.pick(&s);
+                    self.said = None;
+                }
+            });
+            row(ui, tr!("New species"), |ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.new_name).hint_text(tr!("Name, to save as a new species")).desired_width(190.0));
+            });
+        });
+        ui.label(RichText::new(tr!("A species is what the Forest node, Populate, vegetation groups and the Packs panel grow: saving it grows every tree of it in the map again.")).size(11.0).color(pal.weak));
         let p = &mut self.params;
         head(ui, tr!("Shape"));
         well(ui, |ui| {
@@ -215,7 +275,7 @@ impl GrowForm {
             });
             if ui.small_button(theme::with_icon(Icon::RotateCcw, tr!("Reset"))).clicked() {
                 let (seed, survival) = (p.seed, p.survival);
-                *p = self.preset.params();
+                *p = self.base.clone();
                 p.seed = seed;
                 p.survival = survival;
             }
@@ -271,6 +331,28 @@ impl GrowForm {
     }
 }
 
+/// The built-in oak's settings.
+fn oak_params() -> TreeParams {
+    massif_core::treegen::TreePreset::Oak.params()
+}
+
+/// Keep `form`'s settings as its species in the map (or as a new species
+/// of name `new`), every tree of it grown again, as one step to undo.
+pub fn save(form: &mut GrowForm, new: Option<String>, doc: &mut Document) {
+    let mut reg = doc.world.registry.clone();
+    let (id, name) = match new {
+        Some(name) => (massif_core::species::new_id(&reg.species, &name), name),
+        None => (form.species.clone(), form.name.clone()),
+    };
+    let s = Species { id, name, recipe: Recipe::Grown(TreeParams { seed: form.base.seed, ..form.params.clone() }) };
+    let regrown = massif_core::species::save(&mut reg, s.clone());
+    doc.history.begin(tr!("Save species"), 0);
+    doc.history.set_settings(&mut doc.world, None, Some(reg));
+    doc.history.commit();
+    doc.mark_changed();
+    form.saved(&s, regrown);
+}
+
 /// How many of the next seeds' trees are shown under the tree.
 const NEXT: usize = 4;
 
@@ -312,8 +394,19 @@ pub fn trees(p: &TreeParams, name: &str, count: usize) -> (Vec<ObjectDef>, Vec<O
 /// Add the trees of `form` to the object layer `into` (its number), or to a
 /// new layer when `None`; the layer they went to is picked.
 pub fn add(form: &GrowForm, into: Option<u16>, doc: &mut Document, tools: &mut ToolState) {
-    let name = form.preset.name();
-    let (full, small) = trees(&form.params, name, form.count);
+    let name = form.name.as_str();
+    let (mut full, mut small) = trees(&form.params, name, form.count);
+    // Of the species as it is saved: they grow again when it changes.
+    let saved = massif_core::species::find(&doc.world.registry.species, &form.species).is_some_and(|s| s.recipe == Recipe::Grown(TreeParams { seed: form.base.seed, ..form.params.clone() }) || (form.unchanged() && s.recipe == Recipe::Grown(form.base.clone())));
+    if saved {
+        let half = form.count.div_ceil(2);
+        for (k, d) in full.iter_mut().enumerate() {
+            d.origin = Some(Box::new(Origin { species: form.species.clone(), variant: k as u16, scale: 1.0, shrink: 1.0, seed: form.params.seed.wrapping_add(k as u64) }));
+        }
+        for (k, d) in small.iter_mut().enumerate() {
+            d.origin = Some(Box::new(Origin { species: form.species.clone(), variant: k as u16, scale: 1.0, shrink: if k < half { 0.4 } else { 0.66 }, seed: form.params.seed.wrapping_add(k as u64) }));
+        }
+    }
     let reg = &mut doc.world.registry;
     let first = reg.objects.len() as u32;
     let (n_full, n_small) = (full.len() as u32, small.len() as u32);

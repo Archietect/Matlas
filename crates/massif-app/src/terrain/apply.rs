@@ -770,50 +770,51 @@ impl Applying {
 pub fn forest_trees(c: &Compiled, points: &Points, reg: &massif_core::registry::Registry, seed: u64) -> (massif_core::registry::Registry, Vec<massif_core::forest::Tree>) {
     let mut reg = reg.clone();
     let reg = &mut reg;
-    use massif_terrain::forest::{Species, slot_of, species_of};
+    use massif_terrain::forest::{slot_of, species_of};
     use rayon::prelude::*;
     let node = c.output("forest").map(|o| massif_terrain::engine::resolve(c, o).0).map(|n| &c.nodes[n]).filter(|n| n.spec.id == "points.forest");
-    let (species, variants, variation): (Vec<Species>, usize, f32) = match node {
-        Some(n) => (species_of(&n.params), n.params.int("variants").clamp(1, 64) as usize, n.params.f("variation").clamp(0.0, 0.9)),
+    let find = |k: &str| massif_core::species::find(&reg.species, k);
+    let (species, variants, variation) = match node {
+        Some(n) => (species_of(&n.params, find), n.params.int("variants").clamp(1, 64) as usize, n.params.f("variation").clamp(0.0, 0.9)),
         None => (Vec::new(), 12, 0.25),
     };
     // A tree's species: its slot's, or an oak where the points carry none.
-    let oak = || massif_core::treegen::TreePreset::Oak;
-    let mut kinds: Vec<(usize, massif_core::treegen::TreeParams, String)> = species.iter().map(|s| (s.slot, s.params(), s.preset.name().to_owned())).collect();
+    let mut kinds: Vec<(usize, massif_core::species::Species, f32)> = species.iter().map(|s| (s.slot, s.def.clone(), if s.def.is_grown() { s.size } else { 1.0 })).collect();
     if kinds.is_empty() {
-        kinds.push((0, oak().params(), oak().name().to_owned()));
+        kinds.push((0, find("oak").expect("a built-in species"), 1.0));
     }
     // Each species' variants: a few sizes spread over its variation, three
-    // shapes of each (each its own seed).
+    // shapes of each (each its own seed); the tree pack's trees as the
+    // pack has them.
     let sizes = variants.div_ceil(3);
     let scales: Vec<f32> = (0..variants).map(|k| if sizes == 1 { 1.0 } else { 1.0 - variation + 2.0 * variation * (k % sizes) as f32 / (sizes - 1) as f32 }).collect();
     let grown: Vec<Vec<massif_core::objects::ObjectDef>> = kinds
         .par_iter()
-        .map(|(slot, p, name)| {
+        .map(|(slot, s, size)| {
             (0..variants)
                 .into_par_iter()
                 .map(|k| {
-                    let mut q = p.clone();
-                    q.height = (p.height * scales[k]).max(4.0);
-                    q.trunk = (p.trunk * scales[k].sqrt()).max(1.0);
-                    q.seed = seed.wrapping_mul(0x9E37_79B9).wrapping_add((*slot as u64) << 20 | k as u64);
-                    massif_core::treegen::grow(&q, &format!("Forest {name} {}", k + 1))
+                    let scale = if s.is_grown() { size * scales[k] } else { 1.0 };
+                    let seed = seed.wrapping_mul(0x9E37_79B9).wrapping_add((*slot as u64) << 20 | k as u64);
+                    let mut def = s.grow(&massif_core::species::Origin { species: s.id.clone(), variant: k as u16, scale, shrink: 1.0, seed });
+                    def.name = format!("Forest {} {}", s.name, k + 1);
+                    def
                 })
                 .collect()
         })
         .collect();
     // Their layers, found again by name: the graph's, made again.
     let mut layer_of: Vec<Option<(u16, Vec<u32>)>> = vec![None; massif_terrain::forest::SPECIES];
-    for ((slot, p, name), defs) in kinds.iter().zip(grown) {
+    for ((slot, s, _), defs) in kinds.iter().zip(grown) {
+        let name = &s.name;
         let mut label = format!("Forest · {name}");
-        if kinds.iter().filter(|k| k.2 == *name).count() > 1 {
+        if kinds.iter().filter(|k| k.1.name == *name).count() > 1 {
             label = format!("{label} {}", slot + 1);
         }
-        let leaves = if p.leaf_density > 0.0 { format!("minecraft:{}_leaves", p.leaves) } else { format!("minecraft:{}_log", p.wood) };
         let found = reg.object_layers.iter().position(|l| l.name == label && !l.removed);
         // Its objects: those it had, given the new trees, then more.
         let mut had: Vec<u32> = found.map(|k| reg.object_layers[k].objects.iter().map(|o| o.0).collect()).unwrap_or_default();
-        had.retain(|&o| reg.objects.get(o as usize).is_some_and(|d| d.source == massif_core::treegen::SOURCE));
+        had.retain(|&o| reg.objects.get(o as usize).is_some_and(|d| d.origin.is_some() || d.source == massif_core::treegen::SOURCE));
         let mut objects = Vec::with_capacity(defs.len());
         for (k, def) in defs.into_iter().enumerate() {
             match had.get(k) {
@@ -834,7 +835,7 @@ pub fn forest_trees(c: &Compiled, points: &Points, reg: &massif_core::registry::
             }
             None => {
                 let mut layer = massif_core::objects::ObjectLayerDef::new(&label, &objects, reg);
-                layer.color = massif_core::objects::guess_color(&leaves);
+                layer.color = s.color();
                 // Painted by hand, it spreads trees as the Forest's spacing.
                 layer.density = 0.5;
                 reg.add_object_layer(layer)

@@ -750,6 +750,7 @@ impl Pack {
                         tree_size: 0,
                         rules: None,
                         canopy: 0.0,
+                        origin: None,
                         measured: Default::default(),
                     });
                     let k = reg.objects.len() as u32 - 1;

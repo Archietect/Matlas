@@ -129,3 +129,29 @@ fn the_coverage_lies_under_the_crowns() {
     let (west, east) = (mean(0, 1), mean(3, 4));
     assert!(west < 0.15 && east > 0.35 && east > 3.0 * west, "covered: {west:.2} west, {east:.2} east");
 }
+
+#[test]
+fn species_are_found_by_their_old_ids_by_pack_ids_and_by_names() {
+    // A graph of 1.5.0: its species written as the fixed choices were,
+    // "none" for an empty slot.
+    let old = r#"{ "nodes": {
+        "ground": { "type": "pattern.gradient", "params": { "base": 80, "height": 0 } },
+        "forest": { "type": "points.forest", "inputs": { "height": "ground" }, "params": { "spacing": 8, "seed": 4,
+            "species.1": "spruce", "species.2": "giant_sequoia", "species.3": "none", "species.4": "none" } } } }"#;
+    let t = trees(old, 512, 256);
+    let kinds: std::collections::BTreeSet<&str> = t.items.iter().map(|p| p.kind.as_str()).collect();
+    assert_eq!(kinds, ["giant_sequoia", "spruce"].into_iter().collect(), "the old ids are species ids");
+    // Saved again, the same words.
+    let g = Graph::from_json(old).unwrap();
+    let again = g.to_json();
+    assert!(again.contains(r#""species.1":"spruce""#) || again.contains(r#""species.1": "spruce""#), "{again}");
+    // A tree pack species by its id, another by its name, slots left empty.
+    let pack = old.replace(r#""species.1": "spruce", "species.2": "giant_sequoia""#, r#""species.1": "tall_spruces", "species.2": "Big oaks""#);
+    let t = trees(&pack, 512, 256);
+    let kinds: std::collections::BTreeSet<&str> = t.items.iter().map(|p| p.kind.as_str()).collect();
+    assert_eq!(kinds, ["big_oaks", "tall_spruces"].into_iter().collect());
+    // A species the map does not have: no trees of it, the others kept.
+    let gone = old.replace(r#""species.2": "giant_sequoia""#, r#""species.2": "my_fir""#);
+    assert!(trees(&gone, 512, 256).items.iter().all(|p| p.kind == "spruce"));
+}
+

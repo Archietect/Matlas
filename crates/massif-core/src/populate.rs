@@ -164,6 +164,11 @@ pub struct Tuning {
     /// A tree layer of the map's own (an imported schematic of palms) to
     /// grow in place of the tree pack's: its name, empty for the pack's.
     pub layer: String,
+    /// A species to grow in place of the tree pack's (see
+    /// [`crate::species`]), by its id: its layer is added to the map. Before
+    /// [`Tuning::layer`].
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub species: String,
     /// The vegetation groups it grows besides (see [`crate::vegetation`]),
     /// each over a share of its land: patches of a cherry grove in a
     /// forest; a group near water only by the water.
@@ -180,7 +185,7 @@ pub struct GroupUse {
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { trees: 1.0, clumping: 0.5, plants: 1.0, flowers: 1.0, extra: 1.0, layer: String::new(), groups: Vec::new() }
+        Self { trees: 1.0, clumping: 0.5, plants: 1.0, flowers: 1.0, extra: 1.0, layer: String::new(), species: String::new(), groups: Vec::new() }
     }
 }
 
@@ -950,6 +955,9 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
     if !settings.lays_layers() {
         return laid;
     }
+    let original = reg;
+    let (with, settings) = with_species(reg, settings);
+    let (reg, settings) = (&with, &settings);
     let mut all = reg.clone();
     let kit = install_all(&mut all, settings);
     let base = crate::auto::base_terrain(edit.dim(), reg);
@@ -1151,10 +1159,24 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
         }
     }
     laid.layers.sort_by_key(|l| std::cmp::Reverse(l.1));
-    if fin != *reg {
+    if fin != *original {
         laid.registry = Some(fin);
     }
     laid
+}
+
+/// `reg` and `settings` with the species the families grow added as
+/// layers of the map, and named as their tree layers.
+fn with_species(reg: &Registry, settings: &Settings) -> (Registry, Settings) {
+    let (mut reg, mut settings) = (reg.clone(), settings.clone());
+    for t in settings.biomes.iter_mut().filter(|t| !t.species.is_empty()) {
+        if let Some(s) = crate::species::find(&reg.species, &t.species) {
+            let n = crate::species::install(&s, &mut reg);
+            t.layer = reg.object_layer(n).map_or_else(String::new, |l| l.name.clone());
+        }
+        t.species.clear();
+    }
+    (reg, settings)
 }
 
 /// The ores of the map once populated, if they change: the game's for the

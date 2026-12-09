@@ -76,6 +76,10 @@ pub struct ObjectDef {
     /// measured from its leaves (see [`ObjectDef::canopy_radius`]).
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub canopy: f32,
+    /// The species it was grown from, when it was (see
+    /// [`crate::species`]): saving the species grows it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Box<crate::species::Origin>>,
     /// Its canopy's radius as measured, once.
     #[serde(skip)]
     pub measured: Measured,
@@ -349,6 +353,7 @@ impl ObjectDef {
             tree_size: 0,
             rules: None,
             canopy: 0.0,
+            origin: None,
             measured: Measured::default(),
         };
         def.normalise();

@@ -300,6 +300,13 @@ fn numbered_settings_written_bare() {
     let forest = bare.nodes.values().find(|n| n.kind.contains("forest")).expect("a forest");
     let text = serde_json::to_string(&forest.params).unwrap();
     assert!(text.contains("\"species.1\":\"spruce\"") && text.contains("\"species.3\":\"none\""), "{text}");
+    // A species by its id among the map's (a tree pack's, one made in Grow
+    // trees), as any text.
+    for id in ["big_oaks", "my_fir"] {
+        let g = ok(&format!("h = FractalNoise();\nf = Forest(height: h, species.1: \"{id}\");\noutput height = h;\n"));
+        let text = serde_json::to_string(&g).unwrap();
+        assert!(text.contains(&format!("\"species.1\":\"{id}\"")), "{text}");
+    }
     // A number alone still starts with its dot: `.5`.
     no_errors(&ok("let a = .5;\nh = Erosion(FractalNoise(), duration: a);\noutput height = h;\n"));
 }

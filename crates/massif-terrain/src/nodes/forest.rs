@@ -15,9 +15,10 @@
 use super::climate::TABLE as BIOMES;
 use crate::kernel::{Ctx, Geo, Grid};
 use crate::noise::hash2;
-use crate::registry::{Choice, Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, Section, Unit};
+use crate::registry::{Family, Kernel, NodeSpec, ParamSpec, Picker, PortKind, PortSpec, Section, Unit};
 use massif_core::geometry::{Attrs, Point, Points};
-use massif_core::treegen::{TreeParams, TreePreset};
+use massif_core::species::Recipe;
+use massif_core::treegen::TreeParams;
 use std::sync::Arc;
 
 pub const NODES: &[&NodeSpec] = &[&FOREST];
@@ -25,42 +26,10 @@ pub const NODES: &[&NodeSpec] = &[&FOREST];
 /// The species a Forest has room for.
 pub const SPECIES: usize = 4;
 
-/// The trees a species may be, as its setting writes them.
-const TREES: &[Choice] = &[
-    Choice { value: "none", label: "None", help: "No species in this place." },
-    Choice { value: "oak", label: "Oak", help: "A broad oak with a round crown." },
-    Choice { value: "spruce", label: "Spruce", help: "A tall, narrow spruce." },
-    Choice { value: "birch", label: "Birch", help: "A slender birch." },
-    Choice { value: "cherry", label: "Cherry", help: "A cherry with a wide, low crown." },
-    Choice { value: "palm", label: "Palm", help: "A palm with fronds at its top." },
-    Choice { value: "willow", label: "Willow", help: "A willow whose leaves hang in curtains." },
-    Choice { value: "acacia", label: "Acacia", help: "An acacia with a flat crown." },
-    Choice { value: "dead", label: "Dead tree", help: "A bare, dead tree." },
-    Choice { value: "great_oak", label: "Great oak", help: "A great oak, 60 blocks high." },
-    Choice { value: "giant_sequoia", label: "Giant sequoia", help: "A giant sequoia, 100 blocks high." },
-];
-
-/// The tree generator's kind of tree a species' setting names.
-pub fn preset(value: &str) -> Option<TreePreset> {
-    Some(match value {
-        "oak" => TreePreset::Oak,
-        "spruce" => TreePreset::Spruce,
-        "birch" => TreePreset::Birch,
-        "cherry" => TreePreset::Cherry,
-        "palm" => TreePreset::Palm,
-        "willow" => TreePreset::Willow,
-        "acacia" => TreePreset::Acacia,
-        "dead" => TreePreset::Dead,
-        "great_oak" => TreePreset::GreatOak,
-        "giant_sequoia" => TreePreset::GiantSequoia,
-        _ => return None,
-    })
-}
-
 macro_rules! species {
     ($n:literal, $tree:literal, $t0:literal, $t1:literal, $w0:literal, $w1:literal) => {
         [
-            ParamSpec::choice(concat!("species.", $n), concat!("Species ", $n), TREES, $tree, "The kind of tree, grown by the tree generator as the Tree Editor grows it.").section(Section::Shape),
+            ParamSpec::text(concat!("species.", $n), concat!("Species ", $n), $tree, "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it.").picked(Picker::Species).section(Section::Shape),
             ParamSpec::float(concat!("share.", $n), concat!("Share ", $n), Unit::Ratio, 1.0, 0.0, 1.0, "How many of the trees where it may grow are of this species, against the others that may grow there.").section(Section::Shape),
             ParamSpec::float(concat!("size.", $n), concat!("Size ", $n), Unit::Ratio, 1.0, 0.2, 3.0, "Its height, times its kind's (an oak is 22 blocks).").section(Section::Shape),
             ParamSpec::float(concat!("cold.", $n), concat!("Coldest ", $n), Unit::Celsius, $t0, -30.0, 45.0, "The coldest it grows at, when a temperature is given.").section(Section::Detail),
@@ -75,7 +44,7 @@ macro_rules! species {
 const S1: [ParamSpec; 8] = species!("1", "oak", 4.0, 26.0, 0.3, 1.0);
 const S2: [ParamSpec; 8] = species!("2", "spruce", -25.0, 12.0, 0.2, 1.0);
 const S3: [ParamSpec; 8] = species!("3", "birch", 0.0, 18.0, 0.35, 1.0);
-const S4: [ParamSpec; 8] = species!("4", "none", -30.0, 45.0, 0.0, 1.0);
+const S4: [ParamSpec; 8] = species!("4", "", -30.0, 45.0, 0.0, 1.0);
 
 const PARAMS: [ParamSpec; 39] = {
     let head = [
@@ -137,7 +106,8 @@ pub static FOREST: NodeSpec = NodeSpec {
 pub struct Species {
     /// Its place among the four, 0 to 3.
     pub slot: usize,
-    pub preset: TreePreset,
+    /// The species itself, as the map has it.
+    pub def: massif_core::species::Species,
     pub share: f32,
     pub size: f32,
     cold: f32,
@@ -149,27 +119,30 @@ pub struct Species {
 }
 
 impl Species {
-    /// The tree generator's settings its trees grow from.
-    pub fn params(&self) -> TreeParams {
-        let mut p = self.preset.params();
+    /// The tree generator's settings its trees grow from, when the
+    /// generator grows them.
+    pub fn params(&self) -> Option<TreeParams> {
+        let Recipe::Grown(p) = &self.def.recipe else { return None };
+        let mut p = p.clone();
         p.height *= self.size;
         p.trunk = (p.trunk * self.size.sqrt()).max(1.0);
-        p
+        Some(p)
     }
 
     /// The radius of its crown in blocks, about, at a scale of 1.
     pub fn crown(&self) -> f32 {
-        let p = self.params();
-        (p.height * p.length * 0.6 * if p.trunk_share >= 1.0 { 0.8 } else { 1.0 }).max(p.leaf_size + 1.5).max(2.0)
+        self.def.crown() * if self.def.is_grown() { self.size } else { 1.0 }
     }
 }
 
-/// The species a Forest's settings name, those of None left out.
-pub fn species_of(params: &crate::params::Params) -> Vec<Species> {
+/// The species a Forest's settings name, as `find` finds them (the map's
+/// species, see [`crate::kernel::Env::species`]); those left empty or not
+/// found are left out.
+pub fn species_of(params: &crate::params::Params, find: impl Fn(&str) -> Option<massif_core::species::Species>) -> Vec<Species> {
     (0..SPECIES)
         .filter_map(|k| {
             let n = k + 1;
-            let preset = preset(params.choice(&format!("species.{n}")))?;
+            let def = find(params.text(&format!("species.{n}")))?;
             let biomes = params
                 .text(&format!("biomes.{n}"))
                 .split([',', ' ', ';'])
@@ -182,7 +155,7 @@ pub fn species_of(params: &crate::params::Params) -> Vec<Species> {
                 .collect();
             Some(Species {
                 slot: k,
-                preset,
+                def,
                 share: params.f(&format!("share.{n}")),
                 size: params.f(&format!("size.{n}")),
                 cold: params.f(&format!("cold.{n}")),
@@ -209,7 +182,7 @@ fn draw(h: u32, k: u32, seed: u32) -> f32 {
 fn forest(ctx: &Ctx, rasters: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Result<Vec<Geo>, String> {
     let p = ctx.params;
     let spacing = p.num("spacing").max(1.0);
-    let species = species_of(p);
+    let species = species_of(p, |k| ctx.env.species(k));
     let size = ctx.space.size as f64;
     // One candidate a square, the square's diagonal the spacing: at most
     // one trunk in each.
@@ -308,7 +281,7 @@ fn forest(ctx: &Ctx, rasters: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Syn
         let scale = 1.0 + (draw(h, 8, seed) * 2.0 - 1.0) * variation;
         let id = (hash2(h, 10, seed) as u64) << 2 | s.slot as u64;
         let pos = [ctx.space.x0 as f64 + x as f64, y as f64, ctx.space.z0 as f64 + z as f64];
-        items.push(Point { pos, turn: draw(h, 4, seed) * 360.0, scale, id, kind: s.preset.name().to_owned(), attrs: Attrs::new() });
+        items.push(Point { pos, turn: draw(h, 4, seed) * 360.0, scale, id, kind: s.def.id.clone(), attrs: Attrs::new() });
     }
     // North to south, then west to east: the coverage finds a tile's trees
     // by their rows.
@@ -328,7 +301,7 @@ fn coverage(ctx: &Ctx, own: &[Arc<Geo>], out: &mut [Vec<f32>]) {
     let Some(points) = own.first().and_then(|g| g.points()) else { return };
     let crowns: Vec<f32> = {
         let mut c = vec![0.0; SPECIES];
-        for s in species_of(ctx.params) {
+        for s in species_of(ctx.params, |k| ctx.env.species(k)) {
             c[s.slot] = s.crown();
         }
         c

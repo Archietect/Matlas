@@ -10,6 +10,7 @@
 //! trees are, so object layers, tree sizes and canopies take it as it is.
 
 use crate::objects::ObjectDef;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::f32::consts::PI;
 
@@ -18,7 +19,7 @@ pub const SOURCE: &str = "Massif tree generator";
 
 /// The shape of the crown: how long the limbs are along the trunk, and how
 /// the leaves hang.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Crown {
     /// Long limbs below, short ones above: firs and spruces.
     Cone,
@@ -48,7 +49,7 @@ impl Crown {
 
 /// The settings a tree grows from: plain data and a seed, so that anything
 /// may grow trees from them (a dialog today; a brush or a node later).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TreeParams {
     /// Its height in blocks, about (each tree varies a little).
     pub height: f32,

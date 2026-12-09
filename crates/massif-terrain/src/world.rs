@@ -228,6 +228,8 @@ pub struct MapEnv {
     painted: HashMap<String, u32>,
     /// The graph area applied: its weights.
     area: Option<Arc<massif_core::areas::Weights>>,
+    /// The map's own species of trees.
+    species: Vec<massif_core::species::Species>,
 }
 
 /// The number [`MapLayer::Painted`] gives cover `n`, and object layer `n`.
@@ -277,7 +279,7 @@ impl MapEnv {
         for (k, o) in registry.object_layers.iter().enumerate().filter(|(_, o)| !o.removed) {
             painted.insert(o.name.to_ascii_lowercase(), PAINTED_OBJECTS | (k as u32 + 1));
         }
-        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder), painted, area: None }
+        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder), painted, area: None, species: registry.species.clone() }
     }
 
     /// The map as a graph area reads it: under the area, the ground it
@@ -299,6 +301,10 @@ impl MapEnv {
 impl Env for MapEnv {
     fn map_revision(&self) -> u64 {
         self.revision
+    }
+
+    fn species(&self, key: &str) -> Option<massif_core::species::Species> {
+        massif_core::species::find(&self.species, key)
     }
 
     fn read_map(&self, layer: MapLayer, space: &Space, lod: i8, rect: Rect, out: &mut [f32]) -> bool {
