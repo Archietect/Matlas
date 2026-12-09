@@ -14,11 +14,21 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// The processor time this process has used so far.
+#[cfg(unix)]
 fn cpu_time() -> Duration {
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
     unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
     let time = |t: libc::timeval| Duration::new(t.tv_sec as u64, t.tv_usec as u32 * 1000);
     time(usage.ru_utime) + time(usage.ru_stime)
+}
+
+/// shortcut: wall-clock time, not processor time, since Windows has no
+/// `getrusage`; upgrade to `GetProcessTimes` if this benchmark is run by hand
+/// on Windows often enough for the difference to matter.
+#[cfg(not(unix))]
+fn cpu_time() -> Duration {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed()
 }
 
 /// The region files of `dir`, by name, without the sector of their
