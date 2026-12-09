@@ -3,7 +3,7 @@
 
 [← Skripte](scripting.md)
 
-Deine WorldPainter-Skripte laufen in Massif ohne Änderungen: **Datei ▸ Run
+Deine WorldPainter-Skripte laufen in Massif ohne Änderungen: **Datei › Run
 Script…** im Editor, `massif-cli script your-script.js arguments…` auf
 der Kommandozeile. Diese Seite sagt, was dich erwartet.
 
@@ -71,9 +71,9 @@ Diese halten das Skript mit „… is not supported yet“ an:
 - die Deckendimensionen (`applyToSurfaceCeiling()` und Ähnliches);
 - `onlyOnAutoBiome(id)` und `exceptOnAutoBiome(id)` (Massif legt die
   automatischen Biome beim Export fest);
-- die Ebene Resources (Massif verteilt seine Erze über die ganze Karte: Bearbeiten ▸
+- die Ebene Resources (Massif verteilt seine Erze über die ganze Karte: Bearbeiten ›
   Erze), Half Blocks und WorldPainters Ebene River (Massifs Flüsse:
-  Bearbeiten ▸ Ganze Karte ▸ Flüsse);
+  Bearbeiten › Ganze Karte › Flüsse);
 - andere Java-Klassen als die, die Skripte für Karten verwenden (`java.io.File`,
   `java.util.*`…): Nimm die eigenen von JavaScript (`Math`, Arrays, `JSON`);
 - ein paar Aufrufe von `dimension` und `world`, die Skripte selten machen
@@ -86,5 +86,5 @@ Es sagt das einmal.
 
 Neue Skripte schreibst du am besten für [Massifs eigene API, in Lua](scripting.md#massifs-own-api-in-lua):
 Sie liest und schreibt Rechtecke von Spalten auf einmal, malt Masken in Massifs
-eigenen Begriffen (seinen Geländen, Ebenen und Biomen, nach Namen), führt die Durchgänge von Bearbeiten ▸ Ganze Karte
+eigenen Begriffen (seinen Geländen, Ebenen und Biomen, nach Namen), führt die Durchgänge von Bearbeiten › Ganze Karte
 aus und ist die API, mit der Massifs Plugins geschrieben werden.

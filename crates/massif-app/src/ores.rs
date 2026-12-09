@@ -1,4 +1,4 @@
-//! Edit ▸ Ores: the ores the export lays in the rock, in a window.
+//! Edit › Ores: the ores the export lays in the rock, in a window.
 //!
 //! Across the top, every ore with what the map will hold of it, and the
 //! map small, to pick where to cut it. On the left, the map cut through

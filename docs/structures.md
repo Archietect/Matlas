@@ -160,7 +160,7 @@ the Village Generator exposes it as **Wall style**.
 ## Underground
 
 An Ancient City, Trial Chambers or a stronghold carve their own halls: the
-export writes their air over the rock. Caves (Edit ▸ Caves…) keep their
+export writes their air over the rock. Caves (Edit › Caves…) keep their
 water and lava a block away from them, so that none runs in. They do not
 show on the 2D map, which shows the land above them; their outline does,
 while the Structure tool is in hand.

@@ -276,7 +276,7 @@ pub struct Updates {
     pending: Option<Receiver<Option<Release>>>,
     /// Whether a check was started (or the cache answered) in this run.
     started: bool,
-    /// The user asked (Massif ▸ Check for Updates…): the answer is told
+    /// The user asked (Massif › Check for Updates…): the answer is told
     /// even with the daily check off.
     pub asked: bool,
 }

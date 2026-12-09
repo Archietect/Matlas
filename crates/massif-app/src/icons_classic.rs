@@ -1,4 +1,4 @@
-//! The Classic tool icons (Settings ▸ Appearance ▸ Tool icons), Massif's
+//! The Classic tool icons (Settings › Appearance › Tool icons), Massif's
 //! first drawings of the tools: cuts through the ground for the sculpting
 //! tools, a block of terrain for painting, a basin for water, a slab for
 //! levels, drawn as strokes on a 24 × 24 grid.

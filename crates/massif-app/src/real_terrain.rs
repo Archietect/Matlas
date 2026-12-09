@@ -149,7 +149,7 @@ pub(crate) fn whole_tiles(v: i32) -> i32 {
     ((v as f64 / 128.0).round() as i32 * 128).clamp(128, MAX_SIZE)
 }
 
-/// The same with Settings ▸ Experimental ▸ Larger maps on.
+/// The same with Settings › Experimental › Larger maps on.
 fn whole_tiles_large(v: i32) -> i32 {
     ((v as f64 / 128.0).round() as i32 * 128).clamp(128, *crate::home::LARGE_MAP_SIDES.end())
 }
@@ -221,7 +221,7 @@ pub struct RealForm {
     pub keep_size: bool,
     pub new_size: (i32, i32),
     /// The widest and deepest map it makes, in blocks: 32,768, or more with
-    /// Settings ▸ Experimental ▸ Larger maps.
+    /// Settings › Experimental › Larger maps.
     pub max_side: i32,
     /// Into the map: whether its land is painted again from the new relief
     /// (its painted biomes, covers and objects taken off), else its painted

@@ -44,7 +44,7 @@ pub enum Outcome {
         report: Box<ImportReport>,
         source: PathBuf,
     },
-    /// Edit ▸ Populate whole map, worked out on a copy of the map: to put
+    /// Edit › Populate whole map, worked out on a copy of the map: to put
     /// in place in one undoable step.
     Populated {
         done: Box<crate::populate_ui::Populated>,
@@ -863,7 +863,7 @@ impl Job {
         Job::spawn(JobKind::Auto, label, None, ctx, move || {
             let patch = match massif_format::load_patch(&path) {
                 Ok(p) => p,
-                Err(massif_format::FormatError::NotPatch) => return Outcome::Failed(tr!("{file} is a map, not a contribution: open it with File ▸ Open…", file = display_name(&path))),
+                Err(massif_format::FormatError::NotPatch) => return Outcome::Failed(tr!("{file} is a map, not a contribution: open it with File › Open…", file = display_name(&path))),
                 Err(e) => return Outcome::Failed(tr!("{file} cannot be read: {e}", file = display_name(&path), e)),
             };
             if map.meta.map_id != Some(patch.manifest.map) {

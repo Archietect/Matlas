@@ -672,7 +672,7 @@ fn encode(raw: RawTile, beaches: &crate::terrains::Beaches) -> (Handle, TilePos,
     (raw.handle, raw.pos, Blob::from(tile.encode()), after)
 }
 
-/// A dimension's overlay images (WorldPainter's View ▸ Overlays) as
+/// A dimension's overlay images (WorldPainter's View › Overlays) as
 /// reference images: at the same place (their top left corner, in blocks),
 /// scale and opacity, shown if they were; placed by their corner until
 /// their size is read. Before WorldPainter 2.10 a dimension held one, in

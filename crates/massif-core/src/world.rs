@@ -70,7 +70,7 @@ pub struct WorldMeta {
     /// last, the parent of the next one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<crate::versions::Id>,
-    /// The part of another map this map was cut from (File ▸ Export
+    /// The part of another map this map was cut from (File › Export
     /// Region… as a Massif map): merged back, only these tiles are its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub region: Option<crate::region_map::RegionOf>,
@@ -79,7 +79,7 @@ pub struct WorldMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export_rules: Option<ExportRules>,
     /// What the import of the WorldPainter world it was made of brought in
-    /// and left out (`massif_legacy::ImportReport`), to read again: File ▸
+    /// and left out (`massif_legacy::ImportReport`), to read again: File ›
     /// Import Report…
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_report: Option<serde_json::Value>,

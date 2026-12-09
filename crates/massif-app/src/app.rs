@@ -77,16 +77,16 @@ struct DepotLink {
 #[serde(default)]
 struct Settings {
     theme: ThemeChoice,
-    /// The Soft tone: greys rather than black or white (Settings ▸
-    /// Appearance ▸ Tone).
+    /// The Soft tone: greys rather than black or white (Settings ›
+    /// Appearance › Tone).
     soft_tone: bool,
-    /// New maps may be wider than 65,536 blocks (Settings ▸ Experimental).
+    /// New maps may be wider than 65,536 blocks (Settings › Experimental).
     large_maps: bool,
     /// Brushes larger than 4,096 blocks in radius, Raise / Lower faster
-    /// than 120 blocks a second (Settings ▸ Experimental).
+    /// than 120 blocks a second (Settings › Experimental).
     large_brushes: bool,
     /// Terrain graphs up to 131,072 blocks a side, for Apply
-    /// (Settings ▸ Experimental).
+    /// (Settings › Experimental).
     large_graphs: bool,
     recent: Vec<PathBuf>,
     solo: bool,
@@ -160,7 +160,7 @@ struct Settings {
     /// contributions are signed with.
     pack_author: String,
     /// The 2D map shows the biomes while a biome tool is in hand, the
-    /// terrains while a terrain one is (Settings ▸ Appearance).
+    /// terrains while a terrain one is (Settings › Appearance).
     map_follows_tool: bool,
     /// Compact mode: the window's commands, sides and workspaces on one row
     /// at the top, and square panels docked flush, one line between them.
@@ -168,16 +168,16 @@ struct Settings {
     /// The shared folders of the maps (see `collab::DepotState`), by map.
     depots: Vec<DepotLink>,
     /// The world rules saved under a name of one's own, offered in the
-    /// export dialog beside the ready ones (Settings ▸ Export).
+    /// export dialog beside the ready ones (Settings › Export).
     rule_presets: Vec<massif_core::rules::NamedRules>,
-    /// The extensions switched off (Settings ▸ Extensions), by id.
+    /// The extensions switched off (Settings › Extensions), by id.
     extensions_off: Vec<String>,
     /// The language of the interface: the system's, or one chosen.
     language: crate::i18n::Language,
     /// The keyboard shortcuts: a preset and what was changed in it.
     keys: crate::keymap::Saved,
     /// The guided tour was taken or skipped: it does not show on its own
-    /// again (Help ▸ Take the tour still shows it). Settings saved before
+    /// again (Help › Take the tour still shows it). Settings saved before
     /// it existed are of someone who knows Massif already.
     #[serde(default = "yes")]
     tour_done: bool,
@@ -185,17 +185,17 @@ struct Settings {
     /// Settings saved before it was asked are of someone who knows Massif.
     #[serde(default = "yes")]
     origin_asked: bool,
-    /// What the graphics card is asked to do (Settings ▸ Graphics); None
+    /// What the graphics card is asked to do (Settings › Graphics); None
     /// until the first start picks a preset for the card.
     graphics: Option<crate::graphics::Graphics>,
     /// The card the first start picked the preset for, and how long its
-    /// trial frame took: what Settings ▸ Graphics says of the choice.
+    /// trial frame took: what Settings › Graphics says of the choice.
     graphics_chosen_for: Option<(String, f32)>,
     /// How the views show the annotations and the contour lines.
     overlays: crate::map_view::Overlays,
     /// What the import of a WorldPainter world does, as last chosen.
     wp_import: WpImportOptions,
-    /// The names exports are offered under (Settings ▸ Export).
+    /// The names exports are offered under (Settings › Export).
     file_names: crate::file_names::Naming,
     /// How the Generator Viewer looks, as last chosen (none: its defaults).
     viewer: Option<crate::terrain::viewer_prefs::ViewerPrefs>,
@@ -375,7 +375,7 @@ struct ExportForm {
     hardcore: bool,
     allow_cheats: bool,
     surroundings: Surroundings,
-    /// The export lays ores (see Edit ▸ Ores).
+    /// The export lays ores (see Edit › Ores).
     ores: bool,
     structures: bool,
     /// The map has a selection, and only its tiles are to be exported.
@@ -506,7 +506,7 @@ type Inspected = ((Option<(i32, i32)>, DocKey), Option<crate::inspect::ColumnInf
 /// The Info panel's Legend and what it was read for: the map's view, the
 /// blocks it showed (west, north, east, south), the map's revision.
 type Legend = ((crate::map_render::MapMode, [i32; 4], DocKey), Option<Vec<crate::inspect::LegendRow>>);
-/// Layers ▸ Find: what is looked for, its places, the one shown.
+/// Layers › Find: what is looked for, its places, the one shown.
 type Finding = (massif_core::filter::Match, Vec<(i32, i32)>, usize);
 
 enum Dialog {
@@ -528,14 +528,14 @@ enum Dialog {
     /// A WorldPainter world about to be imported: the mods it uses, its
     /// covers of layers made ground, Smooth terrain.
     WpImport(PathBuf),
-    /// Edit ▸ Covers of Layers to Ground…: the map's ground covers of layer
+    /// Edit › Covers of Layers to Ground…: the map's ground covers of layer
     /// blocks, each ticked to become the ground's own.
     LayerCovers(Vec<(massif_core::surface_layers::SurfaceCover, bool)>),
     /// What of a Minecraft world to import.
     McImport(Box<crate::mc_import::McImportForm>),
     /// The help, at a topic.
     Help(crate::help::HelpState),
-    /// File ▸ Workshop…: the Workshop (its state is the app's).
+    /// File › Workshop…: the Workshop (its state is the app's).
     Workshop,
     /// A filter over the whole map: its settings, the map before and after.
     Reshape(Box<crate::reshape::ReshapeForm>),
@@ -552,7 +552,7 @@ enum Dialog {
     Recover,
     /// A newer version is out: its notes, and its page to open.
     Update,
-    /// Help ▸ Record Performance…: what a recording keeps, and Start.
+    /// Help › Record Performance…: what a recording keeps, and Start.
     RecordPerformance,
     /// Caves to carve: their settings.
     Caves(Box<crate::caves::CaveForm>),
@@ -580,28 +580,28 @@ enum Dialog {
     Report(Box<crate::report_view::ReportForm>),
     /// The settings of one layer of the Layers panel.
     Layer(crate::layers::Kind, usize),
-    /// A terrain's settings (its menu in the Terrain panel ▸ Settings…).
+    /// A terrain's settings (its menu in the Terrain panel › Settings…).
     Terrain(Box<crate::terrain_window::TerrainWindow>),
     /// What WorldPainter `.layer` files became.
     LayerImport(Vec<crate::layers::LayerImport>),
-    /// File ▸ World Information…: the world's settings, size and memory.
+    /// File › World Information…: the world's settings, size and memory.
     WorldInfo,
-    /// File ▸ Game & mods…: the game, mods and instances the blocks are
+    /// File › Game & mods…: the game, mods and instances the blocks are
     /// read from.
     GameAndMods(Option<Box<Dialog>>),
     /// The block palettes window.
     Palettes(Box<crate::palettes::PaletteEditor>),
-    /// Edit ▸ Replace terrain…: the terrain replaced and the one put
+    /// Edit › Replace terrain…: the terrain replaced and the one put
     /// instead.
     ReplaceTerrain(u16, u16),
-    /// Edit ▸ Smooth terrain…: the map's switch and each terrain's shapes.
+    /// Edit › Smooth terrain…: the map's switch and each terrain's shapes.
     Smooth(Box<crate::smooth_page::SmoothForm>),
     /// Flood from the click on a spot that is not in a hollow: how far the
     /// water would spread, to flood anyway or not.
     FloodAsk(crate::tools::FloodAsk),
     /// A script to run on the map: its parameters, its output.
     Script(Box<crate::run_script::ScriptForm>),
-    /// File ▸ Share Image…: the pictures of the map to post.
+    /// File › Share Image…: the pictures of the map to post.
     Share(Box<crate::share::ShareForm>),
 }
 
@@ -621,7 +621,7 @@ struct Sep {
 }
 
 pub struct MassifApp {
-    /// The keys of Edit ▸ Undo, Redo or Select All picked while text had
+    /// The keys of Edit › Undo, Redo or Select All picked while text had
     /// the keys, for the next frame (see `text_keys`).
     text_events: Vec<egui::Event>,
     doc: Document,
@@ -694,7 +694,7 @@ pub struct MassifApp {
     /// Where the Eyedropper tool's choices are shown, by the pointer as it
     /// clicked.
     eyedrop_shown: Option<((i32, i32), egui::Pos2)>,
-    /// Layers ▸ Find: the layer looked for, its places nearest first, and
+    /// Layers › Find: the layer looked for, its places nearest first, and
     /// the one shown.
     finding: Option<Finding>,
     /// The column the Info panel shows, and what it was read for: the
@@ -739,7 +739,7 @@ pub struct MassifApp {
     /// an idle window draws at most `idle_fps` frames a second.
     last_input: f64,
     frame_began: Option<std::time::Instant>,
-    /// When the next frame is due, for the limit of Settings ▸ Developer.
+    /// When the next frame is due, for the limit of Settings › Developer.
     paced: Option<std::time::Instant>,
     /// How the window's images were shown at the start (vsync's), to go
     /// back to.
@@ -761,7 +761,7 @@ pub struct MassifApp {
     /// The graphics card, as wgpu says it, for the problem report.
     gpu: Option<crate::report::Gpu>,
     /// The window's graphics card and its queue, for pictures drawn off
-    /// screen (File ▸ Share Image…).
+    /// screen (File › Share Image…).
     wgpu: Option<(wgpu::Device, wgpu::Queue)>,
     after_save: Option<Pending>,
     status: Option<Status>,
@@ -817,13 +817,13 @@ pub struct MassifApp {
     menus_in_menu_bar: bool,
     /// The guided tour, while it is shown.
     tour: Option<crate::tour::Tour>,
-    /// The tour asked for (Help ▸ Take the tour, or the first run): shown
+    /// The tour asked for (Help › Take the tour, or the first run): shown
     /// once a map is open, with nothing else in the way.
     tour_wanted: bool,
     /// Which tour: Massif's, or the one for those who come from
     /// WorldPainter.
     tour_kind: crate::tour::Kind,
-    /// The live picture of the home screen's background in Settings ▸
+    /// The live picture of the home screen's background in Settings ›
     /// Appearance.
     backdrop_preview: crate::backdrop::Preview,
     /// A sample map being made: its relief built from its template, then
@@ -1332,7 +1332,7 @@ impl MassifApp {
         crate::sounds::play(Cue::Close);
     }
 
-    /// Help ▸ Take the tour: over the map open, or over a sample made for
+    /// Help › Take the tour: over the map open, or over a sample made for
     /// it when there is none.
     fn take_the_tour(&mut self, ctx: &egui::Context, kind: crate::tour::Kind) {
         self.tour_wanted = true;
@@ -1616,7 +1616,7 @@ impl MassifApp {
             });
         });
         ui.add_space(4.0);
-        ui.add(egui::Label::new(RichText::new(tr!("Compact mode: one bar at the top and square panels docked flush, for small screens (also in View ▸ Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.")).size(11.5).color(pal.weak)).wrap());
+        ui.add(egui::Label::new(RichText::new(tr!("Compact mode: one bar at the top and square panels docked flush, for small screens (also in View › Compact mode). Interface size: everything larger or smaller; ⌘+ and ⌘− change it anywhere, ⌘0 puts it back.")).size(11.5).color(pal.weak)).wrap());
         ui.add_space(PREFS_SECTION_GAP);
         crate::widgets::well(ui, |ui| {
             crate::widgets::row(ui, tr!("Language"), |ui| {
@@ -1960,7 +1960,7 @@ impl MassifApp {
             ui,
             tr!("Accessibility"),
             if crate::access::FOLLOWS_SYSTEM {
-                tr!("Massif easier to see and calmer to use. System follows macOS's own settings, in System Settings ▸ Accessibility ▸ Display.")
+                tr!("Massif easier to see and calmer to use. System follows macOS's own settings, in System Settings › Accessibility › Display.")
             } else {
                 tr!("Massif easier to see and calmer to use.")
             },
@@ -1987,7 +1987,7 @@ impl MassifApp {
         for (name, what) in [
             (tr!("High contrast"), tr!("Text black or white, muted text and lines drawn stronger, the accent darkened or lightened until it reads; the home screen's picture calmer behind its words.")),
             (tr!("Reduce motion"), tr!("The map and the 3D views stop where they are let go and go straight where they are sent; the home screen's picture and the tools' cards stay still.")),
-            (tr!("Interface size"), tr!("In Settings ▸ Appearance: everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.")),
+            (tr!("Interface size"), tr!("In Settings › Appearance: everything larger, text and controls alike. ⌘+ and ⌘− change it too, ⌘0 puts it back.")),
         ] {
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(vec2(104.0, 16.0), egui::Layout::left_to_right(Align::Min), |ui| {
@@ -2188,7 +2188,7 @@ impl MassifApp {
         Self::prefs_header(
             ui,
             tr!("Export"),
-            tr!("The names exports are offered under, and the world rules you saved under a name in the export dialog (Rules ▸ Save as preset), offered there beside Creative / Frozen, Survival safe and Vanilla."),
+            tr!("The names exports are offered under, and the world rules you saved under a name in the export dialog (Rules › Save as preset), offered there beside Creative / Frozen, Survival safe and Vanilla."),
         );
         self.prefs_file_names(ui);
         ui.add_space(14.0);
@@ -2616,7 +2616,7 @@ impl MassifApp {
         }
     }
 
-    /// Settings ▸ Developer's frames a second, live: the window's images
+    /// Settings › Developer's frames a second, live: the window's images
     /// shown in step with the screen or not, the frames held to the number
     /// chosen, and drawn every frame if asked. Out of developer mode, the
     /// screen's pace as always.
@@ -2672,7 +2672,7 @@ impl MassifApp {
                 crate::widgets::row(ui, tr!("Performance"), |ui| {
                     let on = self.recording.as_ref().is_some_and(|r| r.is_on());
                     let label = if on { theme::with_icon(Icon::Square, tr!("Stop and Save")) } else { theme::with_icon(Icon::Circle, tr!("Record…")) };
-                    if ui.button(label).on_hover_text(tr!("Every frame and where its time went, saved on your desktop to send us (Help ▸ Record Performance…)")).clicked() {
+                    if ui.button(label).on_hover_text(tr!("Every frame and where its time went, saved on your desktop to send us (Help › Record Performance…)")).clicked() {
                         if on {
                             let ctx = ui.ctx().clone();
                             self.stop_recording(&ctx);
@@ -2914,7 +2914,7 @@ impl MassifApp {
             ws.root.areas(&mut areas);
             let editors: Vec<String> = areas.iter().map(|a| format!("{:?}", a.1)).chain(ws.floating.iter().map(|f| format!("{:?} floating{}", f.editor, if f.screen { " in a window" } else { "" }))).collect();
             let side = if ws.render { "Render" } else if ws.terrain { "Terrain" } else { "World" };
-            workspaces.push((format!("{}{} ({side})", if k == self.layout.active { "▸ " } else { "" }, ws.name), editors.join(", ")));
+            workspaces.push((format!("{}{} ({side})", if k == self.layout.active { "› " } else { "" }, ws.name), editors.join(", ")));
         }
         let home = std::env::home_dir();
         let scrub = |v: Vec<(String, String)>| v.into_iter().map(|(a, b)| (a, crate::report::scrub(&b, home.as_deref()))).collect::<Vec<_>>();
@@ -2967,14 +2967,14 @@ impl MassifApp {
     }
 
     /// The problem report is done with its recording (not with one of
-    /// Help ▸ Record Performance…, which goes on).
+    /// Help › Record Performance…, which goes on).
     fn drop_report_recording(&mut self) {
         if self.recording.as_ref().is_some_and(|r| r.for_report || !r.is_on()) {
             self.recording = None;
         }
     }
 
-    /// Help ▸ Record Performance…: what a recording keeps, and Start.
+    /// Help › Record Performance…: what a recording keeps, and Start.
     fn record_performance_dialog(ctx: &egui::Context) -> (bool, bool) {
         let (mut start, mut close) = (false, false);
         let response = modal(ctx, "record performance").show(ctx, |ui| {
@@ -3001,7 +3001,7 @@ impl MassifApp {
         (start, close || response.should_close())
     }
 
-    /// Edit ▸ Auto paint: whole map…: the style to paint the whole map in,
+    /// Edit › Auto paint: whole map…: the style to paint the whole map in,
     /// `style` (as [`massif_core::auto::AutoRules::style`]). `Some(true)` to
     /// paint, `Some(false)` when closed, `None` while it stays open.
     fn auto_paint_dialog(ctx: &egui::Context, rules: &massif_core::auto::AutoRules, reg: &massif_core::registry::Registry, style: &mut String) -> Option<bool> {
@@ -3142,7 +3142,7 @@ impl MassifApp {
     /// The ores the export lays, over a cold copy of the map.
     /// The dialog of the caves, with the settings they were last carved
     /// with (their range kept inside this map's heights).
-    /// What the Versions panel (or File ▸ Save Point…) asks for.
+    /// What the Versions panel (or File › Save Point…) asks for.
     fn versions_action(&mut self, ctx: &egui::Context, action: crate::versions::Action) {
         use crate::versions::Action;
         match action {
@@ -3366,7 +3366,7 @@ impl MassifApp {
     }
 
     /// Pick another `.massif` to merge into the map: a region of it sent
-    /// to someone (File ▸ Export Region… as a Massif map), a copy of it, or
+    /// to someone (File › Export Region… as a Massif map), a copy of it, or
     /// another map. What it changes is reviewed in the Versions panel.
     fn merge_map(&mut self, ctx: &egui::Context) {
         if self.doc.read_only.is_some() {
@@ -3595,7 +3595,7 @@ impl MassifApp {
             _ => self.doc.world.meta.palette.clone(),
         };
         let mut form = RealForm::new(target, sea, self.real, crate::tiles::TileStore::global(), palette, self.all_palettes());
-        // Larger than 32,768 blocks a side with Settings ▸ Experimental ▸
+        // Larger than 32,768 blocks a side with Settings › Experimental ›
         // Larger maps, as a new map.
         if self.settings.large_maps {
             form.max_side = *crate::home::LARGE_MAP_SIDES.end();
@@ -3777,7 +3777,7 @@ impl MassifApp {
         }
     }
 
-    /// Layers ▸ Find: the map glides to the nearest place `what` is
+    /// Layers › Find: the map glides to the nearest place `what` is
     /// painted, from where it looks; asked again, to the next place, and
     /// round again past the last.
     fn find_on_map(&mut self, ctx: &egui::Context, what: massif_core::filter::Match) {
@@ -4026,7 +4026,7 @@ impl MassifApp {
         true
     }
 
-    /// File ▸ Import Pack…: pack files to add to the packs.
+    /// File › Import Pack…: pack files to add to the packs.
     fn pick_pack(&mut self) {
         let files = rfd::FileDialog::new().set_title(tr!("Import packs")).add_filter(tr!("Massif pack"), &[massif_core::pack_file::EXTENSION]).pick_files().unwrap_or_default();
         self.pack_inbox.extend(files);
@@ -4092,7 +4092,7 @@ impl MassifApp {
         }
     }
 
-    /// File ▸ Share Image…: its pictures drawn from a copy of the map.
+    /// File › Share Image…: its pictures drawn from a copy of the map.
     /// Put a package installed from the Workshop to use: open its map.
     fn use_package(&mut self, ctx: &egui::Context, wanted: crate::workshop::Use) {
         match wanted {
@@ -4411,7 +4411,7 @@ impl MassifApp {
                     if !source.is_dir() {
                         self.remember(source.clone());
                     }
-                    let msg = tr!("Imported {display_name} in {secs:.1} s: {summary}. See File ▸ Import Report…", display_name = jobs::display_name(&source), summary = report.summary(), secs);
+                    let msg = tr!("Imported {display_name} in {secs:.1} s: {summary}. See File › Import Report…", display_name = jobs::display_name(&source), summary = report.summary(), secs);
                     self.task_done(ctx, Cue::Ready, tr!("Import done"), &msg, secs);
                     self.say(ctx, msg, false, None);
                     let thumbnail = report.thumbnail.as_deref().and_then(|jpeg| {
@@ -4570,7 +4570,7 @@ impl MassifApp {
                         self.doc.mark_changed();
                     }
                     let msg = if zone {
-                        tr!("Exported the region: {n} images, region.txt and zone.json in {secs:.1} s. Bring it back with Versions ▸ Import a contribution…", n, secs)
+                        tr!("Exported the region: {n} images, region.txt and zone.json in {secs:.1} s. Bring it back with Versions › Import a contribution…", n, secs)
                     } else {
                         tr!("Exported the region: {n} images and region.txt in {secs:.1} s", n, secs)
                     };
@@ -4585,7 +4585,7 @@ impl MassifApp {
                         self.doc.world.points.push(point);
                         self.doc.mark_changed();
                     }
-                    let msg = tr!("Exported the region as a map of {w} × {d} tiles in {secs:.1} s. Bring the work done on it back with File ▸ Merge Massif Map…", w = tiles.0, d = tiles.1, secs);
+                    let msg = tr!("Exported the region as a map of {w} × {d} tiles in {secs:.1} s. Bring the work done on it back with File › Merge Massif Map…", w = tiles.0, d = tiles.1, secs);
                     self.task_done(ctx, Cue::Ready, tr!("Region exported"), &msg, secs);
                     self.say(ctx, msg, false, path.parent().map(|p| p.to_path_buf()));
                 }
@@ -4717,7 +4717,7 @@ impl MassifApp {
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
         }
         // Everywhere, the terrain generator's graph too (+ and − alone zoom
-        // it, see `terrain::canvas`); kept in Settings ▸ Appearance.
+        // it, see `terrain::canvas`); kept in Settings › Appearance.
         // A tenth at a time, within what `apply_access` keeps; the size
         // set is shown for a moment at the window's top right.
         let mut size = None;
@@ -5575,7 +5575,7 @@ impl MassifApp {
         if lighter && let Some(lower) = slow {
             self.use_graphics(crate::graphics::Graphics::of(lower));
             let name = if lower == crate::graphics::Preset::Medium { tr!("Medium") } else { tr!("Low") };
-            self.say(ctx, tr!("Graphics: the {preset} preset, in Settings ▸ Graphics.", preset = name), false, None);
+            self.say(ctx, tr!("Graphics: the {preset} preset, in Settings › Graphics.", preset = name), false, None);
         }
         if not_now {
             self.slow_note = None;
@@ -8790,7 +8790,7 @@ impl MassifApp {
             if !images.is_empty() {
                 let spot = at.and_then(|p| self.maps.values().find_map(|v| v.world_under(p)));
                 self.add_references(&images, spot);
-                self.feedback = Some(trn!("Added as a reference image, to trace over (never exported). For its heights: Edit ▸ Import Mask… ▸ Height", "Added {n} reference images, to trace over (never exported). For heights: Edit ▸ Import Mask… ▸ Height", n = images.len()));
+                self.feedback = Some(trn!("Added as a reference image, to trace over (never exported). For its heights: Edit › Import Mask… › Height", "Added {n} reference images, to trace over (never exported). For heights: Edit › Import Mask… › Height", n = images.len()));
             }
             // WorldPainter's custom layers: layers of the map.
             let layers: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("layer"))).collect());
@@ -8905,7 +8905,7 @@ impl MassifApp {
 }
 
 impl MassifApp {
-    /// The whole map in the map view the user last worked in (View ▸ Fit
+    /// The whole map in the map view the user last worked in (View › Fit
     /// the whole map, Home, the button by the zoom).
     fn fit_map(&mut self) {
         let id = self.active_map.or_else(|| self.maps.keys().next().copied());
@@ -8976,7 +8976,7 @@ impl MassifApp {
 
 impl eframe::App for MassifApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        // Ctrl's editing keys as ⌘'s in text on a Mac, and Edit ▸ Undo,
+        // Ctrl's editing keys as ⌘'s in text on a Mac, and Edit › Undo,
         // Redo or Select All picked while text had the keys.
         crate::text_keys::ctrl_as_command(ctx.egui_wants_keyboard_input(), &mut raw_input.events, crate::text_keys::clipboard_text);
         raw_input.events.append(&mut self.text_events);
@@ -9264,7 +9264,7 @@ fn origin_ui(ui: &mut Ui) -> Option<bool> {
     ui.add_space(4.0);
     ui.add(egui::Label::new(RichText::new(tr!("Massif can start laid out as WorldPainter is: the map big in the middle, the tools on the left, Terrain, Layers and Brushes on the right, and WorldPainter's keyboard shortcuts. A short tour then shows where each of your tools is.")).color(pal.weak)).wrap());
     ui.add_space(6.0);
-    ui.add(egui::Label::new(RichText::new(tr!("Nothing is taken away: the 3D view, the node graph and the other workspaces stay one click away, and Settings ▸ Keyboard changes the keys back.")).size(12.0).color(pal.weak)).wrap());
+    ui.add(egui::Label::new(RichText::new(tr!("Nothing is taken away: the 3D view, the node graph and the other workspaces stay one click away, and Settings › Keyboard changes the keys back.")).size(12.0).color(pal.weak)).wrap());
     ui.add_space(14.0);
     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
         if ui.add(theme::primary_button(ui, tr!("Yes, set it up like WorldPainter"))).clicked() {
@@ -9402,7 +9402,7 @@ fn export_mods(ui: &mut Ui, form: &mut ExportForm) {
                 }
             }
             if !m.loaded {
-                say(ui, tr!("Massif has not read the mod of “{namespace}”: its blocks are written by their ids, and only a game with that mod will have them. Add it in Blocks ▸ Mods to check them.", namespace = m.namespace));
+                say(ui, tr!("Massif has not read the mod of “{namespace}”: its blocks are written by their ids, and only a game with that mod will have them. Add it in Blocks › Mods to check them.", namespace = m.namespace));
             }
             if !m.unknown.is_empty() {
                 let first: Vec<&str> = m.unknown.iter().take(3).map(String::as_str).collect();
@@ -9872,7 +9872,7 @@ fn export_world(ui: &mut Ui, form: &mut ExportForm) {
         row(ui, tr!("Lay ores"), |ui| {
             crate::widgets::switch(ui, &mut form.ores);
         });
-        ui.label(RichText::new(tr!("Where, how many and how large: Edit ▸ Ores…")).size(11.5).color(pal.weak));
+        ui.label(RichText::new(tr!("Where, how many and how large: Edit › Ores…")).size(11.5).color(pal.weak));
     });
     card(ui, tr!("Spawn point"), tr!("Where players appear the first time."), |ui| {
         row(ui, "x, y, z", |ui| {
@@ -10213,7 +10213,7 @@ mod tests {
     /// A map opened while the map view looked far off at 1 % (where a map
     /// framed on a canvas with no room had left it, and a drag at that zoom
     /// took it thousands of blocks away): the map is framed, whole and in
-    /// the middle of the view. View ▸ Fit the whole map, and Home, frame it
+    /// the middle of the view. View › Fit the whole map, and Home, frame it
     /// again after the view was moved away.
     #[test]
     fn a_map_opened_is_framed_whatever_the_view_was() {
@@ -10251,7 +10251,7 @@ mod tests {
             })
         };
         assert!(framed(&h), "the map opened is framed: {:?}", h.state().maps.values().map(|v| (v.center, v.zoom)).collect::<Vec<_>>());
-        // Moved away, then View ▸ Fit the whole map, and Home.
+        // Moved away, then View › Fit the whole map, and Home.
         lost(&mut h);
         h.state_mut().command(&ctx, Command::FitMap);
         h.run_steps(60);
@@ -10463,7 +10463,7 @@ mod tests {
         footer.save(dir.join("brush-footer.png")).unwrap();
     }
 
-    /// The 2D map with a brush: the crosshair of Settings ▸ Appearance at
+    /// The 2D map with a brush: the crosshair of Settings › Appearance at
     /// the middle of the map, fixed to it as the map is panned (left of the
     /// view's middle, then above it), white in a dark edge, in high
     /// contrast too, none with None; the pointer, away from it, the
@@ -10969,7 +10969,7 @@ mod tests {
         assert!(h.state().doc.selection().is_none());
     }
 
-    /// Smooth terrain: Edit ▸ Smooth terrain… turns it on for the map and
+    /// Smooth terrain: Edit › Smooth terrain… turns it on for the map and
     /// sets a terrain's shapes, as one step to undo; the Smoothing brush
     /// paints it on, off or a slab chosen by hand (rendered with
     /// MASSIF_SNAPSHOT_DIR, at MASSIF_SNAPSHOT_PPP).
@@ -11266,7 +11266,7 @@ mod tests {
     }
 
     /// The title bar has no theme button: the theme follows the system
-    /// unless chosen in Settings ▸ Appearance or the View menu, and a theme
+    /// unless chosen in Settings › Appearance or the View menu, and a theme
     /// chosen before, with the button that was there, is kept. With
     /// MASSIF_SNAPSHOT_DIR, the bar rendered in light and dark, at
     /// MASSIF_SNAPSHOT_PPP, as elsewhere and as on a Mac.
@@ -11323,7 +11323,7 @@ mod tests {
         }
     }
 
-    /// Compact mode (Settings ▸ Appearance, off at first) puts the sides
+    /// Compact mode (Settings › Appearance, off at first) puts the sides
     /// and the workspaces on the title's row, with the map's title as a
     /// menu on the right and no favourite tools; normal mode keeps two
     /// rows. With MASSIF_SNAPSHOT_DIR, the top of the window in both modes,
@@ -11501,7 +11501,7 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut h = harness(ThemeChoice::Dark);
         h.run_steps(3);
-        // In the window: View ▸ Light, then Edit ▸ Undo, named after the
+        // In the window: View › Light, then Edit › Undo, named after the
         // step it takes back.
         let menu = |h: &egui_kittest::Harness<'_, MassifApp>, title: &str| h.get_by_role_and_label(egui::accesskit::Role::Button, title).click();
         menu(&h, "View");
@@ -11583,7 +11583,7 @@ mod tests {
         h.run_steps(2);
         h.get_by_label("Don't Save").click();
         h.run_steps(2);
-        assert!(h.state().allow_close, "closed as by File ▸ Quit");
+        assert!(h.state().allow_close, "closed as by File › Quit");
         assert_eq!(quit::ask(false), Reply::Now, "and nothing left to ask");
         assert_eq!(quit::replied(), None, "nothing waited");
 
@@ -11780,7 +11780,7 @@ mod tests {
         assert_eq!(after, plot, "the panel did not scroll under the drags");
     }
 
-    /// File ▸ Share Image…: its pictures are drawn off screen from the map,
+    /// File › Share Image…: its pictures are drawn off screen from the map,
     /// the carousel shows them, and the one picked is saved as a PNG of the
     /// format chosen, the same picture each time. Renders the dialog with
     /// MASSIF_SNAPSHOT_DIR. Needs a GPU; skipped without one.
@@ -11817,7 +11817,7 @@ mod tests {
         let _ = std::fs::remove_file(out);
     }
 
-    /// File ▸ Run Script…: a WorldPainter script asks for the parameters its
+    /// File › Run Script…: a WorldPainter script asks for the parameters its
     /// descriptor names, runs on the map, prints in the dialog, and what it
     /// changed is one step to undo; an error says its line. Renders the
     /// dialog before and after with MASSIF_SNAPSHOT_DIR.
@@ -13391,7 +13391,7 @@ mod tests {
     }
 
     /// The wheel grows a brush up to 4,096 blocks in radius, and up to
-    /// 10,000 with Settings ▸ Experimental ▸ Larger brushes on; Raise /
+    /// 10,000 with Settings › Experimental › Larger brushes on; Raise /
     /// Lower's speed field takes up to 120 blocks a second, then 2,000.
     #[test]
     fn larger_brushes_are_an_experimental_setting() {
@@ -13737,7 +13737,7 @@ mod tests {
         assert!(h.state().sculpt3d.hover().is_some(), "the crosshair points at the land");
         h.render().unwrap().save(dir.join("game-crosshair-ui.png")).unwrap();
         // The crosshair close up: as it is by default, then each shape of
-        // Settings ▸ Appearance.
+        // Settings › Appearance.
         let ppp = h.ctx.pixels_per_point();
         let crop = |img: &image::RgbaImage, name: &str| {
             let (x, y) = (((view.center().x - 80.0) * ppp) as u32, ((view.center().y - 20.0) * ppp) as u32);
@@ -13812,7 +13812,7 @@ mod tests {
         if let Some(dir) = &dir {
             h.render().unwrap().save(dir.join("developer-panel.png")).unwrap();
         }
-        // Settings ▸ Developer: the frames a second, chosen with a click;
+        // Settings › Developer: the frames a second, chosen with a click;
         // drawing every frame keeps the window drawing.
         h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Developer));
         h.run_steps(3);
@@ -14126,7 +14126,7 @@ mod tests {
         }
     }
 
-    /// The 3D view at Settings ▸ Graphics ▸ High up close, as a tester on
+    /// The 3D view at Settings › Graphics › High up close, as a tester on
     /// Windows saw it, beside Medium: on a real map (MASSIF_HIGH_WORLD, a
     /// .massif) or a made one, with the game's textures when a Minecraft
     /// jar is installed and without. Renders with MASSIF_SNAPSHOT_DIR
@@ -14192,7 +14192,7 @@ mod tests {
         for textures in [false, true] {
             if !textures {
                 // Without the game's blocks the textures cannot be drawn,
-                // and Settings ▸ Graphics says so under their switch.
+                // and Settings › Graphics says so under their switch.
                 crate::graphics::set(Graphics::of(Preset::High));
                 settle(&mut h);
                 assert!(h.state().view3d.look_problem().is_some_and(|p| p.contains("No Minecraft found")), "{:?}", h.state().view3d.look_problem());
@@ -14794,7 +14794,7 @@ mod tests {
         }
     }
 
-    /// Edit ▸ Whole map ▸ Erosion: the dialog shows the map before and
+    /// Edit › Whole map › Erosion: the dialog shows the map before and
     /// after, Apply wears the whole map in the background, in one step that
     /// undo takes back.
     #[test]
@@ -15293,7 +15293,7 @@ mod tests {
         }
     }
 
-    /// Edit ▸ Import mask: a colour image read in the background opens the
+    /// Edit › Import mask: a colour image read in the background opens the
     /// dialog; imported, its colours become the nearest annotations in one
     /// step that undo takes back, and the image stays on the map as a
     /// guide; a grey one scatters a ground cover as strong as it is bright
@@ -15479,7 +15479,7 @@ mod tests {
         assert!(back.object.count() > 0);
     }
 
-    /// File ▸ Export Region writes a part of the map as a heightmap and
+    /// File › Export Region writes a part of the map as a heightmap and
     /// masks with its region.txt; Import mask, given them all, places them
     /// back by themselves, each painting what its name says, and puts the
     /// region back as it was in one step to undo (renders of both dialogs
@@ -15908,7 +15908,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&packs);
     }
 
-    /// Edit ▸ Caves…: the dialog pictures the caves of the layer (a plan
+    /// Edit › Caves…: the dialog pictures the caves of the layer (a plan
     /// at a height, a cut through the land) before anything is done; Paint
     /// the caves adds the layer and paints it over the whole map in one
     /// step to undo; the 3D Sculpt view shows a ravine open to the sky.
@@ -16510,7 +16510,7 @@ mod tests {
         h.render().unwrap().save(dir.join(format!("graph-caves-xray-{ppp}x.png"))).unwrap();
     }
 
-    /// Edit ▸ Relief of a Real Place and File ▸ New World from a Real
+    /// Edit › Relief of a Real Place and File › New World from a Real
     /// Place, from tiles put in memory (no network): the dialog shows the
     /// place and the ground it makes (renders with MASSIF_SNAPSHOT_DIR);
     /// applying writes heights, sea and paint as one step to undo, and a
@@ -16641,7 +16641,7 @@ mod tests {
         }
     }
 
-    /// Edit ▸ Relief of a Real Place with another block palette: the
+    /// Edit › Relief of a Real Place with another block palette: the
     /// dialog offers the palettes as New map does (a mod's only once its
     /// blocks are read), the map's by default. Into the map, Conquest
     /// Reforged's switches the map's palette with the relief, its export
@@ -16813,7 +16813,7 @@ mod tests {
         assert!(grass.strata[0].blocks.iter().any(|b| world.registry.block(b.0).state.starts_with("conquest:")));
     }
 
-    /// Edit ▸ Relief of a Real Place over the whole map, made another size
+    /// Edit › Relief of a Real Place over the whole map, made another size
     /// in the same dialog: narrower and deeper, around its middle. The map
     /// takes the new size, its land replaced, a slab level's tile outside
     /// the new size dropped and one inside it kept; one undo puts the map
@@ -16968,7 +16968,7 @@ mod tests {
         assert_eq!(massif_core::real::MAX_SIZE, 32_768);
     }
 
-    /// Edit ▸ Analyse the map: the survival check reads the whole map in
+    /// Edit › Analyse the map: the survival check reads the whole map in
     /// the background and says what a generated map misses (wood) and has
     /// (the ores the export lays);
     /// its tabs draw the numbers; a spot shown glides a map view there.
@@ -17044,8 +17044,8 @@ mod tests {
 
     }
 
-    /// Compact mode from View ▸ Compact mode, checked there as it is; the
-    /// first setting of Settings ▸ Appearance. The survival check's button
+    /// Compact mode from View › Compact mode, checked there as it is; the
+    /// first setting of Settings › Appearance. The survival check's button
     /// says Close, ready or not.
     #[test]
     fn compact_mode_from_the_view_menu() {
@@ -17141,7 +17141,7 @@ mod tests {
         h.render().unwrap().save(dir.join("real-ores.png")).unwrap();
     }
 
-    /// Edit ▸ Ores: the window cuts the map through with the ores the
+    /// Edit › Ores: the window cuts the map through with the ores the
     /// export lays and a candle for each band; dragging the top of the
     /// diamonds' candle raises their band; closing keeps it in the map. The
     /// survival check of a map without ores leads there.
@@ -18999,7 +18999,7 @@ mod tests {
         }
     }
 
-    /// Edit ▸ Auto paint: whole map… asks the style, the tool's at first;
+    /// Edit › Auto paint: whole map… asks the style, the tool's at first;
     /// Cancel paints nothing, Paint paints in the style chosen, which the
     /// tool takes too. Rendered with MASSIF_SNAPSHOT_DIR.
     #[test]
@@ -19393,7 +19393,7 @@ mod tests {
     /// one added on the curve, the handle of a Bézier point dragged, a
     /// ribbon from 4 to 14 blocks wide in a colour of the map's own shown
     /// as it is edited; Enter paints it as an annotation in one step,
-    /// shown in 3D too, and View ▸ Show Annotations hides it everywhere.
+    /// shown in 3D too, and View › Show Annotations hides it everywhere.
     /// Needs a GPU: runs with MASSIF_SNAPSHOT_DIR.
     #[test]
     fn annotation_curves_are_drawn_and_painted() {
@@ -20870,7 +20870,7 @@ mod tests {
         h.render().unwrap().save(dir.join("auto-biome-real.png")).unwrap();
     }
 
-    /// A preset chosen in Settings ▸ Graphics applies at once: Low draws
+    /// A preset chosen in Settings › Graphics applies at once: Low draws
     /// the 3D view at one sample a pixel and two thirds of its size, keeps
     /// fewer of the map view's images on the card; High puts back four
     /// samples and the whole size. Needs a GPU (skipped without one).
@@ -20947,7 +20947,7 @@ mod tests {
         h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(cat.clone()));
         h.run_steps(5);
         h.get_by_label_contains("CONQUEST REFORGED");
-        // Its chip, in File ▸ Game & mods….
+        // Its chip, in File › Game & mods….
         h.state_mut().command(&ctx, Command::GameAndMods);
         h.run_steps(3);
         assert!(h.query_all_by_label_contains("Conquest Reforged").count() >= 1, "its chip");
@@ -21682,7 +21682,7 @@ mod tests {
         }
     }
 
-    /// Settings ▸ Appearance ▸ Home background: a click on a style shows its
+    /// Settings › Appearance › Home background: a click on a style shows its
     /// picture and its own few settings; the page rendered for each style
     /// with MASSIF_SNAPSHOT_DIR, in both themes.
     #[test]
@@ -21737,7 +21737,7 @@ mod tests {
     }
 
     /// A new map is at most 65,536 blocks a side, and up to
-    /// `LARGE_MAP_SIDES` with Settings ▸ Experimental ▸ Larger maps on,
+    /// `LARGE_MAP_SIDES` with Settings › Experimental › Larger maps on,
     /// which says plainly under the size what it takes in memory; turned
     /// off again, the size comes back within the limit. With
     /// MASSIF_SNAPSHOT_DIR, the warning is saved.
@@ -21777,8 +21777,8 @@ mod tests {
         assert_eq!((nm.width, nm.depth), (65_536, 65_536), "back within the limit");
     }
 
-    /// Alexei: a real place larger than 32,768 blocks a side. Settings ▸
-    /// Experimental ▸ Larger maps lets the real place's dialog make one as a
+    /// Alexei: a real place larger than 32,768 blocks a side. Settings ›
+    /// Experimental › Larger maps lets the real place's dialog make one as a
     /// new map may be, saying under its size that it is experimental and the
     /// memory it takes; without the setting, 32,768 at most.
     #[test]
@@ -21984,7 +21984,7 @@ mod tests {
             h.render().unwrap().save(dir.join("palette-map.png")).unwrap();
         }
 
-        // Back to the game's blocks from the world's settings (File ▸
+        // Back to the game's blocks from the world's settings (File ›
         // World Information…), in one step.
         let ctx = h.ctx.clone();
         h.state_mut().command(&ctx, Command::WorldInfo);
@@ -22149,7 +22149,7 @@ mod tests {
 
     /// Shortcuts as the keymap has them: a key rebound does its new action
     /// and no longer its old one, the menus show the new keys, keys typed
-    /// in a text field stay there, and Settings ▸ Keyboard records keys,
+    /// in a text field stay there, and Settings › Keyboard records keys,
     /// asks before taking another action's and renders in light and dark.
     #[test]
     fn keyboard_shortcuts_rebind() {
@@ -22200,7 +22200,7 @@ mod tests {
             h.ctx.memory_mut(|m| m.stop_text_input());
             h.run_steps(2);
         }
-        // Settings ▸ Keyboard: Raise / Lower's key clicked, ⌥R pressed, which
+        // Settings › Keyboard: Raise / Lower's key clicked, ⌥R pressed, which
         // Paint terrain has: asked, then replaced.
         h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Keyboard));
         h.run_steps(4);
@@ -22243,7 +22243,7 @@ mod tests {
         }
     }
 
-    /// Settings ▸ Keyboard in groups that fold, the tools as the Tools panel
+    /// Settings › Keyboard in groups that fold, the tools as the Tools panel
     /// groups them: a group's name folds it, With keys only hides the
     /// actions with none, keys two actions share are marked, and a narrow
     /// window takes fewer columns (MASSIF_SNAPSHOT_DIR: wide, folded, keys
@@ -22422,7 +22422,7 @@ mod tests {
         }
     }
 
-    /// Settings ▸ Accessibility: high contrast and reduced motion as the
+    /// Settings › Accessibility: high contrast and reduced motion as the
     /// settings say (the tests never follow the Mac running them), the size
     /// of the interface too, and ⌘+ kept; with motion reduced, the map goes
     /// straight where it is sent. With MASSIF_SNAPSHOT_DIR, the section and
@@ -22555,7 +22555,7 @@ mod tests {
 
     /// The export dialog's Rules: a preset chosen sets every rule; a rule
     /// changed makes them one's own, saved under a name into the settings
-    /// (Settings ▸ Export lists them); the rules a version lacks are greyed
+    /// (Settings › Export lists them); the rules a version lacks are greyed
     /// and said; the world exported holds them, and the map keeps them for
     /// its next export. With MASSIF_SNAPSHOT_DIR, the tab and the settings'
     /// page rendered in light and dark (MASSIF_SNAPSHOT_PPP for 2×).
@@ -22649,7 +22649,7 @@ mod tests {
             assert_eq!(form(&mut h).rules, kept.rules);
             h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Export));
             h.run_steps(4);
-            assert!(h.query_by_label_contains("no mobs").is_some(), "the preset said in Settings ▸ Export");
+            assert!(h.query_by_label_contains("no mobs").is_some(), "the preset said in Settings › Export");
             if let Some(dir) = &dir {
                 let ppp = h.ctx.pixels_per_point();
                 h.render().unwrap().save(dir.join(format!("settings-export-{name}-{ppp}x.png"))).unwrap();
@@ -22658,7 +22658,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&out);
     }
 
-    /// Save points through the app: made from File ▸ Save Point…, listed
+    /// Save points through the app: made from File › Save Point…, listed
     /// in the Versions panel, compared on the map, restored as one step to
     /// undo, saved in the file, opened as a copy and read-only. With
     /// MASSIF_SNAPSHOT_DIR, the panel and the dialog are saved.
@@ -22689,7 +22689,7 @@ mod tests {
         if let Some(Dialog::PointName(None, name)) = &mut h.state_mut().dialog {
             *name = "Before the rivers".into();
         } else {
-            panic!("File ▸ Save Point… asks for a name");
+            panic!("File › Save Point… asks for a name");
         }
         h.run_steps(3);
         if let Some(dir) = &dir {
@@ -23017,7 +23017,7 @@ mod tests {
     }
 
     /// A region goes to a collaborator as a map of its own and is merged
-    /// back with File ▸ Merge Massif Map…: Export Region as a Massif map
+    /// back with File › Merge Massif Map…: Export Region as a Massif map
     /// keeps a version and writes the tiles around the blocks with a border;
     /// the collaborator raises land and paints it with a terrain of their
     /// own, and changes a tile the owner changed too. The review shows the
@@ -23678,7 +23678,7 @@ mod tests {
         image::save_buffer(dir.join("sculpt-three-clicks.png"), &rgba, w, hgt, image::ColorType::Rgba8).unwrap();
     }
 
-    /// Help ▸ Join the Discord… opens the community server in the browser.
+    /// Help › Join the Discord… opens the community server in the browser.
     /// Renders the Help menu with MASSIF_SNAPSHOT_DIR.
     #[test]
     fn help_joins_the_discord() {
@@ -23970,7 +23970,7 @@ mod tests {
     }
 
     /// Escape skips; "Don't show again" unticked leaves the tour for the
-    /// next start; Done at the last step ends it; Help ▸ Take the tour
+    /// next start; Done at the last step ends it; Help › Take the tour
     /// shows it again.
     #[test]
     fn the_tour_ends_as_asked() {
@@ -23983,7 +23983,7 @@ mod tests {
         let ctx = h.ctx.clone();
         h.state_mut().command(&ctx, Command::Tour);
         h.run_steps(3);
-        assert!(h.state().tour.is_some(), "Help ▸ Take the tour");
+        assert!(h.state().tour.is_some(), "Help › Take the tour");
         h.get_by_label("Don't show again").click();
         for _ in 0..crate::tour::STEP_COUNT - 1 {
             h.get_by_label("Next").click();
@@ -24046,7 +24046,7 @@ mod tests {
     /// else. Yes: the WorldPainter workspace and keys, and the WorldPainter
     /// tour, each of its steps lighting the part it talks about. No:
     /// Massif's start as before. Asked once; settings from before it count
-    /// as answered; Help ▸ Where are my WorldPainter tools? shows the tour.
+    /// as answered; Help › Where are my WorldPainter tools? shows the tour.
     #[test]
     fn coming_from_worldpainter() {
         use crate::keymap::{Action, Preset};
@@ -24074,7 +24074,7 @@ mod tests {
         assert!(h.state().tour.is_none() && h.state().settings.tour_done);
         let saved: Settings = serde_json::from_str(&serde_json::to_string(&h.state().settings).unwrap()).unwrap();
         assert!(saved.origin_asked && saved.keys.preset == Preset::WorldPainter);
-        // Help ▸ Where are my WorldPainter tools?, from another workspace.
+        // Help › Where are my WorldPainter tools?, from another workspace.
         h.state_mut().layout.activate(0);
         let ctx = h.ctx.clone();
         h.state_mut().command(&ctx, Command::WorldPainterTour);
@@ -24788,7 +24788,7 @@ mod tests {
         save(&mut h, field.expand2(vec2(60.0, 30.0)), "cover-add-long");
         h.key_press(egui::Key::Escape);
         h.run_steps(2);
-        // Settings ▸ Keyboard, and the help.
+        // Settings › Keyboard, and the help.
         h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Keyboard));
         h.run_steps(4);
         let rect = h.query_all_by_role(egui::accesskit::Role::TextInput).last().unwrap().rect();

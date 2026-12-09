@@ -37,13 +37,13 @@ pub enum Command {
     /// The game, mods and modpack instances the blocks are read from.
     GameAndMods,
     ExportHeightMap,
-    /// File ▸ Share Image…: a picture of the map to post (see `share`).
+    /// File › Share Image…: a picture of the map to post (see `share`).
     ShareImage,
     /// A part of the map as images, to bring back with Import mask.
     ExportRegion,
     /// The selection as a WorldEdit or Litematica schematic.
     ExportSchematic,
-    /// File ▸ Import Report…: what the import of a WorldPainter world
+    /// File › Import Report…: what the import of a WorldPainter world
     /// brought in, again.
     ImportReport,
     Export,
@@ -57,20 +57,20 @@ pub enum Command {
     AutoPaint,
     AutoRules,
     WholeMap(WholeOp),
-    /// Edit ▸ Add Reference Image…
+    /// Edit › Add Reference Image…
     AddReference,
-    /// Edit ▸ Whole map ▸ Snowfall…
+    /// Edit › Whole map › Snowfall…
     Snowfall,
-    /// Edit ▸ Populate whole map…: trees, plants, ores and villages laid
+    /// Edit › Populate whole map…: trees, plants, ores and villages laid
     /// as the game lays them (see `populate_ui`).
     Populate,
-    /// Edit ▸ Smooth terrain…: the top of the land in partial blocks.
+    /// Edit › Smooth terrain…: the top of the land in partial blocks.
     SmoothTerrain,
-    /// Edit ▸ Covers of Layers to Ground…: ground covers of layer blocks
+    /// Edit › Covers of Layers to Ground…: ground covers of layer blocks
     /// made the land's own (see `massif_core::surface_layers`).
     LayerCovers,
 
-    /// Edit ▸ Replace terrain…: one terrain painted with another, over the
+    /// Edit › Replace terrain…: one terrain painted with another, over the
     /// map or the selection; the terrain to replace given, if any.
     ReplaceTerrain(Option<u16>),
     Caves,
@@ -99,11 +99,11 @@ pub enum Command {
     FullScreen,
     /// The whole map in the map view.
     FitMap,
-    /// View ▸ Show Annotations: on the map and in 3D, or hidden.
+    /// View › Show Annotations: on the map and in 3D, or hidden.
     ShowAnnotations,
     ShowSpawn,
     ShowPlayer,
-    /// View ▸ Compact mode: one bar at the top and square panels docked flush, or not.
+    /// View › Compact mode: one bar at the top and square panels docked flush, or not.
     CompactMode,
     /// A report of a problem to save and send (see `report`).
     ReportProblem,
@@ -765,7 +765,7 @@ mod tests {
         }
     }
 
-    /// View ▸ Show Spawn Point and Show Player are ticked as the map
+    /// View › Show Spawn Point and Show Player are ticked as the map
     /// shows them.
     #[test]
     fn spawn_and_player_are_view_toggles() {

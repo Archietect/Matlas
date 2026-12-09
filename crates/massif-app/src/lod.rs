@@ -1,7 +1,7 @@
 //! Level of detail, shared by the views that draw the map in 3D (the 3D
 //! View and the player's view, the Diorama, the Render's preview), as the
 //! Distant Horizons mod does for the game: every block within the view
-//! distance (Settings ▸ Graphics), then a column every 2, 4, 8… blocks in
+//! distance (Settings › Graphics), then a column every 2, 4, 8… blocks in
 //! rings twice as far each, out to the edge of the map. A ring costs about
 //! as much as the one inside it (four times the land, a quarter of the
 //! columns), so the whole map stands for little more than the land around
@@ -10,7 +10,7 @@
 //! What a view built is kept and only made finer: a tile is built again
 //! when it changes, or when the camera comes near enough that it needs more
 //! columns, never coarser as the camera goes away (nothing pops back).
-//! Loading the whole map (Settings ▸ Graphics ▸ Load) builds every block
+//! Loading the whole map (Settings › Graphics › Load) builds every block
 //! everywhere, as before.
 
 /// The coarsest level: a column every 64 blocks (2 × 2 a tile).
@@ -27,7 +27,7 @@ pub struct Rings {
 }
 
 impl Rings {
-    /// The rings of the views' loading (Settings ▸ Graphics ▸ Load) around
+    /// The rings of the views' loading (Settings › Graphics › Load) around
     /// `at`.
     pub fn around(at: (f64, f64)) -> Self {
         let load = crate::graphics::loading();

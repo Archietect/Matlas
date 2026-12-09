@@ -49,7 +49,7 @@ pub struct NewMap {
     pub template: Option<Template>,
     /// The block palettes to make it of (those of Massif, the player's).
     pub palettes: Vec<BlockPalette>,
-    /// It may be wider than 65,536 blocks (Settings ▸ Experimental).
+    /// It may be wider than 65,536 blocks (Settings › Experimental).
     pub large_maps: bool,
     preview: Option<(String, TextureHandle)>,
     /// The preview being drawn on a thread of its own, for these settings.
@@ -1205,7 +1205,7 @@ fn ago(t: std::time::SystemTime) -> String {
 
 /// The sides a new map may have, in blocks.
 const MAP_SIDES: std::ops::RangeInclusive<i32> = 128..=65536;
-/// The sides it may have with Settings ▸ Experimental ▸ Larger maps on.
+/// The sides it may have with Settings › Experimental › Larger maps on.
 pub(crate) const LARGE_MAP_SIDES: std::ops::RangeInclusive<i32> = 128..=262_144;
 
 /// A side of a map made whole tiles: the nearest multiple of 128 blocks

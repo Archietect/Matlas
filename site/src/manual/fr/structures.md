@@ -152,7 +152,7 @@ le Village Generator l'expose en **Wall style**.
 ## Sous terre {#underground}
 
 Une cité antique, des chambres d'épreuve ou un fort creusent leurs propres salles :
-l'export écrit leur air par-dessus la roche. Les grottes (Édition ▸ Grottes…) gardent leur
+l'export écrit leur air par-dessus la roche. Les grottes (Édition › Grottes…) gardent leur
 eau et leur lave à un bloc d'elles, pour que rien n'y coule. Elles ne
 s'affichent pas sur la carte 2D, qui montre le terrain au-dessus d'elles ; leur contour, si,
 tant que l'outil Structures est en main.

@@ -24,8 +24,8 @@ Puedes cambiar cualquiera de las dos elecciones en cualquier momento:
 
 - la pestaña **WorldPainter**, al final de los espacios de trabajo del lado Mundo,
   muestra el espacio de trabajo;
-- **Ajustes ▸ Teclado ▸ WorldPainter** establece los atajos;
-- **Ayuda ▸ ¿Dónde están mis herramientas de WorldPainter?** vuelve a mostrar la visita.
+- **Ajustes › Teclado › WorldPainter** establece los atajos;
+- **Ayuda › ¿Dónde están mis herramientas de WorldPainter?** vuelve a mostrar la visita.
 
 Las fichas de las herramientas también dicen cómo llama WorldPainter a cada herramienta («In
 WorldPainter: Height, Raise Mountain, Raise Pyramid»).
@@ -40,32 +40,32 @@ a la izquierda.
 |---|---|---|
 | Open a `.world` | **Abrir…** (`⌘O`) o **Importar mundo de WorldPainter…** | Menú Archivo, barra superior, pantalla de inicio. El `.world` solo se lee: guarda tu trabajo como `.massif` |
 | New World | **Mundo nuevo…** (`⌘N`) | Menú Archivo, pantalla de inicio |
-| Import ▸ Height map | **Mundo nuevo desde un mapa de alturas…** | Menú Archivo, pantalla de inicio |
-| Import ▸ Existing Minecraft map | **Importar mundo de Minecraft…**: ver [Importar un mundo de Minecraft](import-minecraft.md) | Menú Archivo, pantalla de inicio |
-| Height (`⌥H`), Raise Mountain (`⌥M`), Raise Pyramid | **Subir / Bajar**; el pincel da la forma | Herramientas ▸ Esculpir terreno; formas en Pinceles |
-| Smooth (`⌥S`), Flatten (`⌥A`) | **Suavizar**, **Aplanar** | Herramientas ▸ Esculpir terreno |
-| Path | **Carretera** | Herramientas ▸ Esculpir terreno |
-| Pencil (`⌥P`), Spray Paint (`⌥R`) con un terreno | **Pintar terreno** | Herramientas ▸ Pintar; el terreno en el panel Terreno, cada bloque en Bloques |
-| Fill | Selecciona la zona y luego píntala; o **Pintura auto** para todo el mapa según reglas | Herramientas ▸ Seleccionar, menú Editar |
-| Paint a biome; Automatic Biomes | **Pintar bioma**; **Bioma auto** | Herramientas ▸ Pintar; panel Biomas |
+| Import › Height map | **Mundo nuevo desde un mapa de alturas…** | Menú Archivo, pantalla de inicio |
+| Import › Existing Minecraft map | **Importar mundo de Minecraft…**: ver [Importar un mundo de Minecraft](import-minecraft.md) | Menú Archivo, pantalla de inicio |
+| Height (`⌥H`), Raise Mountain (`⌥M`), Raise Pyramid | **Subir / Bajar**; el pincel da la forma | Herramientas › Esculpir terreno; formas en Pinceles |
+| Smooth (`⌥S`), Flatten (`⌥A`) | **Suavizar**, **Aplanar** | Herramientas › Esculpir terreno |
+| Path | **Carretera** | Herramientas › Esculpir terreno |
+| Pencil (`⌥P`), Spray Paint (`⌥R`) con un terreno | **Pintar terreno** | Herramientas › Pintar; el terreno en el panel Terreno, cada bloque en Bloques |
+| Fill | Selecciona la zona y luego píntala; o **Pintura auto** para todo el mapa según reglas | Herramientas › Seleccionar, menú Editar |
+| Paint a biome; Automatic Biomes | **Pintar bioma**; **Bioma auto** | Herramientas › Pintar; panel Biomas |
 | La paleta Layers (Frost, árboles, plantas, Resources…) | El panel **Capas** y las herramientas de Decoración: Cubierta del suelo, Objetos, Tamaños de árboles, Bolsas subterráneas, Capa combinada | A la derecha del espacio de trabajo WorldPainter |
 | Custom layers, Import layer (`.layer`) | **Importar capa de WorldPainter…** | Arriba del panel Capas |
-| Terrenos y materiales personalizados | Cada bloque del juego y de tus mods; paletas de bloques; los ajustes de un terreno (Ruido, Manchas, Capas) | Panel Bloques; panel Terreno ▸ clic derecho ▸ Ajustes…; Ajustes para los mods |
+| Terrenos y materiales personalizados | Cada bloque del juego y de tus mods; paletas de bloques; los ajustes de un terreno (Ruido, Manchas, Capas) | Panel Bloques; panel Terreno › clic derecho › Ajustes…; Ajustes para los mods |
 | Brushes, carpeta de pinceles personalizados | **Pinceles**, **Pinceles propios** (las carpetas de pinceles de WorldPainter se leen donde están) | Panel Pinceles |
 | Intensidad del pincel `1`–`0`, rotación `⌥3` `⌥4` `⌥9` | Las mismas teclas | Ajustes del pincel |
-| Flood (`⌥F`) | **Inundar** | Herramientas ▸ Agua |
-| Sponge | **Inundar** con `Shift` y el botón derecho, o el botón derecho del **Pincel de agua** | Herramientas ▸ Agua |
-| Capa River | **Río**, y **Editar ▸ Todo el mapa ▸ Ríos** | Herramientas ▸ Agua, menú Editar |
-| Select, Select with Brush | **Rectangle**, **Ellipse**, **Lasso** y **Pincel de selección**; `⌘A`, `⌘D` | Herramientas ▸ Seleccionar, menú Editar |
-| Text, Annotations | **Anotaciones** | Herramientas ▸ Pintar |
+| Flood (`⌥F`) | **Inundar** | Herramientas › Agua |
+| Sponge | **Inundar** con `Shift` y el botón derecho, o el botón derecho del **Pincel de agua** | Herramientas › Agua |
+| Capa River | **Río**, y **Editar › Todo el mapa › Ríos** | Herramientas › Agua, menú Editar |
+| Select, Select with Brush | **Rectangle**, **Ellipse**, **Lasso** y **Pincel de selección**; `⌘A`, `⌘D` | Herramientas › Seleccionar, menú Editar |
+| Text, Annotations | **Anotaciones** | Herramientas › Pintar |
 | Capas Caverns, Chasms, Tunnel | **Cuevas…**, y niveles | Menú Editar, panel Niveles |
 | Global Operations | **Todo el mapa** | Menú Editar |
 | Propiedades del mundo y de la dimensión | Nombre, semilla, nivel del mar y tamaño | Panel Info |
 | 3D View | Los editores **Vista 3D** y **Esculpir 3D** | Espacios de trabajo 3D y Esculpir 3D |
 | Export (`⌘E`) | **Exportar a Minecraft…** | Menú Archivo, barra superior |
-| Export ▸ Height map | **Exportar mapa de alturas…** | Menú Archivo |
+| Export › Height map | **Exportar mapa de alturas…** | Menú Archivo |
 | Scripts | **Run Script…**: los `.js` de WorldPainter tal cual, o el Lua de Massif | Menú Archivo ([Scripts si vienes de WorldPainter](coming-from-worldpainter-scripts.md)) |
-| Undo `⌘Z`, Redo `⌘Y`, zoom `⌘+` `⌘−` `⌘0`, luz `R` `L` | Las mismas teclas con los atajos de WorldPainter | Ajustes ▸ Teclado |
+| Undo `⌘Z`, Redo `⌘Y`, zoom `⌘+` `⌘−` `⌘0`, luz `R` `L` | Las mismas teclas con los atajos de WorldPainter | Ajustes › Teclado |
 
 En Windows y Linux, `⌘` es `Ctrl` y `⌥` es `Alt`.
 
@@ -123,7 +123,7 @@ se convierte en una capa del panel Capas, pintada donde estaba:
   pinceles y el suavizado lo siguen. Se deshace en un solo paso. Las capas de
   un bloque que no tiene bloque completo propio (`grass_and_sand_layer`) usan
   ocho de ellas como bloque completo; los demás bloques de una mezcla (piedrecitas)
-  siguen siendo una cobertura, y las plantas o la escarcha pintadas sobre las capas se quedan. **Editar ▸
+  siguen siendo una cobertura, y las plantas o la escarcha pintadas sobre las capas se quedan. **Editar ›
   Coberturas de capas a suelo…** hace lo mismo en cualquier momento.
 - **Los bosques, las capas de paquetes de árboles y las capas de objetos personalizadas** se convierten en capas de
   árboles y de objetos con más o menos tantos árboles como pone la exportación de WorldPainter:
@@ -134,7 +134,7 @@ se convierte en una capa del panel Capas, pintada donde estaba:
   combinadas, cuevas, túneles y River** llegan como se describe en
   [Capas](layers.md).
 
-Tus **imágenes superpuestas** (View ▸ Overlays) se convierten en imágenes de referencia, en el
+Tus **imágenes superpuestas** (View › Overlays) se convierten en imágenes de referencia, en el
 mismo lugar, escala y opacidad. Sus archivos se buscan donde WorldPainter
 los tenía, y luego por nombre junto al `.world`; una que no se encuentra conserva su lugar,
 y **Buscar su archivo…** en sus ajustes la vuelve a enlazar.
@@ -154,7 +154,7 @@ capas de anotaciones con su nombre, que tampoco se exportan nunca. Cada capa per
 WorldPainter (en el mapa y en el panel Capas), y una cubierta del suelo, su opacidad.
 
 El informe de importación enumera cualquier capa que no se haya trasladado, y cualquier
-imagen superpuesta no encontrada. Se guarda con el mapa: **Archivo ▸ Informe de
+imagen superpuesta no encontrada. Se guarda con el mapa: **Archivo › Informe de
 importación…** lo vuelve a mostrar, incluidas sus coberturas de capas.
 
 ## Lo que añade Massif {#what-massif-adds}
@@ -164,7 +164,7 @@ importación…** lo vuelve a mostrar, incluidas sus coberturas de capas.
 - **El lado Terreno**: un grafo de nodos que hace crecer el relieve y lo erosiona,
   y luego lo envía al mapa ([Grafos de terreno](terrain-graphs.md)).
 - **Suavizar terreno**: losas, escaleras y capas sobre la tierra
-  (**Editar ▸ Suavizar terreno…**).
+  (**Editar › Suavizar terreno…**).
 - **Scripts en Lua** con la API propia de Massif, junto a los de WorldPainter
   ([Scripts](scripting.md)).
 - Espacios de trabajo que organizas tú mismo, puntos de guardado, una comprobación de supervivencia del

@@ -1,7 +1,7 @@
 //! The land cover of a real place: ESA WorldCover's classes (trees,
 //! shrubland, grassland, bare land, snow…), read a few blocks of its
 //! Cloud-Optimised GeoTIFFs at a time, made the map's biomes and a
-//! vegetation layer Edit ▸ Populate follows (see [`crate::populate`]).
+//! vegetation layer Edit › Populate follows (see [`crate::populate`]).
 //!
 //! ESA WorldCover 10 m 2021 v200, © ESA WorldCover project, contains
 //! modified Copernicus Sentinel data (2021) processed by the ESA

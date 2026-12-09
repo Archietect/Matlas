@@ -1,7 +1,7 @@
 //! What shows that Massif is working: a small grid of dots lighting in a
 //! pattern, in the accent colour, rather than a turning arc.
 //!
-//! The pattern is chosen in Settings ▸ Appearance. With Reduce motion on, a
+//! The pattern is chosen in Settings › Appearance. With Reduce motion on, a
 //! loader is a still frame of its pattern and asks for no repaint.
 
 use crate::theme::{self, Palette};

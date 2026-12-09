@@ -254,9 +254,9 @@ fn standard(name: &str) -> Option<(Source, Size)> {
         "Caverns" => (Source::Caves(Caverns), Size::Nibble),
         "Chasms" => (Source::Caves(Chasms), Size::Nibble),
         "Caves" => (Source::Caves(Tunnels), Size::Nibble),
-        "Resources" => (Source::Unsupported("The Resources layer (Massif lays its ores over the whole map: Edit ▸ Ores)"), Size::Nibble),
+        "Resources" => (Source::Unsupported("The Resources layer (Massif lays its ores over the whole map: Edit › Ores)"), Size::Nibble),
         "Half Blocks" => (Source::Unsupported("The Half Blocks layer"), Size::Bit),
-        "River" => (Source::Unsupported("WorldPainter's River layer (Massif's rivers: Edit ▸ Rivers)"), Size::Nibble),
+        "River" => (Source::Unsupported("WorldPainter's River layer (Massif's rivers: Edit › Rivers)"), Size::Nibble),
         _ => {
             let kind = TreeKind::ALL.into_iter().find(|k| k.name().eq_ignore_ascii_case(name))?;
             (Source::Tree(kind), Size::Nibble)

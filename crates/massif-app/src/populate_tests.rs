@@ -1,4 +1,4 @@
-//! Edit ▸ Populate whole map as a user runs it: the dialog, its preview,
+//! Edit › Populate whole map as a user runs it: the dialog, its preview,
 //! the work in the background, the villages placed as structures, and one
 //! step to undo that puts the map back as it was.
 

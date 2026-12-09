@@ -307,7 +307,7 @@ pub static CAVE_NOISE: NodeSpec = NodeSpec {
     label: "Cave noise",
     family: Family::Volume,
     summary: "The game's noise caves as a volume — chambers with pillars, winding tunnels, noodles — between two heights, where a mask says.",
-    help: "The noise the game carves its caves from since 1.18, as a volume to shape further: cheese chambers with pillars, spaghetti tunnels and noodles, each with its density and size, fading out toward Lowest and Highest and where the mask falls. Unlike a Cave layer, it has no roof, aquifers or decoration: combine it with other volumes (keep it under a relief with Combine ▸ Intersect, carve it along a band of strata with a mask), then carve it through the Map Output's Volume carve.",
+    help: "The noise the game carves its caves from since 1.18, as a volume to shape further: cheese chambers with pillars, spaghetti tunnels and noodles, each with its density and size, fading out toward Lowest and Highest and where the mask falls. Unlike a Cave layer, it has no roof, aquifers or decoration: combine it with other volumes (keep it under a relief with Combine › Intersect, carve it along a band of strata with a mask), then carve it through the Map Output's Volume carve.",
     keywords: &["caves", "cheese", "spaghetti", "noodles", "tunnels", "network", "noise", "volume"],
     inputs: &[PortSpec::new("mask", "Mask", PortKind::Mask, "Where the caves go, from 0 to 1.").or("1 everywhere")],
     outputs: &[PortSpec::new("volume", "Volume", PortKind::Density, "Negative in the caves, about in blocks.")],

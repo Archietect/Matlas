@@ -1,4 +1,4 @@
-//! Edit ▸ Smooth terrain…: one switch for the whole map, and for each
+//! Edit › Smooth terrain…: one switch for the whole map, and for each
 //! terrain the partial blocks it may use (layers, slabs, stairs, vertical
 //! slabs, corners), as its top block has them (see `massif_core::shapes`).
 

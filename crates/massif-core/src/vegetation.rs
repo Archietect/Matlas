@@ -1,7 +1,7 @@
 //! Vegetation groups: named sets of what grows together — trees of the
 //! tree pack, the map's own object layers (imported palms, cherries) and
 //! plants —, each with its share, its sizes and its spacing. A group is
-//! reused across biomes: Edit ▸ Populate grows the groups each family of
+//! reused across biomes: Edit › Populate grows the groups each family of
 //! biomes lists (see [`crate::populate::Tuning::groups`]), as an object
 //! layer and a ground cover of the group's name.
 //!

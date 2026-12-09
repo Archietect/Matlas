@@ -891,7 +891,7 @@ fn wp_object(arena: &Arena, object: Value) -> Option<(massif_core::objects::Obje
 /// column: custom ground covers (a terrain of the cover's blocks over the
 /// ground's, the ground raised by the cover's thickness), tunnels (a level
 /// each: Carve, or Solid when floating) and caves carved where painted, as
-/// deep as the strength (Edit ▸ Caves over a selection of those weights).
+/// deep as the strength (Edit › Caves over a selection of those weights).
 pub fn apply_after(dim: &mut Dimension, painted: &[(TilePos, After)], conv: &Converter, reg: &mut Registry, seed: i64, sea: i32) {
     use massif_core::compose::block_top;
     use massif_core::plane::Plane;
@@ -978,7 +978,7 @@ pub fn apply_after(dim: &mut Dimension, painted: &[(TilePos, After)], conv: &Con
     // painted together on a column — Caverns as chambers, Chasms as
     // ravines, Caves as tunnels and noodles —, each kind as dense as the
     // strength it was painted at on average, the ground's caves plane
-    // painted with it where it was painted (Edit ▸ Caves, or the Caves
+    // painted with it where it was painted (Edit › Caves, or the Caves
     // tool, change them after).
     let kinds = [CaveKind::Caverns, CaveKind::Chasms, CaveKind::Tunnels];
     let painted_kinds: Vec<HashMap<TilePos, &Vec<u8>>> = kinds.iter().map(|&k| of(Conv::Caves(k)).collect()).collect();

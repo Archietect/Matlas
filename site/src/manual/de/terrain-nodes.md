@@ -3410,7 +3410,7 @@ Ausgänge:
 
 ### Cave noise — `volume.caves` {#cave-noise--volumecaves}
 
-Die Rauschhöhlen des Spiels als Volumen — Kammern mit Säulen, gewundene Tunnel, Nudelhöhlen — zwischen zwei Höhen, wo eine Maske es sagt. Das Rauschen, aus dem das Spiel seit 1.18 seine Höhlen gräbt, als Volumen zum Weiterformen: Käsehöhlen-Kammern mit Säulen, Spaghettitunnel und Nudelhöhlen, jede mit ihrer Dichte und Größe, zu Tiefste und Höchste Stelle hin und dort, wo die Maske abfällt, auslaufend. Anders als eine Höhlenschicht hat es keine Decke, keine Grundwasserleiter und keine Ausgestaltung: Kombiniere es mit anderen Volumen (halte es mit Kombinieren ▸ Schnittmenge unter einem Relief, schneide es mit einer Maske entlang eines Gesteinsbands heraus) und höhle es dann über den Eingang Volume carve des Map Output aus.
+Die Rauschhöhlen des Spiels als Volumen — Kammern mit Säulen, gewundene Tunnel, Nudelhöhlen — zwischen zwei Höhen, wo eine Maske es sagt. Das Rauschen, aus dem das Spiel seit 1.18 seine Höhlen gräbt, als Volumen zum Weiterformen: Käsehöhlen-Kammern mit Säulen, Spaghettitunnel und Nudelhöhlen, jede mit ihrer Dichte und Größe, zu Tiefste und Höchste Stelle hin und dort, wo die Maske abfällt, auslaufend. Anders als eine Höhlenschicht hat es keine Decke, keine Grundwasserleiter und keine Ausgestaltung: Kombiniere es mit anderen Volumen (halte es mit Kombinieren › Schnittmenge unter einem Relief, schneide es mit einer Maske entlang eines Gesteinsbands heraus) und höhle es dann über den Eingang Volume carve des Map Output aus.
 
 Eingänge:
 

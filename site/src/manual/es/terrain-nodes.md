@@ -3410,7 +3410,7 @@ Salidas:
 
 ### Cave noise — `volume.caves` {#cave-noise--volumecaves}
 
-Las cuevas de ruido del juego como volumen —cámaras con pilares, túneles sinuosos, fideos— entre dos alturas, donde diga una máscara. El ruido con el que el juego excava sus cuevas desde la 1.18, como volumen al que seguir dando forma: cámaras «queso» con pilares, túneles «espagueti» y «fideos», cada uno con su densidad y su tamaño, que se desvanecen hacia Lo más bajo y Lo más alto y donde la máscara baja. A diferencia de una Cave layer, no tiene techo, acuíferos ni decoración: combínalo con otros volúmenes (mantenlo bajo un relieve con Combinar ▸ Intersecar, excávalo a lo largo de una franja de estratos con una máscara) y luego excávalo a través de Volume carve del Map Output.
+Las cuevas de ruido del juego como volumen —cámaras con pilares, túneles sinuosos, fideos— entre dos alturas, donde diga una máscara. El ruido con el que el juego excava sus cuevas desde la 1.18, como volumen al que seguir dando forma: cámaras «queso» con pilares, túneles «espagueti» y «fideos», cada uno con su densidad y su tamaño, que se desvanecen hacia Lo más bajo y Lo más alto y donde la máscara baja. A diferencia de una Cave layer, no tiene techo, acuíferos ni decoración: combínalo con otros volúmenes (mantenlo bajo un relieve con Combinar › Intersecar, excávalo a lo largo de una franja de estratos con una máscara) y luego excávalo a través de Volume carve del Map Output.
 
 Entradas:
 

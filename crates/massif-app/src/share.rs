@@ -1,4 +1,4 @@
-//! File ▸ Share Image…: a picture of the open map, ready to post, in a
+//! File › Share Image…: a picture of the open map, ready to post, in a
 //! click. A few ready-made compositions are drawn off screen from a copy of
 //! the map — the map as a diorama block, a low-sun view of its most
 //! dramatic relief, the map seen from above with a scale and a north arrow,

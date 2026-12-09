@@ -963,7 +963,7 @@ pub fn paint_caves(edit: &mut Edit, brush: &Brush, cx: f32, cz: f32, layer: u16,
 
 /// Paint cave layer `layer` (0: none) over the whole map, or over its
 /// selection where it is selected by half or more (a feathered edge
-/// dithered by its weight), as Edit ▸ Whole map ▸ Caves does; locked
+/// dithered by its weight), as Edit › Whole map › Caves does; locked
 /// layers keep their columns. Returns the columns painted.
 pub fn fill_caves(edit: &mut Edit, layer: u16) -> usize {
     use std::sync::atomic::{AtomicUsize, Ordering};

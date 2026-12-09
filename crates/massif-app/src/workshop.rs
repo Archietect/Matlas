@@ -1,4 +1,4 @@
-//! The Workshop: the top bar's Workshop button and File ▸ Workshop…, the
+//! The Workshop: the top bar's Workshop button and File › Workshop…, the
 //! window where the community's content is discovered and installed
 //! (brushes, trees, materials, node graphs, structures, maps; village and
 //! architecture packs with 1.5), updated
@@ -328,7 +328,7 @@ pub fn refresh_installed(store: &Store) {
     INSTALLED.with(|i| *i.borrow_mut() = Some(snap));
 }
 
-/// An extension installed, for Settings ▸ Extensions and the export.
+/// An extension installed, for Settings › Extensions and the export.
 #[derive(Debug, Clone)]
 pub struct InstalledExtension {
     pub id: Id,
@@ -356,7 +356,7 @@ pub fn export_hooks(off: &[String]) -> massif_anvil::hooks::Hooks {
             &self.0
         }
         fn chunk(&self, _: &massif_anvil::hooks::ChunkView) -> Result<Vec<(String, massif_anvil::hooks::Tag)>, String> {
-            Err(format!("{} (switch it off in Settings ▸ Extensions to export without it)", self.1))
+            Err(format!("{} (switch it off in Settings › Extensions to export without it)", self.1))
         }
     }
     let mut hooks = massif_anvil::hooks::Hooks::default();
@@ -1552,8 +1552,8 @@ fn use_ui(ui: &mut Ui, w: &mut Workshop, e: &massif_packages::Entry) {
     let m = &e.manifest;
     let where_ = match m.kind {
         Kind::BrushPack => crate::i18n::fill(tr!("In the Brushes panel, in the section “{name}”."), &[("name", &m.name)]),
-        Kind::TreePack | Kind::MaterialPack => tr!("In World ▸ Packs: add its layers and terrains to the map.").to_owned(),
-        Kind::Preset => tr!("In World ▸ Pattern ▸ Preset, under its name.").to_owned(),
+        Kind::TreePack | Kind::MaterialPack => tr!("In World › Packs: add its layers and terrains to the map.").to_owned(),
+        Kind::Preset => tr!("In World › Pattern › Preset, under its name.").to_owned(),
         Kind::GraphTemplate => tr!("On the Terrain side: its composites in the Node Library, its graphs among the Library’s examples, From the Workshop.").to_owned(),
         Kind::Map => tr!("Opened as a copy: the package stays as it was installed.").to_owned(),
         Kind::Structure => crate::i18n::fill(tr!("In the Structure tool’s list, in the section “{name}”: pick one and click on the map."), &[("name", &m.name)]),

@@ -3,7 +3,7 @@
 
 MassifScript ist der Geländegraph, als Text geschrieben. Ein Skript baut genau das, was der Editor des Geländegenerators baut – Knoten, Verbindungen, Einstellungen, Rahmen, Verbundknoten, freigegebene Einstellungen und die Eingänge des Map Output –, und das Ergebnis öffnet sich im Editor als gewöhnlicher Graph, den du von Hand verschieben, ändern und erweitern kannst. Jeder Graph lässt sich wieder als Skript schreiben.
 
-Es ist nicht die Lua-Skriptsprache von **Datei ▸ Skript ausführen…** (siehe [scripting.md](scripting.md)), die auf die Karte wirkt. MassifScript beschreibt nur den Knotengraphen, der das Gelände erzeugt.
+Es ist nicht die Lua-Skriptsprache von **Datei › Skript ausführen…** (siehe [scripting.md](scripting.md)), die auf die Karte wirkt. MassifScript beschreibt nur den Knotengraphen, der das Gelände erzeugt.
 
 ```text
 project "Alpine Mountains" {

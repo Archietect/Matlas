@@ -1,4 +1,4 @@
-//! Edit ▸ Analyse the map: a survival check of the whole map, in a window.
+//! Edit › Analyse the map: a survival check of the whole map, in a window.
 //!
 //! Every block is counted as the export writes it and the land measured
 //! (see [`massif_core::analysis`]); the window reads that out as a survival
@@ -61,7 +61,7 @@ pub enum Choice {
     Show(i32, i32),
     /// Say this, an error or not.
     Say(String, bool),
-    /// Open Edit ▸ Ores.
+    /// Open Edit › Ores.
     Ores,
 }
 
@@ -653,7 +653,7 @@ fn note(ui: &mut Ui, pal: &Palette, f: &Finding, choice: &mut Choice) {
                 }
                 if f.action == Some(analysis::Action::Ores) {
                     ui.add_space(10.0);
-                    if ui.add(control_button(pal, &theme::with_icon(Icon::Pickaxe, tr!("Set up the ores")))).on_hover_text(tr!("Edit ▸ Ores: where, how many, how large")).clicked() {
+                    if ui.add(control_button(pal, &theme::with_icon(Icon::Pickaxe, tr!("Set up the ores")))).on_hover_text(tr!("Edit › Ores: where, how many, how large")).clicked() {
                         *choice = Choice::Ores;
                     }
                 }
@@ -744,7 +744,7 @@ fn checklist(ui: &mut Ui, pal: &Palette, items: &[&Finding], choice: &mut Choice
                                 });
                             } else if f.action == Some(analysis::Action::Ores) {
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if link(ui, pal, Some(Icon::Pickaxe), tr!("Ores…")).on_hover_text(tr!("Edit ▸ Ores: where, how many, how large")).clicked() {
+                                    if link(ui, pal, Some(Icon::Pickaxe), tr!("Ores…")).on_hover_text(tr!("Edit › Ores: where, how many, how large")).clicked() {
                                         *choice = Choice::Ores;
                                     }
                                 });
@@ -933,7 +933,7 @@ fn ores_table(ui: &mut Ui, pal: &Palette, a: &Analysis) {
             }
             response.on_hover_text(tr!("{name} — for {use_for}", name = crate::i18n::tr_name(c.mineral.name()), use_for = crate::i18n::tr_name(c.mineral.use_for())));
         }
-        // The ores of any block Edit ▸ Ores lays (a mod's): no riches.
+        // The ores of any block Edit › Ores lays (a mod's): no riches.
         for c in &a.custom_ores {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
             let p = ui.painter();

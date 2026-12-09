@@ -21,19 +21,19 @@ liste ce qui est pareil, ce qui diffère et ce que Massif ne fait pas encore.
 
 ## Exécuter un script {#running-a-script}
 
-**Dans Massif : Fichier ▸ Exécuter un script…** choisit un script (`.lua` pour l'API propre de
+**Dans Massif : Fichier › Exécuter un script…** choisit un script (`.lua` pour l'API propre de
 Massif, `.js` pour celle de WorldPainter) et l'ouvre dans une boîte de dialogue : son nom et sa description, les paramètres que nomme son descripteur (voir
 plus bas), et les arguments, un par ligne. **Exécuter** l'exécute sur la carte ouverte, en
 arrière-plan : ce qu'il affiche apparaît dans la boîte de dialogue au fur et à mesure, les avertissements en
 gris, les erreurs en rouge avec leur **ligne et colonne** ; une barre montre où il en
 est, et **Arrêter** l'arrête. Le script travaille sur une copie de la carte : quand il
-a fini, ce qu'il a changé revient en **une seule étape à annuler** (Édition ▸ Annuler
+a fini, ce qu'il a changé revient en **une seule étape à annuler** (Édition › Annuler
 défait toute l'exécution) ; un script qui échoue ou qu'on arrête laisse la carte
 telle qu'elle était. **Relancer** relit le fichier, si bien qu'on peut modifier un script
 à côté de Massif et le relancer.
 
 La carte ouverte est le `world` d'un script WorldPainter, et la dimension affichée sa
-`dimension`, comme dans Tools ▸ Run Script de WorldPainter ; en Lua, c'est
+`dimension`, comme dans Tools › Run Script de WorldPainter ; en Lua, c'est
 `massif.map`.
 
 **En ligne de commande :**
@@ -129,7 +129,7 @@ scripts plus anciens de WorldPainter (écrits pour l'ECMAScript 5.1 de Nashorn).
 
 Les scripts pour Massif lui-même s'écrivent en **Lua** (Luau, le Lua de Roblox :
 Lua 5.1 avec des types facultatifs, `--!strict`, et quelques commodités en plus).
-Un script `.lua` s'exécute comme un `.js` : Fichier ▸ Exécuter un script…, ou
+Un script `.lua` s'exécute comme un `.js` : Fichier › Exécuter un script…, ou
 `massif-cli script my.lua arguments…`. Là où l'API de WorldPainter procède colonne
 par colonne, celle de Massif lit et écrit un **rectangle de colonnes d'un coup**, une
 grille, si bien qu'un script sur toute une carte fait quelques appels, pas des millions.
@@ -155,9 +155,9 @@ end
 
 | | |
 |---|---|
-| `massif.map` | la carte ouverte dans Massif (dans Fichier ▸ Exécuter un script…), `nil` en ligne de commande sauf si `--world` en donne une |
+| `massif.map` | la carte ouverte dans Massif (dans Fichier › Exécuter un script…), `nil` en ligne de commande sauf si `--world` en donne une |
 | `massif.open(file)` | un `.massif`, ou un `.world` de WorldPainter importé |
-| `massif.create{ width, depth, landform, seed, seaLevel, minY, maxY, … }` | une nouvelle carte, comme la crée Fichier ▸ Nouveau monde (`landform` : `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"islands"`) |
+| `massif.create{ width, depth, landform, seed, seaLevel, minY, maxY, … }` | une nouvelle carte, comme la crée Fichier › Nouveau monde (`landform` : `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"islands"`) |
 | `map.name`, `map.seed`, `map.sea_level` | en lecture et en écriture |
 | `map.spawn` | où les joueurs apparaissent, `{ x, y, z }` : en lecture et en écriture (`map.spawn = { x = 0, y = 80, z = 0 }`) |
 | `map:bounds()` | `x0, z0, x1, z1` : les blocs que couvre la carte, `x1` et `z1` juste après le dernier |
@@ -286,7 +286,7 @@ en parallèle, si bien que des centaines d'entre eux prennent quelques secondes.
 
 ### Toute la carte {#the-whole-map}
 
-`map:whole_map(name, settings)` exécute l'une des passes d'Édition ▸ Toute la carte :
+`map:whole_map(name, settings)` exécute l'une des passes d'Édition › Toute la carte :
 `"erosion"`, `"thermalErosion"`, `"smooth"`, `"sharpen"`, `"terraces"`,
 `"strata"`, `"lakes"`, `"rivers"`, `"scaleAndRaise"`, avec les réglages de
 sa boîte de dialogue par leur nom (`{ rain = 1.5 }`, `{ radius = 4 }`, `{ scale = 1.2,

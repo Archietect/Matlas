@@ -20,19 +20,19 @@ lists what is the same, what differs and what Massif does not do yet.
 
 ## Running a script
 
-**In Massif: File ▸ Run Script…** picks a script (`.lua` for Massif's own
+**In Massif: File › Run Script…** picks a script (`.lua` for Massif's own
 API, `.js` for WorldPainter's) and opens it in a dialog: its name and description, the parameters its descriptor names (see
 below), and the arguments, one a line. **Run** runs it on the open map, in
 the background: what it prints shows in the dialog as it comes, warnings in
 grey, errors in red with their **line and column**; a bar shows how far it
 is, and **Stop** stops it. The script works on a copy of the map: when it
-is done, what it changed comes back as **one step to undo** (Edit ▸ Undo
+is done, what it changed comes back as **one step to undo** (Edit › Undo
 takes the whole run back); a script that fails or is stopped leaves the map
 as it was. **Run again** reads the file again, so a script can be edited
 beside Massif and run once more.
 
 The open map is a WorldPainter script's `world`, and the dimension shown its
-`dimension`, as in WorldPainter's Tools ▸ Run Script; in Lua, it is
+`dimension`, as in WorldPainter's Tools › Run Script; in Lua, it is
 `massif.map`.
 
 **On the command line:**
@@ -128,7 +128,7 @@ older scripts (written for Nashorn's ECMAScript 5.1) unchanged.
 
 Scripts for Massif itself are written in **Lua** (Luau, the Lua of Roblox:
 Lua 5.1 with types you may add, `--!strict`, and a few more conveniences).
-A `.lua` script runs as a `.js` one does: File ▸ Run Script…, or
+A `.lua` script runs as a `.js` one does: File › Run Script…, or
 `massif-cli script my.lua arguments…`. Where WorldPainter's API goes column
 by column, Massif's reads and writes a **rectangle of columns at once**, a
 grid, so that a script over a whole map makes a few calls, not millions.
@@ -154,9 +154,9 @@ end
 
 | | |
 |---|---|
-| `massif.map` | the map open in Massif (in File ▸ Run Script…), `nil` on the command line unless `--world` gives one |
+| `massif.map` | the map open in Massif (in File › Run Script…), `nil` on the command line unless `--world` gives one |
 | `massif.open(file)` | a `.massif`, or a WorldPainter `.world` imported |
-| `massif.create{ width, depth, landform, seed, seaLevel, minY, maxY, … }` | a new map, as File ▸ New World makes one (`landform`: `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"islands"`) |
+| `massif.create{ width, depth, landform, seed, seaLevel, minY, maxY, … }` | a new map, as File › New World makes one (`landform`: `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"islands"`) |
 | `map.name`, `map.seed`, `map.sea_level` | read and set |
 | `map.spawn` | where players appear, `{ x, y, z }`: read and set (`map.spawn = { x = 0, y = 80, z = 0 }`) |
 | `map:bounds()` | `x0, z0, x1, z1`: the blocks the map covers, `x1` and `z1` past the last |
@@ -285,7 +285,7 @@ side by side, so that hundreds of them take seconds.
 
 ### The whole map
 
-`map:whole_map(name, settings)` runs one of Edit ▸ Whole map's passes:
+`map:whole_map(name, settings)` runs one of Edit › Whole map's passes:
 `"erosion"`, `"thermalErosion"`, `"smooth"`, `"sharpen"`, `"terraces"`,
 `"strata"`, `"lakes"`, `"rivers"`, `"scaleAndRaise"`, with the settings of
 its dialog by name (`{ rain = 1.5 }`, `{ radius = 4 }`, `{ scale = 1.2,

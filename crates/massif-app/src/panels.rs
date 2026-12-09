@@ -530,7 +530,7 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
         Tool::Stream => crate::streams_ui::stream_settings(ui, tools, doc),
         Tool::Slabs => {
             slab_settings(ui, tools, blocks, "tool");
-            hint(ui, tr!("Shown over the map while the tool is in hand. Edit ▸ Smooth terrain… sets it for the whole map, terrain by terrain."));
+            hint(ui, tr!("Shown over the map while the tool is in hand. Edit › Smooth terrain… sets it for the whole map, terrain by terrain."));
         }
         Tool::Caves => crate::caves::cave_settings(ui, tools, doc),
         Tool::CaveBiome => crate::caves::cave_biome_settings(ui, tools, doc),
@@ -719,7 +719,7 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
         Tool::TravelRange => crate::travel::settings(ui, tools),
         Tool::Spawn => {
             let [x, y, z] = doc.world.meta.spawn;
-            hint(ui, &tr!("Now at x {x}, y {y}, z {z}. File ▸ World Information sets the numbers.", x, y, z));
+            hint(ui, &tr!("Now at x {x}, y {y}, z {z}. File › World Information sets the numbers.", x, y, z));
         }
         Tool::Eyedropper | Tool::Smooth | Tool::EraseSlab | Tool::Pan => {}
     }
@@ -1861,7 +1861,7 @@ fn annotation_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
     if changed {
         doc.mark_changed();
     }
-    hint(ui, tr!("Shown on the map and in 3D, as in WorldPainter, and never exported. The eye, the pen button in the map's header and View ▸ Show Annotations show or hide them all."));
+    hint(ui, tr!("Shown on the map and in 3D, as in WorldPainter, and never exported. The eye, the pen button in the map's header and View › Show Annotations show or hide them all."));
 }
 
 /// The eye that shows or hides every annotation, on the map and in 3D.
@@ -3035,7 +3035,7 @@ fn pattern_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
         if tools.filter.is_active() {
             tr!("Only where the options of Brush Settings let the brush act.")
         } else {
-            tr!("Every column of the active level: Brush Settings ▸ Options limit it (only on grass, a height band…).")
+            tr!("Every column of the active level: Brush Settings › Options limit it (only on grass, a height band…).")
         },
     );
     if let Some(n) = tools.pattern.done {
@@ -4256,7 +4256,7 @@ fn typed_block(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blocks: &
     }
 }
 
-/// File ▸ Game & mods…: where the Blocks panel's blocks come from — the
+/// File › Game & mods…: where the Blocks panel's blocks come from — the
 /// version of the game installed here, the mods with blocks, the resource
 /// packs and lists of blocks read with them, and the modpack instances
 /// found here to read at once.
@@ -4404,7 +4404,7 @@ pub fn blocks_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
     let mut feedback = None;
 
     hint(ui, tr!("Every block of your game and its mods: click one to paint with it, as a terrain (a whole block) or a ground cover (a plant)."));
-    // Which game and mods: set up in File ▸ Game & mods….
+    // Which game and mods: set up in File › Game & mods….
     ui.horizontal_wrapped(|ui| {
         let read = blocks.catalogue.as_ref().map(|c| (c.version.clone(), c.mods.iter().filter(|m| m.kind == massif_assets::SourceKind::Mod).count()));
         let found = read.is_some();
@@ -4418,7 +4418,7 @@ pub fn blocks_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
         if blocks.is_loading() {
             crate::loader::loader(ui, 16.0);
         }
-        if ui.add(egui::Button::new(theme::with_icon(Icon::Puzzle, tr!("Game & mods…"))).small().truncate()).on_hover_text(tr!("The version of the game, the mods, the modpack instances and the resource packs whose blocks are read (also File ▸ Game & mods…)")).clicked() {
+        if ui.add(egui::Button::new(theme::with_icon(Icon::Puzzle, tr!("Game & mods…"))).small().truncate()).on_hover_text(tr!("The version of the game, the mods, the modpack instances and the resource packs whose blocks are read (also File › Game & mods…)")).clicked() {
             blocks.open_setup = true;
         }
     });
@@ -5615,7 +5615,7 @@ const INFO_SECTION_GAP: f32 = 12.0;
 const INFO_TITLE_GAP: f32 = 4.0;
 const INFO_NOTE_GAP: f32 = 4.0;
 
-/// File ▸ World Information…: the world's name, seed, sea level, spawn and
+/// File › World Information…: the world's name, seed, sea level, spawn and
 /// blocks, the map's size, memory and file. Returns true when a world
 /// setting that affects the map changed. `palettes`: the block palettes to make the map's terrains of; `edit` is
 /// set when their window is asked for.

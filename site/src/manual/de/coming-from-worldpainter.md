@@ -24,8 +24,8 @@ Du kannst beide Entscheidungen jederzeit ändern:
 
 - der Reiter **WorldPainter**, am Ende der Arbeitsbereiche der Welt-Seite,
   zeigt den Arbeitsbereich;
-- **Einstellungen ▸ Tastatur ▸ WorldPainter** setzt die Tastenkürzel;
-- **Hilfe ▸ Wo sind meine WorldPainter-Werkzeuge?** zeigt die Tour erneut.
+- **Einstellungen › Tastatur › WorldPainter** setzt die Tastenkürzel;
+- **Hilfe › Wo sind meine WorldPainter-Werkzeuge?** zeigt die Tour erneut.
 
 Die Werkzeugkarten sagen auch, wie WorldPainter jedes Werkzeug nennt („In
 WorldPainter: Height, Raise Mountain, Raise Pyramid“).
@@ -39,32 +39,32 @@ Wähle sie als Editor eines Bereichs, oder wechsle oben links zur Seite **Gelän
 |---|---|---|
 | Eine `.world` öffnen | **Öffnen…** (`⌘O`) oder **WorldPainter-Welt importieren…** | Menü Datei, obere Leiste, Startbildschirm. Die `.world` wird nur gelesen: Sichere deine Arbeit als `.massif` |
 | New World | **Neue Welt…** (`⌘N`) | Menü Datei, Startbildschirm |
-| Import ▸ Height map | **Neue Welt aus Höhenkarte…** | Menü Datei, Startbildschirm |
-| Import ▸ Existing Minecraft map | **Minecraft-Welt importieren…**: siehe [Eine Minecraft-Welt importieren](import-minecraft.md) | Menü Datei, Startbildschirm |
-| Height (`⌥H`), Raise Mountain (`⌥M`), Raise Pyramid | **Anheben / Absenken**; der Pinsel gibt die Form vor | Werkzeuge ▸ Gelände formen; Formen unter Pinsel |
-| Smooth (`⌥S`), Flatten (`⌥A`) | **Glätten**, **Ebnen** | Werkzeuge ▸ Gelände formen |
-| Path | **Straße** | Werkzeuge ▸ Gelände formen |
-| Pencil (`⌥P`), Spray Paint (`⌥R`) mit einem Gelände | **Gelände malen** | Werkzeuge ▸ Malen; Gelände im Gelände-Panel, jeder Block unter Blöcke |
-| Fill | Den Bereich auswählen und dann bemalen; oder **Auto-Bemalung** für die ganze Karte nach Regeln | Werkzeuge ▸ Auswählen, Menü Bearbeiten |
-| Ein Biom malen; Automatic Biomes | **Biom malen**; **Auto-Biom** | Werkzeuge ▸ Malen; Biome-Panel |
+| Import › Height map | **Neue Welt aus Höhenkarte…** | Menü Datei, Startbildschirm |
+| Import › Existing Minecraft map | **Minecraft-Welt importieren…**: siehe [Eine Minecraft-Welt importieren](import-minecraft.md) | Menü Datei, Startbildschirm |
+| Height (`⌥H`), Raise Mountain (`⌥M`), Raise Pyramid | **Anheben / Absenken**; der Pinsel gibt die Form vor | Werkzeuge › Gelände formen; Formen unter Pinsel |
+| Smooth (`⌥S`), Flatten (`⌥A`) | **Glätten**, **Ebnen** | Werkzeuge › Gelände formen |
+| Path | **Straße** | Werkzeuge › Gelände formen |
+| Pencil (`⌥P`), Spray Paint (`⌥R`) mit einem Gelände | **Gelände malen** | Werkzeuge › Malen; Gelände im Gelände-Panel, jeder Block unter Blöcke |
+| Fill | Den Bereich auswählen und dann bemalen; oder **Auto-Bemalung** für die ganze Karte nach Regeln | Werkzeuge › Auswählen, Menü Bearbeiten |
+| Ein Biom malen; Automatic Biomes | **Biom malen**; **Auto-Biom** | Werkzeuge › Malen; Biome-Panel |
 | Die Ebenen-Palette (Frost, Bäume, Pflanzen, Resources…) | Das Panel **Ebenen** und die Deko-Werkzeuge: Bodenbewuchs, Objekte, Baumgrößen, Unterirdische Taschen, Kombinierte Ebene | Rechts im Arbeitsbereich WorldPainter |
 | Eigene Ebenen, Import layer (`.layer`) | **WorldPainter-Ebene importieren…** | Oben im Ebenen-Panel |
-| Eigene Gelände und Materialien | Jeder Block des Spiels und deiner Mods; Blockpaletten; die Einstellungen eines Geländes (Rauschen, Flecken, Schichten) | Blöcke-Panel; Gelände-Panel ▸ Rechtsklick ▸ Einstellungen…; Einstellungen für Mods |
+| Eigene Gelände und Materialien | Jeder Block des Spiels und deiner Mods; Blockpaletten; die Einstellungen eines Geländes (Rauschen, Flecken, Schichten) | Blöcke-Panel; Gelände-Panel › Rechtsklick › Einstellungen…; Einstellungen für Mods |
 | Brushes, Ordner für eigene Pinsel | **Pinsel**, **Eigene Pinsel** (die Pinselordner von WorldPainter werden dort gelesen, wo sie liegen) | Pinsel-Panel |
 | Pinselstärke `1`–`0`, Drehung `⌥3` `⌥4` `⌥9` | Dieselben Tasten | Pinsel-Einstellungen |
-| Flood (`⌥F`) | **Fluten** | Werkzeuge ▸ Wasser |
-| Sponge | **Fluten** mit `Shift` und der rechten Taste, oder die rechte Taste des **Wasserpinsels** | Werkzeuge ▸ Wasser |
-| Ebene River | **Fluss**, und **Bearbeiten ▸ Ganze Karte ▸ Flüsse** | Werkzeuge ▸ Wasser, Menü Bearbeiten |
-| Select, Select with Brush | **Rechteckauswahl**, **Ellipsenauswahl**, **Lasso-Auswahl** und **Auswahlpinsel**; `⌘A`, `⌘D` | Werkzeuge ▸ Auswählen, Menü Bearbeiten |
-| Text, Annotations | **Anmerkungen** | Werkzeuge ▸ Malen |
+| Flood (`⌥F`) | **Fluten** | Werkzeuge › Wasser |
+| Sponge | **Fluten** mit `Shift` und der rechten Taste, oder die rechte Taste des **Wasserpinsels** | Werkzeuge › Wasser |
+| Ebene River | **Fluss**, und **Bearbeiten › Ganze Karte › Flüsse** | Werkzeuge › Wasser, Menü Bearbeiten |
+| Select, Select with Brush | **Rechteckauswahl**, **Ellipsenauswahl**, **Lasso-Auswahl** und **Auswahlpinsel**; `⌘A`, `⌘D` | Werkzeuge › Auswählen, Menü Bearbeiten |
+| Text, Annotations | **Anmerkungen** | Werkzeuge › Malen |
 | Ebenen Caverns, Chasms, Tunnel | **Höhlen…** und Stufen | Menü Bearbeiten, Stufen-Panel |
 | Global Operations | **Ganze Karte** | Menü Bearbeiten |
 | Eigenschaften von Welt und Dimension | Name, Seed, Meeresspiegel und Größe | Info-Panel |
 | 3D View | Die Editoren **3D-Ansicht** und **3D-Formen** | Arbeitsbereiche 3D und 3D-Formen |
 | Export (`⌘E`) | **Nach Minecraft exportieren…** | Menü Datei, obere Leiste |
-| Export ▸ Height map | **Höhenkarte exportieren…** | Menü Datei |
+| Export › Height map | **Höhenkarte exportieren…** | Menü Datei |
 | Scripts | **Skript ausführen…**: die `.js` von WorldPainter, wie sie sind, oder Massifs Lua | Menü Datei ([Von WorldPainter-Skripten kommend](coming-from-worldpainter-scripts.md)) |
-| Undo `⌘Z`, Redo `⌘Y`, Zoom `⌘+` `⌘−` `⌘0`, Licht `R` `L` | Dieselben Tasten mit den WorldPainter-Tastenkürzeln | Einstellungen ▸ Tastatur |
+| Undo `⌘Z`, Redo `⌘Y`, Zoom `⌘+` `⌘−` `⌘0`, Licht `R` `L` | Dieselben Tasten mit den WorldPainter-Tastenkürzeln | Einstellungen › Tastatur |
 
 Unter Windows und Linux ist `⌘` `Ctrl` und `⌥` `Alt`.
 
@@ -121,7 +121,7 @@ wird zu einer Ebene des Ebenen-Panels, gemalt, wo sie war:
   Pinsel und das Glätten folgen alle. Es ist ein Schritt zum Rückgängigmachen. Schichten
   eines Blocks, der keinen eigenen vollen Block hat (`grass_and_sand_layer`), verwenden
   acht davon als ihren vollen Block; die anderen Blöcke einer Mischung (kleine Steine)
-  bleiben eine Decke, und über die Schichten gemalte Pflanzen oder Frost bleiben. **Bearbeiten ▸
+  bleiben eine Decke, und über die Schichten gemalte Pflanzen oder Frost bleiben. **Bearbeiten ›
   Schichtdecken zu Boden…** tut dasselbe jederzeit.
 - **Wälder, Ebenen aus Baumpaketen und eigene Objektebenen** werden zu Baum- und
   Objektebenen mit etwa so vielen Bäumen, wie der Export von WorldPainter aufstellt:
@@ -132,7 +132,7 @@ wird zu einer Ebene des Ebenen-Panels, gemalt, wo sie war:
   Ebenen, Höhlen, Tunnel und River** kommen so, wie es unter
   [Ebenen](layers.md) beschrieben ist.
 
-Deine **Overlay-Bilder** (View ▸ Overlays) werden zu Referenzbildern, an derselben
+Deine **Overlay-Bilder** (View › Overlays) werden zu Referenzbildern, an derselben
 Stelle, in derselben Skalierung und Deckkraft. Ihre Dateien werden dort gesucht, wo WorldPainter
 sie hatte, dann nach Namen neben der `.world`; eines, das nicht gefunden wird, behält seinen Platz,
 und **Datei suchen…** in seinen Einstellungen verknüpft es erneut.
@@ -152,7 +152,7 @@ Anmerkungsebenen ihres Namens, die ebenfalls nie exportiert werden. Jede eigene 
 (auf der Karte und im Ebenen-Panel), und eine Bodenbedeckung ihre Deckkraft.
 
 Der Importbericht listet jede Ebene auf, die nicht übernommen wurde, und jedes
-Overlay-Bild, das nicht gefunden wurde. Er wird mit der Karte gespeichert: **Datei ▸
+Overlay-Bild, das nicht gefunden wurde. Er wird mit der Karte gespeichert: **Datei ›
 Importbericht…** zeigt ihn erneut, einschließlich seiner Schichtdecken.
 
 ## Was Massif hinzufügt {#what-massif-adds}
@@ -162,7 +162,7 @@ Importbericht…** zeigt ihn erneut, einschließlich seiner Schichtdecken.
 - **Die Gelände-Seite**: ein Knotengraph, der Relief wachsen lässt und erodiert
   und es dann auf die Karte bringt ([Geländegraphen](terrain-graphs.md)).
 - **Gelände glätten**: Stufen, Treppen und Schichten oben auf dem Land
-  (**Bearbeiten ▸ Gelände glätten…**).
+  (**Bearbeiten › Gelände glätten…**).
 - **Skripte in Lua** mit Massifs eigener API, neben denen von WorldPainter
   ([Skripte](scripting.md)).
 - Arbeitsbereiche, die du selbst anordnest, Sicherungspunkte, eine Überlebensprüfung der

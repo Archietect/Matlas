@@ -1,7 +1,7 @@
 //! The content of Massif's official Workshop packages, made with Massif's
 //! own tools: trees grown by Grow trees, terrains and ground covers as the
 //! Layers panel makes them, grounds of the Pattern tool, and structures
-//! written as schematics by the same writer as Objects ▸ Save as schematic.
+//! written as schematics by the same writer as Objects › Save as schematic.
 //!
 //! `MASSIF_WORKSHOP_CONTENT=<Massif-extensions>/packages/massif cargo test -p massif-app workshop_content`
 //! writes each package's content into its folder; the same bytes each time.

@@ -1,4 +1,4 @@
-//! Edit ▸ Populate whole map: what the game would grow on the land, laid by
+//! Edit › Populate whole map: what the game would grow on the land, laid by
 //! Massif as ordinary layers, so that all of it can be painted over, rubbed
 //! out or painted again afterwards.
 //!
@@ -14,7 +14,7 @@
 //! - *water plants*: seagrass and kelp, coral in warm seas, sugar cane on
 //!   the banks.
 //!
-//! Ores are the map's settings of Edit ▸ Ores (laid by Massif's export), and
+//! Ores are the map's settings of Edit › Ores (laid by Massif's export), and
 //! villages are placed by the village brush (see the app); this module finds
 //! the sites the game would choose for them ([`village_sites`]).
 //!

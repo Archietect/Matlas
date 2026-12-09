@@ -46,7 +46,7 @@ Un mapa que aún no tiene versión muestra de qué va trabajar juntos, con
 
 ## Una zona a través de otra herramienta {#a-zone-through-another-tool}
 
-1. **Archivo ▸ Exportar región…** (o **Exportar una zona…** en el panel Versiones)
+1. **Archivo › Exportar región…** (o **Exportar una zona…** en el panel Versiones)
    escribe una parte del mapa como imágenes: el mapa de alturas y una imagen por cada
    terreno y capa que haya allí (consulta [Importar máscara](guide.md#import-mask)).
    Con **Revisarla cuando vuelva** activado, como está salvo que lo desactives,
@@ -57,7 +57,7 @@ Un mapa que aún no tiene versión muestra de qué va trabajar juntos, con
    roca o de árboles redibujada, conservando sus nombres y su tamaño.
 3. Tráelas de vuelta con **Importar una contribución…** en el panel Versiones
    (elige el `zone.json`, o cualquier archivo de la carpeta), o con
-   **Editar ▸ Importar máscara…** y las imágenes. El diálogo muestra las imágenes como
+   **Editar › Importar máscara…** y las imágenes. El diálogo muestra las imágenes como
    lo hace Importar máscara, con **Revisarla como una contribución** activado: **Revisar…**
    las pinta sobre la versión de la que salió la zona, no sobre el mapa, y
    compara el resultado con esa versión.
@@ -74,7 +74,7 @@ La forma más sencilla de trabajar con otros en un mapa grande no necesita una l
 de versiones compartida ni un formato de archivo adicional: envía a cada persona la parte en la que trabaja,
 como un mapa propio.
 
-1. **Archivo ▸ Exportar región…**, **Mapa de Massif** (en lugar de Imágenes): la selección (o el
+1. **Archivo › Exportar región…**, **Mapa de Massif** (en lugar de Imágenes): la selección (o el
    mapa entero, o los bloques que escribas) y un **Borde** de teselas de 128 bloques
    a su alrededor (1 por defecto) se escriben como un `.massif` propio, en
    sus coordenadas, con los terrenos, las capas, los objetos, los ajustes y las
@@ -82,11 +82,11 @@ como un mapa propio.
    (si cambió desde la última): el trabajo se compara con ella cuando
    vuelve. Una región de 1.000 × 1.000 bloques con su borde son 81
    teselas, unos pocos megabytes.
-2. El colaborador la abre como cualquier mapa (Archivo ▸ Abrir…), trabaja en ella, añade
+2. El colaborador la abre como cualquier mapa (Archivo › Abrir…), trabaja en ella, añade
    terrenos, capas u objetos propios, la guarda y devuelve el
    archivo. Su trabajo nunca se exporta a Minecraft para esto: el archivo contiene
    todos los cambios que el mapa puede guardar.
-3. El propietario elige **Archivo ▸ Fusionar mapa Massif…** y el archivo. La revisión
+3. El propietario elige **Archivo › Fusionar mapa Massif…** y el archivo. La revisión
    se abre en el panel Versiones (ver más abajo), con **The map shows: Antes /
    Después**: Después dibuja el terreno del colaborador sobre las teselas que
    traería, cada una con un contorno del color de lo que es (verde nueva, el acento
@@ -163,10 +163,10 @@ los nuevos conflictos. **Cancelar** o **Cerrar** deja el mapa como está.
 Una carpeta compartida con Google Drive, Dropbox, iCloud o una copia de trabajo de Git puede
 contener el mapa y sus contribuciones, para que nadie tenga que enviar archivos a mano:
 
-1. El propietario elige la carpeta con **Carpeta compartida ▸ Elegir…** y
+1. El propietario elige la carpeta con **Carpeta compartida › Elegir…** y
    con **Publicar** pone el mapa en ella: el mapa, con sus versiones, en la versión
    sobre la que está (o en una nueva, **Publicado**, si cambió desde entonces).
-2. Un colaborador abre el mapa desde la carpeta (Archivo ▸ Abrir…). Massif conoce
+2. Un colaborador abre el mapa desde la carpeta (Archivo › Abrir…). Massif conoce
    la carpeta; su trabajo se guarda como un mapa propio, nunca sobre el del
    propietario, y las versiones que hace van a una rama con su nombre (el
    nombre con el que firma sus contribuciones).

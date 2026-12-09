@@ -74,7 +74,7 @@ struct Scene {
     /// The tiles last asked for, in view.
     last_wanted: Vec<TilePos>,
     frame: u64,
-    /// Every tile of the map asked for (Settings ▸ Graphics ▸ Load: the
+    /// Every tile of the map asked for (Settings › Graphics › Load: the
     /// whole map); else those around the view, and the tiles of the
     /// region last asked for and how many tiles it holds.
     queued_whole: bool,
@@ -429,7 +429,7 @@ impl Diorama {
             x * x + z * z
         };
         in_view.sort_by(|a, b| near_of(a).total_cmp(&near_of(b)));
-        // What to build: the whole map once (Settings ▸ Graphics ▸ Load),
+        // What to build: the whole map once (Settings › Graphics › Load),
         // or the tiles in view and a quarter of it around, within the view
         // distance of its middle, nearest first; asked for again as the
         // view moves to other tiles, what was asked before and not begun

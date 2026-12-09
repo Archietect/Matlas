@@ -711,7 +711,7 @@ fn check_kind(rep: &mut Report, dir: &Path, m: &Manifest, files: &[String]) {
                 }
                 Err(e) => rep.error_in("pack.massifpack", e),
             },
-            Err(_) => rep.error("trees and materials are one file, pack.massifpack, as Packs ▸ Share makes it"),
+            Err(_) => rep.error("trees and materials are one file, pack.massifpack, as Packs › Share makes it"),
         },
         Kind::Structure => {
             let schems: Vec<_> = under("structures").into_iter().filter(|f| SCHEMATICS.contains(&ext(f).as_str())).collect();

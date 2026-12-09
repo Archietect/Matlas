@@ -21,7 +21,7 @@ pub const MAX_RAISE_SPEED: f32 = 120.0;
 pub const LARGE_MAX_RAISE_SPEED: f32 = 2_000.0;
 
 /// Brushes and Raise / Lower may go past their usual limits in this window
-/// (Settings ▸ Experimental ▸ Larger brushes, set by the app every frame).
+/// (Settings › Experimental › Larger brushes, set by the app every frame).
 pub fn set_large_brushes(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("large brushes"), on));
 }
@@ -599,14 +599,14 @@ pub struct ToolState {
     /// painting with the brush.
     pub annotation_curve: bool,
     /// The annotations show, on the map and in 3D (the eye of the
-    /// Annotations tool, the pen of the map's header, View ▸ Show
+    /// Annotations tool, the pen of the map's header, View › Show
     /// Annotations).
     pub show_annotations: bool,
-    /// The spawn point's pin shows, on the map and in 3D (View ▸ Show
+    /// The spawn point's pin shows, on the map and in 3D (View › Show
     /// Spawn Point, the map's header); always with the Spawn tool in hand.
     pub show_spawn: bool,
     /// The 3D View's mark (the camera or the player) shows on the map
-    /// (View ▸ Show Player, the map's header).
+    /// (View › Show Player, the map's header).
     pub show_player: bool,
     /// How its curves are drawn, and the curve being drawn.
     pub curve: crate::curve_draft::CurveSettings,
@@ -766,7 +766,7 @@ pub struct ToolState {
     /// window opens Replace terrain… with it.
     #[serde(skip)]
     pub replace_terrain: Option<u16>,
-    /// A terrain whose settings to open (its menu ▸ Settings…).
+    /// A terrain whose settings to open (its menu › Settings…).
     pub edit_terrain: Option<u16>,
     /// A terrain dragged onto another in the Terrain panel: put before it
     /// (or after, `true`), one step to undo, by the window.
@@ -1818,7 +1818,7 @@ fn under_the_limit(tools: &ToolState) -> String {
 
 /// What a stroke all outside the selection says: the tools act only inside
 /// it.
-pub const OUTSIDE_SELECTION: &str = tn!("A selection is on: the tools act only inside it. Press Esc with a Select tool, or Edit ▸ Deselect, to act everywhere again.");
+pub const OUTSIDE_SELECTION: &str = tn!("A selection is on: the tools act only inside it. Press Esc with a Select tool, or Edit › Deselect, to act everywhere again.");
 
 /// The blocks from `from` to `to`, both in, each beside the last along one
 /// of its sides: a line one block wide without a step across a corner, as

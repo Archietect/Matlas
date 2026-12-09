@@ -104,13 +104,13 @@ de buissons, 100 % de grands arbres… Par canopée, la densité éclaircit les 
 se dressent, laissant des clairières plutôt que de la place pour d'autres. Les houppiers sont des cercles
 pour l'instant ; des formes irrégulières pourront venir plus tard.
 
-**Édition ▸ Import de masque…** peint n'importe lequel d'entre eux depuis une image, comme l'Import
+**Édition › Import de masque…** peint n'importe lequel d'entre eux depuis une image, comme l'Import
 mask de WorldPainter : les annotations (pour chaque pixel la plus proche des 15 couleurs, ou une seule
 couleur là où l'image est allumée), un calque de n'importe quel emplacement (un couvert du sol, des arbres,
 le sous-étage, des poches, une taille d'arbre), un terrain, un biome, l'eau ou la
 hauteur. Un pixel gris est une intensité : allumé à partir d'un seuil, ou une part des
 colonnes peintes, dispersées. Avec **Remplacer**, **Ajouter**, **Max** et **Min**,
-il se combine avec ce qui est peint ; les calques verrouillés gardent leurs colonnes. **Fichier ▸
+il se combine avec ce qui est peint ; les calques verrouillés gardent leurs colonnes. **Fichier ›
 Exporter une région…** écrit chaque terrain et calque d'une partie de la carte sous forme
 d'une telle image, pour la retravailler ailleurs et la réimporter à sa place. Voir Import de masque dans
 le guide.
@@ -165,10 +165,10 @@ WorldPainter les protège, par les filtres du pinceau (**Sauf sur** un terrain).
 Les **palettes** rangent les calques comme le font les palettes de WorldPainter : des groupes nommés
 de calques de tout genre, affichés en haut du panneau Calques, chacun se repliant
 sous son titre. **Nouvelle palette** en crée une ; un calque en rejoint une quand on le
-fait glisser dessus, ou par son menu (▸ **Palette**), et il est alors listé dedans
+fait glisser dessus, ou par son menu (› **Palette**), et il est alors listé dedans
 plutôt que dans sa section, sans que ce qu'il est et fait change : son emplacement,
 son ordre dans l'export, son verrou et son œil. Glissé sur le titre d'une section,
-ou par ▸ Palette ▸ **Retour dans sa section**, il y retourne. Le menu d'une palette
+ou par › Palette › **Retour dans sa section**, il y retourne. Le menu d'une palette
 la renomme, la monte ou la descend, ou la supprime : ses calques retournent dans
 leurs sections, aucun n'est retiré. Dans une palette, un calque glissé sur
 un autre de son genre va au-dessus ou en dessous de celui-ci, comme dans une section ; glissé sur
@@ -180,16 +180,16 @@ L'**œil** d'une palette, à gauche de son titre, masque ou affiche tous ses cal
 d'un coup sur la carte et dans les vues 3D, couverts du sol et calques
 d'objets confondus, comme le fait l'œil propre à chaque calque (l'export n'est jamais modifié).
 Quand certains de ses calques sont masqués et d'autres affichés, c'est un demi-œil, et
-un clic les affiche tous. **Alt-clic** sur l'œil, ou ▸ **N'afficher que cette
+un clic les affiche tous. **Alt-clic** sur l'œil, ou › **N'afficher que cette
 palette** dans son menu, affiche cette palette seule, comme le
 solo de WorldPainter : tous les autres calques de couvert et d'objets sont masqués ; une nouvelle fois, et les calques sont
 affichés comme ils l'étaient.
 
-Un calque seul a aussi son **solo** : **Alt-clic** sur son œil, ou ▸ **Solo**
+Un calque seul a aussi son **solo** : **Alt-clic** sur son œil, ou › **Solo**
 dans son menu, et c'est le seul calque de couvert ou d'objets dessiné sur la carte et
 dans les vues 3D (le terrain est toujours dessiné) ; un calque combiné montre le
 couvert et les arbres qu'il peint. Son œil prend la couleur d'accent, et l'en-tête de la
-carte affiche **Solo : son nom**. Un nouvel Alt-clic sur l'œil, ▸ **Afficher tous les
+carte affiche **Solo : son nom**. Un nouvel Alt-clic sur l'œil, › **Afficher tous les
 calques**, ou la pastille dans l'en-tête de la carte, et chaque calque est affiché ou
 masqué exactement comme avant le solo. La carte garde un solo quand elle est enregistrée,
 avec la visibilité à laquelle revenir.
@@ -291,7 +291,7 @@ l'export. Les objets sans règles propres s'exportent octet pour octet comme ava
 - Un pack (`.massifpack`) transporte des terrains, des calques de plantes et des calques d'arbres avec
   leurs réglages et leur emplacement, pour les partager ; ce qui est peint reste dans la carte.
 - Un `.world` de WorldPainter fait entrer ses calques comme calques de Massif : voir le tableau dans
-  le guide (Calques ▸ Les calques de WorldPainter dans Massif).
+  le guide (Calques › Les calques de WorldPainter dans Massif).
 - Un `.layer` de WorldPainter (un calque personnalisé exporté depuis son menu) entre
   aussi comme calques de Massif, à titre expérimental : voir plus bas.
 - L'export écrit le sol, puis le biome, les poches dans la roche

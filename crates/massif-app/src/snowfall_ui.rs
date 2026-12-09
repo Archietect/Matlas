@@ -1,4 +1,4 @@
-//! Edit ▸ Whole map ▸ Snowfall: the dialog of the snow simulation, its
+//! Edit › Whole map › Snowfall: the dialog of the snow simulation, its
 //! settings beside a picture of the map with the snow it would lay, then
 //! the snow laid in the background as one step to undo.
 

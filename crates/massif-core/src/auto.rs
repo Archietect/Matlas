@@ -655,7 +655,7 @@ pub struct Survey {
     moments: Vec<[f64; 6]>,
 }
 
-/// A column as Edit ▸ Populate reads it (see [`Survey::facts`]).
+/// A column as Edit › Populate reads it (see [`Survey::facts`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Facts {
     /// The top of its ground.
@@ -1145,7 +1145,7 @@ impl Survey {
         (sum(&self.dry_sum), sum(&self.sand_sum), sum(&self.red_sum), sum(&self.bare_sum))
     }
 
-    /// What Edit ▸ Populate reads of column `(x, z)` (see
+    /// What Edit › Populate reads of column `(x, z)` (see
     /// [`crate::populate`]); `None` off the map.
     pub fn facts(&self, x: i32, z: i32) -> Option<Facts> {
         let c = self.col(x, z)?;

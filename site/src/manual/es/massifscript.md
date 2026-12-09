@@ -3,7 +3,7 @@
 
 MassifScript es el grafo de terreno escrito como texto. Un script construye exactamente lo que construye el editor del Generador de terreno (nodos, enlaces, ajustes, marcos, compuestos, ajustes expuestos y las entradas del Map Output) y el resultado se abre en el editor como un grafo normal, para moverlo, cambiarlo y ampliarlo a mano. Cualquier grafo se puede volver a escribir como script.
 
-No es el scripting en Lua de **Archivo ▸ Run Script…** (consulta [scripting.md](scripting.md)), que actúa sobre el mapa. MassifScript solo describe el grafo de nodos que crea el terreno.
+No es el scripting en Lua de **Archivo › Run Script…** (consulta [scripting.md](scripting.md)), que actúa sobre el mapa. MassifScript solo describe el grafo de nodos que crea el terreno.
 
 ```text
 project "Alpine Mountains" {

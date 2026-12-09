@@ -130,7 +130,7 @@ fn graph_ui(p: &mut TerrainPanel, ui: &mut Ui) {
     let mut sea = p.space.sea_level as f64;
     let mut sim = p.sim_res as f64;
     let mut changed = false;
-    // Settings ▸ Experimental ▸ Larger terrain graphs: up to 131,072.
+    // Settings › Experimental › Larger terrain graphs: up to 131,072.
     let most: u32 = if super::viewer::large_graphs(ui.ctx()) { 131_072 } else { 32_768 };
     widgets::well(ui, |ui| {
         let top = ui.cursor().top();

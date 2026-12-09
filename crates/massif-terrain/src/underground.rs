@@ -386,7 +386,7 @@ type BiomeKeys = HashMap<u32, Vec<(u16, i32, i32)>>;
 type ChunkBricks = (Option<Arc<Brick>>, Option<Arc<Brick>>);
 
 /// The cave biomes each key the layer at `src` may hold stands for: one
-/// for a Cave Biome node's, those of both for a Merge ▸ Both.
+/// for a Cave Biome node's, those of both for a Merge › Both.
 fn biome_keys(c: &Compiled, reg: &Registry, src: usize, memo: &mut HashMap<usize, BiomeKeys>) -> BiomeKeys {
     if let Some(m) = memo.get(&src) {
         return m.clone();

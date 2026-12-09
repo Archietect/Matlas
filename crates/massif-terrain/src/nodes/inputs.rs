@@ -336,7 +336,7 @@ pub static BAKED: NodeSpec = NodeSpec {
     label: "Baked",
     family: Family::Input,
     summary: "A result made once and kept in a file: the same relief on every machine, at once, whatever the nodes before it would make now.",
-    help: "Right-click a node ▸ Bake to make its result once, at full detail up to 4096 samples a side, and keep it in a file beside the map; a Baked node then stands in for it, fed from that file. Erosion and the other simulations may give slightly different results from one graphics card or processor to another: a baked result is read back as it was written, number for number. Bake again to take a change of the nodes before it.",
+    help: "Right-click a node › Bake to make its result once, at full detail up to 4096 samples a side, and keep it in a file beside the map; a Baked node then stands in for it, fed from that file. Erosion and the other simulations may give slightly different results from one graphics card or processor to another: a baked result is read back as it was written, number for number. Bake again to take a change of the nodes before it.",
     keywords: &["bake", "baked", "freeze", "cache", "file", "reproducible", "snapshot"],
     inputs: &[],
     outputs: &[PortSpec::new("height", "Height", PortKind::Height, "The baked result.")],

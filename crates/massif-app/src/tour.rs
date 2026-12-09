@@ -3,7 +3,7 @@
 //! beside it, with Back, Next and Skip.
 //!
 //! It shows once, the first time a map is open in Massif, and again only
-//! from Help ▸ Take the tour. Escape, Skip or Done end it; with "Don't show
+//! from Help › Take the tour. Escape, Skip or Done end it; with "Don't show
 //! again" ticked (as it is at first) it does not come back on its own.
 //!
 //! Those who come from WorldPainter get a tour of their own instead,
@@ -80,7 +80,7 @@ fn worldpainter_steps() -> Vec<Step> {
         Step {
             targets: &[Target::Open],
             title: tr!("Your .world files"),
-            body: tr!("Open ({open}) reads a WorldPainter .world as it is: its heights, terrains, layers, water, biomes and annotations. File ▸ Import WorldPainter World… does the same. Save it then as a .massif: your .world is never written to.", open = key(Action::Open))
+            body: tr!("Open ({open}) reads a WorldPainter .world as it is: its heights, terrains, layers, water, biomes and annotations. File › Import WorldPainter World… does the same. Save it then as a .massif: your .world is never written to.", open = key(Action::Open))
             .into(),
         },
         Step {
@@ -121,7 +121,7 @@ fn worldpainter_steps() -> Vec<Step> {
         Step {
             targets: &[Target::Sides],
             title: tr!("What Massif adds"),
-            body: tr!("The 3D view, the world as it will stand in the game (the 3D workspace). The Terrain side: a graph of nodes that grows relief and erodes it, then sends it to the map. Smooth terrain: slabs and stairs on top of the land (Edit ▸ Smooth terrain…). Scripts in Lua, or WorldPainter's own (File ▸ Run Script…). The tabs above switch workspaces; Help ▸ Where are my WorldPainter tools? shows this again.").into(),
+            body: tr!("The 3D view, the world as it will stand in the game (the 3D workspace). The Terrain side: a graph of nodes that grows relief and erodes it, then sends it to the map. Smooth terrain: slabs and stairs on top of the land (Edit › Smooth terrain…). Scripts in Lua, or WorldPainter's own (File › Run Script…). The tabs above switch workspaces; Help › Where are my WorldPainter tools? shows this again.").into(),
         },
     ]
 }

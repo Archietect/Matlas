@@ -1,4 +1,4 @@
-//! Real biomes and vegetation, by hand: real places made as File ▸ New
+//! Real biomes and vegetation, by hand: real places made as File › New
 //! World from a Real Place makes them, without and with the land cover,
 //! then populated, drawn on the 2D map and in the 3D view to
 //! MASSIF_SNAPSHOT_DIR. Goes online: run with MASSIF_REAL_BIOMES=1.

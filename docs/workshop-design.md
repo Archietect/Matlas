@@ -14,7 +14,7 @@ Those come with the paid phase and are left out on purpose.
 
 - Three workspaces, no fourth. The Workshop is a window over them, opened
   by the **Workshop** button at the top right, beside Versions, and by
-  *File ▸ Workshop…*.
+  *File › Workshop…*.
 - Its categories: Village Packs, Architecture Packs, Structures, Brushes,
   Trees, Materials, Presets, Node graphs, Shaders, Extensions, Maps. In 1.4
   the ones whose format is stable are published (Brushes, Trees, Materials,
@@ -100,7 +100,7 @@ filtered by the context that opens it, instead of a library per tool:
 - the brushes panel on Brushes; the Packs panel on Trees and Materials;
 - the Terrain Generator's *New from template* on Node graphs (whose
   composites the Node Library already offers);
-- *File ▸ Open* or the home screen on Maps.
+- *File › Open* or the home screen on Maps.
 
 It reuses the Workshop's card and row widgets (`workshop::card_ui`,
 `list_row`, moved to a shared module), reads `massif_packages::Store` and
@@ -227,7 +227,7 @@ through `Access` only. Packages add:
 
 ### Developer mode
 
-With Settings ▸ Developer mode on, the Installed list gets *Open the packages
+With Settings › Developer mode on, the Installed list gets *Open the packages
 folder* and *Reload packages*: a folder dropped into `packages/<id>/dev/`
 loads as a *Local* package, checked the same way, so creators test before
 they open a pull request.

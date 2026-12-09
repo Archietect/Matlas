@@ -386,7 +386,7 @@ fn harness_sized(size: egui::Vec2) -> H {
 }
 
 /// An extension installed (here by hand, as a creator tests theirs) is
-/// listed in Settings ▸ Extensions with a switch, and its export hook runs
+/// listed in Settings › Extensions with a switch, and its export hook runs
 /// unless it is switched off.
 #[test]
 fn settings_list_extensions_and_switch_them_off() {
@@ -791,7 +791,7 @@ fn install_palette_packs(tag: &str) -> (PathBuf, PathBuf) {
     (site, root)
 }
 
-/// A palette's card in Asset Library ▸ Nodes shows the palette: a patch of
+/// A palette's card in Asset Library › Nodes shows the palette: a patch of
 /// relief it colours, not the composites' icon. Renders
 /// asset-library-palettes with MASSIF_SNAPSHOT_DIR.
 #[test]
@@ -818,7 +818,7 @@ fn palette_cards_show_their_relief() {
     let _ = std::fs::remove_dir_all(site);
 }
 
-/// Asset Library ▸ Structures pictures each structure, the game's and the
+/// Asset Library › Structures pictures each structure, the game's and the
 /// schematics', from its blocks with the game's textures, made off the
 /// interface's thread: the cards show their icon until then. With the game
 /// installed (render asset-library-structure-pictures with

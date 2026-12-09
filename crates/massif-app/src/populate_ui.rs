@@ -1,4 +1,4 @@
-//! Edit ▸ Populate whole map: the dialog that decorates the map as the
+//! Edit › Populate whole map: the dialog that decorates the map as the
 //! game would — trees, plants, water plants, ores, villages —, and the work
 //! it does in the background. Everything is laid with Massif's own layers
 //! and structures (see `massif_core::populate`), as one step to undo, so
@@ -181,7 +181,7 @@ impl PopulateForm {
             family(ui, tr!("Trees"), &mut s.trees, Some(tr!("Forests, woods and lone trees of the tree pack, the species of each biome, bushes under some")));
             family(ui, tr!("Ground plants"), &mut s.plants, Some(tr!("Grass, flowers in patches, ferns, mushrooms; dead bushes and cacti on sand; snow in snowy biomes")));
             family(ui, tr!("Water plants"), &mut s.water, Some(tr!("Seagrass and kelp, coral in warm seas, sugar cane on the banks")));
-            family(ui, tr!("Ores"), &mut s.ores, Some(tr!("The game's ores for the map's depth, as rich as set: the settings of Edit ▸ Ores, for the whole map")));
+            family(ui, tr!("Ores"), &mut s.ores, Some(tr!("The game's ores for the map's depth, as rich as set: the settings of Edit › Ores, for the whole map")));
             family(ui, tr!("Villages"), &mut s.villages, Some(tr!("The game's villages on flat land of the biomes they grow in, as structures to move, draw again or delete")));
         });
         if s.villages.on {

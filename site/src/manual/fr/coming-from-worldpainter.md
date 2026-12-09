@@ -26,8 +26,8 @@ Vous pouvez changer l'un ou l'autre choix à tout moment :
 
 - l'onglet **WorldPainter**, à la fin des espaces de travail du côté Monde,
   affiche l'espace de travail ;
-- **Réglages ▸ Clavier ▸ WorldPainter** règle les raccourcis ;
-- **Aide ▸ Où sont mes outils WorldPainter ?** relance la visite.
+- **Réglages › Clavier › WorldPainter** règle les raccourcis ;
+- **Aide › Où sont mes outils WorldPainter ?** relance la visite.
 
 Les cartes des outils indiquent aussi comment WorldPainter appelle chaque
 outil (« Dans WorldPainter : Height, Raise Mountain, Raise Pyramid »).
@@ -42,32 +42,32 @@ haut à gauche.
 |---|---|---|
 | Ouvrir un `.world` | **Ouvrir…** (`⌘O`) ou **Importer un monde WorldPainter…** | Menu Fichier, barre du haut, écran d'accueil. Le `.world` est seulement lu : enregistrez votre travail en `.massif` |
 | New World | **Nouveau monde…** (`⌘N`) | Menu Fichier, écran d'accueil |
-| Import ▸ Height map | **Nouveau monde depuis une carte des hauteurs…** | Menu Fichier, écran d'accueil |
-| Import ▸ Existing Minecraft map | **Importer un monde Minecraft…** : voir [Importer un monde Minecraft](import-minecraft.md) | Menu Fichier, écran d'accueil |
-| Height (`⌥H`), Raise Mountain (`⌥M`), Raise Pyramid | **Élever / Abaisser** ; le pinceau donne la forme | Outils ▸ Sculpter le terrain ; formes dans Pinceaux |
-| Smooth (`⌥S`), Flatten (`⌥A`) | **Lisser**, **Aplanir** | Outils ▸ Sculpter le terrain |
-| Path | **Route** | Outils ▸ Sculpter le terrain |
-| Pencil (`⌥P`), Spray Paint (`⌥R`) avec un terrain | **Peindre le terrain** | Outils ▸ Peindre ; le terrain dans le panneau Terrain, chaque bloc dans Blocs |
-| Fill | Sélectionnez la zone, puis peignez-la ; ou **Peinture auto** pour toute la carte selon des règles | Outils ▸ Sélectionner, menu Édition |
-| Peindre un biome ; Automatic Biomes | **Peindre le biome** ; **Biome auto** | Outils ▸ Peindre ; panneau Biomes |
+| Import › Height map | **Nouveau monde depuis une carte des hauteurs…** | Menu Fichier, écran d'accueil |
+| Import › Existing Minecraft map | **Importer un monde Minecraft…** : voir [Importer un monde Minecraft](import-minecraft.md) | Menu Fichier, écran d'accueil |
+| Height (`⌥H`), Raise Mountain (`⌥M`), Raise Pyramid | **Élever / Abaisser** ; le pinceau donne la forme | Outils › Sculpter le terrain ; formes dans Pinceaux |
+| Smooth (`⌥S`), Flatten (`⌥A`) | **Lisser**, **Aplanir** | Outils › Sculpter le terrain |
+| Path | **Route** | Outils › Sculpter le terrain |
+| Pencil (`⌥P`), Spray Paint (`⌥R`) avec un terrain | **Peindre le terrain** | Outils › Peindre ; le terrain dans le panneau Terrain, chaque bloc dans Blocs |
+| Fill | Sélectionnez la zone, puis peignez-la ; ou **Peinture auto** pour toute la carte selon des règles | Outils › Sélectionner, menu Édition |
+| Peindre un biome ; Automatic Biomes | **Peindre le biome** ; **Biome auto** | Outils › Peindre ; panneau Biomes |
 | La palette Layers (Frost, arbres, plantes, Resources…) | Le panneau **Calques** et les outils Décor : Couvert du sol, Objets, Tailles d'arbres, Poches souterraines, Calque combiné | À droite de l'espace de travail WorldPainter |
 | Calques personnalisés, Import layer (`.layer`) | **Importer un calque WorldPainter…** | En haut du panneau Calques |
-| Terrains et matériaux personnalisés | Chaque bloc du jeu et de vos mods ; palettes de blocs ; les réglages d'un terrain (Bruit, Taches, Calques) | Panneau Blocs ; panneau Terrain ▸ clic droit ▸ Réglages… ; Réglages pour les mods |
+| Terrains et matériaux personnalisés | Chaque bloc du jeu et de vos mods ; palettes de blocs ; les réglages d'un terrain (Bruit, Taches, Calques) | Panneau Blocs ; panneau Terrain › clic droit › Réglages… ; Réglages pour les mods |
 | Pinceaux, dossier de pinceaux personnalisés | **Pinceaux**, **Pinceaux perso** (les dossiers de pinceaux de WorldPainter sont lus là où ils sont) | Panneau Pinceaux |
 | Intensité du pinceau `1`–`0`, rotation `⌥3` `⌥4` `⌥9` | Les mêmes touches | Réglages du pinceau |
-| Flood (`⌥F`) | **Inonder** | Outils ▸ Eau |
-| Sponge | **Inonder** avec `Shift` et le bouton droit, ou le bouton droit du **Pinceau d'eau** | Outils ▸ Eau |
-| Calque River | **Rivière**, et **Édition ▸ Toute la carte ▸ Rivières** | Outils ▸ Eau, menu Édition |
-| Select, Select with Brush | **Rectangle**, **Ellipse**, **Lasso** et **Pinceau de sélection** ; `⌘A`, `⌘D` | Outils ▸ Sélectionner, menu Édition |
-| Text, Annotations | **Annotations** | Outils ▸ Peindre |
+| Flood (`⌥F`) | **Inonder** | Outils › Eau |
+| Sponge | **Inonder** avec `Shift` et le bouton droit, ou le bouton droit du **Pinceau d'eau** | Outils › Eau |
+| Calque River | **Rivière**, et **Édition › Toute la carte › Rivières** | Outils › Eau, menu Édition |
+| Select, Select with Brush | **Rectangle**, **Ellipse**, **Lasso** et **Pinceau de sélection** ; `⌘A`, `⌘D` | Outils › Sélectionner, menu Édition |
+| Text, Annotations | **Annotations** | Outils › Peindre |
 | Calques Caverns, Chasms, Tunnel | **Grottes…**, et les niveaux | Menu Édition, panneau Niveaux |
 | Global Operations | **Toute la carte** | Menu Édition |
 | Propriétés du monde et de la dimension | Nom, graine, niveau de la mer et taille | Panneau Infos |
 | 3D View | Les éditeurs **Vue 3D** et **Sculpture 3D** | Espaces de travail 3D et Sculpture 3D |
 | Export (`⌘E`) | **Exporter vers Minecraft…** | Menu Fichier, barre du haut |
-| Export ▸ Height map | **Exporter une carte des hauteurs…** | Menu Fichier |
+| Export › Height map | **Exporter une carte des hauteurs…** | Menu Fichier |
 | Scripts | **Exécuter un script…** : les `.js` de WorldPainter tels quels, ou le Lua de Massif | Menu Fichier ([Venir des scripts WorldPainter](coming-from-worldpainter-scripts.md)) |
-| Annuler `⌘Z`, Rétablir `⌘Y`, zoom `⌘+` `⌘−` `⌘0`, lumière `R` `L` | Les mêmes touches avec les raccourcis WorldPainter | Réglages ▸ Clavier |
+| Annuler `⌘Z`, Rétablir `⌘Y`, zoom `⌘+` `⌘−` `⌘0`, lumière `R` `L` | Les mêmes touches avec les raccourcis WorldPainter | Réglages › Clavier |
 
 Sur Windows et Linux, `⌘` est `Ctrl` et `⌥` est `Alt`.
 
@@ -132,7 +132,7 @@ il était :
   bloc qui n'a pas de bloc plein à lui (`grass_and_sand_layer`) en utilisent
   huit comme bloc plein ; les autres blocs d'un mélange (petites pierres)
   restent un couvert, et les plantes ou le givre peints sur les couches
-  restent. **Édition ▸ Couvertures de couches en sol…** fait la même chose à
+  restent. **Édition › Couvertures de couches en sol…** fait la même chose à
   tout moment.
 - Les **forêts, calques de packs d'arbres et calques d'objets
   personnalisés** deviennent des calques d'arbres et d'objets avec à peu près
@@ -144,7 +144,7 @@ il était :
   combinés, grottes, tunnels et River** arrivent comme décrit dans
   [Calques](layers.md).
 
-Vos **images superposées** (View ▸ Overlays) deviennent des images de
+Vos **images superposées** (View › Overlays) deviennent des images de
 référence, au même endroit, à la même échelle et avec la même opacité. Leurs
 fichiers sont cherchés là où WorldPainter les avait, puis par nom à côté du
 `.world` ; une image introuvable garde sa place, et **Retrouver son
@@ -168,7 +168,7 @@ calque personnalisé garde la couleur sous laquelle WorldPainter l'affiche
 (sur la carte et dans le panneau Calques), et un couvert du sol son opacité.
 
 Le rapport d'import liste tout calque qui n'a pas été repris, et toute image
-superposée introuvable. Il est gardé avec la carte : **Fichier ▸ Rapport
+superposée introuvable. Il est gardé avec la carte : **Fichier › Rapport
 d'import…** le montre de nouveau, couvertures de couches comprises.
 
 ## Ce que Massif ajoute {#what-massif-adds}
@@ -179,7 +179,7 @@ d'import…** le montre de nouveau, couvertures de couches comprises.
 - **Le côté Terrain** : un graphe de nœuds qui fait pousser le relief et
   l'érode, puis l'envoie vers la carte ([Graphes de terrain](terrain-graphs.md)).
 - **Lisser le terrain** : des dalles, des escaliers et des couches sur le
-  dessus du terrain (**Édition ▸ Lisser le terrain…**).
+  dessus du terrain (**Édition › Lisser le terrain…**).
 - **Des scripts en Lua** avec l'API propre à Massif, à côté de ceux de
   WorldPainter ([Scripts](scripting.md)).
 - Des espaces de travail que vous organisez vous-même, des points de

@@ -1,5 +1,5 @@
-//! Snowfall: snow laid over the land by a small simulation, as Edit ▸
-//! Whole map ▸ Snowfall does it. Snow falls over a band of heights, fading
+//! Snowfall: snow laid over the land by a small simulation, as Edit ›
+//! Whole map › Snowfall does it. Snow falls over a band of heights, fading
 //! at its edges; steep slopes do not hold it and it slides off them; the
 //! wind lifts it off the slopes that face it and off the open ground and
 //! drops it where the land shelters it, in the lee of ridges and in

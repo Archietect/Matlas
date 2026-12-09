@@ -8,7 +8,7 @@
 //! keys the ⌘ ones, before egui reads the frame's input. Elsewhere (the
 //! map, the graph) Ctrl keeps its own meaning.
 //!
-//! [`for_text`] is Edit ▸ Undo, Redo and Select All, picked in the menu
+//! [`for_text`] is Edit › Undo, Redo and Select All, picked in the menu
 //! while text has the keys: they act on the text, as the keys do, rather
 //! than on the map.
 
@@ -56,7 +56,7 @@ pub fn ctrl_as_command(typing: bool, events: &mut Vec<Event>, clipboard: impl Fn
     *events = out;
 }
 
-/// What Edit ▸ Undo, Redo or Select All does to the text that has the
+/// What Edit › Undo, Redo or Select All does to the text that has the
 /// keys: the events of their keys, for the next frame.
 pub fn for_text(picked: &crate::menu::Command) -> Option<Event> {
     use crate::menu::Command;

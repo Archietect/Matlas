@@ -1,4 +1,4 @@
-//! The names exports are offered under (Settings ▸ Export ▸ File names): a
+//! The names exports are offered under (Settings › Export › File names): a
 //! template of tokens — `{name}` (the map's), `{kind}` (World, Render,
 //! Height map…), `{date}`, `{time}`, `{timestamp}`, `{counter}`, `{size}`,
 //! `{version}` — made a name every system takes, and free in the folder

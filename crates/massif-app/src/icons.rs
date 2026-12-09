@@ -1,5 +1,5 @@
-//! Icons of the tools, in the Line style (the default; Settings ▸
-//! Appearance ▸ Tool icons offers the Classic ones, `icons_classic`). Where
+//! Icons of the tools, in the Line style (the default; Settings ›
+//! Appearance › Tool icons offers the Classic ones, `icons_classic`). Where
 //! Lucide, the interface's icon font, has the
 //! picture a tool needs (a brush, a pipette, a pickaxe), the tool shows that
 //! glyph. The tools Lucide has nothing for (raising the land, smoothing it,
@@ -130,7 +130,7 @@ fn art(tool: Tool) -> Art {
     }
 }
 
-/// Which icons the tools show (Settings ▸ Appearance ▸ Tool icons).
+/// Which icons the tools show (Settings › Appearance › Tool icons).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum IconStyle {
     /// Lucide's glyphs and drawings in their style.

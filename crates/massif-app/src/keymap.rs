@@ -210,7 +210,7 @@ fn key_label(key: Key, mac: bool) -> String {
     }
 }
 
-/// The groups of actions, one column each in Settings ▸ Keyboard.
+/// The groups of actions, one column each in Settings › Keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
     General,
@@ -566,7 +566,7 @@ impl Action {
             Quit => vec![c(Key::Q)],
             FullScreen => vec![k(Key::F11)],
             // WorldPainter zooms the map with ⌘ and +, − and 0; Massif the
-            // interface, as a browser does (Settings ▸ Accessibility). On a
+            // interface, as a browser does (Settings › Accessibility). On a
             // Mac ⌃ sizes the interface too, in both: with a PC keyboard
             // whose Ctrl is made ⌘, its Windows key is ⌃. + is = (Shift
             // or not) on a QWERTY keyboard, and the keypad's + and − are
@@ -694,7 +694,7 @@ pub struct Saved {
     pub changed: BTreeMap<String, Vec<String>>,
 }
 
-/// A keymap file, as Settings ▸ Keyboard exports and imports it: every
+/// A keymap file, as Settings › Keyboard exports and imports it: every
 /// action's keys, not only the changes, so that it reads on its own.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct File {
@@ -839,7 +839,7 @@ thread_local! {
     // has its keys.
     static CURRENT: RefCell<Rc<Keymap>> = RefCell::new(Rc::new(Keymap::default()));
     static FRAME: RefCell<Frame> = RefCell::new(Frame::default());
-    /// The frame in which Settings ▸ Keyboard last listened for new keys:
+    /// The frame in which Settings › Keyboard last listened for new keys:
     /// while it does, none does anything.
     static RECORDING: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
     /// The frame now, as `apply` was told.

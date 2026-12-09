@@ -60,7 +60,7 @@ USAGE
   --version   the Minecraft version to export for, 1.7.10 to 26.3 (default 1.18.2,
               which every later version opens)
   --void      nothing generates around the exported map (default: vanilla terrain)
-  --no-ores   lay no ores in the rock (default: the map's own, see Edit ▸ Ores)
+  --no-ores   lay no ores in the rock (default: the map's own, see Edit › Ores)
 
   probe prints, for each column, what the export writes there, one JSON object a
   line: its top solid block (y and block state), the water over it, its biome —
@@ -87,10 +87,10 @@ USAGE
   graph, check says what is wrong in one (line:column), decompile writes a graph
   as a script.
 
-  analyse prints the survival check of Edit ▸ Analyse the map as Markdown: every
+  analyse prints the survival check of Edit › Analyse the map as Markdown: every
   block counted as the export writes it, what breaks survival, what is missing.
 
-  caves paints a cave layer as the game's over the whole map (Edit ▸ Whole map ▸
+  caves paints a cave layer as the game's over the whole map (Edit › Whole map ›
   Caves); with --biomes, lush caves, dripstone caves and the deep dark in thirds
   of it. It prints places to check in the game, one JSON object a line: cave
   water and lava, sculk sensors and shriekers, stalactites.
@@ -710,7 +710,7 @@ fn cmd_water(args: Args) -> Res<()> {
     Ok(())
 }
 
-/// Edit ▸ Whole map ▸ Rivers with the settings the app starts from.
+/// Edit › Whole map › Rivers with the settings the app starts from.
 fn cmd_rivers(mut args: Args) -> Res<()> {
     let mut number = |name: &str| -> Res<Option<f32>> { args.option(name)?.map(|v| v.parse().map_err(|_| format!("{name} needs a number, not {v}"))).transpose() };
     let threshold = number("--threshold")?.unwrap_or(0.5);
@@ -739,7 +739,7 @@ fn cmd_rivers(mut args: Args) -> Res<()> {
     Ok(())
 }
 
-/// Edit ▸ Whole map ▸ Lakes.
+/// Edit › Whole map › Lakes.
 fn cmd_lakes(args: Args) -> Res<()> {
     let [path, out] = args.positional(["<world.massif>", "<out.massif>"])?;
     let mut world = massif_format::load(&path).map_err(|e| e.to_string())?;

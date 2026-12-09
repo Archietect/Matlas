@@ -438,7 +438,7 @@ fn ores_are_laid_in_the_rock() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// An ore of a mod's blocks, added in Edit ▸ Ores, is laid as the game's
+/// An ore of a mod's blocks, added in Edit › Ores, is laid as the game's
 /// are: its own block in stone, its deepslate one in deepslate, in its band
 /// only, where the survival check expects it; the game's ores keep theirs.
 #[test]

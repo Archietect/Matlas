@@ -147,7 +147,7 @@ Outputs:
 
 ### Baked — `input.baked`
 
-A result made once and kept in a file: the same relief on every machine, at once, whatever the nodes before it would make now. Right-click a node ▸ Bake to make its result once, at full detail up to 4096 samples a side, and keep it in a file beside the map; a Baked node then stands in for it, fed from that file. Erosion and the other simulations may give slightly different results from one graphics card or processor to another: a baked result is read back as it was written, number for number. Bake again to take a change of the nodes before it.
+A result made once and kept in a file: the same relief on every machine, at once, whatever the nodes before it would make now. Right-click a node › Bake to make its result once, at full detail up to 4096 samples a side, and keep it in a file beside the map; a Baked node then stands in for it, fed from that file. Erosion and the other simulations may give slightly different results from one graphics card or processor to another: a baked result is read back as it was written, number for number. Bake again to take a change of the nodes before it.
 
 It reads the files its settings name, and follows them when they change.
 
@@ -3515,7 +3515,7 @@ Outputs:
 
 ### Cave noise — `volume.caves`
 
-The game's noise caves as a volume — chambers with pillars, winding tunnels, noodles — between two heights, where a mask says. The noise the game carves its caves from since 1.18, as a volume to shape further: cheese chambers with pillars, spaghetti tunnels and noodles, each with its density and size, fading out toward Lowest and Highest and where the mask falls. Unlike a Cave layer, it has no roof, aquifers or decoration: combine it with other volumes (keep it under a relief with Combine ▸ Intersect, carve it along a band of strata with a mask), then carve it through the Map Output's Volume carve.
+The game's noise caves as a volume — chambers with pillars, winding tunnels, noodles — between two heights, where a mask says. The noise the game carves its caves from since 1.18, as a volume to shape further: cheese chambers with pillars, spaghetti tunnels and noodles, each with its density and size, fading out toward Lowest and Highest and where the mask falls. Unlike a Cave layer, it has no roof, aquifers or decoration: combine it with other volumes (keep it under a relief with Combine › Intersect, carve it along a band of strata with a mask), then carve it through the Map Output's Volume carve.
 
 Inputs:
 

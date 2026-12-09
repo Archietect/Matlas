@@ -149,7 +149,7 @@ impl GameRules {
     pub const MAX_TICK_SPEED: i32 = 1000;
 }
 
-/// A set of rules kept under a name of one's own (Settings ▸ Export).
+/// A set of rules kept under a name of one's own (Settings › Export).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NamedRules {
     pub name: String,

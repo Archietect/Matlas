@@ -1,4 +1,4 @@
-//! File ▸ Import Minecraft World…: the dialog that says what of a world to
+//! File › Import Minecraft World…: the dialog that says what of a world to
 //! bring in — its dimension, an area picked on a map of its region files,
 //! the heights, and what becomes of what stands above the ground.
 

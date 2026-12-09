@@ -547,7 +547,7 @@ impl MapView {
     }
 
     /// Picking a tool that paints biomes shows the biomes, one that paints
-    /// terrains the terrains (Settings ▸ Appearance ▸ The map's view
+    /// terrains the terrains (Settings › Appearance › The map's view
     /// follows the tool); leaving it puts back the view the map was in,
     /// unless it was changed meanwhile.
     pub fn follow_tool(&mut self, tool: Tool, on: bool) {
@@ -1487,7 +1487,7 @@ impl MapView {
         let dt = (time - self.last_time).clamp(0.0, 0.1) as f32;
         self.last_time = time;
         self.canvas = canvas;
-        // Reduce motion (Settings ▸ Accessibility): no gliding on, zooms
+        // Reduce motion (Settings › Accessibility): no gliding on, zooms
         // straight to where they go.
         let still = crate::theme::reduce_motion(ui.ctx());
         let panning = tools.tool == Tool::Pan || pan_key;
@@ -2666,7 +2666,7 @@ impl MapView {
             painter.text(
                 canvas.center(),
                 Align2::CENTER_CENTER,
-                tr!("This world has no map yet: create one with File ▸ New World"),
+                tr!("This world has no map yet: create one with File › New World"),
                 FontId::proportional(14.0),
                 pal.weak,
             );
@@ -2918,7 +2918,7 @@ pub fn map_middle(doc: &Document) -> Option<[f64; 2]> {
     Some([(lo.x + hi.x + 1) as f64 * t / 2.0, (lo.z + hi.z + 1) as f64 * t / 2.0])
 }
 
-/// The crosshair of Settings ▸ Appearance at the middle of the map, `at` on
+/// The crosshair of Settings › Appearance at the middle of the map, `at` on
 /// the screen, white in a dark outline. None when it is turned off.
 fn centre_mark(ctx: &egui::Context, painter: &egui::Painter, at: Pos2) {
     let reticle = crate::reticle::get(ctx);

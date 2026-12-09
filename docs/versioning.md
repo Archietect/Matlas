@@ -45,7 +45,7 @@ A map without a version yet shows what working together is about, with
 
 ## A zone through another tool
 
-1. **File ▸ Export Region…** (or **Export a zone…** in the Versions panel)
+1. **File › Export Region…** (or **Export a zone…** in the Versions panel)
    writes a part of the map as images: the heightmap and an image for each
    terrain and layer found there (see [Import mask](guide.md#import-mask)).
    With **Review it when it comes back** on, as it is unless turned off,
@@ -56,7 +56,7 @@ A map without a version yet shows what working together is about, with
    rock or trees redrawn, keeping their names and their size.
 3. Bring them back with **Import a contribution…** in the Versions panel
    (pick the `zone.json`, or any file of the folder), or with
-   **Edit ▸ Import Mask…** and the images. The dialog shows the images as
+   **Edit › Import Mask…** and the images. The dialog shows the images as
    Import Mask does, with **Review it as a contribution** on: **Review…**
    paints them onto the version the zone left from, not onto the map, and
    compares the result with that version.
@@ -73,7 +73,7 @@ The simplest way to work on a large map with others needs no shared
 version list and no extra file format: send each person the part they work
 on, as a map of its own.
 
-1. **File ▸ Export Region…**, **Massif map** (rather than Images): the selection (or the
+1. **File › Export Region…**, **Massif map** (rather than Images): the selection (or the
    whole map, or blocks typed in) and a **Border** of tiles of 128 blocks
    around it (1 by default) are written as a `.massif` of their own, at
    their coordinates, with the map's terrains, layers, objects, settings and
@@ -81,11 +81,11 @@ on, as a map of its own.
    (when it changed since its last one): the work is compared with it when
    it comes back. A region of 1,000 × 1,000 blocks with its border is 81
    tiles, a few megabytes.
-2. The collaborator opens it as any map (File ▸ Open…), works on it, adds
+2. The collaborator opens it as any map (File › Open…), works on it, adds
    terrains, layers or objects of their own, saves it, and sends the file
    back. Their work is never exported to Minecraft for this: the file holds
    every change the map can keep.
-3. The owner chooses **File ▸ Merge Massif Map…** and the file. The review
+3. The owner chooses **File › Merge Massif Map…** and the file. The review
    opens in the Versions panel (see below), with **The map shows: Before /
    After**: After draws the collaborator's land over the tiles it would
    bring, each outlined in the colour of what it is (green new, the accent
@@ -162,10 +162,10 @@ the new conflicts. **Cancel** or **Close** leaves the map as it is.
 A folder shared with Google Drive, Dropbox, iCloud or a Git working copy can
 hold the map and its contributions, so that nobody sends files by hand:
 
-1. The owner chooses the folder with **Shared folder ▸ Choose…** and
+1. The owner chooses the folder with **Shared folder › Choose…** and
    **Publish**es the map into it: the map, with its versions, as the version
    it stands on (or a new one, **Published**, if it changed since).
-2. A contributor opens the map from the folder (File ▸ Open…). Massif knows
+2. A contributor opens the map from the folder (File › Open…). Massif knows
    the folder; their work is saved as a map of their own, never over the
    owner's, and the versions they make go on a branch of their name (the
    name they sign their contributions with).

@@ -332,10 +332,10 @@ fn open_node(p: &mut crate::terrain::TerrainPanel, kind: &str) -> Result<String,
     let id = p.add_kind(kind, at)?;
     if kind.starts_with(crate::workshop::PALETTE_ENTRY) {
         // A palette is a plain SatMap: nothing inside to open.
-        return Ok(tr!("Added a SatMap with the palette: Terrain ▸ the graph.").to_owned());
+        return Ok(tr!("Added a SatMap with the palette: Terrain › the graph.").to_owned());
     }
     p.open(&id);
-    Ok(tr!("Opened the composite: Terrain ▸ the graph shows what it holds.").to_owned())
+    Ok(tr!("Opened the composite: Terrain › the graph shows what it holds.").to_owned())
 }
 
 /// Rename the user's folder `dir` of category `key`: its place follows.

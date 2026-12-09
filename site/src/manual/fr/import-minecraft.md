@@ -1,7 +1,7 @@
 <!-- source: 074669a6053ab517c8d772a6c58355db2a3a204b -->
 # Importer un monde Minecraft {#importing-a-minecraft-world}
 
-**Fichier ▸ Importer un monde Minecraft…** (ou **Importer un monde Minecraft…** sur l'écran d'accueil) transforme un monde Minecraft Java en carte Massif, comme le fait *Import ▸ Existing Minecraft map* de WorldPainter. Choisissez le dossier du monde (celui qui contient `level.dat` et `region/`). Déposer sur la fenêtre le dossier, son `level.dat` ou l'un de ses fichiers de région (`r.X.Z.mca`) fonctionne aussi. Le monde est seulement lu : enregistrez votre travail en `.massif`.
+**Fichier › Importer un monde Minecraft…** (ou **Importer un monde Minecraft…** sur l'écran d'accueil) transforme un monde Minecraft Java en carte Massif, comme le fait *Import › Existing Minecraft map* de WorldPainter. Choisissez le dossier du monde (celui qui contient `level.dat` et `region/`). Déposer sur la fenêtre le dossier, son `level.dat` ou l'un de ses fichiers de région (`r.X.Z.mca`) fonctionne aussi. Le monde est seulement lu : enregistrez votre travail en `.massif`.
 
 Tous les formats de chunk que Massif exporte sont lus : 1.18 à 26.x (y compris l'organisation `dimensions/` de 26.1 et les clés `id`/`properties` de 26.3), 1.13 à 1.17, et les blocs numérotés de 1.12 et avant. Les chunks compressés en gzip, zlib, LZ4 ou pas du tout, et les chunks trop grands pour leur fichier de région (`c.X.Z.mcc`), sont lus.
 

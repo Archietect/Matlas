@@ -1,6 +1,6 @@
 # Importing a Minecraft world
 
-**File ▸ Import Minecraft World…** (or **Import a Minecraft world…** on the home screen) turns a Minecraft Java world into a Massif map, as WorldPainter's *Import ▸ Existing Minecraft map* does. Pick the world's folder (the one holding `level.dat` and `region/`). Dropping the folder, its `level.dat` or one of its region files (`r.X.Z.mca`) on the window works too. The world is only read: save your work as a `.massif`.
+**File › Import Minecraft World…** (or **Import a Minecraft world…** on the home screen) turns a Minecraft Java world into a Massif map, as WorldPainter's *Import › Existing Minecraft map* does. Pick the world's folder (the one holding `level.dat` and `region/`). Dropping the folder, its `level.dat` or one of its region files (`r.X.Z.mca`) on the window works too. The world is only read: save your work as a `.massif`.
 
 Every chunk format Massif exports is read: 1.18 to 26.x (including the `dimensions/` layout of 26.1 and the `id`/`properties` keys of 26.3), 1.13 to 1.17, and the numbered blocks of 1.12 and before. Chunks compressed with gzip, zlib, LZ4 or not at all, and chunks too large for their region file (`c.X.Z.mcc`), are read.
 

@@ -57,7 +57,7 @@ pub enum EditorKind {
     /// The settings of the generator's selected node, or of its graph.
     #[serde(alias = "GraphProps")]
     GenProps,
-    /// How Massif runs, live (with Settings ▸ Developer on).
+    /// How Massif runs, live (with Settings › Developer on).
     Developer,
     /// The map's save points: to restore, open, compare.
     Versions,

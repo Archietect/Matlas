@@ -14,7 +14,7 @@
 //! Which block is a block's layers, slab, stairs… is found by name among
 //! the blocks known to exist (the game's for the version exported to, the
 //! mods' read), from suffixes: the game's (`_slab`, `_stairs`, snow's
-//! layers) and those mod profiles add as data (`profile.json` ▸ `smooth`),
+//! layers) and those mod profiles add as data (`profile.json` › `smooth`),
 //! in their own namespace or another's (a mod's `grass_block_layer` for the
 //! game's grass block). No mod is named here.
 //!
@@ -161,7 +161,7 @@ pub fn surface_block(reg: &Registry, t: TerrainId, x: i32, y: i32, z: i32, seed:
 
 // ------------------------------------------------- the profiles' data --
 
-/// What a mod profile says of its partial blocks (`profile.json` ▸
+/// What a mod profile says of its partial blocks (`profile.json` ›
 /// `smooth`): the suffixes of each shape's blocks, and the shapes the
 /// blocks it names by words may use by default.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]

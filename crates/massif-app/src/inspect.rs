@@ -256,7 +256,7 @@ pub fn panel(ui: &mut Ui, info: Option<&ColumnInfo>, reg: &massif_core::registry
         None => {
             section(ui, Icon::Crosshair, tr!("Position"));
             hint(ui, tr!("Hover the map or the 3D view: what is there shows here."));
-            hint(ui, tr!("The world's name, seed, size and memory are in File ▸ World Information…"));
+            hint(ui, tr!("The world's name, seed, size and memory are in File › World Information…"));
         }
         Some(c) => {
             section(ui, Icon::Crosshair, tr!("Position"));

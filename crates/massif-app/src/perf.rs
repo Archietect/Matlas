@@ -1,4 +1,4 @@
-//! The performance recorder (Help ▸ Record Performance…, Settings ▸
+//! The performance recorder (Help › Record Performance…, Settings ›
 //! Developer, and the problem report's Start Recording): every frame
 //! between Start and Stop, where its time went, part by part and thread by
 //! thread, and what the user did meanwhile — one `.zip` to send, and to

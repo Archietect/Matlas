@@ -117,7 +117,7 @@ pub(crate) fn show(ui: &mut Ui, card: &Card) {
     ui.spacing_mut().item_spacing.y = 4.0;
     if let Some(preview) = &card.preview {
         let (rect, _) = ui.allocate_exact_size(PREVIEW, Sense::hover());
-        // Reduce motion (Settings ▸ Accessibility): one still frame, the
+        // Reduce motion (Settings › Accessibility): one still frame, the
         // tool's work done.
         let still = crate::theme::reduce_motion(ui.ctx());
         let t = if still { STILL } else { loop_time(ui) };
@@ -256,13 +256,13 @@ pub fn tool_card(tool: Tool) -> Card<'static> {
         Tool::Slabs => card(
             tr!("Paints where Smooth terrain builds the top of the land in partial blocks (layers, slabs, stairs) or where it leaves whole blocks, whatever the map's setting; or a slab of your choice."),
             vec![(tr!("Drag"), tr!("Paint it")), (tr!("Right-drag"), tr!("Back to the map's setting"))],
-            Some(tr!("Edit ▸ Smooth terrain… turns it on for the whole map and sets each terrain's pieces.")),
+            Some(tr!("Edit › Smooth terrain… turns it on for the whole map and sets each terrain's pieces.")),
             Some(Demo::Slabs),
         ),
         Tool::Caves => card(
             tr!("Paints where a cave layer carves its caves, as the game's since 1.18: chambers with pillars, winding tunnels, noodles, ravines, and lakes of water and lava at their own levels."),
             vec![(tr!("Drag"), tr!("Paint caves")), (tr!("Right-drag"), tr!("No caves there"))],
-            Some(tr!("Each layer's settings change its caves wherever it is painted. Edit ▸ Whole map ▸ Caves paints one over the map or the selection.")),
+            Some(tr!("Each layer's settings change its caves wherever it is painted. Edit › Whole map › Caves paints one over the map or the selection.")),
             Some(Demo::Caves),
         ),
         Tool::CaveBiome => card(
@@ -407,7 +407,7 @@ pub fn tool_card(tool: Tool) -> Card<'static> {
         Tool::Spawn => card(
             tr!("Sets where players appear in the world, as WorldPainter's Spawn tool: on the ground of the column clicked, over the water if there is some."),
             vec![(tr!("Click"), tr!("Set the spawn point here")), (tr!("Drag the marker"), tr!("Move it")), (tr!("Right-click"), tr!("Set spawn here, from the menu"))],
-            Some(tr!("In the Overworld. Undo takes it back. File ▸ World Information shows and sets its numbers.")),
+            Some(tr!("In the Overworld. Undo takes it back. File › World Information shows and sets its numbers.")),
             Some(Demo::Spawn),
         ),
         Tool::Pan => card(tr!("Moves the map."), vec![(tr!("Drag"), tr!("Move the map")), (tr!("Middle-drag"), tr!("Move it with any tool")), (tr!("Space+drag"), tr!("The same"))], None, Some(Demo::Pan)),

@@ -1,6 +1,6 @@
 # Typefaces
 
-The typefaces Settings ▸ Appearance offers besides the system's own, built
+The typefaces Settings › Appearance offers besides the system's own, built
 into Massif. Each is a variable font with a weight axis, so the interface's
 medium and semi-bold weights are real ones. All four are under the SIL Open
 Font License 1.1, whose text sits beside each font.

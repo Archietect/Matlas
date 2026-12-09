@@ -104,13 +104,13 @@ Büsche, 100 % große Bäume… Nach Krone dünnt die Dichte die stehenden Bäum
 und lässt Lichtungen, statt Platz für andere zu schaffen. Kronen sind vorerst
 Kreise; unregelmäßige Formen kommen vielleicht später.
 
-**Bearbeiten ▸ Maske importieren…** malt jede davon aus einem Bild, wie WorldPainters
+**Bearbeiten › Maske importieren…** malt jede davon aus einem Bild, wie WorldPainters
 Import mask: die Anmerkungen (für jedes Pixel die nächstgelegene der 15 Farben oder eine
 Farbe, wo das Bild „an“ ist), eine Ebene eines beliebigen Slots (einen Bodenbewuchs, Bäume,
 Unter den Bäumen, Taschen, eine Baumgröße), ein Gelände, ein Biom, Wasser oder die
 Höhe. Ein graues Pixel ist eine Stärke: „an“ ab einem Schwellwert oder ein Anteil der
 gemalten Spalten, verstreut. Mit **Ersetzen**, **Hinzufügen**, **Max** und **Min**
-verbindet es sich mit dem bereits Gemalten; gesperrte Ebenen behalten ihre Spalten. **Datei ▸
+verbindet es sich mit dem bereits Gemalten; gesperrte Ebenen behalten ihre Spalten. **Datei ›
 Region exportieren…** schreibt jedes Gelände und jede Ebene eines Teils der Karte als solches
 Bild, um woanders daran zu arbeiten und es wieder an Ort und Stelle zu importieren. Siehe Maskenimport in
 der Anleitung.
@@ -165,10 +165,10 @@ WorldPainter sie bewahrt, durch die Pinselfilter (**außer auf** einem Gelände)
 **Paletten** ordnen die Ebenen, wie es WorldPainters Paletten tun: benannte Gruppen
 von Ebenen beliebiger Art, oben im Panel Ebenen angezeigt, jede unter
 ihrem Titel einklappbar. **Neue Palette** erstellt eine; eine Ebene tritt einer bei, wenn sie
-darauf gezogen wird, oder über ihr Menü (▸ **Palette**), und wird dann in ihr aufgeführt
+darauf gezogen wird, oder über ihr Menü (› **Palette**), und wird dann in ihr aufgeführt
 statt in ihrem Abschnitt, wobei unverändert bleibt, was sie ist und tut: ihr Slot,
 ihre Reihenfolge im Export, ihre Sperre und ihr Auge. Auf den Titel eines Abschnitts gezogen
-oder über ▸ Palette ▸ **Zurück in seinen Abschnitt** kehrt sie zurück. Das Menü einer Palette
+oder über › Palette › **Zurück in seinen Abschnitt** kehrt sie zurück. Das Menü einer Palette
 benennt sie um, verschiebt sie nach oben oder unten oder löscht sie: Ihre Ebenen kehren in
 ihre Abschnitte zurück, keine wird entfernt. Innerhalb einer Palette landet eine Ebene, die auf
 eine andere ihrer Art gezogen wird, darüber oder darunter, wie in einem Abschnitt; auf
@@ -180,16 +180,16 @@ Das **Auge** einer Palette, links von ihrem Titel, blendet jede ihrer Ebenen
 auf einmal auf der Karte und in den 3D-Ansichten aus oder ein, Bodenbewüchse und Objektebenen
 gleichermaßen, wie es das eigene Auge jeder Ebene tut (der Export wird nie geändert).
 Sind einige ihrer Ebenen ausgeblendet und einige sichtbar, ist es ein halbes Auge, und
-ein Klick zeigt sie alle. **Alt-Klick** auf das Auge oder ▸ **Nur diese Palette zeigen**
+ein Klick zeigt sie alle. **Alt-Klick** auf das Auge oder › **Nur diese Palette zeigen**
 in ihrem Menü zeigt diese Palette allein, wie WorldPainters
 Solo: Jede andere Bedeckungs- und Objektebene wird ausgeblendet; beim nächsten Mal werden die Ebenen
 wieder so gezeigt, wie sie waren.
 
-Auch eine einzelne Ebene hat ihr **Solo**: **Alt-Klick** auf ihr Auge oder ▸ **Solo**
+Auch eine einzelne Ebene hat ihr **Solo**: **Alt-Klick** auf ihr Auge oder › **Solo**
 in ihrem Menü, und sie ist die einzige Bedeckungs- oder Objektebene, die auf der Karte und
 in den 3D-Ansichten gezeichnet wird (das Gelände wird weiterhin gezeichnet); eine kombinierte Ebene zeigt die
 Bedeckung und die Bäume, die sie malt. Ihr Auge nimmt die Akzentfarbe an, und die Kopfzeile der Karte
-zeigt **Solo: ihr Name**. Ein erneuter Alt-Klick auf das Auge, ▸ **Alle Ebenen
+zeigt **Solo: ihr Name**. Ein erneuter Alt-Klick auf das Auge, › **Alle Ebenen
 zeigen** oder der Chip in der Kopfzeile der Karte, und jede Ebene wird genau so gezeigt oder
 ausgeblendet wie vor dem Solo. Die Karte behält ein Solo beim Speichern,
 zusammen mit der Sichtbarkeit, zu der sie zurückkehren soll.
@@ -291,7 +291,7 @@ Sache des Exports. Objekte ohne eigene Regeln werden Byte für Byte wie bisher e
 - Ein Paket (`.massifpack`) enthält Gelände, Pflanzenebenen und Baumebenen mit
   ihren Einstellungen und ihrem Slot, zum Teilen; was gemalt ist, bleibt in der Karte.
 - Eine WorldPainter-`.world` bringt ihre Ebenen als Massif-Ebenen mit: siehe die Tabelle in
-  der Anleitung (Ebenen ▸ WorldPainters Ebenen in Massif).
+  der Anleitung (Ebenen › WorldPainters Ebenen in Massif).
 - Eine WorldPainter-`.layer` (eine eigene Ebene, aus ihrem Menü exportiert) kommt
   ebenfalls als Massif-Ebenen herein, experimentell: siehe unten.
 - Der Export schreibt den Boden, dann das Biom, die Taschen im Gestein

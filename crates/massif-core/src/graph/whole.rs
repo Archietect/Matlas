@@ -1,4 +1,4 @@
-//! The graph's filters over the whole map: what Edit ▸ Whole map does.
+//! The graph's filters over the whole map: what Edit › Whole map does.
 //!
 //! The surface of the map is read into a field, as a Map node reads it; a
 //! filter of the graph — erosion, thermal erosion, a blur, terraces, lakes,
@@ -1056,7 +1056,7 @@ mod tests {
         generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: Landform::Hills, seed: 3, ..GenParams::default() })
     }
 
-    /// `op` over a map at its own sea level, as Edit ▸ Whole map runs it:
+    /// `op` over a map at its own sea level, as Edit › Whole map runs it:
     /// gravel beds, sand shores.
     fn run_at_sea(world: &mut World, op: &Reshape) -> Changes {
         let sea = world.meta.sea_level;

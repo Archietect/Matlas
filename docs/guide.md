@@ -16,7 +16,7 @@ This guide follows the app area by area, one page each, in the order you meet th
 - [Every node of the Terrain Generator](terrain-nodes.md).
 - [How Massif works inside](internals.md).
 
-Inside the app, **Help ▸ Massif Help** (F1) holds the same guide in short, with a search.
+Inside the app, **Help › Massif Help** (F1) holds the same guide in short, with a search.
 
 A note on the pictures: they are rendered by the app itself (see `doc_captures_tests.rs`), in the dark theme. Lines still marked **📷 Screenshot** name a picture not taken yet, and where to take it in the app.
 
@@ -27,10 +27,10 @@ A note on the pictures: they are rendered by the app itself (see `doc_captures_t
 Builds for Windows, macOS (Apple silicon and Intel) and Linux are on the [releases page](https://github.com/M-U-C-K-A/Massif/releases). Download the one for your system and unpack it.
 
 - **macOS**: move **Massif.app** to Applications. The builds are not signed: the first time, right-click Massif.app and choose **Open** (or run `xattr -dr com.apple.quarantine Massif.app` in Terminal).
-- **Windows**: run `Massif.exe`. If SmartScreen asks, choose **More info ▸ Run anyway**. Massif needs no installer; it registers its file icons for your user the first time it starts (see [In the Finder and Explorer](#in-the-finder-and-explorer)).
+- **Windows**: run `Massif.exe`. If SmartScreen asks, choose **More info › Run anyway**. Massif needs no installer; it registers its file icons for your user the first time it starts (see [In the Finder and Explorer](#in-the-finder-and-explorer)).
 - **Linux**: run the `massif` binary from the archive.
 
-Massif reads its blocks, textures and structures from **your own Minecraft Java**: the launcher's install is found by itself. Nothing of Minecraft ships with Massif. Without the game, Massif still works, with flat colours in place of textures; you can point it at a client jar in **File ▸ Game & mods…** (see [Mods and resource packs](#mods-and-resource-packs)).
+Massif reads its blocks, textures and structures from **your own Minecraft Java**: the launcher's install is found by itself. Nothing of Minecraft ships with Massif. Without the game, Massif still works, with flat colours in place of textures; you can point it at a client jar in **File › Game & mods…** (see [Mods and resource packs](#mods-and-resource-packs)).
 
 Massif tells you when a new version is out, once a day at most (see [New versions](#new-versions)); it never downloads or installs anything itself.
 
@@ -43,10 +43,10 @@ Massif tells you when a new version is out, once a day at most (see [New version
 3. The map opens on the **World** side. Pick **Raise / Lower** in the **Tools** panel and paint on the map: the left button raises the ground, the right button lowers it. The wheel sizes the brush.
 4. Pick **Paint terrain**, choose a terrain in the **Terrain** panel, and paint it on. **Ground cover** and **Objects** grow grass, flowers and trees where you paint them.
 5. Look at it in the **3D View** (drag to turn, scroll to come closer, WASD to fly).
-6. **File ▸ Save** (⌘S, Ctrl+S on Windows and Linux) keeps it as a `.massif` file.
-7. **File ▸ Export to Minecraft…** (⌘E) writes it into your Minecraft saves folder. Open Minecraft, and the world is in the singleplayer list.
+6. **File › Save** (⌘S, Ctrl+S on Windows and Linux) keeps it as a `.massif` file.
+7. **File › Export to Minecraft…** (⌘E) writes it into your Minecraft saves folder. Open Minecraft, and the world is in the singleplayer list.
 
-A short tour shows the window the first time a map is open; **Help ▸ Take the tour** shows it again.
+A short tour shows the window the first time a map is open; **Help › Take the tour** shows it again.
 
 ![A new Hills map in the World side's Layout workspace, Raise / Lower in hand](images/first-map.png)
 
@@ -56,13 +56,13 @@ Under the ways in, **Samples** makes one of three small maps (768 blocks a side)
 
 ### Where to go next
 
-- Coming from WorldPainter: [where each of its tools is](coming-from-worldpainter.md), and **Help ▸ Where are my WorldPainter tools?** in the app.
+- Coming from WorldPainter: [where each of its tools is](coming-from-worldpainter.md), and **Help › Where are my WorldPainter tools?** in the app.
 - Bring a world in: a WorldPainter `.world`, a Minecraft world, a height map or a real place ([Importing](#importing)).
 - Make a landscape from nodes: [the Terrain Generator](terrain-graphs.md).
 
 ## The home screen
 
-Massif opens on its home screen, **What will you build?**. **Help ▸ Home screen**, or ⌘N (File ▸ New World…), comes back to it from a map, with **Back to** *the map* (Esc) to return.
+Massif opens on its home screen, **What will you build?**. **Help › Home screen**, or ⌘N (File › New World…), comes back to it from a map, with **Back to** *the map* (Esc) to return.
 
 On the left are the ways in:
 
@@ -81,7 +81,7 @@ A `.massif`, a `.world` or a height map dropped on the window opens too.
 The settings of a new map sit beside a preview of the whole map, as tall as it is (the cross marks its centre), redrawn as you change them:
 
 - **Name your map**.
-- **Size**: width × depth in blocks, in whole tiles of 128 blocks, up to 65,536 (262,144 with **Settings ▸ Experimental ▸ Larger maps**, see [Settings](#settings)). Type any number: on Enter or leaving the field, it becomes the nearest multiple and a note says so (5000 becomes 4,992). The chain between the two links them for a square map; click it to set them apart. The line under it says how long the map takes to cross on foot.
+- **Size**: width × depth in blocks, in whole tiles of 128 blocks, up to 65,536 (262,144 with **Settings › Experimental › Larger maps**, see [Settings](#settings)). Type any number: on Enter or leaving the field, it becomes the nearest multiple and a note says so (5000 becomes 4,992). The chain between the two links them for a square map; click it to set them apart. The line under it says how long the map takes to cross on foot.
 - **Height**: Minecraft's own (Y −64 to 320) or taller, in whole sections of 16 blocks, up to Y 2,032 and down to −2,032 (taller worlds come with a data pack the export writes).
 - **Land**: a landform (**Flat**, **Plains**, **Hills**, **Mountains**, **Islands**) with its **Relief** height, **Features** size and **Ground** level, or a template **From the terrain generator** (alpine range, continents, archipelago…), whose map then opens on the Terrain side with its nodes.
 - **Automatic surface** (grass, sand, rock and snow by height and slope) or one terrain for the whole ground.
@@ -101,7 +101,7 @@ steps: the World and Terrain sides, the tools, Brush Settings, the 2D map, the
 it talks about and says a few words beside it. **Next** and **Back** (or the
 arrow keys) move through it; **Skip tour** or Esc ends it at any step. With
 **Don't show again** ticked, as it is at first, it does not come back on its
-own; **Help ▸ Take the tour** shows it again (over a sample, from the home
+own; **Help › Take the tour** shows it again (over a sample, from the home
 screen). Massif shows no other tips or popups. With Reduce motion on, the
 light jumps from one part to the next rather than gliding.
 
@@ -110,13 +110,13 @@ opens the WorldPainter workspace (the map big in the middle, the tools on the
 left, Terrain, Layers and Brushes on the right), sets WorldPainter's keyboard
 shortcuts, and shows a tour of its own instead, eight steps from where
 WorldPainter put each thing to where Massif has it, then what Massif adds.
-**No** keeps Massif's layout and the tour above. **Help ▸ Where are my
+**No** keeps Massif's layout and the tour above. **Help › Where are my
 WorldPainter tools?** shows that tour again. [Coming from
 WorldPainter](coming-from-worldpainter.md) has the whole table.
 
 ### The home screen's background
 
-Behind it is the background chosen in **Settings ▸ Appearance ▸ Home background**, one of four styles:
+Behind it is the background chosen in **Settings › Appearance › Home background**, one of four styles:
 
 - **Ridges**, the default: ranges of mountains seen from afar, one in front of the other, under a glow of the accent low on the right, made of dithered dots. The ranges drift and breathe; the glow pulses. **Palette** colours the glow and the crests (**Theme**, the accent, by default; **Ember**, **Glacier**, **Dusk**, **Forest**), **Height** sets how tall the ranges rise (60 to 140 %), **Glow** how strong the glow is (0 to 150 %) and **Ranges** how many there are (3 to 8).
 - **Waves**: smooth bands of colour rising from the foot and melting into each other. **Palette** (**Theme**, **Flamingo**, the default, **Lagoon**, **Ember**, **Glacier**, **Ink**), **Scale**, **Melt**, **Speed** and **Direction**.
@@ -125,7 +125,7 @@ Behind it is the background chosen in **Settings ▸ Appearance ▸ Home backgro
 
 The words over it always stay legible: the colours are held toward the page's own under the text, and over Waves, Pixel and Prism the new map's settings sit on a solid surface. In the light theme the colours soften into pastels; in high contrast they turn to calm greys. The background moves at 12 frames a second at most, only while the home screen is in front; with **Animate the background** off, or Reduce motion on, it stands still.
 
-![Settings ▸ Appearance: the Home background section with Waves chosen and its live picture](images/settings-appearance.png)
+![Settings › Appearance: the Home background section with Waves chosen and its live picture](images/settings-appearance.png)
 
 ## The window
 
@@ -139,7 +139,7 @@ Massif's window has three **sides**, switched at the top left, each with its own
 
 The circle marks the brush footprint. The diorama on the right shows the village at block scale. [View full size](assets/workspaces/map-editor.webp).
 
-**Settings ▸ Appearance ▸ Interface size**, under Compact mode, makes the
+**Settings › Appearance › Interface size**, under Compact mode, makes the
 whole interface smaller or larger, text and controls alike: 90, 100, 110,
 125 or 150 %. **⌘+** (⌘= on a QWERTY keyboard, or the keypad's +) and **⌘−**
 (Ctrl on Windows and Linux) change it from anywhere, the Generator Graph too,
@@ -149,12 +149,12 @@ the size shows for a moment at the window's top right (100 % is the default);
 held down, they stop at 50 % and 300 %. The size is kept for the next time
 Massif opens.
 
-**Settings ▸ Appearance ▸ Compact mode**, the first setting of the page,
-or **View ▸ Compact mode** puts the top of the window on one row, for small screens: New, Open, Save and Export, the sides, the workspaces (scrolled sideways when the window is narrow), then the map's title as a menu (World Information, Save Point, Versions, Save As) and Versions. The favourite tools leave the bar for the Tools panel, Undo and Redo for the Edit menu and ⌘Z, and the hint about maximising and moving areas goes into the workspaces' tooltip. The panels are docked flush too: square, with no gap between them or at the window's edges, neighbours sharing one line, on the World side as on the Terrain side.
+**Settings › Appearance › Compact mode**, the first setting of the page,
+or **View › Compact mode** puts the top of the window on one row, for small screens: New, Open, Save and Export, the sides, the workspaces (scrolled sideways when the window is narrow), then the map's title as a menu (World Information, Save Point, Versions, Save As) and Versions. The favourite tools leave the bar for the Tools panel, Undo and Redo for the Edit menu and ⌘Z, and the hint about maximising and moving areas goes into the workspaces' tooltip. The panels are docked flush too: square, with no gap between them or at the window's edges, neighbours sharing one line, on the World side as on the Terrain side.
 
 ### Workspaces
 
-Workspaces are the tabs along the top: arrangements of panels. **+** duplicates the one in front; right-click a tab to **reset** it (back to how it came, a copy back to what it was copied from), duplicate it, rename it or delete it. **View ▸ Reset workspaces** puts every one back as it came. The layout is saved and comes back the next time Massif opens.
+Workspaces are the tabs along the top: arrangements of panels. **+** duplicates the one in front; right-click a tab to **reset** it (back to how it came, a copy back to what it was copied from), duplicate it, rename it or delete it. **View › Reset workspaces** puts every one back as it came. The layout is saved and comes back the next time Massif opens.
 
 ### Areas and the panel chooser
 
@@ -168,7 +168,7 @@ A workspace is made of **areas**, as in Blender. Each area shows one panel, and 
 | **Paint** | **Terrain** (the block on top of the ground), **Layers** (ground covers, objects and terrain mixes), **Packs** (ready-made trees, plants and mixes of blocks), **Blocks** (every block of the game and its mods), **Biomes** (the game's and its mods'), **Levels** (levels that add rock over the ground or carve it away) |
 | **Terrain** | **Generator Graph**, **Generator Viewer**, **Node Library**, **Node Properties** (see [the Terrain Generator](terrain-graphs.md)) |
 | **Render** | **Render Viewport**, **Sun and Sky**, **Camera**, **Render Output**, **Timeline** |
-| **Developer** | **Developer** (frames, memory and processor, live): with Settings ▸ Developer ▸ developer mode on |
+| **Developer** | **Developer** (frames, memory and processor, live): with Settings › Developer › developer mode on |
 
 ![The panel chooser open over an area, every section in columns, the pointer over Layers](images/panel-chooser.png)
 
@@ -199,13 +199,13 @@ On a Mac they are in the menu bar at the top of the screen, as in every Mac
 app, and the window's top bar keeps only its buttons. **About Massif**,
 **Settings…** (⌘,) and **Quit Massif** (⌘Q) are in the **Massif** menu,
 where Mac apps keep them, and **Help** has the system's search of the menus.
-**Help ▸ Join the Discord…** opens [Massif's Discord](https://discord.gg/2dP7xJb655) in your
+**Help › Join the Discord…** opens [Massif's Discord](https://discord.gg/2dP7xJb655) in your
 browser: questions, maps to show, and `#bug-reports`.
 ⌘Q asks first when the map has changes that are not saved. On Windows and
 Linux the menus sit at the top left of the window, with Ctrl for ⌘, and the
 first, **Massif**, stands for the Mac's: **About Massif**, **Settings…**
 (Ctrl+,), **Check for Updates…** (asks GitHub at once, whatever the daily
-check, and opens Settings ▸ Updates with the answer), then **Full Screen**
+check, and opens Settings › Updates with the answer), then **Full Screen**
 (F11) and **Quit** (Ctrl+Q), which asks first as ⌘Q does.
 
 On a Mac, quitting from the Dock (**Quit** in Massif's menu there) or from
@@ -218,19 +218,19 @@ Massif quits at once.
 
 The menu bar shows the shortcuts of File, Edit, View and Help without taking
 their keys: these still go to the window, so ⌘Z undoes in the map, in a text
-field or in Edit ▸ Ores as before, and ⌘C, ⌘V and ⌘A work in text fields.
+field or in Edit › Ores as before, and ⌘C, ⌘V and ⌘A work in text fields.
 
 The menus hold every command, each item with its shortcut beside it (⌘ on a Mac is Ctrl on Windows and Linux):
 
 - **Massif** (the Mac's app menu; the first menu on Windows and Linux): **About Massif**, **Settings…** (⌘,), **Check for Updates…**, **Full Screen** (F11), **Quit**.
 - **File**: **New World…** (⌘N), **Open…** (⌘O), **Import WorldPainter World…**, **Import Minecraft World…**, **Merge Massif Map…**, **New World from Height Map…**, **New World from a Real Place…**, **Open Recent**; **Save** (⌘S), **Save As…**, **Save Point…**, **World Information…**, **Import Report…** (after importing a WorldPainter world), **Game & mods…**; **Share Image…**, **Export Height Map…**, **Export Region…**, **Export Selection as Schematic…**, **Export to Minecraft…** (⌘E); **Run Script…**; **Import Pack…**, **Export Pack…**.
-- **Edit**: **Undo** and **Redo** (naming the step), **Select All**, **Deselect**, **Invert Selection**; **Auto biome: whole map**, **Auto paint: whole map…** (asks the style), **Automatic rules…**, **Smooth terrain…**, **Covers of Layers to Ground…**; **Whole map ▸** (Erosion, Thermal erosion, Rivers, Lakes, Smooth, Sharpen, Terraces, Strata, Scale and raise, then Snowfall… and Caves…), **Replace terrain…**, **Relief of a Real Place…**, **Import Mask…**, **Add Reference Image…**; **Ores…**, **Analyse the map…**.
+- **Edit**: **Undo** and **Redo** (naming the step), **Select All**, **Deselect**, **Invert Selection**; **Auto biome: whole map**, **Auto paint: whole map…** (asks the style), **Automatic rules…**, **Smooth terrain…**, **Covers of Layers to Ground…**; **Whole map ›** (Erosion, Thermal erosion, Rivers, Lakes, Smooth, Sharpen, Terraces, Strata, Scale and raise, then Snowfall… and Caves…), **Replace terrain…**, **Relief of a Real Place…**, **Import Mask…**, **Add Reference Image…**; **Ores…**, **Analyse the map…**.
 - **View**: the theme (**Follow the system**, **Light**, **Dark**), **Fit the whole map**, **Show Annotations**, **Reset workspaces**.
 - **Help**: **Massif Help** (F1), **Keyboard shortcuts**, **Take the tour**, **Where are my WorldPainter tools?**, **Report a Problem…**, **Record Performance…**, **Join the Discord…**, **Home screen**.
 
 ## The map view
 
-The **Map** panel shows the map from above, to paint and shape. Move it with the middle button, Space + drag or the **Pan** tool; zoom with Ctrl + wheel (⌘ + wheel too on a Mac) or a trackpad pinch; **View ▸ Fit the whole map** shows all of it. The wheel alone sizes the brush, as in WorldPainter (see [Controls](#controls) to change that). The footer gives the coordinates and height under the pointer, its region file, and the zoom.
+The **Map** panel shows the map from above, to paint and shape. Move it with the middle button, Space + drag or the **Pan** tool; zoom with Ctrl + wheel (⌘ + wheel too on a Mac) or a trackpad pinch; **View › Fit the whole map** shows all of it. The wheel alone sizes the brush, as in WorldPainter (see [Controls](#controls) to change that). The footer gives the coordinates and height under the pointer, its region file, and the zoom.
 
 ![The Map panel's header: its display modes and overlay buttons](images/map-header.png)
 
@@ -245,7 +245,7 @@ The header of the map picks what it shows:
 - **Relief**: the land shaded as a relief map.
 - **True Colour**: the map as it will look in the game (see [True Colour](#true-colour)).
 
-Picking **Paint biome** shows the Biome mode and **Paint terrain** the Terrain mode, and the view comes back when you change tools; **Settings ▸ Appearance ▸ Switch the map's view with the tool** turns that off.
+Picking **Paint biome** shows the Biome mode and **Paint terrain** the Terrain mode, and the view comes back when you change tools; **Settings › Appearance › Switch the map's view with the tool** turns that off.
 
 The 2D map's header picks what it shows (Terrain, Height, Slope, Biome,
 Relief, True Colour) and what goes over it: contour lines, **Block steps**, **Objects** (the trees, bushes and rocks
@@ -302,16 +302,16 @@ in, of the rock the pockets take). **Measure**: the results of the
 
 The world's own details — its name, seed, sea level, spawn and block
 palette, the map's size, the memory it takes and the map's cache, its
-file — are in **File ▸ World Information…**.
+file — are in **File › World Information…**.
 
-**Help ▸ Massif Help** (F1) opens the help: every part of Massif, topic by
+**Help › Massif Help** (F1) opens the help: every part of Massif, topic by
 topic, with a search, and the keyboard shortcuts.
 
 ### Reference images
 
 A reference image is a picture laid over or under the 2D map to trace over,
 as WorldPainter's overlay: a plan, a sketch, a real map. It only shows: it
-never changes the land and is never exported. **Edit ▸ Add Reference
+never changes the land and is never exported. **Edit › Add Reference
 Image…**, or drop a picture (PNG, JPEG, WebP, BMP, TIFF or GIF) on the map, adds one where it falls; a picture
 larger than the map is fitted to it, others take a block a pixel.
 
@@ -334,7 +334,7 @@ picture costs nothing a frame at any zoom.
 
 ## The tools
 
-The **Tools** panel holds every tool of the World side, a row for each theme. Hover one for its card: a little animation of what it does, then each gesture and key. The left button uses a tool, the right button does the opposite (lowers, rubs out, takes away). Tool Settings shows the options of the tool in hand, Brush Settings its brush. The keys are those out of the box; **Settings ▸ Keyboard** changes them (see [Controls](#controls)).
+The **Tools** panel holds every tool of the World side, a row for each theme. Hover one for its card: a little animation of what it does, then each gesture and key. The left button uses a tool, the right button does the opposite (lowers, rubs out, takes away). Tool Settings shows the options of the tool in hand, Brush Settings its brush. The keys are those out of the box; **Settings › Keyboard** changes them (see [Controls](#controls)).
 
 | Group | Tool | What it does |
 |---|---|---|
@@ -406,7 +406,7 @@ a rotation:
   package's name.
 
 The Brushes panel shows all of them in sections; a click on a title folds
-it. The **Asset Library** (Tools ▸ Asset Library, or **Assets** on the
+it. The **Asset Library** (Tools › Asset Library, or **Assets** on the
 toolbar) arranges them: a tab per kind (Brushes, Structures, Trees), each
 category with its items' pictures, sizes and source. Drag a category's
 title, or use its **⋯** menu (Move to the top, Move up, Move down, Move to
@@ -515,16 +515,16 @@ Intersect** buttons of Tool Settings say (New by default). To clear the
 selection, right-click the map, press Esc, or press **Clear** beside those
 buttons (⌘D too); in the New mode a click without dragging clears it as well.
 Esc first drops a shape being drawn. The keys that add and take out can be
-changed in Settings ▸ Keyboard.
+changed in Settings › Keyboard.
 
 Once something is selected, everything that edits the map keeps to it:
 every brush (sculpting, painting, covers, objects, water, levels, the 3D tools
 used on the map), the Flood fill (it stops at the selection's edge), **Auto
 biome** and **Auto paint** over the whole map, noise painting over the whole
-map, and **Edit ▸ Whole map** (erosion, rivers, terraces…). Nothing changes
+map, and **Edit › Whole map** (erosion, rivers, terraces…). Nothing changes
 outside it; a stroke wholly outside does nothing at all, and a short word at
 the foot of the window says so once a stroke, with how to act everywhere
-again (Esc with a Select tool, or Edit ▸ Deselect).
+again (Esc with a Select tool, or Edit › Deselect).
 
 **Feathering.** A selection weighs every column from fully in to fully out.
 **Feather** in Tool Settings fades new shapes over that many blocks on either
@@ -550,7 +550,7 @@ and paint crops right up to them without touching them.
 step to undo.
 
 The map shows the selection as a dashed outline whose dashes march; with
-Settings ▸ Accessibility ▸ Reduce motion they stand still. The selection is
+Settings › Accessibility › Reduce motion they stand still. The selection is
 saved in the `.massif` file, in a section older versions skip. **Export**
 offers **Only the selection** when there is one: only the tiles of
 128 × 128 blocks the selection reaches are written, and players appear inside
@@ -612,7 +612,7 @@ the cursor on the map.
 **The Terrain panel's categories are yours.** Its terrains are listed by
 category (Grass & Soil, Stone, a WorldPainter world's Imported…), each
 folding at a click on its title. Drag a terrain onto another category, or
-right-click it ▸ **Move to**, to sort it there, or into a **New category…**
+right-click it › **Move to**, to sort it there, or into a **New category…**
 named at once. Right-click a category to rename it (or double-click its
 title), move it up or down, hide its terrains, or delete it (its terrains
 go to Other; none is removed). **Hide from the list** takes a terrain out of
@@ -621,12 +621,12 @@ end, where **Show in the list** brings it back. Drag a terrain onto
 another to put it before or after it (by the half it is let go on, an
 accent line shows where), in its category or another one, as one step to
 undo; the order only changes the lists, never the export. Right-click a
-terrain ▸ **Map colour** to choose its colour on the 2D map and in its
+terrain › **Map colour** to choose its colour on the 2D map and in its
 swatches; **Auto** gives it back its own colour, from its blocks. The map
 keeps its categories, their order, the terrains' order and colours and the
 hidden terrains.
 
-**Terrain settings.** Right-click a terrain ▸ **Settings…** (or double-click
+**Terrain settings.** Right-click a terrain › **Settings…** (or double-click
 it) opens its settings, as WorldPainter's Custom Material dialog, for any
 terrain, those a WorldPainter world brought too: its **Name**, its **Map
 colour**, and how the blocks of its surface mix — **Noise** (each block on
@@ -667,7 +667,7 @@ and the covers of layers made the ground's own as the mod's blocks.
 Paint terrain's right button takes the land back to the map's own terrain:
 the one a new map was filled with (**One terrain** in the new map's
 settings), or, on a map made before Massif kept it, the one covering nearly
-all of its dry land. Tool Settings ▸ **Right button** shows it; a click on
+all of its dry land. Tool Settings › **Right button** shows it; a click on
 it opens the list of terrains and blocks to choose another, kept with the
 map. On a map whose terrains came from its height, or with **By height**,
 the right button puts back what the map's zones call for (see
@@ -699,14 +699,14 @@ in hand.
 
 ### Replace terrain
 
-**Edit ▸ Replace terrain…** paints every column of one terrain with
+**Edit › Replace terrain…** paints every column of one terrain with
 another, over the whole map, or only in the selection when there is one
 (by its weight). Choose the terrain to replace and the one it becomes, each
 in a list by category with a search; **Replace** runs over the map and is
 one step to undo. It is how two terrains made of the same block (a
 WorldPainter world's Imported one and a mod's own) become one: the terrain
 replaced stays among the map's terrains, to hide from the Terrain panel's
-lists. Right-click a terrain in the Terrain panel ▸ **Replace it…** opens
+lists. Right-click a terrain in the Terrain panel › **Replace it…** opens
 the same window with that terrain chosen.
 
 ### Zones
@@ -822,7 +822,7 @@ gradient it is painted with. **Export…** writes it as a `.massifpack` with the
 terrains it needs; **Import…** reads one. Built-in gradients are a start:
 Rock to grass (a gold-green rim of moss around rock), Pit to grass (two
 greys around a dark pit), Deciduous forest to grass (a hard cut, a noise and
-blobs over 30 blocks) and Shore. Gradients travel in packs too: **File ▸
+blobs over 30 blocks) and Shore. Gradients travel in packs too: **File ›
 Export Pack…** offers the map's gradients, and one picked in the Packs panel
 adds its terrains to the map and paints with it.
 
@@ -855,7 +855,7 @@ being a metre as in the game. Choose **Line** or **Area** in Tool Settings.
   its lowest, highest and mean heights, the blocks of ground **over** a
   level and the room **under** it — what levelling it would take away or
   bring — counted from its **Lowest ground**, the **Sea level** or **A
-  height** of your choice (Tool Settings ▸ Volume counted from), the share
+  height** of your choice (Tool Settings › Volume counted from), the share
   of it under water, and what covers it: its terrains, its biomes and its
   layers, each with its share. An area of millions of blocks is read one
   column in several, and says so.
@@ -910,12 +910,12 @@ blocks a second:
 
 ### The spawn point
 
-The **Spawn point** tool (in the Navigate group), as WorldPainter's Spawn tool, sets where players appear the first time they join the world. Click the 2D map or a 3D view: the spawn point goes on the ground of that column, or on the water over it, as one step to undo. A pin marks it on the map and in the 3D views (in the accent colour while the tool is in hand); drag it on the map to move it. With the Pan tool or this one, a right-click on the map opens a menu with **Set spawn here**. The spawn point is in the Overworld; **File ▸ World Information…** shows and sets its numbers, and the export's **Spawn point** can still set another for one export.
+The **Spawn point** tool (in the Navigate group), as WorldPainter's Spawn tool, sets where players appear the first time they join the world. Click the 2D map or a 3D view: the spawn point goes on the ground of that column, or on the water over it, as one step to undo. A pin marks it on the map and in the 3D views (in the accent colour while the tool is in hand); drag it on the map to move it. With the Pan tool or this one, a right-click on the map opens a menu with **Set spawn here**. The spawn point is in the Overworld; **File › World Information…** shows and sets its numbers, and the export's **Spawn point** can still set another for one export.
 
 ## Noise painting
 
 Paint terrain can lay several terrains or blocks at once, mixed by a noise
-(Tool Settings ▸ **Noise**), as the noise painters of Axiom and other
+(Tool Settings › **Noise**), as the noise painters of Axiom and other
 editors do: grass with patches of coarse dirt and podzol, stone veined with
 gravel, rooted dirt in andesite, a patchwork of fields. The noise has a
 **shape** — **patches**, **veins**, **blobs**, **cells** or wavering
@@ -939,7 +939,7 @@ Presets (Meadow, Forest floor, Rocky ground, Gravel paths, Snowy rocks,
 Dunes, Fields) are a start, and any pattern can be saved under a name.
 
 It paints with the brush of every tool — its shape, size (up to a radius of
-4,096 blocks, 10,000 with **Settings ▸ Experimental ▸ Larger brushes**:
+4,096 blocks, 10,000 with **Settings › Experimental › Larger brushes**:
 type it in Brush Settings, or scroll), intensity and options —,
 and **Paint the whole map** lays it over every column of the active level in
 the background, where the brush options let it (only on grass, a height
@@ -1005,14 +1005,14 @@ brush (and its options) or over the whole map at once:
   of yours, in the menu with the others, and **Delete** takes it out.
   **Change…** makes a custom style of the one shown.
 
-Edit ▸ **Auto paint: whole map…** asks the style first: a **Style** menu of
+Edit › **Auto paint: whole map…** asks the style first: a **Style** menu of
 them all (Follow biome, Massif's, your presets, and Custom once it has
 terrains), set to the tool's, with a line on what the one chosen paints;
 **Paint** paints the whole map in it, and the tool takes it too, so that the
 brush goes on in the style the map was painted in. **Whole map** in Tool
 Settings paints in the style chosen just above it, without asking.
 
-Over the whole map (**Whole map** in Tool Settings, or Edit ▸ Auto biome:
+Over the whole map (**Whole map** in Tool Settings, or Edit › Auto biome:
 whole map and Auto paint: whole map…) they run in the background, a progress bar and a
 Cancel button in front of the map, and their result is one undoable step;
 the map is read by squares of 4 × 4 tiles and never decoded whole (a map
@@ -1069,7 +1069,7 @@ its block (see *Mod profiles*) takes that biome where the biome is left on
 automatic. Before 1.18, when biomes were numbers, a mod's biome is written
 as plains.
 
-**Rules…** (in Tool Settings, or Edit ▸ Automatic rules) opens both tables:
+**Rules…** (in Tool Settings, or Edit › Automatic rules) opens both tables:
 the depths, heights and slopes the land is read with, the biome of each
 kind of land, the three terrains of each biome. They are kept with the
 settings. Forests are told from the ground for now (podzol, coarse dirt);
@@ -1108,7 +1108,7 @@ Paint in the area's chooser). How they fit together is in
   locks or **removes** it;
 - **New combined**, **New cover**, **Import objects…**, **New pockets**
   and **New mix** add one. A mix is
-  set up in Paint terrain ▸ Noise and saved there under a name.
+  set up in Paint terrain › Noise and saved there under a name.
 - under them, the fifteen colours of the **annotations**: a click paints
   with that colour.
 
@@ -1120,7 +1120,7 @@ has them. **Frost** lays snow on the ground and turns the top of the water
 where it is painted to ice; **Lava** turns the water where it is painted
 into lava (a lava lake in a world of water). Any cover can do either: **The
 water** in its settings is **As it is**, **Frozen** or **Lava**. A map made
-before has them in Packs ▸ Plants & ground cover and Water plants. The map
+before has them in Packs › Plants & ground cover and Water plants. The map
 shows the ice white and the lava orange, and the 3D view the same.
 
 **Annotations** (the **Annotations** tool, in the Paint group) mark the map
@@ -1138,7 +1138,7 @@ exported. The right button rubs them out.
   tool's settings.
 - **Show or hide them all**, on the map and in 3D alike: the eye in the
   tool's settings and beside the colours of the Layers panel, the pen button
-  in the map's header, or **View ▸ Show Annotations**.
+  in the map's header, or **View › Show Annotations**.
 - **Curves**: **Curve** at the top of the tool's settings, in place of
   **Brush**, draws annotations as curves, as Axiom's Path tool: click to
   place points, drag a point to move it, drag the curve to add a point
@@ -1166,14 +1166,14 @@ the first, so two plants or two species of trees never grow on one block.
 WorldPainter lets layers pile up on a block; Massif keeps them apart by
 itself.
 
-An object layer can instead be a **sub-canopy** layer (**Canopy ▸
+An object layer can instead be a **sub-canopy** layer (**Canopy ›
 Sub-canopy** in its settings): it is painted beside the base tree layer of a
 block, not in its place, and its objects grow under that layer's trees —
 hazel, holly, dogwood, bushes. A block has one sub-canopy layer too. In the
 export and the 3D view, the base layer's trees stand first and the
 sub-canopy's grow only in the air they leave (and in water and plants):
 never through a trunk or a crown. The **Bushes** and **Azalea bushes** of
-Packs ▸ Trees are sub-canopy layers. Turning a layer sub-canopy, or back to
+Packs › Trees are sub-canopy layers. Turning a layer sub-canopy, or back to
 base, takes what is painted of it along, as one step to undo. In the Layers
 panel, a sub-canopy layer says so beside its count of objects.
 
@@ -1231,7 +1231,7 @@ riches lying around.
 
 ### Smooth terrain
 
-**Edit ▸ Smooth terrain…** builds the top of the land in partial blocks when
+**Edit › Smooth terrain…** builds the top of the land in partial blocks when
 the map is exported, so that it follows its precise height rather than
 whole blocks — what WorldPainter's half blocks and the plugins that used a
 mod's full range of models did, without a layer to keep in step with the
@@ -1305,22 +1305,22 @@ and corners half). Exports to 1.12 and older have no pieces.
 | WorldPainter | In Massif | From a `.world` |
 |---|---|---|
 | Deciduous, Pine, Jungle, Swamp | Object layers of the pack's trees: big oaks and birches; tall spruces, slender spruces and firs; rainforest giants and bushes; willows | Converted, as dense as painted (WorldPainter thins its forests by the square of their strength, and so does the import) |
-| The tree pack of WorldPainter Modernised (Big oaks, Firs, Tall spruces…) | The same trees, in Packs ▸ Trees | Converted to the same object layer |
+| The tree pack of WorldPainter Modernised (Big oaks, Firs, Tall spruces…) | The same trees, in Packs › Trees | Converted to the same object layer |
 | Custom object layers | Object layers | Converted: their objects (Sponge `.schem`, MCEdit `.schematic`, structures, Bo2) are read from the world itself, with their offset, frequency, random turn and density |
 | Custom plant layers | Ground covers | Converted: the same plants in the same shares, on every column painted, on valid blocks only if the layer said so |
 | Frost | The Frost cover | Converted |
 | Lava (flood with lava) | The Lava cover | Converted |
 | Void | Columns of nothing: lower the land to the floor of the world | Converted: nothing in those columns |
 | Annotations | Annotations | Converted, colour for colour |
-| Biomes, custom terrains | Biomes, terrains | Converted: each custom terrain one terrain of its blocks, laid as WorldPainter lays its mix — noise as each block on its own, blobs as blobs of WorldPainter's size (its scale and its rows', the rows' different sizes as the blobs' variation), layers by height from Y 0 (repeating and sloping as set; their variation is left out); right-click one in the Terrain panel ▸ **Settings…** to change it |
-| Caverns, Chasms, Caves | Cave layers (the Caves tool, Edit ▸ Whole map ▸ Caves) | Converted: a cave layer for each mix of them painted together — Caverns as chambers, Chasms as ravines, Caves as tunnels and noodles —, as dense as they were painted on average, painted where they were; closed under the ground, without lakes (set them in the layer) |
-| Resources | Edit ▸ Ores | Massif lays its own ores |
+| Biomes, custom terrains | Biomes, terrains | Converted: each custom terrain one terrain of its blocks, laid as WorldPainter lays its mix — noise as each block on its own, blobs as blobs of WorldPainter's size (its scale and its rows', the rows' different sizes as the blobs' variation), layers by height from Y 0 (repeating and sloping as set; their variation is left out); right-click one in the Terrain panel › **Settings…** to change it |
+| Caverns, Chasms, Caves | Cave layers (the Caves tool, Edit › Whole map › Caves) | Converted: a cave layer for each mix of them painted together — Caverns as chambers, Chasms as ravines, Caves as tunnels and noodles —, as dense as they were painted on average, painted where they were; closed under the ground, without lakes (set them in the layer) |
+| Resources | Edit › Ores | Massif lays its own ores |
 | Tunnels, floating layers | Levels: Carve and Solid | Converted: a Carve level each (a Solid level for a floating one), its floor and roof where WorldPainter puts them (at a height, so deep under the ground, inverted, so high over the floor, within their limits), flooded up to its level; their noise and their floor, wall and roof materials are left out (the floor keeps the ground's terrain) |
 | Custom ground cover layers | Terrains with strata | Converted: a terrain of the cover's blocks over each terrain it lies on ("Snow Block on Grass"), the land raised by the cover's thickness, or the top of the land replaced for a negative thickness; its edges are sheer |
 | Combined layers | Combined layers | Converted: a combined layer of the same layers (its terrain, biome, covers, trees and pockets) at their factors, to paint on with; where it was painted, the layers it holds, each as strong as its factor, and its terrain and biome where painted at half strength or more |
 | Underground pockets | Underground pockets | Converted: a pocket layer of the same blocks (its material, its mixed material, or its terrain's blocks), as frequent and as large, between the same heights |
 | River | A river dug into the ground | Converted: dug where painted as WorldPainter's export digs it (its water two blocks under the ground, its bed four to seven blocks under the water, shallower towards the edges of what is painted, under water already there only its bed), joining a lake or the sea within ten blocks at its level; its bed is Massif's rivers' (gravel, sand in the shallows, clay in patches) rather than WorldPainter's mix of grass, gravel, clay and stone, with the river biome. Exported, its ground and water match WorldPainter's own export to the block in 78 columns of 80 checked, the other two a block apart |
-| Populate | **Edit ▸ Populate whole map…** (Massif lays the trees, plants, ores and villages itself, as layers and structures to change afterwards; see [Populate whole map](#populate-whole-map)) | Left out: populate the map with the command |
+| Populate | **Edit › Populate whole map…** (Massif lays the trees, plants, ores and villages itself, as layers and structures to change afterwards; see [Populate whole map](#populate-whole-map)) | Left out: populate the map with the command |
 | Read Only | — (Massif writes finished chunks, and merges none) | Left out |
 
 The import's report says which layers became what, and lists those it
@@ -1347,7 +1347,7 @@ the file with the name of one of the map's comes in as a layer of its own.
 - **Colours**: WorldPainter's fifteen, then the map's own **annotation layers**. The **Colour** button of the tool's settings opens a colour picker: picked from one of the fifteen, it adds a colour of the map's own (kept with the map, up to 240, shown after the fifteen); picked from one of the map's own, it changes that colour, and the marks painted with it change too. Each colour paints in its own colour.
 - **Annotation layers**: **+** beside Annotations in the **Layers** panel makes one, with its own name and colour, as WorldPainter's custom annotation layers. The fifteen colours take each other's place on a block; annotation layers do not: each is a layer of its own, over the colours and over the other layers, so that several mark the same blocks, as masks (biomes, tree sizes, flow lines, the land's colours). The brush and curves paint the one picked over what is there; the right button rubs out that one alone. The map and the 3D view draw each in its colour and opacity, one over the other; the **Info** panel lists them all; a filter's **Only on** finds each wherever it is. Each is listed by name under the colours, or in its palette: annotation layers are sorted into palettes with the other layers, and a palette's eye and solo show and hide them too. A click paints with one, a double-click renames it, its eye shows or hides it alone (its marks are kept), and its menu sets its colour and opacity, finds it on the map, shows it alone (Solo), moves it up or down or to another palette (or drag it onto another annotation layer to put it above or below it, as the other layers), and **Remove** deletes it with its marks (one step to undo; the other layers keep their numbers). One in a palette is listed there only, not among the colours, and its palette's eye shows or hides it even with all the annotations hidden; the eye of all the annotations shows or hides the colours and the layers in no palette. As in WorldPainter, the layer you start painting with is shown, whichever eye hid it. A WorldPainter world's annotation layers import as such, overlaps kept, each in the palette it was sorted into, and so does a WorldPainter layer set **not to be exported** (a placeholder marking where something goes): it comes in as an annotation layer of its name, marked where it was painted, rather than as the plants or blocks it holds.
 - **Opacity**: each colour has its own (75 % unless set), in the tool's settings.
-- **Show or hide them all**, on the map and in 3D: the eye in the tool's settings and beside the colours of the Layers panel, the pen button in the map's header, or **View ▸ Show Annotations**.
+- **Show or hide them all**, on the map and in 3D: the eye in the tool's settings and beside the colours of the Layers panel, the pen button in the map's header, or **View › Show Annotations**.
 - **Curves**: **Curve** at the top of the tool's settings, in place of **Brush**, draws annotations as curves, as Axiom's Path tool: click to place points, drag a point to move it, drag the curve to add a point, right-click a point (or Delete) to take it off. **Smooth** (a spline through every point), **Bézier** (two handles on the point picked) or **Straight**. It is drawn as the ribbon it will paint, from its **Start width** to its **End width**, until **Paint curve** (Enter) paints it in one step to undo. Escape drops it.
 - **Import Mask** paints annotations from a colour image, each pixel taking the nearest colour (see [Import mask](#import-mask)), and scripts read and write them (see [Scripting](#scripting)).
 
@@ -1390,7 +1390,7 @@ their leaves' persistence.
 Packs can be made from a map and shared, so that the community can trade
 the trees, plants and mixes they have set up.
 
-**File ▸ Export Pack…** makes a pack of the map's layers. Its dialog lists
+**File › Export Pack…** makes a pack of the map's layers. Its dialog lists
 the map's object layers, and its ground covers and terrain mixes that are
 not those every new map has; tick those the pack holds. Give it a **name**,
 an **author** (remembered for the next time) and a **description**. Its
@@ -1400,7 +1400,7 @@ an **author** (remembered for the next time) and a **description**. Its
 
 A pack is added to **Your packs** by any of:
 
-- **File ▸ Import Pack…**, or the **Import…** button of the Packs panel;
+- **File › Import Pack…**, or the **Import…** button of the Packs panel;
 - dropping the file on Massif's window, on the home screen or over a map;
 - opening it from the Finder or Explorer (a double-click: Massif owns the
   `.massifpack` type, as it owns `.massif`).
@@ -1799,7 +1799,7 @@ not a wall of water. The water stays in its bed: where a bank was dug lower
 than the water beside it, the bank rises back towards the ground it had
 to hold it, and where it cannot, the river's own water goes down to the
 bank's height. Water that was on the map before the river (painted by
-hand, or brought in from WorldPainter) is never lowered. Edit ▸ Whole map ▸
+hand, or brought in from WorldPainter) is never lowered. Edit › Whole map ›
 Rivers holds its water the same way.
 
 ### Water in the game
@@ -1882,7 +1882,7 @@ The **Levels** tools paint on the active level, which must be a Solid or a Carve
 Caves are a layer painted on the map, carved as Minecraft carves them since
 1.18 wherever it is painted. A **cave layer** says what its caves are:
 
-![Edit ▸ Whole map ▸ Caves…: chambers, tunnels, noodles and ravines](images/caves-dialog.png)
+![Edit › Whole map › Caves…: chambers, tunnels, noodles and ravines](images/caves-dialog.png)
 
 - **Chambers**: large rooms with thin pillars of rock left standing in
   them, the game's "cheese" caves.
@@ -1917,7 +1917,7 @@ caves wherever the layer is painted, at any time: nothing is carved for
 good. **New cave layer** makes one as the game's. A layer's edges fade:
 caves thin out across the last few blocks painted.
 
-**Edit ▸ Whole map ▸ Caves…** paints a layer — a new one, or one of the
+**Edit › Whole map › Caves…** paints a layer — a new one, or one of the
 map's with its settings changed — over the whole map, or over the
 selection by its weight, as one step to undo. Before anything is done it
 pictures the caves of two tiles in the middle of the map: a plan of the
@@ -2057,10 +2057,10 @@ The whole story, with every setting, is in [Structures and villages](structures.
 
 ## The whole map at once
 
-**Edit ▸ Whole map** runs one of the terrain graph's filters over the whole
+**Edit › Whole map** runs one of the terrain graph's filters over the whole
 map, without opening the graph:
 
-![Edit ▸ Whole map ▸ Erosion…: its settings and the map before and after](images/erosion-dialog.png)
+![Edit › Whole map › Erosion…: its settings and the map before and after](images/erosion-dialog.png)
 
 - **Erosion**: rain runs down the slopes and carries soil from the heights
   to the valleys — gullies, worn flanks, fans of silt (the Erosion node:
@@ -2120,7 +2120,7 @@ two or three, terraces and smoothing under half a second.
 
 WorldPainter's Populate leaves the decoration to Minecraft when the world
 is first loaded: you get the game's trees, grass, ores and villages, but you
-cannot see them in the editor nor change them. **Edit ▸ Populate whole
+cannot see them in the editor nor change them. **Edit › Populate whole
 map…** lays the same things in Massif, as ordinary layers and structures, so
 that a village where you did not want one is deleted or moved, a forest is
 rubbed out or repainted, before anything is exported.
@@ -2130,7 +2130,7 @@ rubbed out or repainted, before anything is exported.
 | Trees | The tree pack's species of each biome: oaks and birches in forests, birches, dark and pale oaks, cherry trees, spruces and firs in taigas (firs on snow), slender spruces on windswept hills, acacias in savannas, rainforest giants in jungles, willows in swamps; a forest with its clearings, plains with a clump here and there; bushes under some trees | Object layers (Oak and birch forest, Taiga forest, Big oaks…) and the Bushes sub-canopy layer |
 | Ground plants | Grass, tall grass, flowers in patches, ferns and mushrooms in forests, sunflowers, pink petals under cherries, blue orchids in swamps, dry grass in savannas, dead bushes and cacti in deserts and badlands, snow in snowy biomes | Ground covers |
 | Water plants | Seagrass, kelp in deep oceans, coral in warm seas, sugar cane on banks with water at their foot | Ground covers |
-| Ores | The game's ores for the map's depth (1.18 and later below 0, before 1.18 otherwise), as rich as set; a map's own ores are kept unless Replace is on | Edit ▸ Ores, laid by the export |
+| Ores | The game's ores for the map's depth (1.18 and later below 0, before 1.18 otherwise), as rich as set; a map's own ores are kept unless Replace is on | Edit › Ores, laid by the export |
 | Villages (off at first) | The game's villages (Plains, Desert, Savanna, Taiga, Snowy) as its village generator spaces them, one in each square of 34 chunks (closer at a higher density), on dry land flat enough, clear of other structures | Structures, as the village brush places them: select, move, draw again with another seed, delete |
 
 Each column follows its biome — the one painted, or the one its land calls
@@ -2220,15 +2220,15 @@ tree here and there on Grassland.
 The preview reads a sample of the map and says how much of the land each
 family covers, the layers it paints and how many village sites it found.
 **Populate** works in the background (Cancel stops it) and puts everything
-in place as one step to undo. Villages need the game's files (Settings ▸
+in place as one step to undo. Villages need the game's files (Settings ›
 Game and mods), read the first time the switch is turned on.
 
 ### Snowfall
 
-**Edit ▸ Whole map ▸ Snowfall…** lays snow over the map by a small
+**Edit › Whole map › Snowfall…** lays snow over the map by a small
 simulation, as the wind and the slopes would leave it:
 
-![Edit ▸ Whole map ▸ Snowfall…: its settings and the snow it would lay](images/snowfall-dialog.png)
+![Edit › Whole map › Snowfall…: its settings and the snow it would lay](images/snowfall-dialog.png)
 
 - **Intensity**: how much snow falls, in blocks, before it moves.
 - **Lowest**, **Highest** and **Fade**: the band of heights it falls on,
@@ -2238,7 +2238,7 @@ simulation, as the wind and the slopes would leave it:
   drifts with the wind.
 - **Steepest slope**: slopes steeper than this shed their snow, which slides
   to their feet.
-- **Wind ▸ Strength** (how far it carries snow, in blocks; 0 for none) and
+- **Wind › Strength** (how far it carries snow, in blocks; 0 for none) and
   **From** (0° north, 90° east): the wind strips the slopes facing it and the
   open ground, and drops the snow in the lee of ridges and in hollows, where
   drifts gather.
@@ -2263,8 +2263,8 @@ of the ground; the water and the ice of Frost stay as they are.
 - Left drag turns the view, right drag moves it. Scroll flies toward the land under the cursor and back; Alt + scroll comes closer around the point the view turns about, Shift + scroll moves the view. Double-click looks at the point under the cursor.
 - **W A S D** or the arrows fly over the map, **Q** and **E** go down and up (Shift: faster).
 - The header picks the mode (**Terrain**, **Height**, **Slope**, **Biome**, **Relief**, **True Colour**), **Show water**, **X-ray** (the caves under the ground drawn through it, warm near the surface, cold deep down), **Objects** (the trees, bushes and rocks of the layers shown or hidden: shown by default in Terrain and True Colour, hidden in Height, Slope, Biome and Relief, each family of modes keeping its own choice) and **Density** (the land coloured by how many objects its layers will place, from few in blue to many in red), **Shaders** (the sun: the look of a Minecraft shader pack, with the sun's shadows cast by the hills and the trees, shade where blocks close in, warmer sunlight and the Render side's AgX colours; remembered from one session to the next), **Studio** (the aperture: a plain dark sky, without fog, haze, clouds or shaders, and the land's surface alone, without the map's outer sides; remembered from one session to the next), and buttons to look at the middle of the map view or show the whole map. In Height, Slope and Biome the map's outer sides are drawn in a neutral grey rather than in each edge column's colour all the way down.
-- In the **Terrain** look every block shows its texture from the game and from the mods and resource packs read in the Blocks panel. **Settings ▸ Graphics ▸ Game textures in the 3D views** turns it off.
-- Large maps are drawn coarser far away and every block near the eyes; **Settings ▸ Graphics** sets how much the views load (see [Settings](#settings)).
+- In the **Terrain** look every block shows its texture from the game and from the mods and resource packs read in the Blocks panel. **Settings › Graphics › Game textures in the 3D views** turns it off.
+- Large maps are drawn coarser far away and every block near the eyes; **Settings › Graphics** sets how much the views load (see [Settings](#settings)).
 
 The **3D Sculpt** panel is a 3D view with the tools (below), and its **Player** mode walks the land as in the game. The **Diorama** shows the map from straight above as the game would. The **Render** side path-traces it.
 
@@ -2383,7 +2383,7 @@ to the shared one.)
     moving the view with Ctrl flies.
   - **Ghost**, chosen at the bottom right of the view (**Walking**,
     **Flying**, **Ghost**) or with G or N (its keys can be changed in
-    Settings ▸ Keyboard), flies through everything, as the game's spectator
+    Settings › Keyboard), flies through everything, as the game's spectator
     mode does: into caves, under overhangs, along tunnels, to sculpt or paint
     there. Space goes up, Shift (or Q) down, Ctrl faster, at the flight
     speed. With the eyes in the ground, the view sees through it — its edges
@@ -2504,7 +2504,7 @@ again where the map is edited, or when other blocks or packs are read.
 
 ## Mods and resource packs
 
-Massif paints with every block of your game, and of the mods and resource packs you give it. **File ▸ Game & mods…** (also **Game & mods…** at the top of the Blocks panel) chooses them:
+Massif paints with every block of your game, and of the mods and resource packs you give it. **File › Game & mods…** (also **Game & mods…** at the top of the Blocks panel) chooses them:
 
 - **Minecraft**: the version of the game read, found among the launcher's installs. **Choose…** reads **another version's client jar**.
 - **Mods**: **Add mods…** takes the jars of mods with blocks (from the `mods` folder of your instance), the resource packs (`.zip`) that give them their textures, and the lists of blocks made for WorldPainter (`.csv`) that give their states: their blocks are painted and exported like the game's. **Instance…** takes a modpack's instance at once (CurseForge, Prism, Modrinth…): its mods with blocks, its resource packs and its lists of blocks, over the version of the game it plays.
@@ -2512,7 +2512,7 @@ Massif paints with every block of your game, and of the mods and resource packs 
 
 Once read, a mod's blocks are in the **Blocks** panel and among the terrains, its biomes in the **Biomes** panel (see [Biomes of mods and data packs](#biomes-of-mods-and-data-packs)), its textures in the 3D views and in [True Colour](#true-colour), and its structures among the Structures tool's. A resource pack read changes the textures and colours Massif shows, over the mods' own. The export writes mods' blocks by their ids: open the world with those mods installed. The export dialog warns when the version chosen does not suit the map's mods.
 
-![File ▸ Game & mods…: the version of Minecraft found, mods and instances](images/game-and-mods.png)
+![File › Game & mods…: the version of Minecraft found, mods and instances](images/game-and-mods.png)
 
 ### Block palettes
 
@@ -2579,7 +2579,7 @@ one (its jar, its instance, its list for WorldPainter) it reads of all.
 > 📷 **Screenshot:** the Blocks panel with a mod's blocks listed under its name, the search finding one, **All shapes** on.
 
 **Game & mods.** The Blocks panel lists the blocks to paint with; which
-game and mods they come from is set in **File ▸ Game & mods…**, also opened
+game and mods they come from is set in **File › Game & mods…**, also opened
 by the button at the top of the Blocks panel: the version of Minecraft
 (found beside each instance and wherever the official launcher, CurseForge
 on any drive, the Modrinth App, Prism, MultiMC, ATLauncher or GDLauncher
@@ -2589,7 +2589,7 @@ Terrain panel is the map's own terrains.
 **In one step, from the modpack's instance.** Massif looks through the
 instances installed here (CurseForge, Prism, MultiMC, Modrinth or the
 official launcher, on any drive) for mods with blocks, whatever the mods.
-Those whose blocks are not read yet are listed in **File ▸ Game & mods…**
+Those whose blocks are not read yet are listed in **File › Game & mods…**
 (also the button at the top of the Blocks panel) under
 **Mods with blocks in your Minecraft instances**: each instance on a row,
 with its loader, the version of the game it plays and how many mods with
@@ -2782,20 +2782,20 @@ fraction of a second, every time Massif starts.
 
 Massif brings in what you already have:
 
-- **A WorldPainter world** (`.world`): **File ▸ Import WorldPainter World…**, the home screen, or drop it on the window. Its terrains, heights, water, biomes, layers (covers, trees, custom objects, pockets, annotations, tunnels and floating layers), selections and settings come in; **File ▸ Import Report…** says what came in, what was left out, and offers to make the ground's own the covers of layer blocks some maps (Conquest Reforged's) lay. Where each of WorldPainter's tools went: [Coming from WorldPainter](coming-from-worldpainter.md); its layers: [WorldPainter's layers in Massif](#worldpainters-layers-in-massif).
-- **A Minecraft Java world**: **File ▸ Import Minecraft World…**: its land, water, biomes and plants, and what stands on it, from any version Massif exports. See [Importing a Minecraft world](import-minecraft.md).
+- **A WorldPainter world** (`.world`): **File › Import WorldPainter World…**, the home screen, or drop it on the window. Its terrains, heights, water, biomes, layers (covers, trees, custom objects, pockets, annotations, tunnels and floating layers), selections and settings come in; **File › Import Report…** says what came in, what was left out, and offers to make the ground's own the covers of layer blocks some maps (Conquest Reforged's) lay. Where each of WorldPainter's tools went: [Coming from WorldPainter](coming-from-worldpainter.md); its layers: [WorldPainter's layers in Massif](#worldpainters-layers-in-massif).
+- **A Minecraft Java world**: **File › Import Minecraft World…**: its land, water, biomes and plants, and what stands on it, from any version Massif exports. See [Importing a Minecraft world](import-minecraft.md).
 - **A height map**: a greyscale picture made into a new world, or exported back. See [Height maps](#height-maps).
 - **A real place**: the relief of a place on the Earth, as a new world or into the map. See [Real places](#real-places).
 - **Masks**: images painted onto the map as annotations, a layer, a terrain, a biome, water or the height. See [Import mask](#import-mask).
 - **Reference images**: a picture over or under the map to trace over, never exported. See [Reference images](#reference-images).
-- **A copy or a region of this map**, edited elsewhere: **File ▸ Merge Massif Map…**. See [Working together](#working-together).
-- **Packs**: **File ▸ Import Pack…** adds a `.massifpack` someone shared. See [Packs](#packs).
+- **A copy or a region of this map**, edited elsewhere: **File › Merge Massif Map…**. See [Working together](#working-together).
+- **Packs**: **File › Import Pack…** adds a `.massifpack` someone shared. See [Packs](#packs).
 
 ![The Import Report of a WorldPainter world](images/import-report.png)
 
 ## Height maps
 
-- **File ▸ New World from Height Map…** makes a world of a greyscale image
+- **File › New World from Height Map…** makes a world of a greyscale image
   — a 16-bit PNG from Gaea, World Machine or an image editor (JPEG,
   OpenEXR, and raw square `.r16` / `.r32` are read too): what height black
   and white stand for, how many blocks a pixel covers, the sea's level;
@@ -2807,7 +2807,7 @@ Massif brings in what you already have:
   white at those very heights (within the world's limits), so that heights
   in blocks come back where they were; an EXR of fractions from 0 to 1
   starts at the usual heights.
-- **File ▸ Share Image…** draws pictures of the map ready to post on
+- **File › Share Image…** draws pictures of the map ready to post on
   Discord or Reddit, and shows them as a carousel to pick from (the arrows,
   the thumbnails or ← →): **Diorama**, the whole map as a block with its
   sides, on a soft background; **Relief**, a low view of the map's most
@@ -2820,7 +2820,7 @@ Massif brings in what you already have:
   pictures are 16:9 (1920 × 1080), square (1080 × 1080) or 4K, drawn in a
   few seconds from a copy of the map; **Copy** puts the one picked on the
   clipboard, **Save PNG…** saves it.
-- **File ▸ Export Height Map…** saves the map's surface (with its levels and
+- **File › Export Height Map…** saves the map's surface (with its levels and
   what was sculpted) as a 16-bit PNG, black the bottom of the world, white
   its top, or, with the **OpenEXR** format picked in the dialog, as an EXR
   of one 32-bit float channel `Y` holding each column's height in blocks,
@@ -2850,10 +2850,10 @@ Massif brings in what you already have:
 
 A world, or a part of one, from the relief of a real place on the Earth.
 
-> 📷 **Screenshot:** File ▸ New World from a Real Place… with a mountain range found by name, the orange outline of the map on the small map, and the picture of the ground it makes below.
+> 📷 **Screenshot:** File › New World from a Real Place… with a mountain range found by name, the orange outline of the map on the small map, and the picture of the ground it makes below.
 
-- **File ▸ New World from a Real Place…** (also **From a real place** on the
-  home screen) makes a new world of it; **Edit ▸ Relief of a Real Place…**
+- **File › New World from a Real Place…** (also **From a real place** on the
+  home screen) makes a new world of it; **Edit › Relief of a Real Place…**
   writes it into the map open, into the selection (by its weight, fading
   along a feathered edge) or over the whole map. Either writes the
   heights, puts the sea under the sea level (and takes it off the land
@@ -2876,7 +2876,7 @@ A world, or a part of one, from the relief of a real place on the Earth.
   section says plainly that the map's land is replaced, and its **Size**
   can be kept or changed: **Change it** takes a new width and depth in
   blocks, made whole tiles of 128 once typed, up to 32,768 a side, or
-  262,144 with **Settings ▸ Experimental ▸ Larger maps** (the
+  262,144 with **Settings › Experimental › Larger maps** (the
   chain between them keeps them equal until it is clicked, as in every
   size of a map: New map, a new world of a real place). The
   map is cut or grown around its middle, and the place's heights fill all
@@ -2902,8 +2902,8 @@ A world, or a part of one, from the relief of a real place on the Earth.
   zoom.
 - **Scale.** **Blocks a metre** is the horizontal scale: 1 makes a block
   a metre, 0.1 ten metres. A new world has the **Width** and **Depth**
-  you give it, up to 32,768 blocks a side (262,144 with **Settings ▸
-  Experimental ▸ Larger maps**: past 32,768 a line under the size says it
+  you give it, up to 32,768 blocks a side (262,144 with **Settings ›
+  Experimental › Larger maps**: past 32,768 a line under the size says it
   is experimental, to plan for more than 7 GB of memory, and what the map
   takes, in red when the computer cannot spare it), the area following (rounded up
   to whole tiles of 128 blocks, each read from the data); in a map, the
@@ -2994,7 +2994,7 @@ A world, or a part of one, from the relief of a real place on the Earth.
 
 ## Import mask
 
-**Edit ▸ Import mask…** paints an image onto the map, as WorldPainter's
+**Edit › Import mask…** paints an image onto the map, as WorldPainter's
 Import mask does: a plan drawn in an image editor, a forest mask from
 another tool, a biome map, a heightmap of a part of the map. Massif reads
 PNG (8 or 16 bits, grey, colour or palette, with or without alpha), TIFF
@@ -3004,7 +3004,7 @@ of a height then start at its lowest and highest values). The image is read
 once in the background, for the range of its values and a picture of it,
 then the dialog opens.
 
-![Edit ▸ Import Mask… with two pictures: what the first paints, its levels and threshold](images/import-mask.png)
+![Edit › Import Mask… with two pictures: what the first paints, its levels and threshold](images/import-mask.png)
 
 **What it paints**:
 
@@ -3155,7 +3155,7 @@ The import itself reads every pixel and paints every column.
 
 ### A region out and back
 
-**File ▸ Export Region…** writes a part of the map as images of 1 pixel a
+**File › Export Region…** writes a part of the map as images of 1 pixel a
 block, to work on in another tool (World Machine, Gaea, an image editor)
 and bring back: the **selection** (its bounding rectangle), **the whole
 map**, or **these blocks** (a top left corner and a size). Into a folder of
@@ -3177,7 +3177,7 @@ black = -64
 white = 320
 ```
 
-**Edit ▸ Import mask…**, given these images (all of them at once, or
+**Edit › Import mask…**, given these images (all of them at once, or
 those that came back from the other tool), reads the `region.txt` beside
 them and puts them back in their place (**Where region.txt says**; an image
 made larger or smaller meanwhile is scaled to fit the region), each painting
@@ -3194,13 +3194,13 @@ what they change is shown on the map to accept or reject, as a contribution:
 see [A zone through another tool](versioning.md#a-zone-through-another-tool).
 
 **Massif map** (rather than Images) writes the region as a `.massif` of its own instead, with
-a border of whole tiles around it, for someone to work on in Massif; File ▸
+a border of whole tiles around it, for someone to work on in Massif; File ›
 Merge Massif Map… brings their work back: see
 [A region of the map for someone else](versioning.md#a-region-of-the-map-for-someone-else).
 
 ### A part of the map as a schematic
 
-**File ▸ Export Selection as Schematic…** (or **Export as Schematic…** under
+**File › Export Selection as Schematic…** (or **Export as Schematic…** under
 the selection in a selection tool's settings) writes the selected columns as
 a schematic, to paste a mountain, a village or a forest with WorldEdit or to
 build it from with Litematica. It holds the blocks the export to Minecraft
@@ -3264,7 +3264,7 @@ from a height map takes a height too.
 
 ### The export dialog
 
-**File ▸ Export to Minecraft…** (⌘E) opens the export dialog. Its three tabs, down its right side, set the same export; switch between them before choosing **Export**.
+**File › Export to Minecraft…** (⌘E) opens the export dialog. Its three tabs, down its right side, set the same export; switch between them before choosing **Export**.
 
 #### General
 
@@ -3279,7 +3279,7 @@ from a height map takes a height too.
 #### World
 
 - **Around the map**: what a player finds beyond the edges: **Vanilla terrain from the world's seed**, or **Nothing: the map floats in the void**.
-- **Ores**: **Lay ores** in the rock as Minecraft lays them (Minecraft adds none to the map's finished chunks); where, how many and how large is in **Edit ▸ Ores…** (see [Ores](#ores)).
+- **Ores**: **Lay ores** in the rock as Minecraft lays them (Minecraft adds none to the map's finished chunks); where, how many and how large is in **Edit › Ores…** (see [Ores](#ores)).
 - **Spawn point**: where players appear the first time, for this export.
 
 [![World tab with seed terrain selected, ore placement enabled and the player spawn coordinates.](assets/workspaces/export-world.webp)](assets/workspaces/export-world.webp)
@@ -3298,7 +3298,7 @@ from a height map takes a height too.
 
 ### Versions of the game
 
-**File ▸ Export** writes the world to a Minecraft saves folder for the
+**File › Export** writes the world to a Minecraft saves folder for the
 version of the game you choose — the newest one installed on the computer
 to begin with — with its cheats, structures beyond the map, world border,
 spawn point, what surrounds the map (vanilla terrain or void), data packs
@@ -3358,7 +3358,7 @@ export.
   **Survival safe** (fire does not spread and mobs break no blocks, the
   rest as the game has it) and **Vanilla** (the game's own rules). Under
   **Yours**, the presets you saved: change a rule and **Save as preset…**
-  keeps the rules under a name of your own. **Settings ▸ Export** lists
+  keeps the rules under a name of your own. **Settings › Export** lists
   them, to rename or remove.
 - **Mobs**: mobs spawn, pillager patrols, the wandering trader, phantoms,
   mobs change blocks (creepers, endermen…).
@@ -3385,12 +3385,12 @@ again.
 
 The export writes the map's chunks finished, so Minecraft adds no ore to
 them: the export lays its own, in the rock, as the game lays them since
-1.18. **Edit ▸ Ores…** sets them — for each ore, bands of heights where its
+1.18. **Edit › Ores…** sets them — for each ore, bands of heights where its
 veins start: few at the ends of a band, the most over its peak (a
 trapezoid: a triangle when the peak is one height, an even spread when it is
 the whole band), so many veins a chunk, so many blocks a vein.
 
-![Edit ▸ Ores…: the cut through the map with the candles of each band, and the chart](images/ores-dialog.png)
+![Edit › Ores…: the cut through the map with the candles of each band, and the chart](images/ores-dialog.png)
 
 - **Across the top**, each ore with what the map is expected to hold of it
   (a click picks it; a funnel marks one kept to some biomes), and the map
@@ -3422,7 +3422,7 @@ since. While a number is typed, the keys edit the number. The **+** adds an
 ore back as it was when taken out, or as the preset for the map's heights
 has it.
 
-**Ores of any block.** **+ ▸ Ore of any block…** adds an ore of a block
+**Ores of any block.** **+ › Ore of any block…** adds an ore of a block
 of your choosing — a mod's (`create:zinc_ore`, a tin or a silver ore) or
 the game's (a block of the Blocks panel, or one of the map) —, laid as the
 game's are: in veins, in its own bands, biomes and sizes, taking the place
@@ -3475,7 +3475,7 @@ ores out of one export, and so can `massif-cli export --no-ores`.
 
 ## Survival check
 
-**Edit ▸ Analyse the map…** checks the whole map for a survival game. Every
+**Edit › Analyse the map…** checks the whole map for a survival game. Every
 block is counted as the export writes it — the layers of each column's
 terrain, the stone and deepslate under them, the bedrock floor, the water,
 the water and lava of the caves (a Caves layer's lava counts as lava for a
@@ -3486,7 +3486,7 @@ On a WorldPainter map of 5,888 blocks a side (4.3 billion blocks) it takes
 a few seconds, in the background. The ores are counted where the export
 lays them, block for block.
 
-![Edit ▸ Analyse the map…: the survival check's findings](images/survival-check.png)
+![Edit › Analyse the map…: the survival check's findings](images/survival-check.png)
 
 What it finds comes in three tones, as a survival player would read it:
 
@@ -3584,7 +3584,7 @@ area draws the viewport at a time; a second one says where it is.
   shown, **Space** plays and pauses instead; a field being typed in keeps
   its keys.
   The view stays denoised at half its resolution while it moves.
-- **Camera** ▸ **Position**: the eye's **Location** to the tenth of a block,
+- **Camera** › **Position**: the eye's **Location** to the tenth of a block,
   its **Turn** and **Tilt**. **Lock Camera to View** (on at first): off,
   the view moves alone and stills, keyframes and the video keep to the
   camera; **Align Camera to View** (Ctrl+Alt+Numpad 0) puts it where the
@@ -3616,7 +3616,7 @@ area draws the viewport at a time; a second one says where it is.
 - **Clouds**: their **Cover** (0: none), **Height**, **Thickness**,
   **Density**, **Size**, and how far the **Wind** has moved them; they
   shade the land.
-- **Camera** ▸ **Lens**: the **Angle** of view, the **Aperture** (0: all
+- **Camera** › **Lens**: the **Angle** of view, the **Aperture** (0: all
   sharp) and the **Focus** distance, for a depth of field. **Position**:
   the point it **looks at**, its **Turn**, **Tilt** and **Distance**, and
   **Frame the whole map**.
@@ -3732,7 +3732,7 @@ area draws the viewport at a time; a second one says where it is.
   folder go on from the first one missing.
 
 A map larger than the graphics card's buffers is drawn in part, and says
-so. With less motion (Settings ▸ Accessibility), the view stops at 64
+so. With less motion (Settings › Accessibility), the view stops at 64
 samples a pixel.
 
 ![The Render side's Still workspace: the Render Viewport with Sun and Sky, Camera and Render Output](images/render-still.png)
@@ -3741,7 +3741,7 @@ samples a pixel.
 
 A save point keeps the map as it is now under a name — "before the rivers",
 "version 2" — to come back to it, open it or compare the map with it later.
-**File ▸ Save Point…**, or **Save point…** at the top of the **Versions**
+**File › Save Point…**, or **Save point…** at the top of the **Versions**
 panel (under World in an area's list of editors), asks for its name.
 
 ![The Versions panel with three save points](images/versions-panel.png)
@@ -3786,7 +3786,7 @@ edited in another tool, see [Working on one map together](versioning.md)
 ## Autosave
 
 While the map has changes not saved, Massif keeps a copy of it: once it has
-had changes for the time set in **Settings ▸ Autosave** (5 minutes by
+had changes for the time set in **Settings › Autosave** (5 minutes by
 default), then again after each as long. The copy goes to a folder of
 Massif's own, never over your file: `Autosave`, next to `startup.log`
 (`~/Library/Logs/Massif/Autosave` on a Mac, `%LOCALAPPDATA%\Massif\Autosave`
@@ -3831,7 +3831,7 @@ removed.
 Several people can work on one map, and a part of a map can go through another tool and come back:
 
 - **Save points are versions.** Each save point knows the one it was made from and who made it (see [Save points](#save-points)); the **Versions** panel draws them as a timeline, with the map's line and a lane for each branch.
-- **A region for someone else**: **File ▸ Export Region…** writes a part of the map as a heightmap and masks (or as a map of its own), to work on in another tool or by someone else; **File ▸ Merge Massif Map…** brings the work done on a copy or a region of this map back, reviewed on the map before anything changes.
+- **A region for someone else**: **File › Export Region…** writes a part of the map as a heightmap and masks (or as a map of its own), to work on in another tool or by someone else; **File › Merge Massif Map…** brings the work done on a copy or a region of this map back, reviewed on the map before anything changes.
 - **Contributions**: a contributor works on a copy and sends their changes back as a small `.massifpatch` file; the owner sees on the map what each contribution changes, accepts or rejects it area by area, settles the places where both changed the same land, and applies it as one step to undo and a new version.
 - **A zone through another tool**: Export Region with **Review it when it comes back** writes a `zone.json` beside the images; editing them in World Machine or Gaea and importing them back (**Import a contribution…** in the Versions panel) reviews them as a contribution.
 - **A shared folder** (Dropbox, a network drive) can hold the versions for everyone.
@@ -3842,7 +3842,7 @@ All of it is in [Working on one map together](versioning.md) (beta).
 
 ## Scripting
 
-**File ▸ Run Script…** runs a script on the open map, and `massif-cli script` runs one from the command line. Massif runs three kinds of text:
+**File › Run Script…** runs a script on the open map, and `massif-cli script` runs one from the command line. Massif runs three kinds of text:
 
 - **WorldPainter's JavaScript scripts** (`.js`), as they are: the `wp` API, its arguments and parameters, the script's descriptor. Scripts written for WorldPainter run unchanged, in a modern JavaScript engine; anything Massif cannot do yet stops the script with its line, never silently.
 - **Massif's own API, in Lua** (`.lua`): reads and writes rectangles of columns at once (heights, water, terrains, biomes, layers, annotations, tree sizes, the selection), paints masks from images, runs the Whole map passes, opens, makes, saves and exports maps.
@@ -3854,7 +3854,7 @@ The dialog of Run Script… shows the script's parameters (from its descriptor),
 - [MassifScript](massifscript.md): the language, the editor, Copy for AI, and [the reference of every node](massifscript-reference.md).
 - An **MCP server** for MassifScript, so that an AI assistant could build and change graphs in Massif directly, is planned but not shipped: today, Copy for AI and pasting the answer back is the way.
 
-![File ▸ Run Script…: a Lua script's parameter and its output after a run](images/run-script.png)
+![File › Run Script…: a Lua script's parameter and its output after a run](images/run-script.png)
 
 ## Command line
 
@@ -3920,8 +3920,8 @@ their own:
   sent (no gliding on, no coasting, no easing), the home screen's ridges and
   the cards of tools and brushes stay still, switches flip at once (the
   interface's size is in Appearance). On macOS
-  the first two follow the system by default (System Settings ▸
-  Accessibility ▸ Display: Increase contrast, Reduce motion), and can be set
+  the first two follow the system by default (System Settings ›
+  Accessibility › Display: Increase contrast, Reduce motion), and can be set
   off or on whatever it says.
 - **Typeface**: what the interface is set in — the system's own (SF Pro on
   macOS, Segoe UI on Windows), or one of four built into Massif: **Inter**,
@@ -4067,14 +4067,14 @@ their own:
   left is applied when the button is let go. Turned off again, the wheel
   brings the brush back within 4,096.
 
-![Settings ▸ Graphics: the Low · Medium · High presets above the 3D views' settings](images/settings-graphics.png)
+![Settings › Graphics: the Low · Medium · High presets above the 3D views' settings](images/settings-graphics.png)
 
 ## Controls
 
 Massif follows WorldPainter's defaults. These are the keys out of the box;
-**Settings ▸ Keyboard** changes any of them.
+**Settings › Keyboard** changes any of them.
 
-![Settings ▸ Keyboard: the shortcuts in groups that fold, and the search](images/settings-keyboard.png)
+![Settings › Keyboard: the shortcuts in groups that fold, and the search](images/settings-keyboard.png)
 
 ### Your own shortcuts
 
@@ -4084,9 +4084,9 @@ To change **Save**, click its **⌘S** shortcut (**Ctrl+S** on Windows and Linux
 
 [![Keyboard settings with WorldPainter selected under Start from. Redo shows ⌘Y first.](assets/workspaces/keyboard-worldpainter.webp)](assets/workspaces/keyboard-worldpainter.webp)
 
-Select **WorldPainter** under **Start from** to use its bindings: on macOS, the Massif preset lists **⇧⌘Z** first for **General ▸ Redo**, the WorldPainter preset **⌘Y**.
+Select **WorldPainter** under **Start from** to use its bindings: on macOS, the Massif preset lists **⇧⌘Z** first for **General › Redo**, the WorldPainter preset **⌘Y**.
 
-Settings ▸ Keyboard lists every shortcut in groups — the tools as the
+Settings › Keyboard lists every shortcut in groups — the tools as the
 Tools panel groups them (Sculpt terrain, Paint, Select, Decor, Water,
 Underground, Levels, Navigate), 3D Sculpt, then General, Map, Brushes,
 3D view, Player — laid in as many columns as the window has room for.
@@ -4132,7 +4132,7 @@ Underground, Levels, Navigate), 3D Sculpt, then General, Map, Brushes,
 | Alt + scroll | Turn the brush, as in WorldPainter, 5° a notch (Shift: 1°); ⌘ + scroll too on a Mac, Ctrl + Shift + scroll on Windows and Linux |
 | Ctrl + scroll, pinch | Zoom the map |
 | Middle button, Space + drag | Move the map |
-| Home, View ▸ Fit the whole map, the button by the zoom | The whole map in view (a map opened is framed so by itself) |
+| Home, View › Fit the whole map, the button by the zoom | The whole map in view (a map opened is framed so by itself) |
 | `−` `+` (`=` too) | Brush size, a tenth at a time, the same steps either way (Shift: one block) |
 | `1` … `9`, `0` | Intensity 10 % … 100 % |
 | `[` `]` | Turn the brush |
@@ -4191,7 +4191,7 @@ The map and the 3D view are made to follow the hand:
   Retina screen, zooming the map went from 32 ms of work a frame to 6, and
   moving it from 12 to 2.
 
-**Settings ▸ Developer** shows frames a second, the time of each frame and
+**Settings › Developer** shows frames a second, the time of each frame and
 of its work, live.
 
 ## New versions
@@ -4209,7 +4209,7 @@ release's notes: what is new in every version since yours. **Open the
 release page** opens it in your browser, to download the new version and
 install it as you did this one; Massif never downloads or installs anything
 itself. **Skip this version** stops telling of that one (a newer one is
-told of again), and **Later** keeps the pill. **Settings ▸ Updates** turns
+told of again), and **Later** keeps the pill. **Settings › Updates** turns
 the check off, or tells of a skipped version again.
 
 ## In the Finder and Explorer
@@ -4220,7 +4220,7 @@ WorldPainter's fork does for `.world` files.
 
 - **macOS**: the Quick Look extension that comes with the app
   (`tools/macos`) draws it, in the Finder and in Quick Look. A double-click
-  on a `.massif` opens it in Massif; Open With ▸ Massif imports a
+  on a `.massif` opens it in Massif; Open With › Massif imports a
   WorldPainter `.world`.
 - **Windows**: `MassifThumbnails.dll`, next to `Massif.exe`
   (`crates/massif-thumbnails`), draws it in Explorer. Massif registers it
@@ -4232,13 +4232,13 @@ Maps saved before this have no picture until they are saved again.
 
 ## Reporting a problem
 
-**Help ▸ Report a Problem…** makes one `.zip` file to send us when Massif
+**Help › Report a Problem…** makes one `.zip` file to send us when Massif
 crashes or is slow: in `#bug-reports` on [Massif's Discord](https://discord.gg/2dP7xJb655), or with
 an [issue on GitHub](https://github.com/M-U-C-K-A/Massif/issues). Nothing is
 sent from Massif: you save the file where you like and send it yourself. The
 dialog links to both. It holds:
 
-![Help ▸ Report a Problem…: what it attaches](images/report-problem.png)
+![Help › Report a Problem…: what it attaches](images/report-problem.png)
 
 - `report.txt`: what happened, in your words if you write them; Massif's
   version and the commit it was built from; the system, the processor and
@@ -4266,11 +4266,11 @@ files of a performance recording (see below).
 
 ## Recording performance
 
-When Massif stutters, **Help ▸ Record Performance…** (also **Record…** in
-**Settings ▸ Developer**) records it for us. **Start recording**, then use
+When Massif stutters, **Help › Record Performance…** (also **Record…** in
+**Settings › Developer**) records it for us. **Start recording**, then use
 Massif as when it slows down: move the map, sculpt, paint, open the views
 that stutter. A red dot and the time recorded show at the right of the top
-bar; click it, or **Help ▸ Stop Recording Performance**, to stop. The
+bar; click it, or **Help › Stop Recording Performance**, to stop. The
 recording is saved on your desktop as `Massif performance <date>.zip`, shown
 in the Finder (the Explorer on Windows), to send in `#bug-reports`. It stops
 by itself after ten minutes, and costs too little to be felt while it runs.
@@ -4321,7 +4321,7 @@ sending anything anywhere:
 
 The log of the start before is kept beside it as `startup.previous.log`, so
 starting again after a start that hung does not lose it. If Massif starts
-again, **Help ▸ Report a Problem…** puts both in one file to send, with the
+again, **Help › Report a Problem…** puts both in one file to send, with the
 computer and the graphics card (see above); otherwise send the two logs:
 the last line says where Massif stopped.
 

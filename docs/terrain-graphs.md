@@ -358,7 +358,7 @@ rivers) keep the whole run's result, smoothly enlarged.
 
 ### Bake
 
-Right-click a node ▸ **Bake** makes its result once, over the whole map at
+Right-click a node › **Bake** makes its result once, over the whole map at
 up to 4096 samples a side, in the background, and keeps it in a file
 beside the map (`Massif baked/<node>-<hash>.mbake`, compressed floats);
 a **Baked** node reading that file then takes the node's place in
@@ -798,7 +798,7 @@ another side stops it too.
   only zoomed in. The legend at the picture's foot says what was
   computed: the samples a side, the samples shown, and the simulations'
   own when they are coarser, for example **16K, shown at 8K · simulations
-  8K, refined**. Settings ▸ Experimental ▸ Larger terrain graphs lets the
+  8K, refined**. Settings › Experimental › Larger terrain graphs lets the
   terrain be up to 131,072 blocks a side rather than 32,768, for Apply,
   which makes it window by window at a sample a block; the viewer stays
   at 32K at most. How a terrain gets a resolution finer than a sample a block is in
@@ -814,7 +814,7 @@ another side stops it too.
   undone (see [Apply](#live-and-apply)); the arrow beside it holds the
   other ways to write the terrain.
 
-The viewer opens in **3D**, under the sky. A map made from a template, or a sample of the home screen, is seen as its template is best seen: its sun, clouds, haze and sea. With the Map Output viewed, the 3D view shows the map's whole result: its relief and colours, the water of its rivers and lakes (the Water input), and its layers of rock over the ground (floating islands, overhangs), as the map will have them. The arrow beside **Apply to map** holds **Keep the map's ground**, which writes what the graph digs and raises into levels of their own, the map's ground staying as it was (they can be hidden or deleted in the Levels panel), and **Height map: Save…**, which saves the terrain at a block a sample as a 16-bit PNG height map, black the world's lowest Y and white its highest, without writing it into the map. The camera button at the foot of the view saves it as a PNG with no dialog: in 2D the picture at the resolution it was made, in 3D the view rendered at full quality (1920 × 1080), into Pictures/Massif as *map · node viewed · date time.png* (Settings ▸ Export ▸ **Quick exports** picks another folder, or asks every time); a message that goes by itself says so, and shows the file in Finder.
+The viewer opens in **3D**, under the sky. A map made from a template, or a sample of the home screen, is seen as its template is best seen: its sun, clouds, haze and sea. With the Map Output viewed, the 3D view shows the map's whole result: its relief and colours, the water of its rivers and lakes (the Water input), and its layers of rock over the ground (floating islands, overhangs), as the map will have them. The arrow beside **Apply to map** holds **Keep the map's ground**, which writes what the graph digs and raises into levels of their own, the map's ground staying as it was (they can be hidden or deleted in the Levels panel), and **Height map: Save…**, which saves the terrain at a block a sample as a 16-bit PNG height map, black the world's lowest Y and white its highest, without writing it into the map. The camera button at the foot of the view saves it as a PNG with no dialog: in 2D the picture at the resolution it was made, in 3D the view rendered at full quality (1920 × 1080), into Pictures/Massif as *map · node viewed · date time.png* (Settings › Export › **Quick exports** picks another folder, or asks every time); a message that goes by itself says so, and shows the file in Finder.
 
 In **3D**, the viewer draws the generator's output under a sky with soft light, clouds, the sea at the world's sea level and the sides of the terrain, with a camera you turn, move and zoom freely. Its bar at the foot opens the render settings (sun, clouds, haze, exposure), turns the clouds and the sea on and off, frames the relief and saves the view as an image. The **Dark** background shows a plain dark backdrop in place of the sky.
 

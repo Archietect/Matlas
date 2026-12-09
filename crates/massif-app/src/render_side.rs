@@ -1331,7 +1331,7 @@ impl RenderSide {
             }
             self.last = Some(shown);
             let moving = now < self.moving_until;
-            // With less motion (Settings ▸ Accessibility), the image settles
+            // With less motion (Settings › Accessibility), the image settles
             // sooner and stops there.
             // Denoised as the samples come (the samples kept as they are);
             // turned on or off, the image made from them again.

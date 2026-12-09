@@ -1,4 +1,4 @@
-//! Maps wider than 65,536 blocks (Settings ▸ Experimental ▸ Larger maps):
+//! Maps wider than 65,536 blocks (Settings › Experimental › Larger maps):
 //! a sparse map with tiles only at its corners and middle, as wide as
 //! the largest a new map may be, goes through the app as a real one does
 //! (shown in the map and 3D views, saved, opened, exported in part)

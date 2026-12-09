@@ -1,7 +1,7 @@
 //! Accessibility: what the system's own settings ask for, and how Massif
-//! follows them (Settings ▸ Accessibility).
+//! follows them (Settings › Accessibility).
 //!
-//! On macOS, System Settings ▸ Accessibility ▸ Display has "Increase
+//! On macOS, System Settings › Accessibility › Display has "Increase
 //! contrast" and "Reduce motion": Massif reads them, and follows them unless
 //! told otherwise. Elsewhere, "System" is the same as off.
 

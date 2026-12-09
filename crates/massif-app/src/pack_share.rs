@@ -477,7 +477,7 @@ pub fn library_ui(ui: &mut Ui, library: &mut PackLibrary, needle: &str, tools: &
         });
     });
     if library.packs.is_empty() {
-        ui.add(egui::Label::new(RichText::new(tr!("Packs others share are .massifpack files: import one here, from File ▸ Import Pack…, or drop it on the window. File ▸ Export Pack… makes one of the map's layers.")).size(11.5).color(pal.weak)).wrap());
+        ui.add(egui::Label::new(RichText::new(tr!("Packs others share are .massifpack files: import one here, from File › Import Pack…, or drop it on the window. File › Export Pack… makes one of the map's layers.")).size(11.5).color(pal.weak)).wrap());
         return None;
     }
     let mut picked = None;

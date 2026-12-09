@@ -143,17 +143,17 @@ and architecture packs are not listed in 1.4 at all.
 
 | Kind | Category | What it holds | Where it is used |
 |---|---|---|---|
-| `village-pack` | Village Packs (*1.5*) | The composition and behaviour of villages | World ▸ Village tool |
-| `architecture-pack` | Architecture Packs (*1.5*) | Rules for procedural buildings, in Luau | World ▸ Building tool |
-| `structure` | Structures | Schematics to place as they are | World ▸ Structures |
-| `brush-pack` | Brushes | Greyscale images to paint and sculpt with | World ▸ brushes, a group per package |
-| `tree-pack` | Trees | Object layers of trees, as a `.massifpack` | World ▸ Packs panel |
-| `material-pack` | Materials | Terrains, mixes and ground covers, as a `.massifpack` | World ▸ Packs panel |
-| `preset` | Presets | Grounds of the Pattern tool | World ▸ Pattern tool's presets, a group per package |
-| `graph-template` | Node graphs | Terrain graphs to start from, composite nodes | Terrain ▸ Library (*From the Workshop*), Node Library ▸ Custom nodes |
+| `village-pack` | Village Packs (*1.5*) | The composition and behaviour of villages | World › Village tool |
+| `architecture-pack` | Architecture Packs (*1.5*) | Rules for procedural buildings, in Luau | World › Building tool |
+| `structure` | Structures | Schematics to place as they are | World › Structures |
+| `brush-pack` | Brushes | Greyscale images to paint and sculpt with | World › brushes, a group per package |
+| `tree-pack` | Trees | Object layers of trees, as a `.massifpack` | World › Packs panel |
+| `material-pack` | Materials | Terrains, mixes and ground covers, as a `.massifpack` | World › Packs panel |
+| `preset` | Presets | Grounds of the Pattern tool | World › Pattern tool's presets, a group per package |
+| `graph-template` | Node graphs | Terrain graphs to start from, composite nodes | Terrain › Library (*From the Workshop*), Node Library › Custom nodes |
 | `shader` | Shaders (*later*) | Shaders of the Render side | Render |
 | `extension` | Extensions | Luau code that adds export steps (nodes and tools later) | Where it registers them |
-| `map` | Maps | A complete `.massif` map | Its page ▸ Open the map |
+| `map` | Maps | A complete `.massif` map | Its page › Open the map |
 
 In 1.4 everything installed is used at once: brushes, trees, materials,
 Pattern presets and composite nodes are read by their tools; whole graphs are
@@ -201,7 +201,7 @@ package as a group of the brushes panel named after it.
 
 ### tree-pack and material-pack
 
-One `.massifpack` file, as Packs ▸ Share makes it, at `pack.massifpack`: its
+One `.massifpack` file, as Packs › Share makes it, at `pack.massifpack`: its
 object layers of trees for a tree pack, its terrains, mixes and ground covers
 for a material pack. It is read with the same checks as a pack imported by
 hand, and shows in the Packs panel.
@@ -284,7 +284,7 @@ them until then. [Scripting](scripting.md#extensions) describes the API.
 "cover": { "show": "main.luau", "facts": ["Export hook", "Eighths of a block"] }
 ```
 
-The user switches each installed extension on or off in **Settings ▸
+The user switches each installed extension on or off in **Settings ›
 Extensions**; an extension that fails stops the export, saying which.
 The official **Water Levels** extension (`massif.water-levels`) is the
 example to start from.

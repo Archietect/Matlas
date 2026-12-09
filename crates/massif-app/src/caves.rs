@@ -1,5 +1,5 @@
 //! Caves in the app: the settings of the Caves and Biome by height tools, and
-//! Edit ▸ Caves… — a cave layer painted over the whole map or its selection
+//! Edit › Caves… — a cave layer painted over the whole map or its selection
 //! in one step to undo, with a picture of its caves (a plan at a height
 //! picked, and a cut through the land) made on another thread before
 //! anything is applied (see `massif_core::caves`).
@@ -350,7 +350,7 @@ struct Pictures {
     cut: TextureHandle,
 }
 
-/// Edit ▸ Caves…: a cave layer, new or the map's, painted over the whole
+/// Edit › Caves…: a cave layer, new or the map's, painted over the whole
 /// map or its selection.
 pub struct CaveForm {
     /// The layer: one of the map's by number, or `None` for a new one.

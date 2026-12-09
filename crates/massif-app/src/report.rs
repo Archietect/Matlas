@@ -1,4 +1,4 @@
-//! A report of a problem, made in one click (Help ▸ Report a Problem…): one
+//! A report of a problem, made in one click (Help › Report a Problem…): one
 //! `.zip` the user saves where they like and sends themself, with what the
 //! start wrote (`startup.log`, the one before, `graphics.txt`), the
 //! computer and its graphics card, the settings that change how Massif

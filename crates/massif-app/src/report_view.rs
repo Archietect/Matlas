@@ -1,4 +1,4 @@
-//! The dialog of a problem report (Help ▸ Report a Problem…, see `report`):
+//! The dialog of a problem report (Help › Report a Problem…, see `report`):
 //! what happened in the user's words, a performance recording to make, the
 //! map to put in or not, and every file that goes in, each to look at as it
 //! will be written, before the zip is saved. And the pill that says a

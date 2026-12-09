@@ -1,4 +1,4 @@
-//! Edit ▸ Whole map: the graph's filters run over the whole map — erosion,
+//! Edit › Whole map: the graph's filters run over the whole map — erosion,
 //! thermal erosion, smoothing, terraces, lakes, rivers… — each in a dialog
 //! with its settings and the map before and after, then in the background
 //! as one step to undo.

@@ -333,7 +333,7 @@ fn foot_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette, three_d
             if three_d && ui.button(icon(Icon::Focus)).on_hover_text(t!("Frame the relief")).clicked() {
                 p.view3d.camera = Default::default();
             }
-            // Saved at once, under a name of its own (Settings ▸ Export ▸
+            // Saved at once, under a name of its own (Settings › Export ›
             // Quick exports), said by a message that goes by itself.
             let [w, h] = IMAGE_SIZE;
             let tip = if three_d { t!("Save the view as an image, at full quality ({w} × {h})", w = w, h = h) } else { t!("Save the picture as an image, at the resolution it was made").to_owned() };
@@ -516,7 +516,7 @@ fn legend(_ui: &Ui, painter: &egui::Painter, pic: Rect, picture: &super::eval::P
 /// side; past 8K made by regions and shown at 8K.
 pub const RESOLUTIONS: [u32; 7] = [0, 1024, 2048, 4096, 8192, 16384, 32768];
 
-/// Terrain graphs may be larger in this window (Settings ▸ Experimental ▸
+/// Terrain graphs may be larger in this window (Settings › Experimental ›
 /// Larger terrain graphs, set by the app every frame): terrains up to
 /// 131,072 blocks a side, which Apply makes window by window. The viewer
 /// stays at 32K at most.

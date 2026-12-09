@@ -17,7 +17,7 @@ Diese Anleitung geht die App Bereich für Bereich durch, je eine Seite, in der R
 - [Jeder Knoten des Geländegenerator](terrain-nodes.md).
 - [Wie Massif innen funktioniert](internals.md).
 
-In der App enthält **Hilfe ▸ Massif-Hilfe** (F1) dieselbe Anleitung in Kurzform, mit Suche.
+In der App enthält **Hilfe › Massif-Hilfe** (F1) dieselbe Anleitung in Kurzform, mit Suche.
 
 Ein Hinweis zu den Bildern: Sie werden von der App selbst gerendert (siehe `doc_captures_tests.rs`), im dunklen Thema. Zeilen, die noch mit **📷 Screenshot** markiert sind, nennen ein Bild, das noch nicht aufgenommen wurde, und wo in der App es aufzunehmen ist.
 
@@ -28,10 +28,10 @@ Ein Hinweis zu den Bildern: Sie werden von der App selbst gerendert (siehe `doc_
 Builds für Windows, macOS (Apple Silicon und Intel) und Linux findest du auf der [Release-Seite](https://github.com/M-U-C-K-A/Massif/releases). Lade den für dein System herunter und entpacke ihn.
 
 - **macOS**: Verschiebe **Massif.app** in den Ordner Programme. Die Builds sind nicht signiert: Klicke beim ersten Mal mit der rechten Maustaste auf Massif.app und wähle **Öffnen** (oder führe `xattr -dr com.apple.quarantine Massif.app` im Terminal aus).
-- **Windows**: Starte `Massif.exe`. Wenn SmartScreen nachfragt, wähle **Weitere Informationen ▸ Trotzdem ausführen**. Massif braucht kein Installationsprogramm; beim ersten Start registriert es seine Dateisymbole für deinen Benutzer (siehe [Im Finder und im Explorer](#in-the-finder-and-explorer)).
+- **Windows**: Starte `Massif.exe`. Wenn SmartScreen nachfragt, wähle **Weitere Informationen › Trotzdem ausführen**. Massif braucht kein Installationsprogramm; beim ersten Start registriert es seine Dateisymbole für deinen Benutzer (siehe [Im Finder und im Explorer](#in-the-finder-and-explorer)).
 - **Linux**: Starte die Datei `massif` aus dem Archiv.
 
-Massif liest seine Blöcke, Texturen und Bauwerke aus **deinem eigenen Minecraft Java**: Die Installation des Launchers wird von selbst gefunden. Nichts von Minecraft wird mit Massif ausgeliefert. Ohne das Spiel funktioniert Massif trotzdem, mit einfarbigen Flächen statt Texturen; du kannst es unter **Datei ▸ Spiel und Mods…** auf eine Client-JAR verweisen (siehe [Mods und Ressourcenpakete](#mods-and-resource-packs)).
+Massif liest seine Blöcke, Texturen und Bauwerke aus **deinem eigenen Minecraft Java**: Die Installation des Launchers wird von selbst gefunden. Nichts von Minecraft wird mit Massif ausgeliefert. Ohne das Spiel funktioniert Massif trotzdem, mit einfarbigen Flächen statt Texturen; du kannst es unter **Datei › Spiel und Mods…** auf eine Client-JAR verweisen (siehe [Mods und Ressourcenpakete](#mods-and-resource-packs)).
 
 Massif sagt dir, wenn eine neue Version erschienen ist, höchstens einmal am Tag (siehe [Neue Versionen](#new-versions)); es lädt oder installiert selbst nie etwas.
 
@@ -44,10 +44,10 @@ Massif sagt dir, wenn eine neue Version erschienen ist, höchstens einmal am Tag
 3. Die Karte öffnet sich auf der Seite **Welt**. Wähle **Anheben / Absenken** im Panel **Werkzeuge** und male auf der Karte: Die linke Taste hebt den Boden an, die rechte senkt ihn ab. Das Mausrad ändert die Pinselgröße.
 4. Wähle **Gelände malen**, such dir ein Gelände im Panel **Gelände** aus und male es auf. **Bodenbewuchs** und **Objekte** lassen Gras, Blumen und Bäume dort wachsen, wo du sie malst.
 5. Sieh es dir in der **3D-Ansicht** an (ziehen zum Drehen, scrollen zum Heranfahren, WASD zum Fliegen).
-6. **Datei ▸ Sichern** (⌘S, Ctrl+S unter Windows und Linux) speichert sie als `.massif`-Datei.
-7. **Datei ▸ Nach Minecraft exportieren…** (⌘E) schreibt sie in deinen Minecraft-Ordner „saves“. Öffne Minecraft, und die Welt steht in der Einzelspielerliste.
+6. **Datei › Sichern** (⌘S, Ctrl+S unter Windows und Linux) speichert sie als `.massif`-Datei.
+7. **Datei › Nach Minecraft exportieren…** (⌘E) schreibt sie in deinen Minecraft-Ordner „saves“. Öffne Minecraft, und die Welt steht in der Einzelspielerliste.
 
-Eine kurze Tour zeigt das Fenster, wenn zum ersten Mal eine Karte offen ist; **Hilfe ▸ Tour starten** zeigt sie erneut.
+Eine kurze Tour zeigt das Fenster, wenn zum ersten Mal eine Karte offen ist; **Hilfe › Tour starten** zeigt sie erneut.
 
 ![Eine neue Hügel-Karte im Arbeitsbereich Layout der Seite Welt, mit Anheben / Absenken in der Hand](images/first-map.png)
 
@@ -57,13 +57,13 @@ Unter den Einstiegen erstellt **Beispiele** eine von drei kleinen Karten (768 Bl
 
 ### Wie es weitergeht {#where-to-go-next}
 
-- Von WorldPainter kommend: [wo jedes seiner Werkzeuge ist](coming-from-worldpainter.md), und **Hilfe ▸ Wo sind meine WorldPainter-Werkzeuge?** in der App.
+- Von WorldPainter kommend: [wo jedes seiner Werkzeuge ist](coming-from-worldpainter.md), und **Hilfe › Wo sind meine WorldPainter-Werkzeuge?** in der App.
 - Eine Welt hereinholen: eine WorldPainter-`.world`, eine Minecraft-Welt, eine Höhenkarte oder einen realen Ort ([Importieren](#importing)).
 - Eine Landschaft aus Knoten bauen: [der Geländegenerator](terrain-graphs.md).
 
 ## Der Startbildschirm {#the-home-screen}
 
-Massif öffnet sich auf seinem Startbildschirm, **Was willst du bauen?**. **Hilfe ▸ Startbildschirm** oder ⌘N (Datei ▸ Neue Welt…) führt von einer Karte dorthin zurück, mit **Zurück zu** *der Karte* (Esc) für den Rückweg.
+Massif öffnet sich auf seinem Startbildschirm, **Was willst du bauen?**. **Hilfe › Startbildschirm** oder ⌘N (Datei › Neue Welt…) führt von einer Karte dorthin zurück, mit **Zurück zu** *der Karte* (Esc) für den Rückweg.
 
 Links stehen die Einstiege:
 
@@ -82,7 +82,7 @@ Eine `.massif`, eine `.world` oder eine Höhenkarte, die auf das Fenster gezogen
 Die Einstellungen einer neuen Karte stehen neben einer Vorschau der ganzen Karte, so hoch wie sie selbst (das Kreuz markiert ihre Mitte), die sich bei jeder Änderung neu zeichnet:
 
 - **Benenne deine Karte**.
-- **Größe**: Breite × Tiefe in Blöcken, in ganzen Kacheln zu 128 Blöcken, bis 65.536 (262.144 mit **Einstellungen ▸ Experimentell ▸ Größere Karten**, siehe [Einstellungen](#settings)). Gib eine beliebige Zahl ein: Bei Enter oder beim Verlassen des Feldes wird sie zum nächsten Vielfachen, und ein Hinweis sagt es (aus 5000 wird 4.992). Die Kette zwischen den beiden koppelt sie für eine quadratische Karte; klicke darauf, um sie zu trennen. Die Zeile darunter sagt, wie lange man braucht, um die Karte zu Fuß zu durchqueren.
+- **Größe**: Breite × Tiefe in Blöcken, in ganzen Kacheln zu 128 Blöcken, bis 65.536 (262.144 mit **Einstellungen › Experimentell › Größere Karten**, siehe [Einstellungen](#settings)). Gib eine beliebige Zahl ein: Bei Enter oder beim Verlassen des Feldes wird sie zum nächsten Vielfachen, und ein Hinweis sagt es (aus 5000 wird 4.992). Die Kette zwischen den beiden koppelt sie für eine quadratische Karte; klicke darauf, um sie zu trennen. Die Zeile darunter sagt, wie lange man braucht, um die Karte zu Fuß zu durchqueren.
 - **Höhe**: die von Minecraft selbst (Y −64 bis 320) oder höher, in ganzen Abschnitten zu 16 Blöcken, bis Y 2.032 und hinab bis −2.032 (höhere Welten bekommen ein Datenpaket, das der Export schreibt).
 - **Gelände**: eine Landform (**Flach**, **Flachland**, **Hügel**, **Berge**, **Inseln**) mit ihrer **Relief**-Höhe, der Größe der **Formen** und der Höhe des **Bodens**, oder eine Vorlage **Vom Geländegenerator** (Alpenkette, Kontinente, Archipel…), deren Karte sich dann auf der Seite Gelände mit ihren Knoten öffnet.
 - **Automatische Oberfläche** (Gras, Sand, Fels und Schnee nach Höhe und Hangneigung) oder ein einziges Gelände für den ganzen Boden.
@@ -103,7 +103,7 @@ Exportieren. Jeder Schritt dunkelt das Fenster ab, bis auf den Teil, um den es
 geht, und sagt ein paar Worte daneben. **Weiter** und **Zurück** (oder die
 Pfeiltasten) führen durch sie; **Tour überspringen** oder Esc beendet sie bei
 jedem Schritt. Ist **Nicht mehr anzeigen** angehakt, wie es anfangs ist, kommt
-sie nicht von selbst wieder; **Hilfe ▸ Tour starten** zeigt sie erneut (über
+sie nicht von selbst wieder; **Hilfe › Tour starten** zeigt sie erneut (über
 einem Beispiel, vom Startbildschirm aus). Massif zeigt sonst keine Tipps oder
 Pop-ups. Mit Bewegung reduzieren springt das Licht von einem Teil zum nächsten,
 statt zu gleiten.
@@ -113,13 +113,13 @@ den Arbeitsbereich WorldPainter (die Karte groß in der Mitte, die Werkzeuge
 links, Gelände, Ebenen und Pinsel rechts), setzt die Tastenkürzel von
 WorldPainter und zeigt stattdessen eine eigene Tour, acht Schritte von dort, wo
 WorldPainter jedes Ding hatte, dorthin, wo Massif es hat, dann was Massif
-hinzufügt. **Nein** behält das Layout von Massif und die Tour oben. **Hilfe ▸
+hinzufügt. **Nein** behält das Layout von Massif und die Tour oben. **Hilfe ›
 Wo sind meine WorldPainter-Werkzeuge?** zeigt diese Tour erneut. [Von
 WorldPainter kommend](coming-from-worldpainter.md) enthält die ganze Tabelle.
 
 ### Der Hintergrund des Startbildschirms {#the-home-screens-background}
 
-Dahinter liegt der Hintergrund, der unter **Einstellungen ▸ Darstellung ▸ Hintergrund des Startbildschirms** gewählt ist, einer von vier Stilen:
+Dahinter liegt der Hintergrund, der unter **Einstellungen › Darstellung › Hintergrund des Startbildschirms** gewählt ist, einer von vier Stilen:
 
 - **Grate**, der Standard: Bergketten aus der Ferne gesehen, eine vor der anderen, unter einem Schein der Akzentfarbe tief rechts, aus geditherten Punkten gemacht. Die Ketten treiben und atmen; der Schein pulsiert. **Palette** färbt den Schein und die Kämme (standardmäßig **Thema**, die Akzentfarbe; **Glut**, **Gletscher**, **Dämmerung**, **Wald**), **Höhe** legt fest, wie hoch die Ketten aufragen (60 bis 140 %), **Glühen** wie stark der Schein ist (0 bis 150 %) und **Bergketten** wie viele es sind (3 bis 8).
 - **Wellen**: sanfte Farbbänder, die vom unteren Rand aufsteigen und ineinander verschmelzen. **Palette** (**Thema**, **Flamingo**, der Standard, **Lagune**, **Glut**, **Gletscher**, **Tinte**), **Maßstab**, **Verschmelzen**, **Tempo** und **Richtung**.
@@ -128,7 +128,7 @@ Dahinter liegt der Hintergrund, der unter **Einstellungen ▸ Darstellung ▸ Hi
 
 Die Schrift darüber bleibt immer lesbar: Unter dem Text werden die Farben zur Farbe der Seite hin gedämpft, und über Wellen, Pixel und Prisma stehen die Einstellungen der neuen Karte auf einer festen Fläche. Im hellen Thema werden die Farben zu Pastelltönen; im hohen Kontrast zu ruhigen Grautönen. Der Hintergrund bewegt sich mit höchstens 12 Bildern pro Sekunde, und nur, solange der Startbildschirm vorne ist; mit ausgeschaltetem **Hintergrund animieren** oder mit Bewegung reduzieren steht er still.
 
-![Einstellungen ▸ Darstellung: der Abschnitt Hintergrund des Startbildschirms mit gewählten Wellen und seinem Live-Bild](images/settings-appearance.png)
+![Einstellungen › Darstellung: der Abschnitt Hintergrund des Startbildschirms mit gewählten Wellen und seinem Live-Bild](images/settings-appearance.png)
 
 ## Das Fenster {#the-window}
 
@@ -142,7 +142,7 @@ Das Fenster von Massif hat drei **Seiten**, oben links umgeschaltet, jede mit ih
 
 Der Kreis markiert den Pinselabdruck. Das Diorama rechts zeigt das Dorf im Blockmaßstab. [In voller Größe ansehen](assets/workspaces/map-editor.webp).
 
-**Einstellungen ▸ Darstellung ▸ Größe der Oberfläche**, unter Kompaktmodus,
+**Einstellungen › Darstellung › Größe der Oberfläche**, unter Kompaktmodus,
 macht die ganze Oberfläche kleiner oder größer, Text und Bedienelemente
 gleichermaßen: 90, 100, 110, 125 oder 150 %. **⌘+** (⌘= auf einer
 QWERTY-Tastatur, oder das + des Ziffernblocks) und **⌘−** (Ctrl unter Windows
@@ -153,12 +153,12 @@ Windows-Taste einer PC-Tastatur, deren Ctrl als ⌘ wirkt. Während die Tasten s
 Standard); gedrückt gehalten, halten sie bei 50 % und 300 % an. Die Größe
 bleibt für den nächsten Start von Massif erhalten.
 
-**Einstellungen ▸ Darstellung ▸ Kompaktmodus**, die erste Einstellung der Seite,
-oder **Ansicht ▸ Kompaktmodus** legt den oberen Teil des Fensters für kleine Bildschirme in eine Zeile: Neu, Öffnen, Sichern und Exportieren, die Seiten, die Arbeitsbereiche (seitlich gescrollt, wenn das Fenster schmal ist), dann der Titel der Karte als Menü (Weltinformationen, Sicherungspunkt, Versionen, Sichern unter) und Versionen. Die Lieblingswerkzeuge wandern aus der Leiste ins Panel Werkzeuge, Rückgängig und Wiederholen ins Menü Bearbeiten und auf ⌘Z, und der Hinweis zum Maximieren und Verschieben von Bereichen wandert in den Tooltip der Arbeitsbereiche. Auch die Abstände zwischen den Panels werden schmaler.
+**Einstellungen › Darstellung › Kompaktmodus**, die erste Einstellung der Seite,
+oder **Ansicht › Kompaktmodus** legt den oberen Teil des Fensters für kleine Bildschirme in eine Zeile: Neu, Öffnen, Sichern und Exportieren, die Seiten, die Arbeitsbereiche (seitlich gescrollt, wenn das Fenster schmal ist), dann der Titel der Karte als Menü (Weltinformationen, Sicherungspunkt, Versionen, Sichern unter) und Versionen. Die Lieblingswerkzeuge wandern aus der Leiste ins Panel Werkzeuge, Rückgängig und Wiederholen ins Menü Bearbeiten und auf ⌘Z, und der Hinweis zum Maximieren und Verschieben von Bereichen wandert in den Tooltip der Arbeitsbereiche. Auch die Abstände zwischen den Panels werden schmaler.
 
 ### Arbeitsbereiche {#workspaces}
 
-Arbeitsbereiche sind die Reiter oben: Anordnungen von Panels. **+** dupliziert den vorderen; ein Rechtsklick auf einen Reiter **setzt** ihn **zurück** (wie er ausgeliefert wurde, eine Kopie auf das, wovon sie kopiert wurde), dupliziert, benennt oder löscht ihn. **Ansicht ▸ Arbeitsbereiche zurücksetzen** setzt alle in den Auslieferungszustand zurück. Das Layout wird gesichert und kommt beim nächsten Start von Massif wieder.
+Arbeitsbereiche sind die Reiter oben: Anordnungen von Panels. **+** dupliziert den vorderen; ein Rechtsklick auf einen Reiter **setzt** ihn **zurück** (wie er ausgeliefert wurde, eine Kopie auf das, wovon sie kopiert wurde), dupliziert, benennt oder löscht ihn. **Ansicht › Arbeitsbereiche zurücksetzen** setzt alle in den Auslieferungszustand zurück. Das Layout wird gesichert und kommt beim nächsten Start von Massif wieder.
 
 ### Bereiche und die Panelauswahl {#areas-and-the-panel-chooser}
 
@@ -172,7 +172,7 @@ Ein Arbeitsbereich besteht aus **Bereichen**, wie in Blender. Jeder Bereich zeig
 | **Malen** | **Gelände** (der Block oben auf dem Boden), **Ebenen** (Bodenbedeckungen, Objekte und Geländemischungen), **Pakete** (fertige Bäume, Pflanzen und Blockmischungen), **Blöcke** (alle Blöcke des Spiels und seiner Mods), **Biome** (die des Spiels und seiner Mods), **Stufen** (Stufen, die Fels über dem Boden hinzufügen oder ihn wegschneiden) |
 | **Gelände** | **Generator-Graph**, **Generator-Ansicht**, **Knotenbibliothek**, **Knoteneigenschaften** (siehe [den Geländegenerator](terrain-graphs.md)) |
 | **Rendern** | **Render-Ansicht**, **Sonne und Himmel**, **Kamera**, **Render-Ausgabe**, **Zeitleiste** |
-| **Entwickler** | **Entwickler** (Bilder, Speicher und Prozessor, live): bei eingeschaltetem Einstellungen ▸ Entwickler ▸ Entwicklermodus |
+| **Entwickler** | **Entwickler** (Bilder, Speicher und Prozessor, live): bei eingeschaltetem Einstellungen › Entwickler › Entwicklermodus |
 
 ![Die Panelauswahl über einem Bereich geöffnet, alle Abschnitte in Spalten, der Zeiger über Ebenen](images/panel-chooser.png)
 
@@ -204,14 +204,14 @@ Auf einem Mac stehen sie in der Menüleiste oben am Bildschirm, wie bei jeder
 Mac-App, und die obere Leiste des Fensters behält nur ihre Schaltflächen.
 **Über Massif**, **Einstellungen…** (⌘,) und **Massif beenden** (⌘Q) stehen im
 Menü **Massif**, wo Mac-Apps sie haben, und **Hilfe** bietet die Menüsuche des
-Systems. **Hilfe ▸ Dem Discord beitreten…** öffnet [den Discord von
+Systems. **Hilfe › Dem Discord beitreten…** öffnet [den Discord von
 Massif](https://discord.gg/2dP7xJb655) in deinem Browser: Fragen, Karten zum
 Herzeigen und `#bug-reports`.
 ⌘Q fragt zuerst nach, wenn die Karte ungesicherte Änderungen hat. Unter Windows
 und Linux stehen die Menüs oben links im Fenster, mit Ctrl statt ⌘, und das
 erste, **Massif**, steht für das des Mac: **Über Massif**, **Einstellungen…**
 (Ctrl+,), **Nach Updates suchen…** (fragt GitHub sofort, unabhängig von der
-täglichen Prüfung, und öffnet Einstellungen ▸ Updates mit der Antwort), dann
+täglichen Prüfung, und öffnet Einstellungen › Updates mit der Antwort), dann
 **Vollbild** (F11) und **Beenden** (Ctrl+Q), das wie ⌘Q zuerst nachfragt.
 
 Auf einem Mac fragt das Beenden über das Dock (**Beenden** im dortigen Menü von
@@ -225,20 +225,20 @@ Massif sofort beendet.
 
 Die Menüleiste zeigt die Tastenkürzel von Datei, Bearbeiten, Ansicht und Hilfe,
 ohne ihre Tasten abzufangen: Diese gehen weiterhin an das Fenster, sodass ⌘Z wie
-zuvor in der Karte, in einem Textfeld oder in Bearbeiten ▸ Erze rückgängig
+zuvor in der Karte, in einem Textfeld oder in Bearbeiten › Erze rückgängig
 macht, und ⌘C, ⌘V und ⌘A in Textfeldern funktionieren.
 
 Die Menüs enthalten alle Befehle, jeder Eintrag mit seinem Tastenkürzel daneben (⌘ auf einem Mac ist Ctrl unter Windows und Linux):
 
 - **Massif** (das App-Menü des Mac; das erste Menü unter Windows und Linux): **Über Massif**, **Einstellungen…** (⌘,), **Nach Updates suchen…**, **Vollbild** (F11), **Beenden**.
 - **Datei**: **Neue Welt…** (⌘N), **Öffnen…** (⌘O), **WorldPainter-Welt importieren…**, **Minecraft-Welt importieren…**, **Massif-Karte zusammenführen…**, **Neue Welt aus Höhenkarte…**, **Neue Welt aus einem realen Ort…**, **Zuletzt geöffnet**; **Sichern** (⌘S), **Sichern unter…**, **Sicherungspunkt…**, **Weltinformationen…**, **Importbericht…** (nach dem Import einer WorldPainter-Welt), **Spiel und Mods…**; **Bild teilen…**, **Höhenkarte exportieren…**, **Region exportieren…**, **Auswahl als Schematic exportieren…**, **Nach Minecraft exportieren…** (⌘E); **Skript ausführen…**; **Paket importieren…**, **Paket exportieren…**.
-- **Bearbeiten**: **Rückgängig** und **Wiederholen** (mit Nennung des Schritts), **Alles auswählen**, **Auswahl aufheben**, **Auswahl umkehren**; **Auto-Biom: ganze Karte**, **Auto-Bemalung: ganze Karte…** (fragt nach dem Stil), **Automatische Regeln…**, **Gelände glätten…**, **Schichtdecken zu Boden…**; **Ganze Karte ▸** (Erosion, Thermische Erosion, Flüsse, Seen, Glätten, Schärfen, Terrassen, Schichten, Skalieren und anheben, dann Schneefall… und Höhlen…), **Gelände ersetzen…**, **Relief eines realen Orts…**, **Maske importieren…**, **Referenzbild hinzufügen…**; **Erze…**, **Karte analysieren…**.
+- **Bearbeiten**: **Rückgängig** und **Wiederholen** (mit Nennung des Schritts), **Alles auswählen**, **Auswahl aufheben**, **Auswahl umkehren**; **Auto-Biom: ganze Karte**, **Auto-Bemalung: ganze Karte…** (fragt nach dem Stil), **Automatische Regeln…**, **Gelände glätten…**, **Schichtdecken zu Boden…**; **Ganze Karte ›** (Erosion, Thermische Erosion, Flüsse, Seen, Glätten, Schärfen, Terrassen, Schichten, Skalieren und anheben, dann Schneefall… und Höhlen…), **Gelände ersetzen…**, **Relief eines realen Orts…**, **Maske importieren…**, **Referenzbild hinzufügen…**; **Erze…**, **Karte analysieren…**.
 - **Ansicht**: das Thema (**Dem System folgen**, **Hell**, **Dunkel**), **Ganze Karte zeigen**, **Anmerkungen anzeigen**, **Arbeitsbereiche zurücksetzen**.
 - **Hilfe**: **Massif-Hilfe** (F1), **Tastenkürzel**, **Tour starten**, **Wo sind meine WorldPainter-Werkzeuge?**, **Problem melden …**, **Leistung aufzeichnen…**, **Dem Discord beitreten…**, **Startbildschirm**.
 
 ## Die Kartenansicht {#the-map-view}
 
-Das Panel **Karte** zeigt die Karte von oben, zum Bemalen und Formen. Verschiebe sie mit der mittleren Maustaste, Space + Ziehen oder dem Werkzeug **Verschieben**; zoome mit Ctrl + Mausrad (auf einem Mac auch ⌘ + Mausrad) oder durch Aufziehen auf dem Trackpad; **Ansicht ▸ Ganze Karte zeigen** zeigt sie vollständig. Das Mausrad allein ändert die Pinselgröße, wie in WorldPainter (siehe [Steuerung](#controls), um das zu ändern). Die Fußzeile nennt die Koordinaten und die Höhe unter dem Zeiger, ihre Regionsdatei und den Zoom.
+Das Panel **Karte** zeigt die Karte von oben, zum Bemalen und Formen. Verschiebe sie mit der mittleren Maustaste, Space + Ziehen oder dem Werkzeug **Verschieben**; zoome mit Ctrl + Mausrad (auf einem Mac auch ⌘ + Mausrad) oder durch Aufziehen auf dem Trackpad; **Ansicht › Ganze Karte zeigen** zeigt sie vollständig. Das Mausrad allein ändert die Pinselgröße, wie in WorldPainter (siehe [Steuerung](#controls), um das zu ändern). Die Fußzeile nennt die Koordinaten und die Höhe unter dem Zeiger, ihre Regionsdatei und den Zoom.
 
 ![Die Kopfzeile des Panels Karte: seine Anzeigemodi und Überlagerungsschaltflächen](images/map-header.png)
 
@@ -253,7 +253,7 @@ Die Kopfzeile der Karte wählt, was sie zeigt:
 - **Relief**: das Land schattiert wie auf einer Reliefkarte.
 - **Echtfarben**: die Karte, wie sie im Spiel aussehen wird (siehe [Echtfarben](#true-colour)).
 
-Wird **Biom malen** gewählt, zeigt die Karte den Modus Biom, bei **Gelände malen** den Modus Gelände, und die Ansicht kehrt zurück, wenn du das Werkzeug wechselst; **Einstellungen ▸ Darstellung ▸ Kartenansicht mit dem Werkzeug wechseln** schaltet das ab.
+Wird **Biom malen** gewählt, zeigt die Karte den Modus Biom, bei **Gelände malen** den Modus Gelände, und die Ansicht kehrt zurück, wenn du das Werkzeug wechselst; **Einstellungen › Darstellung › Kartenansicht mit dem Werkzeug wechseln** schaltet das ab.
 
 Die Kopfzeile der 2D-Karte wählt, was sie zeigt (Gelände, Höhe, Hang, Biom,
 Relief, Echtfarben), und was darüber liegt: Höhenlinien, **Block steps** und das Raster
@@ -310,9 +310,9 @@ den die Taschen einnehmen). **Messen**: die Ergebnisse des
 
 Die eigenen Angaben der Welt — ihr Name, Startwert, Meeresspiegel, Spawn und
 Blockpalette, die Größe der Karte, der Speicher, den sie belegt, und der Cache
-der Karte, ihre Datei — stehen unter **Datei ▸ Weltinformationen…**.
+der Karte, ihre Datei — stehen unter **Datei › Weltinformationen…**.
 
-**Hilfe ▸ Massif-Hilfe** (F1) öffnet die Hilfe: jeder Teil von Massif, Thema für
+**Hilfe › Massif-Hilfe** (F1) öffnet die Hilfe: jeder Teil von Massif, Thema für
 Thema, mit Suche, und die Tastenkürzel.
 
 ### Referenzbilder {#reference-images}
@@ -320,7 +320,7 @@ Thema, mit Suche, und die Tastenkürzel.
 Ein Referenzbild ist ein Bild, das über oder unter die 2D-Karte gelegt wird, um
 es nachzuzeichnen, wie das Overlay von WorldPainter: ein Plan, eine Skizze, eine
 echte Karte. Es wird nur angezeigt: Es verändert nie das Land und wird nie
-exportiert. **Bearbeiten ▸ Referenzbild hinzufügen…**, oder ein auf die Karte
+exportiert. **Bearbeiten › Referenzbild hinzufügen…**, oder ein auf die Karte
 gezogenes Bild (PNG, JPEG, WebP, BMP, TIFF oder GIF), fügt eines dort hinzu, wo
 es landet; ein Bild, das größer als die Karte ist, wird auf sie eingepasst,
 andere bekommen einen Block pro Pixel.
@@ -347,7 +347,7 @@ kostet bei keinem Zoom etwas pro Bild.
 
 ## Die Werkzeuge {#the-tools}
 
-Das Panel **Werkzeuge** enthält alle Werkzeuge der Seite Welt, eine Zeile pro Thema. Fahre mit dem Zeiger über eines, um seine Karte zu sehen: eine kleine Animation dessen, was es tut, dann jede Geste und Taste. Die linke Taste benutzt ein Werkzeug, die rechte tut das Gegenteil (absenken, radieren, wegnehmen). Werkzeug-Einstellungen zeigt die Optionen des Werkzeugs in der Hand, Pinsel-Einstellungen seinen Pinsel. Die Tasten sind die ab Werk; **Einstellungen ▸ Tastatur** ändert sie (siehe [Steuerung](#controls)).
+Das Panel **Werkzeuge** enthält alle Werkzeuge der Seite Welt, eine Zeile pro Thema. Fahre mit dem Zeiger über eines, um seine Karte zu sehen: eine kleine Animation dessen, was es tut, dann jede Geste und Taste. Die linke Taste benutzt ein Werkzeug, die rechte tut das Gegenteil (absenken, radieren, wegnehmen). Werkzeug-Einstellungen zeigt die Optionen des Werkzeugs in der Hand, Pinsel-Einstellungen seinen Pinsel. Die Tasten sind die ab Werk; **Einstellungen › Tastatur** ändert sie (siehe [Steuerung](#controls)).
 
 | Gruppe | Werkzeug | Was es tut |
 |---|---|---|
@@ -516,17 +516,17 @@ klicke mit der rechten Maustaste auf die Karte, drücke Esc oder drücke
 **Aufheben** neben diesen Schaltflächen (auch ⌘D); im Modus Neu hebt sie auch
 ein Klick ohne Ziehen auf. Esc verwirft zuerst eine Form, die gerade gezeichnet
 wird. Die Tasten zum Hinzufügen und Herausnehmen lassen sich unter
-Einstellungen ▸ Tastatur ändern.
+Einstellungen › Tastatur ändern.
 
 Sobald etwas ausgewählt ist, hält sich alles, was die Karte bearbeitet, daran:
 jeder Pinsel (Formen, Malen, Bedeckungen, Objekte, Wasser, Stufen, die
 3D-Werkzeuge auf der Karte benutzt), die Flutfüllung (sie hält am Rand der
 Auswahl an), **Auto-Biom** und **Auto-Bemalung** über die ganze Karte, die
-Rausch-Bemalung über die ganze Karte und **Bearbeiten ▸ Ganze Karte** (Erosion,
+Rausch-Bemalung über die ganze Karte und **Bearbeiten › Ganze Karte** (Erosion,
 Flüsse, Terrassen…). Außerhalb ändert sich nichts; ein Strich ganz außerhalb
 bewirkt überhaupt nichts, und ein kurzer Hinweis unten im Fenster sagt das
 einmal pro Strich, zusammen damit, wie man wieder überall wirkt (Esc mit einem
-Auswahlwerkzeug, oder Bearbeiten ▸ Auswahl aufheben).
+Auswahlwerkzeug, oder Bearbeiten › Auswahl aufheben).
 
 **Feathering.** Eine Auswahl gewichtet jede Säule von ganz drin bis ganz
 draußen. **Weiche Kante** in den Werkzeug-Einstellungen lässt neue Formen über
@@ -547,7 +547,7 @@ Werkzeug-Einstellungen und im Menü Bearbeiten (⌘A, ⇧⌘I, ⌘D; Ctrl unter 
 und Linux). Jede Änderung der Auswahl ist ein Schritt zum Rückgängigmachen.
 
 Die Karte zeigt die Auswahl als gestrichelten Umriss, dessen Striche wandern;
-mit Einstellungen ▸ Bedienungshilfen ▸ Bewegung reduzieren stehen sie still.
+mit Einstellungen › Bedienungshilfen › Bewegung reduzieren stehen sie still.
 Die Auswahl wird in der `.massif`-Datei gesichert, in einem Abschnitt, den
 ältere Versionen überspringen. **Exportieren** bietet **Nur die Auswahl** an,
 wenn es eine gibt: Nur die Kacheln von 128 × 128 Blöcken, die die Auswahl
@@ -610,7 +610,7 @@ wählen es ebenfalls, und Alt-Klick nimmt das unter dem Cursor auf der Karte.
 **The Terrain panel's categories are yours.** Seine Gelände sind nach Kategorie
 aufgeführt (Grass & Soil, Stein, die Importierten einer WorldPainter-Welt…),
 jede mit einem Klick auf ihren Titel ein- und ausklappbar. Ziehe ein Gelände
-auf eine andere Kategorie, oder Rechtsklick darauf ▸ **Verschieben nach**, um es
+auf eine andere Kategorie, oder Rechtsklick darauf › **Verschieben nach**, um es
 dort einzuordnen, oder in eine **Neue Kategorie…**, die gleich benannt wird.
 Rechtsklicke auf eine Kategorie, um sie umzubenennen (oder doppelklicke auf
 ihren Titel), sie nach oben oder unten zu verschieben, ihre Gelände
@@ -621,13 +621,13 @@ die Karte anzurühren: Es wird unter **Ausgeblendet** aufgeführt, am Ende, wo
 davor oder dahinter zu setzen (je nach der Hälfte, auf der es losgelassen wird;
 eine Linie in der Akzentfarbe zeigt, wo), in seiner Kategorie oder einer
 anderen, als ein Schritt zum Rückgängigmachen; die Reihenfolge ändert nur die
-Listen, nie den Export. Rechtsklick auf ein Gelände ▸ **Kartenfarbe**, um seine
+Listen, nie den Export. Rechtsklick auf ein Gelände › **Kartenfarbe**, um seine
 Farbe auf der 2D-Karte und in seinen Farbfeldern zu wählen; **Auto** gibt ihm
 seine eigene Farbe zurück, aus seinen Blöcken. Die Karte behält ihre
 Kategorien, deren Reihenfolge, die Reihenfolge und Farben der Gelände und die
 ausgeblendeten Gelände.
 
-**Terrain settings.** Rechtsklick auf ein Gelände ▸ **Einstellungen…** (oder ein
+**Terrain settings.** Rechtsklick auf ein Gelände › **Einstellungen…** (oder ein
 Doppelklick darauf) öffnet seine Einstellungen, wie der Dialog Custom Material
 von WorldPainter, für jedes Gelände, auch die, die eine WorldPainter-Welt
 mitgebracht hat: sein **Name**, seine **Kartenfarbe** und wie sich die Blöcke
@@ -674,7 +674,7 @@ Die rechte Taste von Gelände malen bringt das Land zum eigenen Gelände der
 Karte zurück: dem, mit dem eine neue Karte gefüllt wurde (**Ein Gelände** in
 den Einstellungen der neuen Karte), oder, auf einer Karte, die erstellt wurde,
 bevor Massif es sich merkte, dem, das fast ihr gesamtes trockenes Land bedeckt.
-Werkzeug-Einstellungen ▸ **Rechte Taste** zeigt es; ein Klick darauf öffnet die
+Werkzeug-Einstellungen › **Rechte Taste** zeigt es; ein Klick darauf öffnet die
 Liste der Gelände und Blöcke, um ein anderes zu wählen, das mit der Karte
 gesichert wird. Auf einer Karte, deren Gelände aus ihrer Höhe kamen, oder mit
 **Nach Höhe** setzt die rechte Taste zurück, was die Zonen der Karte verlangen
@@ -706,7 +706,7 @@ in der Hand.
 
 ### Gelände ersetzen {#replace-terrain}
 
-**Bearbeiten ▸ Gelände ersetzen…** bemalt jede Säule eines Geländes mit einem
+**Bearbeiten › Gelände ersetzen…** bemalt jede Säule eines Geländes mit einem
 anderen, über die ganze Karte, oder nur in der Auswahl, wenn es eine gibt (nach
 ihrem Gewicht). Wähle das zu ersetzende Gelände und das, zu dem es wird, jedes
 in einer Liste nach Kategorie mit Suche; **Ersetzen** läuft über die Karte und
@@ -714,7 +714,7 @@ ist ein Schritt zum Rückgängigmachen. So werden zwei Gelände aus demselben
 Block (das importierte einer WorldPainter-Welt und das eigene eines Mods) zu
 einem: Das ersetzte Gelände bleibt unter den Geländen der Karte, um es aus den
 Listen des Panels Gelände auszublenden. Rechtsklick auf ein Gelände im Panel
-Gelände ▸ **Ersetzen…** öffnet dasselbe Fenster mit diesem Gelände gewählt.
+Gelände › **Ersetzen…** öffnet dasselbe Fenster mit diesem Gelände gewählt.
 
 ### Zonen {#zones}
 
@@ -840,7 +840,7 @@ Geländen, die er braucht; **Importieren…** liest einen. Die eingebauten
 Verläufe sind ein Anfang: Rock to grass (ein goldgrüner Saum aus Moos um Fels),
 Pit to grass (zwei Grautöne um eine dunkle Grube), Deciduous forest to grass
 (ein harter Schnitt, ein Rauschen und Flecken über 30 Blöcke) und Shore.
-Verläufe reisen auch in Paketen mit: **Datei ▸ Paket exportieren…** bietet die
+Verläufe reisen auch in Paketen mit: **Datei › Paket exportieren…** bietet die
 Verläufe der Karte an, und ein im Panel Pakete gewählter fügt der Karte seine
 Gelände hinzu und malt mit ihm.
 
@@ -877,7 +877,7 @@ Werkzeug-Einstellungen.
   Höhe, die Blöcke Boden **over** einer Höhe und den Raum **under** ihr — was
   das Einebnen wegnehmen oder hinzubringen würde —, gezählt ab seinem
   **Tiefster Boden**, dem **Meeresspiegel** oder **A height** deiner Wahl
-  (Werkzeug-Einstellungen ▸ Volumen gezählt ab), den Anteil davon unter Wasser
+  (Werkzeug-Einstellungen › Volumen gezählt ab), den Anteil davon unter Wasser
   und was ihn bedeckt: seine Gelände, seine Biome und seine Ebenen, jeweils mit
   ihrem Anteil. Ein Bereich von Millionen Blöcken wird nur jede soundsovielte
   Säule gelesen, und das wird angegeben.
@@ -936,12 +936,12 @@ in Blöcken pro Sekunde:
 
 ### Der Spawnpunkt {#the-spawn-point}
 
-Das Werkzeug **Spawnpunkt** (in der Gruppe Navigieren), wie das Spawn-Werkzeug von WorldPainter, legt fest, wo Spieler erscheinen, wenn sie die Welt zum ersten Mal betreten. Klicke auf die 2D-Karte oder eine 3D-Ansicht: Der Spawnpunkt kommt auf den Boden dieser Säule, oder auf das Wasser darüber, als ein Schritt zum Rückgängigmachen. Eine Stecknadel markiert ihn auf der Karte und in den 3D-Ansichten (in der Akzentfarbe, solange das Werkzeug in der Hand ist); ziehe sie auf der Karte, um ihn zu verschieben. Mit dem Werkzeug Verschieben oder diesem öffnet ein Rechtsklick auf die Karte ein Menü mit **Spawn hierher setzen**. Der Spawnpunkt liegt in der Oberwelt; **Datei ▸ Weltinformationen…** zeigt und setzt seine Zahlen, und der **Spawnpunkt** des Exports kann für einen einzelnen Export noch einen anderen setzen.
+Das Werkzeug **Spawnpunkt** (in der Gruppe Navigieren), wie das Spawn-Werkzeug von WorldPainter, legt fest, wo Spieler erscheinen, wenn sie die Welt zum ersten Mal betreten. Klicke auf die 2D-Karte oder eine 3D-Ansicht: Der Spawnpunkt kommt auf den Boden dieser Säule, oder auf das Wasser darüber, als ein Schritt zum Rückgängigmachen. Eine Stecknadel markiert ihn auf der Karte und in den 3D-Ansichten (in der Akzentfarbe, solange das Werkzeug in der Hand ist); ziehe sie auf der Karte, um ihn zu verschieben. Mit dem Werkzeug Verschieben oder diesem öffnet ein Rechtsklick auf die Karte ein Menü mit **Spawn hierher setzen**. Der Spawnpunkt liegt in der Oberwelt; **Datei › Weltinformationen…** zeigt und setzt seine Zahlen, und der **Spawnpunkt** des Exports kann für einen einzelnen Export noch einen anderen setzen.
 
 ## Rausch-Bemalung {#noise-painting}
 
 Gelände malen kann mehrere Gelände oder Blöcke auf einmal auftragen, durch ein
-Rauschen gemischt (Werkzeug-Einstellungen ▸ **Rauschen**), wie es die
+Rauschen gemischt (Werkzeug-Einstellungen › **Rauschen**), wie es die
 Rauschmaler von Axiom und anderen Editoren tun: Gras mit Flecken aus grober
 Erde und Podsol, Stein mit Kiesadern, Wurzelerde in Andesit, ein Flickenteppich
 aus Feldern. Das Rauschen hat eine **shape** — **patches**, **veins**,
@@ -968,7 +968,7 @@ floor, Rocky ground, Gravel paths, Snowy rocks, Dunes, Fields) sind ein Anfang,
 und jedes Muster lässt sich unter einem Namen sichern.
 
 Es malt mit dem Pinsel jedes Werkzeugs — seiner Form, Größe (bis zu einem
-Radius von 4.096 Blöcken, 10.000 mit **Einstellungen ▸ Experimentell ▸ Größere
+Radius von 4.096 Blöcken, 10.000 mit **Einstellungen › Experimentell › Größere
 Pinsel**: in den Pinsel-Einstellungen eintippen oder scrollen), Stärke und
 Optionen —, und **Die ganze Karte malen** legt es im Hintergrund über jede
 Säule der aktiven Stufe, wo die Pinseloptionen es zulassen (nur auf Gras, ein
@@ -1040,7 +1040,7 @@ einmal:
   deiner Wahl, im Menü bei den anderen, und **Löschen** nimmt ihn wieder
   heraus. **Ändern…** macht aus dem angezeigten Stil einen eigenen.
 
-Bearbeiten ▸ **Auto-Bemalung: ganze Karte…** fragt zuerst nach dem Stil: ein
+Bearbeiten › **Auto-Bemalung: ganze Karte…** fragt zuerst nach dem Stil: ein
 Menü **Stil** mit allen Stilen (Dem Biom folgen, die von Massif, deine
 Vorgaben und Eigene, sobald es Gelände hat), auf den des Werkzeugs gesetzt,
 mit einer Zeile darüber, was der gewählte malt; **Malen** malt die ganze
@@ -1050,7 +1050,7 @@ Werkzeug-Einstellungen malt in dem direkt darüber gewählten Stil, ohne zu
 fragen.
 
 Auf der ganzen Karte (**Ganze Karte** in den Werkzeug-Einstellungen, oder
-Bearbeiten ▸ Auto-Biom: ganze Karte und Auto-Bemalung: ganze Karte…) laufen
+Bearbeiten › Auto-Biom: ganze Karte und Auto-Bemalung: ganze Karte…) laufen
 sie im Hintergrund, mit einem Fortschrittsbalken und einer Schaltfläche
 Abbrechen vor der Karte, und ihr Ergebnis ist ein einziger Schritt zum
 Rückgängigmachen; die Karte wird in Quadraten von 4 × 4 Kacheln gelesen und
@@ -1115,7 +1115,7 @@ und ein Gelände, dessen Mod-Profil ein Biom für seinen Block nennt (siehe
 belassen ist. Vor 1.18, als Biome Nummern waren, wird das Biom einer Mod als
 Ebene geschrieben.
 
-**Regeln…** (in den Werkzeug-Einstellungen oder unter Bearbeiten ▸
+**Regeln…** (in den Werkzeug-Einstellungen oder unter Bearbeiten ›
 Automatische Regeln) öffnet beide Tabellen: die Tiefen, Höhen und
 Neigungen, nach denen das Land gelesen wird, das Biom jeder Geländeart, die
 drei Gelände jedes Bioms. Sie werden mit den Einstellungen gespeichert.
@@ -1160,7 +1160,7 @@ Auswahl des Bereichs). Wie sie zusammenpassen, steht unter
   **nach unten**, sperrt sie oder **entfernt** sie;
 - **Neue kombinierte**, **Neuer Bewuchs**, **Objekte importieren…**,
   **Neue Taschen** und **Neue Mischung** fügen eine hinzu. Eine Mischung
-  wird in Gelände malen ▸ Rauschen eingerichtet und dort unter einem Namen
+  wird in Gelände malen › Rauschen eingerichtet und dort unter einem Namen
   gespeichert.
 - darunter die fünfzehn Farben der **Anmerkungen**: Ein Klick malt mit
   dieser Farbe.
@@ -1174,7 +1174,7 @@ Oberfläche des Wassers dort, wo er gemalt ist, in Eis; **Lava** verwandelt
 das Wasser dort, wo sie gemalt ist, in Lava (ein Lavasee in einer Welt aus
 Wasser). Jeder Bewuchs kann beides: **Das Wasser** in seinen Einstellungen
 ist **Wie es ist**, **Gefroren** oder **Lava**. Eine früher erstellte Karte
-hat sie unter Pakete ▸ Plants & ground cover und Water plants. Die Karte
+hat sie unter Pakete › Plants & ground cover und Water plants. Die Karte
 zeigt das Eis weiß und die Lava orange, die 3D-Ansicht genauso.
 
 **Anmerkungen** (das Werkzeug **Anmerkungen**, in der Gruppe Malen)
@@ -1194,7 +1194,7 @@ exportiert. Die rechte Maustaste radiert sie aus.
   eingestellt), in den Einstellungen des Werkzeugs.
 - **Alle zeigen oder ausblenden**, auf der Karte und in 3D gleichermaßen:
   das Auge in den Einstellungen des Werkzeugs und neben den Farben im Panel
-  Ebenen, die Stift-Schaltfläche in der Kopfzeile der Karte oder **Ansicht ▸
+  Ebenen, die Stift-Schaltfläche in der Kopfzeile der Karte oder **Ansicht ›
   Anmerkungen anzeigen**.
 - **Kurven**: **Kurve** oben in den Einstellungen des Werkzeugs, anstelle
   von **Pinsel**, zeichnet Anmerkungen als Kurven, wie das Path-Werkzeug von
@@ -1227,14 +1227,14 @@ auf einem Block wachsen. WorldPainter lässt Ebenen auf einem Block
 übereinanderliegen; Massif hält sie von selbst auseinander.
 
 Eine Objektebene kann stattdessen eine **Unterholz**-Ebene sein
-(**Kronendach ▸ Unterholz** in ihren Einstellungen): Sie wird neben die
+(**Kronendach › Unterholz** in ihren Einstellungen): Sie wird neben die
 Basis-Baumebene eines Blocks gemalt, nicht an ihre Stelle, und ihre Objekte
 wachsen unter den Bäumen dieser Ebene – Hasel, Stechpalme, Hartriegel,
 Büsche. Ein Block hat auch nur eine Unterholz-Ebene. Im Export und in der
 3D-Ansicht stehen zuerst die Bäume der Basisebene, und das Unterholz wächst
 nur in der Luft, die sie freilassen (und in Wasser und Pflanzen): nie durch
 einen Stamm oder eine Krone. Die **Büsche** und **Azaleenbüsche** unter
-Pakete ▸ Bäume sind Unterholz-Ebenen. Wird eine Ebene zu Unterholz oder
+Pakete › Bäume sind Unterholz-Ebenen. Wird eine Ebene zu Unterholz oder
 zurück zur Basis gemacht, nimmt sie mit, was von ihr gemalt ist, als ein
 Schritt zum Rückgängigmachen. Im Panel Ebenen sagt eine Unterholz-Ebene das
 neben ihrer Anzahl an Objekten.
@@ -1298,7 +1298,7 @@ erkannt wird.
 
 ### Gelände glätten {#smooth-terrain}
 
-**Bearbeiten ▸ Gelände glätten…** baut die Oberfläche des Landes beim
+**Bearbeiten › Gelände glätten…** baut die Oberfläche des Landes beim
 Export der Karte aus Teilblöcken, sodass sie ihrer genauen Höhe folgt statt
 ganzen Blöcken – was die Halbblöcke von WorldPainter und die Plugins taten,
 die die ganze Palette an Modellen einer Mod nutzten, ohne eine Ebene, die
@@ -1370,16 +1370,16 @@ für 1.12 und älter haben keine Teile.
 | WorldPainter | In Massif | Aus einer `.world` |
 |---|---|---|
 | Deciduous, Pine, Jungle, Swamp | Objektebenen mit den Bäumen des Pakets: große Eichen und Birken; hohe Fichten, schlanke Fichten und Tannen; Regenwaldriesen und Büsche; Weiden | Umgewandelt, so dicht wie gemalt (WorldPainter dünnt seine Wälder mit dem Quadrat ihrer Stärke aus, und der Import ebenso) |
-| Das Baumpaket von WorldPainter Modernised (Big oaks, Firs, Tall spruces…) | Dieselben Bäume, unter Pakete ▸ Bäume | In dieselbe Objektebene umgewandelt |
+| Das Baumpaket von WorldPainter Modernised (Big oaks, Firs, Tall spruces…) | Dieselben Bäume, unter Pakete › Bäume | In dieselbe Objektebene umgewandelt |
 | Eigene Objektebenen | Objektebenen | Umgewandelt: Ihre Objekte (Sponge `.schem`, MCEdit `.schematic`, Strukturen, Bo2) werden aus der Welt selbst gelesen, mit ihrem Versatz, ihrer Häufigkeit, zufälligen Drehung und Dichte |
 | Eigene Pflanzenebenen | Bodenbewuchs | Umgewandelt: dieselben Pflanzen in denselben Anteilen, auf jeder gemalten Spalte, nur auf geeigneten Blöcken, falls die Ebene das vorsah |
 | Frost | Der Bewuchs Frost | Umgewandelt |
 | Lava (mit Lava fluten) | Der Bewuchs Lava | Umgewandelt |
 | Void | Spalten aus nichts: das Land bis zum Boden der Welt absenken | Umgewandelt: nichts in diesen Spalten |
 | Annotations | Anmerkungen | Umgewandelt, Farbe für Farbe |
-| Biome, eigene Gelände | Biome, Gelände | Umgewandelt: jedes eigene Gelände ein Gelände aus seinen Blöcken, gelegt, wie WorldPainter seine Mischung legt – Rauschen als jeder Block für sich, Klumpen als Klumpen in der Größe von WorldPainter (seine Skalierung und die seiner Zeilen, die unterschiedlichen Größen der Zeilen als Variation der Klumpen), Schichten nach Höhe ab Y 0 (wiederholend und geneigt wie eingestellt; ihre Variation entfällt); rechtsklicke eines im Panel Gelände ▸ **Einstellungen…**, um es zu ändern |
-| Caverns, Chasms, Caves | Höhlenebenen (das Werkzeug Höhlen, Bearbeiten ▸ Ganze Karte ▸ Höhlen) | Umgewandelt: eine Höhlenebene für jede zusammen gemalte Mischung davon – Caverns als Kammern, Chasms als Schluchten, Caves als Tunnel und Nudeln –, so dicht, wie sie im Durchschnitt gemalt waren, gemalt, wo sie waren; unter dem Boden geschlossen, ohne Seen (in der Ebene einstellen) |
-| Resources | Bearbeiten ▸ Erze | Massif legt seine eigenen Erze |
+| Biome, eigene Gelände | Biome, Gelände | Umgewandelt: jedes eigene Gelände ein Gelände aus seinen Blöcken, gelegt, wie WorldPainter seine Mischung legt – Rauschen als jeder Block für sich, Klumpen als Klumpen in der Größe von WorldPainter (seine Skalierung und die seiner Zeilen, die unterschiedlichen Größen der Zeilen als Variation der Klumpen), Schichten nach Höhe ab Y 0 (wiederholend und geneigt wie eingestellt; ihre Variation entfällt); rechtsklicke eines im Panel Gelände › **Einstellungen…**, um es zu ändern |
+| Caverns, Chasms, Caves | Höhlenebenen (das Werkzeug Höhlen, Bearbeiten › Ganze Karte › Höhlen) | Umgewandelt: eine Höhlenebene für jede zusammen gemalte Mischung davon – Caverns als Kammern, Chasms als Schluchten, Caves als Tunnel und Nudeln –, so dicht, wie sie im Durchschnitt gemalt waren, gemalt, wo sie waren; unter dem Boden geschlossen, ohne Seen (in der Ebene einstellen) |
+| Resources | Bearbeiten › Erze | Massif legt seine eigenen Erze |
 | Tunnels, Floating layers | Stufen: Aushöhlen und Massiv | Umgewandelt: je eine Aushöhlen-Stufe (eine Massiv-Stufe für eine schwebende), Boden und Decke dort, wo WorldPainter sie hinsetzt (auf einer Höhe, so tief unter dem Boden, umgekehrt, so hoch über dem Boden, innerhalb ihrer Grenzen), bis zu ihrem Pegel geflutet; ihr Rauschen und ihre Boden-, Wand- und Deckenmaterialien entfallen (der Boden behält das Gelände des Bodens) |
 | Eigene Bodendeckschichten (Custom ground cover) | Gelände mit Schichten | Umgewandelt: ein Gelände aus den Blöcken der Deckschicht über jedem Gelände, auf dem sie liegt („Snow Block on Grass“), das Land um die Dicke der Deckschicht angehoben, oder die Oberfläche des Landes ersetzt bei negativer Dicke; ihre Ränder sind senkrecht |
 | Combined layers | Kombinierte Ebenen | Umgewandelt: eine kombinierte Ebene aus denselben Ebenen (ihr Gelände, Biom, Bewuchse, Bäume und Taschen) mit ihren Faktoren, zum Weitermalen; wo sie gemalt war, die Ebenen, die sie enthält, jede so stark wie ihr Faktor, und ihr Gelände und Biom, wo sie mit halber Stärke oder mehr gemalt war |
@@ -1413,7 +1413,7 @@ Karte kommt als eigene Ebene herein.
 - **Farben**: die fünfzehn von WorldPainter, dann die eigenen **Anmerkungsebenen** der Karte. Die Schaltfläche **Farbe** in den Einstellungen des Werkzeugs öffnet eine Farbauswahl: Ausgehend von einer der fünfzehn fügt sie eine eigene Farbe der Karte hinzu (mit der Karte gespeichert, bis zu 240, nach den fünfzehn angezeigt); ausgehend von einer eigenen Farbe der Karte ändert sie diese Farbe, und die damit gemalten Markierungen ändern sich mit. Jede Farbe malt in ihrer eigenen Farbe.
 - **Anmerkungsebenen**: **+** neben Anmerkungen im Panel **Ebenen** erstellt eine, mit eigenem Namen und eigener Farbe, wie die eigenen Anmerkungsebenen von WorldPainter. Die fünfzehn Farben ersetzen einander auf einem Block; Anmerkungsebenen nicht: Jede ist eine eigene Ebene, über den Farben und über den anderen Ebenen, sodass mehrere dieselben Blöcke markieren können, als Masken (Biome, Baumgrößen, Fließlinien, die Farben des Landes). Pinsel und Kurven malen die gewählte über das, was da ist; die rechte Maustaste radiert nur diese aus. Die Karte und die 3D-Ansicht zeichnen jede in ihrer Farbe und Deckkraft, eine über der anderen; das Panel **Info** listet sie alle auf; das **Nur auf** eines Filters findet jede, wo immer sie ist. Jede wird mit ihrem Namen unter den Farben aufgeführt, oder in ihrer Palette: Anmerkungsebenen werden mit den anderen Ebenen in Paletten sortiert, und das Auge und Solo einer Palette zeigen und verbergen auch sie. Ein Klick malt mit einer, ein Doppelklick benennt sie um, ihr Auge zeigt oder verbirgt nur sie (ihre Markierungen bleiben erhalten), und ihr Menü stellt ihre Farbe und Deckkraft ein, findet sie auf der Karte, zeigt sie allein (Solo), verschiebt sie nach oben oder unten oder in eine andere Palette (oder ziehe sie auf eine andere Anmerkungsebene, um sie darüber oder darunter zu legen, wie die anderen Ebenen), und **Entfernen** löscht sie mit ihren Markierungen (ein Schritt zum Rückgängigmachen; die anderen Ebenen behalten ihre Nummern). Eine Ebene in einer Palette wird nur dort aufgeführt, nicht unter den Farben, und das Auge ihrer Palette zeigt oder verbirgt sie auch dann, wenn alle Anmerkungen ausgeblendet sind; das Auge aller Anmerkungen zeigt oder verbirgt die Farben und die Ebenen, die in keiner Palette sind. Wie in WorldPainter wird die Ebene, mit der du zu malen beginnst, angezeigt, egal welches Auge sie verborgen hat. Die Anmerkungsebenen einer WorldPainter-Welt werden als solche importiert, Überlappungen erhalten, jede in der Palette, in die sie einsortiert war, und ebenso eine WorldPainter-Ebene, die **nicht exportiert** werden soll (ein Platzhalter, der markiert, wo etwas hinkommt): Sie kommt als Anmerkungsebene mit ihrem Namen herein, markiert, wo sie gemalt war, statt als die Pflanzen oder Blöcke, die sie enthält.
 - **Deckkraft**: Jede Farbe hat ihre eigene (75 %, sofern nicht eingestellt), in den Einstellungen des Werkzeugs.
-- **Alle zeigen oder ausblenden**, auf der Karte und in 3D: das Auge in den Einstellungen des Werkzeugs und neben den Farben im Panel Ebenen, die Stift-Schaltfläche in der Kopfzeile der Karte oder **Ansicht ▸ Anmerkungen anzeigen**.
+- **Alle zeigen oder ausblenden**, auf der Karte und in 3D: das Auge in den Einstellungen des Werkzeugs und neben den Farben im Panel Ebenen, die Stift-Schaltfläche in der Kopfzeile der Karte oder **Ansicht › Anmerkungen anzeigen**.
 - **Kurven**: **Kurve** oben in den Einstellungen des Werkzeugs, anstelle von **Pinsel**, zeichnet Anmerkungen als Kurven, wie das Path-Werkzeug von Axiom: Klicke, um Punkte zu setzen, ziehe einen Punkt, um ihn zu verschieben, ziehe die Kurve, um einen Punkt hinzuzufügen, rechtsklicke einen Punkt (oder Delete), um ihn zu entfernen. **Glätten** (ein Spline durch jeden Punkt), **Bézier** (zwei Griffe am gewählten Punkt) oder **Gerade**. Sie wird als das Band gezeichnet, das sie malen wird, von ihrer **Startbreite** bis zu ihrer **Endbreite**, bis **Kurve malen** (Enter) sie in einem Schritt zum Rückgängigmachen malt. Escape verwirft sie.
 - **Maske importieren** malt Anmerkungen aus einem Farbbild, wobei jedes Pixel die nächstliegende Farbe nimmt (siehe [Maske importieren](#import-mask)), und Skripte lesen und schreiben sie (siehe [Skripte](#scripting)).
 
@@ -1460,7 +1460,7 @@ Pakete können aus einer Karte erstellt und geteilt werden, damit die
 Community die Bäume, Pflanzen und Mischungen tauschen kann, die sie
 eingerichtet hat.
 
-**Datei ▸ Paket exportieren…** erstellt ein Paket aus den Ebenen der Karte.
+**Datei › Paket exportieren…** erstellt ein Paket aus den Ebenen der Karte.
 Sein Dialog listet die Objektebenen der Karte auf sowie ihre
 Bodenbewuchse und Geländemischungen, die nicht zu denen gehören, die jede
 neue Karte hat; hake die an, die das Paket enthält. Gib ihm einen
@@ -1471,7 +1471,7 @@ eingepasst). **Exportieren…** schreibt die `.massifpack`-Datei.
 
 Ein Paket wird auf jedem dieser Wege zu **deinen Paketen** hinzugefügt:
 
-- **Datei ▸ Paket importieren…** oder die Schaltfläche **Importieren…** des
+- **Datei › Paket importieren…** oder die Schaltfläche **Importieren…** des
   Panels Pakete;
 - die Datei auf das Fenster von Massif ziehen, auf den Startbildschirm oder
   über eine Karte;
@@ -1864,7 +1864,7 @@ Bett: Wo ein Ufer tiefer gegraben wurde als das Wasser daneben, steigt das
 Ufer zu dem Boden zurück, den es brauchte, um es zu halten, und wo es das
 nicht kann, sinkt das eigene Wasser des Flusses auf die Höhe des Ufers.
 Wasser, das vor dem Fluss auf der Karte war (von Hand gemalt oder aus
-WorldPainter übernommen), wird nie abgesenkt. Bearbeiten ▸ Ganze Karte ▸
+WorldPainter übernommen), wird nie abgesenkt. Bearbeiten › Ganze Karte ›
 Flüsse hält sein Wasser auf dieselbe Weise.
 
 ### Wasser im Spiel {#water-in-the-game}
@@ -1954,7 +1954,7 @@ Höhlen sind eine auf die Karte gemalte Ebene, überall dort, wo sie gemalt
 ist, so ausgehöhlt, wie Minecraft sie seit 1.18 aushöhlt. Eine
 **Höhlenebene** sagt, was ihre Höhlen sind:
 
-![Bearbeiten ▸ Ganze Karte ▸ Höhlen…: Kammern, Tunnel, Nudeln und Schluchten](images/caves-dialog.png)
+![Bearbeiten › Ganze Karte › Höhlen…: Kammern, Tunnel, Nudeln und Schluchten](images/caves-dialog.png)
 
 - **Kammern**: große Räume mit dünnen, stehen gebliebenen Felssäulen darin,
   die „Käse“-Höhlen des Spiels.
@@ -1994,7 +1994,7 @@ ist, jederzeit: Nichts wird endgültig ausgehöhlt. **Neue Höhlenebene**
 erstellt eine wie die des Spiels. Die Ränder einer Ebene laufen aus: Die
 Höhlen dünnen über die letzten paar gemalten Blöcke aus.
 
-**Bearbeiten ▸ Ganze Karte ▸ Höhlen…** malt eine Ebene – eine neue oder eine
+**Bearbeiten › Ganze Karte › Höhlen…** malt eine Ebene – eine neue oder eine
 der Karte mit geänderten Einstellungen – über die ganze Karte oder über die
 Auswahl nach ihrer Gewichtung, als ein Schritt zum Rückgängigmachen. Bevor
 etwas geschieht, zeigt es die Höhlen zweier Kacheln in der Mitte der Karte:
@@ -2142,10 +2142,10 @@ Die ganze Geschichte mit jeder Einstellung steht in [Bauwerke und Dörfer](struc
 
 ## Die ganze Karte auf einmal {#the-whole-map-at-once}
 
-**Bearbeiten ▸ Ganze Karte** wendet einen der Filter des Geländegraphen auf die
+**Bearbeiten › Ganze Karte** wendet einen der Filter des Geländegraphen auf die
 ganze Karte an, ohne den Graphen zu öffnen:
 
-![Bearbeiten ▸ Ganze Karte ▸ Erosion…: seine Einstellungen und die Karte vorher und nachher](images/erosion-dialog.png)
+![Bearbeiten › Ganze Karte › Erosion…: seine Einstellungen und die Karte vorher und nachher](images/erosion-dialog.png)
 
 - **Erosion**: Regen läuft die Hänge hinab und trägt Erde von den Höhen
   in die Täler – Rinnen, abgetragene Flanken, Schwemmfächer aus Schlick (der
@@ -2209,10 +2209,10 @@ und Glätten weniger als eine halbe Sekunde.
 
 ### Schneefall {#snowfall}
 
-**Bearbeiten ▸ Ganze Karte ▸ Schneefall…** legt Schnee über die Karte, mit
+**Bearbeiten › Ganze Karte › Schneefall…** legt Schnee über die Karte, mit
 einer kleinen Simulation, so wie Wind und Hänge ihn liegen lassen würden:
 
-![Bearbeiten ▸ Ganze Karte ▸ Schneefall…: seine Einstellungen und der Schnee, den er legen würde](images/snowfall-dialog.png)
+![Bearbeiten › Ganze Karte › Schneefall…: seine Einstellungen und der Schnee, den er legen würde](images/snowfall-dialog.png)
 
 - **Stärke**: wie viel Schnee fällt, in Blöcken, bevor er sich bewegt.
 - **Tiefste**, **Höchste Stelle** und **Übergang**: das Höhenband, auf das er
@@ -2223,7 +2223,7 @@ einer kleinen Simulation, so wie Wind und Hänge ihn liegen lassen würden:
   Rest treibt mit dem Wind.
 - **Steilste Neigung**: Hänge, die steiler sind, werfen ihren Schnee ab, der
   an ihren Fuß rutscht.
-- **Wind ▸ Stärke** (wie weit er Schnee trägt, in Blöcken; 0 für keinen) und
+- **Wind › Stärke** (wie weit er Schnee trägt, in Blöcken; 0 für keinen) und
   **Von** (0° Norden, 90° Osten): Der Wind fegt die ihm zugewandten Hänge und
   das offene Gelände frei und lässt den Schnee im Windschatten von Graten und
   in Senken fallen, wo sich Verwehungen sammeln.
@@ -2251,8 +2251,8 @@ sie sind.
 - Ziehen mit links dreht die Ansicht, Ziehen mit rechts verschiebt sie. Scrollen fliegt auf das Land unter dem Mauszeiger zu und zurück; Alt + Scrollen kommt um den Punkt näher, um den sich die Ansicht dreht, Shift + Scrollen verschiebt die Ansicht. Ein Doppelklick blickt auf den Punkt unter dem Mauszeiger.
 - **W A S D** oder die Pfeiltasten fliegen über die Karte, **Q** und **E** sinken und steigen (Shift: schneller).
 - Die Kopfleiste wählt den Modus (**Gelände**, **Höhe**, **Hang**, **Biom**, **Relief**, **Echtfarben**), **Wasser zeigen**, **X-ray** (die Höhlen unter dem Boden durch ihn hindurch gezeichnet, warm nahe der Oberfläche, kalt in der Tiefe), **Objekte** (die Bäume, Büsche und Felsen der Ebenen ein- oder ausgeblendet) und **Dichte** (das Land danach eingefärbt, wie viele Objekte seine Ebenen platzieren werden, von wenigen in Blau bis zu vielen in Rot), **Shaders** (die Sonne: das Aussehen eines Minecraft-Shaderpacks, mit den Schatten, die Hügel und Bäume im Sonnenlicht werfen, Schatten dort, wo sich Blöcke eng zusammenschließen, wärmerem Sonnenlicht und den AgX-Farben der Seite **Rendern**; von einer Sitzung zur nächsten gemerkt) sowie Schaltflächen, um auf die Mitte der Kartenansicht zu blicken oder die ganze Karte zu zeigen.
-- In der Darstellung **Gelände** zeigt jeder Block seine Textur aus dem Spiel und aus den Mods und Ressourcenpaketen, die im Panel **Blöcke** gelesen wurden. **Einstellungen ▸ Grafik ▸ Spieltexturen in den 3D-Ansichten** schaltet das aus.
-- Große Karten werden in der Ferne gröber gezeichnet und jeder Block nahe den Augen; **Einstellungen ▸ Grafik** legt fest, wie viel die Ansichten laden (siehe [Einstellungen](#settings)).
+- In der Darstellung **Gelände** zeigt jeder Block seine Textur aus dem Spiel und aus den Mods und Ressourcenpaketen, die im Panel **Blöcke** gelesen wurden. **Einstellungen › Grafik › Spieltexturen in den 3D-Ansichten** schaltet das aus.
+- Große Karten werden in der Ferne gröber gezeichnet und jeder Block nahe den Augen; **Einstellungen › Grafik** legt fest, wie viel die Ansichten laden (siehe [Einstellungen](#settings)).
 
 Das Panel **3D-Formen** ist eine 3D-Ansicht mit den Werkzeugen (siehe unten), und sein Modus **Spieler** geht über das Land wie im Spiel. Das **Diorama** zeigt die Karte senkrecht von oben, wie das Spiel es täte. Die Seite **Rendern** berechnet sie per Path Tracing.
 
@@ -2381,7 +2381,7 @@ weicht dem gemeinsamen.)
     einem Block läuft, springt hinauf (Minecrafts Automatisches Springen).
     Drehen oder Verschieben der Ansicht mit Ctrl fliegt.
   - **Geist**, gewählt unten rechts in der Ansicht (**Gehen**, **Fliegen**,
-    **Geist**) oder mit G (die Taste lässt sich unter Einstellungen ▸ Tastatur
+    **Geist**) oder mit G (die Taste lässt sich unter Einstellungen › Tastatur
     ändern), fliegt durch alles hindurch, wie es der Zuschauermodus des Spiels
     tut: in Höhlen, unter Überhänge, durch Tunnel, um dort zu formen oder zu
     malen. Space steigt, Shift (oder Q) sinkt, Ctrl ist schneller, mit der
@@ -2520,7 +2520,7 @@ gelesen werden.
 
 ## Mods und Ressourcenpakete {#mods-and-resource-packs}
 
-Massif malt mit jedem Block deines Spiels und der Mods und Ressourcenpakete, die du ihm gibst. **Datei ▸ Spiel und Mods…** (auch **Spiel und Mods…** oben im Panel **Blöcke**) wählt sie aus:
+Massif malt mit jedem Block deines Spiels und der Mods und Ressourcenpakete, die du ihm gibst. **Datei › Spiel und Mods…** (auch **Spiel und Mods…** oben im Panel **Blöcke**) wählt sie aus:
 
 - **Minecraft**: die gelesene Version des Spiels, gefunden unter den Installationen des Launchers. **Wählen…** liest die **Client-JAR einer anderen Version**.
 - **Mods**: **Mods hinzufügen…** nimmt die JARs von Mods mit Blöcken (aus dem Ordner `mods` deiner Instanz), die Ressourcenpakete (`.zip`), die ihnen ihre Texturen geben, und die für WorldPainter erstellten Blocklisten (`.csv`), die ihre Zustände angeben: Ihre Blöcke werden gemalt und exportiert wie die des Spiels. **Instanz…** nimmt die Instanz eines Modpacks auf einmal (CurseForge, Prism, Modrinth…): ihre Mods mit Blöcken, ihre Ressourcenpakete und ihre Blocklisten, über der Version des Spiels, die sie spielt.
@@ -2528,7 +2528,7 @@ Massif malt mit jedem Block deines Spiels und der Mods und Ressourcenpakete, die
 
 Einmal gelesen, stehen die Blöcke eines Mods im Panel **Blöcke** und unter den Geländen, seine Biome im Panel **Biome** (siehe [Biome aus Mods und Datenpaketen](#biomes-of-mods-and-data-packs)), seine Texturen in den 3D-Ansichten und in [Echtfarben](#true-colour) und seine Bauwerke unter denen des Werkzeugs **Bauwerke**. Ein gelesenes Ressourcenpaket ändert die Texturen und Farben, die Massif zeigt, über denen der Mods. Der Export schreibt die Blöcke von Mods mit ihren IDs: Öffne die Welt mit diesen installierten Mods. Der Export-Dialog warnt, wenn die gewählte Version nicht zu den Mods der Karte passt.
 
-![Datei ▸ Spiel und Mods…: die gefundene Minecraft-Version, Mods und Instanzen](images/game-and-mods.png)
+![Datei › Spiel und Mods…: die gefundene Minecraft-Version, Mods und Instanzen](images/game-and-mods.png)
 
 ### Blockpaletten {#block-palettes}
 
@@ -2603,7 +2603,7 @@ WorldPainter), liest es von allen.
 
 **Spiel und Mods.** Das Panel **Blöcke** listet die Blöcke, mit denen gemalt
 wird; aus welchem Spiel und welchen Mods sie stammen, legst du unter
-**Datei ▸ Spiel und Mods…** fest, das auch die Schaltfläche oben im Panel
+**Datei › Spiel und Mods…** fest, das auch die Schaltfläche oben im Panel
 Blöcke öffnet: die Version von Minecraft (gefunden neben jeder Instanz und
 überall dort, wo der offizielle Launcher, CurseForge auf jedem Laufwerk, die
 Modrinth App, Prism, MultiMC, ATLauncher oder GDLauncher sie ablegen;
@@ -2614,7 +2614,7 @@ Modrinth App, Prism, MultiMC, ATLauncher oder GDLauncher sie ablegen;
 installierten Instanzen (CurseForge, Prism, MultiMC, Modrinth oder der
 offizielle Launcher, auf jedem Laufwerk) nach Mods mit Blöcken, egal welche
 Mods. Die, deren Blöcke noch nicht gelesen sind, werden in
-**Datei ▸ Spiel und Mods…** (auch die Schaltfläche oben im Panel Blöcke) unter
+**Datei › Spiel und Mods…** (auch die Schaltfläche oben im Panel Blöcke) unter
 **Mods mit Blöcken in deinen Minecraft-Instanzen** aufgelistet: jede Instanz
 in einer Zeile, mit ihrem Loader, der Version des Spiels, die sie spielt, und
 wie viele Mods mit Blöcken sie hat, und **Verwenden** liest sie. Klicke eine
@@ -2828,20 +2828,20 @@ Stelle gelesen, in einem Bruchteil einer Sekunde, bei jedem Start von Massif.
 
 Massif holt herein, was du schon hast:
 
-- **Eine WorldPainter-Welt** (`.world`): **Datei ▸ WorldPainter-Welt importieren…**, der Startbildschirm, oder zieh sie auf das Fenster. Ihre Gelände, Höhen, Wasser, Biome, Ebenen (Bodenbewuchs, Bäume, eigene Objekte, Taschen, Anmerkungen, Tunnel und schwebende Ebenen), Auswahlen und Einstellungen kommen mit; **Datei ▸ Importbericht…** sagt, was hereinkam, was ausgelassen wurde, und bietet an, die Bodendecken aus Ebenenblöcken, die manche Karten (die von Conquest Reforged) legen, zum eigenen Boden zu machen. Wohin jedes Werkzeug von WorldPainter gewandert ist: [Von WorldPainter kommend](coming-from-worldpainter.md); seine Ebenen: [Die Ebenen von WorldPainter in Massif](#worldpainters-layers-in-massif).
-- **Eine Minecraft-Java-Welt**: **Datei ▸ Minecraft-Welt importieren…**: ihr Land, Wasser, ihre Biome und Pflanzen und was darauf steht, aus jeder Version, die Massif exportiert. Siehe [Eine Minecraft-Welt importieren](import-minecraft.md).
+- **Eine WorldPainter-Welt** (`.world`): **Datei › WorldPainter-Welt importieren…**, der Startbildschirm, oder zieh sie auf das Fenster. Ihre Gelände, Höhen, Wasser, Biome, Ebenen (Bodenbewuchs, Bäume, eigene Objekte, Taschen, Anmerkungen, Tunnel und schwebende Ebenen), Auswahlen und Einstellungen kommen mit; **Datei › Importbericht…** sagt, was hereinkam, was ausgelassen wurde, und bietet an, die Bodendecken aus Ebenenblöcken, die manche Karten (die von Conquest Reforged) legen, zum eigenen Boden zu machen. Wohin jedes Werkzeug von WorldPainter gewandert ist: [Von WorldPainter kommend](coming-from-worldpainter.md); seine Ebenen: [Die Ebenen von WorldPainter in Massif](#worldpainters-layers-in-massif).
+- **Eine Minecraft-Java-Welt**: **Datei › Minecraft-Welt importieren…**: ihr Land, Wasser, ihre Biome und Pflanzen und was darauf steht, aus jeder Version, die Massif exportiert. Siehe [Eine Minecraft-Welt importieren](import-minecraft.md).
 - **Eine Höhenkarte**: ein Graustufenbild, aus dem eine neue Welt wird, oder zurück exportiert. Siehe [Höhenkarten](#height-maps).
 - **Ein realer Ort**: das Relief eines Orts auf der Erde, als neue Welt oder in die Karte. Siehe [Reale Orte](#real-places).
 - **Masken**: Bilder, die als Anmerkungen, eine Ebene, ein Gelände, ein Biom, Wasser oder die Höhe auf die Karte gemalt werden. Siehe [Maskenimport](#import-mask).
 - **Referenzbilder**: ein Bild über oder unter der Karte zum Nachzeichnen, nie exportiert. Siehe [Referenzbilder](#reference-images).
-- **Eine Kopie oder ein Bereich dieser Karte**, anderswo bearbeitet: **Datei ▸ Massif-Karte zusammenführen…**. Siehe [Zusammenarbeiten](#working-together).
-- **Pakete**: **Datei ▸ Paket importieren…** fügt ein `.massifpack` hinzu, das jemand geteilt hat. Siehe [Pakete](#packs).
+- **Eine Kopie oder ein Bereich dieser Karte**, anderswo bearbeitet: **Datei › Massif-Karte zusammenführen…**. Siehe [Zusammenarbeiten](#working-together).
+- **Pakete**: **Datei › Paket importieren…** fügt ein `.massifpack` hinzu, das jemand geteilt hat. Siehe [Pakete](#packs).
 
 ![Der Importbericht einer WorldPainter-Welt](images/import-report.png)
 
 ## Höhenkarten {#height-maps}
 
-- **Datei ▸ Neue Welt aus Höhenkarte…** macht eine Welt aus einem
+- **Datei › Neue Welt aus Höhenkarte…** macht eine Welt aus einem
   Graustufenbild – einem 16-Bit-PNG aus Gaea, World Machine oder einem
   Bildbearbeitungsprogramm (JPEG, OpenEXR und rohe quadratische `.r16` /
   `.r32` werden ebenfalls gelesen): für welche Höhe Schwarz und Weiß stehen,
@@ -2853,7 +2853,7 @@ Massif holt herein, was du schon hast:
   mit Schwarz und Weiß genau auf diesen Höhen (innerhalb der Grenzen der Welt),
   sodass Höhen in Blöcken wieder dort landen, wo sie waren; eine EXR mit
   Bruchwerten von 0 bis 1 beginnt bei den üblichen Höhen.
-- **Datei ▸ Bild teilen…** zeichnet Bilder der Karte, bereit zum Posten auf
+- **Datei › Bild teilen…** zeichnet Bilder der Karte, bereit zum Posten auf
   Discord oder Reddit, und zeigt sie als Karussell zur Auswahl (die Pfeile,
   die Vorschaubilder oder ← →): **Diorama**, die ganze Karte als Block mit
   ihren Seiten, auf einem weichen Hintergrund; **Relief**, ein flacher Blick
@@ -2867,7 +2867,7 @@ Massif holt herein, was du schon hast:
   (1080 × 1080) oder 4K, in wenigen Sekunden aus einer Kopie der Karte
   gezeichnet; **Kopieren** legt das gewählte in die Zwischenablage,
   **Als PNG speichern…** speichert es.
-- **Datei ▸ Höhenkarte exportieren…** speichert die Oberfläche der Karte (mit
+- **Datei › Höhenkarte exportieren…** speichert die Oberfläche der Karte (mit
   ihren Ebenen und dem Geformten) als 16-Bit-PNG, Schwarz der Boden der Welt,
   Weiß ihre Obergrenze, oder, mit dem im Dialog gewählten Format **OpenEXR**,
   als EXR mit einem 32-Bit-Gleitkommakanal `Y`, der die Höhe jeder Säule in
@@ -2893,11 +2893,11 @@ Massif holt herein, was du schon hast:
 
 Eine Welt oder ein Teil davon aus dem Relief eines realen Orts auf der Erde.
 
-> 📷 **Screenshot:** Datei ▸ Neue Welt aus einem realen Ort… mit einem nach Namen gefundenen Gebirge, dem orangefarbenen Umriss der Karte auf der kleinen Karte und darunter dem Bild des Bodens, den es erzeugt.
+> 📷 **Screenshot:** Datei › Neue Welt aus einem realen Ort… mit einem nach Namen gefundenen Gebirge, dem orangefarbenen Umriss der Karte auf der kleinen Karte und darunter dem Bild des Bodens, den es erzeugt.
 
-- **Datei ▸ Neue Welt aus einem realen Ort…** (auch **Aus einem realen Ort**
+- **Datei › Neue Welt aus einem realen Ort…** (auch **Aus einem realen Ort**
   auf dem Startbildschirm) macht daraus eine neue Welt;
-  **Bearbeiten ▸ Relief eines realen Orts…** schreibt es in die offene Karte,
+  **Bearbeiten › Relief eines realen Orts…** schreibt es in die offene Karte,
   in die Auswahl (nach ihrer Gewichtung, entlang eines weichen Rands
   ausblendend) oder über die ganze Karte. Beide schreiben die Höhen, setzen
   das Meer unter den Meeresspiegel (und nehmen es vom Land darüber) und malen
@@ -3032,7 +3032,7 @@ Eine Welt oder ein Teil davon aus dem Relief eines realen Orts auf der Erde.
 
 ## Maskenimport {#import-mask}
 
-**Bearbeiten ▸ Maske importieren…** malt ein Bild auf die Karte, wie es der
+**Bearbeiten › Maske importieren…** malt ein Bild auf die Karte, wie es der
 Maskenimport von WorldPainter tut: ein in einem Bildbearbeitungsprogramm
 gezeichneter Plan, eine Waldmaske aus einem anderen Werkzeug, eine Biomkarte,
 eine Höhenkarte eines Teils der Karte. Massif liest PNG (8 oder 16 Bit, Grau,
@@ -3043,7 +3043,7 @@ einer Höhe beginnen dann bei seinem niedrigsten und höchsten Wert). Das Bild
 wird einmal im Hintergrund gelesen, für den Bereich seiner Werte und eine
 Vorschau davon, dann öffnet sich der Dialog.
 
-![Bearbeiten ▸ Maske importieren… mit zwei Bildern: was das erste malt, seine Tonwerte und Schwelle](images/import-mask.png)
+![Bearbeiten › Maske importieren… mit zwei Bildern: was das erste malt, seine Tonwerte und Schwelle](images/import-mask.png)
 
 **Was es malt**:
 
@@ -3176,7 +3176,7 @@ jedes Pixel und bemalt jede Säule.
 
 ### Eine Region hinaus und zurück {#a-region-out-and-back}
 
-**Datei ▸ Region exportieren…** schreibt einen Teil der Karte als Bilder mit
+**Datei › Region exportieren…** schreibt einen Teil der Karte als Bilder mit
 1 Pixel pro Block, um ihn in einem anderen Werkzeug (World Machine, Gaea,
 einem Bildbearbeitungsprogramm) zu bearbeiten und zurückzuholen: die
 **Auswahl** (ihr umschließendes Rechteck), **die ganze Karte** oder **diese
@@ -3199,7 +3199,7 @@ black = -64
 white = 320
 ```
 
-**Bearbeiten ▸ Maske importieren…** liest, wenn du ihm diese Bilder gibst
+**Bearbeiten › Maske importieren…** liest, wenn du ihm diese Bilder gibst
 (alle auf einmal oder die, die aus dem anderen Werkzeug zurückgekommen
 sind), die `region.txt` daneben und setzt sie wieder an ihren Platz (**Wo
 region.txt es sagt**; ein Bild, das inzwischen vergrößert oder verkleinert
@@ -3219,13 +3219,13 @@ zum Annehmen oder Ablehnen gezeigt, als Beitrag: siehe
 [Eine Zone durch ein anderes Werkzeug](versioning.md#a-zone-through-another-tool).
 
 **Massif-Karte** (statt Bilder) schreibt die Region stattdessen als eigene `.massif`, mit
-einem Rand aus ganzen Kacheln drumherum, damit jemand sie in Massif bearbeiten kann; Datei ▸
+einem Rand aus ganzen Kacheln drumherum, damit jemand sie in Massif bearbeiten kann; Datei ›
 Massif-Karte zusammenführen… holt diese Arbeit zurück: siehe
 [Eine Region der Karte für jemand anderen](versioning.md#a-region-of-the-map-for-someone-else).
 
 ### Ein Teil der Karte als Schematic {#a-part-of-the-map-as-a-schematic}
 
-**Datei ▸ Auswahl als Schematic exportieren…** (oder **Als Schematic
+**Datei › Auswahl als Schematic exportieren…** (oder **Als Schematic
 exportieren…** unter der Auswahl in den Einstellungen eines Auswahlwerkzeugs)
 schreibt die ausgewählten Säulen als Schematic, um einen Berg, ein Dorf oder
 einen Wald mit WorldEdit einzufügen oder mit Litematica danach zu bauen. Es
@@ -3297,7 +3297,7 @@ Höhenkarte bekommt ebenfalls eine Höhe.
 
 ### Der Exportdialog {#the-export-dialog}
 
-**Datei ▸ Nach Minecraft exportieren…** (⌘E) öffnet den Exportdialog. Seine drei Reiter an der rechten Seite stellen denselben Export ein; wechsle zwischen ihnen, bevor du **Exportieren** wählst.
+**Datei › Nach Minecraft exportieren…** (⌘E) öffnet den Exportdialog. Seine drei Reiter an der rechten Seite stellen denselben Export ein; wechsle zwischen ihnen, bevor du **Exportieren** wählst.
 
 #### Allgemein {#general}
 
@@ -3312,7 +3312,7 @@ Höhenkarte bekommt ebenfalls eine Höhe.
 #### Welt {#world}
 
 - **Rund um die Karte**: was ein Spieler jenseits der Ränder findet: **Vanilla-Gelände aus dem Startwert der Welt** oder **Nichts: Die Karte schwebt in der Leere**.
-- **Erze**: **Erze legen** im Fels, wie Minecraft sie legt (Minecraft fügt den fertigen Chunks der Karte keine hinzu); wo, wie viele und wie groß, steht in **Bearbeiten ▸ Erze…** (siehe [Erze](#ores)).
+- **Erze**: **Erze legen** im Fels, wie Minecraft sie legt (Minecraft fügt den fertigen Chunks der Karte keine hinzu); wo, wie viele und wie groß, steht in **Bearbeiten › Erze…** (siehe [Erze](#ores)).
 - **Spawnpunkt**: wo Spieler beim ersten Mal erscheinen, für diesen Export.
 
 [![Reiter Welt mit gewähltem Gelände aus dem Startwert, eingeschaltetem Erzlegen und den Koordinaten des Spawnpunkts.](assets/workspaces/export-world.webp)](assets/workspaces/export-world.webp)
@@ -3331,7 +3331,7 @@ Höhenkarte bekommt ebenfalls eine Höhe.
 
 ### Spielversionen {#versions-of-the-game}
 
-**Datei ▸ Exportieren** schreibt die Welt in einen Minecraft-Spielstandordner
+**Datei › Exportieren** schreibt die Welt in einen Minecraft-Spielstandordner
 für die Spielversion, die du wählst — anfangs die neueste auf dem Computer
 installierte —, mit ihren Cheats, den Bauwerken jenseits der Karte, der
 Weltbarriere, dem Spawnpunkt, dem, was die Karte umgibt (Vanilla-Gelände
@@ -3400,7 +3400,7 @@ wäre.
   Kreaturen zerstören keine Blöcke, der Rest wie im Spiel) und **Vanilla**
   (die Regeln des Spiels selbst). Unter **Eigene** die Vorlagen, die du
   gespeichert hast: Ändere eine Regel, und **Als Vorlage speichern…**
-  behält die Regeln unter einem eigenen Namen. **Einstellungen ▸
+  behält die Regeln unter einem eigenen Namen. **Einstellungen ›
   Exportieren** listet sie auf, zum Umbenennen oder Entfernen.
 - **Kreaturen**: Kreaturen erscheinen, Plünderer-Patrouillen, der Fahrende
   Händler, Phantome, Kreaturen verändern Blöcke (Creeper, Endermen…).
@@ -3429,13 +3429,13 @@ Schwierigkeit ihres letzten Exports, und der Dialog bietet sie wieder an.
 
 Der Export schreibt die Chunks der Karte fertig, daher fügt Minecraft ihnen
 kein Erz hinzu: Der Export legt seine eigenen, im Fels, wie das Spiel sie
-seit 1.18 legt. **Bearbeiten ▸ Erze…** stellt sie ein — für jedes Erz Bänder
+seit 1.18 legt. **Bearbeiten › Erze…** stellt sie ein — für jedes Erz Bänder
 von Höhen, in denen seine Adern beginnen: wenige an den Enden eines Bandes,
 die meisten über seinem Höhepunkt (ein Trapez: ein Dreieck, wenn der
 Höhepunkt eine einzige Höhe ist, eine gleichmäßige Verteilung, wenn er das
 ganze Band ist), so viele Adern pro Chunk, so viele Blöcke pro Ader.
 
-![Bearbeiten ▸ Erze…: der Schnitt durch die Karte mit den Kerzen jedes Bandes und das Diagramm](images/ores-dialog.png)
+![Bearbeiten › Erze…: der Schnitt durch die Karte mit den Kerzen jedes Bandes und das Diagramm](images/ores-dialog.png)
 
 - **Oben**: jedes Erz mit der Menge, die die Karte voraussichtlich davon
   enthält (ein Klick wählt es; ein Trichter markiert eines, das auf einige
@@ -3473,7 +3473,7 @@ bearbeiten die Tasten die Zahl. Das **+** fügt ein Erz so wieder hinzu, wie
 es beim Herausnehmen war, oder wie die Vorlage für die Höhen der Karte es
 vorsieht.
 
-**Erze aus einem beliebigen Block.** **+ ▸ Erz aus einem beliebigen Block…**
+**Erze aus einem beliebigen Block.** **+ › Erz aus einem beliebigen Block…**
 fügt ein Erz aus einem Block deiner Wahl hinzu — aus einem Mod
 (`create:zinc_ore`, ein Zinn- oder Silbererz) oder aus dem Spiel (ein Block
 des Blöcke-Panels oder einer der Karte) —, gelegt wie die des Spiels: in
@@ -3532,7 +3532,7 @@ kann die Erze bei einem Export weglassen, und das kann auch
 
 ## Survival-Check {#survival-check}
 
-**Bearbeiten ▸ Karte analysieren…** prüft die ganze Karte für ein
+**Bearbeiten › Karte analysieren…** prüft die ganze Karte für ein
 Überlebensspiel. Jeder Block wird so gezählt, wie der Export ihn schreibt —
 die Schichten des Geländes jeder Säule, der Stein und Tiefenschiefer
 darunter, der Grundgesteinboden, das Wasser, das Wasser und die Lava der
@@ -3544,7 +3544,7 @@ Auf einer WorldPainter-Karte mit 5.888 Blöcken Seitenlänge (4,3 Milliarden
 Blöcke) dauert das im Hintergrund ein paar Sekunden. Die Erze werden dort
 gezählt, wo der Export sie legt, Block für Block.
 
-![Bearbeiten ▸ Karte analysieren…: die Befunde des Survival-Checks](images/survival-check.png)
+![Bearbeiten › Karte analysieren…: die Befunde des Survival-Checks](images/survival-check.png)
 
 Was er findet, kommt in drei Tönen, so wie ein Survival-Spieler es lesen
 würde:
@@ -3658,7 +3658,7 @@ zeichnet die Ansicht zur selben Zeit; ein zweiter sagt, wo sie ist.
   Tasten.
   Die Ansicht bleibt, während sie sich bewegt, bei halber Auflösung
   entrauscht.
-- **Kamera** ▸ **Position**: die **Location** des Auges auf ein Zehntel
+- **Kamera** › **Position**: die **Location** des Auges auf ein Zehntel
   Block genau, ihr **Drehen** und ihre **Neigung**. **Kamera an Ansicht
   binden** (anfangs an): Ausgeschaltet bewegt sich die Ansicht allein, und
   Standbilder, Schlüsselbilder und das Video halten sich an die Kamera;
@@ -3696,7 +3696,7 @@ zeichnet die Ansicht zur selben Zeit; ein zweiter sagt, wo sie ist.
 - **Wolken**: ihre **Bedeckung** (0: keine), **Höhe**, **Dicke**,
   **Dichte**, **Größe** und wie weit der **Wind** sie bewegt hat; sie
   beschatten das Land.
-- **Kamera** ▸ **Linse**: der **Winkel** des Blickfelds, die **Aperture**
+- **Kamera** › **Linse**: der **Winkel** des Blickfelds, die **Aperture**
   (0: alles scharf) und die **Focus**-Entfernung, für eine Schärfentiefe.
   **Position**: der Punkt, auf den sie **schaut**, ihr **Drehen**, ihre
   **Neigung** und ihr **Abstand**, und **Ganze Karte einrahmen**.
@@ -3826,7 +3826,7 @@ zeichnet die Ansicht zur selben Zeit; ein zweiter sagt, wo sie ist.
 
 Eine Karte, die größer ist als die Puffer der Grafikkarte, wird nur
 teilweise gezeichnet, und das wird gesagt. Mit reduzierter Bewegung
-(Einstellungen ▸ Bedienungshilfen) hält die Ansicht bei 64 Samples pro
+(Einstellungen › Bedienungshilfen) hält die Ansicht bei 64 Samples pro
 Pixel an.
 
 ![Der Arbeitsbereich Standbild der Seite Rendern: die Render-Ansicht mit Sonne und Himmel, Kamera und Render-Ausgabe](images/render-still.png)
@@ -3835,7 +3835,7 @@ Pixel an.
 
 Ein Sicherungspunkt behält die Karte, wie sie jetzt ist, unter einem Namen —
 „vor den Flüssen“, „Version 2“ —, um später zu ihr zurückzukehren, sie zu
-öffnen oder die Karte mit ihr zu vergleichen. **Datei ▸ Sicherungspunkt…**
+öffnen oder die Karte mit ihr zu vergleichen. **Datei › Sicherungspunkt…**
 oder **Sicherungspunkt…** oben im Panel **Versionen** (unter Welt in der
 Editorliste eines Bereichs) fragt nach seinem Namen.
 
@@ -3890,7 +3890,7 @@ bearbeitete Zone zurückzuholen, siehe
 ## Automatisches Sichern {#autosave}
 
 Solange die Karte ungesicherte Änderungen hat, behält Massif eine Kopie
-davon: sobald sie so lange Änderungen hatte, wie unter **Einstellungen ▸
+davon: sobald sie so lange Änderungen hatte, wie unter **Einstellungen ›
 Autom. Sichern** eingestellt (standardmäßig 5 Minuten), und dann wieder nach
 jeder ebenso langen Zeit. Die Kopie kommt in einen eigenen Ordner von
 Massif, nie über deine Datei: `Autosave`, neben `startup.log`
@@ -3942,7 +3942,7 @@ einem anderen Fenster laufendes Massif behält, wird nie entfernt.
 Mehrere Leute können an einer Karte arbeiten, und ein Teil einer Karte kann durch ein anderes Werkzeug gehen und zurückkommen:
 
 - **Sicherungspunkte sind Versionen.** Jeder Sicherungspunkt weiß, aus welchem er entstanden ist und wer ihn angelegt hat (siehe [Sicherungspunkte](#save-points)); das Panel **Versionen** zeichnet sie als Zeitleiste, mit der Linie der Karte und einer Spur für jeden Zweig.
-- **Eine Region für jemand anderen**: **Datei ▸ Region exportieren…** schreibt einen Teil der Karte als Höhenkarte und Masken (oder als eigene Karte), um ihn in einem anderen Werkzeug oder von jemand anderem bearbeiten zu lassen; **Datei ▸ Massif-Karte zusammenführen…** holt die auf einer Kopie oder einer Region dieser Karte geleistete Arbeit zurück, auf der Karte geprüft, bevor sich etwas ändert.
+- **Eine Region für jemand anderen**: **Datei › Region exportieren…** schreibt einen Teil der Karte als Höhenkarte und Masken (oder als eigene Karte), um ihn in einem anderen Werkzeug oder von jemand anderem bearbeiten zu lassen; **Datei › Massif-Karte zusammenführen…** holt die auf einer Kopie oder einer Region dieser Karte geleistete Arbeit zurück, auf der Karte geprüft, bevor sich etwas ändert.
 - **Beiträge**: Ein Mitwirkender arbeitet an einer Kopie und schickt seine Änderungen als kleine `.massifpatch`-Datei zurück; die Besitzerin oder der Besitzer sieht auf der Karte, was jeder Beitrag ändert, nimmt ihn Bereich für Bereich an oder lehnt ihn ab, klärt die Stellen, an denen beide dasselbe Land geändert haben, und wendet ihn als einen rückgängig zu machenden Schritt und eine neue Version an.
 - **Eine Zone durch ein anderes Werkzeug**: Region exportieren mit **Bei der Rückkehr prüfen** schreibt eine `zone.json` neben die Bilder; bearbeitest du sie in World Machine oder Gaea und importierst sie zurück (**Beitrag importieren…** im Panel Versionen), werden sie als Beitrag geprüft.
 - **Ein geteilter Ordner** (Dropbox, ein Netzlaufwerk) kann die Versionen für alle bereithalten.
@@ -3953,7 +3953,7 @@ All das steht in [Gemeinsam an einer Karte arbeiten](versioning.md) (Beta).
 
 ## Skripte {#scripting}
 
-**Datei ▸ Skript ausführen…** führt ein Skript auf der geöffneten Karte aus, und `massif-cli script` führt eines von der Kommandozeile aus. Massif führt drei Arten von Text aus:
+**Datei › Skript ausführen…** führt ein Skript auf der geöffneten Karte aus, und `massif-cli script` führt eines von der Kommandozeile aus. Massif führt drei Arten von Text aus:
 
 - **JavaScript-Skripte von WorldPainter** (`.js`), so wie sie sind: die `wp`-API, ihre Argumente und Parameter, der Deskriptor des Skripts. Für WorldPainter geschriebene Skripte laufen unverändert, in einer modernen JavaScript-Engine; alles, was Massif noch nicht kann, hält das Skript mit Angabe seiner Zeile an, nie stillschweigend.
 - **Massifs eigene API, in Lua** (`.lua`): liest und schreibt Rechtecke von Säulen auf einmal (Höhen, Wasser, Gelände, Biome, Ebenen, Anmerkungen, Baumgrößen, die Auswahl), malt Masken aus Bildern, führt die Durchgänge für die ganze Karte aus, öffnet, erstellt, sichert und exportiert Karten.
@@ -3965,7 +3965,7 @@ Der Dialog von Skript ausführen… zeigt die Parameter des Skripts (aus seinem 
 - [MassifScript](massifscript.md): die Sprache, der Editor, Für KI kopieren und [die Referenz jedes Nodes](massifscript-reference.md).
 - Ein **MCP-Server** für MassifScript, damit ein KI-Assistent Graphen direkt in Massif bauen und ändern könnte, ist geplant, aber nicht ausgeliefert: Heute ist der Weg, Für KI kopieren zu nutzen und die Antwort zurück einzufügen.
 
-![Datei ▸ Skript ausführen…: der Parameter eines Lua-Skripts und seine Ausgabe nach einem Lauf](images/run-script.png)
+![Datei › Skript ausführen…: der Parameter eines Lua-Skripts und seine Ausgabe nach einem Lauf](images/run-script.png)
 
 ## Kommandozeile {#command-line}
 
@@ -4028,8 +4028,8 @@ Fenster:
   geschickt werden (kein Weitergleiten, kein Ausrollen, kein Abbremsen), die Grate des Startbildschirms und
   die Karten der Werkzeuge und Pinsel bleiben still, Schalter springen sofort um (die
   Größe der Oberfläche steht unter Darstellung). Unter macOS
-  folgen die ersten beiden standardmäßig dem System (Systemeinstellungen ▸
-  Bedienungshilfen ▸ Anzeige: Kontrast erhöhen, Bewegung reduzieren) und lassen sich
+  folgen die ersten beiden standardmäßig dem System (Systemeinstellungen ›
+  Bedienungshilfen › Anzeige: Kontrast erhöhen, Bewegung reduzieren) und lassen sich
   unabhängig davon aus- oder einschalten.
 - **Schrift**: worin die Oberfläche gesetzt ist – die eigene des Systems (SF Pro unter
   macOS, Segoe UI unter Windows) oder eine von vier in Massif eingebauten: **Inter**,
@@ -4174,14 +4174,14 @@ Fenster:
   übrig bleibt, wird angewendet, wenn die Taste losgelassen wird. Wieder ausgeschaltet, bringt das Mausrad
   den Pinsel zurück auf höchstens 4.096.
 
-![Einstellungen ▸ Grafik: die Vorgaben Niedrig · Mittel · Hoch über den Einstellungen der 3D-Ansichten](images/settings-graphics.png)
+![Einstellungen › Grafik: die Vorgaben Niedrig · Mittel · Hoch über den Einstellungen der 3D-Ansichten](images/settings-graphics.png)
 
 ## Steuerung {#controls}
 
 Massif folgt den Vorgaben von WorldPainter. Dies sind die Tasten ab Werk;
-**Einstellungen ▸ Tastatur** ändert jede davon.
+**Einstellungen › Tastatur** ändert jede davon.
 
-![Einstellungen ▸ Tastatur: die Tastenkürzel in einklappbaren Gruppen und die Suche](images/settings-keyboard.png)
+![Einstellungen › Tastatur: die Tastenkürzel in einklappbaren Gruppen und die Suche](images/settings-keyboard.png)
 
 ### Eigene Tastenkürzel {#your-own-shortcuts}
 
@@ -4191,9 +4191,9 @@ Um **Sichern** zu ändern, klicke auf sein Tastenkürzel **⌘S** (**Ctrl+S** un
 
 [![Tastatur-Einstellungen mit WorldPainter unter Ausgehend von gewählt. Wiederholen zeigt zuerst ⌘Y.](assets/workspaces/keyboard-worldpainter.webp)](assets/workspaces/keyboard-worldpainter.webp)
 
-Wähle **WorldPainter** unter **Ausgehend von**, um dessen Belegung zu verwenden: Unter macOS führt die Massif-Vorgabe **⇧⌘Z** zuerst für **Allgemein ▸ Wiederholen**, die WorldPainter-Vorgabe **⌘Y**.
+Wähle **WorldPainter** unter **Ausgehend von**, um dessen Belegung zu verwenden: Unter macOS führt die Massif-Vorgabe **⇧⌘Z** zuerst für **Allgemein › Wiederholen**, die WorldPainter-Vorgabe **⌘Y**.
 
-Einstellungen ▸ Tastatur listet jedes Tastenkürzel in Gruppen auf – die Werkzeuge so, wie das
+Einstellungen › Tastatur listet jedes Tastenkürzel in Gruppen auf – die Werkzeuge so, wie das
 Werkzeuge-Panel sie gruppiert (Gelände formen, Malen, Auswählen, Deko, Wasser,
 Untergrund, Stufen, Navigieren), 3D-Formen, dann Allgemein, Karte, Pinsel,
 3D-Ansicht, Spieler –, in so vielen Spalten angeordnet, wie das Fenster Platz hat.
@@ -4239,7 +4239,7 @@ Untergrund, Stufen, Navigieren), 3D-Formen, dann Allgemein, Karte, Pinsel,
 | Alt + Scrollen | Den Pinsel drehen, wie in WorldPainter, 5° pro Raste (Shift: 1°); auf einem Mac auch ⌘ + Scrollen, unter Windows und Linux Ctrl + Shift + Scrollen |
 | Ctrl + Scrollen, Zusammenziehen | Die Karte zoomen |
 | Mittlere Taste, Leertaste + Ziehen | Die Karte verschieben |
-| Home, Ansicht ▸ Ganze Karte zeigen, die Schaltfläche beim Zoom | Die ganze Karte in der Ansicht (eine geöffnete Karte wird von selbst so eingerahmt) |
+| Home, Ansicht › Ganze Karte zeigen, die Schaltfläche beim Zoom | Die ganze Karte in der Ansicht (eine geöffnete Karte wird von selbst so eingerahmt) |
 | `−` `+` (auch `=`) | Pinselgröße, ein Zehntel auf einmal, in beide Richtungen dieselben Schritte (Shift: ein Block) |
 | `1` … `9`, `0` | Stärke 10 % … 100 % |
 | `[` `]` | Den Pinsel drehen |
@@ -4298,7 +4298,7 @@ Karte und 3D-Ansicht sind dafür gemacht, der Hand zu folgen:
   Retina-Bildschirm, ging das Zoomen der Karte von 32 ms Arbeit pro Bild auf 6 zurück, und
   das Verschieben von 12 auf 2.
 
-**Einstellungen ▸ Entwickler** zeigt live die Bilder pro Sekunde, die Zeit jedes Bildes und
+**Einstellungen › Entwickler** zeigt live die Bilder pro Sekunde, die Zeit jedes Bildes und
 seiner Arbeit.
 
 ## Neue Versionen {#new-versions}
@@ -4316,7 +4316,7 @@ Versionshinweise: was in jeder Version seit deiner neu ist. **Versionsseite
 öffnen** öffnet sie in deinem Browser, um die neue Version herunterzuladen und
 so zu installieren, wie du diese installiert hast; Massif lädt nie selbst etwas herunter
 oder installiert etwas. **Diese Version überspringen** hört auf, auf diese hinzuweisen (auf eine neuere wird
-wieder hingewiesen), und **Später** behält die Pille. **Einstellungen ▸ Updates** schaltet
+wieder hingewiesen), und **Später** behält die Pille. **Einstellungen › Updates** schaltet
 die Prüfung aus oder weist wieder auf eine übersprungene Version hin.
 
 ## Im Finder und Explorer {#in-the-finder-and-explorer}
@@ -4327,7 +4327,7 @@ der WorldPainter-Fork für `.world`-Dateien tut.
 
 - **macOS**: Die mit der App gelieferte Quick-Look-Erweiterung
   (`tools/macos`) zeichnet es, im Finder und in Quick Look. Ein Doppelklick
-  auf eine `.massif` öffnet sie in Massif; Öffnen mit ▸ Massif importiert eine
+  auf eine `.massif` öffnet sie in Massif; Öffnen mit › Massif importiert eine
   WorldPainter-`.world`.
 - **Windows**: `MassifThumbnails.dll` neben `Massif.exe`
   (`crates/massif-thumbnails`) zeichnet es im Explorer. Massif registriert sie
@@ -4339,13 +4339,13 @@ Karten, die vorher gesichert wurden, haben kein Bild, bis sie erneut gesichert w
 
 ## Ein Problem melden {#reporting-a-problem}
 
-**Hilfe ▸ Problem melden …** erstellt eine `.zip`-Datei, die du uns schicken kannst, wenn Massif
+**Hilfe › Problem melden …** erstellt eine `.zip`-Datei, die du uns schicken kannst, wenn Massif
 abstürzt oder langsam ist: in `#bug-reports` auf [Massifs Discord](https://discord.gg/2dP7xJb655) oder als
 [Issue auf GitHub](https://github.com/M-U-C-K-A/Massif/issues). Von Massif aus wird nichts
 gesendet: Du sicherst die Datei, wo du willst, und schickst sie selbst. Der
 Dialog verlinkt auf beides. Sie enthält:
 
-![Hilfe ▸ Problem melden …: was es beilegt](images/report-problem.png)
+![Hilfe › Problem melden …: was es beilegt](images/report-problem.png)
 
 - `report.txt`: was passiert ist, in deinen Worten, wenn du sie schreibst; Massifs
   Version und den Commit, aus dem es gebaut wurde; das System, den Prozessor und
@@ -4373,11 +4373,11 @@ Dateien einer Leistungsaufzeichnung (siehe unten).
 
 ## Leistung aufzeichnen {#recording-performance}
 
-Wenn Massif ruckelt, zeichnet **Hilfe ▸ Leistung aufzeichnen…** (auch **Aufzeichnen…** unter
-**Einstellungen ▸ Entwickler**) es für uns auf. **Aufzeichnung starten**, dann benutze
+Wenn Massif ruckelt, zeichnet **Hilfe › Leistung aufzeichnen…** (auch **Aufzeichnen…** unter
+**Einstellungen › Entwickler**) es für uns auf. **Aufzeichnung starten**, dann benutze
 Massif wie dann, wenn es langsam wird: Verschiebe die Karte, forme, male, öffne die Ansichten,
 die ruckeln. Ein roter Punkt und die aufgezeichnete Zeit erscheinen rechts in der oberen
-Leiste; klicke darauf oder auf **Hilfe ▸ Leistungsaufzeichnung beenden**, um zu stoppen. Die
+Leiste; klicke darauf oder auf **Hilfe › Leistungsaufzeichnung beenden**, um zu stoppen. Die
 Aufzeichnung wird auf deinem Schreibtisch als `Massif performance <date>.zip` gesichert und
 im Finder (unter Windows im Explorer) gezeigt, um sie in `#bug-reports` zu schicken. Sie stoppt
 nach zehn Minuten von selbst und kostet zu wenig, um während der Aufnahme spürbar zu sein.
@@ -4428,7 +4428,7 @@ irgendetwas irgendwohin zu senden:
 
 Das Log des vorigen Starts wird daneben als `startup.previous.log` aufbewahrt, sodass
 ein erneuter Start nach einem hängengebliebenen Start es nicht verliert. Startet Massif
-wieder, legt **Hilfe ▸ Problem melden …** beide in eine Datei zum Verschicken, mit dem
+wieder, legt **Hilfe › Problem melden …** beide in eine Datei zum Verschicken, mit dem
 Computer und der Grafikkarte (siehe oben); andernfalls schicke die beiden Logs:
 Die letzte Zeile sagt, wo Massif stehen geblieben ist.
 

@@ -52,7 +52,7 @@ fn wet_columns(doc: &crate::doc::Document) -> (usize, usize) {
     (levels.len(), running)
 }
 
-/// Edit ▸ Populate whole map with its settings as they come: the columns
+/// Edit › Populate whole map with its settings as they come: the columns
 /// given trees, by the biome and terrain under them, most first.
 fn populate_trees(doc: &mut crate::doc::Document) -> Vec<(String, String, usize)> {
     let reg = doc.world.registry.clone();

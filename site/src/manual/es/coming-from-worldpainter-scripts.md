@@ -3,7 +3,7 @@
 
 [← Scripts](scripting.md)
 
-Tus scripts de WorldPainter se ejecutan en Massif sin cambios: **Archivo ▸ Run
+Tus scripts de WorldPainter se ejecutan en Massif sin cambios: **Archivo › Run
 Script…** en el editor, `massif-cli script your-script.js arguments…` en
 la línea de comandos. Esta página dice qué esperar.
 
@@ -72,9 +72,9 @@ Estos detienen el script con «… is not supported yet»:
 - las dimensiones de techo (`applyToSurfaceCeiling()` y similares);
 - `onlyOnAutoBiome(id)` y `exceptOnAutoBiome(id)` (Massif decide los
   biomas automáticos al exportar);
-- la capa Resources (Massif reparte sus minerales por todo el mapa: Editar ▸
+- la capa Resources (Massif reparte sus minerales por todo el mapa: Editar ›
   Minerales), Half Blocks, y la capa River de WorldPainter (los ríos de Massif:
-  Editar ▸ Todo el mapa ▸ Ríos);
+  Editar › Todo el mapa › Ríos);
 - clases de Java distintas de las que usan los scripts para los mapas (`java.io.File`,
   `java.util.*`…): usa las propias de JavaScript (`Math`, arrays, `JSON`);
 - algunas llamadas de `dimension` y `world` que los scripts rara vez hacen
@@ -88,4 +88,4 @@ lo dice una vez.
 Los scripts nuevos conviene escribirlos para [la API propia de Massif, en Lua](scripting.md#massifs-own-api-in-lua):
 lee y escribe rectángulos de columnas de una vez, pinta máscaras en los términos
 propios de Massif (sus terrenos, capas y biomas, por nombre), ejecuta las pasadas de
-Editar ▸ Todo el mapa, y es la API con la que se escribirán los plugins de Massif.
+Editar › Todo el mapa, y es la API con la que se escribirán los plugins de Massif.

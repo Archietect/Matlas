@@ -87,7 +87,7 @@ const PAGE_SHIFT: u32 = 10;
 const PAGE_TILES: i32 = PAGE / TILE_SIZE;
 /// Colour pairs (top, soil) the tracer tells apart.
 pub const MAX_PAIRS: usize = 4096;
-/// Pages the tracer may hold at most (about 1.9 GB; Settings ▸ Graphics
+/// Pages the tracer may hold at most (about 1.9 GB; Settings › Graphics
 /// sets fewer). A larger map is drawn with a column every 2, 4, 8… blocks:
 /// still all of it, coarser.
 #[cfg(test)]
@@ -1546,7 +1546,7 @@ pub struct Globals {
     pub view_proj: [[f32; 4]; 4],
     /// The eye, from the frame's origin; w: the origin's x.
     pub eye: [f32; 4],
-    /// Toward the sun; w: 1 when water reflects (Settings ▸ Graphics).
+    /// Toward the sun; w: 1 when water reflects (Settings › Graphics).
     pub sun: [f32; 4],
     /// The sky overhead, and at the horizon.
     pub sky: [f32; 4],
@@ -1565,7 +1565,7 @@ pub struct Globals {
     /// frame's origin's z.
     pub cam_k: [f32; 4],
     /// x, the game's textures (in the player's view, and in the views' own
-    /// look with Settings ▸ Graphics); y, the game's light, sky and fog (the
+    /// look with Settings › Graphics); y, the game's light, sky and fog (the
     /// player's view); z, the height of its clouds (0: none); w, the number
     /// of materials the atlas knows.
     pub look: [f32; 4],
@@ -1581,14 +1581,14 @@ pub struct Globals {
     pub pick: [f32; 4],
     /// The materials of stone and deepslate, the layers of water and lava.
     pub rock: [f32; 4],
-    /// The fog at the view distance (Settings ▸ Graphics): the middle of
+    /// The fog at the view distance (Settings › Graphics): the middle of
     /// what is loaded (from the frame's origin, x and z), where the fog
     /// starts and where it is whole, across; w 0: none.
     pub edge: [f32; 4],
 }
 
 /// What the shaders draw: the views' own look in flat colours or with the
-/// game's textures (Settings ▸ Graphics), or the game's (the player's
+/// game's textures (Settings › Graphics), or the game's (the player's
 /// view). Each is a shader of its own (see [`Renderer3d::with_samples`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Look {
@@ -1930,7 +1930,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         }
         var fres = pow(1.0 - max(dot(nw, v), 0.0), 3.0);
         var c = to_linear(in.color.rgb) * (g.fog.z + 0.3 * g.fog.w);
-        // sun.w: reflections (Settings ▸ Graphics).
+        // sun.w: reflections (Settings › Graphics).
         if (g.sun.w > 0.5) {
             let sky = sky_color(reflect(-v, nw));
             let h = normalize(v + g.sun.xyz);
@@ -1947,7 +1947,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         return vec4<f32>(c, mix(in.color.a, 1.0, 0.55 * fres));
     }
     if (TEXTURED) {
-        // The views' own light on the game's textures (Settings ▸
+        // The views' own light on the game's textures (Settings ›
         // Graphics): the block's texture, tinted on a top by what grows
         // there.
         let layer = face_layer(in.mat, n, in.world.y);
@@ -2392,7 +2392,7 @@ fn far_side(col: u32, y: f32, n: vec3<f32>) -> vec3<f32> {
 }
 
 /// A traced column's face in the views' own light with the game's
-/// textures (Settings ▸ Graphics): the texture of its block, darker in the
+/// textures (Settings › Graphics): the texture of its block, darker in the
 /// corners that blocks close, as the game's smooth light has it; `lit`,
 /// the normal it is lit by.
 fn view_column(cell: vec2<i32>, col: u32, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, lit: vec3<f32>, t: f32, view_d: vec3<f32>) -> vec3<f32> {
@@ -3574,7 +3574,7 @@ impl Renderer3d {
     }
 
     /// The game's textures, for the player's view and the views' own look
-    /// (Settings ▸ Graphics), and its clouds.
+    /// (Settings › Graphics), and its clouds.
     pub fn set_look(&mut self, atlas: &crate::textures::Atlas, clouds: &[u8]) {
         let most = self.device.limits().max_texture_array_layers as usize;
         let made = if atlas.layers.len() <= most {
@@ -6827,7 +6827,7 @@ impl View3d {
         camera_ray(&self.camera, rect, p)
     }
 
-    /// Why the game's textures, on in Settings ▸ Graphics, are not drawn
+    /// Why the game's textures, on in Settings › Graphics, are not drawn
     /// in the 3D views, if they are not: said under the setting.
     pub fn look_problem(&self) -> Option<String> {
         if let Some(e) = self.renderer.as_ref().and_then(|r| r.looks_failed.as_ref()) {
@@ -6885,7 +6885,7 @@ impl View3d {
         };
         let section = profiling::tracing::span!(profiling::tracing::Level::INFO, "3D view: setup").entered();
         let graphics = crate::graphics::get();
-        // Edges smoothed or not (Settings ▸ Graphics): another renderer,
+        // Edges smoothed or not (Settings › Graphics): another renderer,
         // everything sent to the graphics card again.
         if self.renderer.as_ref().is_some_and(|r| r.samples != graphics.samples()) {
             self.drop_renderer();
@@ -6999,7 +6999,7 @@ impl View3d {
             )
         };
         let (now, dt) = ui.input(|i| (i.time, i.stable_dt.clamp(1.0 / 240.0, 0.1)));
-        // Reduce motion (Settings ▸ Accessibility): no coasting, no easing,
+        // Reduce motion (Settings › Accessibility): no coasting, no easing,
         // looking somewhere goes straight there.
         let still = crate::theme::reduce_motion(ui.ctx());
         if orbit && !walking {
@@ -7411,7 +7411,7 @@ impl View3d {
         };
         let mut globals = self.camera.globals(origin, rect.width() / rect.height().max(1.0), extent, sky, region[1].max(1));
         globals.cam_f[3] = inside as u8 as f32;
-        // No fog (Settings ▸ Graphics): nothing veiled far off. Under water
+        // No fog (Settings › Graphics): nothing veiled far off. Under water
         // the water's own murk stays.
         globals.sun[3] = graphics.reflections as u8 as f32;
         if (!graphics.fog || self.studio) && !under_water {
@@ -7430,7 +7430,7 @@ impl View3d {
             let (tx, tz) = (self.camera.target[0] - origin.0 as f64, self.camera.target[2] - origin.1 as f64);
             globals.edge = [tx as f32, tz as f32, d, d * 8.0];
         }
-        // The game's textures (Settings ▸ Graphics), in the player's view and
+        // The game's textures (Settings › Graphics), in the player's view and
         // in the views' own look of the map's blocks (Terrain).
         let (materials, fluids) = renderer.look_info();
         let textured = graphics.textures && self.catalogue.is_some() && materials > 0;
@@ -7491,7 +7491,7 @@ impl View3d {
         }
         // Still for a moment, the frame is drawn once more, a ray through
         // each sample of a pixel: the traced ground's edges smoothed (Smooth
-        // edges, in Settings ▸ Graphics). Moving, or the brush moving over
+        // edges, in Settings › Graphics). Moving, or the brush moving over
         // it, a ray a pixel: four times cheaper.
         let fine = now >= self.changed_at + STILL_AFTER && now >= self.moving_until;
         let multi = renderer.samples > 1;
@@ -7737,7 +7737,7 @@ impl View3d {
 }
 
 /// A whole map put on the graphics card once, to draw pictures of it from
-/// any camera off screen (File ▸ Share Image…): every tile built at the
+/// any camera off screen (File › Share Image…): every tile built at the
 /// stride the 3D view would take, its objects standing, in the game's
 /// textures when the game's blocks are read.
 pub struct Still3d {
@@ -7757,7 +7757,7 @@ impl Still3d {
         use std::sync::atomic::Ordering;
         let d = world.dims.get(dim)?;
         let reg = &world.registry;
-        // As many pages as the 3D view may take (Settings ▸ Graphics).
+        // As many pages as the 3D view may take (Settings › Graphics).
         let shape = GridShape::of(d, crate::graphics::get().gpu_pages as usize)?;
         let mut renderer = Renderer3d::with_samples(device, queue, SAMPLES);
         renderer.set_grid(shape.stride, shape.page0, shape.pages, &shape.present).ok()?;
@@ -8926,7 +8926,7 @@ pub fn probe_ms(device: &wgpu::Device, queue: &wgpu::Queue) -> f32 {
     best
 }
 
-/// What each setting of Settings ▸ Graphics costs the 3D view
+/// What each setting of Settings › Graphics costs the 3D view
 /// (MASSIF_GRAPHICS_WORLD, a large .massif): the map built at each preset's
 /// budget of pages, then frames at 2,560 × 1,440 over it, each setting
 /// changed alone from High, and the player's view with and without the

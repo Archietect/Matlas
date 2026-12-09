@@ -526,7 +526,7 @@ mod tests {
         h.get_by_label("Remove minecraft:dirt").click();
         h.run_steps(2);
         assert_eq!(blocks_of(&h), ["minecraft:grass_block", "minecraft:moss_block"]);
-        // Right-click ▸ Remove on the moss.
+        // Right-click › Remove on the moss.
         h.get_by_label("minecraft:moss_block").click_secondary();
         h.run_steps(2);
         h.get_by_label(&format!("{}  Remove", theme::glyph(Icon::Trash2))).click();

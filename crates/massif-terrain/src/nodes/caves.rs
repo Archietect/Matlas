@@ -209,7 +209,7 @@ fn biome_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     fill(ctx, BIOME.id, inputs[0], &mut out[0]);
 }
 
-/// The key of two keys given together (Merge ▸ Both), between 1 and 2²⁴.
+/// The key of two keys given together (Merge › Both), between 1 and 2²⁴.
 pub fn both(a: u32, b: u32) -> u32 {
     let mut h = Fnv::default();
     h.write_u32(a);

@@ -1,6 +1,6 @@
-//! File ▸ Export Region…: a part of the map written as images of 1 pixel a
+//! File › Export Region…: a part of the map written as images of 1 pixel a
 //! block, to work on in another tool (World Machine, Gaea, an image
-//! editor) and bring back with Edit ▸ Import mask…: a 16-bit heightmap,
+//! editor) and bring back with Edit › Import mask…: a 16-bit heightmap,
 //! the annotations, the water, and an image for each terrain, biome or
 //! layer found there, with a `region.txt` that puts them back in their
 //! place (see `massif_core::mask::export_region`).
@@ -112,9 +112,9 @@ impl RegionForm {
     fn settings(&mut self, ui: &mut Ui) -> BlockRect {
         let pal = Palette::of(ui);
         let about = if self.as_map {
-            tr!("A part of the map as a map of its own, at its place, for someone to work on in Massif: File ▸ Merge Massif Map… brings their work back, reviewed on the map before anything changes.")
+            tr!("A part of the map as a map of its own, at its place, for someone to work on in Massif: File › Merge Massif Map… brings their work back, reviewed on the map before anything changes.")
         } else {
-            tr!("A part of the map as images of 1 pixel a block, to work on in another tool: Edit ▸ Import Mask… puts them back in their place, with the region.txt written beside them.")
+            tr!("A part of the map as images of 1 pixel a block, to work on in another tool: Edit › Import Mask… puts them back in their place, with the region.txt written beside them.")
         };
         ui.add(egui::Label::new(RichText::new(about).size(12.0).color(pal.weak)).wrap());
         ui.add_space(10.0);
@@ -203,9 +203,9 @@ impl RegionForm {
         });
         ui.add(egui::Label::new(RichText::new(tr!("Each terrain, layer or biome found there gets an image: white where it is, black elsewhere. The images go in a folder of their own.")).size(11.5).color(pal.weak)).wrap());
         let note = if self.review {
-            tr!("Keeps a version of the map as it is and writes zone.json beside the images: brought back with Versions ▸ Import a contribution…, the zone is compared with that version and reviewed on the map before anything changes.")
+            tr!("Keeps a version of the map as it is and writes zone.json beside the images: brought back with Versions › Import a contribution…, the zone is compared with that version and reviewed on the map before anything changes.")
         } else {
-            tr!("Brought back with Edit ▸ Import Mask…, the images are painted onto the map at once.")
+            tr!("Brought back with Edit › Import Mask…, the images are painted onto the map at once.")
         };
         ui.add(egui::Label::new(RichText::new(note).size(11.5).color(pal.weak)).wrap());
         r

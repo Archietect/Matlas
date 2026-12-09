@@ -1,11 +1,11 @@
 //! A part of a map as a map of its own, and a map merged into another.
 //!
 //! The owner of a large map sends a collaborator the part they work on as a
-//! `.massif` of its own (File ▸ Export Region… as a Massif map): the whole
+//! `.massif` of its own (File › Export Region… as a Massif map): the whole
 //! tiles around the blocks chosen, and a border of tiles around them, at
 //! their coordinates, with the map's identifier, settings, terrains and
 //! layers, and its versions cut to the same tiles. The collaborator edits
-//! it as any map; the owner brings it back with File ▸ Merge Massif Map…
+//! it as any map; the owner brings it back with File › Merge Massif Map…
 //! ([`patch_from_map`]): its changes since the newest version both maps
 //! have are a contribution like a `.massifpatch` (see [`crate::patch`]),
 //! classified tile by tile and reviewed before anything changes.

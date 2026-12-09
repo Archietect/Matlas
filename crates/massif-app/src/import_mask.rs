@@ -1,4 +1,4 @@
-//! Edit ▸ Import mask: an image painted onto the map, as WorldPainter's
+//! Edit › Import mask: an image painted onto the map, as WorldPainter's
 //! Import mask. The image is read once in the background for its range
 //! and a picture of it (`massif_core::mask::survey`); the dialog then says
 //! what it paints (annotations, a layer, a terrain, a biome, water, the
@@ -10,7 +10,7 @@
 //! Several images can go in at once, each with what it paints and how,
 //! all in the same place, as one step to undo: the heightmap and masks of
 //! a region of the map worked on in another tool. Images of a region
-//! written by File ▸ Export Region… come back by themselves: the
+//! written by File › Export Region… come back by themselves: the
 //! `region.txt` beside them places them, and their names say what they
 //! paint (`massif_core::mask::named`).
 

@@ -1,4 +1,4 @@
-//! File ▸ Run Script…: a script run on the open map, Massif's in Lua or
+//! File › Run Script…: a script run on the open map, Massif's in Lua or
 //! WorldPainter's in JavaScript. The dialog asks for the parameters its
 //! descriptor names (and its arguments, unless it hides them), runs it on
 //! a thread of its own over a copy of the map, shows what it prints, its

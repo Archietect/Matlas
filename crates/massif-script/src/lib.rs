@@ -2,7 +2,7 @@
 //! and Massif's own scripting API, in Lua (Luau).
 //!
 //! [`run`] runs a script on a thread of its own caller's choosing: the
-//! command line's `massif-cli script`, or the app's File ▸ Run script…,
+//! command line's `massif-cli script`, or the app's File › Run script…,
 //! which gives it the open map and takes it back as one step to undo.
 //!
 //! * `wp`: WorldPainter's `ScriptingContext` and the Java objects its

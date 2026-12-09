@@ -103,13 +103,13 @@ bushes, 100 % large trees… By canopy, the density thins the trees that
 stand, leaving clearings rather than room for others. Crowns are circles
 for now; irregular shapes may come later.
 
-**Edit ▸ Import mask…** paints any of these from an image, as WorldPainter's
+**Edit › Import mask…** paints any of these from an image, as WorldPainter's
 Import mask: the annotations (each pixel's nearest of the 15 colours, or one
 colour where the image is on), a layer of any slot (a ground cover, trees,
 under the trees, pockets, a tree size), a terrain, a biome, water or the
 height. A grey pixel is a strength: on from a threshold, or a share of the
 columns painted, scattered. With **Replace**, **Add**, **Max** and **Min**
-it goes with what is painted; locked layers keep their columns. **File ▸
+it goes with what is painted; locked layers keep their columns. **File ›
 Export Region…** writes each terrain and layer of a part of the map as such
 an image, to work on elsewhere and import back in place. See Import mask in
 the guide.
@@ -164,10 +164,10 @@ WorldPainter keeps them, by the brush filters (**Except on** a terrain).
 **Palettes** sort the layers as WorldPainter's palettes do: named groups
 of layers of any kind, shown at the top of the Layers panel, each folding
 under its title. **New palette** makes one; a layer joins one when it is
-dragged onto it, or by its menu (▸ **Palette**), and is then listed in it
+dragged onto it, or by its menu (› **Palette**), and is then listed in it
 rather than in its section, with what it is and does unchanged: its slot,
 its order in the export, its lock and eye. Dragged onto a section's title,
-or by ▸ Palette ▸ **Back to its section**, it goes back. A palette's menu
+or by › Palette › **Back to its section**, it goes back. A palette's menu
 renames it, moves it up or down, or deletes it: its layers go back to
 their sections, none is removed. Inside a palette, a layer dragged onto
 another of its kind goes above or below it, as in a section; dragged onto
@@ -179,16 +179,16 @@ A palette's **eye**, on the left of its title, hides or shows every layer
 of it at once on the map and in the 3D views, ground covers and object
 layers alike, as each layer's own eye does (the export is never changed).
 When some of its layers are hidden and some shown, it is half an eye, and
-a click shows them all. **Alt-click** the eye, or ▸ **Show only this
+a click shows them all. **Alt-click** the eye, or › **Show only this
 palette** in its menu, to show that palette alone, as WorldPainter's
 solo: every other cover and object layer is hidden; again, the layers are
 shown as they were.
 
-A single layer has its **solo** too: **Alt-click** its eye, or ▸ **Solo**
+A single layer has its **solo** too: **Alt-click** its eye, or › **Solo**
 in its menu, and it is the only cover or object layer drawn on the map and
 in the 3D views (the terrain is still drawn); a combined layer shows the
 cover and trees it paints. Its eye turns to the accent, and the map's
-header shows **Solo: its name**. Alt-click the eye again, ▸ **Show all
+header shows **Solo: its name**. Alt-click the eye again, › **Show all
 layers**, or the chip in the map's header, and every layer is shown or
 hidden exactly as before the solo. The map keeps a solo when it is saved,
 with the visibility to come back to.
@@ -291,7 +291,7 @@ the export's. Objects without own rules export byte for byte as before.
 - A pack (`.massifpack`) carries terrains, plant layers and tree layers with
   their settings and slot, to share; what is painted stays in the map.
 - A WorldPainter `.world` brings its layers in as Massif's: see the table in
-  the guide (Layers ▸ WorldPainter's layers in Massif).
+  the guide (Layers › WorldPainter's layers in Massif).
 - A WorldPainter `.layer` (a custom layer exported from its menu) comes in
   as Massif's layers too, experimentally: see below.
 - The export writes the ground, then the biome, the pockets in the rock

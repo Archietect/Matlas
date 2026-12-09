@@ -51,7 +51,7 @@ Eine Karte ohne Version zeigt, worum es beim gemeinsamen Arbeiten geht, mit
 
 ## Eine Zone durch ein anderes Werkzeug {#a-zone-through-another-tool}
 
-1. **Datei ▸ Region exportieren…** (oder **Zone exportieren…** im Panel
+1. **Datei › Region exportieren…** (oder **Zone exportieren…** im Panel
    Versionen) schreibt einen Teil der Karte als Bilder: die Höhenkarte und ein
    Bild für jedes dort gefundene Gelände und jede Ebene (siehe
    [Maske importieren](guide.md#import-mask)). Mit **Bei der Rückkehr prüfen**
@@ -63,7 +63,7 @@ Eine Karte ohne Version zeigt, worum es beim gemeinsamen Arbeiten geht, mit
    neu gezeichnete Maske für Fels oder Bäume, wobei Namen und Größe bleiben.
 3. Hole sie mit **Beitrag importieren…** im Panel Versionen zurück (wähle die
    `zone.json` oder eine beliebige Datei des Ordners) oder mit
-   **Bearbeiten ▸ Maske importieren…** und den Bildern. Der Dialog zeigt die
+   **Bearbeiten › Maske importieren…** und den Bildern. Der Dialog zeigt die
    Bilder wie Maske importieren, mit **Als Beitrag prüfen** eingeschaltet:
    **Prüfen…** malt sie auf die Version, von der die Zone ausging, nicht auf
    die Karte, und vergleicht das Ergebnis mit dieser Version.
@@ -81,7 +81,7 @@ Der einfachste Weg, mit anderen an einer großen Karte zu arbeiten, braucht
 keine geteilte Versionsliste und kein zusätzliches Dateiformat: Schicke jeder
 Person den Teil, an dem sie arbeitet, als eigene Karte.
 
-1. **Datei ▸ Region exportieren…**, **Massif-Karte** (statt Bilder): Die
+1. **Datei › Region exportieren…**, **Massif-Karte** (statt Bilder): Die
    Auswahl (oder die ganze Karte oder eingetippte Blöcke) und ein **Rand** aus
    Kacheln von 128 Blöcken darum (standardmäßig 1) werden als eigene `.massif`
    geschrieben, an ihren Koordinaten, mit den Geländen, Ebenen, Objekten,
@@ -90,11 +90,11 @@ Person den Teil, an dem sie arbeitet, als eigene Karte.
    letzten geändert hat): Die Arbeit wird bei der Rückkehr damit verglichen.
    Eine Region von 1.000 × 1.000 Blöcken mit ihrem Rand sind 81 Kacheln,
    wenige Megabyte.
-2. Die mitwirkende Person öffnet sie wie jede Karte (Datei ▸ Öffnen…),
+2. Die mitwirkende Person öffnet sie wie jede Karte (Datei › Öffnen…),
    arbeitet daran, fügt eigene Gelände, Ebenen oder Objekte hinzu, speichert
    sie und schickt die Datei zurück. Ihre Arbeit wird dafür nie nach Minecraft
    exportiert: Die Datei enthält jede Änderung, die die Karte speichern kann.
-3. Die Eigentümerin wählt **Datei ▸ Massif-Karte zusammenführen…** und die
+3. Die Eigentümerin wählt **Datei › Massif-Karte zusammenführen…** und die
    Datei. Die Prüfung öffnet sich im Panel Versionen (siehe unten), mit
    **Die Karte zeigt: Vorher / Nachher**: Nachher zeichnet das Land der
    mitwirkenden Person über die Kacheln, die es bringen würde, jede in der
@@ -183,11 +183,11 @@ Ein mit Google Drive, Dropbox, iCloud geteilter Ordner oder eine Git-Arbeitskopi
 kann die Karte und ihre Beiträge enthalten, sodass niemand Dateien von Hand
 verschickt:
 
-1. Die Eigentümerin wählt den Ordner mit **Geteilter Ordner ▸ Wählen…** und
+1. Die Eigentümerin wählt den Ordner mit **Geteilter Ordner › Wählen…** und
    veröffentlicht die Karte darin (**Veröffentlichen**): die Karte mit ihren Versionen, als die
    Version, auf der sie steht (oder eine neue, **Veröffentlicht**, wenn sie
    sich seitdem geändert hat).
-2. Eine mitwirkende Person öffnet die Karte aus dem Ordner (Datei ▸ Öffnen…).
+2. Eine mitwirkende Person öffnet die Karte aus dem Ordner (Datei › Öffnen…).
    Massif kennt den Ordner; ihre Arbeit wird als eigene Karte gespeichert,
    nie über die der Eigentümerin, und die Versionen, die sie erstellt, landen
    auf einem Zweig ihres Namens (des Namens, mit dem sie ihre Beiträge

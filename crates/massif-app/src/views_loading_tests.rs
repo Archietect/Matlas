@@ -1,4 +1,4 @@
-//! What the views of the map load (Settings ▸ Graphics ▸ Load): around what
+//! What the views of the map load (Settings › Graphics › Load): around what
 //! they show, or the whole map. On a small map the views load around them
 //! and stop once what they show is built; on a real map
 //! (MASSIF_MOVE_WORLD, a .massif; MASSIF_LOAD: around, whole or both) the

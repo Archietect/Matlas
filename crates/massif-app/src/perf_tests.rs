@@ -134,7 +134,7 @@ fn circling(c: Pos2, r: f32, frames: usize) -> impl FnMut(&mut H, usize) {
     }
 }
 
-/// Help ▸ Record Performance…: the dialog, Start, the red dot in the top
+/// Help › Record Performance…: the dialog, Start, the red dot in the top
 /// bar and the menu's Stop; the dot stops it, and the recording is written
 /// as a zip with its files. Renders the dialog and the dot with
 /// MASSIF_SNAPSHOT_DIR.

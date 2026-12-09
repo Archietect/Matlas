@@ -1,4 +1,4 @@
-//! File ▸ Export ▸ Selection as Schematic…: the selected part of the map
+//! File › Export › Selection as Schematic…: the selected part of the map
 //! as a WorldEdit or Litematica schematic, the blocks the export to
 //! Minecraft would write there, with the materials it holds counted before
 //! it is written.

@@ -193,7 +193,7 @@ Builds for Windows, macOS (Apple silicon and Intel) and Linux are on the
 [releases page](https://github.com/M-U-C-K-A/Massif/releases). They are not
 signed: on macOS, right-click Massif.app and choose **Open** the first time
 (or run `xattr -dr com.apple.quarantine Massif.app`); on Windows, choose
-**More info ▸ Run anyway** if SmartScreen asks.
+**More info › Run anyway** if SmartScreen asks.
 
 Massif opens on its home screen: make a new map, open one, or import a
 WorldPainter world. **F1** opens the help.

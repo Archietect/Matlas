@@ -161,8 +161,8 @@ fn on_water_the_spawn_stands_on_the_surface() {
     assert_eq!(spawn, [20, massif_core::compose::block_top(62.0), 20]);
 }
 
-/// View ▸ Show Spawn Point hides the pin, which still shows with the Spawn
-/// tool in hand; View ▸ Show Player hides the 3D view's mark. Renders the
+/// View › Show Spawn Point hides the pin, which still shows with the Spawn
+/// tool in hand; View › Show Player hides the 3D view's mark. Renders the
 /// map with and without, and the header's buttons.
 #[test]
 fn the_pin_and_the_player_can_be_hidden() {

@@ -17,7 +17,7 @@ Ce guide parcourt l'application zone par zone, une page chacune, dans l'ordre o�
 - [Tous les nœuds du générateur de terrain](terrain-nodes.md).
 - [Comment Massif fonctionne à l'intérieur](internals.md).
 
-Dans l'application, **Aide ▸ Aide de Massif** (F1) contient ce même guide en abrégé, avec une recherche.
+Dans l'application, **Aide › Aide de Massif** (F1) contient ce même guide en abrégé, avec une recherche.
 
 Un mot sur les images : elles sont rendues par l'application elle-même (voir `doc_captures_tests.rs`), dans le thème sombre. Les lignes encore marquées **📷 Capture d'écran** désignent une image pas encore prise, et l'endroit de l'application où la prendre.
 
@@ -28,10 +28,10 @@ Un mot sur les images : elles sont rendues par l'application elle-même (voir `d
 Les versions pour Windows, macOS (Apple silicon et Intel) et Linux se trouvent sur la [page des versions](https://github.com/M-U-C-K-A/Massif/releases). Téléchargez celle de votre système et décompressez-la.
 
 - **macOS** : déplacez **Massif.app** dans Applications. Les versions ne sont pas signées : la première fois, faites un clic droit sur Massif.app et choisissez **Ouvrir** (ou lancez `xattr -dr com.apple.quarantine Massif.app` dans le Terminal).
-- **Windows** : lancez `Massif.exe`. Si SmartScreen vous interroge, choisissez **Informations complémentaires ▸ Exécuter quand même**. Massif n'a pas besoin d'installateur ; il enregistre ses icônes de fichiers pour votre utilisateur au premier démarrage (voir [Dans le Finder et l'Explorateur](#in-the-finder-and-explorer)).
+- **Windows** : lancez `Massif.exe`. Si SmartScreen vous interroge, choisissez **Informations complémentaires › Exécuter quand même**. Massif n'a pas besoin d'installateur ; il enregistre ses icônes de fichiers pour votre utilisateur au premier démarrage (voir [Dans le Finder et l'Explorateur](#in-the-finder-and-explorer)).
 - **Linux** : lancez le binaire `massif` de l'archive.
 
-Massif lit ses blocs, ses textures et ses structures dans **votre propre Minecraft Java** : l'installation du launcher est trouvée toute seule. Rien de Minecraft n'est livré avec Massif. Sans le jeu, Massif fonctionne quand même, avec des couleurs unies à la place des textures ; vous pouvez lui indiquer un jar client dans **Fichier ▸ Jeu et mods…** (voir [Mods et packs de ressources](#mods-and-resource-packs)).
+Massif lit ses blocs, ses textures et ses structures dans **votre propre Minecraft Java** : l'installation du launcher est trouvée toute seule. Rien de Minecraft n'est livré avec Massif. Sans le jeu, Massif fonctionne quand même, avec des couleurs unies à la place des textures ; vous pouvez lui indiquer un jar client dans **Fichier › Jeu et mods…** (voir [Mods et packs de ressources](#mods-and-resource-packs)).
 
 Massif vous prévient quand une nouvelle version sort, une fois par jour au plus (voir [Nouvelles versions](#new-versions)) ; il ne télécharge ni n'installe jamais rien de lui-même.
 
@@ -44,10 +44,10 @@ Massif vous prévient quand une nouvelle version sort, une fois par jour au plus
 3. La carte s'ouvre sur le côté **Monde**. Prenez **Élever / Abaisser** dans le panneau **Outils** et peignez sur la carte : le bouton gauche élève le sol, le bouton droit l'abaisse. La molette règle la taille du pinceau.
 4. Prenez **Peindre le terrain**, choisissez un terrain dans le panneau **Terrain**, et peignez-le. **Couvert du sol** et **Objets** font pousser herbe, fleurs et arbres là où vous les peignez.
 5. Regardez le résultat dans la **Vue 3D** (faites glisser pour tourner, la molette pour vous rapprocher, WASD pour voler).
-6. **Fichier ▸ Enregistrer** (⌘S, Ctrl+S sous Windows et Linux) la conserve dans un fichier `.massif`.
-7. **Fichier ▸ Exporter vers Minecraft…** (⌘E) l'écrit dans votre dossier de sauvegardes Minecraft. Ouvrez Minecraft : le monde est dans la liste du mode solo.
+6. **Fichier › Enregistrer** (⌘S, Ctrl+S sous Windows et Linux) la conserve dans un fichier `.massif`.
+7. **Fichier › Exporter vers Minecraft…** (⌘E) l'écrit dans votre dossier de sauvegardes Minecraft. Ouvrez Minecraft : le monde est dans la liste du mode solo.
 
-Une courte visite présente la fenêtre la première fois qu'une carte est ouverte ; **Aide ▸ Faire la visite** la remontre.
+Une courte visite présente la fenêtre la première fois qu'une carte est ouverte ; **Aide › Faire la visite** la remontre.
 
 ![Une nouvelle carte Collines dans l'espace de travail Disposition du côté Monde, Élever / Abaisser en main](images/first-map.png)
 
@@ -57,13 +57,13 @@ Sous les points d'entrée, **Exemples** crée l'une de trois petites cartes (768
 
 ### Et ensuite {#where-to-go-next}
 
-- Vous venez de WorldPainter : [où se trouve chacun de ses outils](coming-from-worldpainter.md), et **Aide ▸ Où sont mes outils WorldPainter ?** dans l'application.
+- Vous venez de WorldPainter : [où se trouve chacun de ses outils](coming-from-worldpainter.md), et **Aide › Où sont mes outils WorldPainter ?** dans l'application.
 - Faire venir un monde : un `.world` de WorldPainter, un monde Minecraft, une carte des hauteurs ou un lieu réel ([Importer](#importing)).
 - Créer un paysage à partir de nœuds : [le générateur de terrain](terrain-graphs.md).
 
 ## L'écran d'accueil {#the-home-screen}
 
-Massif s'ouvre sur son écran d'accueil, **Qu'allez-vous construire ?**. **Aide ▸ Écran d'accueil**, ou ⌘N (Fichier ▸ Nouveau monde…), y revient depuis une carte, avec **Retour à** *la carte* (Échap) pour y retourner.
+Massif s'ouvre sur son écran d'accueil, **Qu'allez-vous construire ?**. **Aide › Écran d'accueil**, ou ⌘N (Fichier › Nouveau monde…), y revient depuis une carte, avec **Retour à** *la carte* (Échap) pour y retourner.
 
 À gauche se trouvent les points d'entrée :
 
@@ -82,7 +82,7 @@ Un `.massif`, un `.world` ou une carte des hauteurs déposé sur la fenêtre s'o
 Les réglages d'une nouvelle carte se trouvent à côté d'un aperçu de la carte entière, aussi haut qu'elle (la croix en marque le centre), redessiné à mesure que vous les changez :
 
 - **Nommez votre carte**.
-- **Taille** : largeur × profondeur en blocs, en tuiles entières de 128 blocs, jusqu'à 65 536 (262 144 avec **Réglages ▸ Expérimental ▸ Cartes plus grandes**, voir [Réglages](#settings)). Tapez n'importe quel nombre : avec Entrée ou en quittant le champ, il devient le multiple le plus proche et une note le signale (5000 devient 4 992). La chaîne entre les deux les lie pour une carte carrée ; cliquez dessus pour les séparer. La ligne en dessous indique combien de temps il faut pour traverser la carte à pied.
+- **Taille** : largeur × profondeur en blocs, en tuiles entières de 128 blocs, jusqu'à 65 536 (262 144 avec **Réglages › Expérimental › Cartes plus grandes**, voir [Réglages](#settings)). Tapez n'importe quel nombre : avec Entrée ou en quittant le champ, il devient le multiple le plus proche et une note le signale (5000 devient 4 992). La chaîne entre les deux les lie pour une carte carrée ; cliquez dessus pour les séparer. La ligne en dessous indique combien de temps il faut pour traverser la carte à pied.
 - **Hauteur** : celle de Minecraft (Y −64 à 320) ou plus haute, en sections entières de 16 blocs, jusqu'à Y 2 032 et jusqu'à −2 032 vers le bas (les mondes plus hauts sont accompagnés d'un data pack que l'export écrit).
 - **Relief** : une forme de terrain (**Plat**, **Plaines**, **Collines**, **Montagnes**, **Îles**) avec sa hauteur de **Relief**, la taille de ses **Formes** et son niveau de **Sol**, ou un modèle **Du générateur de terrain** (chaîne alpine, continents, archipel…), dont la carte s'ouvre alors sur le côté Terrain avec ses nœuds.
 - **Surface automatique** (herbe, sable, roche et neige selon la hauteur et la pente) ou un seul terrain pour tout le sol.
@@ -96,13 +96,13 @@ Les réglages d'une nouvelle carte se trouvent à côté d'un aperçu de la cart
 
 ### La visite {#the-tour}
 
-La première fois qu'une carte est ouverte dans Massif, une courte visite présente la fenêtre en six étapes : les côtés Monde et Terrain, les outils, Réglages du pinceau, la carte 2D, la vue 3D, puis l'enregistrement et l'export. Chaque étape assombrit la fenêtre sauf la partie dont elle parle, et dit quelques mots à côté. **Suivant** et **Reculer** (ou les touches fléchées) la parcourent ; **Passer la visite** ou Échap la termine à n'importe quelle étape. Avec **Ne plus afficher** coché, comme au départ, elle ne revient pas d'elle-même ; **Aide ▸ Faire la visite** la remontre (sur un exemple, depuis l'écran d'accueil). Massif n'affiche aucune autre astuce ni fenêtre surgissante. Avec Réduire les animations activé, la lumière saute d'une partie à la suivante au lieu de glisser.
+La première fois qu'une carte est ouverte dans Massif, une courte visite présente la fenêtre en six étapes : les côtés Monde et Terrain, les outils, Réglages du pinceau, la carte 2D, la vue 3D, puis l'enregistrement et l'export. Chaque étape assombrit la fenêtre sauf la partie dont elle parle, et dit quelques mots à côté. **Suivant** et **Reculer** (ou les touches fléchées) la parcourent ; **Passer la visite** ou Échap la termine à n'importe quelle étape. Avec **Ne plus afficher** coché, comme au départ, elle ne revient pas d'elle-même ; **Aide › Faire la visite** la remontre (sur un exemple, depuis l'écran d'accueil). Massif n'affiche aucune autre astuce ni fenêtre surgissante. Avec Réduire les animations activé, la lumière saute d'une partie à la suivante au lieu de glisser.
 
-Avant elle, le tout premier démarrage demande **Vous venez de WorldPainter ?** **Oui** ouvre l'espace de travail WorldPainter (la carte en grand au milieu, les outils à gauche, Terrain, Calques et Pinceaux à droite), reprend les raccourcis clavier de WorldPainter, et montre à la place une visite à part, huit étapes qui vont de l'endroit où WorldPainter mettait chaque chose à celui où Massif la range, puis ce que Massif ajoute. **Non** garde la disposition de Massif et la visite ci-dessus. **Aide ▸ Où sont mes outils WorldPainter ?** remontre cette visite. [Venir de WorldPainter](coming-from-worldpainter.md) donne le tableau complet.
+Avant elle, le tout premier démarrage demande **Vous venez de WorldPainter ?** **Oui** ouvre l'espace de travail WorldPainter (la carte en grand au milieu, les outils à gauche, Terrain, Calques et Pinceaux à droite), reprend les raccourcis clavier de WorldPainter, et montre à la place une visite à part, huit étapes qui vont de l'endroit où WorldPainter mettait chaque chose à celui où Massif la range, puis ce que Massif ajoute. **Non** garde la disposition de Massif et la visite ci-dessus. **Aide › Où sont mes outils WorldPainter ?** remontre cette visite. [Venir de WorldPainter](coming-from-worldpainter.md) donne le tableau complet.
 
 ### Le fond de l'écran d'accueil {#the-home-screens-background}
 
-Derrière lui se trouve le fond choisi dans **Réglages ▸ Apparence ▸ Fond de l'accueil**, dans l'un de quatre styles :
+Derrière lui se trouve le fond choisi dans **Réglages › Apparence › Fond de l'accueil**, dans l'un de quatre styles :
 
 - **Arêtes**, par défaut : des chaînes de montagnes vues de loin, l'une devant l'autre, sous une lueur de la couleur d'accent, basse sur la droite, faites de points tramés. Les chaînes dérivent et respirent ; la lueur pulse. **Palette** colore la lueur et les crêtes (**Thème**, l'accent, par défaut ; **Braise**, **Glacier**, **Crépuscule**, **Forêt**), **Hauteur** règle la hauteur à laquelle montent les chaînes (60 à 140 %), **Lueur** l'intensité de la lueur (0 à 150 %) et **Chaînes** leur nombre (3 à 8).
 - **Vagues** : des bandes de couleur douces qui montent du bas et se fondent les unes dans les autres. **Palette** (**Thème**, **Flamant**, par défaut, **Lagon**, **Braise**, **Glacier**, **Encre**), **Échelle**, **Fondu**, **Vitesse** et **Direction**.
@@ -111,7 +111,7 @@ Derrière lui se trouve le fond choisi dans **Réglages ▸ Apparence ▸ Fond d
 
 Les textes posés dessus restent toujours lisibles : sous le texte, les couleurs sont ramenées vers celle de la page, et sur Vagues, Pixels et Prisme les réglages de la nouvelle carte reposent sur une surface pleine. Dans le thème clair, les couleurs s'adoucissent en pastels ; en contraste élevé, elles passent à des gris calmes. Le fond bouge à 12 images par seconde au plus, seulement tant que l'écran d'accueil est au premier plan ; avec **Animer l'arrière-plan** désactivé, ou Réduire les animations activé, il reste immobile.
 
-![Réglages ▸ Apparence : la section Fond de l'accueil, avec Vagues choisi et son image en direct](images/settings-appearance.png)
+![Réglages › Apparence : la section Fond de l'accueil, avec Vagues choisi et son image en direct](images/settings-appearance.png)
 
 ## La fenêtre {#the-window}
 
@@ -125,13 +125,13 @@ La fenêtre de Massif a trois **côtés**, qu'on change en haut à gauche, chacu
 
 Le cercle marque l'empreinte du pinceau. Le diorama à droite montre le village à l'échelle des blocs. [Voir en taille réelle](assets/workspaces/map-editor.webp).
 
-**Réglages ▸ Apparence ▸ Taille de l'interface**, sous Mode compact, rend toute l'interface plus petite ou plus grande, texte et contrôles à la fois : 90, 100, 110, 125 ou 150 %. **⌘+** (⌘= sur un clavier QWERTY, ou le + du pavé numérique) et **⌘−** (Ctrl sous Windows et Linux) la changent depuis n'importe où, Generator Graph compris, et **⌘0** la ramène à 100 % ; sur Mac, **⌃** le fait aussi, c'est-à-dire la touche Windows d'un clavier de PC dont la touche Ctrl agit comme ⌘. Pendant que les touches la changent, la taille s'affiche un instant en haut à droite de la fenêtre (100 % est la valeur par défaut) ; maintenues enfoncées, elles s'arrêtent à 50 % et à 300 %. La taille est conservée pour la prochaine ouverture de Massif.
+**Réglages › Apparence › Taille de l'interface**, sous Mode compact, rend toute l'interface plus petite ou plus grande, texte et contrôles à la fois : 90, 100, 110, 125 ou 150 %. **⌘+** (⌘= sur un clavier QWERTY, ou le + du pavé numérique) et **⌘−** (Ctrl sous Windows et Linux) la changent depuis n'importe où, Generator Graph compris, et **⌘0** la ramène à 100 % ; sur Mac, **⌃** le fait aussi, c'est-à-dire la touche Windows d'un clavier de PC dont la touche Ctrl agit comme ⌘. Pendant que les touches la changent, la taille s'affiche un instant en haut à droite de la fenêtre (100 % est la valeur par défaut) ; maintenues enfoncées, elles s'arrêtent à 50 % et à 300 %. La taille est conservée pour la prochaine ouverture de Massif.
 
-**Réglages ▸ Apparence ▸ Mode compact**, le premier réglage de la page, ou **Affichage ▸ Mode compact** met le haut de la fenêtre sur une seule rangée, pour les petits écrans : Nouveau, Ouvrir, Enregistrer et Exporter, les côtés, les espaces de travail (qui défilent de côté quand la fenêtre est étroite), puis le titre de la carte sous forme de menu (Informations sur le monde, Point de sauvegarde, Versions, Enregistrer sous) et Versions. Les outils favoris quittent la barre pour le panneau Outils, Annuler et Rétablir pour le menu Édition et ⌘Z, et l'astuce sur l'agrandissement et le déplacement des zones passe dans l'infobulle des espaces de travail. Les espaces entre les panneaux se resserrent aussi.
+**Réglages › Apparence › Mode compact**, le premier réglage de la page, ou **Affichage › Mode compact** met le haut de la fenêtre sur une seule rangée, pour les petits écrans : Nouveau, Ouvrir, Enregistrer et Exporter, les côtés, les espaces de travail (qui défilent de côté quand la fenêtre est étroite), puis le titre de la carte sous forme de menu (Informations sur le monde, Point de sauvegarde, Versions, Enregistrer sous) et Versions. Les outils favoris quittent la barre pour le panneau Outils, Annuler et Rétablir pour le menu Édition et ⌘Z, et l'astuce sur l'agrandissement et le déplacement des zones passe dans l'infobulle des espaces de travail. Les espaces entre les panneaux se resserrent aussi.
 
 ### Espaces de travail {#workspaces}
 
-Les espaces de travail sont les onglets du haut : des agencements de panneaux. **+** duplique celui qui est au premier plan ; faites un clic droit sur un onglet pour le **réinitialiser** (le remettre tel qu'il était à l'origine, une copie tel qu'était celui dont elle vient), le dupliquer, le renommer ou le supprimer. **Affichage ▸ Réinitialiser les espaces de travail** les remet tous tels qu'à l'origine. La disposition est enregistrée et revient à la prochaine ouverture de Massif.
+Les espaces de travail sont les onglets du haut : des agencements de panneaux. **+** duplique celui qui est au premier plan ; faites un clic droit sur un onglet pour le **réinitialiser** (le remettre tel qu'il était à l'origine, une copie tel qu'était celui dont elle vient), le dupliquer, le renommer ou le supprimer. **Affichage › Réinitialiser les espaces de travail** les remet tous tels qu'à l'origine. La disposition est enregistrée et revient à la prochaine ouverture de Massif.
 
 ### Zones et sélecteur de panneaux {#areas-and-the-panel-chooser}
 
@@ -145,7 +145,7 @@ Un espace de travail est fait de **zones**, comme dans Blender. Chaque zone affi
 | **Peindre** | **Terrain** (le bloc au-dessus du sol), **Calques** (couverts du sol, objets et mélanges de terrains), **Packs** (arbres, plantes et mélanges de blocs tout prêts), **Blocs** (tous les blocs du jeu et de ses mods), **Biomes** (ceux du jeu et de ses mods), **Niveaux** (des niveaux qui ajoutent de la roche sur le sol ou la creusent) |
 | **Terrain** | **Graphe du générateur**, **Visionneuse du générateur**, **Bibliothèque de nœuds**, **Propriétés du nœud** (voir [le générateur de terrain](terrain-graphs.md)) |
 | **Rendu** | **Vue du rendu**, **Soleil et ciel**, **Caméra**, **Sortie du rendu**, **Timeline** |
-| **Développeur** | **Développeur** (images, mémoire et processeur, en direct) : avec Réglages ▸ Développeur ▸ Mode développeur activé |
+| **Développeur** | **Développeur** (images, mémoire et processeur, en direct) : avec Réglages › Développeur › Mode développeur activé |
 
 ![Le sélecteur de panneaux ouvert sur une zone, chaque section en colonnes, le pointeur sur Calques](images/panel-chooser.png)
 
@@ -169,23 +169,23 @@ Ce que Massif fait en arrière-plan (enregistrer, exporter, les outils automatiq
 
 **Massif**, **Fichier**, **Édition**, **Affichage** et **Aide** contiennent toutes les commandes, chaque élément avec son raccourci à côté. Un élément est grisé quand il ne peut pas servir : ce qui agit sur la carte attend tant que l'écran d'accueil est affiché, et tout sauf Quitter attend tant qu'une boîte de dialogue est ouverte ou qu'une carte est en cours d'ouverture.
 
-Sur Mac, ils se trouvent dans la barre des menus en haut de l'écran, comme dans toute application Mac, et la barre du haut de la fenêtre ne garde que ses boutons. **À propos de Massif**, **Réglages…** (⌘,) et **Quitter Massif** (⌘Q) sont dans le menu **Massif**, là où les applications Mac les rangent, et **Aide** propose la recherche des menus du système. **Aide ▸ Rejoindre le Discord…** ouvre [le Discord de Massif](https://discord.gg/2dP7xJb655) dans votre navigateur : questions, cartes à montrer, et `#bug-reports`. ⌘Q demande d'abord confirmation quand la carte a des modifications non enregistrées. Sous Windows et Linux, les menus se trouvent en haut à gauche de la fenêtre, avec Ctrl pour ⌘, et le premier, **Massif**, tient lieu de celui du Mac : **À propos de Massif**, **Réglages…** (Ctrl+,), **Rechercher les mises à jour…** (interroge GitHub tout de suite, quelle que soit la vérification quotidienne, et ouvre Réglages ▸ Mises à jour avec la réponse), puis **Plein écran** (F11) et **Quitter** (Ctrl+Q), qui demande d'abord confirmation comme ⌘Q.
+Sur Mac, ils se trouvent dans la barre des menus en haut de l'écran, comme dans toute application Mac, et la barre du haut de la fenêtre ne garde que ses boutons. **À propos de Massif**, **Réglages…** (⌘,) et **Quitter Massif** (⌘Q) sont dans le menu **Massif**, là où les applications Mac les rangent, et **Aide** propose la recherche des menus du système. **Aide › Rejoindre le Discord…** ouvre [le Discord de Massif](https://discord.gg/2dP7xJb655) dans votre navigateur : questions, cartes à montrer, et `#bug-reports`. ⌘Q demande d'abord confirmation quand la carte a des modifications non enregistrées. Sous Windows et Linux, les menus se trouvent en haut à gauche de la fenêtre, avec Ctrl pour ⌘, et le premier, **Massif**, tient lieu de celui du Mac : **À propos de Massif**, **Réglages…** (Ctrl+,), **Rechercher les mises à jour…** (interroge GitHub tout de suite, quelle que soit la vérification quotidienne, et ouvre Réglages › Mises à jour avec la réponse), puis **Plein écran** (F11) et **Quitter** (Ctrl+Q), qui demande d'abord confirmation comme ⌘Q.
 
 Sur Mac, quitter depuis le Dock (**Quitter** dans le menu de Massif à cet endroit) ou depuis le sélecteur d'applications (⌘Tab, puis Q) demande confirmation comme ⌘Q, Massif passant au premier plan pour cela. De même pour une fermeture de session, un redémarrage ou une extinction, qui attend la réponse : **Enregistrer** ou **Ne pas enregistrer**, et elle se poursuit une fois Massif quitté ; **Annuler**, et elle s'arrête, Massif et sa carte restant tels quels. Le Mac attend deux minutes au plus avant de renoncer à la fermeture de session. S'il n'y a aucune modification à enregistrer, Massif quitte aussitôt.
 
-La barre des menus affiche les raccourcis de Fichier, Édition, Affichage et Aide sans prendre leurs touches : celles-ci vont toujours à la fenêtre, si bien que ⌘Z annule dans la carte, dans un champ de texte ou dans Édition ▸ Minerais comme avant, et que ⌘C, ⌘V et ⌘A fonctionnent dans les champs de texte.
+La barre des menus affiche les raccourcis de Fichier, Édition, Affichage et Aide sans prendre leurs touches : celles-ci vont toujours à la fenêtre, si bien que ⌘Z annule dans la carte, dans un champ de texte ou dans Édition › Minerais comme avant, et que ⌘C, ⌘V et ⌘A fonctionnent dans les champs de texte.
 
 Les menus contiennent toutes les commandes, chaque élément avec son raccourci à côté (⌘ sur Mac correspond à Ctrl sous Windows et Linux) :
 
 - **Massif** (le menu de l'application sur Mac ; le premier menu sous Windows et Linux) : **À propos de Massif**, **Réglages…** (⌘,), **Rechercher les mises à jour…**, **Plein écran** (F11), **Quitter**.
 - **Fichier** : **Nouveau monde…** (⌘N), **Ouvrir…** (⌘O), **Importer un monde WorldPainter…**, **Importer un monde Minecraft…**, **Fusionner une carte Massif…**, **Nouveau monde depuis une carte des hauteurs…**, **Nouveau monde depuis un lieu réel…**, **Ouvrir un récent** ; **Enregistrer** (⌘S), **Enregistrer sous…**, **Point de sauvegarde…**, **Informations sur le monde…**, **Rapport d'import…** (après l'import d'un monde WorldPainter), **Jeu et mods…** ; **Partager une image…**, **Exporter une carte des hauteurs…**, **Exporter une région…**, **Exporter la sélection en schematic…**, **Exporter vers Minecraft…** (⌘E) ; **Exécuter un script…** ; **Importer un pack…**, **Exporter un pack…**.
-- **Édition** : **Annuler** et **Rétablir** (qui nomment l'étape), **Tout sélectionner**, **Désélectionner**, **Inverser la sélection** ; **Biome auto : toute la carte**, **Peinture auto : toute la carte…** (demande le style), **Règles automatiques…**, **Lisser le terrain…**, **Couvertures de couches en sol…** ; **Toute la carte ▸** (Érosion, Érosion thermique, Rivières, Lacs, Lisser, Accentuer, Terrasses, Strates, Mise à l'échelle et élévation, puis Chute de neige… et Grottes…), **Remplacer un terrain…**, **Relief d'un lieu réel…**, **Importer un masque…**, **Ajouter une image de référence…** ; **Minerais…**, **Analyser la carte…**.
+- **Édition** : **Annuler** et **Rétablir** (qui nomment l'étape), **Tout sélectionner**, **Désélectionner**, **Inverser la sélection** ; **Biome auto : toute la carte**, **Peinture auto : toute la carte…** (demande le style), **Règles automatiques…**, **Lisser le terrain…**, **Couvertures de couches en sol…** ; **Toute la carte ›** (Érosion, Érosion thermique, Rivières, Lacs, Lisser, Accentuer, Terrasses, Strates, Mise à l'échelle et élévation, puis Chute de neige… et Grottes…), **Remplacer un terrain…**, **Relief d'un lieu réel…**, **Importer un masque…**, **Ajouter une image de référence…** ; **Minerais…**, **Analyser la carte…**.
 - **Affichage** : le thème (**Suivre le système**, **Clair**, **Sombre**), **Voir toute la carte**, **Afficher les annotations**, **Réinitialiser les espaces de travail**.
 - **Aide** : **Aide de Massif** (F1), **Raccourcis clavier**, **Faire la visite**, **Où sont mes outils WorldPainter ?**, **Signaler un problème…**, **Enregistrer les performances…**, **Rejoindre le Discord…**, **Écran d'accueil**.
 
 ## La vue de la carte {#the-map-view}
 
-Le panneau **Carte** montre la carte vue de dessus, pour la peindre et la façonner. Déplacez-la avec le bouton du milieu, Espace + glisser ou l'outil **Déplacer** ; zoomez avec Ctrl + molette (⌘ + molette aussi sur Mac) ou en pinçant sur un trackpad ; **Affichage ▸ Voir toute la carte** la montre en entier. La molette seule règle la taille du pinceau, comme dans WorldPainter (voir [Commandes](#controls) pour changer cela). Le pied du panneau donne les coordonnées et la hauteur sous le pointeur, son fichier de région, et le zoom.
+Le panneau **Carte** montre la carte vue de dessus, pour la peindre et la façonner. Déplacez-la avec le bouton du milieu, Espace + glisser ou l'outil **Déplacer** ; zoomez avec Ctrl + molette (⌘ + molette aussi sur Mac) ou en pinçant sur un trackpad ; **Affichage › Voir toute la carte** la montre en entier. La molette seule règle la taille du pinceau, comme dans WorldPainter (voir [Commandes](#controls) pour changer cela). Le pied du panneau donne les coordonnées et la hauteur sous le pointeur, son fichier de région, et le zoom.
 
 ![L'en-tête du panneau Carte : ses modes d'affichage et ses boutons de surimpression](images/map-header.png)
 
@@ -200,7 +200,7 @@ L'en-tête de la carte choisit ce qu'elle montre :
 - **Relief** : le terrain ombré comme une carte en relief.
 - **Vraies couleurs** : la carte telle qu'elle apparaîtra dans le jeu (voir [Vraies couleurs](#true-colour)).
 
-Prendre **Peindre le biome** affiche le mode Biome, et **Peindre le terrain** le mode Terrain, et la vue revient quand vous changez d'outil ; **Réglages ▸ Apparence ▸ Changer la vue de la carte avec l'outil** désactive ce comportement.
+Prendre **Peindre le biome** affiche le mode Biome, et **Peindre le terrain** le mode Terrain, et la vue revient quand vous changez d'outil ; **Réglages › Apparence › Changer la vue de la carte avec l'outil** désactive ce comportement.
 
 L'en-tête de la carte 2D choisit ce qu'elle montre (Terrain, Hauteur, Pente, Biome, Relief, Vraies couleurs) et ce qui s'y superpose : courbes de niveau, **Marches des blocs** et la grille des chunks (16 blocs), des tuiles (128 blocs) et des fichiers de région (512 blocs). Les bordures des fichiers de région sont les lignes fortes, chaque région nommée dans son coin comme le jeu nomme son fichier (`r.1.-2.mca`), et le pied de la carte ajoute la région de la colonne sous le pointeur : ce qu'il faut savoir pour fusionner des cartes région par région.
 
@@ -214,13 +214,13 @@ Le panneau **Infos** (Monde) est celui de WorldPainter : il montre ce qui se tro
 
 ![Le panneau Infos lisant la colonne sous le pointeur](images/info-panel.png)
 
-Les détails propres au monde — son nom, sa graine, le niveau de la mer, le point d'apparition et la palette de blocs, la taille de la carte, la mémoire qu'elle occupe et le cache de la carte, son fichier — se trouvent dans **Fichier ▸ Informations sur le monde…**.
+Les détails propres au monde — son nom, sa graine, le niveau de la mer, le point d'apparition et la palette de blocs, la taille de la carte, la mémoire qu'elle occupe et le cache de la carte, son fichier — se trouvent dans **Fichier › Informations sur le monde…**.
 
-**Aide ▸ Aide de Massif** (F1) ouvre l'aide : chaque partie de Massif, sujet par sujet, avec une recherche, et les raccourcis clavier.
+**Aide › Aide de Massif** (F1) ouvre l'aide : chaque partie de Massif, sujet par sujet, avec une recherche, et les raccourcis clavier.
 
 ### Images de référence {#reference-images}
 
-Une image de référence est une image posée au-dessus ou en dessous de la carte 2D pour décalquer, comme la surimpression de WorldPainter : un plan, un croquis, une vraie carte. Elle ne fait que s'afficher : elle ne change jamais le terrain et n'est jamais exportée. **Édition ▸ Ajouter une image de référence…**, ou une image (PNG, JPEG, WebP, BMP, TIFF ou GIF) déposée sur la carte, en ajoute une là où elle tombe ; une image plus grande que la carte y est ajustée, les autres prennent un bloc par pixel.
+Une image de référence est une image posée au-dessus ou en dessous de la carte 2D pour décalquer, comme la surimpression de WorldPainter : un plan, un croquis, une vraie carte. Elle ne fait que s'afficher : elle ne change jamais le terrain et n'est jamais exportée. **Édition › Ajouter une image de référence…**, ou une image (PNG, JPEG, WebP, BMP, TIFF ou GIF) déposée sur la carte, en ajoute une là où elle tombe ; une image plus grande que la carte y est ajustée, les autres prennent un bloc par pixel.
 
 ![Un plan posé sur la carte à demi-opacité, ses poignées sorties pendant son placement](images/reference-image.png)
 
@@ -228,7 +228,7 @@ Le bouton image de l'en-tête de la carte les liste, chacune avec un œil pour l
 
 ## Les outils {#the-tools}
 
-Le panneau **Outils** contient tous les outils du côté Monde, une rangée par thème. Survolez-en un pour voir sa fiche : une petite animation de ce qu'il fait, puis chaque geste et chaque touche. Le bouton gauche utilise un outil, le bouton droit fait l'inverse (abaisse, gomme, retire). Réglages de l'outil montre les options de l'outil en main, Réglages du pinceau son pinceau. Les touches sont celles par défaut ; **Réglages ▸ Clavier** les change (voir [Commandes](#controls)).
+Le panneau **Outils** contient tous les outils du côté Monde, une rangée par thème. Survolez-en un pour voir sa fiche : une petite animation de ce qu'il fait, puis chaque geste et chaque touche. Le bouton gauche utilise un outil, le bouton droit fait l'inverse (abaisse, gomme, retire). Réglages de l'outil montre les options de l'outil en main, Réglages du pinceau son pinceau. Les touches sont celles par défaut ; **Réglages › Clavier** les change (voir [Commandes](#controls)).
 
 | Groupe | Outil | Ce qu'il fait |
 |---|---|---|
@@ -314,9 +314,9 @@ Comme dans WorldPainter et les éditeurs d'images, une sélection marque la part
 - **Sélection au lasso** : tracez le tour d'une zone ; en relâchant, elle se ferme.
 - **Pinceau de sélection** : peignez la sélection avec le pinceau actuel ; le bouton droit (ou Alt) en retire. Le bord doux du pinceau adoucit ce qu'il peint.
 
-Maj ou ⌘ (Ctrl sous Windows et Linux) pendant le glissement ajoute la forme à la sélection, Alt ou le bouton droit la retire, les deux ne gardent que ce que les deux contiennent. Sans touche, la forme fait ce que disent les boutons **Nouveau · Ajouter · Soustraire · Intersection** de Réglages de l'outil (Nouveau par défaut). Pour effacer la sélection, faites un clic droit sur la carte, appuyez sur Échap, ou appuyez sur **Effacer** à côté de ces boutons (⌘D aussi) ; en mode Nouveau, un clic sans glisser l'efface aussi. Échap abandonne d'abord une forme en cours de tracé. Les touches qui ajoutent et retirent se changent dans Réglages ▸ Clavier.
+Maj ou ⌘ (Ctrl sous Windows et Linux) pendant le glissement ajoute la forme à la sélection, Alt ou le bouton droit la retire, les deux ne gardent que ce que les deux contiennent. Sans touche, la forme fait ce que disent les boutons **Nouveau · Ajouter · Soustraire · Intersection** de Réglages de l'outil (Nouveau par défaut). Pour effacer la sélection, faites un clic droit sur la carte, appuyez sur Échap, ou appuyez sur **Effacer** à côté de ces boutons (⌘D aussi) ; en mode Nouveau, un clic sans glisser l'efface aussi. Échap abandonne d'abord une forme en cours de tracé. Les touches qui ajoutent et retirent se changent dans Réglages › Clavier.
 
-Dès que quelque chose est sélectionné, tout ce qui modifie la carte s'y tient : chaque pinceau (sculpture, peinture, couverts, objets, eau, niveaux, les outils 3D utilisés sur la carte), le remplissage d'Inonder (il s'arrête au bord de la sélection), **Biome auto** et **Peinture auto** sur toute la carte, la peinture par bruit sur toute la carte, et **Édition ▸ Toute la carte** (érosion, rivières, terrasses…). Rien ne change en dehors ; un coup de pinceau entièrement à l'extérieur ne fait rien du tout, et un mot bref au pied de la fenêtre le signale une fois par coup de pinceau, avec le moyen d'agir de nouveau partout (Échap avec un outil de sélection, ou Édition ▸ Désélectionner).
+Dès que quelque chose est sélectionné, tout ce qui modifie la carte s'y tient : chaque pinceau (sculpture, peinture, couverts, objets, eau, niveaux, les outils 3D utilisés sur la carte), le remplissage d'Inonder (il s'arrête au bord de la sélection), **Biome auto** et **Peinture auto** sur toute la carte, la peinture par bruit sur toute la carte, et **Édition › Toute la carte** (érosion, rivières, terrasses…). Rien ne change en dehors ; un coup de pinceau entièrement à l'extérieur ne fait rien du tout, et un mot bref au pied de la fenêtre le signale une fois par coup de pinceau, avec le moyen d'agir de nouveau partout (Échap avec un outil de sélection, ou Édition › Désélectionner).
 
 **Adoucissement.** Une sélection pèse chaque colonne, d'entièrement dedans à entièrement dehors. **Adoucir** dans Réglages de l'outil fait s'estomper les nouvelles formes sur autant de blocs de part et d'autre de leur bord (jusqu'à 64), et **L'adoucir** adoucit la sélection existante. Un pinceau agit sur un bord adouci autant que le dit son poids : élever de 10 blocs élève le milieu du bord d'environ 5. Une peinture qui fixe une valeur (un terrain, un biome) la fixe sur cette part des colonnes, de façon dispersée.
 
@@ -324,7 +324,7 @@ Dès que quelque chose est sélectionné, tout ce qui modifie la carte s'y tient
 
 **Tous**, **Inverser** et **Désélectionner** sont dans Réglages de l'outil et dans le menu Édition (⌘A, ⇧⌘I, ⌘D ; Ctrl sous Windows et Linux). Chaque changement de la sélection est une étape à annuler.
 
-La carte montre la sélection par un contour en pointillés dont les tirets défilent ; avec Réglages ▸ Accessibilité ▸ Réduire les animations, ils restent immobiles. La sélection est enregistrée dans le fichier `.massif`, dans une section que les anciennes versions ignorent. **Exporter** propose **Seulement la sélection** quand il y en a une : seules les tuiles de 128 × 128 blocs qu'atteint la sélection sont écrites, et les joueurs apparaissent à l'intérieur, un moyen rapide d'essayer une partie d'une grande carte dans le jeu.
+La carte montre la sélection par un contour en pointillés dont les tirets défilent ; avec Réglages › Accessibilité › Réduire les animations, ils restent immobiles. La sélection est enregistrée dans le fichier `.massif`, dans une section que les anciennes versions ignorent. **Exporter** propose **Seulement la sélection** quand il y en a une : seules les tuiles de 128 × 128 blocs qu'atteint la sélection sont écrites, et les joueurs apparaissent à l'intérieur, un moyen rapide d'essayer une partie d'une grande carte dans le jeu.
 
 ## Sculpter le terrain {#sculpting-the-land}
 
@@ -368,9 +368,9 @@ Le bouton droit ramène le sol au terrain propre à la carte. **Peindre le biome
 
 Le terrain que pose Peindre le terrain est affiché en haut de ses Réglages de l'outil, avec son image : un clic dessus ouvre une liste à parcourir, avec d'abord les terrains choisis dernièrement, puis les terrains de la carte, puis tous les blocs entiers du jeu (un bloc devient un terrain de la carte la première fois qu'il est choisi). Les panneaux Terrain et Blocs le choisissent aussi, et un Alt-clic prend celui qui est sous le curseur sur la carte.
 
-**Les catégories du panneau Terrain sont les vôtres.** Ses terrains sont listés par catégorie (Herbe et terre, Pierre, l'Importé d'un monde WorldPainter…), chacune se repliant d'un clic sur son titre. Faites glisser un terrain sur une autre catégorie, ou faites un clic droit dessus ▸ **Déplacer vers**, pour l'y ranger, ou dans une **Nouvelle catégorie…** nommée aussitôt. Faites un clic droit sur une catégorie pour la renommer (ou double-cliquez sur son titre), la monter ou la descendre, masquer ses terrains, ou la supprimer (ses terrains vont dans Autres ; aucun n'est retiré). **Masquer de la liste** sort un terrain des listes sans toucher à la carte : il est listé sous **Masqués**, à la fin, où **Afficher dans la liste** le fait revenir. Faites glisser un terrain sur un autre pour le placer avant ou après lui (selon la moitié sur laquelle il est relâché, une ligne de couleur d'accent montre où), dans sa catégorie ou une autre, en une étape à annuler ; l'ordre ne change que les listes, jamais l'export. Clic droit sur un terrain ▸ **Couleur sur la carte** pour choisir sa couleur sur la carte 2D et dans ses vignettes ; **Auto** lui rend sa propre couleur, celle de ses blocs. La carte garde ses catégories, leur ordre, l'ordre et les couleurs des terrains, et les terrains masqués.
+**Les catégories du panneau Terrain sont les vôtres.** Ses terrains sont listés par catégorie (Herbe et terre, Pierre, l'Importé d'un monde WorldPainter…), chacune se repliant d'un clic sur son titre. Faites glisser un terrain sur une autre catégorie, ou faites un clic droit dessus › **Déplacer vers**, pour l'y ranger, ou dans une **Nouvelle catégorie…** nommée aussitôt. Faites un clic droit sur une catégorie pour la renommer (ou double-cliquez sur son titre), la monter ou la descendre, masquer ses terrains, ou la supprimer (ses terrains vont dans Autres ; aucun n'est retiré). **Masquer de la liste** sort un terrain des listes sans toucher à la carte : il est listé sous **Masqués**, à la fin, où **Afficher dans la liste** le fait revenir. Faites glisser un terrain sur un autre pour le placer avant ou après lui (selon la moitié sur laquelle il est relâché, une ligne de couleur d'accent montre où), dans sa catégorie ou une autre, en une étape à annuler ; l'ordre ne change que les listes, jamais l'export. Clic droit sur un terrain › **Couleur sur la carte** pour choisir sa couleur sur la carte 2D et dans ses vignettes ; **Auto** lui rend sa propre couleur, celle de ses blocs. La carte garde ses catégories, leur ordre, l'ordre et les couleurs des terrains, et les terrains masqués.
 
-**Réglages du terrain.** Clic droit sur un terrain ▸ **Réglages…** (ou double-clic dessus) ouvre ses réglages, comme la boîte de dialogue Custom Material de WorldPainter, pour n'importe quel terrain, y compris ceux qu'a apportés un monde WorldPainter : son **Nom**, sa **Couleur sur la carte**, et la façon dont se mélangent les blocs de sa surface — **Bruit** (chaque bloc indépendamment, selon son nombre), **Taches** (le bloc le plus courant tout autour, chacun des autres en taches arrondies aussi nombreuses que le demande son nombre ; **Taille des taches** en blocs, **Variation** pour les rendre plus grandes ici et plus petites là, **Rugosité** pour effilocher leurs bords) ou **Calques** (des bandes selon la hauteur, chaque bloc épais d'autant de blocs que son nombre, à partir de Y 0 ; **Répéter** les répète, inclinées d'un **Angle X** et d'un **Angle Z**) — et la **Profondeur** de la surface. En dessous, ses blocs avec leur **Nombre** (leur **Épaisseur** en mode Calques) et leur part ; ✕ en retire un, et un identifiant de bloc ou une recherche parmi les blocs du jeu et des mods en ajoute un. L'**Aperçu** montre le mélange de dessus et de côté à mesure que vous le changez. **Appliquer** définit le terrain, en une étape à annuler ; les couches sous la surface restent telles quelles.
+**Réglages du terrain.** Clic droit sur un terrain › **Réglages…** (ou double-clic dessus) ouvre ses réglages, comme la boîte de dialogue Custom Material de WorldPainter, pour n'importe quel terrain, y compris ceux qu'a apportés un monde WorldPainter : son **Nom**, sa **Couleur sur la carte**, et la façon dont se mélangent les blocs de sa surface — **Bruit** (chaque bloc indépendamment, selon son nombre), **Taches** (le bloc le plus courant tout autour, chacun des autres en taches arrondies aussi nombreuses que le demande son nombre ; **Taille des taches** en blocs, **Variation** pour les rendre plus grandes ici et plus petites là, **Rugosité** pour effilocher leurs bords) ou **Calques** (des bandes selon la hauteur, chaque bloc épais d'autant de blocs que son nombre, à partir de Y 0 ; **Répéter** les répète, inclinées d'un **Angle X** et d'un **Angle Z**) — et la **Profondeur** de la surface. En dessous, ses blocs avec leur **Nombre** (leur **Épaisseur** en mode Calques) et leur part ; ✕ en retire un, et un identifiant de bloc ou une recherche parmi les blocs du jeu et des mods en ajoute un. L'**Aperçu** montre le mélange de dessus et de côté à mesure que vous le changez. **Appliquer** définit le terrain, en une étape à annuler ; les couches sous la surface restent telles quelles.
 
 **Les blocs de votre jeu et de vos mods, comme terrains.** Sous les terrains de la carte, **De votre jeu et de vos mods** liste les blocs qui font du sol, par source et par catégorie (Minecraft · Pierre, Conquest Reforged · Terre, sable et neige…), chaque groupe replié au départ : des cubes entiers et opaques de pierre, de terre, de bois ou de construction, pas de verre, de lampes, de meubles, de portes, de dalles ni de plantes. Cliquez sur l'un d'eux pour peindre avec : il devient un terrain de la carte, dans la catégorie de son groupe, et figure désormais parmi les terrains (un bloc déjà terrain de la carte n'est pas listé deux fois). **Chaque bloc** liste aussi les autres, et une recherche parcourt tous les blocs. Quand les mods sont lus, les terrains **Importé** d'un monde WorldPainter se rangent en un clic (**Ranger … terrains importés par mod et par sorte**, en haut du panneau) dans les catégories de leurs blocs ; ceux dont le bloc n'est pas lu restent dans Importé. Le panneau Blocs liste toujours tous les blocs, pour qui veut le catalogue complet.
 
@@ -378,7 +378,7 @@ Le terrain que pose Peindre le terrain est affiché en haut de ses Réglages de 
 
 ### Dépeindre {#unpainting}
 
-Le bouton droit de Peindre le terrain ramène le terrain au terrain propre à la carte : celui dont une nouvelle carte a été remplie (**Un terrain** dans les réglages de la nouvelle carte), ou, sur une carte faite avant que Massif le conserve, celui qui couvre presque toute sa terre ferme. Réglages de l'outil ▸ **Bouton droit** l'affiche ; un clic dessus ouvre la liste des terrains et des blocs pour en choisir un autre, conservé avec la carte. Sur une carte dont les terrains viennent de sa hauteur, ou avec **Par la hauteur**, le bouton droit remet ce qu'appellent les zones de la carte (voir [Zones](#zones)). Dans Sculpture 3D, l'inverse de Peindre fait de même.
+Le bouton droit de Peindre le terrain ramène le terrain au terrain propre à la carte : celui dont une nouvelle carte a été remplie (**Un terrain** dans les réglages de la nouvelle carte), ou, sur une carte faite avant que Massif le conserve, celui qui couvre presque toute sa terre ferme. Réglages de l'outil › **Bouton droit** l'affiche ; un clic dessus ouvre la liste des terrains et des blocs pour en choisir un autre, conservé avec la carte. Sur une carte dont les terrains viennent de sa hauteur, ou avec **Par la hauteur**, le bouton droit remet ce qu'appellent les zones de la carte (voir [Zones](#zones)). Dans Sculpture 3D, l'inverse de Peindre fait de même.
 
 ### Quand la peinture ne se voit pas {#when-the-paint-does-not-show}
 
@@ -394,7 +394,7 @@ Le panneau Infos dit la même chose de la colonne sous le curseur, pour l'outil 
 
 ### Remplacer un terrain {#replace-terrain}
 
-**Édition ▸ Remplacer un terrain…** peint chaque colonne d'un terrain avec un autre, sur toute la carte, ou seulement dans la sélection quand il y en a une (selon son poids). Choisissez le terrain à remplacer et celui qu'il devient, chacun dans une liste par catégorie avec une recherche ; **Remplacer** passe sur la carte et constitue une étape à annuler. C'est ainsi que deux terrains faits du même bloc (l'Importé d'un monde WorldPainter et celui d'un mod) n'en font plus qu'un : le terrain remplacé reste parmi les terrains de la carte, à masquer des listes du panneau Terrain. Clic droit sur un terrain dans le panneau Terrain ▸ **Le remplacer…** ouvre la même fenêtre avec ce terrain choisi.
+**Édition › Remplacer un terrain…** peint chaque colonne d'un terrain avec un autre, sur toute la carte, ou seulement dans la sélection quand il y en a une (selon son poids). Choisissez le terrain à remplacer et celui qu'il devient, chacun dans une liste par catégorie avec une recherche ; **Remplacer** passe sur la carte et constitue une étape à annuler. C'est ainsi que deux terrains faits du même bloc (l'Importé d'un monde WorldPainter et celui d'un mod) n'en font plus qu'un : le terrain remplacé reste parmi les terrains de la carte, à masquer des listes du panneau Terrain. Clic droit sur un terrain dans le panneau Terrain › **Le remplacer…** ouvre la même fenêtre avec ce terrain choisi.
 
 ### Zones {#zones}
 
@@ -436,7 +436,7 @@ Chaque transition a aussi un **point médian**, comme entre deux arrêts du dég
 
 Il respecte la sélection, les filtres du pinceau, son intensité et ses bords doux, et un coup de pinceau est une étape à annuler. Le dégradé est posé en coordonnées du monde, à partir de la graine de la carte et de la sienne : le même coup de pinceau peint le même sol, et des coups côte à côte se rejoignent sans raccord. Un pinceau de milliers de blocs de large est calculé par carrés de 1 024 blocs à la fois.
 
-**Modifier…** ouvre l'éditeur du dégradé. Les **Préréglages** en haut sont les dégradés intégrés, les vôtres et ceux de la carte : un clic part de l'un d'eux. La barre montre les bandes et les transitions avec les vraies textures des blocs et leur largeur en blocs. Faites glisser un arrêt sous la barre pour faire passer des blocs d'un segment à son voisin ; cliquez sous la barre entre deux arrêts pour en ajouter un à cet endroit, ce qui divise la bande ; faites glisser le losange d'une transition pour déplacer son point médian, et le repère au-dessus de la barre pour déplacer le bord. Cliquez sur un segment pour choisir son terrain, taper sa largeur ou choisir sa transition et ses réglages. Un carré et une bande le long d'un bord montrent le résultat à mesure qu'il change. **Enregistrer** garde le dégradé parmi les vôtres (dans toutes les cartes) et dans la carte, qui garde chaque dégradé avec lequel elle est peinte. **Exporter…** l'écrit sous forme de `.massifpack` avec les terrains dont il a besoin ; **Importer…** en lit un. Les dégradés intégrés sont un point de départ : Rock to grass (une bordure vert doré de mousse autour de la roche), Pit to grass (deux gris autour d'une fosse sombre), Deciduous forest to grass (une coupure nette, un bruit et des taches sur 30 blocs) et Rivage. Les dégradés voyagent aussi dans les packs : **Fichier ▸ Exporter un pack…** propose les dégradés de la carte, et un dégradé choisi dans le panneau Packs ajoute ses terrains à la carte et peint avec.
+**Modifier…** ouvre l'éditeur du dégradé. Les **Préréglages** en haut sont les dégradés intégrés, les vôtres et ceux de la carte : un clic part de l'un d'eux. La barre montre les bandes et les transitions avec les vraies textures des blocs et leur largeur en blocs. Faites glisser un arrêt sous la barre pour faire passer des blocs d'un segment à son voisin ; cliquez sous la barre entre deux arrêts pour en ajouter un à cet endroit, ce qui divise la bande ; faites glisser le losange d'une transition pour déplacer son point médian, et le repère au-dessus de la barre pour déplacer le bord. Cliquez sur un segment pour choisir son terrain, taper sa largeur ou choisir sa transition et ses réglages. Un carré et une bande le long d'un bord montrent le résultat à mesure qu'il change. **Enregistrer** garde le dégradé parmi les vôtres (dans toutes les cartes) et dans la carte, qui garde chaque dégradé avec lequel elle est peinte. **Exporter…** l'écrit sous forme de `.massifpack` avec les terrains dont il a besoin ; **Importer…** en lit un. Les dégradés intégrés sont un point de départ : Rock to grass (une bordure vert doré de mousse autour de la roche), Pit to grass (deux gris autour d'une fosse sombre), Deciduous forest to grass (une coupure nette, un bruit et des taches sur 30 blocs) et Rivage. Les dégradés voyagent aussi dans les packs : **Fichier › Exporter un pack…** propose les dégradés de la carte, et un dégradé choisi dans le panneau Packs ajoute ses terrains à la carte et peint avec.
 
 ### La pipette {#the-eyedropper}
 
@@ -447,7 +447,7 @@ La **Pipette** (⌥Y, dans le groupe Navigation) prend ce qui est sous le curseu
 L'outil **Mesure** (dans le groupe Navigation) mesure la carte, un bloc valant un mètre comme dans le jeu. Choisissez **Trait** ou **Zone** dans Réglages de l'outil.
 
 - **Trait** : faites glisser sur la carte, ou cliquez de point en point et double-cliquez (ou appuyez sur Entrée) pour finir ; le pointeur tient lieu de point suivant en attendant, et Retour arrière reprend le dernier. Une étiquette sur le trait indique sa longueur, son dénivelé du début à la fin (↑ en montée, ↓ en descente, en blocs) et sa pente moyenne, par exemple « 21.06 km · ↓54 blocks · slope 10 % » ; pointez l'étiquette pour savoir combien de temps prend le trajet. Le panneau Infos donne sa **Distance** sur la carte, sa longueur **Le long du sol** (en montant et descendant les pentes), sa **Hauteur** à chaque extrémité, les blocs gravis et descendus le long d'un chemin de points, sa **Pente moyenne** et sa **Pente max** (sur 4 blocs), en pourcentage et en degrés, et le **profil** du terrain en dessous, l'eau figurée au-dessus du sol : pointez le profil et la carte marque l'endroit. En dessous, son **Temps de trajet, en ligne droite**, pour chaque façon de se déplacer dans le jeu (voir plus bas), avec les jours Minecraft qu'il prend une fois au-delà d'un (un jour dure 20 minutes).
-- **Zone** : faites glisser autour d'une partie de la carte (un lasso), ou cliquez ses coins et cliquez de nouveau le premier (ou appuyez sur Entrée) pour la fermer. Le panneau Infos donne sa **Zone** (en m², en km² au-delà d'un million), son **Périmètre**, ses hauteurs la plus basse, la plus haute et moyenne, les blocs de sol **au-dessus** d'un niveau et l'espace **dessous** — ce que l'aplanir enlèverait ou apporterait —, comptés depuis son **Sol le plus bas**, le **Niveau de la mer** ou **Une hauteur** de votre choix (Réglages de l'outil ▸ Volume compté depuis), la part qui est sous l'eau, et ce qui la couvre : ses terrains, ses biomes et ses calques, chacun avec sa part. Une zone de millions de blocs est lue une colonne sur plusieurs, et le signale.
+- **Zone** : faites glisser autour d'une partie de la carte (un lasso), ou cliquez ses coins et cliquez de nouveau le premier (ou appuyez sur Entrée) pour la fermer. Le panneau Infos donne sa **Zone** (en m², en km² au-delà d'un million), son **Périmètre**, ses hauteurs la plus basse, la plus haute et moyenne, les blocs de sol **au-dessus** d'un niveau et l'espace **dessous** — ce que l'aplanir enlèverait ou apporterait —, comptés depuis son **Sol le plus bas**, le **Niveau de la mer** ou **Une hauteur** de votre choix (Réglages de l'outil › Volume compté depuis), la part qui est sous l'eau, et ce qui la couvre : ses terrains, ses biomes et ses calques, chacun avec sa part. Une zone de millions de blocs est lue une colonne sur plusieurs, et le signale.
 
 Les mesures fonctionnent aussi dans les vues 3D : chaque clic ajoute un point sur le terrain, un double-clic ou Entrée termine. Une mesure n'est jamais enregistrée avec la carte. Elle s'affiche tant que l'outil est en main ; **Garder à l'écran** la laisse sur la carte et dans le panneau Infos avec les autres outils. **Échap**, un clic droit ou **Effacer** l'efface.
 
@@ -472,17 +472,17 @@ Réglages de l'outil liste les anneaux (deux au départ : un et deux jours Minec
 
 ### Le point d'apparition {#the-spawn-point}
 
-L'outil **Point d'apparition** (dans le groupe Navigation), comme l'outil Spawn de WorldPainter, définit où les joueurs apparaissent la première fois qu'ils rejoignent le monde. Cliquez sur la carte 2D ou sur une vue 3D : le point d'apparition se place sur le sol de cette colonne, ou sur l'eau au-dessus, en une étape à annuler. Une épingle le marque sur la carte et dans les vues 3D (dans la couleur d'accent tant que l'outil est en main) ; faites-la glisser sur la carte pour le déplacer. Avec l'outil Déplacer ou celui-ci, un clic droit sur la carte ouvre un menu avec **Placer l’apparition ici**. Le point d'apparition est dans l'Overworld ; **Fichier ▸ Informations sur le monde…** affiche et règle ses coordonnées, et le **Point d'apparition** de l'export peut toujours en définir un autre pour un seul export.
+L'outil **Point d'apparition** (dans le groupe Navigation), comme l'outil Spawn de WorldPainter, définit où les joueurs apparaissent la première fois qu'ils rejoignent le monde. Cliquez sur la carte 2D ou sur une vue 3D : le point d'apparition se place sur le sol de cette colonne, ou sur l'eau au-dessus, en une étape à annuler. Une épingle le marque sur la carte et dans les vues 3D (dans la couleur d'accent tant que l'outil est en main) ; faites-la glisser sur la carte pour le déplacer. Avec l'outil Déplacer ou celui-ci, un clic droit sur la carte ouvre un menu avec **Placer l’apparition ici**. Le point d'apparition est dans l'Overworld ; **Fichier › Informations sur le monde…** affiche et règle ses coordonnées, et le **Point d'apparition** de l'export peut toujours en définir un autre pour un seul export.
 
 ## Peinture par bruit {#noise-painting}
 
-Peindre le terrain peut poser plusieurs terrains ou blocs à la fois, mélangés par un bruit (Réglages de l'outil ▸ **Bruit**), comme le font les peintres à bruit d'Axiom et d'autres éditeurs : de l'herbe avec des plaques de terre stérile et de podzol, de la pierre veinée de gravier, de la terre racinée dans de l'andésite, un patchwork de champs. Le bruit a une **forme** — **taches**, **filons**, **taches**, **cellules** ou **bandes** ondulantes —, un type (bruit **simplex**, **Perlin** ou **valeur**), une **taille**, des **octaves**, une **lacunarité** et un **gain** pour son détail, un **étirement** et une **direction** pour l'allonger en traînées ou en bandes, des bords doux ou nets et une graine.
+Peindre le terrain peut poser plusieurs terrains ou blocs à la fois, mélangés par un bruit (Réglages de l'outil › **Bruit**), comme le font les peintres à bruit d'Axiom et d'autres éditeurs : de l'herbe avec des plaques de terre stérile et de podzol, de la pierre veinée de gravier, de la terre racinée dans de l'andésite, un patchwork de champs. Le bruit a une **forme** — **taches**, **filons**, **taches**, **cellules** ou **bandes** ondulantes —, un type (bruit **simplex**, **Perlin** ou **valeur**), une **taille**, des **octaves**, une **lacunarité** et un **gain** pour son détail, un **étirement** et une **direction** pour l'allonger en traînées ou en bandes, des bords doux ou nets et une graine.
 
 ![Peindre le terrain en mode Bruit : trois terrains et leurs parts](images/noise-painting.png)
 
 Les blocs forment une liste, dans l'ordre — les voisins dans la liste se rencontrent sur le sol, comme dans un dégradé —, chacun avec sa **part du sol** : les parts font toujours 100 %, et chaque bloc couvre sa part quel que soit le bruit (le motif apprend sa propre répartition et peint par rang). Faites glisser l'icône d'un bloc pour le déplacer dans la liste ; cliquez sur son nom pour mettre un autre bloc à sa place ; **Ajouter un bloc** propose les terrains de la carte et tous les blocs entiers du jeu installé (un bloc devient un terrain la première fois). Des images montrent le sol qu'il peint, son bruit, et la façon dont les valeurs du bruit se répartissent entre les blocs ; survolant la carte, le pinceau montre ce qu'il peindrait avant le premier coup. Des préréglages (Prairie, Sol de forêt, Sol rocheux, Chemins de gravier, Rochers enneigés, Dunes, Champs) sont un point de départ, et tout motif peut être enregistré sous un nom.
 
-Il peint avec le pinceau de chaque outil — sa forme, sa taille (jusqu'à un rayon de 4 096 blocs, 10 000 avec **Réglages ▸ Expérimental ▸ Pinceaux plus grands** : tapez-la dans Réglages du pinceau, ou faites défiler), son intensité et ses options —, et **Peindre toute la carte** le pose sur chaque colonne du niveau actif en arrière-plan, là où les options du pinceau le permettent (seulement sur l'herbe, une bande de hauteurs, une pente…), en une étape à annuler. Le motif est posé en coordonnées du monde : des coups côte à côte se rejoignent sans raccord, et repeindre un endroit donne les mêmes blocs.
+Il peint avec le pinceau de chaque outil — sa forme, sa taille (jusqu'à un rayon de 4 096 blocs, 10 000 avec **Réglages › Expérimental › Pinceaux plus grands** : tapez-la dans Réglages du pinceau, ou faites défiler), son intensité et ses options —, et **Peindre toute la carte** le pose sur chaque colonne du niveau actif en arrière-plan, là où les options du pinceau le permettent (seulement sur l'herbe, une bande de hauteurs, une pente…), en une étape à annuler. Le motif est posé en coordonnées du monde : des coups côte à côte se rejoignent sans raccord, et repeindre un endroit donne les mêmes blocs.
 
 **Fondu** fait de la liste un dégradé ordonné : les voisins dans la liste sont tramés l'un dans l'autre, bloc par bloc, à travers leurs parts. À 0, les blocs se rencontrent en bandes nettes (avec le bord irrégulier que donne **Bords doux**) ; à 100 %, chaque bloc se fond dans le suivant sur toute l'étendue de leurs parts, si bien que terre 30 %, terre stérile 30 % et herbe 40 % vont de la terre à l'herbe en passant par la terre stérile sans ligne nette, et jamais de terre à côté d'herbe. Le tramage est lui aussi semé par la position dans le monde : les coups se rejoignent toujours.
 
@@ -535,7 +535,7 @@ au pinceau (avec ses options) ou sur toute la carte d'un coup :
   **Supprimer** l'en retire. **Changer…** fait un style personnalisé de
   celui qui est affiché.
 
-Édition ▸ **Peinture auto : toute la carte…** demande d'abord le style : un
+Édition › **Peinture auto : toute la carte…** demande d'abord le style : un
 menu **Style** qui les propose tous (Suivre le biome, ceux de Massif, vos
 préréglages, et Personnalisé dès qu'il a des terrains), réglé sur celui de
 l'outil, avec une ligne sur ce que peint celui qui est choisi ; **Peindre**
@@ -545,7 +545,7 @@ dans les Réglages de l'outil, peint dans le style choisi juste au-dessus,
 sans rien demander.
 
 Sur toute la carte (**Toute la carte** dans les Réglages de l'outil, ou
-Édition ▸ Biome auto : toute la carte et Peinture auto : toute la carte…), ils
+Édition › Biome auto : toute la carte et Peinture auto : toute la carte…), ils
 tournent en arrière-plan, avec une barre de progression et un bouton Annuler
 devant la carte, et leur résultat est une seule étape à annuler ; la carte est
 lue par carrés de 4 × 4 tuiles et jamais décodée en entier (une carte de
@@ -609,7 +609,7 @@ bloc (voir *Profils de mods*) prend ce biome là où le biome est laissé en
 automatique. Avant la 1.18, quand les biomes étaient des nombres, le biome
 d'un mod est écrit comme plaines.
 
-**Règles…** (dans les Réglages de l'outil, ou Édition ▸ Règles
+**Règles…** (dans les Réglages de l'outil, ou Édition › Règles
 automatiques…) ouvre les deux tables : les profondeurs, hauteurs et pentes
 avec lesquelles le terrain est lu, le biome de chaque type de terrain, les
 trois terrains de chaque biome. Elles sont conservées avec les réglages. Les
@@ -653,7 +653,7 @@ zone). La façon dont ils s'assemblent est décrite dans
   sa section, le verrouille ou le **retire** ;
 - **Nouveau combiné**, **Nouveau couvert**, **Importer des objets…**,
   **Nouvelles poches** et **Nouveau mélange** en ajoutent un. Un mélange se
-  règle dans Peindre le terrain ▸ Bruit et s'y enregistre sous un nom.
+  règle dans Peindre le terrain › Bruit et s'y enregistre sous un nom.
 - en dessous, les quinze couleurs des **annotations** : un clic peint avec
   cette couleur.
 
@@ -665,7 +665,7 @@ WorldPainter les a. **Frost** pose de la neige sur le sol et change la surface
 de l'eau en glace là où il est peint ; **Lave** change l'eau en lave là où il
 est peint (un lac de lave dans un monde d'eau). N'importe quel couvert peut
 faire l'un ou l'autre : **L'eau**, dans ses réglages, est **Tel quel**,
-**Gelée** ou **Lave**. Une carte créée auparavant les trouve dans Packs ▸
+**Gelée** ou **Lave**. Une carte créée auparavant les trouve dans Packs ›
 Plants & ground cover et Water plants. La carte montre la glace en blanc et
 la lave en orange, et la vue 3D de même.
 
@@ -686,7 +686,7 @@ ne sont jamais exportées. Le bouton droit les efface.
   dans les réglages de l'outil.
 - **Les afficher ou les masquer toutes**, sur la carte comme en 3D : l'œil
   dans les réglages de l'outil et à côté des couleurs du panneau Calques, le
-  bouton stylo dans l'en-tête de la carte, ou **Affichage ▸ Afficher les
+  bouton stylo dans l'en-tête de la carte, ou **Affichage › Afficher les
   annotations**.
 - **Courbes** : **Courbe**, en haut des réglages de l'outil, à la place de
   **Pinceau**, dessine les annotations sous forme de courbes, comme l'outil
@@ -719,14 +719,14 @@ prend la place du premier, si bien que deux plantes ou deux essences d'arbres
 ne poussent jamais sur un même bloc. WorldPainter laisse les calques
 s'empiler sur un bloc ; Massif les garde séparés de lui-même.
 
-Un calque d'objets peut aussi être un calque de **sous-étage** (**Étage ▸
+Un calque d'objets peut aussi être un calque de **sous-étage** (**Étage ›
 Sous-étage** dans ses réglages) : il est peint à côté du calque d'arbres de
 base d'un bloc, pas à sa place, et ses objets poussent sous les arbres de ce
 calque — noisetier, houx, cornouiller, buissons. Un bloc a aussi un seul
 calque de sous-étage. Dans l'export et la vue 3D, les arbres du calque de
 base se dressent d'abord et ceux du sous-étage ne poussent que dans l'air
 qu'ils laissent (et dans l'eau et les plantes) : jamais à travers un tronc ou
-une couronne. Les **Buissons** et **Buissons d'azalée** de Packs ▸ Arbres sont
+une couronne. Les **Buissons** et **Buissons d'azalée** de Packs › Arbres sont
 des calques de sous-étage. Passer un calque en sous-étage, ou le remettre en
 base, emporte ce qui en est peint, en une étape à annuler. Dans le panneau
 Calques, un calque de sous-étage l'indique à côté de son nombre d'objets.
@@ -789,7 +789,7 @@ de blocs de diamant est repérée comme des richesses qui traînent.
 
 ### Lisser le terrain {#smooth-terrain}
 
-**Édition ▸ Lisser le terrain…** bâtit le dessus du terrain en blocs partiels
+**Édition › Lisser le terrain…** bâtit le dessus du terrain en blocs partiels
 lors de l'export, pour qu'il suive sa hauteur précise plutôt que des blocs
 entiers — ce que faisaient les demi-blocs de WorldPainter et les plugins qui
 utilisaient toute la gamme de modèles d'un mod, sans calque à tenir à jour à
@@ -860,16 +860,16 @@ aux trois quarts, dalles verticales et coins à moitié). Les exports vers la
 | WorldPainter | Dans Massif | Depuis un `.world` |
 |---|---|---|
 | Deciduous, Pine, Jungle, Swamp | Calques d'objets des arbres du pack : grands chênes et bouleaux ; grands épicéas, épicéas élancés et sapins ; géants de la forêt tropicale et buissons ; saules | Convertis, aussi denses que peints (WorldPainter éclaircit ses forêts selon le carré de leur intensité, et l'import fait de même) |
-| Le pack d'arbres de WorldPainter Modernised (Big oaks, Firs, Tall spruces…) | Les mêmes arbres, dans Packs ▸ Arbres | Convertis vers le même calque d'objets |
+| Le pack d'arbres de WorldPainter Modernised (Big oaks, Firs, Tall spruces…) | Les mêmes arbres, dans Packs › Arbres | Convertis vers le même calque d'objets |
 | Calques d'objets personnalisés | Calques d'objets | Convertis : leurs objets (Sponge `.schem`, MCEdit `.schematic`, structures, Bo2) sont lus dans le monde lui-même, avec leur décalage, leur fréquence, leur rotation aléatoire et leur densité |
 | Calques de plantes personnalisés | Couverts du sol | Convertis : les mêmes plantes dans les mêmes proportions, sur chaque colonne peinte, seulement sur les blocs valides si le calque le demandait |
 | Frost | Le couvert Frost | Converti |
 | Lava (inonder de lave) | Le couvert Lave | Converti |
 | Void | Des colonnes de vide : abaisser le terrain jusqu'au plancher du monde | Converti : rien dans ces colonnes |
 | Annotations | Annotations | Converties, couleur pour couleur |
-| Biomes, terrains personnalisés | Biomes, terrains | Convertis : chaque terrain personnalisé devient un terrain de ses blocs, posé comme WorldPainter pose son mélange — le bruit comme chaque bloc pour lui-même, les amas comme des amas de la taille de WorldPainter (son échelle et celle de ses lignes, les tailles différentes des lignes devenant la variation des amas), les couches par hauteur depuis Y 0 (répétées et inclinées comme réglé ; leur variation est laissée de côté) ; clic droit sur l'un d'eux dans le panneau Terrain ▸ **Réglages…** pour le modifier |
-| Caverns, Chasms, Caves | Calques de grottes (l'outil Grottes, Édition ▸ Toute la carte ▸ Grottes) | Convertis : un calque de grottes pour chaque mélange d'entre eux peint ensemble — Caverns en salles, Chasms en ravins, Caves en tunnels et nouilles —, aussi dense qu'ils étaient peints en moyenne, peint là où ils l'étaient ; fermés sous le sol, sans lacs (à régler dans le calque) |
-| Resources | Édition ▸ Minerais | Massif pose ses propres minerais |
+| Biomes, terrains personnalisés | Biomes, terrains | Convertis : chaque terrain personnalisé devient un terrain de ses blocs, posé comme WorldPainter pose son mélange — le bruit comme chaque bloc pour lui-même, les amas comme des amas de la taille de WorldPainter (son échelle et celle de ses lignes, les tailles différentes des lignes devenant la variation des amas), les couches par hauteur depuis Y 0 (répétées et inclinées comme réglé ; leur variation est laissée de côté) ; clic droit sur l'un d'eux dans le panneau Terrain › **Réglages…** pour le modifier |
+| Caverns, Chasms, Caves | Calques de grottes (l'outil Grottes, Édition › Toute la carte › Grottes) | Convertis : un calque de grottes pour chaque mélange d'entre eux peint ensemble — Caverns en salles, Chasms en ravins, Caves en tunnels et nouilles —, aussi dense qu'ils étaient peints en moyenne, peint là où ils l'étaient ; fermés sous le sol, sans lacs (à régler dans le calque) |
+| Resources | Édition › Minerais | Massif pose ses propres minerais |
 | Tunnels, calques flottants | Niveaux : Carve et Solid | Convertis : un niveau Carve chacun (un niveau Solid pour un calque flottant), son sol et son plafond là où WorldPainter les place (à une hauteur, à telle profondeur sous le sol, inversé, à telle hauteur au-dessus du plancher, dans leurs limites), inondé jusqu'à son niveau ; leur bruit et leurs matériaux de sol, de paroi et de plafond sont laissés de côté (le sol garde le terrain du sol) |
 | Calques de couverture du sol personnalisés | Terrains avec strates | Convertis : un terrain des blocs de la couverture sur chaque terrain où elle repose (« Snow Block on Grass »), le terrain rehaussé de l'épaisseur de la couverture, ou le dessus du terrain remplacé pour une épaisseur négative ; ses bords sont abrupts |
 | Calques combinés | Calques combinés | Convertis : un calque combiné des mêmes calques (son terrain, son biome, ses couverts, ses arbres et ses poches) à leurs facteurs, pour peindre avec ; là où il était peint, les calques qu'il contient, chacun aussi fort que son facteur, et son terrain et son biome là où il était peint à mi-intensité ou plus |
@@ -903,7 +903,7 @@ nom d'un calque de la carte entre comme un calque à part.
 - **Couleurs** : les quinze de WorldPainter, puis les **calques d'annotation** propres à la carte. Le bouton **Couleur** des réglages de l'outil ouvre un sélecteur de couleur : ouvert depuis l'une des quinze, il ajoute une couleur propre à la carte (conservée avec la carte, jusqu'à 240, affichées après les quinze) ; ouvert depuis l'une des couleurs propres à la carte, il change cette couleur, et les marques peintes avec elle changent aussi. Chaque couleur peint dans sa propre couleur.
 - **Calques d'annotation** : **+** à côté d'Annotations dans le panneau **Calques** en crée un, avec son propre nom et sa propre couleur, comme les calques d'annotation personnalisés de WorldPainter. Les quinze couleurs se remplacent l'une l'autre sur un bloc ; les calques d'annotation, non : chacun est un calque à part, par-dessus les couleurs et par-dessus les autres calques, de sorte que plusieurs marquent les mêmes blocs, comme des masques (biomes, tailles d'arbres, lignes d'écoulement, couleurs du terrain). Le pinceau et les courbes peignent celui qui est choisi par-dessus ce qui est là ; le bouton droit efface celui-là seul. La carte et la vue 3D dessinent chacun dans sa couleur et son opacité, l'un sur l'autre ; le panneau **Infos** les liste tous ; le **seulement sur** d'un filtre trouve chacun où qu'il soit. Chacun est listé par son nom sous les couleurs, ou dans sa palette : les calques d'annotation sont rangés dans des palettes avec les autres calques, et l'œil et le solo d'une palette les montrent et les masquent aussi. Un clic peint avec l'un d'eux, un double-clic le renomme, son œil le montre ou le masque seul (ses marques sont conservées), et son menu règle sa couleur et son opacité, le trouve sur la carte, le montre seul (Solo), le déplace vers le haut ou le bas ou vers une autre palette (ou faites-le glisser sur un autre calque d'annotation pour le placer au-dessus ou en dessous, comme les autres calques), et **Retirer** le supprime avec ses marques (une étape à annuler ; les autres calques gardent leurs numéros). Un calque rangé dans une palette n'est listé que là, pas parmi les couleurs, et l'œil de sa palette le montre ou le masque même quand toutes les annotations sont masquées ; l'œil de toutes les annotations montre ou masque les couleurs et les calques qui ne sont dans aucune palette. Comme dans WorldPainter, le calque avec lequel vous commencez à peindre est affiché, quel que soit l'œil qui l'avait masqué. Les calques d'annotation d'un monde WorldPainter s'importent comme tels, chevauchements conservés, chacun dans la palette où il était rangé, et il en va de même d'un calque WorldPainter réglé pour **ne pas être exporté** (un repère marquant où va quelque chose) : il entre comme un calque d'annotation de son nom, marqué là où il était peint, plutôt que comme les plantes ou les blocs qu'il contient.
 - **Opacité** : chaque couleur a la sienne (75 % sauf réglage contraire), dans les réglages de l'outil.
-- **Les afficher ou les masquer toutes**, sur la carte et en 3D : l'œil dans les réglages de l'outil et à côté des couleurs du panneau Calques, le bouton stylo dans l'en-tête de la carte, ou **Affichage ▸ Afficher les annotations**.
+- **Les afficher ou les masquer toutes**, sur la carte et en 3D : l'œil dans les réglages de l'outil et à côté des couleurs du panneau Calques, le bouton stylo dans l'en-tête de la carte, ou **Affichage › Afficher les annotations**.
 - **Courbes** : **Courbe**, en haut des réglages de l'outil, à la place de **Pinceau**, dessine les annotations sous forme de courbes, comme l'outil Path d'Axiom : cliquez pour placer des points, faites glisser un point pour le déplacer, faites glisser la courbe pour ajouter un point, cliquez droit sur un point (ou Delete) pour le retirer. **Lisser** (une spline passant par chaque point), **Bézier** (deux poignées sur le point choisi) ou **Droite**. Elle est dessinée comme le ruban qu'elle peindra, de sa **Largeur de départ** à sa **Largeur de fin**, jusqu'à ce que **Peindre la courbe** (Enter) la peigne en une étape à annuler. Escape l'abandonne.
 - **Importer un masque** peint des annotations à partir d'une image en couleur, chaque pixel prenant la couleur la plus proche (voir [Importer un masque](#import-mask)), et les scripts les lisent et les écrivent (voir [Scripts](#scripting)).
 
@@ -949,7 +949,7 @@ de leurs feuilles.
 Des packs peuvent être créés à partir d'une carte et partagés, pour que la
 communauté puisse échanger les arbres, plantes et mélanges qu'elle a réglés.
 
-**Fichier ▸ Exporter un pack…** crée un pack à partir des calques de la
+**Fichier › Exporter un pack…** crée un pack à partir des calques de la
 carte. Sa fenêtre liste les calques d'objets de la carte, ainsi que ses
 couverts du sol et mélanges de terrains qui ne sont pas ceux qu'a chaque
 nouvelle carte ; cochez ceux que contient le pack. Donnez-lui un **nom**, un
@@ -960,7 +960,7 @@ nouvelle carte ; cochez ceux que contient le pack. Donnez-lui un **nom**, un
 
 Un pack est ajouté à **Your packs** par l'un des moyens suivants :
 
-- **Fichier ▸ Importer un pack…**, ou le bouton **Importer…** du panneau
+- **Fichier › Importer un pack…**, ou le bouton **Importer…** du panneau
   Packs ;
 - en déposant le fichier sur la fenêtre de Massif, sur l'écran d'accueil ou
   sur une carte ;
@@ -1350,7 +1350,7 @@ là où une berge a été creusée plus bas que l'eau à côté, la berge remont
 vers le sol qu'elle avait pour la retenir, et là où elle ne le peut pas,
 l'eau de la rivière elle-même descend à la hauteur de la berge. L'eau qui
 était sur la carte avant la rivière (peinte à la main, ou venue de
-WorldPainter) n'est jamais abaissée. Édition ▸ Toute la carte ▸ Rivières
+WorldPainter) n'est jamais abaissée. Édition › Toute la carte › Rivières
 retient son eau de la même façon.
 
 ### L'eau dans le jeu {#water-in-the-game}
@@ -1439,7 +1439,7 @@ Les grottes sont un calque peint sur la carte, creusé comme Minecraft les
 creuse depuis la 1.18 partout où il est peint. Un **calque de grottes** dit
 ce que sont ses grottes :
 
-![Édition ▸ Toute la carte ▸ Grottes… : salles, tunnels, nouilles et ravins](images/caves-dialog.png)
+![Édition › Toute la carte › Grottes… : salles, tunnels, nouilles et ravins](images/caves-dialog.png)
 
 - **Salles** : de grandes salles où restent debout de fins piliers de roche,
   les grottes « fromage » du jeu.
@@ -1479,7 +1479,7 @@ rien n'est creusé définitivement. **Nouveau calque de grottes** en crée un
 comme celles du jeu. Les bords d'un calque s'estompent : les grottes
 s'amenuisent sur les derniers blocs peints.
 
-**Édition ▸ Toute la carte ▸ Grottes…** peint un calque — un nouveau, ou un
+**Édition › Toute la carte › Grottes…** peint un calque — un nouveau, ou un
 de la carte avec ses réglages modifiés — sur toute la carte, ou sur la
 sélection selon son poids, en une étape à annuler. Avant que rien ne soit
 fait, il montre les grottes de deux tuiles au milieu de la carte : un plan
@@ -1629,10 +1629,10 @@ L'histoire complète, avec chaque réglage, se trouve dans [Structures et villag
 
 ## Toute la carte d'un coup {#the-whole-map-at-once}
 
-**Édition ▸ Toute la carte** applique l'un des filtres du graphe de terrain à toute la
+**Édition › Toute la carte** applique l'un des filtres du graphe de terrain à toute la
 carte, sans ouvrir le graphe :
 
-![Édition ▸ Toute la carte ▸ Érosion… : ses réglages et la carte avant et après](images/erosion-dialog.png)
+![Édition › Toute la carte › Érosion… : ses réglages et la carte avant et après](images/erosion-dialog.png)
 
 - **Érosion** : la pluie ruisselle le long des pentes et emporte la terre des hauteurs
   vers les vallées — ravines, flancs usés, cônes de limon (le nœud Erosion :
@@ -1690,10 +1690,10 @@ deux ou trois, les terrasses et le lissage moins d'une demi-seconde.
 
 ### Chute de neige {#snowfall}
 
-**Édition ▸ Toute la carte ▸ Chute de neige…** dépose de la neige sur la carte par une petite
+**Édition › Toute la carte › Chute de neige…** dépose de la neige sur la carte par une petite
 simulation, comme le vent et les pentes la laisseraient :
 
-![Édition ▸ Toute la carte ▸ Chute de neige… : ses réglages et la neige qu'elle déposerait](images/snowfall-dialog.png)
+![Édition › Toute la carte › Chute de neige… : ses réglages et la neige qu'elle déposerait](images/snowfall-dialog.png)
 
 - **Intensité** : la quantité de neige qui tombe, en blocs, avant qu'elle ne se déplace.
 - **Le plus bas**, **Le plus haut** et **Fondu** : la bande de hauteurs où elle tombe,
@@ -1703,7 +1703,7 @@ simulation, comme le vent et les pentes la laisseraient :
   est emporté par le vent.
 - **Pente maximale** : les pentes plus raides que celle-ci perdent leur neige, qui glisse
   à leur pied.
-- **Vent ▸ Force** (jusqu'où il emporte la neige, en blocs ; 0 pour aucun) et
+- **Vent › Force** (jusqu'où il emporte la neige, en blocs ; 0 pour aucun) et
   **De** (0° nord, 90° est) : le vent dénude les pentes qui lui font face et le
   terrain découvert, et dépose la neige sous le vent des crêtes et dans les creux, où
   s'amassent les congères.
@@ -1728,8 +1728,8 @@ du sol ; l'eau et la glace de Frost restent telles quelles.
 - Le glisser gauche fait tourner la vue, le glisser droit la déplace. La molette vole vers le terrain sous le curseur et en revient ; Alt + molette rapproche la vue autour du point autour duquel elle tourne, Shift + molette déplace la vue. Un double-clic regarde le point sous le curseur.
 - **W A S D** ou les flèches survolent la carte, **Q** et **E** descendent et montent (Shift : plus vite).
 - L'en-tête choisit le mode (**Terrain**, **Hauteur**, **Pente**, **Biome**, **Relief**, **Vraies couleurs**), **Afficher l'eau**, **X-ray** (les grottes sous le sol dessinées à travers lui, chaudes près de la surface, froides en profondeur), **Objets** (les arbres, buissons et rochers des calques, affichés ou masqués) et **Densité** (le terrain coloré selon le nombre d'objets que ses calques placeront, de peu en bleu à beaucoup en rouge), **Shaders** (le soleil : l'aspect d'un pack de shaders Minecraft, avec les ombres du soleil projetées par les collines et les arbres, de l'ombre là où les blocs se resserrent, une lumière du soleil plus chaude et les couleurs AgX du côté **Rendu** ; mémorisé d'une session à l'autre), et des boutons pour regarder le milieu de la vue de la carte ou afficher toute la carte.
-- Dans l'aspect **Terrain**, chaque bloc affiche sa texture issue du jeu et des mods et packs de ressources lus dans le panneau **Blocs**. **Réglages ▸ Graphismes ▸ Textures du jeu dans les vues 3D** le désactive.
-- Les grandes cartes sont dessinées plus grossièrement au loin et bloc par bloc près des yeux ; **Réglages ▸ Graphismes** règle la quantité que les vues chargent (voir [Réglages](#settings)).
+- Dans l'aspect **Terrain**, chaque bloc affiche sa texture issue du jeu et des mods et packs de ressources lus dans le panneau **Blocs**. **Réglages › Graphismes › Textures du jeu dans les vues 3D** le désactive.
+- Les grandes cartes sont dessinées plus grossièrement au loin et bloc par bloc près des yeux ; **Réglages › Graphismes** règle la quantité que les vues chargent (voir [Réglages](#settings)).
 
 Le panneau **Sculpture 3D** est une vue 3D dotée des outils (ci-dessous), et son mode **Joueur** parcourt le terrain à pied comme dans le jeu. Le **Diorama** montre la carte vue d'aplomb comme le jeu la montrerait. Le côté **Rendu** la calcule par lancer de chemins (path tracing).
 
@@ -1846,7 +1846,7 @@ au pinceau partagé.)
     marche d'un bloc fait sauter dessus (le saut automatique de Minecraft). Tourner ou
     déplacer la vue avec Ctrl fait voler.
   - **Fantôme**, choisi en bas à droite de la vue (**À pied**,
-    **En vol**, **Fantôme**) ou avec G (sa touche se change dans **Réglages ▸
+    **En vol**, **Fantôme**) ou avec G (sa touche se change dans **Réglages ›
     Clavier**), vole à travers tout, comme le mode spectateur du jeu :
     dans les grottes, sous les surplombs, le long des tunnels, pour y sculpter ou y peindre.
     Space monte, Shift (ou Q) descend, Ctrl va plus vite, à la vitesse de vol. Avec
@@ -1968,7 +1968,7 @@ de nouveau là où la carte est modifiée, ou quand d'autres blocs ou packs sont
 
 ## Mods et packs de ressources {#mods-and-resource-packs}
 
-Massif peint avec tous les blocs de votre jeu, et des mods et packs de ressources que vous lui donnez. **Fichier ▸ Jeu et mods…** (aussi **Jeu et mods…** en haut du panneau **Blocs**) les choisit :
+Massif peint avec tous les blocs de votre jeu, et des mods et packs de ressources que vous lui donnez. **Fichier › Jeu et mods…** (aussi **Jeu et mods…** en haut du panneau **Blocs**) les choisit :
 
 - **Minecraft** : la version du jeu lue, trouvée parmi les installations du launcher. **Choisir…** lit **le fichier jar client d'une autre version**.
 - **Mods** : **Ajouter des mods…** prend les jars de mods qui ont des blocs (depuis le dossier `mods` de votre instance), les packs de ressources (`.zip`) qui leur donnent leurs textures, et les listes de blocs faites pour WorldPainter (`.csv`) qui donnent leurs états : leurs blocs sont peints et exportés comme ceux du jeu. **Instance…** prend d'un coup l'instance d'un modpack (CurseForge, Prism, Modrinth…) : ses mods avec des blocs, ses packs de ressources et ses listes de blocs, par-dessus la version du jeu qu'elle utilise.
@@ -1976,7 +1976,7 @@ Massif peint avec tous les blocs de votre jeu, et des mods et packs de ressource
 
 Une fois lus, les blocs d'un mod se trouvent dans le panneau **Blocs** et parmi les terrains, ses biomes dans le panneau **Biomes** (voir [Biomes des mods et des data packs](#biomes-of-mods-and-data-packs)), ses textures dans les vues 3D et dans [Vraies couleurs](#true-colour), et ses structures parmi celles de l'outil **Structures**. Un pack de ressources lu change les textures et les couleurs que Massif affiche, par-dessus celles des mods. L'export écrit les blocs des mods par leurs identifiants : ouvrez le monde avec ces mods installés. La fenêtre d'export avertit quand la version choisie ne convient pas aux mods de la carte.
 
-![Fichier ▸ Jeu et mods… : la version de Minecraft trouvée, les mods et les instances](images/game-and-mods.png)
+![Fichier › Jeu et mods… : la version de Minecraft trouvée, les mods et les instances](images/game-and-mods.png)
 
 ### Palettes de blocs {#block-palettes}
 
@@ -2043,7 +2043,7 @@ l'un (son jar, son instance, sa liste pour WorldPainter), il le lit de tous.
 > 📷 **Capture d'écran :** le panneau **Blocs** avec les blocs d'un mod listés sous son nom, la recherche en trouvant un, **Toutes les formes** activé.
 
 **Jeu et mods.** Le panneau **Blocs** liste les blocs avec lesquels peindre ; le
-jeu et les mods dont ils viennent se règlent dans **Fichier ▸ Jeu et mods…**, qu'ouvre aussi
+jeu et les mods dont ils viennent se règlent dans **Fichier › Jeu et mods…**, qu'ouvre aussi
 le bouton en haut du panneau **Blocs** : la version de Minecraft
 (trouvée à côté de chaque instance et partout où le launcher officiel, CurseForge
 sur n'importe quel disque, l'application Modrinth, Prism, MultiMC, ATLauncher ou GDLauncher
@@ -2053,7 +2053,7 @@ panneau **Terrain** contient les terrains propres à la carte.
 **En une étape, depuis l'instance du modpack.** Massif parcourt les
 instances installées sur cet ordinateur (CurseForge, Prism, MultiMC, Modrinth ou le
 launcher officiel, sur n'importe quel disque) à la recherche de mods avec des blocs, quels que soient ces mods.
-Ceux dont les blocs ne sont pas encore lus sont listés dans **Fichier ▸ Jeu et mods…**
+Ceux dont les blocs ne sont pas encore lus sont listés dans **Fichier › Jeu et mods…**
 (aussi le bouton en haut du panneau **Blocs**) sous
 **Mods avec des blocs dans vos instances Minecraft** : chaque instance sur une ligne,
 avec son chargeur, la version du jeu qu'elle utilise et le nombre de mods avec
@@ -2246,20 +2246,20 @@ fraction de seconde, à chaque démarrage de Massif.
 
 Massif fait entrer ce que vous avez déjà :
 
-- **Un monde WorldPainter** (`.world`) : **Fichier ▸ Importer un monde WorldPainter…**, l'écran d'accueil, ou déposez-le sur la fenêtre. Ses terrains, hauteurs, eau, biomes, calques (couverts, arbres, objets personnalisés, poches, annotations, tunnels et calques flottants), sélections et réglages sont importés ; **Fichier ▸ Rapport d'import…** indique ce qui a été importé, ce qui a été laissé de côté, et propose d'intégrer au sol lui-même les couverts de blocs de calque que posent certaines cartes (celles de Conquest Reforged). Où sont passés chacun des outils de WorldPainter : [Venir de WorldPainter](coming-from-worldpainter.md) ; ses calques : [Les calques de WorldPainter dans Massif](#worldpainters-layers-in-massif).
-- **Un monde Minecraft Java** : **Fichier ▸ Importer un monde Minecraft…** : son terrain, son eau, ses biomes et ses plantes, et ce qui s'y dresse, depuis n'importe quelle version que Massif exporte. Voir [Importer un monde Minecraft](import-minecraft.md).
+- **Un monde WorldPainter** (`.world`) : **Fichier › Importer un monde WorldPainter…**, l'écran d'accueil, ou déposez-le sur la fenêtre. Ses terrains, hauteurs, eau, biomes, calques (couverts, arbres, objets personnalisés, poches, annotations, tunnels et calques flottants), sélections et réglages sont importés ; **Fichier › Rapport d'import…** indique ce qui a été importé, ce qui a été laissé de côté, et propose d'intégrer au sol lui-même les couverts de blocs de calque que posent certaines cartes (celles de Conquest Reforged). Où sont passés chacun des outils de WorldPainter : [Venir de WorldPainter](coming-from-worldpainter.md) ; ses calques : [Les calques de WorldPainter dans Massif](#worldpainters-layers-in-massif).
+- **Un monde Minecraft Java** : **Fichier › Importer un monde Minecraft…** : son terrain, son eau, ses biomes et ses plantes, et ce qui s'y dresse, depuis n'importe quelle version que Massif exporte. Voir [Importer un monde Minecraft](import-minecraft.md).
 - **Une carte des hauteurs** : une image en niveaux de gris transformée en nouveau monde, ou exportée en retour. Voir [Cartes des hauteurs](#height-maps).
 - **Un lieu réel** : le relief d'un lieu de la Terre, en nouveau monde ou dans la carte. Voir [Lieux réels](#real-places).
 - **Des masques** : des images peintes sur la carte comme annotations, calque, terrain, biome, eau ou hauteur. Voir [Importer un masque](#import-mask).
 - **Des images de référence** : une image au-dessus ou en dessous de la carte pour décalquer, jamais exportée. Voir [Images de référence](#reference-images).
-- **Une copie ou une région de cette carte**, modifiée ailleurs : **Fichier ▸ Fusionner une carte Massif…**. Voir [Travailler à plusieurs](#working-together).
-- **Des packs** : **Fichier ▸ Importer un pack…** ajoute un `.massifpack` que quelqu'un a partagé. Voir [Packs](#packs).
+- **Une copie ou une région de cette carte**, modifiée ailleurs : **Fichier › Fusionner une carte Massif…**. Voir [Travailler à plusieurs](#working-together).
+- **Des packs** : **Fichier › Importer un pack…** ajoute un `.massifpack` que quelqu'un a partagé. Voir [Packs](#packs).
 
 ![Le Rapport d'import d'un monde WorldPainter](images/import-report.png)
 
 ## Cartes des hauteurs {#height-maps}
 
-- **Fichier ▸ Nouveau monde depuis une carte des hauteurs…** crée un monde à partir d'une image en niveaux de gris
+- **Fichier › Nouveau monde depuis une carte des hauteurs…** crée un monde à partir d'une image en niveaux de gris
   — un PNG 16 bits issu de Gaea, de World Machine ou d'un éditeur d'images (JPEG,
   OpenEXR, et les `.r16` / `.r32` bruts carrés sont lus aussi) : la hauteur que représentent le noir
   et le blanc, le nombre de blocs que couvre un pixel, le niveau de la mer ;
@@ -2271,7 +2271,7 @@ Massif fait entrer ce que vous avez déjà :
   blanc à ces hauteurs mêmes (dans les limites du monde), de sorte que des hauteurs
   en blocs reviennent là où elles étaient ; un EXR de fractions de 0 à 1
   démarre aux hauteurs habituelles.
-- **Fichier ▸ Partager une image…** dessine des images de la carte prêtes à publier sur
+- **Fichier › Partager une image…** dessine des images de la carte prêtes à publier sur
   Discord ou Reddit, et les montre sous forme de carrousel où choisir (les flèches,
   les miniatures ou ← →) : **Diorama**, toute la carte comme un bloc avec ses
   côtés, sur un fond doux ; **Relief**, une vue rasante du relief le plus
@@ -2284,7 +2284,7 @@ Massif fait entrer ce que vous avez déjà :
   images sont en 16:9 (1920 × 1080), carrées (1080 × 1080) ou en 4K, dessinées en
   quelques secondes à partir d'une copie de la carte ; **Copier** met celle choisie dans le
   presse-papiers, **Enregistrer en PNG…** l'enregistre.
-- **Fichier ▸ Exporter une carte des hauteurs…** enregistre la surface de la carte (avec ses niveaux et
+- **Fichier › Exporter une carte des hauteurs…** enregistre la surface de la carte (avec ses niveaux et
   ce qui a été sculpté) en PNG 16 bits, le noir étant le bas du monde, le blanc
   son sommet, ou, avec le format **OpenEXR** choisi dans la fenêtre, en EXR
   d'un seul canal flottant 32 bits `Y` contenant la hauteur de chaque colonne en blocs,
@@ -2307,10 +2307,10 @@ Massif fait entrer ce que vous avez déjà :
 
 Un monde, ou une partie de monde, à partir du relief d'un lieu réel de la Terre.
 
-> 📷 **Capture d'écran :** Fichier ▸ Nouveau monde depuis un lieu réel… avec une chaîne de montagnes trouvée par son nom, le contour orange de la carte sur la petite carte, et l'image du sol qu'elle produit en dessous.
+> 📷 **Capture d'écran :** Fichier › Nouveau monde depuis un lieu réel… avec une chaîne de montagnes trouvée par son nom, le contour orange de la carte sur la petite carte, et l'image du sol qu'elle produit en dessous.
 
-- **Fichier ▸ Nouveau monde depuis un lieu réel…** (aussi **Depuis un lieu réel** sur
-  l'écran d'accueil) en fait un nouveau monde ; **Édition ▸ Relief d'un lieu réel…**
+- **Fichier › Nouveau monde depuis un lieu réel…** (aussi **Depuis un lieu réel** sur
+  l'écran d'accueil) en fait un nouveau monde ; **Édition › Relief d'un lieu réel…**
   l'écrit dans la carte ouverte, dans la sélection (selon son poids, en s'estompant
   le long d'un bord adouci) ou sur toute la carte. L'un comme l'autre écrit les
   hauteurs, met la mer sous le niveau de la mer (et la retire du terrain
@@ -2438,7 +2438,7 @@ Un monde, ou une partie de monde, à partir du relief d'un lieu réel de la Terr
 
 ## Importer un masque {#import-mask}
 
-**Édition ▸ Importer un masque…** peint une image sur la carte, comme le fait Import mask
+**Édition › Importer un masque…** peint une image sur la carte, comme le fait Import mask
 de WorldPainter : un plan dessiné dans un éditeur d'images, un masque de forêt issu
 d'un autre outil, une carte des biomes, une carte des hauteurs d'une partie de la carte. Massif lit
 le PNG (8 ou 16 bits, en gris, en couleur ou en palette, avec ou sans alpha), le TIFF
@@ -2448,7 +2448,7 @@ d'une hauteur démarrent alors à ses valeurs la plus basse et la plus haute). L
 une fois en arrière-plan, pour la plage de ses valeurs et un aperçu,
 puis la fenêtre s'ouvre.
 
-![Édition ▸ Importer un masque… avec deux images : ce que peint la première, ses niveaux et son seuil](images/import-mask.png)
+![Édition › Importer un masque… avec deux images : ce que peint la première, ses niveaux et son seuil](images/import-mask.png)
 
 **Ce qu'il peint** :
 
@@ -2570,7 +2570,7 @@ L'import lui-même lit chaque pixel et peint chaque colonne.
 
 ### Une région, aller et retour {#a-region-out-and-back}
 
-**Fichier ▸ Exporter une région…** écrit une partie de la carte en images
+**Fichier › Exporter une région…** écrit une partie de la carte en images
 d'un pixel par bloc, pour la travailler dans un autre outil (World Machine,
 Gaea, un éditeur d'images) puis la rapporter : la **sélection** (son
 rectangle englobant), **toute la carte**, ou **ces blocs** (un coin
@@ -2593,7 +2593,7 @@ black = -64
 white = 320
 ```
 
-**Édition ▸ Importer un masque…**, à qui l'on donne ces images (toutes à la
+**Édition › Importer un masque…**, à qui l'on donne ces images (toutes à la
 fois, ou celles qui reviennent de l'autre outil), lit le `region.txt` posé
 à côté et les remet à leur place (**Où le dit region.txt** ; une image
 agrandie ou réduite entre-temps est mise à l'échelle de la région), chacune
@@ -2613,12 +2613,12 @@ pour être accepté ou refusé, comme une contribution : voir
 
 **Carte Massif** (plutôt qu'Images) écrit plutôt la région dans un `.massif` à part, avec
 une bordure de tuiles entières autour, pour que quelqu'un la travaille dans
-Massif ; Fichier ▸ Fusionner une carte Massif… rapporte son travail : voir
+Massif ; Fichier › Fusionner une carte Massif… rapporte son travail : voir
 [Une région de la carte pour quelqu'un d'autre](versioning.md#a-region-of-the-map-for-someone-else).
 
 ### Une partie de la carte en schematic {#a-part-of-the-map-as-a-schematic}
 
-**Fichier ▸ Exporter la sélection en schematic…** (ou **Exporter en
+**Fichier › Exporter la sélection en schematic…** (ou **Exporter en
 schematic…** sous la sélection, dans les réglages d'un outil de sélection)
 écrit les colonnes sélectionnées en schematic, pour coller une montagne, un
 village ou une forêt avec WorldEdit, ou pour s'en servir de modèle de
@@ -2692,7 +2692,7 @@ des hauteurs prend aussi une hauteur.
 
 ### La boîte de dialogue d'export {#the-export-dialog}
 
-**Fichier ▸ Exporter vers Minecraft…** (⌘E) ouvre la boîte de dialogue d'export. Ses trois onglets, le long de son côté droit, règlent le même export ; passez de l'un à l'autre avant de choisir **Exporter**.
+**Fichier › Exporter vers Minecraft…** (⌘E) ouvre la boîte de dialogue d'export. Ses trois onglets, le long de son côté droit, règlent le même export ; passez de l'un à l'autre avant de choisir **Exporter**.
 
 #### Général {#general}
 
@@ -2707,7 +2707,7 @@ des hauteurs prend aussi une hauteur.
 #### Monde {#world}
 
 - **Autour de la carte** : ce qu'un joueur trouve au-delà des bords : **Terrain vanilla tiré de la graine du monde**, ou **Rien : la carte flotte dans le vide**.
-- **Minerais** : **Poser des minerais** dans la roche comme Minecraft les pose (Minecraft n'en ajoute aucun aux chunks finis de la carte) ; où, combien et de quelle taille se règle dans **Édition ▸ Minerais…** (voir [Minerais](#ores)).
+- **Minerais** : **Poser des minerais** dans la roche comme Minecraft les pose (Minecraft n'en ajoute aucun aux chunks finis de la carte) ; où, combien et de quelle taille se règle dans **Édition › Minerais…** (voir [Minerais](#ores)).
 - **Point d'apparition** : là où les joueurs apparaissent la première fois, pour cet export.
 
 [![Onglet Monde avec le terrain tiré de la graine choisi, la pose de minerais activée et les coordonnées du point d'apparition.](assets/workspaces/export-world.webp)](assets/workspaces/export-world.webp)
@@ -2726,7 +2726,7 @@ des hauteurs prend aussi une hauteur.
 
 ### Versions du jeu {#versions-of-the-game}
 
-**Fichier ▸ Exporter** écrit le monde dans un dossier saves de Minecraft
+**Fichier › Exporter** écrit le monde dans un dossier saves de Minecraft
 pour la version du jeu que vous choisissez — la plus récente installée sur
 l'ordinateur pour commencer — avec ses commandes, ses structures au-delà de
 la carte, sa bordure du monde, son point d'apparition, ce qui entoure la
@@ -2796,7 +2796,7 @@ de `/gamerule` à taper après chaque export.
   aucun bloc, le reste comme le jeu le prévoit) et **Vanilla** (les règles
   du jeu lui-même). Sous **Les vôtres**, les préréglages que vous avez
   enregistrés : changez une règle et **Enregistrer comme préréglage…**
-  garde les règles sous un nom de votre choix. **Réglages ▸ Exporter** les
+  garde les règles sous un nom de votre choix. **Réglages › Exporter** les
   liste, pour les renommer ou les retirer.
 - **Créatures** : apparition des créatures, patrouilles de pillards,
   marchand ambulant, phantoms, créatures qui modifient les blocs (creepers,
@@ -2828,13 +2828,13 @@ nouveau.
 
 L'export écrit les chunks de la carte finis, si bien que Minecraft n'y
 ajoute aucun minerai : l'export pose les siens, dans la roche, comme le jeu
-les pose depuis la 1.18. **Édition ▸ Minerais…** les règle — pour chaque
+les pose depuis la 1.18. **Édition › Minerais…** les règle — pour chaque
 minerai, des bandes de hauteurs où ses filons commencent : peu aux
 extrémités d'une bande, le plus sur son pic (un trapèze : un triangle
 quand le pic est une seule hauteur, une répartition égale quand il couvre
 toute la bande), tant de filons par chunk, tant de blocs par filon.
 
-![Édition ▸ Minerais… : la coupe à travers la carte avec les bougies de chaque bande, et le graphique](images/ores-dialog.png)
+![Édition › Minerais… : la coupe à travers la carte avec les bougies de chaque bande, et le graphique](images/ores-dialog.png)
 
 - **En haut**, chaque minerai avec ce que la carte devrait en contenir (un
   clic le choisit ; un entonnoir signale un minerai limité à certains
@@ -2871,7 +2871,7 @@ modifient le nombre. Le **+** rajoute un minerai tel qu'il était quand il
 a été retiré, ou tel que le préréglage pour les hauteurs de la carte le
 prévoit.
 
-**Minerais de n'importe quel bloc.** **+ ▸ Minerai d'un bloc
+**Minerais de n'importe quel bloc.** **+ › Minerai d'un bloc
 quelconque…** ajoute un minerai d'un bloc de votre choix — celui d'un mod
 (`create:zinc_ore`, un minerai d'étain ou d'argent) ou du jeu (un bloc du
 panneau Blocs, ou un bloc de la carte) —, posé comme ceux du jeu : en
@@ -2933,7 +2933,7 @@ un export, tout comme `massif-cli export --no-ores`.
 
 ## Contrôle survie {#survival-check}
 
-**Édition ▸ Analyser la carte…** vérifie toute la carte pour une partie en
+**Édition › Analyser la carte…** vérifie toute la carte pour une partie en
 survie. Chaque bloc est compté tel que l'export l'écrit — les couches du
 terrain de chaque colonne, la pierre et l'ardoise des abîmes en dessous, le
 fond de bedrock, l'eau, l'eau et la lave des grottes (la lave d'un calque
@@ -2945,7 +2945,7 @@ une carte WorldPainter de 5 888 blocs de côté (4,3 milliards de blocs),
 cela prend quelques secondes, en arrière-plan. Les minerais sont comptés
 là où l'export les pose, bloc pour bloc.
 
-![Édition ▸ Analyser la carte… : les constats du contrôle survie](images/survival-check.png)
+![Édition › Analyser la carte… : les constats du contrôle survie](images/survival-check.png)
 
 Ce qu'il trouve se présente en trois tons, comme un joueur de survie le
 lirait :
@@ -3058,7 +3058,7 @@ fois ; une deuxième indique où elle se trouve.
   affichée, **Space** lance et met en pause à la place ; un champ en cours
   de saisie garde ses touches.
   La vue reste débruitée à la moitié de sa résolution pendant qu'elle bouge.
-- **Caméra** ▸ **Position** : la **Position** de l'œil au dixième de bloc,
+- **Caméra** › **Position** : la **Position** de l'œil au dixième de bloc,
   sa **Rotation** et son **Inclinaison**. **Verrouiller la caméra sur la
   vue** (activé au départ) : désactivé, la vue bouge seule, et les images
   fixes, les images-clés et la vidéo s'en tiennent à la caméra ; **Aligner
@@ -3096,7 +3096,7 @@ fois ; une deuxième indique où elle se trouve.
 - **Nuages** : leur **Couverture** (0 : aucun), **Hauteur**,
   **Épaisseur**, **Densité**, **Taille**, et la distance dont le **Vent**
   les a déplacés ; ils font de l'ombre au terrain.
-- **Caméra** ▸ **Lentille** : l'**Angle** de champ, l'**Ouverture** (0 :
+- **Caméra** › **Lentille** : l'**Angle** de champ, l'**Ouverture** (0 :
   tout est net) et la distance de **Mise au point**, pour une profondeur de
   champ. **Position** : le point qu'elle **regarde**, sa **Rotation**, son
   **Inclinaison** et sa **Distance**, et **Cadrer toute la carte**.
@@ -3230,7 +3230,7 @@ fois ; une deuxième indique où elle se trouve.
   reprennent à la première manquante.
 
 Une carte plus grande que les tampons de la carte graphique est dessinée
-en partie, et le signale. Avec moins d'animations (Réglages ▸
+en partie, et le signale. Avec moins d'animations (Réglages ›
 Accessibilité), la vue s'arrête à 64 échantillons par pixel.
 
 ![L'espace de travail Image fixe du côté Rendu : la Vue du rendu avec Soleil et ciel, Caméra et Sortie du rendu](images/render-still.png)
@@ -3239,7 +3239,7 @@ Accessibilité), la vue s'arrête à 64 échantillons par pixel.
 
 Un point de sauvegarde garde la carte telle qu'elle est maintenant sous un
 nom — « avant les rivières », « version 2 » — pour y revenir, l'ouvrir ou
-y comparer la carte plus tard. **Fichier ▸ Point de sauvegarde…**, ou
+y comparer la carte plus tard. **Fichier › Point de sauvegarde…**, ou
 **Point de sauvegarde…** en haut du panneau **Versions** (sous Monde dans
 la liste des éditeurs d'une zone), demande son nom.
 
@@ -3294,7 +3294,7 @@ autre outil, voir [Travailler ensemble sur une carte](versioning.md)
 
 Tant que la carte a des changements non enregistrés, Massif en garde une
 copie : une fois qu'elle a eu des changements pendant la durée réglée dans
-**Réglages ▸ Sauvegarde auto** (5 minutes par défaut), puis de nouveau
+**Réglages › Sauvegarde auto** (5 minutes par défaut), puis de nouveau
 après chaque même durée. La copie va dans un dossier propre à Massif,
 jamais par-dessus votre fichier : `Autosave`, à côté de `startup.log`
 (`~/Library/Logs/Massif/Autosave` sur Mac, `%LOCALAPPDATA%\Massif\Autosave`
@@ -3345,7 +3345,7 @@ garde un Massif ouvert dans une autre fenêtre n'est jamais supprimée.
 Plusieurs personnes peuvent travailler sur une même carte, et une partie d'une carte peut passer par un autre outil et revenir :
 
 - **Les points de sauvegarde sont des versions.** Chaque point de sauvegarde connaît celui dont il est issu et qui l'a créé (voir [Points de sauvegarde](#save-points)) ; le panneau **Versions** les dessine en chronologie, avec la ligne de la carte et une voie pour chaque branche.
-- **Une région pour quelqu'un d'autre** : **Fichier ▸ Exporter une région…** écrit une partie de la carte en carte des hauteurs et en masques (ou en carte à part), à travailler dans un autre outil ou par quelqu'un d'autre ; **Fichier ▸ Fusionner une carte Massif…** rapporte le travail fait sur une copie ou une région de cette carte, examiné sur la carte avant que rien ne change.
+- **Une région pour quelqu'un d'autre** : **Fichier › Exporter une région…** écrit une partie de la carte en carte des hauteurs et en masques (ou en carte à part), à travailler dans un autre outil ou par quelqu'un d'autre ; **Fichier › Fusionner une carte Massif…** rapporte le travail fait sur une copie ou une région de cette carte, examiné sur la carte avant que rien ne change.
 - **Contributions** : un contributeur travaille sur une copie et renvoie ses changements dans un petit fichier `.massifpatch` ; le propriétaire voit sur la carte ce que change chaque contribution, l'accepte ou la refuse zone par zone, règle les endroits où tous deux ont modifié le même terrain, et l'applique en une seule étape à annuler et une nouvelle version.
 - **Une zone via un autre outil** : Exporter une région avec **L'examiner à son retour** écrit un `zone.json` à côté des images ; les modifier dans World Machine ou Gaea puis les réimporter (**Importer une contribution…** dans le panneau Versions) les examine comme une contribution.
 - **Un dossier partagé** (Dropbox, un lecteur réseau) peut contenir les versions pour tout le monde.
@@ -3356,7 +3356,7 @@ Tout cela se trouve dans [Travailler ensemble sur une carte](versioning.md) (bê
 
 ## Scripts {#scripting}
 
-**Fichier ▸ Exécuter un script…** exécute un script sur la carte ouverte, et `massif-cli script` en exécute un depuis la ligne de commande. Massif exécute trois sortes de texte :
+**Fichier › Exécuter un script…** exécute un script sur la carte ouverte, et `massif-cli script` en exécute un depuis la ligne de commande. Massif exécute trois sortes de texte :
 
 - **Les scripts JavaScript de WorldPainter** (`.js`), tels quels : l'API `wp`, ses arguments et paramètres, le descripteur du script. Les scripts écrits pour WorldPainter tournent sans modification, dans un moteur JavaScript moderne ; tout ce que Massif ne sait pas encore faire arrête le script en indiquant sa ligne, jamais en silence.
 - **L'API propre à Massif, en Lua** (`.lua`) : lit et écrit des rectangles de colonnes d'un coup (hauteurs, eau, terrains, biomes, calques, annotations, tailles d'arbres, la sélection), peint des masques à partir d'images, lance les passes de Toute la carte, ouvre, crée, enregistre et exporte des cartes.
@@ -3368,7 +3368,7 @@ La boîte de dialogue d'Exécuter un script… montre les paramètres du script 
 - [MassifScript](massifscript.md) : le langage, l'éditeur, Copy for AI, et [la référence de chaque nœud](massifscript-reference.md).
 - Un **serveur MCP** pour MassifScript, pour qu'un assistant IA puisse construire et modifier des graphes directement dans Massif, est prévu mais pas encore livré : aujourd'hui, Copy for AI puis recoller la réponse est la marche à suivre.
 
-![Fichier ▸ Exécuter un script… : le paramètre d'un script Lua et sa sortie après une exécution](images/run-script.png)
+![Fichier › Exécuter un script… : le paramètre d'un script Lua et sa sortie après une exécution](images/run-script.png)
 
 ## Ligne de commande {#command-line}
 
@@ -3438,7 +3438,7 @@ dans une fenêtre à part :
   les arêtes de l'écran d'accueil et les cartes des outils et des pinceaux
   restent immobiles, les interrupteurs basculent d'un coup (la taille de
   l'interface se trouve dans Apparence). Sur macOS, les deux premiers suivent
-  le système par défaut (Réglages Système ▸ Accessibilité ▸ Affichage :
+  le système par défaut (Réglages Système › Accessibilité › Affichage :
   Augmenter le contraste, Réduire les animations), et peuvent être désactivés
   ou activés quoi qu'il dise.
 - **Police** : celle de l'interface — celle du système (SF Pro sur macOS,
@@ -3605,15 +3605,15 @@ dans une fenêtre à part :
   relâché. Une fois l'option désactivée, la molette ramène le pinceau à
   4 096 au plus.
 
-![Réglages ▸ Graphismes : les préréglages Bas · Moyen · Haut au-dessus des réglages des vues 3D](images/settings-graphics.png)
+![Réglages › Graphismes : les préréglages Bas · Moyen · Haut au-dessus des réglages des vues 3D](images/settings-graphics.png)
 
 ## Commandes {#controls}
 
 Massif suit les réglages par défaut de WorldPainter. Voici les touches telles
-qu'elles sont d'origine ; **Réglages ▸ Clavier** permet de changer chacune
+qu'elles sont d'origine ; **Réglages › Clavier** permet de changer chacune
 d'elles.
 
-![Réglages ▸ Clavier : les raccourcis en groupes repliables, et la recherche](images/settings-keyboard.png)
+![Réglages › Clavier : les raccourcis en groupes repliables, et la recherche](images/settings-keyboard.png)
 
 ### Vos propres raccourcis {#your-own-shortcuts}
 
@@ -3623,9 +3623,9 @@ Pour changer **Enregistrer**, cliquez sur son raccourci **⌘S** (**Ctrl+S** sur
 
 [![Réglages du clavier avec WorldPainter sélectionné sous Partir de. Rétablir montre ⌘Y en premier.](assets/workspaces/keyboard-worldpainter.webp)](assets/workspaces/keyboard-worldpainter.webp)
 
-Sélectionnez **WorldPainter** sous **Partir de** pour utiliser ses raccourcis : sur macOS, le préréglage Massif affiche **⇧⌘Z** en premier pour **Général ▸ Rétablir**, le préréglage WorldPainter **⌘Y**.
+Sélectionnez **WorldPainter** sous **Partir de** pour utiliser ses raccourcis : sur macOS, le préréglage Massif affiche **⇧⌘Z** en premier pour **Général › Rétablir**, le préréglage WorldPainter **⌘Y**.
 
-Réglages ▸ Clavier liste tous les raccourcis par groupes — les outils tels
+Réglages › Clavier liste tous les raccourcis par groupes — les outils tels
 que le panneau Outils les regroupe (Sculpter le terrain, Peindre,
 Sélectionner, Décor, Eau, Souterrain, Niveaux, Navigation), Sculpture 3D,
 puis Général, Carte, Pinceaux, Vue 3D, Joueur — disposés sur autant de
@@ -3678,7 +3678,7 @@ colonnes que la fenêtre le permet.
 | Alt + molette | Tourner le pinceau, comme dans WorldPainter, de 5° par cran (Shift : 1°) ; ⌘ + molette aussi sur un Mac, Ctrl + Shift + molette sur Windows et Linux |
 | Ctrl + molette, pincement | Zoomer la carte |
 | Bouton du milieu, Espace + glisser | Déplacer la carte |
-| Home, Affichage ▸ Voir toute la carte, le bouton près du zoom | Toute la carte dans la vue (une carte ouverte est cadrée ainsi d'elle-même) |
+| Home, Affichage › Voir toute la carte, le bouton près du zoom | Toute la carte dans la vue (une carte ouverte est cadrée ainsi d'elle-même) |
 | `−` `+` (`=` aussi) | Taille du pinceau, un dixième à la fois, les mêmes paliers dans les deux sens (Shift : un bloc) |
 | `1` … `9`, `0` | Intensité 10 % … 100 % |
 | `[` `]` | Tourner le pinceau |
@@ -3743,7 +3743,7 @@ La carte et la vue 3D sont faites pour suivre la main :
   Retina, zoomer la carte est passé de 32 ms de travail par image à 6, et la
   déplacer de 12 à 2.
 
-**Réglages ▸ Développeur** montre en direct les images par seconde, le temps
+**Réglages › Développeur** montre en direct les images par seconde, le temps
 de chaque image et celui de son travail.
 
 ## Nouvelles versions {#new-versions}
@@ -3764,7 +3764,7 @@ dans votre navigateur, pour télécharger la nouvelle version et l'installer
 comme vous avez installé celle-ci ; Massif ne télécharge ni n'installe jamais
 rien lui-même. **Ignorer cette version** cesse de signaler celle-là (une plus
 récente est de nouveau signalée), et **Plus tard** garde la pastille.
-**Réglages ▸ Mises à jour** désactive la vérification, ou signale de nouveau
+**Réglages › Mises à jour** désactive la vérification, ou signale de nouveau
 une version ignorée.
 
 ## Dans le Finder et l'Explorateur {#in-the-finder-and-explorer}
@@ -3775,7 +3775,7 @@ fait le fork de WorldPainter pour les fichiers `.world`.
 
 - **macOS** : l'extension Coup d'œil fournie avec l'application
   (`tools/macos`) la dessine, dans le Finder et dans Coup d'œil. Un
-  double-clic sur un `.massif` l'ouvre dans Massif ; Ouvrir avec ▸ Massif
+  double-clic sur un `.massif` l'ouvre dans Massif ; Ouvrir avec › Massif
   importe un `.world` de WorldPainter.
 - **Windows** : `MassifThumbnails.dll`, à côté de `Massif.exe`
   (`crates/massif-thumbnails`), la dessine dans l'Explorateur. Massif
@@ -3789,13 +3789,13 @@ pas enregistrées de nouveau.
 
 ## Signaler un problème {#reporting-a-problem}
 
-**Aide ▸ Signaler un problème…** crée un seul fichier `.zip` à nous envoyer
+**Aide › Signaler un problème…** crée un seul fichier `.zip` à nous envoyer
 quand Massif plante ou est lent : dans `#bug-reports` sur [le Discord de Massif](https://discord.gg/2dP7xJb655), ou dans
 une [issue sur GitHub](https://github.com/M-U-C-K-A/Massif/issues). Rien n'est
 envoyé depuis Massif : vous enregistrez le fichier où vous voulez et
 l'envoyez vous-même. La boîte de dialogue renvoie vers les deux. Il contient :
 
-![Aide ▸ Signaler un problème… : ce qui est joint](images/report-problem.png)
+![Aide › Signaler un problème… : ce qui est joint](images/report-problem.png)
 
 - `report.txt` : ce qui s'est passé, avec vos mots si vous en écrivez ; la
   version de Massif et le commit à partir duquel elle a été compilée ; le
@@ -3827,12 +3827,12 @@ enregistrement des performances (voir plus bas).
 
 ## Enregistrer les performances {#recording-performance}
 
-Quand Massif saccade, **Aide ▸ Enregistrer les performances…** (aussi
-**Enregistrer…** dans **Réglages ▸ Développeur**) l'enregistre pour nous.
+Quand Massif saccade, **Aide › Enregistrer les performances…** (aussi
+**Enregistrer…** dans **Réglages › Développeur**) l'enregistre pour nous.
 **Démarrer l'enregistrement**, puis utilisez Massif comme lorsqu'il ralentit :
 déplacez la carte, sculptez, peignez, ouvrez les vues qui saccadent. Un point
 rouge et le temps enregistré s'affichent à droite de la barre du haut ;
-cliquez dessus, ou sur **Aide ▸ Arrêter l'enregistrement des performances**,
+cliquez dessus, ou sur **Aide › Arrêter l'enregistrement des performances**,
 pour arrêter. L'enregistrement est sauvegardé sur votre bureau sous
 `Massif performance <date>.zip`, montré dans le Finder (l'Explorateur sur
 Windows), à envoyer dans `#bug-reports`. Il s'arrête de lui-même après dix
@@ -3889,7 +3889,7 @@ plantage, sans rien envoyer nulle part :
 
 Le journal du démarrage précédent est gardé à côté sous le nom
 `startup.previous.log`, si bien que relancer après un démarrage bloqué ne le
-perd pas. Si Massif redémarre, **Aide ▸ Signaler un problème…** met les deux
+perd pas. Si Massif redémarre, **Aide › Signaler un problème…** met les deux
 dans un seul fichier à envoyer, avec l'ordinateur et la carte graphique (voir
 plus haut) ; sinon, envoyez les deux journaux : la dernière ligne dit où
 Massif s'est arrêté.

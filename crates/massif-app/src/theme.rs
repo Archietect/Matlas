@@ -15,7 +15,7 @@ pub use lucide_icons::Icon;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 
-// Accessibility (Settings ▸ Accessibility) lives in the context's style,
+// Accessibility (Settings › Accessibility) lives in the context's style,
 // not in globals: high contrast in its visuals (a selection outlined twice
 // as thick), reduced motion in its animations (none).
 
@@ -103,7 +103,7 @@ thread_local! {
     static SOFT_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether the Soft tone is chosen (Settings ▸ Appearance ▸ Tone).
+/// Whether the Soft tone is chosen (Settings › Appearance › Tone).
 pub fn soft() -> bool {
     #[cfg(not(test))]
     return SOFT.load(Ordering::Relaxed);
@@ -256,9 +256,9 @@ pub const SEMIBOLD: f32 = 600.0;
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
     pub dark: bool,
-    /// High contrast (Settings ▸ Accessibility).
+    /// High contrast (Settings › Accessibility).
     pub high: bool,
-    /// The Soft tone (Settings ▸ Appearance): greys rather than black or
+    /// The Soft tone (Settings › Appearance): greys rather than black or
     /// white, the areas' title bars a shade apart from their body.
     pub soft: bool,
     /// Behind the areas.

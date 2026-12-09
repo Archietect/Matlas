@@ -530,7 +530,7 @@ pub fn layers_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
     take_drop(ui, at, &mut actions);
     let mixes = &lists[section(Kind::Mix, false)].2;
     if mixes.is_empty() {
-        hint(ui, tr!("Mixes saved from Paint terrain ▸ Noise show here."));
+        hint(ui, tr!("Mixes saved from Paint terrain › Noise show here."));
     }
     list(ui, mixes, state, &names, &mut actions);
 
@@ -2107,7 +2107,7 @@ mod tests {
         assert_eq!(h.query_all_by_label_contains("the palette on the map").count(), 1);
     }
 
-    /// Solo, as WorldPainter's: a layer's menu ▸ Solo or Alt-click on its
+    /// Solo, as WorldPainter's: a layer's menu › Solo or Alt-click on its
     /// eye shows it alone on the map and in 3D, and again brings every
     /// layer back exactly as it was (one hidden before stays hidden); a
     /// palette's solo and then a layer's still come back to the first

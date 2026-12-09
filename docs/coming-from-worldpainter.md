@@ -23,8 +23,8 @@ You can change either choice at any time:
 
 - the **WorldPainter** tab, at the end of the World side's workspaces,
   shows the workspace;
-- **Settings ▸ Keyboard ▸ WorldPainter** sets the shortcuts;
-- **Help ▸ Where are my WorldPainter tools?** shows the tour again.
+- **Settings › Keyboard › WorldPainter** sets the shortcuts;
+- **Help › Where are my WorldPainter tools?** shows the tour again.
 
 The tool cards also say what WorldPainter calls each tool ("In
 WorldPainter: Height, Raise Mountain, Raise Pyramid").
@@ -39,33 +39,33 @@ top left.
 |---|---|---|
 | Open a `.world` | **Open…** (`⌘O`) or **Import WorldPainter World…** | File menu, top bar, home screen. The `.world` is only read: save your work as a `.massif` |
 | New World | **New World…** (`⌘N`) | File menu, home screen |
-| Import ▸ Height map | **New World from Height Map…** | File menu, home screen |
-| Import ▸ Existing Minecraft map | **Import Minecraft World…**: see [Importing a Minecraft world](import-minecraft.md) | File menu, home screen |
-| Height (`⌥H`), Raise Mountain (`⌥M`), Raise Pyramid | **Raise / Lower**; the brush gives the shape | Tools ▸ Sculpt terrain; shapes in Brushes |
-| Smooth (`⌥S`), Flatten (`⌥A`) | **Smooth**, **Flatten** | Tools ▸ Sculpt terrain |
-| Path | **Road** | Tools ▸ Sculpt terrain |
-| Pencil (`⌥P`), Spray Paint (`⌥R`) with a terrain | **Paint terrain** | Tools ▸ Paint; terrain in the Terrain panel, every block in Blocks |
-| Fill | Select the area, then paint it; or **Auto paint** for the whole map by rules | Tools ▸ Select, Edit menu |
-| Paint a biome; Automatic Biomes | **Paint biome**; **Auto biome** | Tools ▸ Paint; Biomes panel |
+| Import › Height map | **New World from Height Map…** | File menu, home screen |
+| Import › Existing Minecraft map | **Import Minecraft World…**: see [Importing a Minecraft world](import-minecraft.md) | File menu, home screen |
+| Height (`⌥H`), Raise Mountain (`⌥M`), Raise Pyramid | **Raise / Lower**; the brush gives the shape | Tools › Sculpt terrain; shapes in Brushes |
+| Smooth (`⌥S`), Flatten (`⌥A`) | **Smooth**, **Flatten** | Tools › Sculpt terrain |
+| Path | **Road** | Tools › Sculpt terrain |
+| Pencil (`⌥P`), Spray Paint (`⌥R`) with a terrain | **Paint terrain** | Tools › Paint; terrain in the Terrain panel, every block in Blocks |
+| Fill | Select the area, then paint it; or **Auto paint** for the whole map by rules | Tools › Select, Edit menu |
+| Paint a biome; Automatic Biomes | **Paint biome**; **Auto biome** | Tools › Paint; Biomes panel |
 | The Layers palette (Frost, trees, plants, Resources…) | The **Layers** panel and the Decor tools: Ground cover, Objects, Tree sizes, Underground pockets, Combined layer | Right of the WorldPainter workspace |
 | Custom layers, Import layer (`.layer`) | **Import WorldPainter layer…** | Top of the Layers panel |
-| Custom terrains and materials | Every block of the game and of your mods; block palettes; a terrain's settings (Noise, Blobs, Layers) | Blocks panel; Terrain panel ▸ right-click ▸ Settings…; Settings for mods |
+| Custom terrains and materials | Every block of the game and of your mods; block palettes; a terrain's settings (Noise, Blobs, Layers) | Blocks panel; Terrain panel › right-click › Settings…; Settings for mods |
 | Brushes, custom brushes folder | **Brushes**, in sections (WorldPainter's brushes folders are read in place) | Brushes panel |
 | Brush intensity `1`–`0`, rotation `⌥3` `⌥4` `⌥9` | The same keys | Brush Settings |
-| Flood (`⌥F`) | **Flood** | Tools ▸ Water |
-| Sponge | **Flood** with `Shift` and the right button, or **Water brush**'s right button | Tools ▸ Water |
-| River layer | **River**, and **Edit ▸ Whole map ▸ Rivers** | Tools ▸ Water, Edit menu |
-| Select, Select with Brush | **Rectangle**, **Ellipse**, **Lasso** and **Selection brush**; `⌘A`, `⌘D` | Tools ▸ Select, Edit menu |
-| Text, Annotations | **Annotations** | Tools ▸ Paint |
+| Flood (`⌥F`) | **Flood** | Tools › Water |
+| Sponge | **Flood** with `Shift` and the right button, or **Water brush**'s right button | Tools › Water |
+| River layer | **River**, and **Edit › Whole map › Rivers** | Tools › Water, Edit menu |
+| Select, Select with Brush | **Rectangle**, **Ellipse**, **Lasso** and **Selection brush**; `⌘A`, `⌘D` | Tools › Select, Edit menu |
+| Text, Annotations | **Annotations** | Tools › Paint |
 | Caverns, Chasms, Tunnel layers | **Caves…**, and levels | Edit menu, Levels panel |
 | Global Operations | **Whole map** | Edit menu |
 | Populate (left to Minecraft on export) | **Populate whole map…**: the game's trees, plants, ores and villages laid by Massif, as layers and structures you can change | Edit menu |
 | World and dimension properties | Name, seed, sea level and size | Info panel |
 | 3D View | The **3D View** and **3D Sculpt** editors | 3D and 3D Sculpt workspaces |
 | Export (`⌘E`) | **Export to Minecraft…** | File menu, top bar |
-| Export ▸ Height map | **Export Height Map…** | File menu |
+| Export › Height map | **Export Height Map…** | File menu |
 | Scripts | **Run Script…**: WorldPainter's `.js` as they are, or Massif's Lua | File menu ([Coming from WorldPainter scripts](coming-from-worldpainter-scripts.md)) |
-| Undo `⌘Z`, Redo `⌘Y`, zoom `⌘+` `⌘−` `⌘0`, light `R` `L` | The same keys with the WorldPainter shortcuts | Settings ▸ Keyboard |
+| Undo `⌘Z`, Redo `⌘Y`, zoom `⌘+` `⌘−` `⌘0`, light `R` `L` | The same keys with the WorldPainter shortcuts | Settings › Keyboard |
 
 On Windows and Linux, `⌘` is `Ctrl` and `⌥` is `Alt`.
 
@@ -123,7 +123,7 @@ becomes a layer of the Layers panel, painted where it was:
   brushes and the smoothing all follow. It is one step to undo. Layers of
   a block that has no full block of its own (`grass_and_sand_layer`) use
   eight of them as their full block; a mix's other blocks (small stones)
-  stay a cover, and plants or frost painted over the layers stay. **Edit ▸
+  stay a cover, and plants or frost painted over the layers stay. **Edit ›
   Covers of Layers to Ground…** does the same at any time.
 - **Forests, tree pack layers and custom object layers** become tree and
   object layers with about as many trees as WorldPainter's export stands:
@@ -134,7 +134,7 @@ becomes a layer of the Layers panel, painted where it was:
   layers, caves, tunnels and River** come as described in
   [Layers](layers.md).
 
-Your **overlay images** (View ▸ Overlays) become reference images, at the
+Your **overlay images** (View › Overlays) become reference images, at the
 same place, scale and opacity. Their files are looked for where WorldPainter
 had them, then by name beside the `.world`; one not found keeps its place,
 and **Find its file…** in its settings links it again.
@@ -154,7 +154,7 @@ annotation layers of their name, never exported either. Every custom layer keeps
 in (on the map and in the Layers panel), and a ground cover its opacity.
 
 The import report lists any layer that was not carried over, and any
-overlay image not found. It is kept with the map: **File ▸ Import
+overlay image not found. It is kept with the map: **File › Import
 Report…** shows it again, its covers of layers included.
 
 ## What Massif adds
@@ -164,7 +164,7 @@ Report…** shows it again, its covers of layers included.
 - **The Terrain side**: a graph of nodes that grows relief and erodes it,
   then sends it to the map ([Terrain graphs](terrain-graphs.md)).
 - **Smooth terrain**: slabs, stairs and layers on top of the land
-  (**Edit ▸ Smooth terrain…**).
+  (**Edit › Smooth terrain…**).
 - **Scripts in Lua** with Massif's own API, beside WorldPainter's
   ([Scripts](scripting.md)).
 - Workspaces you arrange yourself, save points, a survival check of the

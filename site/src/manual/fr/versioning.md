@@ -46,7 +46,7 @@ Une carte encore sans version explique ce qu'est le travail à plusieurs, avec
 
 ## Une zone passée par un autre outil {#a-zone-through-another-tool}
 
-1. **Fichier ▸ Exporter une région…** (ou **Exporter une zone…** dans le panneau Versions)
+1. **Fichier › Exporter une région…** (ou **Exporter une zone…** dans le panneau Versions)
    écrit une partie de la carte sous forme d'images : la heightmap et une image pour chaque
    terrain et chaque couche qui s'y trouvent (voir [Import de masque](guide.md#import-mask)).
    Avec **L'examiner à son retour** activé, comme c'est le cas sauf si vous le désactivez,
@@ -57,7 +57,7 @@ Une carte encore sans version explique ce qu'est le travail à plusieurs, avec
    roche ou d'arbres redessiné, en gardant leurs noms et leur taille.
 3. Ramenez-les avec **Importer une contribution…** dans le panneau Versions
    (choisissez le `zone.json`, ou n'importe quel fichier du dossier), ou avec
-   **Édition ▸ Importer un masque…** et les images. La boîte de dialogue montre les images comme
+   **Édition › Importer un masque…** et les images. La boîte de dialogue montre les images comme
    le fait Importer un masque, avec **L'examiner comme une contribution** activé : **Examiner…**
    les peint sur la version dont la zone est partie, pas sur la carte, et
    compare le résultat avec cette version.
@@ -74,7 +74,7 @@ La façon la plus simple de travailler à plusieurs sur une grande carte ne dema
 versions partagée ni format de fichier supplémentaire : envoyez à chaque personne la partie sur laquelle elle travaille,
 comme une carte à part entière.
 
-1. **Fichier ▸ Exporter une région…**, **Carte Massif** (plutôt qu'Images) : la sélection (ou toute
+1. **Fichier › Exporter une région…**, **Carte Massif** (plutôt qu'Images) : la sélection (ou toute
    la carte, ou des blocs saisis) et une **Bordure** de tuiles de 128 blocs
    autour (1 par défaut) sont écrites dans un `.massif` à part, à
    leurs coordonnées, avec les terrains, couches, objets, réglages et
@@ -82,11 +82,11 @@ comme une carte à part entière.
    (si elle a changé depuis la dernière) : le travail est comparé avec elle à son
    retour. Une région de 1 000 × 1 000 blocs avec sa bordure fait 81
    tuiles, quelques mégaoctets.
-2. Le collaborateur l'ouvre comme n'importe quelle carte (Fichier ▸ Ouvrir…), travaille dessus, ajoute
+2. Le collaborateur l'ouvre comme n'importe quelle carte (Fichier › Ouvrir…), travaille dessus, ajoute
    ses propres terrains, couches ou objets, l'enregistre et renvoie le
    fichier. Son travail n'est jamais exporté vers Minecraft pour cela : le fichier contient
    tous les changements que la carte peut garder.
-3. Le propriétaire choisit **Fichier ▸ Fusionner une carte Massif…** et le fichier. L'examen
+3. Le propriétaire choisit **Fichier › Fusionner une carte Massif…** et le fichier. L'examen
    s'ouvre dans le panneau Versions (voir plus bas), avec **La carte montre : Avant /
    Après** : Après dessine le terrain du collaborateur sur les tuiles qu'il
    apporterait, chacune entourée de la couleur de ce qu'elle est (vert nouvelle, l'accent
@@ -163,10 +163,10 @@ les nouveaux conflits. **Annuler** ou **Fermer** laisse la carte telle qu'elle e
 Un dossier partagé avec Google Drive, Dropbox, iCloud ou une copie de travail Git peut
 contenir la carte et ses contributions, pour que personne n'envoie de fichiers à la main :
 
-1. Le propriétaire choisit le dossier avec **Dossier partagé ▸ Choisir…** et
+1. Le propriétaire choisit le dossier avec **Dossier partagé › Choisir…** et
    y **Publie** la carte : la carte, avec ses versions, telle que la version
    sur laquelle elle repose (ou une nouvelle, **Publiée**, si elle a changé depuis).
-2. Un contributeur ouvre la carte depuis le dossier (Fichier ▸ Ouvrir…). Massif connaît
+2. Un contributeur ouvre la carte depuis le dossier (Fichier › Ouvrir…). Massif connaît
    le dossier ; son travail est enregistré comme une carte à lui, jamais par-dessus celle du
    propriétaire, et les versions qu'il fait vont sur une branche à son nom (le
    nom avec lequel il signe ses contributions).

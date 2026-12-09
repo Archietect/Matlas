@@ -346,7 +346,7 @@ impl Selection {
 
     /// The columns of the map within `keep.distance` blocks of what `keep`
     /// names (a fence, a path, a structure, water…), fading out over
-    /// `keep.soft` blocks beyond: what Select ▸ Around blocks adds to the
+    /// `keep.soft` blocks beyond: what Select › Around blocks adds to the
     /// selection or takes out of it.
     pub fn near(dim: &Dimension, keep: &crate::keep_away::KeepAway) -> Self {
         Self::by_mask(dim, |rect| {

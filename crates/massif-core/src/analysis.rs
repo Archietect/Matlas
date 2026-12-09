@@ -447,7 +447,7 @@ pub struct Analysis {
     pub trees: u64,
     /// Every [`Mineral`], in its order.
     pub minerals: Vec<MineralCount>,
-    /// The ores of any block Edit ▸ Ores lays (a mod's), in its order.
+    /// The ores of any block Edit › Ores lays (a mod's), in its order.
     pub custom_ores: Vec<CustomOreCount>,
     /// Blocks of bedrock above the bottom [`FLOOR`] layers of the world.
     pub stray_bedrock: u64,
@@ -456,7 +456,7 @@ pub struct Analysis {
     /// `None` when the spawn point is off the map.
     pub spawn_column: Option<SpawnColumn>,
     pub spots: Spots,
-    /// Whether the export lays ores (Edit ▸ Ores).
+    /// Whether the export lays ores (Edit › Ores).
     pub ores_on: bool,
     /// How long it took.
     pub seconds: f32,
@@ -518,7 +518,7 @@ pub struct Finding {
 /// A window a finding leads to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
-    /// Edit ▸ Ores: the ores the export lays.
+    /// Edit › Ores: the ores the export lays.
     Ores,
 }
 
@@ -1872,21 +1872,21 @@ impl Analysis {
                         self.spawn[0], self.spawn[2]
                     ),
                 )
-                .fix("Set the spawn point on the map (Export ▸ Spawn)."),
+                .fix("Set the spawn point on the map (Export › Spawn)."),
             ),
             Some(c) if c.void => out.push(
                 Finding::new(Critical, Topic::Spawn, "Spawn over the void", "The spawn point has no ground under it: players fall out of the world as they arrive.")
-                    .fix("Move the spawn point onto solid ground (Export ▸ Spawn).")
+                    .fix("Move the spawn point onto solid ground (Export › Spawn).")
                     .at(self.spawn_spot()),
             ),
             Some(c) if self.lava_world && c.depth > 0 => out.push(
                 Finding::new(Critical, Topic::Spawn, "Spawn in lava", format!("The spawn point is under {} blocks of lava: players burn as they arrive.", c.depth))
-                    .fix("Move the spawn point onto dry ground (Export ▸ Spawn).")
+                    .fix("Move the spawn point onto dry ground (Export › Spawn).")
                     .at(self.spawn_spot()),
             ),
             Some(c) if c.depth >= 2 => out.push(
                 Finding::new(Warning, Topic::Spawn, "Spawn in water", format!("The spawn point is under {} blocks of water: players start by swimming for a shore.", c.depth))
-                    .fix("Move the spawn point onto dry ground (Export ▸ Spawn).")
+                    .fix("Move the spawn point onto dry ground (Export › Spawn).")
                     .at(self.spawn_spot()),
             ),
             Some(c) => out.push(
@@ -1976,7 +1976,7 @@ impl Analysis {
             let (detail, fix) = if !self.ores_on {
                 (
                     "Ores are turned off for the export, and Minecraft adds none to the map's finished chunks: nothing to mine for torches, tools, armour or enchanting.".to_owned(),
-                    "Turn ores on in Edit ▸ Ores…: the export lays them in the rock, as Minecraft does.",
+                    "Turn ores on in Edit › Ores…: the export lays them in the rock, as Minecraft does.",
                 )
             } else {
                 (
@@ -1984,7 +1984,7 @@ impl Analysis {
                         "Nothing to mine for {}: turned off, or no rock at their heights on this map.",
                         missing.iter().map(|m| m.use_for()).collect::<Vec<_>>().join(", ")
                     ),
-                    "Turn them on or move their heights in Edit ▸ Ores….",
+                    "Turn them on or move their heights in Edit › Ores….",
                 )
             };
             let mut f = Finding::new(Warning, Topic::Ores, title, detail).fix(fix).leads_to(Action::Ores);
@@ -2106,7 +2106,7 @@ impl Analysis {
                         thousands(self.lethal)
                     ),
                 )
-                .fix("Soften the cliffs where players will walk (Smooth, or Edit ▸ Whole map ▸ Thermal erosion).")
+                .fix("Soften the cliffs where players will walk (Smooth, or Edit › Whole map › Thermal erosion).")
                 .at(self.worst_drop.map(|w| (w.1, w.2))),
             );
         }
@@ -2118,7 +2118,7 @@ impl Analysis {
                     "Peaks cut off at the top of the world",
                     format!("{} columns reach y {}: their tops are flat, and nothing can be built over them.", thousands(self.at_ceiling), self.max_y),
                 )
-                .fix("Lower the relief (Edit ▸ Whole map ▸ Scale and raise), or make the world taller.")
+                .fix("Lower the relief (Edit › Whole map › Scale and raise), or make the world taller.")
                 .at(self.spots.ceiling),
             );
         }

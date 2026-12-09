@@ -1,4 +1,4 @@
-//! Objects ▸ Grow trees: the dialog of the tree generator. A kind of tree
+//! Objects › Grow trees: the dialog of the tree generator. A kind of tree
 //! to start from, a few settings, a picture of the tree they grow, then as
 //! many variants as asked added to the object layer picked or to a new one.
 

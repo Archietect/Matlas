@@ -21,19 +21,19 @@ enumera lo que es igual, lo que cambia y lo que Massif aún no hace.
 
 ## Ejecutar un script {#running-a-script}
 
-**En Massif: Archivo ▸ Run Script…** elige un script (`.lua` para la API propia
+**En Massif: Archivo › Run Script…** elige un script (`.lua` para la API propia
 de Massif, `.js` para la de WorldPainter) y lo abre en un diálogo: su nombre y descripción, los parámetros que nombra su descriptor (ver
 más abajo), y los argumentos, uno por línea. **Run** lo ejecuta sobre el mapa abierto, en
 segundo plano: lo que imprime aparece en el diálogo a medida que llega, los avisos en
 gris, los errores en rojo con su **línea y columna**; una barra muestra cuánto lleva,
 y **Detener** lo detiene. El script trabaja sobre una copia del mapa: cuando
-termina, lo que ha cambiado vuelve como **un solo paso que deshacer** (Editar ▸ Deshacer
+termina, lo que ha cambiado vuelve como **un solo paso que deshacer** (Editar › Deshacer
 revierte la ejecución entera); un script que falla o se detiene deja el mapa
 como estaba. **Run again** vuelve a leer el archivo, así que puedes editar un script
 junto a Massif y ejecutarlo otra vez.
 
 El mapa abierto es el `world` de un script de WorldPainter, y la dimensión mostrada su
-`dimension`, como en Tools ▸ Run Script de WorldPainter; en Lua, es
+`dimension`, como en Tools › Run Script de WorldPainter; en Lua, es
 `massif.map`.
 
 **En la línea de comandos:**
@@ -129,7 +129,7 @@ antiguos de WorldPainter (escritos para el ECMAScript 5.1 de Nashorn) sin cambio
 
 Los scripts para el propio Massif se escriben en **Lua** (Luau, el Lua de Roblox:
 Lua 5.1 con tipos que puedes añadir, `--!strict`, y algunas comodidades más).
-Un script `.lua` se ejecuta como uno `.js`: Archivo ▸ Run Script…, o
+Un script `.lua` se ejecuta como uno `.js`: Archivo › Run Script…, o
 `massif-cli script my.lua arguments…`. Donde la API de WorldPainter va columna
 a columna, la de Massif lee y escribe **un rectángulo de columnas de una vez**, una
 cuadrícula, de modo que un script sobre un mapa entero hace unas pocas llamadas, no millones.
@@ -155,9 +155,9 @@ end
 
 | | |
 |---|---|
-| `massif.map` | el mapa abierto en Massif (en Archivo ▸ Run Script…), `nil` en la línea de comandos salvo que `--world` dé uno |
+| `massif.map` | el mapa abierto en Massif (en Archivo › Run Script…), `nil` en la línea de comandos salvo que `--world` dé uno |
 | `massif.open(file)` | un `.massif`, o un `.world` de WorldPainter importado |
-| `massif.create{ width, depth, landform, seed, seaLevel, minY, maxY, … }` | un mapa nuevo, como lo hace Archivo ▸ Mundo nuevo (`landform`: `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"islands"`) |
+| `massif.create{ width, depth, landform, seed, seaLevel, minY, maxY, … }` | un mapa nuevo, como lo hace Archivo › Mundo nuevo (`landform`: `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"islands"`) |
 | `map.name`, `map.seed`, `map.sea_level` | se leen y se fijan |
 | `map.spawn` | donde aparecen los jugadores, `{ x, y, z }`: se lee y se fija (`map.spawn = { x = 0, y = 80, z = 0 }`) |
 | `map:bounds()` | `x0, z0, x1, z1`: los bloques que cubre el mapa, `x1` y `z1` pasado el último |
@@ -286,7 +286,7 @@ en paralelo, de modo que cientos de ellas tardan segundos.
 
 ### Todo el mapa {#the-whole-map}
 
-`map:whole_map(name, settings)` ejecuta una de las pasadas de Editar ▸ Todo el mapa:
+`map:whole_map(name, settings)` ejecuta una de las pasadas de Editar › Todo el mapa:
 `"erosion"`, `"thermalErosion"`, `"smooth"`, `"sharpen"`, `"terraces"`,
 `"strata"`, `"lakes"`, `"rivers"`, `"scaleAndRaise"`, con los ajustes de
 su diálogo por nombre (`{ rain = 1.5 }`, `{ radius = 4 }`, `{ scale = 1.2,

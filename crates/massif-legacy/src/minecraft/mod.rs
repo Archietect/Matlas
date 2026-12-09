@@ -1346,7 +1346,7 @@ pub fn import(world: &McWorld, opts: &Options, progress: Option<&ImportProgress>
         [x, massif_core::ops::height_at(&dimension, 0, x, z, massif_core::ops::Surface::Top).map_or(sea_level + 1, massif_core::compose::block_top), z]
     });
     let world = World {
-        // The report kept with the map, so that File ▸ Import Report… shows it again.
+        // The report kept with the map, so that File › Import Report… shows it again.
         meta: WorldMeta { name: world.name.clone(), seed: world.seed, spawn, sea_level, lava: false, import_report: serde_json::to_value(&report).ok(), ..Default::default() },
         registry: maps.reg,
         dims: vec![dimension],

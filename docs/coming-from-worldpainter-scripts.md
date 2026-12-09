@@ -2,7 +2,7 @@
 
 [← Scripts](scripting.md)
 
-Your WorldPainter scripts run in Massif without changes: **File ▸ Run
+Your WorldPainter scripts run in Massif without changes: **File › Run
 Script…** in the editor, `massif-cli script your-script.js arguments…` on
 the command line. This page says what to expect.
 
@@ -70,16 +70,16 @@ These stop the script with "… is not supported yet":
 - the ceiling dimensions (`applyToSurfaceCeiling()` and the like);
 - `onlyOnAutoBiome(id)` and `exceptOnAutoBiome(id)` (Massif decides the
   automatic biomes as it exports);
-- the Resources layer (Massif lays its ores over the whole map: Edit ▸
+- the Resources layer (Massif lays its ores over the whole map: Edit ›
   Ores), Half Blocks, and WorldPainter's River layer (Massif's rivers:
-  Edit ▸ Whole map ▸ Rivers);
+  Edit › Whole map › Rivers);
 - Java classes other than those scripts use for maps (`java.io.File`,
   `java.util.*`…): use JavaScript's own (`Math`, arrays, `JSON`);
 - a few calls of `dimension` and `world` scripts seldom make
   (`getLayersAt`, `getMixedMaterial`…).
 
 Populate and Read Only do nothing in Massif, which writes finished chunks:
-it says so once. To populate a map, use **Edit ▸ Populate whole map…**,
+it says so once. To populate a map, use **Edit › Populate whole map…**,
 which lays the game's trees, plants, ores and villages as layers and
 structures.
 
@@ -87,5 +87,5 @@ structures.
 
 New scripts are best written for [Massif's own API, in Lua](scripting.md#massifs-own-api-in-lua):
 it reads and writes rectangles of columns at once, paints masks in Massif's
-own terms (its terrains, layers and biomes, by name), runs Edit ▸ Whole map's
+own terms (its terrains, layers and biomes, by name), runs Edit › Whole map's
 passes, and is the API Massif's plugins will be written with.

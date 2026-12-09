@@ -1,4 +1,4 @@
-//! How much the graphics card is asked to do (Settings ▸ Graphics): the
+//! How much the graphics card is asked to do (Settings › Graphics): the
 //! size the 3D views are drawn at, their smoothing, the light of the
 //! Terrain viewport, its sky and clouds, the water's reflections, the fog,
 //! the game's textures in the 3D views, how much of a huge map the 3D

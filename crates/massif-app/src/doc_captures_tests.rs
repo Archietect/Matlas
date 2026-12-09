@@ -205,7 +205,7 @@ fn doc_captures_settings() {
     }
 }
 
-/// The dialogs of Edit ▸ Whole map, Caves, Ores and the survival check
+/// The dialogs of Edit › Whole map, Caves, Ores and the survival check
 /// over a mountain map.
 #[test]
 #[ignore]
@@ -287,7 +287,7 @@ fn doc_captures_panels() {
     save(&mut h, "view3d", None);
 }
 
-/// File ▸ Run Script… after a run, the window that offers a backup after
+/// File › Run Script… after a run, the window that offers a backup after
 /// a forced quit, and the export dialog's Rules and test pages.
 #[test]
 #[ignore]
@@ -917,7 +917,7 @@ fn doc_captures_buildings() {
     let _ = std::fs::remove_dir_all(&packs);
 }
 
-/// Edit ▸ Import Mask… with two pictures, then a zone sent out and brought
+/// Edit › Import Mask… with two pictures, then a zone sent out and brought
 /// back changed: its review on the map and in the Versions panel.
 #[test]
 #[ignore]

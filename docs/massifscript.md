@@ -2,7 +2,7 @@
 
 MassifScript is the terrain graph written as text. A script builds exactly what the Terrain Generator's editor builds — nodes, links, settings, frames, composites, exposed settings and the Map Output's inputs — and the result opens in the editor as an ordinary graph, to move, change and extend by hand. Any graph can be written back as a script.
 
-It is not the Lua scripting of **File ▸ Run Script…** (see [scripting.md](scripting.md)), which acts on the map. MassifScript only describes the node graph that makes the terrain.
+It is not the Lua scripting of **File › Run Script…** (see [scripting.md](scripting.md)), which acts on the map. MassifScript only describes the node graph that makes the terrain.
 
 ```text
 project "Alpine Mountains" {

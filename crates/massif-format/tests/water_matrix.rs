@@ -3,7 +3,7 @@
 //! left as it is by the game once exported.
 //!
 //! Each case is one step the user takes, as the editor takes it: the River
-//! tool from a spring or through points to an end, Edit ▸ Whole map ▸
+//! tool from a spring or through points to an end, Edit › Whole map ›
 //! Rivers and Lakes, Flood (a hollow, held, lowered, drained, beyond a
 //! hollow, at a level set, inside a selection) and the Water brush. After
 //! each, on the whole map:
@@ -617,7 +617,7 @@ fn water_holds_on_every_map() {
                 report.add(name, f);
             }
         }
-        // Edit ▸ Whole map ▸ Rivers and Lakes.
+        // Edit › Whole map › Rivers and Lakes.
         let side = (x1 - x0).max(z1 - z0) as f32;
         let f = (side / 2048.0).clamp(0.5, 3.0);
         let whole: Vec<(&str, NodeKind)> = vec![

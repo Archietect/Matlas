@@ -1,4 +1,4 @@
-//! The system's Quit, on macOS: the Dock's (right-click ▸ Quit), the app
+//! The system's Quit, on macOS: the Dock's (right-click › Quit), the app
 //! switcher's (⌘Tab, then Q), a script's, and the one sent at a logout, a
 //! restart or a shut-down.
 //!

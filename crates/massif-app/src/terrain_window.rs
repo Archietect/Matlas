@@ -2,7 +2,7 @@
 //! name, its colour on the map, how its blocks mix at the surface (noise,
 //! blobs or layers, with their settings), its blocks with their counts,
 //! and a preview of the mix from above and from the side. Opened from a
-//! terrain's menu in the Terrain panel ▸ Settings…; any terrain can be
+//! terrain's menu in the Terrain panel › Settings…; any terrain can be
 //! edited, those a WorldPainter world brought too.
 
 use crate::blocks::BlockLibrary;

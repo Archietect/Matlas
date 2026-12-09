@@ -152,7 +152,7 @@ el Village Generator lo expone como **Wall style**.
 ## Bajo tierra {#underground}
 
 Una Ciudad antigua, unas Cámaras de desafío o una fortaleza excavan sus propias salas: la
-exportación escribe su aire sobre la roca. Las cuevas (Editar ▸ Cuevas…) mantienen su
+exportación escribe su aire sobre la roca. Las cuevas (Editar › Cuevas…) mantienen su
 agua y su lava a un bloque de ellas, para que no entre nada. No
 aparecen en el mapa 2D, que muestra el terreno que tienen encima; su contorno sí,
 mientras tienes en la mano la herramienta Estructuras.

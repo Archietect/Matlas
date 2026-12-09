@@ -1,4 +1,4 @@
-//! Settings ▸ Keyboard: every shortcut of the keymap (`keymap`), in groups
+//! Settings › Keyboard: every shortcut of the keymap (`keymap`), in groups
 //! that fold (the areas, the tools as the Tools panel groups them), laid
 //! in as many columns as fit. Keys two actions share where both listen are
 //! marked. A shortcut clicked listens for new keys; keys another action

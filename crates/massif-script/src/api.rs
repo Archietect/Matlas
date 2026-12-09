@@ -17,7 +17,7 @@ fn text<'a>(args: &'a Value, key: &str) -> R<&'a str> {
     args.get(key).and_then(Value::as_str).ok_or_else(|| format!("{key} is needed"))
 }
 
-/// The settings of a pass over the whole map, by name, as Edit ▸ Whole map
+/// The settings of a pass over the whole map, by name, as Edit › Whole map
 /// starts them for a map `side` blocks across with its sea at `sea`.
 fn whole_op(name: &str, sea: f32, side: f32, options: &Value) -> R<massif_core::graph::Reshape> {
     use massif_core::graph::{NodeKind, Reshape};

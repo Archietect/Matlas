@@ -10,7 +10,7 @@
 //! window. AppKit gives the menus the first go at a ⌘ key, before the
 //! window: had they taken ⌘Z or ⌘S, the key would never reach the app's own
 //! handling of it — which knows when a text field is typed in, when a
-//! dialog has a ⌘Z of its own (Edit ▸ Ores), when the graph's undo comes
+//! dialog has a ⌘Z of its own (Edit › Ores), when the graph's undo comes
 //! first — and an item greyed out would swallow its key. So the keys go
 //! where they always went, and these menus only show them. The app menu's
 //! keys are AppKit's, as in every Mac app: ⌘, (Settings), ⌘H, ⌥⌘H and ⌘Q.

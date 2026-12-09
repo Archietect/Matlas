@@ -73,13 +73,7 @@ fn over_the_void(image: &image::RgbaImage, ppp: f32, p: Pos2, reach: f32, edge: 
 /// over the land only, its outline faint over the void; a selection
 /// dragged past the edge, its ants on the map only. Before the fix, the
 /// hatching of Auto biome covered the void.
-// shortcut: ignored on this Windows machine, where neither Segoe UI nor
-// egui's bundled fonts have a glyph for "▸" (U+25B8), used in a hover text
-// this test renders; egui_kittest's test harness panics on that instead of
-// drawing tofu. Unignore once the app's fonts cover it everywhere the UI
-// uses "▸" as a path separator (a change left for its own task).
 #[test]
-#[cfg_attr(windows, ignore)]
 fn brush_previews_stop_at_the_map_edge() {
     let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from);
     let mut bad = Vec::new();

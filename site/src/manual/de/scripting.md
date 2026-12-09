@@ -21,19 +21,19 @@ listet auf, was gleich ist, was sich unterscheidet und was Massif noch nicht kan
 
 ## Ein Skript ausführen {#running-a-script}
 
-**In Massif: Datei ▸ Run Script…** wählt ein Skript (`.lua` für Massifs eigene
+**In Massif: Datei › Run Script…** wählt ein Skript (`.lua` für Massifs eigene
 API, `.js` für WorldPainters) und öffnet es in einem Dialog: sein Name und seine Beschreibung, die Parameter, die sein Deskriptor nennt (siehe
 unten), und die Argumente, eines pro Zeile. **Run** führt es auf der offenen Karte aus,
 im Hintergrund: Was es ausgibt, erscheint laufend im Dialog, Warnungen in
 Grau, Fehler in Rot mit ihrer **Zeile und Spalte**; ein Balken zeigt den Fortschritt,
 und **Stopp** hält es an. Das Skript arbeitet auf einer Kopie der Karte: Wenn es
-fertig ist, kommt das, was es geändert hat, als **ein Rückgängig-Schritt** zurück (Bearbeiten ▸ Rückgängig
+fertig ist, kommt das, was es geändert hat, als **ein Rückgängig-Schritt** zurück (Bearbeiten › Rückgängig
 nimmt den ganzen Lauf zurück); ein Skript, das fehlschlägt oder angehalten wird, lässt die Karte
 so, wie sie war. **Run again** liest die Datei neu ein, sodass du ein Skript
 neben Massif bearbeiten und noch einmal ausführen kannst.
 
 Die offene Karte ist die `world` eines WorldPainter-Skripts und die angezeigte Dimension seine
-`dimension`, wie in WorldPainters Tools ▸ Run Script; in Lua ist es
+`dimension`, wie in WorldPainters Tools › Run Script; in Lua ist es
 `massif.map`.
 
 **Auf der Kommandozeile:**
@@ -129,7 +129,7 @@ Die Sprache ist modernes JavaScript (QuickJS), das WorldPainters
 
 Skripte für Massif selbst werden in **Lua** geschrieben (Luau, das Lua von Roblox:
 Lua 5.1 mit Typen, die du hinzufügen kannst, `--!strict` und ein paar weiteren Annehmlichkeiten).
-Ein `.lua`-Skript läuft wie ein `.js`-Skript: Datei ▸ Run Script… oder
+Ein `.lua`-Skript läuft wie ein `.js`-Skript: Datei › Run Script… oder
 `massif-cli script my.lua arguments…`. Wo WorldPainters API Spalte
 für Spalte vorgeht, liest und schreibt Massifs API ein **Rechteck von Spalten auf einmal**, ein
 Raster, sodass ein Skript über eine ganze Karte nur wenige Aufrufe macht, nicht Millionen.
@@ -155,9 +155,9 @@ end
 
 | | |
 |---|---|
-| `massif.map` | die in Massif geöffnete Karte (in Datei ▸ Run Script…), auf der Kommandozeile `nil`, außer `--world` gibt eine an |
+| `massif.map` | die in Massif geöffnete Karte (in Datei › Run Script…), auf der Kommandozeile `nil`, außer `--world` gibt eine an |
 | `massif.open(file)` | eine `.massif` oder eine importierte WorldPainter-`.world` |
-| `massif.create{ width, depth, landform, seed, seaLevel, minY, maxY, … }` | eine neue Karte, wie Datei ▸ Neue Welt sie erstellt (`landform`: `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"islands"`) |
+| `massif.create{ width, depth, landform, seed, seaLevel, minY, maxY, … }` | eine neue Karte, wie Datei › Neue Welt sie erstellt (`landform`: `"flat"`, `"plains"`, `"hills"`, `"mountains"`, `"islands"`) |
 | `map.name`, `map.seed`, `map.sea_level` | lesen und setzen |
 | `map.spawn` | wo Spieler erscheinen, `{ x, y, z }`: lesen und setzen (`map.spawn = { x = 0, y = 80, z = 0 }`) |
 | `map:bounds()` | `x0, z0, x1, z1`: die Blöcke, die die Karte abdeckt, `x1` und `z1` hinter dem letzten |
@@ -286,7 +286,7 @@ parallel eingelesen, sodass Hunderte von ihnen nur Sekunden brauchen.
 
 ### Die ganze Karte {#the-whole-map}
 
-`map:whole_map(name, settings)` führt einen der Durchgänge von Bearbeiten ▸ Ganze Karte aus:
+`map:whole_map(name, settings)` führt einen der Durchgänge von Bearbeiten › Ganze Karte aus:
 `"erosion"`, `"thermalErosion"`, `"smooth"`, `"sharpen"`, `"terraces"`,
 `"strata"`, `"lakes"`, `"rivers"`, `"scaleAndRaise"`, mit den Einstellungen
 seines Dialogs nach Namen (`{ rain = 1.5 }`, `{ radius = 4 }`, `{ scale = 1.2,

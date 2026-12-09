@@ -532,7 +532,7 @@ fn a_selected_village_keeps_the_frame_light() {
     let _ = std::fs::remove_dir_all(&packs);
 }
 
-/// Tool Settings ▸ Structures picks from cards, each the structure's
+/// Tool Settings › Structures picks from cards, each the structure's
 /// picture over its name, the one in hand in the accent; R over the map
 /// turns the structure in hand a quarter, Shift R back (MASSIF_SNAPSHOT_DIR:
 /// the cards light and dark, and the outline turned).

@@ -1,4 +1,4 @@
-//! The developer panel (Settings ▸ Developer): how Massif runs, live — its
+//! The developer panel (Settings › Developer): how Massif runs, live — its
 //! frames, its memory as the system counts it, the processor's time, what
 //! it keeps decoded, its tasks, its graphics card, and why it draws again.
 
@@ -7,7 +7,7 @@ use egui::{Color32, RichText, Sense, Stroke, Ui, pos2, vec2};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-/// How many frames a second the window may draw (Settings ▸ Developer):
+/// How many frames a second the window may draw (Settings › Developer):
 /// in step with the screen, as always, or without waiting for it, up to a
 /// number or as many as the computer makes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]

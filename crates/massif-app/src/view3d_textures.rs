@@ -1,4 +1,4 @@
-//! The game's textures in the views' own look (Settings ▸ Graphics): a
+//! The game's textures in the views' own look (Settings › Graphics): a
 //! map of the game's blocks and one of Conquest Reforged's, up close,
 //! halfway and whole, in flat colours and textured, at one and two pixels a
 //! point. Renders them side by side (MASSIF_SNAPSHOT_DIR) and times them

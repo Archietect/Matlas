@@ -1196,7 +1196,7 @@ impl ExportForm {
             ui.label(RichText::new(tr!("Export my changes")).size(16.0).bold());
             beta(ui);
         });
-        ui.add(egui::Label::new(RichText::new(tr!("The tiles you changed since a version, each with what it was, in a small .massifpatch file: the map's owner brings it in with Versions ▸ Import a contribution… and reviews it on their map.")).size(12.0).color(pal.weak)).wrap());
+        ui.add(egui::Label::new(RichText::new(tr!("The tiles you changed since a version, each with what it was, in a small .massifpatch file: the map's owner brings it in with Versions › Import a contribution… and reviews it on their map.")).size(12.0).color(pal.weak)).wrap());
         ui.add_space(12.0);
         well(ui, |ui| {
             row(ui, tr!("Since"), |ui| {

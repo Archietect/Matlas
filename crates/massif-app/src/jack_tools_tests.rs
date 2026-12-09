@@ -1,6 +1,6 @@
 //! The tools the ArdaCraft team's terraformers asked for in 1.1, driven as
 //! a user drives them: the Info panel as an inspector of the column under
-//! the cursor and File ▸ World Information…, the word said when a stroke
+//! the cursor and File › World Information…, the word said when a stroke
 //! falls all outside the selection, the filters' eyedropper and their
 //! menu, Find on a layer, the Pencil, Alt and the wheel turning the brush,
 //! and the region files' borders on the grid. With MASSIF_SNAPSHOT_DIR,
@@ -125,7 +125,7 @@ fn the_inspector_reads_every_layer_of_a_column() {
 }
 
 /// The Info panel follows the cursor over the map, and the world's
-/// settings are in File ▸ World Information… (rendered at 1× and 2×).
+/// settings are in File › World Information… (rendered at 1× and 2×).
 #[test]
 fn the_info_panel_follows_the_cursor_and_the_world_has_its_dialog() {
     use egui_kittest::kittest::Queryable;
@@ -153,7 +153,7 @@ fn the_info_panel_follows_the_cursor_and_the_world_has_its_dialog() {
         assert_eq!(named(&h, "Oak wood"), oak - 1, "no longer in the Info panel");
         assert_eq!(named(&h, "Iron veins"), iron - 1);
         assert!(h.query_by_label_contains("No layer is painted here").is_some());
-        // File ▸ World Information…
+        // File › World Information…
         let ctx = h.ctx.clone();
         h.state_mut().command(&ctx, Command::WorldInfo);
         h.run_steps(4);
@@ -487,7 +487,7 @@ fn regions_are_picked_by_click_and_drag() {
     assert_eq!(super::regions_of(massif_core::BlockRect::new(-10, 0, 520, 100)).into_iter().collect::<Vec<_>>(), [(-1, 0), (0, 0), (1, 0)]);
 }
 
-/// Test Export ▸ Regions: the dialog makes way for the map, whole regions
+/// Test Export › Regions: the dialog makes way for the map, whole regions
 /// are picked on it with a click and a drag, Done comes back to the
 /// dialog, which lists the region files; the test world has those files
 /// and no others. Snap to regions rounds the view out to them (rendered at
@@ -648,7 +648,7 @@ fn the_eyedropper_tool_paints_with_what_it_picks() {
 // ------------------------------------------------------------ Game & mods --
 
 /// Jack: "I don't really understand the difference between the Terrain and
-/// Blocks menus." The game and mods are set up in File ▸ Game & mods…,
+/// Blocks menus." The game and mods are set up in File › Game & mods…,
 /// which the Blocks panel's button opens too; the panel keeps the blocks
 /// to paint with (rendered at 1× and 2×).
 #[test]
@@ -693,7 +693,7 @@ fn the_blocks_panel_says_what_it_is_for() {
 
 // -------------------------------------------------------- Replace terrain --
 
-/// Edit ▸ Replace terrain…: every column of one terrain painted with
+/// Edit › Replace terrain…: every column of one terrain painted with
 /// another, the terrain replaced chosen by its menu or the one in hand, in
 /// one step to undo (Jack: merge an imported terrain into a mod's own).
 /// Rendered at 1× and 2×.

@@ -3410,7 +3410,7 @@ Sorties :
 
 ### Cave noise — `volume.caves` {#cave-noise--volumecaves}
 
-Les grottes en bruit du jeu sous forme de volume — cavités à piliers, tunnels sinueux, nouilles — entre deux hauteurs, là où un masque l'indique. Le bruit dans lequel le jeu creuse ses grottes depuis la 1.18, sous forme de volume à façonner davantage : cavités « fromage » à piliers, tunnels « spaghetti » et « nouilles », chacun avec sa densité et sa taille, s'estompant vers Le plus bas et Le plus haut et là où le masque baisse. Contrairement à une Cave layer, il n'a ni toit, ni aquifères, ni décoration : combinez-le avec d'autres volumes (gardez-le sous un relief avec Combiner ▸ Intersection, creusez-le le long d'une bande de strates avec un masque), puis creusez-le via l'entrée Volume carve de la Sortie de carte.
+Les grottes en bruit du jeu sous forme de volume — cavités à piliers, tunnels sinueux, nouilles — entre deux hauteurs, là où un masque l'indique. Le bruit dans lequel le jeu creuse ses grottes depuis la 1.18, sous forme de volume à façonner davantage : cavités « fromage » à piliers, tunnels « spaghetti » et « nouilles », chacun avec sa densité et sa taille, s'estompant vers Le plus bas et Le plus haut et là où le masque baisse. Contrairement à une Cave layer, il n'a ni toit, ni aquifères, ni décoration : combinez-le avec d'autres volumes (gardez-le sous un relief avec Combiner › Intersection, creusez-le le long d'une bande de strates avec un masque), puis creusez-le via l'entrée Volume carve de la Sortie de carte.
 
 Entrées :
 

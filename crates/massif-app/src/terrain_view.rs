@@ -2116,7 +2116,7 @@ impl TerrainView {
         let (zenith, horizon, sun_color) = r.sky();
         // Clouds and shadows marched, and the directions and steps the sky's
         // occlusion is looked for in.
-        // Settings ▸ Graphics: Low takes the steps of a moving view still
+        // Settings › Graphics: Low takes the steps of a moving view still
         // too, High more than Medium's; saved images always the most.
         let light = crate::graphics::get().light;
         let (cloud_steps, shadow_steps, sky_dirs, sky_steps) = match (quality, light) {
@@ -2144,7 +2144,7 @@ impl TerrainView {
             horizon: [horizon[0], horizon[1], horizon[2], r.exposure.max(0.05)],
             sea: [self.sea_level * ex, r.sea as u8 as f32, data.slabs.len().min(MAX_SLABS) as f32, mesh_side(data.n) as f32],
             clouds: [r.cloud_base * ex, (r.cloud_base + r.cloud_thickness.max(1.0)) * ex, r.cloud_cover.clamp(0.0, 1.0), r.cloud_density.max(0.0)],
-            // Clouds left out by Settings ▸ Graphics, except in saved images.
+            // Clouds left out by Settings › Graphics, except in saved images.
             clouds2: [r.cloud_size.max(10.0), (r.cloud_seed % 1000) as f32 * 7.31, (r.clouds && (quality == Quality::Final || crate::graphics::get().clouds)) as u8 as f32, self.sides as u8 as f32],
             cam: [tan * aspect, tan, 0.0, 0.0],
             cam_f: [fwd.x, fwd.y, fwd.z, 0.0],
@@ -2177,7 +2177,7 @@ impl TerrainView {
             return false;
         };
         let graphics = crate::graphics::get();
-        // Edges smoothed or not (Settings ▸ Graphics): another renderer.
+        // Edges smoothed or not (Settings › Graphics): another renderer.
         if self.renderer.as_ref().is_some_and(|r| r.samples != graphics.samples()) {
             self.renderer = None;
             self.uploaded = None;
@@ -2234,7 +2234,7 @@ impl TerrainView {
         } else if settled {
             self.moved = None;
         }
-        // Drawn smaller and stretched by Settings ▸ Graphics' render scale.
+        // Drawn smaller and stretched by Settings › Graphics' render scale.
         let ppp = ui.ctx().pixels_per_point() * graphics.render_scale;
         let px = [(rect.width() * ppp).round() as u32, (rect.height() * ppp).round() as u32];
         // While it moves the view is drawn at half the size and shown

@@ -166,7 +166,7 @@ Village Generator bietet ihn als **Wall style** an.
 
 Eine Antike Stätte, Prüfungskammern oder eine Festung hauen ihre eigenen
 Hallen aus: Der Export schreibt ihre Luft über das Gestein. Höhlen
-(Bearbeiten ▸ Höhlen…) halten ihr Wasser und ihre Lava einen Block von ihnen
+(Bearbeiten › Höhlen…) halten ihr Wasser und ihre Lava einen Block von ihnen
 entfernt, damit nichts hineinläuft. Sie erscheinen nicht auf der 2D-Karte, die
 das Land darüber zeigt; ihr Umriss schon, solange das Werkzeug Bauwerke in der
 Hand ist.

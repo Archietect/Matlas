@@ -104,13 +104,13 @@ arbustos, 100 % árboles grandes… Por copa, la densidad aclara los árboles qu
 se colocan, dejando claros en vez de espacio para otros. Por ahora las copas son
 círculos; las formas irregulares podrían llegar más adelante.
 
-**Editar ▸ Importar máscara…** pinta cualquiera de estas a partir de una imagen, como Import mask
+**Editar › Importar máscara…** pinta cualquiera de estas a partir de una imagen, como Import mask
 de WorldPainter: las anotaciones (el más cercano de los 15 colores para cada píxel, o un
 color donde la imagen está activa), una capa de cualquier lugar (una cubierta del suelo, árboles,
 bajo los árboles, bolsas, un tamaño de árbol), un terreno, un bioma, el agua o la
 altura. Un píxel gris es una intensidad: activo a partir de un umbral, o una parte de las
 columnas pintadas, dispersas. Con **Sustituir**, **Añadir**, **Máx** y **Mín**
-se combina con lo pintado; las capas bloqueadas conservan sus columnas. **Archivo ▸
+se combina con lo pintado; las capas bloqueadas conservan sus columnas. **Archivo ›
 Exportar región…** escribe cada terreno y capa de una parte del mapa como una
 imagen así, para trabajarla en otro sitio e importarla de vuelta en su lugar. Consulta Importar máscara en
 la guía.
@@ -165,10 +165,10 @@ los protege WorldPainter, con los filtros del pincel (**Salvo en** un terreno).
 Las **paletas** ordenan las capas como lo hacen las paletas de WorldPainter: grupos con nombre
 de capas de cualquier tipo, mostrados en la parte superior del panel Capas, cada uno plegable
 bajo su título. **Nueva paleta** crea una; una capa entra en una cuando se
-arrastra sobre ella, o desde su menú (▸ **Paleta**), y entonces aparece en ella
+arrastra sobre ella, o desde su menú (› **Paleta**), y entonces aparece en ella
 en vez de en su sección, sin que cambie lo que es ni lo que hace: su lugar,
 su orden en la exportación, su candado y su ojo. Arrastrada sobre el título de una sección,
-o con ▸ Paleta ▸ **Volver a su sección**, vuelve. El menú de una paleta
+o con › Paleta › **Volver a su sección**, vuelve. El menú de una paleta
 la renombra, la sube o la baja, o la elimina: sus capas vuelven a
 sus secciones, no se quita ninguna. Dentro de una paleta, una capa arrastrada sobre
 otra de su tipo va encima o debajo de ella, como en una sección; arrastrada sobre
@@ -180,16 +180,16 @@ El **ojo** de una paleta, a la izquierda de su título, oculta o muestra todas s
 capas a la vez en el mapa y en las vistas 3D, tanto cubiertas del suelo como capas de
 objetos, como lo hace el ojo propio de cada capa (la exportación nunca cambia).
 Cuando algunas de sus capas están ocultas y otras visibles, es medio ojo, y
-un clic las muestra todas. **Alt-clic** en el ojo, o ▸ **Mostrar solo esta
+un clic las muestra todas. **Alt-clic** en el ojo, o › **Mostrar solo esta
 paleta** en su menú, para mostrar esa paleta sola, como el solo de
 WorldPainter: todas las demás capas de cobertura y de objetos se ocultan; al repetirlo, las capas se
 muestran como estaban.
 
-Una sola capa también tiene su **solo**: **Alt-clic** en su ojo, o ▸ **Solo**
+Una sola capa también tiene su **solo**: **Alt-clic** en su ojo, o › **Solo**
 en su menú, y es la única capa de cobertura o de objetos dibujada en el mapa y
 en las vistas 3D (el terreno se sigue dibujando); una capa combinada muestra la
 cobertura y los árboles que pinta. Su ojo pasa al color de acento, y la cabecera
-del mapa muestra **Solo: su nombre**. Alt-clic en el ojo de nuevo, ▸ **Mostrar todas las
+del mapa muestra **Solo: su nombre**. Alt-clic en el ojo de nuevo, › **Mostrar todas las
 capas**, o la etiqueta de la cabecera del mapa, y cada capa se muestra u
 oculta exactamente como antes del solo. El mapa conserva un solo cuando se guarda,
 con la visibilidad a la que volver.
@@ -291,7 +291,7 @@ de la exportación. Los objetos sin reglas propias se exportan byte a byte como 
 - Un paquete (`.massifpack`) lleva terrenos, capas de plantas y capas de árboles con
   sus ajustes y su lugar, para compartir; lo pintado se queda en el mapa.
 - Un `.world` de WorldPainter trae sus capas como capas de Massif: consulta la tabla de
-  la guía (Capas ▸ Las capas de WorldPainter en Massif).
+  la guía (Capas › Las capas de WorldPainter en Massif).
 - Un `.layer` de WorldPainter (una capa personalizada exportada desde su menú) también entra
   como capas de Massif, de forma experimental: ver más abajo.
 - La exportación escribe el suelo, luego el bioma, las bolsas en la roca
