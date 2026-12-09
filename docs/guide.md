@@ -288,8 +288,10 @@ The **Info** panel (World) is WorldPainter's: it shows what is under the
 cursor, on the 2D map or in the 3D view, and follows it as it moves, in four
 parts. **Position**: the column's coordinates, its chunk and its region file,
 the levels that have it, and whether the selection takes it. **Ground**: its
-height (the block one stands on), the water over it and how deep, its
-terrain and its biome (painted, or the one the land calls for on automatic).
+height (the block one stands on; with **Settings ▸ Appearance ▸ Heights
+with decimals in Info**, the height as stored, such as 18.875 on a layered
+WorldPainter map), the water over it and how deep (to the same precision),
+its terrain and its biome (painted, or the one the land calls for on automatic).
 **Layers here**: every layer painted there — its ground cover, its tree or
 object layer and the one under the trees, its tree size, its underground
 pockets, its smoothed steps, the combined layers that may have painted it,

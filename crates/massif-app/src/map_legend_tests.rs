@@ -163,3 +163,40 @@ fn the_legend_of_a_huge_map_is_quick() {
         assert!(best < 0.25, "{name}: {:.0} ms", best * 1e3);
     }
 }
+
+/// With Heights with decimals, the Info panel gives the ground's height as
+/// stored (18.875, a layered WorldPainter map's) and the water's depth
+/// from it; without, the block one stands on and whole blocks of water.
+/// With MASSIF_SNAPSHOT_DIR, renders the panel both ways (info-decimals-*).
+#[test]
+fn info_panel_heights_with_decimals() {
+    use massif_core::world::{World, WorldMeta};
+    use massif_core::{Tile, TilePos};
+    let mut world = World::new(WorldMeta { name: "Layered".into(), ..Default::default() });
+    world.dims[0].ground_mut().insert(TilePos::new(0, 0), Tile::ground(18.875, 0, 20));
+    let doc = crate::doc::Document::new(world, None, 1);
+    let reg = doc.world.registry.clone();
+    let info = crate::inspect::ColumnInfo::read(&doc, 10, 10).unwrap();
+    assert_eq!((info.height, info.exact_height, info.water), (Some(19), Some(18.875), Some((20, 1))));
+    for on in [false, true] {
+        let text = |h: &mut Harness| {
+            h.run_steps(2);
+            (h.query_by_label("18.875").is_some(), h.query_by_label_contains("1.125 deep").is_some(), h.query_by_label("19").is_some())
+        };
+        let (info2, reg2) = (info.clone(), reg.clone());
+        let mut h = Harness::builder().with_size(egui::vec2(300.0, 420.0)).build_ui(move |ui| {
+            crate::theme::install(ui.ctx());
+            crate::inspect::set_decimals(ui.ctx(), on);
+            crate::inspect::panel(ui, Some(&info2), &reg2, None, None, &mut |_| {});
+        });
+        let (exact, deep, whole) = text(&mut h);
+        assert_eq!((exact, deep, whole), (on, on, !on), "decimals {on}");
+        for ppp in densities() {
+            let (info, reg) = (info.clone(), reg.clone());
+            render(&format!("info-decimals-{}", if on { "on" } else { "off" }), ppp, egui::vec2(300.0, 420.0), move |ui| {
+                crate::inspect::set_decimals(ui.ctx(), on);
+                crate::inspect::panel(ui, Some(&info), &reg, None, None, &mut |_| {});
+            }, None);
+        }
+    }
+}

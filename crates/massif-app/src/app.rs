@@ -162,6 +162,10 @@ struct Settings {
     /// The 2D map shows the biomes while a biome tool is in hand, the
     /// terrains while a terrain one is (Settings ▸ Appearance).
     map_follows_tool: bool,
+    /// The Info panel shows heights with their decimals, as stored (a
+    /// layered WorldPainter map's 18.875), and water depths to match
+    /// (Settings ▸ Appearance).
+    exact_heights: bool,
     /// Compact mode: the window's commands, sides and workspaces on one row
     /// at the top, and square panels docked flush, one line between them.
     compact: bool,
@@ -294,6 +298,7 @@ impl Default for Settings {
             no_slow_note: false,
             pack_author: String::new(),
             map_follows_tool: true,
+            exact_heights: false,
             compact: false,
             depots: Vec::new(),
             rule_presets: Vec::new(),
@@ -1720,6 +1725,10 @@ impl MassifApp {
             // Paint biome shows the map's biomes, Paint terrain its terrains.
             crate::widgets::row(ui, tr!("Switch the map's view with the tool"), |ui| {
                 crate::widgets::switch(ui, &mut self.settings.map_follows_tool);
+            });
+            // A layered map's heights are fractions of a block.
+            crate::widgets::row(ui, tr!("Heights with decimals in Info"), |ui| {
+                crate::widgets::switch(ui, &mut self.settings.exact_heights);
             });
         });
         if crate::i18n::current() != crate::i18n::Language::English {
@@ -6446,6 +6455,7 @@ impl MassifApp {
                     _ => None,
                 });
                 let legend = shown.and(self.legend.as_ref()).and_then(|(_, rows)| rows.as_deref());
+                let exact_heights = self.settings.exact_heights;
                 let mut hovered = None;
                 scrolled(&mut cui, &mut |ui| {
                     // After the column, before the measure.
@@ -6455,6 +6465,7 @@ impl MassifApp {
                             hovered = crate::inspect::legend_ui(ui, mode, legend, here);
                         }
                     };
+                    crate::inspect::set_decimals(ui.ctx(), exact_heights);
                     crate::inspect::panel(ui, info, reg, note.as_deref(), measure.as_deref().map(|r| (r, drawing)), &mut legend_ui);
                 });
                 if let Some(view) = map_id.and_then(|id| self.maps.get_mut(&id))

@@ -53,6 +53,9 @@ pub struct ColumnInfo {
     pub z: i32,
     /// The block one stands on, `None` where the column is empty.
     pub height: Option<i32>,
+    /// The height as stored, with its fraction (a WorldPainter map's
+    /// 18.875): shown with Settings ▸ Appearance ▸ Heights with decimals.
+    pub exact_height: Option<f32>,
     pub terrain: Option<TerrainId>,
     /// The water's surface (the block over its top one) and its depth.
     pub water: Option<(i32, i32)>,
@@ -81,6 +84,7 @@ impl ColumnInfo {
         let s = ColumnSampler::default().sample(&stack, cell);
         let empty = s.is_empty();
         let height = (!empty).then(|| massif_core::compose::block_top(s.height));
+        let exact_height = (!empty).then_some(s.height);
         let water = (!empty && s.fluid != NO_FLUID).then(|| (s.fluid as i32, s.fluid as i32 - height.unwrap_or(0)));
         let biome = (s.biome != 0).then_some(BiomeId(s.biome));
         // As the map's Biome view and its footer have it.
@@ -155,7 +159,7 @@ impl ColumnInfo {
             layers.push(LayerHere { matches: Some(Match::Layer(Painted::Annotation, n)), kind, name: crate::panels::annotation_label(n, &reg.annotations), color, intensity: None, paint: Some(Paint::Annotation(n)) });
         }
         let selected = doc.selection().map(|sel| sel.weight(x, z));
-        Some(Self { x, z, height, terrain: (!empty).then_some(TerrainId(s.terrain)), water, biome, auto_biome, levels, layers, selected })
+        Some(Self { x, z, height, exact_height, terrain: (!empty).then_some(TerrainId(s.terrain)), water, biome, auto_biome, levels, layers, selected })
     }
 
     /// What a filter can be set to from here: the terrain, the biome,
@@ -245,6 +249,20 @@ pub fn swatch(ui: &mut Ui, color: [u8; 3]) {
 /// measure when there is one (see `measure`); `legend` draws the map's
 /// Legend before the measure.
 /// `note`: why the column would not show the paint of the tool in hand.
+fn decimals_key() -> egui::Id {
+    egui::Id::unique("info panel heights with decimals")
+}
+
+/// Whether the Info panel shows heights with their decimals (Settings ▸
+/// Appearance ▸ Heights with decimals), for the panels drawn after.
+pub fn set_decimals(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(decimals_key(), on));
+}
+
+fn decimals(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(decimals_key())).unwrap_or(false)
+}
+
 pub fn panel(ui: &mut Ui, info: Option<&ColumnInfo>, reg: &massif_core::registry::Registry, note: Option<&str>, measure: Option<(&crate::measure::Report, bool)>, legend: &mut dyn FnMut(&mut Ui)) {
     use crate::panels::{hint, section};
     use crate::widgets::{row, well};
@@ -283,8 +301,21 @@ pub fn panel(ui: &mut Ui, info: Option<&ColumnInfo>, reg: &massif_core::registry
             ui.add_space(6.0);
             section(ui, Icon::Mountain, tr!("Ground"));
             well(ui, |ui| {
-                row(ui, tr!("Height"), |ui| mono(ui, c.height.map_or_else(|| "—".to_owned(), |h| h.to_string())));
+                let exact = decimals(ui.ctx()).then_some(c.exact_height).flatten();
+                row(ui, tr!("Height"), |ui| {
+                    mono(ui, match (exact, c.height) {
+                        (Some(h), _) => format!("{h:.3}"),
+                        (None, Some(h)) => h.to_string(),
+                        (None, None) => "—".to_owned(),
+                    })
+                });
                 if let Some((top, depth)) = c.water {
+                    // With decimals, from the water's surface down to the
+                    // ground's height as stored.
+                    let depth = match exact {
+                        Some(h) => format!("{:.3}", top as f32 - h),
+                        None => depth.to_string(),
+                    };
                     row(ui, tr!("Water"), |ui| {
                         ui.label(tr!("{top}, {depth} deep", top, depth));
                     });
