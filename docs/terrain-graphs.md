@@ -877,16 +877,16 @@ another side stops it too.
   optional, to show a relief plainly), the 3D view's **Background** (plain **Dark**, as in Gaea, by default, or the
   **Sky**), the **Resolution** (Auto: as many samples as the picture
   needs, at most 1024 a side; or 1K, 2K, 4K or 8K, the last two heavy in
-  memory and slow, as the options say; or 16K and 32K). A terrain is made
-  at a sample a block at most, so its **Terrain size** (the graph's
-  setting, in Node Properties with no node selected) is also its
-  resolution: the samples the viewer makes and those of the height maps
-  saved (16-bit PNG, OpenEXR) for Blender and other tools. A level finer
-  than the terrain says what it makes instead, as **8K → 2K** in the
-  resolution and **8K asked · 2K made**
-  over a terrain of 2,048 blocks, and a click on that line raises the
-  Terrain size to match (mountains keep their size in blocks, so the
-  terrain grows around them). A graph covers the whole map unless its Terrain
+  memory and slow, as the options say; or 16K and 32K). The resolution is
+  the terrain's own, apart from its **Terrain size** (the graph's setting,
+  in Node Properties with no node selected), which is its extent in blocks
+  for Apply: 16K over a terrain of 1,024 blocks is 16,384 samples a side,
+  16 a block, in the viewer and in the height maps saved (16-bit PNG,
+  OpenEXR) for Blender and other tools. Mountains, noise and erosion keep
+  their size in blocks, so a finer resolution is the same terrain with more
+  detail. The resolution reads what was asked; it reads **32K → 16K** only
+  when less is made, past 32 samples a block or when this computer's memory
+  cannot give it for this graph, and its tooltip says why. A graph covers the whole map unless its Terrain
   size says otherwise: an example opened over a map takes the map's
   size, and a graph whose Terrain size is smaller than the map (Apply
   would write only a square in its middle) says so on the viewer, where
@@ -911,7 +911,7 @@ another side stops it too.
   8K, refined**. Settings ▸ Experimental ▸ Larger terrain graphs lets the
   terrain be up to 131,072 blocks a side rather than 32,768, for Apply,
   which makes it window by window at a sample a block; the viewer stays
-  at 32K at most. How a terrain gets a resolution finer than a sample a block is in
+  at 32K at most. How a terrain is made finer than a sample a block is in
   [terrain-resolution.md](terrain-resolution.md).
 - Whether the nodes' thumbnails are in clay or in colours is the graph's
   setting **Node thumbnails**, in Node Properties with no node selected.

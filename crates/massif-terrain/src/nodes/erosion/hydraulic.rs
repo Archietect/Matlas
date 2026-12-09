@@ -438,7 +438,7 @@ pub(super) fn erosion3_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn
 /// levels finer than the simulations', each step as long as the whole
 /// run's, so that valleys narrower than its samples are cut. The masks
 /// stay the whole run's, the same across windows.
-pub(super) fn erosion3_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], coarse_lod: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+pub(super) fn erosion3_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], coarse_lod: i8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     let p = P { warp: WARP, cap: true, ..P::of(ctx) };
     let n = ctx.rect.w as usize;
     let plane = |i: usize| inputs.get(i).copied().flatten().map(|g| g.plane(0));

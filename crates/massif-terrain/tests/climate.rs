@@ -14,7 +14,7 @@ fn compiled(json: &str) -> Compiled {
     c
 }
 
-fn grid(c: &Compiled, id: &str, port: Option<&str>, lod: u8) -> Grid {
+fn grid(c: &Compiled, id: &str, port: Option<&str>, lod: i8) -> Grid {
     Engine::new(Settings::default()).whole(c, c.source(id, port).unwrap(), lod, &never).unwrap()
 }
 

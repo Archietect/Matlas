@@ -114,6 +114,11 @@ pub struct Compiled {
     pub space: Space,
     /// Samples a side the simulations run at, at most.
     pub sim_res: u32,
+    /// The simulations may run finer than a block, when `sim_res` is more
+    /// than the terrain's size: the viewer's and the height maps' graphs.
+    /// Apply, Live and the map's own views keep them a sample a block at
+    /// most.
+    pub fine: bool,
     /// In an order where every node comes after its inputs.
     pub nodes: Vec<CNode>,
     index: HashMap<String, usize>,
@@ -130,7 +135,7 @@ impl std::fmt::Debug for dyn Env {
 impl Compiled {
     /// The context of node `n`'s kernel making `rect` at `lod`, with the
     /// fields driving its settings and where its inputs were read.
-    pub fn ctx<'a>(&'a self, n: usize, lod: u8, rect: Rect, driven: &'a [Option<&'a [f32]>], reads: &'a [Option<(u8, Rect)>]) -> Ctx<'a> {
+    pub fn ctx<'a>(&'a self, n: usize, lod: i8, rect: Rect, driven: &'a [Option<&'a [f32]>], reads: &'a [Option<(i8, Rect)>]) -> Ctx<'a> {
         let node = &self.nodes[n];
         Ctx { space: &self.space, lod, rect, seed: node.seed, params: &node.params, driven, reads, env: &*self.env, geos: &[], stats: &[] }
     }
@@ -174,9 +179,10 @@ impl Compiled {
         self.nodes[n].spec.outputs[port as usize].kind
     }
 
-    /// The level of detail simulations run at.
-    pub fn sim_lod(&self) -> u8 {
-        self.space.lod_for(self.sim_res)
+    /// The level of detail simulations run at: finer than a block only
+    /// for a graph made [`Self::fine`].
+    pub fn sim_lod(&self) -> i8 {
+        if self.fine { self.space.lod_for_fine(self.sim_res) } else { self.space.lod_for(self.sim_res) }
     }
 }
 
@@ -464,7 +470,7 @@ pub fn compile_in(graph: &Graph, mut space: Space, sim_res: u32, env: Arc<dyn En
         MapOutput { node: n, inputs }
     });
     let Builder { space, nodes, index, .. } = b;
-    (Compiled { space, sim_res: sim_res.max(16), nodes, index, output, env }, diags)
+    (Compiled { space, sim_res: sim_res.max(16), fine: false, nodes, index, output, env }, diags)
 }
 
 /// What feeds a node.

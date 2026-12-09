@@ -294,7 +294,7 @@ fn wind_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sy
 /// How far apart slopes are read for the sun, in blocks.
 const SLOPE_REACH: f64 = 12.0;
 
-fn slope_halo(lod: u8) -> u32 {
+fn slope_halo(lod: i8) -> u32 {
     ((SLOPE_REACH / Space::spacing(lod)).ceil() as u32).max(1)
 }
 

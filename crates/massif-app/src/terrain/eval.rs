@@ -128,10 +128,14 @@ pub struct Picture {
     /// while a newer one is made.
     pub window: [f32; 4],
     /// Samples a side over the whole terrain the picture was made at (as
-    /// asked, but never finer than a sample a block), and the simulations'
+    /// asked, whatever the terrain's size in blocks, unless this computer's
+    /// memory cannot give it), and the simulations'
     /// whole run; 0 for a thumbnail.
     pub made: u32,
     pub sims: u32,
+    /// The viewer's resolution asked (0 for Auto and thumbnails): finer
+    /// than `made` when this computer's memory could not give it.
+    pub asked: u32,
     /// The planes the graph's simulations hold, their outputs a plane a
     /// value: what its memory grows with (see viewer::memory_gb).
     pub sim_planes: usize,
@@ -266,14 +270,19 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
         Some(c) if c.space == req.space => (None, Vec::new()),
         _ => {
             let (mut c, mut d) = compile_in(&req.graph, req.space, req.sim_res, req.env.clone());
+            // The viewer's simulations may run finer than a block: its
+            // resolution is the terrain's own, apart from its size.
+            c.fine = true;
             // Simulations whole at the viewer's resolution take memory
             // with the samples: coarser, down to the graph's own setting,
-            // until it fits this computer.
+            // until they fit this computer beside the picture's samples.
             let mut sim_res = req.sim_res;
             let planes = sim_planes(&c);
-            while sim_res > 1024 && super::viewer::memory_allowed().is_some_and(|most| super::viewer::memory_gb(c.space.samples(c.sim_lod()), planes) > most) {
+            let made = req.viewers.iter().map(|v| c.space.samples(c.space.lod_for_fine(v.2.resolution.clamp(256, MAX_RESOLUTION)))).max().unwrap_or(0);
+            while sim_res > 1024 && super::viewer::memory_allowed().is_some_and(|most| super::viewer::memory_gb_with(made.max(c.space.samples(c.sim_lod())), c.space.samples(c.sim_lod()), planes) > most) {
                 sim_res /= 2;
                 (c, d) = compile_in(&req.graph, req.space, sim_res, req.env.clone());
+                c.fine = true;
             }
             (Some(c), d)
         }
@@ -318,10 +327,12 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
         let mut relief_x = 1.0;
         let mut window = [0.0, 0.0, 1.0, 1.0];
         let mut at = (0, 0);
+        let mut asked = 0;
         let (what, viewer, sharp, made) = match step {
             Step::Viewer { k, sharp } => {
                 let (slot, what, look) = req.viewers[k].clone();
                 relief_x = look.relief;
+                asked = look.resolution;
                 if !look.three_d {
                     window = look.window;
                 }
@@ -335,10 +346,10 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                 // the finest level that fits, as the viewer offers.
                 let planes = sim_planes(c);
                 let mut samples = samples;
-                while samples > 1024 && super::viewer::memory_allowed().is_some_and(|most| super::viewer::memory_gb(c.space.samples(c.space.lod_for(samples)), planes) > most) {
+                while samples > 1024 && super::viewer::memory_allowed().is_some_and(|most| super::viewer::memory_gb_with(c.space.samples(c.space.lod_for_fine(samples)), c.space.samples(c.sim_lod()), planes) > most) {
                     samples /= 2;
                 }
-                at = (c.space.samples(c.space.lod_for(samples)), c.space.samples(c.sim_lod()));
+                at = (c.space.samples(c.space.lod_for_fine(samples)), c.space.samples(c.sim_lod()));
                 if let Some((.., p)) = made_for.iter().find(|m| m.0 == what && m.1 == look && m.2 == samples) {
                     push(Picture { viewer: Some(slot), rgba: p.rgba.clone(), relief: p.relief.clone(), what: p.what.clone(), ..*p });
                     continue;
@@ -352,7 +363,7 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                 {
                     let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / look.relief);
                     let ms = t0.elapsed().as_secs_f64() * 1000.0;
-                    made_for.push((what.clone(), look, samples, Picture { revision, what: what.clone(), viewer: None, sharp, size: *size, rgba: rgba.clone(), range: *range, kind: *kind, ms, relief: relief.clone(), auto, window, made: at.0, sims: at.1, sim_planes: sim_planes(c) }));
+                    made_for.push((what.clone(), look, samples, Picture { revision, what: what.clone(), viewer: None, sharp, size: *size, rgba: rgba.clone(), range: *range, kind: *kind, ms, relief: relief.clone(), auto, window, made: at.0, sims: at.1, asked, sim_planes: sim_planes(c) }));
                 }
                 (what.clone(), Some(slot), sharp, made)
             }
@@ -370,7 +381,7 @@ fn work(shared: &Shared, engine: &Engine, req: Request) {
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 shared.status.lock().expect("lock").last_ms = ms;
                 let auto = relief.as_ref().map_or(1.0, |r| r.exaggeration / relief_x);
-                push(Picture { revision, what, viewer, sharp, size, rgba, range, kind, ms, relief, auto, window, made: at.0, sims: at.1, sim_planes: sim_planes(c) });
+                push(Picture { revision, what, viewer, sharp, size, rgba, range, kind, ms, relief, auto, window, made: at.0, sims: at.1, asked, sim_planes: sim_planes(c) });
             }
             Ok(None) => {}
             Err(e) => {
@@ -432,7 +443,7 @@ fn relief_of(c: &Compiled, src: (usize, u8)) -> Option<(usize, u8)> {
 type Shading = (Grid, Option<Grid>, Option<(Grid, [u8; 3])>);
 
 /// The planes the simulations of `c` hold, their outputs a plane a value.
-fn sim_planes(c: &Compiled) -> usize {
+pub(super) fn sim_planes(c: &Compiled) -> usize {
     c.nodes.iter().filter(|n| n.broken.is_none() && matches!(n.spec.kernel, massif_terrain::registry::Kernel::Global { .. })).map(|n| n.spec.outputs.iter().map(|o| o.kind.planes()).sum::<usize>()).sum()
 }
 
@@ -465,8 +476,8 @@ pub(super) enum Reduce {
 /// at most one region's samples are held at a time. `ground` is the index
 /// in `wanted` of the heights the water stands on.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn by_regions(engine: &Engine, c: &Compiled, wanted: &[((usize, u8), Reduce)], ground: Option<usize>, lod: u8, shown: u8, cancel: &(dyn Fn() -> bool + Sync), regions: &dyn Fn(usize, usize)) -> Result<HashMap<(usize, u8), Grid>, String> {
-    let f = 1usize << (shown - lod);
+pub(super) fn by_regions(engine: &Engine, c: &Compiled, wanted: &[((usize, u8), Reduce)], ground: Option<usize>, lod: i8, shown: i8, cancel: &(dyn Fn() -> bool + Sync), regions: &dyn Fn(usize, usize)) -> Result<HashMap<(usize, u8), Grid>, String> {
+    let f = 1usize << (shown - lod) as u32;
     let (n, m) = (c.space.samples(lod) as usize, c.space.samples(shown) as usize);
     let srcs: Vec<(usize, u8)> = wanted.iter().map(|w| w.0).collect();
     // Sums in place of the picture's samples (at most 16 × 16 = 256 each:
@@ -542,7 +553,10 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
     let Some((src, kind)) = (if whole_map { c.output("height").map(|s| (s, PortKind::Height)) } else { source(c, what) }) else {
         return Ok(None);
     };
-    let lod = c.space.lod_for(samples);
+    // The viewer's levels go finer than a block when asked for more
+    // samples than the terrain has blocks; a thumbnail's stop at a block.
+    let lod_for = |s: u32| if look.is_some() { c.space.lod_for_fine(s) } else { c.space.lod_for(s) };
+    let lod = lod_for(samples);
     let window = look.map_or([0.0, 0.0, 1.0, 1.0], |l| if l.three_d { [0.0, 0.0, 1.0, 1.0] } else { l.window });
     let whole = c.space.whole(lod);
     // The samples the 2D viewer's window covers, at a level sharp for it.
@@ -550,7 +564,7 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
         let span = (window[2] - window[0]).max(window[3] - window[1]).max(1e-3);
         // As sharp as asked, the window holding at most the samples a
         // picture keeps: zoomed in, a terrain made finer shows its detail.
-        let lod = c.space.lod_for((samples as f32 / span) as u32).max(c.space.lod_for((SHOWN_MAX as f32 / span) as u32));
+        let lod = lod_for((samples as f32 / span) as u32).max(lod_for((SHOWN_MAX as f32 / span) as u32));
         let n = c.space.samples(lod) as f32;
         // Only the terrain: beyond its edges the picture shows the ground
         // of the card.
@@ -567,12 +581,12 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
     };
     // Finer than a picture keeps, over the whole terrain: made by regions,
     // brought down to the picture's samples.
-    let shown = c.space.lod_for(SHOWN_MAX);
+    let shown = lod_for(SHOWN_MAX);
     let by_region = rect == whole && lod < shown;
     let (lod, rect, whole) = if by_region { (shown, c.space.whole(shown), c.space.whole(shown)) } else { (lod, rect, whole) };
     let mut made: HashMap<(usize, u8), Grid> = HashMap::new();
     if by_region {
-        let full = c.space.lod_for(samples);
+        let full = lod_for(samples);
         let raster = if kind.is_raster() { Some(src) } else { relief_of(c, src) };
         let mut wanted: Vec<((usize, u8), Reduce)> = Vec::new();
         let mut want = |s: Option<(usize, u8)>, how: Reduce| {
@@ -883,7 +897,7 @@ fn relief_3d(heights: &Grid, colors: Option<&Grid>, overlay: Option<Overlay>, su
 /// A volume cut at height `y`, one sample of it under each sample of
 /// `rect` at `lod` (1 inside, 0 outside): the bricks under them only, not
 /// every block, so that a thumbnail of a large terrain stays quick.
-fn volume_cut(engine: &Engine, c: &Compiled, src: (usize, u8), y: i32, lod: u8, rect: massif_terrain::space::Rect, cancel: &(dyn Fn() -> bool + Sync)) -> Result<Grid, massif_terrain::engine::EvalError> {
+fn volume_cut(engine: &Engine, c: &Compiled, src: (usize, u8), y: i32, lod: i8, rect: massif_terrain::space::Rect, cancel: &(dyn Fn() -> bool + Sync)) -> Result<Grid, massif_terrain::engine::EvalError> {
     use massif_terrain::kernel::BRICK;
     let step = massif_terrain::space::Space::spacing(lod);
     let at = |i: u32, k: u32| -> [i32; 2] { [c.space.x0 + ((rect.x as f64 + i as f64 + 0.5) * step) as i32, c.space.z0 + ((rect.z as f64 + k as f64 + 0.5) * step) as i32] };

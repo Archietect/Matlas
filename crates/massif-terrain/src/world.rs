@@ -301,14 +301,16 @@ impl Env for MapEnv {
         self.revision
     }
 
-    fn read_map(&self, layer: MapLayer, space: &Space, lod: u8, rect: Rect, out: &mut [f32]) -> bool {
+    fn read_map(&self, layer: MapLayer, space: &Space, lod: i8, rect: Rect, out: &mut [f32]) -> bool {
         let Some(dim) = &self.dim else { return false };
-        let step = Space::spacing(lod) as i64;
+        // A block a sample or coarser, every sample on a block; finer, each
+        // sample reads the block it lies in.
+        let step = Space::spacing(lod);
+        let at = |o: i32, i: i32| (o as i64 + (i as f64 * step).floor() as i64) as i32;
         let w = rect.w as usize;
         if layer == MapLayer::Area {
             for (k, o) in out.iter_mut().enumerate().take(rect.area()) {
-                let x = (space.x0 as i64 + (rect.x as i64 + (k % w) as i64) * step) as i32;
-                let z = (space.z0 as i64 + (rect.z as i64 + (k / w) as i64) * step) as i32;
+                let (x, z) = (at(space.x0, rect.x + (k % w) as i32), at(space.z0, rect.z + (k / w) as i32));
                 *o = self.area.as_ref().map_or(1.0, |a| a.get(x, z));
             }
             return true;
@@ -318,8 +320,7 @@ impl Env for MapEnv {
         let (mut spans, mut fluids): (Vec<Span>, Vec<(i32, i32)>) = (Vec::new(), Vec::new());
         let ground = space.sea_level;
         for (k, o) in out.iter_mut().enumerate().take(rect.area()) {
-            let x = (space.x0 as i64 + (rect.x as i64 + (k % w) as i64) * step) as i32;
-            let z = (space.z0 as i64 + (rect.z as i64 + (k / w) as i64) * step) as i32;
+            let (x, z) = (at(space.x0, rect.x + (k % w) as i32), at(space.z0, rect.z + (k / w) as i32));
             let pos = TilePos::new(x.div_euclid(TILE_SIZE), z.div_euclid(TILE_SIZE));
             let stack = stacks.entry(pos).or_insert_with(|| TileStack::new_with(dim, pos, |_, level| v1::reads_level(level, &self.own)));
             let cell = massif_core::coords::cell_index(x.rem_euclid(TILE_SIZE) as usize, z.rem_euclid(TILE_SIZE) as usize);
@@ -453,7 +454,7 @@ pub fn terrain_source(c: &Compiled) -> Option<((usize, u8), bool)> {
 /// writer of 1.2 takes it: the extent its samples cover, and the height,
 /// water, terrains (one mask each, later ones over earlier ones), colours
 /// with their blocks, layers of rock and climate of the active Map Output.
-pub fn outputs(engine: &Engine, c: &Compiled, lod: u8, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
+pub fn outputs(engine: &Engine, c: &Compiled, lod: i8, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
     outputs_in(engine, c, lod, c.space.whole(lod), cancel)
 }
 
@@ -479,12 +480,12 @@ fn written_ground(h: &[f32], n: usize) -> Vec<f32> {
 /// at `lod`, its side `w`): what a map too large to hold whole is written
 /// with, window after window, each holding only its own samples (and the
 /// engine's cache, under its budget).
-pub fn outputs_in(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
+pub fn outputs_in(engine: &Engine, c: &Compiled, lod: i8, window: Rect, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
     outputs_in_metered(engine, c, lod, window, cancel, None)
 }
 
 /// [`outputs_in`], saying how far it is on `meter`.
-pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: Cancel, meter: Option<&Arc<crate::engine::Meter>>) -> Result<(Extent, Outputs), EvalError> {
+pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: i8, window: Rect, cancel: Cancel, meter: Option<&Arc<crate::engine::Meter>>) -> Result<(Extent, Outputs), EvalError> {
     let whole = window;
     debug_assert_eq!(whole.w, whole.h, "a square window");
     let n = whole.w as usize;

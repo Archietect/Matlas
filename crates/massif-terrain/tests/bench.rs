@@ -20,7 +20,7 @@ use std::time::Instant;
 /// The terrain the nodes are worked on: as wide as a case's window.
 const SIZE: u32 = 16384;
 /// Its level: 32 blocks a sample, 512 samples a side.
-const LOD: u8 = 5;
+const LOD: i8 = 5;
 const N: usize = 512;
 
 /// Massif's candidates, each a graph whose Map Output's height is

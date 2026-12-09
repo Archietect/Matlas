@@ -3342,6 +3342,100 @@ fn viewer_by_regions() {
     }
 }
 
+/// A graph at resolutions finer than its blocks (MASSIF_FINE_GRAPH, a
+/// terrain graph file; MASSIF_FINE_RES, the viewer's resolutions): how
+/// long, the regions, the most resident memory, and with
+/// MASSIF_SNAPSHOT_DIR the 3D viewer at each, framed the same, as
+/// `fine-<res>.png`. `MASSIF_FINE_GRAPH=caldera-1024.json cargo test
+/// --release -p massif-app viewer_finer_than_blocks -- --nocapture`.
+#[test]
+fn viewer_finer_than_blocks() {
+    let Some(path) = std::env::var_os("MASSIF_FINE_GRAPH") else { return };
+    let Some(gpu) = Gpu::headless() else { return };
+    let res: Vec<u32> = std::env::var("MASSIF_FINE_RES").ok().map(|v| v.split(',').filter_map(|s| s.trim().parse().ok()).collect()).unwrap_or(vec![1024, 16384]);
+    let graph = Graph::from_json(&std::fs::read_to_string(path).unwrap()).unwrap();
+    for r in res {
+        let engine = Arc::new(Engine::with_gpu(gpu.clone(), Default::default()));
+        let mut panel = super::TerrainPanel::with_graph(engine, graph.clone());
+        panel.look.three_d = true;
+        panel.look.resolution = r;
+        let before = rss_mb();
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu_setup(app_limits()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        let t0 = std::time::Instant::now();
+        let cpu0 = cpu_seconds();
+        let (mut most, mut regions) = (0.0f64, None);
+        h.run_steps(3);
+        loop {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            most = most.max(rss_mb());
+            regions = regions.or(h.state().panel.status().regions.map(|r| r.1));
+            if (h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp) && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 900 {
+                break;
+            }
+        }
+        let secs = t0.elapsed().as_secs_f64();
+        let made = h.state().panel.viewer3d.as_ref().map(|v| (v.made, v.sims));
+        let st = h.state().panel.status();
+        if made.is_none() {
+            println!("{r}: nothing made: doing {:?}, error {:?}, broken {:?}, diagnostics {:?}", st.doing, st.error, st.broken, st.diagnostics);
+        }
+        println!("{r}: made {made:?}, {secs:.1} s ({:.0} s CPU), {regions:?} regions, resident {before:.0} MB before, {most:.0} MB at most", cpu_seconds() - cpu0);
+        if let Some(dir) = snapshot_dir() {
+            // While it goes to the card, the picture before, whole.
+            let tag = std::env::var("MASSIF_FINE_TAG").unwrap_or_default();
+            h.step();
+            h.render().unwrap().save(dir.join(format!("fine{tag}-{r}-uploading.png"))).unwrap();
+            // A large relief goes to the graphics card band by band, a
+            // frame at a time: drawn once all of it is there.
+            for _ in 0..200 {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            h.render().unwrap().save(dir.join(format!("fine{tag}-{r}.png"))).unwrap();
+            // The same from above, in 2D: the shape as the heights have it.
+            h.state_mut().panel.look.three_d = false;
+            let t0 = std::time::Instant::now();
+            h.run_steps(3);
+            while !(h.state().panel.previews_idle() && h.state().panel.viewer.as_ref().is_some_and(|v| v.1.sharp)) && t0.elapsed().as_secs() < 900 {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            h.run_steps(5);
+            h.render().unwrap().save(dir.join(format!("fine{tag}-{r}-2d.png"))).unwrap();
+        }
+    }
+}
+
+/// The harness's graphics device with the app's limits (`main.rs`): its
+/// buffers as large as the card binds, up to 2 GiB, where the default
+/// 256 MB leave a 3D relief of 4096² samples undrawn.
+fn app_limits() -> egui_wgpu::WgpuSetup {
+    let egui_wgpu::WgpuSetup::CreateNew(mut setup) = egui_kittest::wgpu::default_wgpu_setup() else { unreachable!("kittest creates its device") };
+    let base = setup.device_descriptor.clone();
+    setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+        let mut desc = base(adapter);
+        let (can, want) = (adapter.limits(), &mut desc.required_limits);
+        want.max_storage_buffer_binding_size = want.max_storage_buffer_binding_size.max(can.max_storage_buffer_binding_size.min(2 << 30));
+        want.max_buffer_size = want.max_buffer_size.max(can.max_buffer_size.min(2 << 30));
+        want.max_storage_buffers_per_shader_stage = want.max_storage_buffers_per_shader_stage.max(can.max_storage_buffers_per_shader_stage.min(16));
+        desc
+    });
+    egui_wgpu::WgpuSetup::CreateNew(setup)
+}
+
+/// CPU time of this process so far, in seconds.
+fn cpu_seconds() -> f64 {
+    let mut u = std::mem::MaybeUninit::<libc::rusage>::uninit();
+    // SAFETY: getrusage fills the struct it is given.
+    unsafe {
+        libc::getrusage(libc::RUSAGE_SELF, u.as_mut_ptr());
+        let u = u.assume_init();
+        let t = |v: libc::timeval| v.tv_sec as f64 + v.tv_usec as f64 / 1e6;
+        t(u.ru_utime) + t(u.ru_stime)
+    }
+}
+
 /// The panel as the app makes it, its engine on the app's graphics card:
 /// as before 1.3.1 (`shared`: on the app's own device, the relief uploaded
 /// at once, the previews going on when the panel is not drawn) or as now
@@ -3662,16 +3756,18 @@ fn a_slow_recompute_says_it_is_computing() {
     assert!(h.state().panel.computing(&ctx).is_none() && !h.state().panel.thumb_stale("m", rev), "nothing said once made again");
 }
 
-/// 8K asked over a terrain of 2,048 blocks makes 2K: the viewer says so,
-/// and a click on that line raises the Terrain size to 8,192 blocks.
-/// Renders `viewer-raise-size.png` with MASSIF_SNAPSHOT_DIR.
+/// 4K asked over a terrain of 1,024 blocks makes 4K, four samples a
+/// block: the resolution is the terrain's own, apart from its size in
+/// blocks, and the chip reads what was asked with no arrow. The Terrain
+/// size stays as it was. Renders `viewer-finer-than-blocks.png` with
+/// MASSIF_SNAPSHOT_DIR.
 #[test]
-fn a_level_finer_than_the_terrain_says_so_and_raises_its_size() {
+fn a_level_finer_than_the_terrain_is_made_as_asked() {
     let Some(gpu) = Gpu::headless() else { return };
     let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
-    let graph = Graph::from_json(r#"{ "terrain": { "size": 2048 }, "nodes": { "m": { "type": "mountain.range", "params": { "height": 220 } }, "out": { "type": "output.map", "inputs": { "height": "m.height" } } } }"#).unwrap();
+    let graph = Graph::from_json(r#"{ "terrain": { "size": 1024 }, "nodes": { "m": { "type": "mountain.range", "params": { "height": 220 } }, "out": { "type": "output.map", "inputs": { "height": "m.height" } } } }"#).unwrap();
     let mut panel = super::TerrainPanel::with_graph(engine, graph);
-    panel.look.resolution = 8192;
+    panel.look.resolution = 4096;
     panel.look.three_d = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
     h.run_steps(3);
@@ -3681,16 +3777,13 @@ fn a_level_finer_than_the_terrain_says_so_and_raises_its_size() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     h.run_steps(3);
-    assert_eq!(h.state().panel.viewer.as_ref().map(|v| v.1.made), Some(2048), "made at a sample a block");
+    assert_eq!(h.state().panel.viewer.as_ref().map(|v| v.1.made), Some(4096), "made as asked, four samples a block");
     if let Some(dir) = snapshot_dir() {
-        h.render().unwrap().save(dir.join("viewer-raise-size.png")).unwrap();
+        h.render().unwrap().save(dir.join("viewer-finer-than-blocks.png")).unwrap();
     }
     use egui_kittest::kittest::Queryable;
-    assert!(h.query_by_value("8K → 2K").is_some(), "the resolution never passes for what was asked");
-    h.get_by_label("8K asked · 2K made · Terrain size to 8,192 blocks").click();
-    h.run_steps(3);
-    assert_eq!(h.state().panel.space.size, 8192);
-    assert_eq!(h.state().panel.graph.terrain.size, Some(8192));
+    assert!(h.query_by_value("4K").is_some() && h.query_by_value("4K → 1K").is_none(), "the resolution reads what was asked");
+    assert_eq!(h.state().panel.space.size, 1024, "the terrain keeps its size in blocks");
 }
 
 /// A graph applied to a map larger than its Terrain size covered only a

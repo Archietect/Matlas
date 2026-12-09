@@ -89,7 +89,7 @@ impl LiveOverlay {
     /// north, east, south) and the part of it on the terrain, the coarsest
     /// first so that the finer ones lie on top.
     pub fn pictures(&self, space: &Space) -> Vec<(TextureId, [i32; 4], Rect)> {
-        let mut out: Vec<(u8, TextureId, [i32; 4], Rect)> = self
+        let mut out: Vec<(i8, TextureId, [i32; 4], Rect)> = self
             .tiles
             .iter()
             .filter_map(|(key, t)| {

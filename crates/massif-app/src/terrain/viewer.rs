@@ -157,33 +157,9 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     }
     points_overlay(p, ui, pic, &pal);
     sun_badge(p, ui, &painter, pic);
-    raise_size(p, ui, pic);
+    fit_to_map(p, ui, pic);
     quick_bar(p, ui, pic, &pal);
     foot_bar(p, ui, pic, &pal, false);
-}
-
-/// A resolution finer than the terrain's size makes a sample a block: says
-/// so under the quick bar, and raises the Terrain size to match in a click.
-fn raise_size(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect) {
-    // Under the line a terrain smaller than the map shows, when it does:
-    // both are said.
-    let under = if fit_to_map(p, ui, pic) { 28.0 } else { 0.0 };
-    let (r, size) = (p.look.resolution, p.space.size);
-    let made = made_at(r, size);
-    if r == 0 || made >= r || pic.width() < 300.0 || pic.height() < 120.0 {
-        return;
-    }
-    let to = size_for(r, ui.ctx());
-    let text = if to > size { t!("{asked} asked · {made} made · Terrain size to {to} blocks", asked = samples_label(r), made = samples_label(made), to = crate::home::thousands(to as i32)) } else { t!("{asked} asked · {made} made", asked = samples_label(r), made = samples_label(made)) };
-    let y = under + if p.viewer.as_ref().is_some_and(|v| !v.1.sharp) { 74.0 } else { 46.0 };
-    let g = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(11.0), Color32::WHITE);
-    let pad = ui.spacing().button_padding;
-    let rect = Align2::RIGHT_TOP.anchor_size(pic.right_top() + vec2(-10.0, y), g.size() + 2.0 * pad + vec2(2.0, 0.0));
-    let resp = ui.put(rect, egui::Button::new(egui::RichText::new(text).size(11.0).color(Color32::WHITE)).wrap_mode(egui::TextWrapMode::Extend).fill(Color32::from_black_alpha(if to > size { 190 } else { 150 })).corner_radius(theme::PILL).stroke(Stroke::NONE));
-    let resp = resp.on_hover_text(t!("The terrain is {size} blocks a side and is made at a sample a block at most. Its Terrain size is also its resolution: the samples the viewer makes and the height maps saved for Blender and other tools have. Mountains keep their size in blocks.", size = crate::home::thousands(size as i32)));
-    if to > size && resp.clicked() {
-        set_terrain_size(p, to);
-    }
 }
 
 /// A terrain given a size of its own smaller than the map covers only its
@@ -253,9 +229,12 @@ fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
                 res = offered.iter().filter(|(r, c)| *r != 0 && c.fits && c.made <= made_at(res, size)).map(|(r, _)| *r).max().unwrap_or(0);
             }
             let label = |r: u32| if r == 0 { t!("Auto").to_owned() } else { samples_label(r) };
-            // A level finer than the terrain says what it makes, never
-            // passing for what was asked: "32K → 4K".
-            let made = made_at(res, size);
+            // The resolution is made whatever the terrain's size in blocks.
+            // Less is made only past 32 samples a block, or when this
+            // computer's memory could not give it for this graph: then it
+            // says what it makes, "32K → 16K", and its tooltip why.
+            let picture = p.viewer.as_ref().map(|v| &v.1).filter(|v| v.sharp && v.made > 0 && v.asked == res);
+            let made = picture.map_or(made_at(res, size), |v| v.made.min(made_at(res, size)));
             let (text, cw) = if res != 0 && made < res { (format!("{} → {}", label(res), samples_label(made)), if wide { 92.0 } else { 80.0 }) } else { (label(res), if wide { 64.0 } else { 52.0 }) };
             widgets::combo("terrain viewer quick resolution").width(cw).selected_text(text).show_ui(ui, |ui| {
                 for (r, _) in &offered {
@@ -264,7 +243,13 @@ fn quick_bar(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
                 }
             })
             .response
-            .on_hover_text(resolution_help(res, size, &cost(res, size, planes, last)));
+            .on_hover_text({
+                let mut help = resolution_help(res, size, &cost(res, size, planes, last));
+                if res != 0 && made < made_at(res, size) {
+                    help.push_str(&t!(". This graph's simulations need more memory than this computer can give at {asked}: made at {made}", asked = samples_label(res), made = samples_label(made)));
+                }
+                help
+            });
             p.look.resolution = res;
             let mut mask = p.look.overlay as f64 * 100.0;
             if ui.add(widgets::Field::new(&mut mask, 0.0..=100.0).text(t!("Mask")).suffix(" %").max_decimals(0).width(w)).on_hover_text(t!("How strongly a mask viewed is laid over its relief")).changed() {
@@ -542,10 +527,11 @@ pub fn large_graphs(ctx: &egui::Context) -> bool {
 }
 
 /// Samples a side resolution `r` makes over a terrain `size` blocks a
-/// side: as asked, but never finer than a sample a block.
+/// side: as asked, whatever the terrain's size in blocks (8K over 1,024
+/// blocks is eight samples a block), down to 32 samples a block at most.
 pub fn made_at(r: u32, size: u32) -> u32 {
     let space = massif_terrain::space::Space::new(size);
-    space.samples(space.lod_for(r.max(1)))
+    space.samples(space.lod_for_fine(r.max(1)))
 }
 
 /// What a resolution costs on this computer.
@@ -568,9 +554,28 @@ pub struct Cost {
 /// GB at 4K, about 75 bytes a sample and 9 a plane. Past 8K the
 /// simulations still run whole at 8K, so it is that of 8K and a region.
 pub fn memory_gb(made: u32, planes: usize) -> f64 {
+    memory_gb_with(made, made, planes)
+}
+
+/// As [`memory_gb`], the simulations running whole at `sims` samples a
+/// side, coarser than the picture when its memory asks for it.
+pub fn memory_gb_with(made: u32, sims: u32, planes: usize) -> f64 {
     let n = made.min(super::eval::SHOWN_MAX) as f64;
+    let s = sims.min(made).min(super::eval::SHOWN_MAX) as f64;
     let regions = if made > super::eval::SHOWN_MAX { REGIONS_GB } else { 0.0 };
-    BASE_GB + n * n * (BYTES_A_SAMPLE + BYTES_A_PLANE * planes as f64) / 1e9 + regions
+    BASE_GB + (n * n * BYTES_A_SAMPLE + s * s * BYTES_A_PLANE * planes as f64) / 1e9 + regions
+}
+
+/// The samples a side the simulations run at under a picture of `made`:
+/// as fine, halved down to 1,024 until this computer's memory holds both.
+/// The picture keeps its samples, and so the detail of what is not
+/// simulated (shapes, noise, the ground's colours).
+pub fn sims_fitting(made: u32, planes: usize) -> u32 {
+    let mut s = made.min(super::eval::SHOWN_MAX);
+    while s > 1024 && memory_allowed().is_some_and(|most| memory_gb_with(made, s, planes) > most) {
+        s /= 2;
+    }
+    s
 }
 const BASE_GB: f64 = 0.6;
 const BYTES_A_SAMPLE: f64 = 80.0;
@@ -593,7 +598,7 @@ pub fn memory_allowed() -> Option<f64> {
 /// `last` (samples a side, milliseconds).
 pub fn cost(r: u32, size: u32, planes: usize, last: Option<(u32, f64)>) -> Cost {
     let made = made_at(r, size);
-    let gb = memory_gb(made, planes);
+    let gb = memory_gb_with(made, sims_fitting(made, planes), planes);
     let shown = super::eval::SHOWN_MAX;
     let seconds = last.filter(|l| l.0 >= 256 && l.1 > 0.0).map(|(m0, ms)| {
         let pace = |m: u32| if m > shown { REFINED_PACE } else { 1.0 };
@@ -604,23 +609,14 @@ pub fn cost(r: u32, size: u32, planes: usize, last: Option<(u32, f64)>) -> Cost 
 
 /// The resolutions offered over a terrain `size` blocks a side, each with
 /// what it costs; those whose memory does not fit this computer are shown
-/// greyed. A level finer than the terrain's size makes a sample a block,
-/// which the viewer says, with a click to raise the Terrain size.
+/// greyed. Every level is made whatever the terrain's size.
 pub fn offered(size: u32, planes: usize) -> Vec<(u32, Cost)> {
     RESOLUTIONS.into_iter().map(|r| (r, cost(r, size, planes, None))).collect()
 }
 
-/// The Terrain size a level asks for, past which it makes no more: the
-/// level, within what the graph's terrain may be.
-pub fn size_for(r: u32, ctx: &egui::Context) -> u32 {
-    r.min(if large_graphs(ctx) { 131_072 } else { 32_768 })
-}
-
-/// Sets the graph's Terrain size, as Node Properties does.
-pub fn set_terrain_size(p: &mut TerrainPanel, size: u32) {
-    p.edit().terrain.size = Some(size);
-    p.end_edit();
-    p.space.size = size;
+/// Samples a block: "8", "2.5".
+fn format_per(v: f64) -> String {
+    if (v - v.round()).abs() < 0.05 { format!("{:.0}", v) } else { format!("{:.1}", v) }
 }
 
 /// "12 s", "4 min", "1.5 h".
@@ -647,7 +643,9 @@ fn resolution_help(r: u32, size: u32, c: &Cost) -> String {
     }
     let mut text = String::new();
     if c.made < r {
-        text.push_str(&t!("{asked} asked · {made} made: the terrain is {size} blocks a side, and is made at a sample a block at most. Raise its Terrain size to {asked} blocks for {asked} samples, in the viewer and in the height maps saved. ", asked = samples_label(r), made = samples_label(c.made), size = crate::home::thousands(size as i32)));
+        text.push_str(&t!("{asked} asked · {made} made: the terrain is {size} blocks a side, and is made at 32 samples a block at most. ", asked = samples_label(r), made = samples_label(c.made), size = crate::home::thousands(size as i32)));
+    } else if r > size {
+        text.push_str(&t!("{per} samples a block over this terrain of {size} blocks: the same terrain, finer. ", per = format_per(r as f64 / size as f64), size = crate::home::thousands(size as i32)));
     }
     text.push_str(&t!("{n} samples a side: about {gb} GB of memory", n = c.made, gb = format!("{:.1}", c.gb)));
     if let Some(s) = c.seconds {
@@ -967,17 +965,23 @@ fn points_overlay(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect, pal: &Palette) {
 mod resolution_tests {
     use super::*;
 
-    /// Every level is offered whatever the terrain's size; one finer than
-    /// the terrain says what it makes instead (8K over 2,048 blocks: 2K).
+    /// Every level is offered and made whatever the terrain's size: 8K over
+    /// 2,048 blocks is four samples a block; past 32 a block it says what
+    /// it makes instead.
     #[test]
     fn the_viewer_offers_every_level_and_says_what_it_makes() {
         let levels = |size: u32| offered(size, 5).into_iter().map(|(r, _)| r).collect::<Vec<_>>();
         assert_eq!(levels(2048), RESOLUTIONS);
         assert_eq!(levels(131_072), RESOLUTIONS);
-        // 8K over a terrain of 2,048 blocks makes 2K, and says so.
-        assert_eq!(made_at(8192, 2048), 2048);
+        // 8K over a terrain of 2,048 blocks makes 8K, four samples a block.
+        assert_eq!(made_at(8192, 2048), 8192);
+        assert_eq!(made_at(32768, 1024), 32768);
         let help = resolution_help(8192, 2048, &cost(8192, 2048, 5, None));
-        assert!(help.starts_with("8K ") && help.contains(" 2K ") && help.contains("2,048"), "{help}");
+        assert!(help.starts_with("4 samples a block") && help.contains("2,048"), "{help}");
+        // 32K over 512 blocks would be 64 a block: 16K made, and said.
+        assert_eq!(made_at(32768, 512), 16384);
+        let help = resolution_help(32768, 512, &cost(32768, 512, 5, None));
+        assert!(help.starts_with("32K asked · 16K made"), "{help}");
         assert!(!resolution_help(4096, 4096, &cost(4096, 4096, 5, None)).contains("4,096"));
         assert!(RESOLUTIONS.iter().all(|r| *r <= super::super::eval::MAX_RESOLUTION));
         // Past 8K the memory stays that of 8K and a region; the time grows
@@ -991,6 +995,9 @@ mod resolution_tests {
         // Eroded Massif at 8K takes about 20 GB: more than a 16 GB
         // computer can give, so not offered there.
         assert!(memory_gb(8192, 24) > 0.75 * 16.0 && memory_gb(8192, 5) < 0.75 * 16.0);
+        // Simulations at 4K under a picture of 8K: the picture's samples
+        // fit a computer of 16 GB where simulations as fine would not.
+        assert!(memory_gb_with(8192, 4096, 24) < 0.75 * 16.0 && memory_gb_with(8192, 8192, 24) == memory_gb(8192, 24));
         assert!(b.seconds.unwrap() > 4.0 * a.seconds.unwrap());
     }
 }

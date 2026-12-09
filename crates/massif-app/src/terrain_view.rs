@@ -2017,6 +2017,9 @@ pub struct TerrainView {
     /// What is shown.
     data: Option<Arc<ViewData>>,
     uploaded: Option<usize>,
+    /// The relief on the graphics card and its range, drawn while another
+    /// goes there band by band.
+    drawn: Option<(Arc<ViewData>, (f32, f32))>,
     /// Range of heights shown, for framing.
     range: (f32, f32),
     /// What the last image was made with.
@@ -2047,6 +2050,7 @@ impl Default for TerrainView {
             sea_level: 62.0,
             data: None,
             uploaded: None,
+            drawn: None,
             range: (0.0, 1.0),
             last: None,
             moved: None,
@@ -2181,6 +2185,7 @@ impl TerrainView {
         if self.renderer.as_ref().is_some_and(|r| r.samples != graphics.samples()) {
             self.renderer = None;
             self.uploaded = None;
+            self.drawn = None;
             self.last = None;
         }
         let mut renderer = self.renderer.take().unwrap_or_else(|| TerrainRenderer::with_samples(&state.device, &state.queue, graphics.samples()));
@@ -2264,6 +2269,7 @@ impl TerrainView {
         if self.uploaded != Some(Arc::as_ptr(&data) as usize) {
             if renderer.upload_some(&data, if as_before() { u64::MAX } else { UPLOAD_BUDGET }) {
                 self.uploaded = Some(Arc::as_ptr(&data) as usize);
+                self.drawn = Some((data.clone(), self.range));
                 fresh = true;
             } else {
                 ui.ctx().request_repaint();
@@ -2274,7 +2280,18 @@ impl TerrainView {
             self.renderer = Some(renderer);
             return false;
         }
-        let u = self.uniforms(&data, rect.width() / rect.height().max(1.0), quality);
+        // Until the new relief is all there, the one before is drawn with
+        // its own samples, size and range: the new one's over its mesh
+        // drew a needle of it.
+        let u = match self.drawn.clone().filter(|_| self.uploaded != Some(Arc::as_ptr(&data) as usize)) {
+            Some((before, range)) => {
+                let now = std::mem::replace(&mut self.range, range);
+                let u = self.uniforms(&before, rect.width() / rect.height().max(1.0), quality);
+                self.range = now;
+                u
+            }
+            None => self.uniforms(&data, rect.width() / rect.height().max(1.0), quality),
+        };
         let key = (bytemuck::bytes_of(&u).to_vec(), self.render.sea);
         if fresh || self.last.as_ref() != Some(&key) {
             renderer.render(&u, self.render.sea, small);
@@ -2377,6 +2394,7 @@ impl TerrainView {
         if self.uploaded != Some(Arc::as_ptr(&data) as usize) {
             renderer.upload(&data);
             self.uploaded = Some(Arc::as_ptr(&data) as usize);
+            self.drawn = Some((data.clone(), self.range));
         }
         let u = self.uniforms(&data, size[0] as f32 / size[1].max(1) as f32, quality);
         let renderer = self.renderer.as_mut()?;

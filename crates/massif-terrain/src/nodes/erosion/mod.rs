@@ -440,7 +440,7 @@ fn thermal_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool +
 /// detail kept, plus the whole run's change) slides again at the window's
 /// spacing, so that slopes come to the talus angle sample by sample at
 /// this level rather than at the simulations' coarser one.
-fn thermal_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], _: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+fn thermal_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], _: i8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     let src = inputs[0].expect("thermal erosion has its input");
     // A few passes: the whole run has slid the large slopes already, the
     // window's own detail needs only a few samples' sliding. All of them

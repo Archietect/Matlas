@@ -142,7 +142,7 @@ fn sigma_of(scale: f64) -> f64 {
     scale * 0.5
 }
 
-fn curvature_footprint(p: &Params, lod: u8, _: usize) -> Footprint {
+fn curvature_footprint(p: &Params, lod: i8, _: usize) -> Footprint {
     let s = sigma_of(p.num("scale"));
     let work = work_lod(lod, s, 6.0);
     let reach = (3.0 * s / Space::spacing(work)).ceil() as u32;
@@ -270,7 +270,7 @@ pub static OCCLUSION: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
-fn occlusion_footprint(p: &Params, lod: u8, _: usize) -> Footprint {
+fn occlusion_footprint(p: &Params, lod: i8, _: usize) -> Footprint {
     let r = p.num("radius");
     let work = work_lod(lod, r, 24.0);
     Footprint { lod: work, halo: (r / Space::spacing(work)).ceil() as u32 + 3, map: None }
@@ -374,7 +374,7 @@ pub static WETNESS: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
-fn wetness_footprint(p: &Params, lod: u8, input: usize) -> Footprint {
+fn wetness_footprint(p: &Params, lod: i8, input: usize) -> Footprint {
     if input == 1 {
         return Footprint { lod, halo: 0, map: None };
     }
@@ -661,7 +661,7 @@ pub static EXPAND: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
-fn expand_footprint(p: &Params, lod: u8, _: usize) -> Footprint {
+fn expand_footprint(p: &Params, lod: i8, _: usize) -> Footprint {
     let r = p.num("radius").abs();
     let work = work_lod(lod, r, 16.0);
     Footprint { lod: work, halo: (r / Space::spacing(work)).ceil() as u32 + 2, map: None }

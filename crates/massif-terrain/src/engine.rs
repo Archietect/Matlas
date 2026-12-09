@@ -118,7 +118,7 @@ pub struct Counters {
     /// How many times each simulation (by node name and level) asked
     /// whether to stop the last time it ran,
     /// and how many microseconds it took.
-    polls: Mutex<HashMap<(String, u8), (u64, u64)>>,
+    polls: Mutex<HashMap<(String, i8), (u64, u64)>>,
 }
 
 impl Counters {
@@ -185,17 +185,17 @@ impl Meter {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Key {
     /// A tile of an output.
-    Tile { hash: u64, port: u8, lod: u8, x: i32, z: i32 },
+    Tile { hash: u64, port: u8, lod: i8, x: i32, z: i32 },
     /// A simulation's output over the whole terrain at its level (the
     /// change it made, for the outputs it carries).
-    Whole { hash: u64, port: u8, lod: u8 },
+    Whole { hash: u64, port: u8, lod: i8 },
     /// Figures over a whole output.
-    Stats { hash: u64, port: u8, lod: u8 },
+    Stats { hash: u64, port: u8, lod: i8 },
     /// Geometry a node made, whole.
     Geo { hash: u64, port: u8 },
     /// A simulation's refinement over window `(x, z)` (see [`windows`]) of
     /// level `lod`.
-    Window { hash: u64, port: u8, lod: u8, x: u32, z: u32 },
+    Window { hash: u64, port: u8, lod: i8, x: u32, z: u32 },
     /// A brick of a volume, by its west, bottom, north block.
     Brick { hash: u64, port: u8, x: i32, y: i32, z: i32 },
 }
@@ -285,17 +285,17 @@ impl Cache {
 }
 
 /// A tile of a node's output: node, output, level, place.
-type At = (usize, u8, u8, i32, i32);
+type At = (usize, u8, i8, i32, i32);
 
 /// Where a local kernel read each input: level and samples.
-type Reads = Vec<Option<(u8, Rect)>>;
+type Reads = Vec<Option<(i8, Rect)>>;
 
 /// What a tile of a node reads of something feeding it: whose output, at
 /// what level, which samples.
 #[derive(Debug, Clone, Copy)]
 struct Feed {
     src: (usize, u8),
-    lod: u8,
+    lod: i8,
     rect: Rect,
 }
 
@@ -373,7 +373,7 @@ impl Engine {
 
     /// The samples of `rect` at `lod` of output `out` (node and output, as
     /// [`Compiled::source`] or [`Compiled::output`] give them).
-    pub fn region(&self, c: &Compiled, out: (usize, u8), lod: u8, rect: Rect, cancel: Cancel) -> Result<Grid, EvalError> {
+    pub fn region(&self, c: &Compiled, out: (usize, u8), lod: i8, rect: Rect, cancel: Cancel) -> Result<Grid, EvalError> {
         let keys = rect.tiles();
         let tiles = self.tiles(c, out, lod, &keys, cancel)?;
         let mut grid = Grid::new(lod, rect, vec![0.0; rect.area() * c.kind(resolve(c, out)).planes()]);
@@ -384,7 +384,7 @@ impl Engine {
     }
 
     /// The whole terrain at `lod` of output `out`.
-    pub fn whole(&self, c: &Compiled, out: (usize, u8), lod: u8, cancel: Cancel) -> Result<Grid, EvalError> {
+    pub fn whole(&self, c: &Compiled, out: (usize, u8), lod: i8, cancel: Cancel) -> Result<Grid, EvalError> {
         self.region(c, out, lod, c.space.whole(lod), cancel)
     }
 
@@ -392,7 +392,7 @@ impl Engine {
     /// level with at most `max` samples a side and writes it to `path`
     /// ([`crate::files::write_bake`]), for an `input.baked` node to read
     /// back. The level it was made at.
-    pub fn bake(&self, c: &Compiled, out: (usize, u8), max: u32, path: &std::path::Path, cancel: Cancel) -> Result<u8, String> {
+    pub fn bake(&self, c: &Compiled, out: (usize, u8), max: u32, path: &std::path::Path, cancel: Cancel) -> Result<i8, String> {
         let lod = c.space.lod_for(max);
         let grid = self.whole(c, out, lod, cancel).map_err(|e| e.to_string())?;
         crate::files::write_bake(path, &grid).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -400,7 +400,7 @@ impl Engine {
     }
 
     /// Tiles `keys` of output `out` at `lod`, their samples on the CPU.
-    pub fn tiles(&self, c: &Compiled, out: (usize, u8), lod: u8, keys: &[(i32, i32)], cancel: Cancel) -> Result<Vec<Arc<TileData>>, EvalError> {
+    pub fn tiles(&self, c: &Compiled, out: (usize, u8), lod: i8, keys: &[(i32, i32)], cancel: Cancel) -> Result<Vec<Arc<TileData>>, EvalError> {
         let tiles = self.evaluate(c, out, lod, keys, cancel)?;
         self.to_cpu(&tiles.iter().map(|t| &**t).collect::<Vec<_>>());
         Ok(tiles)
@@ -409,7 +409,7 @@ impl Engine {
     /// Tiles `keys` of output `out` at `lod`, their samples on the graphics
     /// card ([`TileData::gpu_buffer`]); on the CPU when the engine has no
     /// card.
-    pub fn gpu_tiles(&self, c: &Compiled, out: (usize, u8), lod: u8, keys: &[(i32, i32)], cancel: Cancel) -> Result<Vec<Arc<TileData>>, EvalError> {
+    pub fn gpu_tiles(&self, c: &Compiled, out: (usize, u8), lod: i8, keys: &[(i32, i32)], cancel: Cancel) -> Result<Vec<Arc<TileData>>, EvalError> {
         let tiles = self.evaluate(c, out, lod, keys, cancel)?;
         let refs: Vec<&TileData> = tiles.iter().map(|t| &**t).collect();
         match &self.gpu {
@@ -420,18 +420,18 @@ impl Engine {
     }
 
     /// Plans and makes tiles `keys` of `out` at `lod`, wherever they are made.
-    fn evaluate(&self, c: &Compiled, out: (usize, u8), lod: u8, keys: &[(i32, i32)], cancel: Cancel) -> Result<Vec<Arc<TileData>>, EvalError> {
+    fn evaluate(&self, c: &Compiled, out: (usize, u8), lod: i8, keys: &[(i32, i32)], cancel: Cancel) -> Result<Vec<Arc<TileData>>, EvalError> {
         Ok(self.evaluate_many(c, &[out], lod, keys, cancel, None)?.pop().expect("one output asked"))
     }
 
     /// Tiles `keys` at `lod` of several outputs, planned together: what
     /// they share upstream is made once, whatever the cache keeps.
-    pub fn regions(&self, c: &Compiled, outs: &[(usize, u8)], lod: u8, rect: Rect, cancel: Cancel) -> Result<Vec<Grid>, EvalError> {
+    pub fn regions(&self, c: &Compiled, outs: &[(usize, u8)], lod: i8, rect: Rect, cancel: Cancel) -> Result<Vec<Grid>, EvalError> {
         self.regions_metered(c, outs, lod, rect, cancel, None)
     }
 
     /// [`Engine::regions`], saying how far it is on `meter`.
-    pub fn regions_metered(&self, c: &Compiled, outs: &[(usize, u8)], lod: u8, rect: Rect, cancel: Cancel, meter: Option<&Arc<Meter>>) -> Result<Vec<Grid>, EvalError> {
+    pub fn regions_metered(&self, c: &Compiled, outs: &[(usize, u8)], lod: i8, rect: Rect, cancel: Cancel, meter: Option<&Arc<Meter>>) -> Result<Vec<Grid>, EvalError> {
         let keys = rect.tiles();
         *self.meter.lock().expect("lock") = meter.cloned();
         let all = self.evaluate_many(c, outs, lod, &keys, cancel, meter.map(|m| &**m));
@@ -451,7 +451,7 @@ impl Engine {
 
     /// Plans and makes tiles `keys` at `lod` of each of `outs`, wherever
     /// they are made.
-    fn evaluate_many(&self, c: &Compiled, outs: &[(usize, u8)], lod: u8, keys: &[(i32, i32)], cancel: Cancel, meter: Option<&Meter>) -> Result<Vec<Vec<Arc<TileData>>>, EvalError> {
+    fn evaluate_many(&self, c: &Compiled, outs: &[(usize, u8)], lod: i8, keys: &[(i32, i32)], cancel: Cancel, meter: Option<&Meter>) -> Result<Vec<Vec<Arc<TileData>>>, EvalError> {
         // What each output really is: an output node gives what feeds it.
         let mut roots = Vec::with_capacity(outs.len());
         for &out in outs {
@@ -470,8 +470,8 @@ impl Engine {
         let Some(root) = roots.iter().map(|r| r.0).max() else { return Ok(Vec::new()) };
 
         // Plan: what each node must make, walking back from the root.
-        let mut need: Vec<BTreeSet<(u8, i32, i32)>> = vec![BTreeSet::new(); root + 1];
-        let mut todo: Vec<Vec<(u8, i32, i32)>> = vec![Vec::new(); root + 1];
+        let mut need: Vec<BTreeSet<(i8, i32, i32)>> = vec![BTreeSet::new(); root + 1];
+        let mut todo: Vec<Vec<(i8, i32, i32)>> = vec![Vec::new(); root + 1];
         let mut have: HashMap<At, Arc<TileData>> = HashMap::new();
         for &(r, _) in &roots {
             need[r].extend(keys.iter().map(|&(x, z)| (lod, x, z)));
@@ -519,7 +519,7 @@ impl Engine {
                         if !matches!(node.spec.kernel, Kernel::Global { .. }) {
                             return t.len() as u64 * self.counters.tile_cost(&node.id);
                         }
-                        let runs: BTreeSet<u8> = t.iter().map(|k| k.0.max(c.sim_lod())).collect();
+                        let runs: BTreeSet<i8> = t.iter().map(|k| k.0.max(c.sim_lod())).collect();
                         let sims: u64 = runs
                             .into_iter()
                             .filter(|&run| self.get(&Key::Whole { hash: node.hash, port: 0, lod: run }).is_none())
@@ -581,7 +581,7 @@ impl Engine {
     }
 
     /// All of a node's outputs at a tile, when the cache has them.
-    fn cached(&self, c: &Compiled, n: usize, lod: u8, x: i32, z: i32) -> Option<Vec<Arc<TileData>>> {
+    fn cached(&self, c: &Compiled, n: usize, lod: i8, x: i32, z: i32) -> Option<Vec<Arc<TileData>>> {
         let node = &c.nodes[n];
         let mut cache = self.cache.lock().expect("lock");
         (0..node.spec.outputs.len())
@@ -593,7 +593,7 @@ impl Engine {
     }
 
     /// Makes `tiles` of node `n`, what feeds them in `have`.
-    fn make(&self, c: &Compiled, n: usize, tiles: &[(u8, i32, i32)], have: &HashMap<At, Arc<TileData>>, cancel: Cancel) -> Result<Vec<Vec<Arc<TileData>>>, EvalError> {
+    fn make(&self, c: &Compiled, n: usize, tiles: &[(i8, i32, i32)], have: &HashMap<At, Arc<TileData>>, cancel: Cancel) -> Result<Vec<Vec<Arc<TileData>>>, EvalError> {
         let node = &c.nodes[n];
         let geos = self.geos(c, n, cancel)?;
         let area = (TILE * TILE) as usize;
@@ -602,7 +602,7 @@ impl Engine {
         let ninputs = node.inputs.len();
         // A tile fed at its own place: point kernels' inputs and driving fields.
         // (Geometry is no tile: kernels read it through `Ctx::geo`.)
-        let same = |src: Option<(usize, u8)>, l: u8, x: i32, z: i32| src.filter(|&s| c.kind(s).is_raster()).map(|(s, p)| &have[&(s, p, l, x, z)]);
+        let same = |src: Option<(usize, u8)>, l: i8, x: i32, z: i32| src.filter(|&s| c.kind(s).is_raster()).map(|(s, p)| &have[&(s, p, l, x, z)]);
         let driving = |i: usize| node.driven.get(i).copied().flatten();
         let done = |outs: Vec<Vec<f32>>| outs.into_iter().map(|o| Arc::new(TileData::cpu(o))).collect::<Vec<_>>();
         match node.spec.kernel {
@@ -665,7 +665,7 @@ impl Engine {
                     false => Vec::new(),
                 };
                 self.feeds_to_cpu(c, n, tiles, have);
-                let regions = |l: u8, x: i32, z: i32| -> (Reads, Vec<Option<Grid>>) {
+                let regions = |l: i8, x: i32, z: i32| -> (Reads, Vec<Option<Grid>>) {
                     let fs = feeds(c, n, l, x, z);
                     let reads = fs[..ninputs].iter().map(|f| f.map(|f| (f.lod, f.rect))).collect();
                     let grids = fs[..ninputs].iter().map(|f| f.map(|f| assemble(have, f.src, f.lod, f.rect))).collect();
@@ -716,7 +716,7 @@ impl Engine {
             Kernel::Global { .. } if node.spec.refine.is_some() && tiles.iter().all(|t| t.0 < c.sim_lod()) => {
                 // Finer than the simulation: refined window by window,
                 // the windows each tile overlaps blended.
-                let mut need: BTreeSet<(u8, u32, u32)> = BTreeSet::new();
+                let mut need: BTreeSet<(i8, u32, u32)> = BTreeSet::new();
                 for &(l, x, z) in tiles {
                     let r = Rect::tile(x, z);
                     let n = c.space.whole(l).w;
@@ -726,7 +726,7 @@ impl Engine {
                         }
                     }
                 }
-                let mut made: HashMap<(u8, u32, u32), Vec<Arc<Grid>>> = HashMap::new();
+                let mut made: HashMap<(i8, u32, u32), Vec<Arc<Grid>>> = HashMap::new();
                 for (l, wx, wz) in need {
                     made.insert((l, wx, wz), self.window(c, n, l, wx, wz, cancel)?);
                 }
@@ -767,8 +767,8 @@ impl Engine {
                     .collect()
             }
             Kernel::Global { carry, .. } => {
-                let lods: BTreeSet<u8> = tiles.iter().map(|t| t.0).collect();
-                let mut wholes: HashMap<u8, Vec<Arc<Grid>>> = HashMap::new();
+                let lods: BTreeSet<i8> = tiles.iter().map(|t| t.0).collect();
+                let mut wholes: HashMap<i8, Vec<Arc<Grid>>> = HashMap::new();
                 for l in lods {
                     wholes.insert(l, self.global(c, n, l.max(c.sim_lod()), cancel)?);
                 }
@@ -944,7 +944,7 @@ impl Engine {
     /// A simulation over the whole terrain at level `run`: for each output,
     /// the change it made to the input it carries (or its value). On the
     /// graphics card when the node can and the card takes it.
-    fn global(&self, c: &Compiled, n: usize, run: u8, cancel: Cancel) -> Result<Vec<Arc<Grid>>, EvalError> {
+    fn global(&self, c: &Compiled, n: usize, run: i8, cancel: Cancel) -> Result<Vec<Arc<Grid>>, EvalError> {
         let node = &c.nodes[n];
         let Kernel::Global { cpu, gpu, carry } = node.spec.kernel else { unreachable!("only simulations run whole") };
         let keys: Vec<Key> = (0..node.spec.outputs.len()).map(|p| Key::Whole { hash: node.hash, port: p as u8, lod: run }).collect();
@@ -1037,7 +1037,7 @@ impl Engine {
     /// Node `n`'s refinement over window `(wx, wz)` of level `l` (finer
     /// than the simulations'): its inputs read over the window, its whole
     /// result brought there, then its [`crate::kernel::RefineFn`].
-    fn window(&self, c: &Compiled, n: usize, l: u8, wx: u32, wz: u32, cancel: Cancel) -> Result<Vec<Arc<Grid>>, EvalError> {
+    fn window(&self, c: &Compiled, n: usize, l: i8, wx: u32, wz: u32, cancel: Cancel) -> Result<Vec<Arc<Grid>>, EvalError> {
         let node = &c.nodes[n];
         let Kernel::Global { carry, .. } = node.spec.kernel else { unreachable!("only simulations refine") };
         let refine = node.spec.refine.expect("a refining simulation");
@@ -1125,7 +1125,7 @@ impl Engine {
     }
 
     /// Brings to the CPU every tile feeding `tiles` of node `n`.
-    fn feeds_to_cpu(&self, c: &Compiled, n: usize, tiles: &[(u8, i32, i32)], have: &HashMap<At, Arc<TileData>>) {
+    fn feeds_to_cpu(&self, c: &Compiled, n: usize, tiles: &[(i8, i32, i32)], have: &HashMap<At, Arc<TileData>>) {
         let mut wanted: Vec<&TileData> = Vec::new();
         for &(l, x, z) in tiles {
             for f in feeds(c, n, l, x, z).into_iter().flatten() {
@@ -1165,7 +1165,7 @@ impl Engine {
 /// What tile `(x, z)` at `l` of node `n` reads: one entry per input, then
 /// one per setting (the field driving it), `None` where nothing is read
 /// tile by tile (what is unconnected, and what a simulation reads whole).
-fn feeds(c: &Compiled, n: usize, l: u8, x: i32, z: i32) -> Vec<Option<Feed>> {
+fn feeds(c: &Compiled, n: usize, l: i8, x: i32, z: i32) -> Vec<Option<Feed>> {
     let node = &c.nodes[n];
     let tile = Rect::tile(x, z);
     // Geometry is read whole (see `Engine::geometry`), never by tiles.
@@ -1204,7 +1204,7 @@ fn feeds(c: &Compiled, n: usize, l: u8, x: i32, z: i32) -> Vec<Option<Feed>> {
 /// a terrain `size` blocks wide, from its middle) sends the samples `rect`
 /// of level `from`: the box of its corners, with one more sample on each
 /// side for interpolating.
-fn mapped(rect: Rect, from: u8, to: u8, m: &[f64; 6], size: f64) -> Rect {
+fn mapped(rect: Rect, from: i8, to: i8, m: &[f64; 6], size: f64) -> Rect {
     let (s, t) = (Space::spacing(from), Space::spacing(to));
     let (x0, z0, x1, z1) = (rect.x as f64 * s, rect.z as f64 * s, rect.x1() as f64 * s, rect.z1() as f64 * s);
     let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
@@ -1222,7 +1222,7 @@ fn mapped(rect: Rect, from: u8, to: u8, m: &[f64; 6], size: f64) -> Rect {
 }
 
 /// The context of node `n`'s kernel, with the geometry feeding it.
-fn ctx_of<'a>(c: &'a Compiled, geos: &'a [Option<Arc<Geo>>], n: usize, lod: u8, rect: Rect, driven: &'a [Option<&'a [f32]>], reads: &'a [Option<(u8, Rect)>]) -> crate::kernel::Ctx<'a> {
+fn ctx_of<'a>(c: &'a Compiled, geos: &'a [Option<Arc<Geo>>], n: usize, lod: i8, rect: Rect, driven: &'a [Option<&'a [f32]>], reads: &'a [Option<(i8, Rect)>]) -> crate::kernel::Ctx<'a> {
     let mut ctx = c.ctx(n, lod, rect, driven, reads);
     ctx.geos = geos;
     ctx
@@ -1311,7 +1311,7 @@ fn copy_into(grid: &mut Grid, from: Rect, data: &[f32]) {
 }
 
 /// The samples of `rect` at `lod` of an output, from its tiles in `have`.
-fn assemble(have: &HashMap<At, Arc<TileData>>, (s, p): (usize, u8), lod: u8, rect: Rect) -> Grid {
+fn assemble(have: &HashMap<At, Arc<TileData>>, (s, p): (usize, u8), lod: i8, rect: Rect) -> Grid {
     let tiles = rect.tiles();
     let planes = tiles.first().map_or(1, |&(tx, tz)| have[&(s, p, lod, tx, tz)].planes.max(1));
     let mut grid = Grid::new(lod, rect, vec![0.0; rect.area() * planes]);

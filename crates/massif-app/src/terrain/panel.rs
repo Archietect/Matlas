@@ -873,25 +873,31 @@ impl TerrainPanel {
         }
     }
 
-    /// Saves the graph's height over its whole terrain, a sample a block, as
-    /// a 16-bit PNG at `path` (black the world's lowest Y, white its
-    /// highest) or, for an `.exr` path, an OpenEXR of the heights in blocks,
-    /// on a thread of its own: [`Self::heightmap`] says when done.
+    /// Saves the graph's height over its whole terrain as a 16-bit PNG at
+    /// `path` (black the world's lowest Y, white its highest) or, for an
+    /// `.exr` path, an OpenEXR of the heights in blocks, on a thread of its
+    /// own: [`Self::heightmap`] says when done. At the viewer's Resolution,
+    /// whatever the terrain's size in blocks (16K over 1,024 blocks is 16
+    /// samples a block); Auto, or a Resolution no finer than the terrain's
+    /// blocks, saves a sample a block, as Apply makes it.
     pub fn save_heightmap(&mut self, path: std::path::PathBuf) {
         let Some(engine) = self.engine().cloned() else { return };
         let graph = self.document();
         let (space, env, (lo, hi)) = (self.space, self.env.clone(), self.y_range);
+        let res = self.look.resolution;
         let (tx, rx) = std::sync::mpsc::channel();
         self.heightmap = Some(rx);
         std::thread::spawn(move || {
             let started = std::time::Instant::now();
             let result = (|| {
-                let (c, diags) = massif_terrain::compile::compile_in(&graph, space, space.size.min(4096), env);
-                if let Some(d) = diags.iter().find(|d| d.severity == massif_terrain::compile::Severity::Error) {
-                    return Err(d.to_string());
-                }
-                let h = c.output("height").ok_or_else(|| t!("The graph's Map Output takes no Height: nothing to save").to_owned())?;
-                let grid = engine.whole(&c, h, 0, &|| false).map_err(|e| e.to_string())?;
+                let grid = if res > space.size { heights_finer(&engine, &graph, space, env, res)? } else {
+                    let (c, diags) = massif_terrain::compile::compile_in(&graph, space, space.size.min(4096), env);
+                    if let Some(d) = diags.iter().find(|d| d.severity == massif_terrain::compile::Severity::Error) {
+                        return Err(d.to_string());
+                    }
+                    let h = c.output("height").ok_or_else(|| t!("The graph's Map Output takes no Height: nothing to save").to_owned())?;
+                    engine.whole(&c, h, 0, &|| false).map_err(|e| e.to_string())?
+                };
                 let n = grid.rect.w as usize;
                 let (lo, hi) = (lo as f32, hi as f32);
                 if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exr")) {
@@ -2352,6 +2358,11 @@ impl TerrainPanel {
             }
             compiled = live.compiled();
         }
+        // A viewer finer than the terrain's blocks needs simulations that
+        // fine, which Live's graph (a sample a block at most) does not run.
+        if viewers.iter().any(|v| v.2.resolution > self.space.size) {
+            compiled = None;
+        }
         let request = Request {
             revision: self.asks,
             graph: doc.clone(),
@@ -2360,8 +2371,10 @@ impl TerrainPanel {
             // gets simulations that fine: an erosion made coarser and
             // stretched would blur the relief it shows.
             // At most 8192, as the setting: finer, the simulations refine
-            // their result window by window where it is made finer.
-            sim_res: self.sim_res.max(viewers.iter().map(|v| v.2.resolution).max().unwrap_or(0).min(self.space.size).min(eval::SHOWN_MAX)),
+            // their result window by window where it is made finer. Not
+            // bound by the terrain's size: a viewer of 8K over 1,024 blocks
+            // runs them at eight samples a block.
+            sim_res: self.sim_res.max(viewers.iter().map(|v| v.2.resolution).max().unwrap_or(0).min(eval::SHOWN_MAX)),
             env: self.env.clone(),
             thumbs,
             thumb_px,
@@ -2481,6 +2494,48 @@ impl TerrainPanel {
         let color = if s.error.is_some() { pal.danger } else { pal.weak };
         ui.painter().with_clip_rect(rect).text(rect.left_center(), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.5), color);
     }
+}
+
+/// The graph's heights over its whole terrain at `res` samples a side,
+/// finer than its blocks: its simulations as fine as the memory left
+/// beside the heights holds (up to 8K whole, refined window by window past
+/// it), made by regions of 4,096² so that only the
+/// heights saved are held whole. Refused, saying so, when this computer's
+/// memory cannot hold them.
+fn heights_finer(engine: &Engine, graph: &Graph, space: Space, env: Arc<dyn Env>, res: u32) -> Result<massif_terrain::kernel::Grid, String> {
+    let lod = space.lod_for_fine(res);
+    let n = space.samples(lod) as usize;
+    let (mut c, mut diags) = massif_terrain::compile::compile_in(graph, space, res.min(eval::SHOWN_MAX), env.clone());
+    c.fine = true;
+    // The simulations as fine as the memory left beside the heights holds.
+    let sims = super::viewer::sims_fitting(n as u32, eval::sim_planes(&c));
+    if sims < res.min(eval::SHOWN_MAX) {
+        (c, diags) = massif_terrain::compile::compile_in(graph, space, sims, env);
+        c.fine = true;
+    }
+    if let Some(d) = diags.iter().find(|d| d.severity == massif_terrain::compile::Severity::Error) {
+        return Err(d.to_string());
+    }
+    let h = c.output("height").ok_or_else(|| t!("The graph's Map Output takes no Height: nothing to save").to_owned())?;
+    // The heights, the file's samples and its bytes, over what making the
+    // terrain takes at that resolution.
+    let gb = (n * n) as f64 * 12.0 / 1e9 + super::viewer::memory_gb_with(n as u32, space.samples(c.sim_lod()), eval::sim_planes(&c));
+    if super::viewer::memory_allowed().is_some_and(|most| gb > most) {
+        return Err(t!("A height map of {n} × {n} takes about {gb} GB of memory, more than this computer can give: lower the viewer's Resolution", n = n, gb = format!("{gb:.0}")).to_owned());
+    }
+    let mut heights = vec![0.0f32; n * n];
+    let side = eval::REGION as usize;
+    for z0 in (0..n).step_by(side) {
+        for x0 in (0..n).step_by(side) {
+            let rect = massif_terrain::space::Rect::new(x0 as i32, z0 as i32, side.min(n - x0) as u32, side.min(n - z0) as u32);
+            let g = engine.regions(&c, &[h], lod, rect, &|| false).map_err(|e| e.to_string())?.remove(0);
+            let w = rect.w as usize;
+            for (j, row) in g.data[..rect.area()].chunks(w).enumerate() {
+                heights[(z0 + j) * n + x0..][..w].copy_from_slice(row);
+            }
+        }
+    }
+    Ok(massif_terrain::kernel::Grid::new(lod, space.whole(lod), heights))
 }
 
 /// A composite's type without its version (`project:hills@2` →
