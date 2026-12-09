@@ -5287,6 +5287,9 @@ pub struct View3d {
     pub water: bool,
     /// The annotations show (the tools', set every frame).
     pub annotations: bool,
+    /// The linked game's players, drawn over the land (set every frame, see
+    /// `game_players`).
+    pub players: Option<std::sync::Arc<crate::game_players::Shown>>,
     pub camera: Camera,
     renderer: Option<Renderer3d>,
     texture: Option<egui::TextureId>,
@@ -5542,6 +5545,7 @@ impl Default for View3d {
             mode: MapMode::Terrain,
             water: true,
             annotations: true,
+            players: None,
             camera: Camera::default(),
             renderer: None,
             texture: None,
@@ -7639,6 +7643,13 @@ impl View3d {
         if let Some(id) = self.texture {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(region[0] as f32 / px[0].max(1) as f32, region[1] as f32 / px[1].max(1) as f32));
             painter.image(id, rect, uv, Color32::WHITE);
+        }
+        if let Some(shown) = &self.players {
+            let m = Mat4::from_cols_array_2d(&globals.view_proj);
+            crate::game_players::draw_3d(&painter, shown, eye, |p| {
+                let v = m * Vec4::new((p[0] - origin.0 as f64) as f32, p[1] as f32, (p[2] - origin.1 as f64) as f32, 1.0);
+                (v.w > 0.1).then(|| pos2(rect.center().x + v.x / v.w * rect.width() * 0.5, rect.center().y - v.y / v.w * rect.height() * 0.5))
+            });
         }
         if inside {
             vignette(&painter, rect);

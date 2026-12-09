@@ -6,10 +6,12 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
-/** G opens the link with Massif; each tick takes what Massif sent and draws what changed; the server's answers go to the link. */
+/** G opens the link with Massif; each tick takes what Massif sent and draws what changed; the server's answers go to the link; each frame the players go to Massif. */
 public class MassifClient implements ClientModInitializer {
 	public static final KeyMapping GOD_VIEW = new KeyMapping("key.massif.god_view", InputConstants.KEY_G, KeyMapping.Category.register(Identifier.fromNamespaceAndPath("massif", "massif")));
 
@@ -22,5 +24,6 @@ public class MassifClient implements ClientModInitializer {
 			while (GOD_VIEW.consumeClick()) Bridge.open(mc);
 			Bridge.tickAll(mc);
 		});
+		LevelRenderEvents.END_MAIN.register(context -> Players.drawn(Minecraft.getInstance()));
 	}
 }

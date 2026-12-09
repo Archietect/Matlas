@@ -1,6 +1,15 @@
 package massif.mod;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -90,6 +99,7 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 			});
 			ctx.waitFor(mc -> Bridge.standing != null && Bridge.standing.undos() == 1, 200);
 			ctx.runOnClient(mc -> mc.gui.setScreen(null));
+			players(ctx, dir);
 			ctx.getInput().lookAt(foot.above(2));
 			ctx.waitTicks(4);
 			ctx.takeScreenshot("massif-2-live");
@@ -297,6 +307,32 @@ public class BridgeClientGameTest implements FabricClientGameTest {
 	}
 
 	/** The land the server sent: a world of its own for Massif, its region files and a level.dat with the game's height. */
+	/** Massif sees the player live: a frame on the socket, with the player standing, all of their model, and their skin beside. */
+	private static void players(ClientGameTestContext ctx, Path dir) {
+		try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), Integer.parseInt(Files.readString(dir.resolve("players.port")).trim()))) {
+			socket.setSoTimeout(10_000);
+			// The game runs only between the test's steps: its frames come while it waits.
+			ctx.waitTicks(5);
+			JsonObject frame = JsonParser.parseString(new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)).readLine()).getAsJsonObject();
+			JsonArray players = frame.getAsJsonArray("players");
+			String name = ctx.computeOnClient(mc -> mc.player.getName().getString());
+			if (!frame.get("dimension").getAsString().equals("overworld") || players.size() != 1 || !players.get(0).getAsJsonObject().get("name").getAsString().equals(name)) throw new AssertionError("Massif is not sent " + name + " in the overworld: " + frame);
+			JsonObject player = players.get(0).getAsJsonObject();
+			JsonArray quads = player.getAsJsonArray("quads");
+			// Head, body, arms and legs, with the hat, jacket, sleeves and trousers: 12 boxes of 6 faces of 4 corners of x, y, z, u, v.
+			if (quads.size() != 12 * 6 * 4 * 5) throw new AssertionError(quads.size() + " numbers for the player's model, not " + 12 * 6 * 4 * 5);
+			double low = Double.MAX_VALUE, high = -Double.MAX_VALUE;
+			for (int i = 1; i < quads.size(); i += 5) {
+				low = Math.min(low, quads.get(i).getAsDouble());
+				high = Math.max(high, quads.get(i).getAsDouble());
+			}
+			if (low < -0.2 || low > 0.2 || high < 1.7 || high > 2.1) throw new AssertionError("the player is not standing: from " + low + " to " + high + " blocks over their feet");
+			if (!Files.isRegularFile(dir.resolve("skins").resolve(player.get("skin").getAsString() + ".png"))) throw new AssertionError("no skin " + player.get("skin") + " beside the frames");
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
 	private static void land(Link.Request request) {
 		Path world = Path.of(request.world());
 		if (!Files.isRegularFile(world.resolve("level.dat"))) throw new AssertionError("no level.dat in " + world);

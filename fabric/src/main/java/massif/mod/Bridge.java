@@ -162,6 +162,7 @@ public final class Bridge {
 			current = new Bridge(world, dimension, mc.gameDirectory.toPath().resolve("massif-link"));
 			current.request(mc);
 		}
+		Players.open(current.link.dir);
 		mc.gui.setScreen(new BridgeScreen(current));
 	}
 
@@ -389,9 +390,11 @@ public final class Bridge {
 			// At the title screen: the player's own pause setting again.
 			if (pauseOnLostFocus != null) mc.options.pauseOnLostFocus = pauseOnLostFocus;
 			pauseOnLostFocus = null;
+			Players.gone();
 			return;
 		}
 		highlight();
+		Players.ticked(mc);
 		long now = System.currentTimeMillis();
 		seen.values().removeIf(s -> now - s.time > Link.VIEW_ALIVE);
 		seen.values().forEach(s -> s.eye.draw(mc, s.view, s.name, s.color));

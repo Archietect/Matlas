@@ -724,6 +724,10 @@ pub struct MassifApp {
     /// The Minecraft game that opened Massif on its land, which each change
     /// of the map is sent to (see `game_link`).
     game_link: Option<crate::game_link::Link>,
+    /// The linked game's players, live, and those the views draw this frame
+    /// (see `game_players`).
+    game_players: Option<crate::game_players::Players>,
+    players_shown: Option<std::sync::Arc<crate::game_players::Shown>>,
     /// The Minecraft world the map follows: the linked game's land, or a
     /// world imported to be kept in sync (see `game_sync`).
     world_sync: Option<crate::game_sync::WorldSync>,
@@ -1445,6 +1449,8 @@ impl MassifApp {
             dialog: None,
             wp_import: None,
             game_link: None,
+            game_players: None,
+            players_shown: None,
             world_sync: None,
             sync_next: None,
             pov_from: None,
@@ -4059,6 +4065,23 @@ impl MassifApp {
         }
     }
 
+    /// While a game is linked, its players as they move, for the views to
+    /// draw: connected to it again once a second while it does not answer
+    /// (the link wakes Massif that often).
+    fn follow_players(&mut self, ctx: &egui::Context) {
+        let link = self.linked_game().and_then(|l| Some((l.file.parent()?.to_path_buf(), l.request.dimension.clone())));
+        if self.game_players.as_ref().map(|p| p.dir()) != link.as_ref().map(|(dir, _)| dir.as_path()) {
+            self.game_players = link.as_ref().map(|(dir, _)| crate::game_players::Players::new(dir.clone()));
+        }
+        self.players_shown = match (&mut self.game_players, link) {
+            (Some(players), Some((_, dimension))) => {
+                players.poll(ctx);
+                players.shown(ctx, &dimension)
+            }
+            _ => None,
+        };
+    }
+
     fn request(&mut self, ctx: &egui::Context, pending: Pending) {
         if self.doc.is_modified() {
             self.dialog = Some(Dialog::Unsaved(pending));
@@ -6440,6 +6463,9 @@ impl MassifApp {
                         overlays: self.settings.overlays,
                     },
                 );
+                if let Some(shown) = &self.players_shown {
+                    crate::game_players::draw_heads(&cui.painter_at(view.canvas()), shown, |x, z| view.screen_of(x, z));
+                }
                 if self.map_center.is_none() {
                     self.map_center = Some(view.center);
                 }
@@ -6460,6 +6486,7 @@ impl MassifApp {
                     view.give_glimpse(&self.doc, self.map_cache.summaries_of(self.doc.generation));
                 }
                 view.annotations = self.tools.show_annotations;
+                view.players = self.players_shown.clone();
                 view.ui(&mut cui, frame, &mut self.doc, &mut self.tools, self.map_center, false);
                 if let Some(at) = view.pointed {
                     self.hover = Some(at);
@@ -6483,6 +6510,7 @@ impl MassifApp {
                     self.call_brushes(cui.ctx());
                 }
                 self.sculpt3d.annotations = self.tools.show_annotations;
+                self.sculpt3d.players = self.players_shown.clone();
                 self.sculpt3d.ui(&mut cui, frame, &mut self.doc, &mut self.tools, self.map_center, true);
                 if let Some(at) = self.sculpt3d.pointed {
                     self.hover = Some(at);
@@ -9057,6 +9085,7 @@ impl MassifApp {
         self.follow_world(&ctx);
         self.stream_to_game(&ctx);
         self.show_view_to_game(&ctx);
+        self.follow_players(&ctx);
         // Objects dropped on the window: a layer of their own.
         if self.home.is_none() {
             let packs: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| crate::pack_share::is_pack_file(p)).collect());

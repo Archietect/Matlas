@@ -1142,7 +1142,6 @@ impl MapView {
     }
 
     /// Where block coordinates `(x, z)` were on the screen, last frame.
-    #[cfg(test)]
     pub fn screen_of(&self, x: f64, z: f64) -> Pos2 {
         self.to_screen(self.canvas, x, z)
     }
@@ -1162,7 +1161,6 @@ impl MapView {
     }
 
     /// The map's area on screen, under its bar.
-    #[cfg(test)]
     pub fn canvas(&self) -> Rect {
         self.canvas
     }
