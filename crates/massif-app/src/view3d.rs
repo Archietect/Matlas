@@ -4555,6 +4555,53 @@ impl Camera {
         if self.distance < 2.0 { FOV_WALK } else { FOV_Y }
     }
 
+    /// The near plane: at a player's eyes, close, their body keeping 0.3
+    /// block from walls; else a hundredth of the way to what is looked at.
+    fn near(&self) -> f32 {
+        if self.distance < 2.0 { 0.1 } else { (self.distance * 0.01).clamp(0.2, 8.0) }
+    }
+
+    /// How far the eyes are under the ground where they are, the near
+    /// plane's depth over it to spare: 0 or less, over it. `ground` gives
+    /// its height at x, z (the land, or the water over it); `None`, no
+    /// map there.
+    pub fn under(&self, ground: impl Fn(f64, f64) -> Option<f64>) -> f64 {
+        let eye = self.eye();
+        ground(eye[0], eye[2]).map_or(f64::MIN, |g| g + self.near() as f64 - eye[1])
+    }
+
+    /// The orbiting eyes kept out of the ground (see [`Self::under`]):
+    /// turned up at the least angle that clears what stands where they
+    /// would be, the land they were turned under or a hill behind them;
+    /// still under it looking straight down (what they turn about deep in
+    /// the ground), raised with what they turn about.
+    // shortcut: over the highest block of their column, so the orbit cannot pass under an overhang or a floating island (walking can); test the sky above their own block if that is missed.
+    pub fn out_of_ground(&mut self, ground: impl Fn(f64, f64) -> Option<f64>) {
+        if self.under(&ground) <= 0.0 {
+            return;
+        }
+        let mut low = self.pitch;
+        while self.pitch < 1.55 {
+            self.pitch = (self.pitch + 0.02).min(1.55);
+            if self.under(&ground) <= 0.0 {
+                // Closely: turned down against the land, the view slides along it rather than jumping.
+                let mut high = self.pitch;
+                for _ in 0..12 {
+                    self.pitch = (low + high) / 2.0;
+                    if self.under(&ground) <= 0.0 {
+                        high = self.pitch;
+                    } else {
+                        low = self.pitch;
+                    }
+                }
+                self.pitch = high;
+                return;
+            }
+            low = self.pitch;
+        }
+        self.target[1] += self.under(&ground);
+    }
+
     /// Uniforms for a frame whose positions are relative to `origin`.
     /// `extent` is the side of the map, `height` that of the image in
     /// pixels.
@@ -4564,8 +4611,7 @@ impl Camera {
         let target = local(self.target);
         let extent = extent.max(256.0);
         let far = self.distance + extent * 1.6 + 600.0;
-        // At a player's eyes, near: their body keeps 0.3 block from walls.
-        let near = if self.distance < 2.0 { 0.1 } else { (self.distance * 0.01).clamp(0.2, 8.0) };
+        let near = self.near();
         let aspect = aspect.max(0.01);
         let proj = perspective(self.fov(), aspect, near, far);
         let view = look_at(eye, target, Vec3::Y);
@@ -7147,6 +7193,12 @@ impl View3d {
                 }
             }
         }
+        // Turned, moved or wheeled under the land or the sea, the view
+        // rises over them rather than going in; walking (a ghost) goes
+        // through.
+        if !walking {
+            self.camera.out_of_ground(|x, z| ground_at(doc, x, z));
+        }
 
         // ---- sculpting -------------------------------------------------------
         drop(section);
@@ -7314,6 +7366,12 @@ impl View3d {
             if self.fly != [0.0; 3] {
                 for (v, f) in self.camera.target.iter_mut().zip(self.fly) {
                     *v += f * dt;
+                }
+                // Down to the land or into a hill: over it, still looking the same way.
+                let under = self.camera.under(|x, z| ground_at(doc, x, z));
+                if under > 0.0 {
+                    self.camera.target[1] += under;
+                    self.fly[1] = self.fly[1].max(0.0);
                 }
                 self.look_goal = None;
                 ui.ctx().request_repaint();
@@ -8515,6 +8573,35 @@ mod tests {
         assert_eq!(halve(&level, 4), vec![5, 7, 13, 15]);
         assert_eq!(halve(&halve(&level, 4), 2), vec![15]);
         assert_eq!(halve(&[3], 1), vec![3]);
+    }
+
+    /// The orbiting camera stays over the land: turned under it, it turns
+    /// up just enough; with a hill behind it, until it is past the hill;
+    /// looking at a point deep in the ground, it looks straight down,
+    /// raised with it.
+    #[test]
+    fn the_orbit_camera_stays_over_the_land() {
+        // Flat land at 64, a hill 120 high from x 40 eastward.
+        let ground = |x: f64, _: f64| Some(if x >= 40.0 { 120.0 } else { 64.0 });
+        let over = Camera { target: [0.0, 64.0, 0.0], yaw: std::f32::consts::FRAC_PI_2, pitch: 0.5, distance: 30.0 };
+        let mut c = over;
+        c.out_of_ground(ground);
+        assert_eq!(c, over, "over the land, left as it is");
+        let mut c = Camera { pitch: -1.2, ..over };
+        c.out_of_ground(ground);
+        let spare = c.eye()[1] - 64.0 - c.near() as f64;
+        assert!(spare > -1e-9 && spare < 0.01, "the eyes {spare} blocks over the land and the near plane");
+        let mut c = Camera { target: [20.0, 64.0, 0.0], pitch: 0.1, ..over };
+        c.out_of_ground(ground);
+        let x = c.eye()[0];
+        assert!((39.9..40.0).contains(&x), "turned up until past the hill: the eyes at x {x}");
+        let mut c = Camera { target: [0.0, 0.0, 0.0], pitch: -0.3, ..over };
+        c.out_of_ground(ground);
+        assert_eq!(c.pitch, 1.55);
+        assert!(c.under(ground).abs() < 1e-6, "raised to the land: {}", c.under(ground));
+        let mut c = Camera { pitch: -1.2, ..over };
+        c.out_of_ground(|_, _| None);
+        assert_eq!(c.pitch, -1.2, "off the map, nothing to keep out of");
     }
 
     /// How long the whole of a real world takes to build, and what it costs

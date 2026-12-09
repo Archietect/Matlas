@@ -9,3 +9,7 @@ Exporting a map brought in from a Minecraft world no longer stops on "attempt to
 **Worlds of Minecraft 26.3 import whole**
 
 File ▸ Import Minecraft World no longer skips most of a world of Minecraft 26.3 as "damaged chunks": a section holding blocks with properties beside blocks without (glow lichen on stone, say) is read again. On a world of 26.3, 1067 chunks around the player came in instead of 16. The import's report now also says why the first damaged chunk, if any, could not be read.
+
+**The 3D view stays over the land**
+
+Turned, moved, wheeled or flown down against the land, the 3D views' camera no longer goes into the ground or under the sea, where it showed the caves through the rock and the sky through the ground: it stays over them, turned up just enough, and rises over a hill behind it. Walking in 3D Sculpt as a ghost still goes through the ground.

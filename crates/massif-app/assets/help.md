@@ -330,6 +330,7 @@ Levels lay rock over the ground or dig into it, each in its own layer that can b
 - Scroll flies toward the land under the cursor (down to a few blocks over it, whatever the size of the map) and goes back; `Alt` + scroll comes closer around the point the view turns about, `Shift` + scroll moves the view.
 - `W` `A` `S` `D` or the arrows fly over the map, `Q` and `E` go down and up (`Shift`: faster).
 - Double-click looks at the point under the cursor.
+- The view never goes into the ground or under the sea: turned, moved or flown down against the land, it stays over it, rising over a hill behind it. Walking in 3D Sculpt as a ghost still goes through.
 - A turn or a move let go while moving goes on a little and dies away; flying with the keys starts and stops softly; a double-click glides to the point.
 - While the view moves it is drawn at a lower resolution, sharp again the moment it stops.
 - Each 3D View area has its own mode (Terrain, Height, Slope, Biome, Relief, True Colour), water and camera: split one to see the map in two modes at once. Each area is remembered with the layout; a new one opens in Terrain.
