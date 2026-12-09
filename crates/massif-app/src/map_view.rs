@@ -535,16 +535,20 @@ impl MapView {
     /// and Auto biome, the terrains for Paint terrain and the Gradient
     /// brush.
     /// Whether the objects of the layers (trees, bushes, rocks) are drawn:
-    /// with the Decor tools and in True Colour; not in the views that colour
-    /// the land by what it is (Slope, Biome, Relief) nor with the tools
-    /// that shape or paint it, where they hide what is worked on; always
+    /// never in the views that read the shape of the ground (Height, Slope,
+    /// Relief: see [`MapMode::is_analysis`]); with the Decor tools and in
+    /// True Colour; not in the Biome view nor with the tools that shape or
+    /// paint the land, where they hide what is worked on; otherwise always
     /// when the map bar's Objects button is on.
     pub fn objects_shown(&self, tool: Tool) -> bool {
+        if self.mode.is_analysis() {
+            return false;
+        }
         let in_group = |name: &str| Tool::GROUPS.iter().any(|g| g.0 == name && g.2.contains(&tool));
         if self.objects || in_group("Decor") || self.mode == MapMode::TrueColour {
             return true;
         }
-        !(matches!(self.mode, MapMode::Slope | MapMode::Biome | MapMode::Relief) || in_group(tools::SCULPT_GROUP) || in_group("Paint"))
+        !(self.mode == MapMode::Biome || in_group(tools::SCULPT_GROUP) || in_group("Paint"))
     }
 
     fn view_for(tool: Tool) -> Option<MapMode> {

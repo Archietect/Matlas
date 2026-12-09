@@ -487,6 +487,14 @@ impl Default for MapStyle {
 }
 
 impl MapMode {
+    /// The views that read the shape of the ground (Height, Slope,
+    /// Relief): clean of what stands on it, the trees and objects of the
+    /// object layers and the structures, which the Terrain, Biome and True
+    /// Colour views show.
+    pub fn is_analysis(self) -> bool {
+        matches!(self, MapMode::Height | MapMode::Slope | MapMode::Relief)
+    }
+
     pub const ALL: [MapMode; 6] = [
         MapMode::Terrain,
         MapMode::Height,
@@ -1464,7 +1472,7 @@ fn build_chunk(key: ChunkKey, sources: &Sources, colorizer: &Colorizer) -> Color
 /// asked of the same grid as the export, from the columns the map knows.
 fn draw_objects(key: ChunkKey, sources: &Sources, colorizer: &Colorizer, pixels: &mut [Color32]) {
     let reg = colorizer.reg;
-    if key.lod > 2 || !colorizer.style.objects || !reg.object_layers.iter().any(|l| !l.removed && !l.hidden && !l.objects.is_empty()) {
+    if key.lod > 2 || !colorizer.style.objects || colorizer.style.mode.is_analysis() || !reg.object_layers.iter().any(|l| !l.removed && !l.hidden && !l.objects.is_empty()) {
         return;
     }
     let lod = key.lod as i64;
@@ -1646,7 +1654,7 @@ fn chunk_objects(key: ChunkKey, sources: &Sources, colorizer: &Colorizer) -> Vec
 /// paths; an Ancient City, under it, shows nothing), when a pixel is at
 /// most four blocks across.
 fn draw_structures(key: ChunkKey, sources: &Sources, colorizer: &Colorizer, pixels: &mut [Color32]) {
-    if key.lod > 2 || colorizer.structures.is_empty() || colorizer.style.mode == MapMode::Slope {
+    if key.lod > 2 || colorizer.structures.is_empty() || colorizer.style.mode.is_analysis() {
         return;
     }
     let lod = key.lod as i64;
@@ -3090,6 +3098,75 @@ mod tests {
             }
         }
         assert!(seen.0 > 1000 && seen.1 > 100, "objects drawn: {seen:?}");
+    }
+
+    /// The Height, Slope and Relief views are clean of what stands on the
+    /// ground: the trees of an object layer (a Forest node's, grown by
+    /// Apply) are drawn over the Terrain, Biome and True Colour views only.
+    /// With MASSIF_SNAPSHOT_DIR, renders the Slope view of a forest
+    /// (analysis-slope-after.png) and, for comparison, the same with the
+    /// trees laid over it as they were drawn before
+    /// (analysis-slope-before.png: the pixels the trees change in the
+    /// Terrain view, copied over).
+    #[test]
+    fn analysis_views_hide_the_objects() {
+        use massif_core::objects::{ObjectDef, ObjectLayerDef};
+        let mut w = generate(&GenParams { tiles_x: 4, tiles_z: 4, seed: 9, ..GenParams::default() });
+        let tree = w.registry.objects.len() as u32;
+        w.registry.objects.push(ObjectDef::new("tree", [5, 1, 5], vec!["minecraft:air".into(), "minecraft:oak_leaves".into()], vec![1; 25]));
+        let mut forest = ObjectLayerDef::new("Forest · Oak", &[tree], &w.registry);
+        (forest.soil_only, forest.density, forest.spacing) = (false, 0.8, 6);
+        let forest = w.registry.add_object_layer(forest);
+        let mut h = History::default();
+        h.begin("forest", 0);
+        {
+            let mut e = h.edit(&mut w, 0);
+            let brush = Brush { radius: 400.0, profile: Profile::Constant, strength: 1.0, ..Brush::default() };
+            ops::paint_objects(&mut e, &brush, 0.0, 0.0, forest, 1);
+        }
+        h.commit();
+        let dim = &w.dims[0];
+        let grids: HashMap<TilePos, GridEntry> = dim.ground().positions().map(|t| (t, GridEntry { grid: SurfaceGrid::build(dim, t).map(Arc::new), used: 0 })).collect();
+        let summaries = HashMap::new();
+        let sources = Sources { grids: &grids, summaries: &summaries };
+        let key = ChunkKey::of_tile(TilePos::new(0, 0), 0);
+        let image = |mode: MapMode, objects: bool| {
+            let colorizer = Colorizer::new(&w.registry, MapStyle { mode, objects, ..MapStyle::default() }, w.meta.sea_level as f32);
+            build_chunk(key, &sources, &colorizer)
+        };
+        let changed = |a: &ColorImage, b: &ColorImage| a.pixels.iter().zip(&b.pixels).filter(|(p, q)| p != q).count();
+        for mode in MapMode::ALL {
+            let n = changed(&image(mode, true), &image(mode, false));
+            if mode.is_analysis() {
+                assert_eq!(n, 0, "{mode:?} draws the trees");
+            } else if mode != MapMode::TrueColour {
+                assert!(n > 100, "{mode:?} draws no trees: {n}");
+            }
+        }
+        // Neither the map bar's Objects button nor a Decor tool brings them
+        // back there.
+        for mode in MapMode::ALL {
+            let mut view = crate::map_view::MapView::default();
+            (view.mode, view.objects) = (mode, true);
+            assert_eq!(view.objects_shown(crate::tools::Tool::Objects), !mode.is_analysis(), "{mode:?}");
+        }
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
+            let save = |img: &ColorImage, name: &str| {
+                let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+                image::RgbaImage::from_raw(img.size[0] as u32, img.size[1] as u32, rgba).unwrap().save(dir.join(format!("analysis-{name}.png"))).unwrap();
+            };
+            let (with, without) = (image(MapMode::Terrain, true), image(MapMode::Terrain, false));
+            let after = image(MapMode::Slope, true);
+            let mut before = after.clone();
+            for (k, p) in before.pixels.iter_mut().enumerate() {
+                if with.pixels[k] != without.pixels[k] {
+                    *p = with.pixels[k];
+                }
+            }
+            save(&before, "slope-before");
+            save(&after, "slope-after");
+            save(&with, "terrain");
+        }
     }
 
     /// A brush held in place redraws every part of the map under it, not
