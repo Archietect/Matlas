@@ -16,4 +16,4 @@ Turned, moved, wheeled or flown down against the land, the 3D views' camera no l
 
 **Bedrock under the map in the 3D view**
 
-Seen from under the map, the 3D views show the bottom of the world as bedrock, as the export lays it, where they showed the grass and sand of the tops through the ground, and the caves through holes under the columns that hold some.
+Seen from under the map, the 3D views show the bottom of the world as bedrock, as the export lays it, where they showed the grass and sand of the tops through the ground, and the caves through holes under the columns that hold some. While the view moves, the bottom and the sides no longer show the sky along the outlines of the caves, and in 3D Sculpt a ghost looking up from the ground no longer sees the grass's top from under it.

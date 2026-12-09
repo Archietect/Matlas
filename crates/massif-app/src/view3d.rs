@@ -2254,7 +2254,10 @@ fn come_out(o: vec3<f32>, d: vec3<f32>, t_in: f32, t_out: f32) -> vec2<f32> {
         let a = max(t, min(ta, tz));
         let b = min(t_exit, max(ta, tz));
         if (a < b) {
-            return vec2<f32>(a, axis);
+            // Halfway through that air, clear of the top it came out by:
+            // from right on it, the walk took it for that top (seen from
+            // under it, grass).
+            return vec2<f32>(0.5 * (a + b), axis);
         }
         if (t_exit >= t_out) {
             break;
@@ -2461,16 +2464,16 @@ fn game_column(cell: vec2<i32>, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t:
     return game_marks(c, world, n, t);
 }
 
-/// The bottom of the world under a traced column, seen from under the map
-/// at `world`, `t` blocks away: bedrock, as the export lays it there (the
+/// A face of the map's box at `world`, turned `n`, `t` blocks away, of
+/// colour `flat0` (sRGB) and material `mat`: the bottom of the world or the
+/// map's side where the ray comes in through a column's blocks (the
 /// neutral grey of the map's sides where the view colours its columns).
-fn world_floor(world: vec3<f32>, t: f32, view_d: vec3<f32>) -> vec3<f32> {
-    let n = vec3<f32>(0.0, -1.0, 0.0);
-    var flat = terrain.bedrock.rgb;
+fn box_face(world: vec3<f32>, n: vec3<f32>, t: f32, view_d: vec3<f32>, flat0: vec3<f32>, mat: u32) -> vec3<f32> {
+    var flat = flat0;
     if (terrain.stone.w > 1.5) {
         flat = SIDE_GREY;
     }
-    let layer = face_layer(u32(terrain.bedrock.w), n, world.y);
+    let layer = face_layer(mat, n, world.y);
     if (layer == 0u || terrain.stone.w > 1.5) {
         if (GAME_LOOK) {
             return game_light(to_linear(flat), n, 1.0, t);
@@ -2517,15 +2520,39 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
             axis = 1;
         }
     }
-    if (axis == 2 && t0 > 0.0 && d.y > 0.0) {
-        // Up into the bottom of the world from under the map: bedrock under
-        // a traced column, not its top seen through the ground (the meshes
-        // draw it under theirs).
-        let q = o + d * t0;
-        if ((column(vec2<i32>(floor(q.xz))) & 0xfffu) != 0u) {
-            let world = vec3<f32>(q.x * stride + terrain.origin.x, terrain.origin.z, q.z * stride + terrain.origin.y);
+    if (t0 > 0.0 && (axis != 2 || d.y > 0.0)) {
+        // Into the map from outside, through a column's blocks: up into the
+        // bottom of the world (bedrock under any column resting on it, not
+        // its top seen through the ground), or into a side under a meshed
+        // column's lowest air. The meshes draw these faces too, sample by
+        // sample: drawn here as well, a pixel the tracer sees once (while
+        // the view moves) shows no sky along their edges.
+        var q = o + d * t0;
+        var inside = q.xz;
+        var n = vec3<f32>(0.0, -1.0, 0.0);
+        if (axis == 0) {
+            inside.x += select(-0.5, 0.5, d.x > 0.0);
+            n = vec3<f32>(select(1.0, -1.0, d.x > 0.0), 0.0, 0.0);
+        } else if (axis == 1) {
+            inside.y += select(-0.5, 0.5, d.z > 0.0);
+            n = vec3<f32>(0.0, 0.0, select(1.0, -1.0, d.z > 0.0));
+        } else {
+            q.y = terrain.origin.z;
+        }
+        let col = column(vec2<i32>(floor(inside)));
+        // The top of its lowest span (packed for a meshed column; a traced
+        // one is all blocks up to its top, which the walk draws).
+        let lowest = terrain.origin.z + f32((col >> 12u) & 0x3ffu);
+        let traced = (col & 0xfffu) != 0u;
+        if ((axis == 2 && (traced || lowest > q.y)) || (axis != 2 && !traced && lowest > q.y)) {
+            let world = vec3<f32>(q.x * stride + terrain.origin.x, q.y, q.z * stride + terrain.origin.y);
             haze_xz = world.xz;
-            out.color = vec4<f32>(world_floor(world, t0, view_d), 1.0);
+            if (axis == 2) {
+                out.color = vec4<f32>(box_face(world, n, t0, view_d, terrain.bedrock.rgb, u32(terrain.bedrock.w)), 1.0);
+            } else {
+                let rock = select(terrain.stone.rgb, terrain.deepslate.rgb, q.y < 0.0);
+                out.color = vec4<f32>(box_face(world, n, t0, view_d, rock, ROCK), 1.0);
+            }
             let clip = g.view_proj * vec4<f32>(world, 1.0);
             out.depth = clamp(clip.z / clip.w, 0.0, 1.0);
             return out;
@@ -8876,6 +8903,19 @@ mod tests {
             assert!((half[0] - half[1]).abs() < 12.0 && (half[1] - half[2]).abs() < 12.0 && half[0] < 160.0, "bedrock, grey: {half:?}");
         }
         assert!((0..3).all(|k| (a[k] - b[k]).abs() < 8.0), "the same bedrock under grass and sand: {a:?} {b:?}");
+
+        // A ghost's eyes in the ground under the grass, looking up: seen
+        // through, the sky over it; never the grass's top from under it.
+        let ghost = Camera { target: [-60.0, 40.0, 0.0], yaw: 0.4, pitch: -1.3, distance: 12.0 };
+        let mut globals = ghost.globals((0, 0), 1.0, 256.0, Sky::flat(sky), 400);
+        globals.cam_f[3] = 1.0;
+        renderer.render(&globals, (0, 0), &tiles, w.dims[0].min_y, substrate(&w), [8192, 8192]);
+        let (width, height, rgba) = renderer.read_image().unwrap();
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR") {
+            image::save_buffer(std::path::Path::new(&dir).join("trace-ghost.png"), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+        }
+        let green = rgba.as_chunks::<4>().0.iter().filter(|p| p[1] as i32 > p[0] as i32 + 12 && p[1] as i32 > p[2] as i32 + 12).count();
+        assert_eq!(green, 0, "the grass's top seen from under it");
     }
 
     /// Render the island world offscreen: the tracer and the meshed island
@@ -8918,6 +8958,39 @@ mod tests {
         assert!(share > 0.3, "terrain covers only {:.0}% of the frame", share * 100.0);
         assert!(colours.len() > 200, "{} colours", colours.len());
         assert!(renderer.bytes() > 0);
+    }
+
+    /// Under the cave, looking up, a ray a pixel (as while the view moves):
+    /// the bottom of the world is whole, no sky along the edges of the
+    /// meshed columns over it. Needs a GPU; skipped without one.
+    #[test]
+    fn the_bottom_of_the_world_is_whole_while_moving() {
+        let Some((device, queue)) = gpu() else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let w = world();
+        let mut renderer = Renderer3d::new(&device, &queue);
+        set_fine(&mut renderer, false);
+        let tiles = load(&mut renderer, &w, STYLE);
+        renderer.ensure_target([400, 400]);
+        let camera = Camera { target: [-80.0, w.dims[0].min_y as f64, 60.0], yaw: 0.3, pitch: -1.2, distance: 90.0 };
+        let origin = (-80, 60);
+        let sky = [255u8, 0, 255];
+        let globals = camera.globals(origin, 1.0, 512.0, Sky::flat(sky), 400);
+        renderer.render(&globals, origin, &tiles, w.dims[0].min_y, substrate(&w), [8192, 8192]);
+        let (width, height, rgba) = renderer.read_image().unwrap();
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR") {
+            image::save_buffer(std::path::Path::new(&dir).join("bottom-moving.png"), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+        }
+        // Bedrock all over, the same dark grey give or take its texture:
+        // no pixel of what lies past it (the sky, the cave, its walls).
+        let px = rgba.as_chunks::<4>().0;
+        let mut greys: Vec<i32> = px.iter().map(|p| p[0] as i32 + p[1] as i32 + p[2] as i32).collect();
+        greys.sort_unstable();
+        let mid = greys[greys.len() / 2];
+        let leaks = px.iter().filter(|p| (p[0] as i32 + p[1] as i32 + p[2] as i32 - mid).abs() > 45 || (p[0] as i32 + p[2] as i32) / 2 - p[1] as i32 > 20).count();
+        assert_eq!(leaks, 0, "what lies past the bottom of the world shows through it");
     }
 
     /// The sea of an island map in the 3D view, from above and into the sun
