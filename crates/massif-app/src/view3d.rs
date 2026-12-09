@@ -2451,7 +2451,7 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
     var out: TraceFrag;
     if (t1 <= t0 || terrain.origin.w <= terrain.origin.z) {
         out.color = vec4<f32>(background(view_d), 1.0);
-        out.depth = 1.0;
+        out.depth = 0.0;
         return out;
     }
     var axis = 2;
@@ -2470,7 +2470,7 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
         let out_at = come_out(o, d, t0, t1);
         if (out_at.x < 0.0) {
             out.color = vec4<f32>(background(view_d) * 0.25, 1.0);
-            out.depth = 1.0;
+            out.depth = 0.0;
             return out;
         }
         start = out_at.x;
@@ -2479,7 +2479,7 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
     let hit = trace(o, d, start, t1, axis, g.cam_k.z / stride);
     if (!hit.found) {
         out.color = vec4<f32>(background(view_d), 1.0);
-        out.depth = 1.0;
+        out.depth = 0.0;
         return out;
     }
     let p = o + d * hit.t;
@@ -2490,7 +2490,7 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
     let off_map = hit.normal.y < 0.5 && column(vec2<i32>(floor(p.xz + vec2<f32>(hit.normal.x, hit.normal.z) * 0.5))) == 0u;
     if (off_map && g.cam_s.w > 1.5) {
         out.color = vec4<f32>(background(view_d), 1.0);
-        out.depth = 1.0;
+        out.depth = 0.0;
         return out;
     }
     if (off_map && g.cam_s.w > 0.5) {
@@ -2695,7 +2695,7 @@ fn contact_shadow(p: vec3<f32>, dist: f32, jitter: f32) -> f32 {
         }
         let qi = vec2<i32>(sc.xy);
         let z = depth_at(qi);
-        if (z >= 1.0) {
+        if (z <= 0.0) {
             continue;
         }
         let behind = ahead(q) - ahead(world_at(qi, z));
@@ -2728,7 +2728,7 @@ fn occlusion(p: vec3<f32>, n: vec3<f32>, dist: f32, jitter: f32) -> f32 {
         }
         let qi = vec2<i32>(sc.xy);
         let z = depth_at(qi);
-        if (z >= 1.0) {
+        if (z <= 0.0) {
             continue;
         }
         let behind = ahead(q) - ahead(world_at(qi, z));
@@ -2750,7 +2750,7 @@ fn fs_post(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let ip = vec2<i32>(pos.xy);
     let c = textureLoad(scene, ip, 0).rgb;
     let z = depth_at(ip);
-    if (z >= 1.0) {
+    if (z <= 0.0) {
         return vec4<f32>(grade(c), 1.0);
     }
     let pc = world_at(ip, z);
@@ -3243,8 +3243,8 @@ impl Renderer3d {
                 cache: None,
             })
         };
-        let opaque_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d opaque", wgpu::BlendState::REPLACE, true, wgpu::CompareFunction::Less, Some(wgpu::Face::Back), m));
-        let water_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Less, None, m));
+        let opaque_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d opaque", wgpu::BlendState::REPLACE, true, wgpu::CompareFunction::Greater, Some(wgpu::Face::Back), m));
+        let water_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Greater, None, m));
         let xray_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d x-ray", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Always, None, m));
         let trace = |trace_shader: &wgpu::ShaderModule, compare: wgpu::CompareFunction| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("massif 3d tracer"),
@@ -3277,8 +3277,8 @@ impl Renderer3d {
         });
         let trace_pipeline = trace_shaders.each_ref().map(|m| trace(m, wgpu::CompareFunction::Always));
         let trace_fine_pipeline = fine_shaders.as_ref().map(|f| f.each_ref().map(|m| trace(m, wgpu::CompareFunction::Always)));
-        let trace_near_pipeline = trace_shaders.each_ref().map(|m| trace(m, wgpu::CompareFunction::Less));
-        let trace_fine_near_pipeline = fine_shaders.as_ref().map(|f| f.each_ref().map(|m| trace(m, wgpu::CompareFunction::Less)));
+        let trace_near_pipeline = trace_shaders.each_ref().map(|m| trace(m, wgpu::CompareFunction::Greater));
+        let trace_fine_near_pipeline = fine_shaders.as_ref().map(|f| f.each_ref().map(|m| trace(m, wgpu::CompareFunction::Greater)));
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("massif 3d shaders"),
             entries: &[
@@ -4274,7 +4274,7 @@ impl Renderer3d {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &target.depth,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
+                        load: wgpu::LoadOp::Clear(0.0),
                         store: if post { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard },
                     }),
                     stencil_ops: None,
@@ -4573,15 +4573,20 @@ impl Camera {
     }
 }
 
-/// Right-handed perspective projection with a 0..1 depth range (wgpu).
+/// Right-handed perspective projection with a reversed 0..1 depth range
+/// (wgpu): 1 at `near`, 0 at `far`. With a float depth buffer, reversed,
+/// depth keeps its precision far off: a whole map seen from 30,000 blocks
+/// away still tells water from the ground a tenth of a block under it,
+/// where the usual range ran out at about ten blocks and the shores
+/// flickered between the two.
 fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
     let f = 1.0 / (fov_y * 0.5).tan();
-    let r = far / (near - far);
+    let r = near / (far - near);
     Mat4::from_cols(
         Vec4::new(f / aspect, 0.0, 0.0, 0.0),
         Vec4::new(0.0, f, 0.0, 0.0),
         Vec4::new(0.0, 0.0, r, -1.0),
-        Vec4::new(0.0, 0.0, r * near, 0.0),
+        Vec4::new(0.0, 0.0, far * r, 0.0),
     )
 }
 
@@ -7861,6 +7866,25 @@ fn density_legend(painter: &egui::Painter, at: egui::Pos2) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Depth stays precise far off (Jack's shores, a whole map seen from
+    /// high up, flickered between the water and the shallow ground under
+    /// it): at 30,000 blocks, with the view's nearest near plane, a tenth of
+    /// a block apart still makes two depths in the float buffer; the near
+    /// plane is depth 1, the far one 0.
+    #[test]
+    fn depth_tells_water_from_ground_far_off() {
+        let (near, far) = (8.0f32, 80_000.0f32);
+        let proj = perspective(0.8, 1.6, near, far);
+        let depth = |d: f32| {
+            let c = proj * Vec4::new(0.0, 0.0, -d, 1.0);
+            c.z / c.w
+        };
+        assert!((depth(near) - 1.0).abs() < 1e-6 && depth(far).abs() < 1e-6, "{} {}", depth(near), depth(far));
+        for d in [3_000.0f32, 9_000.0, 30_000.0] {
+            assert!(depth(d) > depth(d + 0.1), "{d}: {} vs {}", depth(d), depth(d + 0.1));
+        }
+    }
     use massif_core::generate::{GenParams, Landform, generate};
     use massif_core::history::History;
     use massif_core::level::LevelKind;
