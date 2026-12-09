@@ -83,6 +83,7 @@ pub mod thumbnail;
 pub mod treegen;
 pub mod treepack;
 pub mod tile;
+pub mod undergrowth;
 pub mod vegetation;
 pub mod versions;
 pub mod voxel;

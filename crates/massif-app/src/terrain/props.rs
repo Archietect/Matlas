@@ -1150,6 +1150,23 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                     set(p, id, q, &Value::Text(picked));
                 }
             }
+            (ParamKind::Text { .. }, Value::Text(s)) if q.picker == massif_terrain::registry::Picker::Plants => {
+                let mut picked = None;
+                let shown = if s.trim().is_empty() { tr!("None").to_string() } else { crate::i18n::tr_name(s).to_string() };
+                widgets::combo(format!("plants {id}.{}", q.name)).selected_text(shown).width(width).height(360.0).show_ui(ui, |ui| {
+                    if ui.selectable_label(s.trim().is_empty(), tr!("None")).clicked() {
+                        picked = Some(String::new());
+                    }
+                    for name in massif_core::populate::floor_plants() {
+                        if ui.selectable_label(s == name, crate::i18n::tr_name(name)).clicked() {
+                            picked = Some(name.to_owned());
+                        }
+                    }
+                });
+                if let Some(v) = picked.filter(|v| v != s) {
+                    set(p, id, q, &Value::Text(v));
+                }
+            }
             (ParamKind::Text { .. }, Value::Text(s)) => {
                 let mut s = s.clone();
                 if ui.add(egui::TextEdit::singleline(&mut s).desired_width(width)).changed() {

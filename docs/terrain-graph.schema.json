@@ -17509,7 +17509,7 @@
     },
     "points.forest": {
       "additionalProperties": false,
-      "description": "Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns, for the ground cover or the understory. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
+      "description": "Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
       "properties": {
         "bypass": {
           "description": "Left out of the graph: what it feeds takes its first input instead.",
@@ -17594,6 +17594,20 @@
               "title": "Biomes 4",
               "type": "string",
               "x-section": "detail"
+            },
+            "bushes": {
+              "default": 0.2,
+              "description": "How many bushes stand under the trees, as the Bushes species' sub-canopy layer.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Bushes",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
             },
             "cold.1": {
               "default": 4.0,
@@ -17699,6 +17713,111 @@
               "maximum": 1.0,
               "minimum": 0.0,
               "title": "Driest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor.1": {
+              "default": "Tall grass",
+              "description": "A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none.",
+              "title": "Plant 1",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "floor.2": {
+              "default": "Ferns",
+              "description": "A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none.",
+              "title": "Plant 2",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "floor.3": {
+              "default": "Flowers",
+              "description": "A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none.",
+              "title": "Plant 3",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "floor_share.1": {
+              "default": 1.0,
+              "description": "How much of the floor grows this plant, against the others.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Amount 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_share.2": {
+              "default": 0.6,
+              "description": "How much of the floor grows this plant, against the others.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Amount 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_share.3": {
+              "default": 0.3,
+              "description": "How much of the floor grows this plant, against the others.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Amount 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_wet.1": {
+              "default": 0.5,
+              "description": "The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Humidity 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_wet.2": {
+              "default": 0.8,
+              "description": "The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Humidity 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_wet.3": {
+              "default": 0.35,
+              "description": "The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Humidity 3",
               "type": "number",
               "x-section": "detail",
               "x-soft": [
@@ -17910,6 +18029,20 @@
               "title": "Species 4",
               "type": "string",
               "x-section": "shape"
+            },
+            "undergrowth": {
+              "default": 0.5,
+              "description": "How much of the floor of a dense wood grows small plants (tall grass, ferns, flowers), thinning out where the trees stand apart; 0 for a bare floor. Apply lays them as ground covers around the trees.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Plants",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
             },
             "variants": {
               "default": 12,

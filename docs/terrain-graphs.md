@@ -422,7 +422,8 @@ grows them as blocks.
   meet. Each tree's size varies by up to **Size variation**, and it is
   turned at random.
 - **Outputs.** **Trees** are the trunks (points: the species' name as
-  their kind, their size as their scale, their turn); **Coverage** is 1
+  their kind, their size as their scale, their turn, and the
+  temperature and humidity where they stand); **Coverage** is 1
   under their crowns, for a ground cover or an understory.
 - **Apply.** Connected to the Map Output's **Forest**, the trees are
   grown as their species says: **Variants** trees of each species
@@ -435,6 +436,22 @@ grows them as blocks.
   past the top of the world. A re-Apply replaces the trees the graph
   stood (over a graph area, those inside it). Everything is
   deterministic: the same graph exports byte for byte the same.
+- **Floor.** Apply also lays the forest's floor around the trunks it
+  stood: up to three plants, **Plant 1** to **3** (Tall grass, Ferns and Flowers at
+  first; any of Populate's ground covers or plant presets, picked from a
+  list), as ground covers of those names, and bushes, as the tree pack's
+  Bushes sub-canopy layer. Each trunk reaches as far as its crown and a
+  few blocks more; where two trees' reaches meet the floor is full, under
+  a lone tree it is a ring. **Plants** is how much of a dense wood's floor
+  grows plants, **Bushes** how many bushes stand under them (0 for none
+  of either). The plants grow in patches a few blocks wide, each patch
+  one plant, picked by its **Amount** and by how near the humidity where
+  the trees stand comes to its **Humidity** (ferns where it is wet,
+  flowers where it is dry); a wetter climate grows a fuller floor, a
+  frozen one little. Nothing grows in water, under the sea level or on
+  ground steeper than Max slope. A re-Apply takes off the floor's plants
+  and bushes over the part written and lays them again; the same forest
+  over the same ground lays the same floor.
 
 The example `m5-forest` feeds the Forest from `m5-climate`'s Biomes:
 oaks, spruces and birches by the climate.

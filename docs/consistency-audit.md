@@ -66,6 +66,13 @@ different trees, and nothing lets a tool built on one use the other.
 5. The Forest node's Coverage says "for the ground cover or the
    understory", but nothing turns it into one.
 
+Since the third step of 1.5.1, the Forest node lays its own floor on
+Apply (tall grass, ferns, flowers as Populate's covers by name, and the
+tree pack's Bushes as a sub-canopy layer: `massif-core/src/undergrowth.rs`),
+so a graph can grow plants under its trees. The Map Output's Ground cover,
+Objects and Understory inputs are still not written: a later pass can
+lay them through the same covers.
+
 ## 2. Decision for 1.5.1: species
 
 One catalogue of **species** (`massif-core/src/species.rs`) is the source

@@ -3113,7 +3113,7 @@ Outputs:
 
 ### Forest — `points.forest`
 
-Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns, for the ground cover or the understory. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.
+Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.
 
 It makes geometry over the whole terrain at once, reading reliefs and masks at the simulations' resolution.
 
@@ -3173,6 +3173,17 @@ Outputs:
 | `dry.4` | number | 0 | 0 to 1 | The driest it grows at, when a humidity is given. |
 | `wet.4` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
 | `biomes.4` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+| `undergrowth` | number | 0.5 | 0 to 1 | How much of the floor of a dense wood grows small plants (tall grass, ferns, flowers), thinning out where the trees stand apart; 0 for a bare floor. Apply lays them as ground covers around the trees. |
+| `bushes` | number | 0.2 | 0 to 1 | How many bushes stand under the trees, as the Bushes species' sub-canopy layer. |
+| `floor.1` | text | `Tall grass` |  | A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none. |
+| `floor_share.1` | number | 1 | 0 to 1 | How much of the floor grows this plant, against the others. |
+| `floor_wet.1` | number | 0.5 | 0 to 1 | The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry. |
+| `floor.2` | text | `Ferns` |  | A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none. |
+| `floor_share.2` | number | 0.6 | 0 to 1 | How much of the floor grows this plant, against the others. |
+| `floor_wet.2` | number | 0.8 | 0 to 1 | The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry. |
+| `floor.3` | text | `Flowers` |  | A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none. |
+| `floor_share.3` | number | 0.3 | 0 to 1 | How much of the floor grows this plant, against the others. |
+| `floor_wet.3` | number | 0.35 | 0 to 1 | The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry. |
 
 ```json
 {

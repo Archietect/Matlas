@@ -552,6 +552,30 @@ fn mix_color(kinds: &[(TreeKind, u16)]) -> [u8; 3] {
     std::array::from_fn(|c| (kinds.iter().map(|k| k.0.color()[c] as u32 * k.1 as u32).sum::<u32>() / total) as u8)
 }
 
+/// The plants a forest's floor may grow, by name: Populate's ground covers
+/// of dry land, then the plant presets it does not lay.
+pub fn floor_plants() -> Vec<&'static str> {
+    let wet_or_bare = ["Snow", "Seagrass", "Seagrass and kelp", "Sugar cane", "Cacti", "Grass"];
+    let mut out: Vec<&str> = COVERS.iter().copied().filter(|c| !wet_or_bare.contains(c)).collect();
+    for p in crate::packs::PLANT_PRESETS {
+        if !out.contains(&p.name) && !wet_or_bare.contains(&p.name) {
+            out.push(p.name);
+        }
+    }
+    out
+}
+
+/// The cover named `name` in `reg`, added as Populate adds it if the map
+/// has none; none if no cover nor preset has that name.
+pub fn cover_named(name: &str, reg: &mut Registry) -> Option<u16> {
+    let name = name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    let known = reg.cover_by_name(name).is_some() || COVERS.contains(&name) || crate::registry::vanilla_covers().iter().any(|c| c.name == name) || crate::packs::PLANT_PRESETS.iter().any(|p| p.name == name);
+    known.then(|| install_cover(name, reg))
+}
+
 /// The cover named `name` in `reg`: the map's, a new map's own, or a plant
 /// preset's, added if it has none.
 fn install_cover(name: &str, reg: &mut Registry) -> u16 {

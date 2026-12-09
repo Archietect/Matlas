@@ -862,9 +862,15 @@ fn render_editor(dir: &std::path::Path, name: &str, theme: egui::Theme, ppp: f32
 /// [`render_editor`], `last` done once the previews are made.
 #[allow(clippy::too_many_arguments)]
 fn render_editor_then(dir: &std::path::Path, name: &str, theme: egui::Theme, ppp: f32, engine: Arc<Engine>, graph: Graph, prepare: impl FnOnce(&mut super::TerrainPanel), last: impl FnOnce(&mut super::TerrainPanel)) {
+    render_editor_sized(dir, name, theme, ppp, engine, graph, egui::vec2(1600.0, 1000.0), prepare, last);
+}
+
+/// [`render_editor_then`] in a window of `size`.
+#[allow(clippy::too_many_arguments)]
+fn render_editor_sized(dir: &std::path::Path, name: &str, theme: egui::Theme, ppp: f32, engine: Arc<Engine>, graph: Graph, size: egui::Vec2, prepare: impl FnOnce(&mut super::TerrainPanel), last: impl FnOnce(&mut super::TerrainPanel)) {
     let mut panel = super::TerrainPanel::with_graph(engine, graph);
     prepare(&mut panel);
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+    let mut h = egui_kittest::Harness::builder().with_size(size).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
         move |ui, p: &mut super::TerrainPanel| {
             if ui.ctx().cumulative_pass_nr() == 0 {
                 crate::theme::install(ui.ctx());
@@ -4368,6 +4374,9 @@ fn apply_stands_a_forest() {
     let objects_before = doc.world.registry.objects.len();
     let done = apply_to(&mut doc, &graph, None);
     let trees = standing_trees(&doc);
+    // The floor's bushes: the tree pack's, installed once.
+    let bushes = doc.world.registry.objects.iter().filter(|o| o.origin.as_ref().is_some_and(|g| g.species == "bushes")).count();
+    assert!(bushes > 0, "the floor's bushes");
     eprintln!("{} trees stood of {} ({:.2} s growing and standing them)", trees.len(), done.trees, done.timings.forest);
     assert!(done.trees > 500 && done.trees == doc.dimension().forest.len(), "{} trees", done.trees);
     assert!(trees.len() * 10 >= done.trees * 9, "{} of {} stand", trees.len(), done.trees);
@@ -4375,7 +4384,7 @@ fn apply_stands_a_forest() {
     let reg = &doc.world.registry;
     let layers: Vec<&str> = reg.object_layers.iter().filter(|l| l.name.starts_with("Forest · ")).map(|l| l.name.as_str()).collect();
     assert_eq!(layers, ["Forest · Oak", "Forest · Birch"]);
-    assert_eq!(reg.objects.len(), objects_before + 16, "eight variants a species");
+    assert_eq!(reg.objects.len(), objects_before + 16 + bushes, "eight variants a species");
     assert!(trees.iter().any(|t| t.4 != 0) && trees.iter().any(|t| t.5), "turned and mirrored");
     // The same again, on another map: the same trees, the same objects.
     let mut again = fresh();
@@ -4384,7 +4393,7 @@ fn apply_stands_a_forest() {
     assert_eq!(again.world.registry.objects, doc.world.registry.objects);
     // Applied again over itself: the layers are made again, not added.
     apply_to(&mut doc, &graph, None);
-    assert_eq!(doc.world.registry.objects.len(), objects_before + 16);
+    assert_eq!(doc.world.registry.objects.len(), objects_before + 16 + bushes);
     assert_eq!(standing_trees(&doc), trees);
     // Undone: the trees go with the step.
     doc.undo();
@@ -4434,6 +4443,71 @@ fn a_forest_grows_the_maps_species() {
     let after: Vec<Vec<u16>> = reg.objects.iter().filter(|o| o.origin.as_ref().is_some_and(|g| g.species == "my_fir")).map(|o| o.blocks.clone()).collect();
     assert!(firs.iter().zip(&after).all(|(a, b)| a != b));
     assert!(find(&reg.species, "My fir").is_some());
+}
+
+/// A Forest applied lays its floor around its trees: tall grass, ferns and
+/// flowers as Populate's covers, bushes under them, the same each time;
+/// with Undergrowth and Bushes at 0, none.
+#[test]
+fn a_forest_lays_its_floor() {
+    let floor = |graph: &str| {
+        let mut doc = crate::doc::Document::new(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Flat, ..Default::default() }), None, 1);
+        apply_to(&mut doc, &Graph::from_json(graph).unwrap(), None);
+        let reg = &doc.world.registry;
+        let mut count: std::collections::BTreeMap<String, usize> = Default::default();
+        let g = doc.dimension().ground();
+        for p in g.positions() {
+            let t = g.view(p).unwrap();
+            for k in 0..(massif_core::coords::TILE_SIZE * massif_core::coords::TILE_SIZE) as usize {
+                let c = t.cover.get(k);
+                if c != 0 {
+                    *count.entry(reg.covers[c as usize - 1].name.clone()).or_default() += 1;
+                }
+                let u = t.understory.get(k);
+                if u != 0 {
+                    *count.entry(reg.object_layers[u as usize - 1].name.clone()).or_default() += 1;
+                }
+            }
+        }
+        count
+    };
+    let a = floor(FOREST_GRAPH);
+    for name in ["Tall grass", "Ferns", "Flowers", "Bushes"] {
+        assert!(a.get(name).is_some_and(|&n| n > 50), "{name}: {a:?}");
+    }
+    assert_eq!(a, floor(FOREST_GRAPH));
+    let bare = floor(&FOREST_GRAPH.replace(r#""species.2": "birch""#, r#""species.2": "birch", "undergrowth": 0.0, "bushes": 0.0"#));
+    assert!(bare.is_empty(), "{bare:?}");
+}
+
+/// The Forest node's settings (its floor among them), Populate's species
+/// of trees, and a map with a forest and its floor saved as
+/// forest-floor.massif (for `saved_maps_seen_close_in_3d`), to
+/// MASSIF_SNAPSHOT_DIR.
+#[test]
+fn forest_floor_renders() {
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    if let Some(gpu) = Gpu::headless() {
+        let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+        render_editor_sized(&dir, "forest-node", egui::Theme::Dark, 1.0, engine, Graph::from_json(FOREST_GRAPH).unwrap(), egui::vec2(1600.0, 1900.0), |p| {
+            p.selected = vec!["forest".into()];
+        }, |_| {});
+    }
+    let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 2, tiles_z: 2, ..Default::default() });
+    let settings = massif_core::populate::Settings::default();
+    let mut form = crate::populate_ui::PopulateForm::new(world.dims[0].clone(), world.registry.clone(), Default::default(), 62, Some(settings));
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(760.0, 900.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+        crate::theme::install(ui.ctx());
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            form.ui(ui, &crate::populate_ui::Villages::Ready);
+        });
+    });
+    h.run_steps(4);
+    h.render().unwrap().save(dir.join("forest-populate-trees.png")).unwrap();
+    let mut doc = crate::doc::Document::new(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Flat, ..Default::default() }), None, 1);
+    apply_to(&mut doc, &Graph::from_json(&FOREST_GRAPH.replace(r#""spacing": 9"#, r#""spacing": 12"#)).unwrap(), None);
+    massif_format::save(&doc.world.snapshot(), &dir.join("forest-floor.massif")).unwrap();
 }
 
 /// The example m5-forest applied over a map of 4,096 blocks, timed, with

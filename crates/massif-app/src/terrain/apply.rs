@@ -750,17 +750,78 @@ impl Applying {
             None => forest = Default::default(),
         }
         let mut count = 0;
-        if let Some((reg, mut trees)) = made {
+        let mut floor = None;
+        if let Some((mut reg, mut trees)) = made {
             if let Some(c) = &self.clip {
                 trees.retain(|t| c.weights.get(t.x, t.z) >= 0.5);
             }
             count = trees.len();
             forest.extend(massif_core::forest::Forest::new(trees));
+            if let Some(p) = &points {
+                floor = forest_floor(&self.compiled, p, &mut reg, doc.world.meta.seed as u64, doc.world.meta.sea_level);
+            }
             doc.history.set_settings(&mut doc.world, None, Some(reg));
         }
-        doc.history.edit(&mut doc.world, 0).set_forest(forest);
+        let edit = &mut doc.history.edit(&mut doc.world, 0);
+        edit.set_forest(forest);
+        // The forest's floor, around the trunks kept.
+        if let Some((mut trunks, floor, ours, bushes)) = floor {
+            let clip = self.clip.as_ref().map(|c| c.weights.clone());
+            if let Some(w) = &clip {
+                trunks.retain(|t| w.get(t.x as i32, t.z as i32) >= 0.5);
+            }
+            let inside = move |x: i32, z: i32| clip.as_ref().is_none_or(|w| w.get(x, z) >= 0.5);
+            massif_core::undergrowth::lay(edit, &trunks, &floor, &inside, &ours, &bushes);
+        }
         count
     }
+}
+
+/// A forest's floor: its trunks, the floor, the covers and the sub-canopy
+/// layers a floor laid before may have left.
+pub type ForestFloor = (Vec<massif_core::undergrowth::Trunk>, massif_core::undergrowth::Floor, Vec<u16>, Vec<u16>);
+
+/// The floor of the Forest feeding the Map Output, around the trunks of
+/// `points`: each trunk with the reach of its species' crown and the
+/// climate it stands in, the floor's plants installed in `reg` as covers,
+/// its bushes as a sub-canopy layer, and the covers and layers a floor
+/// laid before may have left (to take off first). None when the Forest
+/// grows no floor.
+pub fn forest_floor(c: &Compiled, points: &Points, reg: &mut massif_core::registry::Registry, seed: u64, sea_level: i32) -> Option<ForestFloor> {
+    use massif_core::undergrowth::{Floor, Plant, Trunk};
+    let node = c.output("forest").map(|o| massif_terrain::engine::resolve(c, o).0).map(|n| &c.nodes[n]).filter(|n| n.spec.id == "points.forest")?;
+    let p = &node.params;
+    let (density, bushes) = (p.f("undergrowth").clamp(0.0, 1.0), p.f("bushes").clamp(0.0, 1.0));
+    let mut plants = Vec::new();
+    let mut ours = Vec::new();
+    for k in 1..=massif_terrain::forest::FLOOR {
+        let name = p.text(&format!("floor.{k}")).to_owned();
+        if let Some(cover) = massif_core::populate::cover_named(&name, reg) {
+            ours.push(cover);
+            plants.push(Plant { cover, share: p.f(&format!("floor_share.{k}")).max(0.0), wet: p.f(&format!("floor_wet.{k}")).clamp(0.0, 1.0) });
+        }
+    }
+    let bush = massif_core::species::find(&reg.species, "bushes");
+    let bush_layer = (bushes > 0.0).then(|| bush.as_ref().map(|b| massif_core::species::install(b, reg))).flatten();
+    let our_bushes: Vec<u16> = bush_layer.into_iter().collect();
+    if (density <= 0.0 || plants.is_empty()) && bush_layer.is_none() {
+        // A floor laid before stays until the Forest grows one again.
+        return None;
+    }
+    let find = |k: &str| massif_core::species::find(&reg.species, k);
+    let mut crowns: std::collections::HashMap<String, (f32, bool)> = Default::default();
+    let trunks = points
+        .items
+        .iter()
+        .map(|t| {
+            let (crown, grown) = *crowns.entry(t.kind.clone()).or_insert_with(|| find(&t.kind).map_or((4.0, true), |s| (s.crown(), s.is_grown())));
+            let scale = if grown { t.scale } else { 1.0 };
+            let attr = |k: &str| t.attrs.get(k).map(|v| *v as f32);
+            Trunk { x: t.pos[0] as f32 + 0.5, z: t.pos[2] as f32 + 0.5, reach: crown * scale * 1.4 + 3.0, humidity: attr("humidity"), temperature: attr("temperature") }
+        })
+        .collect();
+    let max_slope = p.f("slope").clamp(0.0, 89.0).to_radians().tan();
+    Some((trunks, Floor { density, plants, bushes, bush_layer, max_slope, sea_level, seed: seed ^ 0x0f10_0e5e }, ours, our_bushes))
 }
 
 /// The trees of points `points` (from a Forest, else all oaks): the

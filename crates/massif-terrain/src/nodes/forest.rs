@@ -46,7 +46,25 @@ const S2: [ParamSpec; 8] = species!("2", "spruce", -25.0, 12.0, 0.2, 1.0);
 const S3: [ParamSpec; 8] = species!("3", "birch", 0.0, 18.0, 0.35, 1.0);
 const S4: [ParamSpec; 8] = species!("4", "", -30.0, 45.0, 0.0, 1.0);
 
-const PARAMS: [ParamSpec; 39] = {
+/// The floor's plants, each a ground cover by its name.
+macro_rules! floor {
+    ($n:literal, $plant:literal, $share:literal, $wet:literal) => {
+        [
+            ParamSpec::text(concat!("floor.", $n), concat!("Plant ", $n), $plant, "A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none.").picked(Picker::Plants).section(Section::Detail),
+            ParamSpec::float(concat!("floor_share.", $n), concat!("Amount ", $n), Unit::Ratio, $share, 0.0, 1.0, "How much of the floor grows this plant, against the others.").section(Section::Detail),
+            ParamSpec::float(concat!("floor_wet.", $n), concat!("Humidity ", $n), Unit::Ratio, $wet, 0.0, 1.0, "The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry.").section(Section::Detail),
+        ]
+    };
+}
+
+const F1: [ParamSpec; 3] = floor!("1", "Tall grass", 1.0, 0.5);
+const F2: [ParamSpec; 3] = floor!("2", "Ferns", 0.6, 0.8);
+const F3: [ParamSpec; 3] = floor!("3", "Flowers", 0.3, 0.35);
+
+/// The floor's plants a Forest has room for.
+pub const FLOOR: usize = 3;
+
+const PARAMS: [ParamSpec; 50] = {
     let head = [
         ParamSpec::float("spacing", "Spacing", Unit::Blocks, 8.0, 2.0, 512.0, "The least distance between two trunks, in blocks: a dense forest at 6, open woodland at 16.").soft(3.0, 48.0),
         ParamSpec::float("slope", "Max slope", Unit::Degrees, 38.0, 0.0, 90.0, "No tree stands on ground steeper than this."),
@@ -56,7 +74,7 @@ const PARAMS: [ParamSpec; 39] = {
         ParamSpec::int("variants", "Variants", 12, 8, 16, "How many trees Apply grows for each species, each turned and mirrored four ways as it stands.").section(Section::Detail),
         ParamSpec::seed(),
     ];
-    let mut out = [head[0]; 39];
+    let mut out = [head[0]; 50];
     let mut k = 0;
     while k < 7 {
         out[k] = head[k];
@@ -72,6 +90,18 @@ const PARAMS: [ParamSpec; 39] = {
         }
         s += 1;
     }
+    out[39] = ParamSpec::float("undergrowth", "Plants", Unit::Ratio, 0.5, 0.0, 1.0, "How much of the floor of a dense wood grows small plants (tall grass, ferns, flowers), thinning out where the trees stand apart; 0 for a bare floor. Apply lays them as ground covers around the trees.");
+    out[40] = ParamSpec::float("bushes", "Bushes", Unit::Ratio, 0.2, 0.0, 1.0, "How many bushes stand under the trees, as the Bushes species' sub-canopy layer.");
+    let floors = [F1, F2, F3];
+    let mut f = 0;
+    while f < 3 {
+        let mut p = 0;
+        while p < 3 {
+            out[41 + f * 3 + p] = floors[f][p];
+            p += 1;
+        }
+        f += 1;
+    }
     out
 };
 
@@ -80,7 +110,7 @@ pub static FOREST: NodeSpec = NodeSpec {
     label: "Forest",
     family: Family::Geometry,
     summary: "Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks.",
-    help: "Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns, for the ground cover or the understory. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
+    help: "Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
     keywords: &["forest", "trees", "woods", "vegetation", "scatter", "poisson", "species", "plants", "jungle", "taiga"],
     inputs: &[
         PortSpec::new("density", "Density", PortKind::Mask, "How densely trees grow, from 0 to 1 (Biomes' Trees).").or("1 everywhere"),
@@ -281,7 +311,15 @@ fn forest(ctx: &Ctx, rasters: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Syn
         let scale = 1.0 + (draw(h, 8, seed) * 2.0 - 1.0) * variation;
         let id = (hash2(h, 10, seed) as u64) << 2 | s.slot as u64;
         let pos = [ctx.space.x0 as f64 + x as f64, y as f64, ctx.space.z0 as f64 + z as f64];
-        items.push(Point { pos, turn: draw(h, 4, seed) * 360.0, scale, id, kind: s.def.id.clone(), attrs: Attrs::new() });
+        // The climate where it stands, for its floor.
+        let mut attrs = Attrs::new();
+        if let Some(v) = at(rasters[4], x, z) {
+            attrs.insert("humidity".into(), v.clamp(0.0, 1.0) as f64);
+        }
+        if let Some(v) = at(rasters[3], x, z) {
+            attrs.insert("temperature".into(), (-30.0 + 75.0 * v) as f64);
+        }
+        items.push(Point { pos, turn: draw(h, 4, seed) * 360.0, scale, id, kind: s.def.id.clone(), attrs });
     }
     // North to south, then west to east: the coverage finds a tile's trees
     // by their rows.
