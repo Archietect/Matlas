@@ -36,7 +36,7 @@ final class Eye {
 		GizmoStyle ring = GizmoStyle.stroke(line, 2);
 		for (int i = -3; i <= 3; i++) {
 			double lat = i * Math.PI / 8;
-			Gizmos.circle(eye.add(0, r * Math.sin(lat), 0), (float) (r * Math.cos(lat)), ring);
+			Gizmos.circle(eye.add(0, r * Math.sin(lat), 0), (float) (r * Math.cos(lat)), ring).setAlwaysOnTop();
 		}
 		for (int m = 0; m < 8; m++) {
 			double lon = m * Math.PI / 4;
@@ -44,10 +44,14 @@ final class Eye {
 			for (int k = 0; k <= SEGMENTS; k++) {
 				double lat = -Math.PI / 2 + k * Math.PI / SEGMENTS;
 				Vec3 q = eye.add(r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.sin(lon));
-				if (prev != null) Gizmos.line(prev, q, line, 1.5f);
+				if (prev != null) Gizmos.line(prev, q, line, 1.5f).setAlwaysOnTop();
 				prev = q;
 			}
 		}
+		// A ring on the ground below it, with a line down to it, so its place in the world reads even from afar or through fog.
+		double gy = ground(mc.level, eye.x, eye.z, eye.y) + 0.05;
+		Gizmos.circle(new Vec3(eye.x, gy, eye.z), (float) r, ring).setAlwaysOnTop();
+		Gizmos.line(eye, new Vec3(eye.x, gy, eye.z), 0x80000000 | color, 1.5f).setAlwaysOnTop();
 		// Its eyes, on the side facing what it looks at.
 		Vec3 ahead = look.subtract(eye);
 		if (ahead.lengthSqr() > 1e-6) {
@@ -58,13 +62,13 @@ final class Eye {
 			double s = r * 0.16;
 			for (int k = -1; k <= 1; k += 2) {
 				Vec3 c = eye.add(ahead.scale(r * 0.9)).add(side.scale(k * r * 0.38)).add(up.scale(r * 0.22));
-				Gizmos.cuboid(new AABB(c.subtract(s, s, s), c.add(s, s, s)), GizmoStyle.strokeAndFill(0xFF202020, 1, 0xF0FFFFFF));
+				Gizmos.cuboid(new AABB(c.subtract(s, s, s), c.add(s, s, s)), GizmoStyle.strokeAndFill(0xFF202020, 1, 0xF0FFFFFF)).setAlwaysOnTop();
 				Vec3 p = c.add(ahead.scale(s));
-				Gizmos.cuboid(new AABB(p.subtract(s / 2, s / 2, s / 2), p.add(s / 2, s / 2, s / 2)), GizmoStyle.fill(0xFF101010));
+				Gizmos.cuboid(new AABB(p.subtract(s / 2, s / 2, s / 2), p.add(s / 2, s / 2, s / 2)), GizmoStyle.fill(0xFF101010)).setAlwaysOnTop();
 			}
 			// Where it looks.
-			Gizmos.arrow(eye.add(ahead.scale(r)), look, line, 2);
-			Gizmos.circle(look.add(0, 0.05, 0), 1.5f, GizmoStyle.strokeAndFill(line, 2, 0x40000000 | color));
+			Gizmos.arrow(eye.add(ahead.scale(r)), look, line, 2).setAlwaysOnTop();
+			Gizmos.circle(look.add(0, 0.05, 0), 1.5f, GizmoStyle.strokeAndFill(line, 2, 0x40000000 | color)).setAlwaysOnTop();
 		}
 		float scale = (float) Math.max(1, far / 20) * TextGizmo.Style.DEFAULT_SCALE;
 		Gizmos.billboardText(name, eye.add(0, r + 0.4 + scale * 6, 0), TextGizmo.Style.forColorAndCentered(0xFFFFFFFF).withScale(scale)).setAlwaysOnTop();
