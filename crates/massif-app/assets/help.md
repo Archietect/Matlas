@@ -351,7 +351,7 @@ The brush faces the way the land faces over its whole area, not the face of the 
 - `Space` jumps; twice quickly, flies: `Space` goes up, `Shift` (or `Q`) down; twice again, or down to the ground, lands.
 - `Shift` (or `Q`) sneaks: crouched, you do not step off an edge.
 - Walking into a step of one block jumps onto it (Minecraft's Auto-Jump).
-- **Ghost** (at the bottom right, or `G`) flies through everything, as the game's spectator mode: into caves, under overhangs, along tunnels. With your eyes in the ground the view sees through it to the air beyond, a cave's walls, and the cursor and brush work on what it shows. `G` again flies out (from the first air above, if you are in the ground).
+- **Ghost** (at the bottom right, or `G`/`N`) flies through everything, as the game's spectator mode: into caves, under overhangs, along tunnels. With your eyes in the ground the view sees through it to the air beyond, a cave's walls, and the cursor and brush work on what it shows. `G`/`N` again flies out (from the first air above, if you are in the ground).
 Water slows you and lets you swim, and under it the world turns blue and dim, as in the game; a fall off the map puts you back where you last stood. Turn **Player** off to get the orbit camera back.
 
 ## Diorama
@@ -524,7 +524,7 @@ Massif's own keys, as they are out of the box. **Settings ▸ Keyboard** changes
 | Right-click · `Esc` (Select tools) | Clear the selection |
 | `Esc` | Cancel the stroke or the selection being drawn; walking, give the mouse back |
 | `W` `A` `S` `D`, `Space`, `Shift`, `Ctrl` | Walk, jump (twice: fly), sneak (flying: down), sprint, with **Player** in 3D Sculpt |
-| `G` | Ghost on and off: fly through the ground, with **Player** in 3D Sculpt |
+| `G` / `N` | Ghost on and off: fly through the ground, with **Player** in 3D Sculpt |
 | `Ctrl Space` | Maximise the area under the pointer |
 | `Shift A` | Add a node (terrain graph; see Keys of the Generator Graph) |
 | `V` | View the selected node (terrain graph) |

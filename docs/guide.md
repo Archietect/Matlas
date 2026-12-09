@@ -2382,15 +2382,15 @@ to the shared one.)
     step of one block jumps onto it (Minecraft's Auto-Jump). Turning or
     moving the view with Ctrl flies.
   - **Ghost**, chosen at the bottom right of the view (**Walking**,
-    **Flying**, **Ghost**) or with G (its key can be changed in Settings ▸
-    Keyboard), flies through everything, as the game's spectator mode does:
-    into caves, under overhangs, along tunnels, to sculpt or paint there.
-    Space goes up, Shift (or Q) down, Ctrl faster, at the flight speed. With
-    the eyes in the ground, the view sees through it — its edges darkened,
-    **In the ground** said in the bar — to the air beyond and what stands in
-    it, a cave's walls and floor, and the cursor and the brush work on that
-    surface, the one shown. G again, or Flying, flies out of Ghost; inside
-    the ground, the player comes up to the first air above.
+    **Flying**, **Ghost**) or with G or N (its keys can be changed in
+    Settings ▸ Keyboard), flies through everything, as the game's spectator
+    mode does: into caves, under overhangs, along tunnels, to sculpt or paint
+    there. Space goes up, Shift (or Q) down, Ctrl faster, at the flight
+    speed. With the eyes in the ground, the view sees through it — its edges
+    darkened, **In the ground** said in the bar — to the air beyond and what
+    stands in it, a cave's walls and floor, and the cursor and the brush
+    work on that surface, the one shown. G or N again, or Flying, flies out
+    of Ghost; inside the ground, the player comes up to the first air above.
   - Water slows and lets swim, and under it the world turns blue and dim,
     as in the game; matter sculpted over the player lifts them, and a fall
     off the map puts them back where they last stood. Player off, the
@@ -4159,7 +4159,7 @@ In the 3D view:
 | In 3D Sculpt, with the tool of the Tools panel | Left uses it where the cursor points, right inverts; middle drag or Alt + drag turns, Shift + middle drag moves |
 | 3D Sculpt's **Player**, cursor free (Axiom's editor) | Left drag looks around; right uses the tool under the cursor (Alt: inverts); middle picks the block; Ctrl (⌘) + left turns about the point, Ctrl + right moves, Ctrl + middle sizes the brush; the wheel sets the flight speed |
 | 3D Sculpt's **Player**, mouse taken (a click) | The mouse looks around; right uses the tool at the crosshair, left inverts; Esc gives the mouse back |
-| 3D Sculpt's **Player**, keys | W A S D walk, Ctrl or W twice sprints, Space jumps (twice: flies, up), Shift or Q sneaks (flying: down), G turns Ghost on and off (flies through the ground) |
+| 3D Sculpt's **Player**, keys | W A S D walk, Ctrl or W twice sprints, Space jumps (twice: flies, up), Shift or Q sneaks (flying: down), G or N turns Ghost on and off (flies through the ground) |
 
 ### Moving smoothly
 

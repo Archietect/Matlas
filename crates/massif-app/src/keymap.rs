@@ -649,7 +649,7 @@ impl Action {
             LookUp => vec![k(Key::ArrowUp)],
             LookDown => vec![k(Key::ArrowDown)],
             ReleaseMouse => vec![k(Key::Escape)],
-            Ghost => vec![k(Key::G)],
+            Ghost => vec![k(Key::G), k(Key::N)],
         }
     }
 
