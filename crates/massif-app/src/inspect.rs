@@ -393,11 +393,14 @@ pub struct LegendRow {
 /// How many rows the legend lists before "+N more".
 pub const LEGEND_ROWS: usize = 12;
 
+/// The most tiles a side the legend reads (see [`legend`]).
+const LEGEND_TILES: i32 = 16;
+
 /// The colours the map's `mode` shows in `area` (west, north, east, south,
 /// in blocks), each with what it means, the most seen first: the terrains
 /// of the Terrain view, the biomes of the Biome view (the automatic ones
 /// as the view draws them). Read on a grid of at most about 160 × 160
-/// columns. `None` for a view whose colours are a scale or the game's own
+/// columns, in at most 16 × 16 tiles. `None` for a view whose colours are a scale or the game's own
 /// (Height, Slope, Relief, True Colour).
 pub fn legend(doc: &crate::doc::Document, mode: crate::map_render::MapMode, area: [f64; 4]) -> Option<Vec<LegendRow>> {
     use crate::map_render::{AutoBiome, MapMode};
@@ -419,25 +422,38 @@ pub fn legend(doc: &crate::doc::Document, mode: crate::map_render::MapMode, area
     if x1 < x0 || z1 < z0 {
         return Some(Vec::new());
     }
-    let step = ((x1 - x0).max(z1 - z0) / 160 + 1).max(1);
-    // The first column of the grid at or past `from`.
-    let first = |start: i32, from: i32| start + (from - start + step - 1).div_euclid(step) * step;
+    let (t0, t1) = (TilePos::containing(x0, z0), TilePos::containing(x1, z1));
+    // Every tile read that is not in memory is decoded (some 30 µs): over
+    // a large map, zoomed out, a grid of at most LEGEND_TILES tiles a side
+    // spread over the view stands for the rest, each read on a grid of
+    // columns of its own. Reading all of them froze the interface for
+    // seconds at each zoom on a map of 53,888 × 43,008 blocks.
+    let stride = ((t1.x - t0.x + 1).max(t1.z - t0.z + 1) + LEGEND_TILES - 1) / LEGEND_TILES;
+    let (step, offset) = if stride > 1 { (TILE_SIZE / 10, stride / 2) } else { (((x1 - x0).max(z1 - z0) / 160 + 1).max(1), 0) };
+    // The first column of the grid at or past `from`: one grid across the
+    // view, or one in each tile read.
+    let first = |start: i32, from: i32| if stride > 1 { from + step / 2 } else { start + (from - start + step - 1).div_euclid(step) * step };
     let auto = AutoBiome::new(reg);
     let sea = doc.world.meta.sea_level as f32;
     let mut counts: std::collections::HashMap<LegendKey, u32> = std::collections::HashMap::new();
     let mut sampler = ColumnSampler::default();
-    let (t0, t1) = (TilePos::containing(x0, z0), TilePos::containing(x1, z1));
-    for tz in t0.z..=t1.z {
-        for tx in t0.x..=t1.x {
+    for tz in (t0.z + offset..=t1.z).step_by(stride as usize) {
+        for tx in (t0.x + offset..=t1.x).step_by(stride as usize) {
             let pos = TilePos::new(tx, tz);
+            let (ox, oz) = pos.origin();
+            let (zs, xs) = (first(z0, oz.max(z0)), first(x0, ox.max(x0)));
+            let (ze, xe) = (z1.min(oz + TILE_SIZE - 1), x1.min(ox + TILE_SIZE - 1));
+            // No column of the grid in it: not read.
+            if zs > ze || xs > xe {
+                continue;
+            }
             let Some(stack) = TileStack::new(dim, pos, false) else {
                 continue;
             };
-            let (ox, oz) = pos.origin();
-            let mut z = first(z0, oz.max(z0));
-            while z <= z1.min(oz + TILE_SIZE - 1) {
-                let mut x = first(x0, ox.max(x0));
-                while x <= x1.min(ox + TILE_SIZE - 1) {
+            let mut z = zs;
+            while z <= ze {
+                let mut x = xs;
+                while x <= xe {
                     let s = sampler.sample(&stack, local_index(x, z));
                     if !s.is_empty() {
                         let key = match mode {

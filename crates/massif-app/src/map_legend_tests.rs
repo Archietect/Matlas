@@ -116,3 +116,50 @@ fn style_menu_and_eyedropper_settings() {
         }
     }
 }
+
+/// A map as large as the largest testers make (53,888 × 43,008 blocks,
+/// 421 × 336 tiles, all cold as when just opened), its tiles copies of
+/// those of a generated map of hills.
+fn huge_doc() -> crate::doc::Document {
+    use massif_core::world::{World, WorldMeta};
+    use massif_core::{TILE_SIZE, TilePos};
+    let mut src = doc();
+    src.world.dims[0].ground_mut().freeze();
+    let blobs = src.world.dims[0].ground().blobs().unwrap();
+    let mut world = World::new(WorldMeta { name: "Huge".into(), ..Default::default() });
+    world.registry = src.world.registry.clone();
+    let (w, d) = (53_888 / TILE_SIZE, 43_008 / TILE_SIZE);
+    let ground = world.dims[0].ground_mut();
+    for z in 0..d {
+        for x in 0..w {
+            let blob = blobs[((x * 7 + z * 3) as usize) % blobs.len()].1.clone();
+            ground.insert_blob(TilePos::new(x - w / 2, z - d / 2), blob);
+        }
+    }
+    crate::doc::Document::new(world, None, 1)
+}
+
+/// The Legend of the whole of a huge map, or of a part, reads a bounded
+/// number of tiles: it froze the interface for up to 5.7 s at each zoom
+/// on a map of 53,888 × 43,008 blocks, decoding every tile in view.
+#[test]
+fn the_legend_of_a_huge_map_is_quick() {
+    let doc = huge_doc();
+    let (hw, hd) = (53_888.0 / 2.0, 43_008.0 / 2.0);
+    for (name, f) in [("whole map", 1.0), ("half", 0.5), ("a tenth", 0.1), ("a fiftieth", 0.02)] {
+        let area = [-hw * f, -hd * f, hw * f, hd * f];
+        let (mut best, mut best_cpu) = (f64::MAX, f64::MAX);
+        let mut rows = Vec::new();
+        for _ in 0..3 {
+            let (t, c) = (std::time::Instant::now(), crate::big_map_tests::cpu_seconds());
+            rows = legend(&doc, MapMode::Terrain, area).unwrap();
+            best = best.min(t.elapsed().as_secs_f64());
+            best_cpu = best_cpu.min(crate::big_map_tests::cpu_seconds() - c);
+        }
+        println!("legend of {name}: {:.1} ms ({:.1} ms CPU), {} terrains", best * 1e3, best_cpu * 1e3, rows.len());
+        assert!(!rows.is_empty(), "{name}");
+        let sum: f32 = rows.iter().map(|r| r.share).sum();
+        assert!((sum - 1.0).abs() < 1e-3, "{name}: {sum}");
+        assert!(best < 0.25, "{name}: {:.0} ms", best * 1e3);
+    }
+}
