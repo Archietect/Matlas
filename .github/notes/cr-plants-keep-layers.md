@@ -1,0 +1,3 @@
+**Conquest Reforged's reeds keep the layers under them**
+
+Exported for Conquest Reforged, the mod's plants that have no `layers` property of their own (its giant wild reeds, cattails and other marsh plants) turned the layers under them into a whole block, a full block showing under each plant. They now stand on the layers as WorldPainter lays them: the ground keeps its layers, smooth terrain's or a cover's, and the plant grows in the block above. The mod's plants with `layers` still sit as high as the layers under them, and the game's own plants still keep a whole block under them, as they would float.

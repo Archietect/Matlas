@@ -102,6 +102,10 @@ pub struct ExportContext<'a> {
     /// that many eighths high, on the layers under them): of each of their
     /// states, the same with `layers` 1 to 8.
     plant_layers: HashMap<u16, [u16; 8]>,
+    /// The states of the mods' plants with no `layers` property (Conquest
+    /// Reforged's reeds): on layers, they stand on them all the same, the
+    /// layers kept under them, as WorldPainter lays them.
+    perched: std::collections::HashSet<u16>,
     /// The blocks of layers of smooth covers (see
     /// [`massif_core::registry::CoverDef::smooth`]): of each of their
     /// states, the same with `layers` 1 to 8.
@@ -259,6 +263,7 @@ impl<'a> ExportContext<'a> {
         let mut frosted = Vec::new();
         let mut snowy = Vec::new();
         let mut plant_layers: HashMap<u16, [u16; 8]> = HashMap::new();
+        let mut perched = std::collections::HashSet::new();
         let mut cover_layers: HashMap<u16, [u16; 8]> = HashMap::new();
         let mut smooth_covers = std::collections::HashSet::new();
         for def in &reg.covers {
@@ -317,6 +322,8 @@ impl<'a> ExportContext<'a> {
                         });
                         plant_layers.insert(state, heights);
                     }
+                } else if !layer_block && !laid && !name.starts_with("minecraft:") {
+                    perched.extend([Some(lower), upper].into_iter().flatten());
                 }
                 // A block of layers of a smooth cover: each height, for the
                 // eighths of the ground's precise height (a slab's, bottom).
@@ -735,6 +742,7 @@ impl<'a> ExportContext<'a> {
             frosted,
             snowy,
             plant_layers,
+            perched,
             cover_layers,
             smooth_covers,
             lying,
@@ -963,8 +971,9 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
         return y;
     }
     // On a block of layers (a cover's, a terrain's): a plant that sits on
-    // layers as high as they are; one that cannot does not grow there
-    // (it would float). Blocks laid and snow lie on it as they are.
+    // layers as high as they are; a mod's that cannot stands on them, as
+    // WorldPainter lays it; the game's do not grow there (they would
+    // float). Blocks laid and snow lie on it as they are.
     let below = ctx.eighths.get(blocks[at(y - 1)] as usize).copied().unwrap_or(0);
     if below > 0 {
         match ctx.plant_layers.get(&plant.lower) {
@@ -972,7 +981,7 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
                 plant.lower = heights[below as usize - 1];
                 plant.upper = plant.upper.map(|u| ctx.plant_layers.get(&u).map_or(u, |h| h[below as usize - 1]));
             }
-            None if !def.is_laid() && !def.changes_water() && ctx.frosted.get((plant.lower - ctx.first_extra) as usize) != Some(&Frosted::Over) => return y,
+            None if !def.is_laid() && !def.changes_water() && !ctx.perched.contains(&plant.lower) && ctx.frosted.get((plant.lower - ctx.first_extra) as usize) != Some(&Frosted::Over) => return y,
             None => {}
         }
     }
@@ -1769,15 +1778,17 @@ fn fill_chunk(
                 },
                 &pieces.family,
             );
-            // Plants on the top: its height only, under them; under a plant
-            // that cannot sit on layers (the game's), the top stays whole.
+            // Plants on the top: its height only, under them, the mods'
+            // plants with no `layers` standing on it as WorldPainter lays
+            // them (Jack); under the game's, which would float, the top
+            // stays whole.
             let on_top = blocks[at(c.y1)];
             if ctx.smooth_covers.contains(&on_top) {
                 continue;
             }
             let plants = grown(on_top);
             if plants {
-                let fixed = !ctx.plant_layers.contains_key(&on_top) && ctx.frosted.get((on_top - ctx.first_extra) as usize) != Some(&Frosted::Over);
+                let fixed = !ctx.plant_layers.contains_key(&on_top) && !ctx.perched.contains(&on_top) && ctx.frosted.get((on_top - ctx.first_extra) as usize) != Some(&Frosted::Over);
                 if fixed {
                     continue;
                 }

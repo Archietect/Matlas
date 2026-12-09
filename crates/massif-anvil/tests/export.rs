@@ -2353,8 +2353,9 @@ fn a_test_export_writes_its_regions_as_the_whole_export() {
 /// `limestone_slab` (the mod's name for stone), black terracotta with its
 /// `black_hardened_clay_slab`, the mod's brown moss (which has a slab by
 /// eighths and no layers) by its slab's eighths; Conquest's meadow grass
-/// keeps the layers under it and sits on them, the game's ferns (which
-/// cannot) keep a whole block under them.
+/// keeps the layers under it and sits on them, its giant reeds (which have
+/// no `layers`) keep them too and stand on them, as WorldPainter lays them
+/// (Jack), the game's ferns (which cannot) keep a whole block under them.
 #[test]
 fn smooth_terrain_uses_the_mods_block_families() {
     use massif_core::registry::{CoverDef, Mix, Stratum, TerrainDef, TerrainId};
@@ -2373,6 +2374,7 @@ fn smooth_terrain_uses_the_mods_block_families() {
     let moss = terrain(&mut world, "Brown moss", "conquest:brown_moss");
     let ferns = world.registry.add_cover(CoverDef::new("Ferns", [60, 120, 40], &[("minecraft:fern", 1)], 1.0));
     let meadow = world.registry.add_cover(CoverDef::new("Meadow grass", [60, 120, 40], &[("conquest:common_meadow_grass[layers=8]", 1)], 1.0));
+    let reeds = world.registry.add_cover(CoverDef::new("Reeds", [90, 120, 40], &[("conquest:giant_wild_reeds[height=1]", 1)], 1.0));
     let pos = world.dims[0].ground().positions().next().unwrap();
     let (ox, oz) = pos.origin();
     let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
@@ -2391,7 +2393,8 @@ fn smooth_terrain_uses_the_mods_block_families() {
         tile.cover.set(i, match z - oz {
             ..80 => 0,
             80..104 => ferns,
-            _ => meadow,
+            104..116 => meadow,
+            _ => reeds,
         });
         tile.objects.set(i, 0);
         let _ = x;
@@ -2404,6 +2407,7 @@ fn smooth_terrain_uses_the_mods_block_families() {
         ("conquest:brown_moss_slab", "layers,type,waterlogged"),
         ("conquest:grass_block_layer", "layers"),
         ("conquest:common_meadow_grass", "layers"),
+        ("conquest:giant_wild_reeds", "height"),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), if v.is_empty() { Vec::new() } else { props(v) }))
@@ -2432,6 +2436,10 @@ fn smooth_terrain_uses_the_mods_block_families() {
     // Conquest's plants sit as high as the layers under them.
     let s = r.state(x, 64, z + 110);
     assert!(has(&s, &["conquest:common_meadow_grass", "layers=5"]), "meadow grass on five eighths: {s}");
+    // Under the mod's reeds, which have no layers: the layers all the same.
+    let s = r.state(x, 63, z + 120);
+    assert!(has(&s, &["conquest:grass_block_layer", "layers=5"]), "the layers kept under the reeds: {s}");
+    assert_eq!(r.block(x, 64, z + 120), "conquest:giant_wild_reeds", "the reeds on the layers");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -2505,7 +2513,8 @@ fn flood_waterlogs_the_layers_under_its_waterline() {
 
 /// Plants on a block of layers that is the terrain's own top (a cover of
 /// layers made the ground's, `ochre_soil_slab[layers=5]`): Conquest's
-/// meadow grass sits on its five eighths (`layers=5`), the game's ferns,
+/// meadow grass sits on its five eighths (`layers=5`), its reeds (no
+/// `layers`) stand on them as WorldPainter lays them, the game's ferns,
 /// which would float, do not grow there.
 #[test]
 fn plants_sit_on_the_layers_under_them() {
@@ -2525,6 +2534,7 @@ fn plants_sit_on_the_layers_under_them() {
     };
     let meadow = cover(&mut world, "Meadow grass", "conquest:common_meadow_grass[layers=8]");
     let ferns = cover(&mut world, "Ferns", "minecraft:fern");
+    let reeds = cover(&mut world, "Reeds", "conquest:giant_wild_reeds[height=1]");
     let pos = world.dims[0].ground().positions().next().unwrap();
     let (ox, oz) = pos.origin();
     let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
@@ -2532,7 +2542,11 @@ fn plants_sit_on_the_layers_under_them() {
         tile.top.set(i, 64.0);
         tile.fluid.set(i, massif_core::NO_FLUID);
         tile.terrain.set(i, soil.0);
-        tile.cover.set(i, if (i / 128) < 64 { meadow } else { ferns });
+        tile.cover.set(i, match i / 128 {
+            ..64 => meadow,
+            64..112 => ferns,
+            _ => reeds,
+        });
         tile.objects.set(i, 0);
     }
     let options = ExportOptions { target: Target::release("1.20.1").unwrap(), ..ExportOptions::default() };
@@ -2542,6 +2556,8 @@ fn plants_sit_on_the_layers_under_them() {
     let s = r.state(ox + 10, 64, oz + 10);
     assert!(s.contains("conquest:common_meadow_grass") && s.contains("layers=5"), "meadow grass on five eighths: {s} over {}", r.state(ox + 10, 63, oz + 10));
     assert_eq!(r.block(ox + 10, 64, oz + 100), "minecraft:air", "no fern floating over the layers");
+    assert!(r.state(ox + 10, 63, oz + 120).contains("conquest:ochre_soil_slab"), "the layers under the reeds");
+    assert_eq!(r.block(ox + 10, 64, oz + 120), "conquest:giant_wild_reeds", "the reeds on the layers");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
