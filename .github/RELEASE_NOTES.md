@@ -1,6 +1,165 @@
 Massif is a map editor for Minecraft Java worlds in the spirit of WorldPainter, with a node-based terrain generator in the spirit of Gaea, written in Rust.
 
-## New in 1.4.2
+## New in 1.5.0
+
+**Place a Shape by pointing**
+
+With a Shape node selected, the Generator Viewer draws its outline, on the 2D picture and laid on the 3D relief. Click the terrain to put its centre there, in 2D or 3D, drag the centre to move it and the handle on the outline to set the radius; the pointer's place in blocks shows in a corner, the same numbers as the Centre's fields. **Fit to basin** moves the circle to the middle of the crater or hollow around its centre and grows it to the nearest rim: filling a Caldera's floor with Mix colours is a click.
+
+
+**Clearer analysis views in 3D**
+
+In the 3D View's Height, Slope, Biome and Relief modes, trees and other objects are hidden by default so the colours read cleanly; they still show in Terrain and True Colour, and the Objects button turns them on for the analysis modes too. The map's outer sides are drawn in a neutral grey in those modes, instead of each edge column's colour running down in vertical stripes.
+
+**Studio in the 3D View**
+
+A new Studio button in the 3D View's header shows the land on its own, like the Terrain side's studio: a plain dark sky, no fog, haze, clouds or shader effects, and the surface without the map's outer sides. Handy for clean pictures of a map; it is remembered between sessions.
+
+**Trees on the 2D map follow the tool**
+
+The trees and objects drawn on the map (the green spots) now show with the Decor tools and in True Colour, and step aside in the Slope, Biome and Relief views and while sculpting or painting, so they no longer hide the ground you are working on. A new Objects button in the map's bar keeps them on everywhere.
+
+**Mix colours names its inputs from A**
+
+Mix colours, and the other nodes whose inputs grow, always list their inputs from A on, each input after A with its own mask, even when A is left empty: they no longer read "B, C, Mask C, D". Node Properties also keeps the usual gap between its rows and the scroll bar.
+
+
+**No more stop when the window changes size, and workspaces can be renamed**
+
+Massif no longer stops on a "Scissor Rect is not contained in the render target" error when its window is resized or moved to another screen while a frame is drawn: that frame is skipped and the next one drawn at the new size. A workspace tab, such as "Generator 2", is renamed by double-clicking it or with Rename in its right-click menu; Return keeps the new name and Escape the old one.
+
+
+**Size sliders fit the terrain**
+
+In Node Properties, every size in blocks (a radius, a width, a scale) slides from 0 up to the terrain's own size rather than over the node's whole range: on a 1K terrain Shape's radius slides from 10 to 1,024, no longer to 8,000, so the slightest move changes it by a block or two rather than by hundreds. A larger size is typed in its field, up to 100,000; the number stays as typed, with the slider at its end, and the graph keeps it when it is saved and opened again. Heights keep their own range and the world's height limit.
+
+
+**Region mask: a basin's real outline**
+
+A new mask node, **Region** (Masks), follows the real outline of a crater, a caldera, a valley or any hollow instead of a circle. Select it and click the terrain in the Generator Viewer, in 2D or on the 3D relief, to place its seeds; it grows from them over its Height up to the crest that rings the basin, as rising water would, and stops on the crest all round. **Keep** chooses what the mask covers: the **Floor**, the **Inside** up to the crest, the **Rim** (a band of **Rim width** blocks astride the crest) or the **Outside**, with a **Fade** in blocks for a soft edge (0 is sharp). The viewer draws its outline while it is selected. In MassifScript it is `RegionMask`, also called `Basin` or `Watershed`.
+
+
+**Arrange lays the graph out in layers**
+
+The Generator Graph's Arrange button lays the nodes out from their sources on the left to the output on the right, in layers, rather than in columns by depth. Each node is spaced by its real size, so none overlaps another; the order within each layer is the one where the fewest wires cross, and each node sits level with what it is wired to, in the layer where its wires are shortest: an input used only near the output sits near the output. A wire that crosses several layers runs through reroute points in the gaps between them instead of over the nodes, and its old reroute points are dropped. Frames such as a "Misty Mountains" group are laid out as blocks, their nodes inside them and the frame fitted round them, instead of being torn apart. Nodes wired to nothing are set aside in rows under the rest, a selection is arranged without moving the other nodes, and the whole arrangement is one step to undo.
+
+
+**Apply to map no longer takes all night above 4K**
+
+Applying a node graph to a map larger than 4,096 blocks no longer computes the same eroded regions over and over: Apply now keeps as many of them in memory as the computer allows, half its RAM, and gives that memory back when it ends. A Caldera graph applied at 8,192 blocks now takes about 8 minutes where it stopped at a third after more than half an hour, and at 9,088 blocks about 7 minutes where it took hours.
+
+
+**Thermal erosion keeps its detail on large maps**
+
+On a map larger than the simulations' resolution (Apply past 4,096 blocks, the Generator Viewer past 8K), Thermal erosion is now worked out again at the finer resolution, window by window, instead of being enlarged from the coarser run: slopes come to the Talus angle block by block, and the small cliffs of the relief it wears no longer stand untouched. An 8,192-block map with Thermal erosion applies in about 19 seconds.
+
+
+**No more straight grooves on large eroded maps**
+
+On a map larger than the simulations' resolution (Apply past 4,096 blocks, the Generator Viewer past 8K), Erosion no longer cuts grooves one block wide running in straight lines across the slopes: its refinement keeps to the valleys at least as wide as its Erosion scale, as the whole run does, and a Caldera map of 16,384 blocks applies in about 9 minutes rather than 10.
+
+
+**Villages and buildings placed by hand (preview)**
+
+World has three new tools for villages. **Village** draws a village on the map, as a rectangle or a free outline, then its districts inside it, and lists the map's villages in Tool Settings as a tree of villages, districts and buildings. **Building** places a building with a click, its footprint shown under the pointer and turned with R, of one type or a random type from a list, and draws walls along a line. **Selection** picks one building, several with Shift or a box, and moves, turns and spreads them with a transform box; copy, paste and Delete work over the map, and each change is one step to undo. A selected building's settings are in Tool Settings, and the Building Designer edits its cells (rooms, canopies, arches, gardens, terraces) floor by floor. Buildings are saved with the map, drawn on the 2D map and as blocks in the 3D view and the export, and Apply keeps the land under them. The Asset Library has a Villages tab listing Village Packs, Architecture Packs and Structures. This is a preview: the buildings' blocks are simple placeholders until Architecture Packs come.
+
+
+**Apply's progress bar tells the time it takes**
+
+The bar of Apply to map no longer crawls at a tenth for most of an Apply and jumps at the end: it counts the terrain's simulations for what they weigh, the windows past 4,096 blocks with their refinement, and the time each window really took, and it never goes back. A Caldera map of 4,096 blocks shows half way after 20 s of its 25, where it showed 11 %.
+
+
+**A realistic climate in the Generator Graph**
+
+Wind, Temperature, Humidity and Biomes have a second version that works the climate out as the weather does. Wind goes round hills, runs fast along valleys that lie with it and over ridges, drops in their lee, and gives its speed in km/h; the 2D Generator Viewer draws arrows along it. Temperature falls 6.5 °C a kilometre, is warmer on slopes facing the sun and over hot ground such as volcanic land or geysers, and dry air is warmer. Humidity carries the sea's moisture along the wind, rains it out on the slopes it climbs, leaves the land behind mountains dry and keeps river banks damp. Biomes reads them on Whittaker's diagram, from tundra and taiga to deserts, savanna and jungle, and says how densely trees grow. The climate is the same whatever resolution the terrain is made at, and maps made before keep the first versions.
+
+
+**Optional inputs no longer say "required"**
+
+In a node's settings, an optional input left unconnected now says "optional" in grey (or what it stands for, such as "the sea only") rather than "required" in red; only an input the node cannot work without is still marked required.
+
+
+**Drawn range without seams**
+
+A new Drawn range node no longer draws thin seams across its flanks, straight from each bend of the line you draw or curved inside each bend: its version 2 measures a smooth distance to the line, so its slopes run on unbroken. Graphs made before keep version 1 and compute the same. On maps larger than the simulations' resolution, Thermal erosion's refinement also no longer smears long smooth slopes into streaks.
+
+
+**Forests in the Generator Graph.** A new Forest node stands trees over the terrain: trunks spread evenly, never closer than a spacing in blocks, as dense as a mask asks (the Trees output of Biomes, or any mask), off water, steep slopes and an excluded area, between a lowest and a highest height. Up to four species (oak, spruce, birch, cherry, palm, willow, acacia, dead tree, great oak, giant sequoia) share them by the temperature, humidity and biomes each likes. The 2D Generator Viewer shows every tree as a small disc of its species' colour, and the node also gives the ground its crowns cover as a mask. Connected to the Map Output's new Forest input, Apply grows 8 to 16 trees of each species with the tree generator and stands them, turned and mirrored, on the ground; they show on the map, in 3D and in the export, and a new Apply replaces them. The same graph gives the same forest every time and at any resolution; the example m5-forest shows it.
+
+
+**Gradient by slope**
+
+The Gradient brush has a third way to lay its bands, **Slope**: flat ground takes the first band, the steepest the last, and the bands between share the slopes in between, measured as the map's Slope view shows them. Set the **Minimum** and **Maximum slope**, a **Curve** towards the gentle or the steep bands, whether ground flatter than the minimum takes the first band or stays as it is, and give any band a **Max height** above which it yields to the next (grass only below y 150). Noise and blob transitions blend the bands, so there are no contour lines. Paint it with the brush, or fill the selection or the whole map in one click and one undo (a 4,096 × 4,096 map in about a third of a second). Three built-in slope gradients start you off, Alpine, Desert canyon and Temperate hills, and yours are saved and shared in packs like the others.
+
+
+**Better-looking grown trees**
+
+Trees from Grow trees and the Forest node look more like hand-built ones. Crowns are uneven clusters of leaves round the ends of the branches, with gaps and no flat faces, rather than square clumps; branch ends no longer poke out of the leaves as log rings; trunks bend a little and narrow as they rise, and only large ones spread short roots into the ground; spruces have layered plates of needles, birches a slim white trunk under a light crown, oaks a broad low crown on a crooked trunk. Oaks mix in some dark oak leaves, willows and jungle or dark oak trees have hanging vines, and oaks, birches and cherries drop leaf litter or pink petals on the ground under them in the export. Trees already placed in a map keep their look; the Forest grows the new ones at its next Apply.
+
+
+**Sculpting no longer spills water, and WorldPainter's painted water imports as water**
+
+Raise and Lower, Flatten, Set height and Roughen now keep to the rule Smooth got in 1.4.1: land that was dry before a stroke stays dry, even where the map keeps a water level under the ground (every WorldPainter map does), and land lowered beside a river or lake stops at the water's level instead of being flooded. A hole dug inland stays dry until you Flood it, and a road cut through the land stays dry too. Rivers, streams and ponds painted in WorldPainter with a ground cover of water blocks, as Conquest maps paint them, now import as real water: the 2D map shows them, Flood, Drain and the water tools work on them, and they hold in the game instead of standing in steps over the land.
+
+
+**No more freezes when zooming out on a large map with the Info panel open**
+
+With the Info panel open in the Terrain or Biome view, each zoom or move of the map could freeze Massif for seconds on a large map (up to 5.7 s on a map of 53,888 × 43,008 blocks imported from WorldPainter), because its Legend read every tile on screen. It now reads at most 16 × 16 tiles spread over the view: the whole of such a map takes a few milliseconds instead of 4.7 s, and the Legend's shares stay close to the full count.
+
+
+**No more flickering shores in the 3D view from far away**
+
+Seen from high up over a large map, the 3D view no longer flickers along shores between the water and the shallow ground under it as the camera moves. The view keeps its depth precise however far the camera is, so water and ground a fraction of a block apart are always told apart.
+
+
+**Switching workspace keeps the map where it was**
+
+Switching to another workspace, such as Sculpting or Painting, no longer zooms the 2D map back out to the whole map: its map opens on the spot the last one showed, at the same zoom, as the 3D view already did. Opening another map still frames it whole.
+
+
+**Heights with decimals in the Info panel**
+
+A new option, **Settings ▸ Appearance ▸ Heights with decimals in Info** (off by default), shows the ground's height in the Info panel as the map stores it, with three decimals (18.875 on a layered map imported from WorldPainter, as WorldPainter's own builds show it), and the water's depth to match ("20, 1.125 deep" rather than "20, 1 deep").
+
+
+**Clean Height, Slope and Relief views**
+
+The 2D map's Height, Slope and Relief views, which read the shape of the ground, no longer draw the trees and objects of the object layers (such as the "Forest · Oak" layers the Forest node grows at Apply) nor the structures, even with the map bar's Objects button on or a Decor tool in hand. They still show in the Terrain and True Colour views, and in the Biome view with the Objects button.
+
+
+**Searching a terrain in the Replace terrain dialog**
+
+The terrain pickers of Edit ▸ Replace terrain closed as soon as their "Search terrain" field was clicked, and with them, on some systems, the whole dialog, so a terrain could not be searched for. A click inside a picker now keeps it open, a click anywhere while a picker or menu of a dialog is open closes that picker only, and Escape closes the picker first, then the dialog.
+
+
+**Numbered settings in MassifScript work as the reference writes them**
+
+A Forest's `species.1: "spruce"`, `share.2: 0.5` and the other numbered settings can be written bare, as the MassifScript reference lists them. The script stopped with "expected “,” or “)” between the arguments, found the number 0.1", and only the backticked form, `` `species.1`: ``, worked; both now give the same graph.
+
+
+**Conquest Reforged's reeds keep the layers under them**
+
+Exported for Conquest Reforged, the mod's plants that have no `layers` property of their own (its giant wild reeds, cattails and other marsh plants) turned the layers under them into a whole block, a full block showing under each plant. They now stand on the layers as WorldPainter lays them: the ground keeps its layers, smooth terrain's or a cover's, and the plant grows in the block above. The mod's plants with `layers` still sit as high as the layers under them, and the game's own plants still keep a whole block under them, as they would float.
+
+
+**The Generator Viewer makes the resolution you ask for, whatever the terrain's size**
+
+The viewer's Resolution is now the terrain's own detail, apart from its Terrain size in blocks: 8K over Caldera's 4,096 blocks makes 8,192 samples a side (it made 4K before and read "8K → 4K"), the same caldera with finer detail, since mountains, noise and erosion keep their size in blocks; 16K over a terrain of 1,024 blocks is 16 samples a block. The resolution never changes the terrain's extent any more: the offer to raise the Terrain size to the resolution, which made a caldera drawn for 4,096 blocks shrink to a corner of an 11,008-block terrain, is gone. When this computer's memory cannot hold the simulations as fine as the picture, they run coarser and the picture keeps what was asked ("8K · simulations 4K"); the arrow ("32K → 16K") shows only when less is made, and its tooltip says why. The 3D view no longer shows a needle or spikes while a large relief loads. Height map: Save… saves at the viewer's Resolution when it is finer than the blocks; Apply and the Minecraft export are unchanged.
+
+
+**Dry land is dry, and a brush can stay near something**
+
+The brush filter's **Dry land** counted a bank at the level of the water next to it as under water, when its ground holds none: a column whose top block is at or above the water's surface is now dry land, as the game and the export have it, so a "Dry land" stroke along a lake reaches the bank. A new **Only nearby** option, beside Keep away, is its inverse: the brush acts only within a distance of water, a terrain, a layer or a structure's blocks, with the same list, distance and soft edge (sand along the water, moss by the paths; with Dry land, a ring of the shore).
+
+
+**The world export remembers where and for which version**
+
+File ▸ Export to Minecraft now opens in the folder of your last export (your SSD, say) and for the version you last exported for, across restarts. When the folder you choose is in an instance (Prism Launcher, MultiMC, CurseForge, the Modrinth app or Minecraft's own launcher), the version that instance plays is proposed, else that of the world last saved there, with a short line saying why; you can still pick another. Settings ▸ Export ▸ Minecraft worlds sets the default folder and version, turns the detection off, and names the worlds from a template of the same tokens as the files' ({name} by default, {name} {date}, {name} {counter}…), cleaned of characters no system takes, a name already in the folder getting -2, -3.
+
+
+**Restore a zone from a version**
+
+The Versions panel's **Restore a zone…** puts back only a part of the map as an older version had it, chunk by chunk, and leaves the rest as it is now (Fenrir). Pick chunks on the map with a click or a drag, Shift to add and Cmd (Ctrl) to take out, or take those of a selection; switch between **Now** and **Version** to see them before and after, on the 2D map and in 3D; then **Restore** brings back their heights, water, terrains, biomes, layers, caves, sculpted blocks and the structures standing wholly within them, as one step to undo.
 
 ## New in 1.4.1
 

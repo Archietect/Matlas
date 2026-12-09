@@ -1,3 +1,0 @@
-**Dry land is dry, and a brush can stay near something**
-
-The brush filter's **Dry land** counted a bank at the level of the water next to it as under water, when its ground holds none: a column whose top block is at or above the water's surface is now dry land, as the game and the export have it, so a "Dry land" stroke along a lake reaches the bank. A new **Only nearby** option, beside Keep away, is its inverse: the brush acts only within a distance of water, a terrain, a layer or a structure's blocks, with the same list, distance and soft edge (sand along the water, moss by the paths; with Dry land, a ring of the shore).
