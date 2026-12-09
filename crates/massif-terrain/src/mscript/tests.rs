@@ -290,3 +290,16 @@ fn calls_make_the_latest_version() {
     assert!(text.contains("Erosion(") && text.contains("@1(") && !text.contains("@2"), "{text}");
     assert_eq!(shape(&ok(&text)).nodes, shape(&g).nodes);
 }
+
+/// A numbered setting written bare, `species.1:`, as the reference lists it, is the setting `species.1`: the dot glued to the name is not the start of the number `.1`.
+#[test]
+fn numbered_settings_written_bare() {
+    let bare = ok("h = FractalNoise();\nf = Forest(height: h, spacing: 7, species.1: \"spruce\", share.2: 0.5, species.3: \"none\");\noutput height = h;\n");
+    let quoted = ok("h = FractalNoise();\nf = Forest(height: h, spacing: 7, `species.1`: \"spruce\", `share.2`: 0.5, `species.3`: \"none\");\noutput height = h;\n");
+    assert_eq!(shape(&bare).nodes, shape(&quoted).nodes);
+    let forest = bare.nodes.values().find(|n| n.kind.contains("forest")).expect("a forest");
+    let text = serde_json::to_string(&forest.params).unwrap();
+    assert!(text.contains("\"species.1\":\"spruce\"") && text.contains("\"species.3\":\"none\""), "{text}");
+    // A number alone still starts with its dot: `.5`.
+    no_errors(&ok("let a = .5;\nh = Erosion(FractalNoise(), duration: a);\noutput height = h;\n"));
+}
