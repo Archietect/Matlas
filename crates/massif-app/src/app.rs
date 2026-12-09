@@ -201,6 +201,9 @@ struct Settings {
     wp_import: WpImportOptions,
     /// The names exports are offered under (Settings ▸ Export).
     file_names: crate::file_names::Naming,
+    /// What the export of Minecraft worlds remembers and proposes
+    /// (Settings ▸ Export ▸ Minecraft worlds).
+    world_export: crate::world_export::WorldExport,
     /// How the Generator Viewer looks, as last chosen (none: its defaults).
     viewer: Option<crate::terrain::viewer_prefs::ViewerPrefs>,
 }
@@ -302,6 +305,7 @@ impl Default for Settings {
             compact: false,
             depots: Vec::new(),
             rule_presets: Vec::new(),
+            world_export: Default::default(),
             extensions_off: Vec::new(),
             language: crate::i18n::Language::System,
             tour_done: false,
@@ -375,6 +379,16 @@ struct ExportForm {
     tab: ExportTab,
     parent: PathBuf,
     name: String,
+    /// The name the settings gave the world in `parent`: changed with the
+    /// folder while the user has not typed another.
+    auto_name: String,
+    /// The world's name before its folder is made free (see
+    /// [`crate::world_export::WorldExport::world_name`]).
+    stem: String,
+    /// The version proposed for `parent`, and why; `None` when the folder
+    /// says nothing or Settings ▸ Export does not detect it.
+    detected: Option<crate::world_export::Detected>,
+    detect: bool,
     game_mode: GameMode,
     difficulty: massif_anvil::Difficulty,
     hardcore: bool,
@@ -484,6 +498,30 @@ fn mod_uses(reg: &massif_core::registry::Registry, cat: Option<&massif_assets::C
 /// The versions the export offers, newest first: every release known, and
 /// the games installed on this computer (true), whose own data version is
 /// read from them when they are newer than the list.
+/// The versions' names and data versions, for [`crate::world_export::detect`].
+fn version_list(versions: &[(massif_anvil::Target, bool)]) -> Vec<(String, i32)> {
+    versions.iter().map(|(t, _)| (t.name.clone(), t.data_version)).collect()
+}
+
+impl ExportForm {
+    /// Export into `dir`: the version it is for proposed (when the settings
+    /// detect it), and the name the settings gave made free there, unless
+    /// the user typed another.
+    fn set_folder(&mut self, dir: PathBuf) {
+        if self.name.trim() == self.auto_name {
+            self.name = crate::world_export::free_folder(&dir, &self.stem);
+            self.auto_name.clone_from(&self.name);
+        }
+        self.parent = dir;
+        if self.detect {
+            self.detected = crate::world_export::detect(&self.parent, &version_list(&self.versions));
+            if let Some(t) = self.detected.as_ref().and_then(|d| self.versions.iter().find(|(t, _)| t.name == d.version)) {
+                self.target = t.0.clone();
+            }
+        }
+    }
+}
+
 fn export_versions() -> Vec<(massif_anvil::Target, bool)> {
     let mut versions: Vec<(massif_anvil::Target, bool)> = massif_anvil::Target::releases().into_iter().map(|t| (t, false)).collect();
     for jar in massif_assets::find_jars() {
@@ -2214,6 +2252,8 @@ impl MassifApp {
         );
         self.prefs_file_names(ui);
         ui.add_space(14.0);
+        self.prefs_world_export(ui);
+        ui.add_space(14.0);
         ui.label(RichText::new(tr!("World rules")).size(13.0).medium());
         ui.add_space(6.0);
         if self.settings.rule_presets.is_empty() {
@@ -2340,6 +2380,79 @@ impl MassifApp {
         let preview = n.format(&Export { name: &name, kind: tr!("Render"), size: Some([1920, 1080]) }, Moment::now(), now.counter + 1);
         ui.label(RichText::new(tr!("A render would be named {preview}", preview = format!("{preview}.png"))).size(12.0).color(pal.text));
         ui.add(egui::Label::new(RichText::new(tr!("Tokens: {tokens}. Characters no system takes become a dash, and a name already in the folder gets -2, -3 after it.", tokens = TOKENS.join(" "))).size(11.5).color(pal.weak)).wrap());
+    }
+
+    /// Where Minecraft worlds go, for which version, and their names: what
+    /// the export dialog opens with (the last export's folder and version,
+    /// which each export keeps).
+    fn prefs_world_export(&mut self, ui: &mut Ui) {
+        use crate::world_export::{DEFAULT_TEMPLATE, PRESETS};
+        let pal = Palette::of(ui);
+        ui.label(RichText::new(tr!("Minecraft worlds")).size(13.0).medium());
+        ui.add_space(6.0);
+        let naming = crate::file_names::current();
+        let w = &mut self.settings.world_export;
+        crate::widgets::well(ui, |ui| {
+            crate::widgets::row(ui, tr!("Folder"), |ui| {
+                let shown = w.folder.clone().or_else(massif_anvil::default_saves_dir);
+                if ui.button(tr!("Choose…")).clicked()
+                    && let Some(f) = rfd::FileDialog::new().set_directory(shown.clone().filter(|d| d.is_dir()).unwrap_or_else(|| std::env::home_dir().unwrap_or_default())).pick_folder()
+                {
+                    w.folder = Some(f);
+                }
+                if w.folder.is_some() && ui.add(egui::Button::new(RichText::new(theme::glyph(Icon::RotateCcw).to_string()).color(pal.weak)).frame(false)).on_hover_text(tr!("Back to the game's saves folder")).clicked() {
+                    w.folder = None;
+                }
+                let text = match &shown {
+                    Some(d) if w.folder.is_none() => tr!("{dir} (the game's saves)", dir = d.display()),
+                    Some(d) => d.display().to_string(),
+                    None => tr!("the game's saves folder").to_owned(),
+                };
+                // As wide as the row leaves beside its name, cut from the left.
+                let room = (ui.available_width() - 90.0).max(60.0);
+                ui.allocate_ui(vec2(room, ui.spacing().interact_size.y), |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(text).size(11.5).color(pal.weak)).truncate()).on_hover_text(shown.as_ref().map(|d| d.display().to_string()).unwrap_or_default());
+                    });
+                });
+            });
+            crate::widgets::row(ui, tr!("Version"), |ui| {
+                let label = w.version.clone().map_or_else(|| tr!("The map's mods', else the newest installed").to_owned(), |v| tr!("Java {v}", v));
+                crate::widgets::combo("world export version").selected_text(label).width(240.0).height(320.0).show_ui(ui, |ui| {
+                    if ui.selectable_label(w.version.is_none(), tr!("The map's mods', else the newest installed")).clicked() {
+                        w.version = None;
+                    }
+                    for t in massif_anvil::Target::releases() {
+                        if ui.selectable_label(w.version.as_deref() == Some(t.name.as_str()), tr!("Java {name}", name = t.name)).clicked() {
+                            w.version = Some(t.name.clone());
+                        }
+                    }
+                });
+            });
+            crate::widgets::row(ui, tr!("Detect the version"), |ui| {
+                crate::widgets::switch(ui, &mut w.detect);
+                ui.label(RichText::new(tr!("from the instance or the worlds of the folder chosen")).size(11.5).color(pal.weak));
+            });
+            crate::widgets::row(ui, tr!("World names"), |ui| {
+                ui.add_sized(vec2(210.0, ui.spacing().interact_size.y), egui::TextEdit::singleline(&mut w.template));
+            });
+            crate::widgets::row(ui, tr!("Ready ones"), |ui| {
+                crate::widgets::combo("world name presets").selected_text(tr!("Choose…")).width(210.0).show_ui(ui, |ui| {
+                    for p in PRESETS {
+                        if ui.selectable_label(w.template == p, p).clicked() {
+                            w.template = p.to_owned();
+                        }
+                    }
+                });
+            });
+        });
+        if w.template.trim().is_empty() {
+            w.template = DEFAULT_TEMPLATE.to_owned();
+        }
+        ui.add_space(4.0);
+        let preview = w.stem(&naming, &self.doc.world.meta.name, None, crate::file_names::Moment::now());
+        ui.label(RichText::new(tr!("A world would be named {preview}", preview)).size(12.0).color(pal.text));
+        ui.add(egui::Label::new(RichText::new(tr!("Each export keeps its folder and version for the next. A name already in the folder gets -2, -3 after it.")).size(11.5).color(pal.weak)).wrap());
     }
 
     fn prefs_updates(&mut self, ui: &mut Ui) {
@@ -4174,8 +4287,11 @@ impl MassifApp {
         // one, 1.18.2, which every later version opens.
         let versions = export_versions();
         let mods = mod_uses(&self.doc.world.registry, self.blocks.catalogue.as_deref());
-        let target = self.export_target(&versions, &mods);
-        // Into the saves of the modpack the map's mods come from.
+        let prefs = self.settings.world_export.clone();
+        // The version last exported for, else the mods' or the game's.
+        let mut target = prefs.version.as_deref().and_then(|v| versions.iter().find(|(t, _)| t.name == v)).map_or_else(|| self.export_target(&versions, &mods), |(t, _)| t.clone());
+        // Into the folder the last world went to, else the saves of the
+        // modpack the map's mods come from.
         let parent = self
             .blocks
             .catalogue
@@ -4184,9 +4300,15 @@ impl MassifApp {
             .and_then(|m| m.path.parent().filter(|d| d.file_name().is_some_and(|n| n == "mods")).and_then(|d| d.parent()).map(|d| d.join("saves")))
             .filter(|d| d.is_dir())
             .unwrap_or(parent);
-        let stem = crate::file_names::stem(crate::file_names::Export { name: &self.doc.world.meta.name, kind: tr!("World"), size: self.doc.dimension().bounds().map(|(lo, hi)| [((hi.x - lo.x + 1) * TILE_SIZE) as u32, ((hi.z - lo.z + 1) * TILE_SIZE) as u32]) });
-        let unique = massif_anvil::unique_dir(&parent, &stem);
-        let name = unique.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| self.doc.world.meta.name.clone());
+        let parent = prefs.folder.clone().filter(|d| d.is_dir()).unwrap_or(parent);
+        // The version the folder is for, proposed over the rest.
+        let detected = if prefs.detect { crate::world_export::detect(&parent, &version_list(&versions)) } else { None };
+        if let Some(t) = detected.as_ref().and_then(|d| versions.iter().find(|(t, _)| t.name == d.version)) {
+            target = t.0.clone();
+        }
+        let size = self.doc.dimension().bounds().map(|(lo, hi)| [((hi.x - lo.x + 1) * TILE_SIZE) as u32, ((hi.z - lo.z + 1) * TILE_SIZE) as u32]);
+        let stem = prefs.stem(&crate::file_names::current(), &self.doc.world.meta.name, size, crate::file_names::Moment::now());
+        let name = crate::world_export::free_folder(&parent, &stem);
         // The rules this map was last exported with.
         let remembered = self.doc.world.meta.export_rules;
         self.dialog = Some(Dialog::Export(Box::new(ExportForm {
@@ -4196,7 +4318,11 @@ impl MassifApp {
             mods,
             tab: ExportTab::General,
             parent,
+            auto_name: name.clone(),
             name,
+            stem,
+            detected,
+            detect: prefs.detect,
             game_mode: remembered.map_or(GameMode::Creative, |r| game_mode_of(r.game_mode)),
             difficulty: remembered.map_or(massif_anvil::Difficulty::Normal, |r| difficulty_of(r.difficulty)),
             rules: remembered.map_or_else(Default::default, |r| r.rules),
@@ -8109,6 +8235,13 @@ impl MassifApp {
                     return;
                 }
                 if let Some(test) = start {
+                    // The next export opens in this folder, for this version.
+                    let prefs = &mut self.settings.world_export;
+                    prefs.folder = Some(form.parent.clone());
+                    prefs.version = Some(form.target.name.clone());
+                    if !test {
+                        crate::file_names::counted();
+                    }
                     let mut options = ExportOptions {
                         level_name: Some(form.name.trim().to_owned()),
                         game_mode: form.game_mode,
@@ -9501,7 +9634,7 @@ fn export_general(ui: &mut Ui, form: &mut ExportForm) {
             if ui.button(theme::glyph(Icon::FolderOpen).to_string()).on_hover_text(tr!("Choose the folder")).clicked()
                 && let Some(dir) = rfd::FileDialog::new().set_directory(&form.parent).pick_folder()
             {
-                form.parent = dir;
+                form.set_folder(dir);
             }
         });
         row(ui, tr!("Name"), |ui| {
@@ -9529,6 +9662,17 @@ fn export_general(ui: &mut Ui, form: &mut ExportForm) {
             };
             ui.label(RichText::new(note).size(11.5).color(pal.weak));
         });
+        // Why the version is the one proposed for the folder.
+        if let Some(d) = form.detected.as_ref().filter(|d| d.version == form.target.name) {
+            let why = match &d.reason {
+                crate::world_export::Reason::Instance(launcher) => tr!("the {launcher} instance this folder is in plays {version}", launcher, version = d.version),
+                crate::world_export::Reason::Launcher => tr!("Minecraft's launcher plays {version} in this folder", version = d.version),
+                crate::world_export::Reason::World(world) => tr!("“{world}”, the world last saved here, is of {version}", world, version = d.version),
+            };
+            row(ui, "", |ui| {
+                ui.add(egui::Label::new(RichText::new(tr!("Proposed: {why}.", why)).size(11.5).color(pal.weak)).wrap());
+            });
+        }
         let caveat = form.target.caveat(form.heights.0, form.heights.1);
         if !caveat.is_empty() {
             row(ui, "", |ui| {
@@ -22901,6 +23045,9 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 h.run_steps(1);
             }
+            // The next export opens in this folder, for this version.
+            let prefs = &h.state().settings.world_export;
+            assert_eq!((prefs.folder.as_deref(), prefs.version.as_deref()), (Some(out.as_path()), Some("1.21.11")), "the folder and version remembered");
             let kept = h.state().doc.world.meta.export_rules.expect("kept with the map");
             assert_eq!(kept.rules, GameRules { keep_inventory: true, ..Preset::Frozen.rules() });
             let level = std::fs::read(out.join(format!("rules {name}")).join("level.dat")).unwrap();
@@ -22921,6 +23068,54 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&out);
+    }
+
+    /// The export opens in the folder of Settings ▸ Export ▸ Minecraft
+    /// worlds: in a Prism Launcher instance of 1.12.2, that version is
+    /// proposed with why, and the world takes the template's name, free in
+    /// the folder. With MASSIF_SNAPSHOT_DIR, renders the dialog and the
+    /// settings (world-export-*.png).
+    #[test]
+    fn the_export_proposes_the_version_of_its_folder() {
+        use egui_kittest::kittest::Queryable;
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        let instance = std::env::temp_dir().join(format!("massif-export-defaults-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&instance);
+        let saves = instance.join(".minecraft").join("saves");
+        std::fs::create_dir_all(saves.join("Hills")).unwrap();
+        std::fs::write(instance.join("mmc-pack.json"), r#"{"components":[{"uid":"net.minecraft","version":"1.12.2"}]}"#).unwrap();
+        let mut h = harness(ThemeChoice::Dark);
+        h.run_steps(4);
+        h.state_mut().doc.world.meta.name = "Hills".into();
+        let w = &mut h.state_mut().settings.world_export;
+        w.folder = Some(saves.clone());
+        w.version = Some("1.21.11".into());
+        w.template = "{name}".into();
+        h.state_mut().open_export_dialog();
+        h.run_steps(6);
+        let Some(Dialog::Export(form)) = &h.state().dialog else { panic!("the export dialog") };
+        assert_eq!(form.parent, saves, "the folder of the settings");
+        assert_eq!(form.target.name, "1.12.2", "the instance's version over the one last exported for");
+        assert_eq!(form.name, "Hills-2", "free beside the world already there");
+        assert!(h.query_by_label_contains("Prism Launcher instance this folder is in plays 1.12.2").is_some(), "why it is proposed");
+        if let Some(dir) = &dir {
+            h.render().unwrap().save(dir.join("world-export-dialog.png")).unwrap();
+        }
+        // Detection off: the version last exported for.
+        h.state_mut().dialog = None;
+        h.state_mut().settings.world_export.detect = false;
+        h.state_mut().open_export_dialog();
+        h.run_steps(4);
+        let Some(Dialog::Export(form)) = &h.state().dialog else { panic!("the export dialog") };
+        assert_eq!(form.target.name, "1.21.11");
+        h.state_mut().settings.world_export.detect = true;
+        h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Export));
+        h.run_steps(6);
+        assert!(h.query_by_label_contains("A world would be named Hills").is_some());
+        if let Some(dir) = &dir {
+            h.render().unwrap().save(dir.join("world-export-settings.png")).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&instance);
     }
 
     /// Save points through the app: made from File ▸ Save Point…, listed

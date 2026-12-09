@@ -3317,8 +3317,8 @@ from a height map takes a height too.
 
 #### General
 
-- **Where to save it**: the **Saves folder** (your Minecraft saves, found by itself; **Choose the folder** for another) and the **Name** of the world in Minecraft.
-- **Minecraft**: the version to write for, from 1.7.10 to 26.3 and every newer game installed (the installed ones are marked). A line says what that version's chunks hold (Y −64 to 320 for today's chunks, 0 to 255 before 1.18). With mods on the map, a note says when the version does not suit them, with a button to export for theirs.
+- **Where to save it**: the **Saves folder** (the folder of your last export, else your Minecraft saves, found by itself; **Choose the folder** for another) and the **Name** of the world in Minecraft, made from **Settings ▸ Export ▸ World names** (the map's name by default) and free in that folder (`-2`, `-3` after it otherwise).
+- **Minecraft**: the version to write for, from 1.7.10 to 26.3 and every newer game installed (the installed ones are marked). It opens on the version of your last export. When the folder chosen is in an instance (Prism Launcher, MultiMC, CurseForge, the Modrinth app or Minecraft's own launcher), the version that instance plays is proposed, else that of the world last saved there, with a line saying why (a 1.12 instance: 1.12.2); you can still pick another. A line says what that version's chunks hold (Y −64 to 320 for today's chunks, 0 to 255 before 1.18). With mods on the map, a note says when the version does not suit them, with a button to export for theirs.
 - **Game**: **Allow cheats**, **Structures beyond the map** (Minecraft generates villages, strongholds and the like in the land it makes around the map), and **Only the selection** when there is one (only the tiles of 128 × 128 blocks it reaches are written).
 - **World border**: its **Centre** and **Size**, and **Fit the map** to centre it on the map, just large enough.
 - **Data packs**: zips or folders copied into the world and enabled (**Add data packs**, **Add a data pack folder**, **Remove**).
@@ -4067,6 +4067,13 @@ their own:
   (not while their tiles are still being built), a quiet note suggests the
   preset one step lower, with a button that applies it; its × stops the
   suggestion for good.
+- **Export**: **Minecraft worlds**, what the export dialog opens with:
+  the **Folder** worlds go to and the **Version** they are for (each
+  export keeps its own for the next, across restarts), **Detect the
+  version** from the instance or the worlds of the folder chosen, and
+  **World names**, a template of the same tokens as the files' (`{name}`
+  by default, `{name} {date}`, `{name} {counter}`…), made a name every
+  system takes and free in the folder.
 - **Export**: **File names**, the name every export is offered under
   (worlds, schematics, height maps, render images and animations, Share
   Image pictures): a template of tokens — `{name}` (the map's), `{kind}`
