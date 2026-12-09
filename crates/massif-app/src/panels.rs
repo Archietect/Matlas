@@ -5232,7 +5232,7 @@ pub fn terrain_combo(ui: &mut Ui, id: &str, reg: &Registry, terrain: &mut u16) -
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         swatch(ui, theme::rgb(reg.terrain(TerrainId(*terrain)).color));
-        crate::widgets::combo(id).selected_text(reg.terrain(TerrainId(*terrain)).name.clone()).width(width - 20.0).height(360.0).truncate().show_ui(ui, |ui| {
+        crate::widgets::combo(id).selected_text(reg.terrain(TerrainId(*terrain)).name.clone()).width(width - 20.0).height(360.0).truncate().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
             let mut needle: String = ui.ctx().data(|d| d.get_temp(search_id)).unwrap_or_default();
             crate::widgets::search(ui, &mut needle, tr!("Search terrain"), f32::INFINITY);
             let lower = needle.to_lowercase();

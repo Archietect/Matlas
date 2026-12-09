@@ -9351,13 +9351,27 @@ pub(crate) struct Modal {
     id: Id,
 }
 
+/// What [`Modal::show`] gives: whether the dialog is to close.
+pub(crate) struct ModalResponse {
+    close: bool,
+}
+
+impl ModalResponse {
+    /// Its Close called, Escape pressed or the backdrop clicked, but never
+    /// while a popup of the dialog (a select, a menu, a picker hanging past
+    /// its edge) is open: that click or that Escape closes the popup only.
+    pub fn should_close(&self) -> bool {
+        self.close
+    }
+}
+
 impl Modal {
-    pub fn show<R>(self, ctx: &egui::Context, add: impl FnOnce(&mut Ui) -> R) -> egui::ModalResponse<R> {
+    pub fn show<R>(self, ctx: &egui::Context, add: impl FnOnce(&mut Ui) -> R) -> ModalResponse {
         // The room inside the frame's margins, and a little air.
         let room = modal_room(ctx);
         let key = self.id.with("content height");
         let tall = ctx.data(|d| d.get_temp::<f32>(key)).is_some_and(|h| h > room + 0.5);
-        self.modal.show(ctx, |ui| {
+        let shown = self.modal.show(ctx, |ui| {
             if tall {
                 let out = egui::ScrollArea::vertical().id_salt(key).max_height(room).auto_shrink([true, true]).show(ui, add);
                 let height = out.content_size.y;
@@ -9370,7 +9384,16 @@ impl Modal {
                 ui.data_mut(|d| d.insert_temp(key, height));
                 inner
             }
-        })
+        });
+        // A click while a popup of the dialog is open (a terrain picker
+        // hanging past its edge) is that popup's: it closes the popup at
+        // most, never the dialog behind. egui asks only Escape to wait for
+        // the popups open as the frame began; the backdrop now waits too.
+        let popup = shown.any_popup_open;
+        let close = (shown.backdrop_response.clicked() && !popup)
+            || shown.response.should_close()
+            || (shown.is_top_modal && !popup && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)));
+        ModalResponse { close }
     }
 }
 
@@ -11520,6 +11543,59 @@ mod tests {
         let (_, _, zoom) = map(&h);
         assert!(zoom < 3.0, "framed the whole map");
         save(&mut h, "before-painting");
+    }
+
+    /// A click in a dialog's picker, on its "Search terrain" field hanging
+    /// below the dialog, keeps the dialog open; Escape closes the picker
+    /// first, then the dialog. With MASSIF_SNAPSHOT_DIR, renders Replace
+    /// terrain with its picker open after the click (modal-picker-*.png).
+    #[test]
+    fn a_click_in_a_dialogs_picker_keeps_the_dialog() {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable;
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        let mut h = harness(ThemeChoice::Dark);
+        h.run_steps(4);
+        h.state_mut().dialog = Some(Dialog::ReplaceTerrain(0, 1));
+        h.run_steps(4);
+        let open = |h: &egui_kittest::Harness<'static, MassifApp>| matches!(h.state().dialog, Some(Dialog::ReplaceTerrain(..)));
+        let click = |h: &mut egui_kittest::Harness<'static, MassifApp>, at: egui::Pos2| {
+            h.event(egui::Event::PointerMoved(at));
+            h.run_steps(1);
+            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+            h.run_steps(1);
+            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+            h.run_steps(3);
+        };
+        // The select on the row of "Becomes".
+        let row = h.get_by_label("Becomes").rect();
+        let combo = h.query_all_by_role(Role::ComboBox).map(|n| n.rect()).filter(|r| r.left() > row.left()).min_by(|a, b| (a.center().y - row.center().y).abs().total_cmp(&(b.center().y - row.center().y).abs())).expect("the Becomes select");
+        assert!((combo.center().y - row.center().y).abs() < 4.0, "{combo:?} beside {row:?}");
+        click(&mut h, combo.center());
+        let field = h.query_all_by_role(Role::TextInput).last().map(|n| n.rect()).expect("the picker's search field");
+        if let Some(dir) = &dir {
+            h.render().expect("rendered").save(dir.join("modal-picker-open.png")).unwrap();
+        }
+        assert!(egui::Popup::is_any_open(&h.ctx), "the picker opened");
+        // On its magnifier, which no widget takes, then on its text.
+        for at in [egui::pos2(field.left() - 12.0, field.center().y), field.center()] {
+            click(&mut h, at);
+            assert!(open(&h), "a click at {at:?} in the picker closed the dialog");
+            assert!(egui::Popup::is_any_open(&h.ctx), "a click at {at:?} on the picker's search closed the picker");
+        }
+        h.event(egui::Event::Text("gra".into()));
+        h.run_steps(3);
+        assert!(h.query_by_label("Granite").is_some() && h.query_by_label("Stone").is_none(), "the search narrows the picker");
+        if let Some(dir) = &dir {
+            h.render().expect("rendered").save(dir.join("modal-picker-search.png")).unwrap();
+        }
+        // Escape: the picker, then the dialog.
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+        assert!(open(&h) && !egui::Popup::is_any_open(&h.ctx), "Escape closes the picker only");
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+        assert!(!open(&h), "a second Escape closes the dialog");
     }
 
     /// The 2D map shows where the 3D View is and the way it looks, in the

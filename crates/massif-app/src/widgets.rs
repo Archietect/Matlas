@@ -1013,6 +1013,11 @@ impl Combo {
     pub fn truncate(self) -> Self {
         Self(self.0.truncate())
     }
+    /// When the menu closes; a menu with a field (a search) closes only
+    /// on a click outside it or by its own `ui.close()`.
+    pub fn close_behavior(self, behavior: egui::PopupCloseBehavior) -> Self {
+        Self(self.0.close_behavior(behavior))
+    }
     pub fn show_ui<R>(self, ui: &mut Ui, menu: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
         let pad = ui.spacing().button_padding;
         let inner = ui.scope(|ui| {
