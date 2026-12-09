@@ -46,6 +46,7 @@ fn load(path: &Path) -> World {
 }
 
 /// The processor time of this process so far.
+#[cfg(unix)]
 fn cpu_time() -> Duration {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
     // SAFETY: getrusage fills the struct it is given.
@@ -53,6 +54,14 @@ fn cpu_time() -> Duration {
     let u = unsafe { usage.assume_init() };
     let t = |v: libc::timeval| Duration::from_secs(v.tv_sec as u64) + Duration::from_micros(v.tv_usec as u64);
     t(u.ru_utime) + t(u.ru_stime)
+}
+
+/// shortcut: wall-clock time, not processor time, since Windows has no
+/// `getrusage`; upgrade to `GetProcessTimes` if this is needed there.
+#[cfg(not(unix))]
+fn cpu_time() -> Duration {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed()
 }
 
 fn mb(bytes: u64) -> f64 {

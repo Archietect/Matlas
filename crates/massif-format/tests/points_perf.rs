@@ -11,6 +11,7 @@ use massif_core::{Brush, BrushShape, Profile};
 use std::time::Instant;
 
 /// The CPU time this process has used, user and system, in seconds.
+#[cfg(unix)]
 fn cpu() -> f64 {
     // getrusage's struct rusage: two timevals first, then longs.
     #[repr(C)]
@@ -35,6 +36,13 @@ fn cpu() -> f64 {
     // tv_usec is 32 bits on macOS, in a 64-bit slot.
     let t = |t: &Timeval| t.sec as f64 + (t.usec & 0xffff_ffff) as f64 / 1e6;
     t(&u.user) + t(&u.system)
+}
+
+/// shortcut: not measured on Windows, which has no `getrusage`; upgrade to
+/// `GetProcessTimes` if this is needed there.
+#[cfg(not(unix))]
+fn cpu() -> f64 {
+    0.0
 }
 
 #[test]

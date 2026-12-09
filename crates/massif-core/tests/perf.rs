@@ -266,21 +266,25 @@ fn ores_of_a_tile() {
 
 // getrusage's struct rusage: two timevals first, then longs (ru_maxrss
 // the first of them).
+#[cfg(unix)]
 #[repr(C)]
 struct Timeval {
     sec: i64,
     usec: i64,
 }
+#[cfg(unix)]
 #[repr(C)]
 struct Rusage {
     user: Timeval,
     system: Timeval,
     rest: [i64; 14],
 }
+#[cfg(unix)]
 unsafe extern "C" {
     fn getrusage(who: i32, usage: *mut Rusage) -> i32;
 }
 
+#[cfg(unix)]
 fn rusage() -> Option<Rusage> {
     let mut u = Rusage { user: Timeval { sec: 0, usec: 0 }, system: Timeval { sec: 0, usec: 0 }, rest: [0; 14] };
     // SAFETY: getrusage fills the struct it is given.
@@ -288,11 +292,19 @@ fn rusage() -> Option<Rusage> {
 }
 
 /// The CPU time this process has used, user and system, in seconds.
+#[cfg(unix)]
 fn cpu_seconds() -> f64 {
     let Some(u) = rusage() else { return 0.0 };
     // tv_usec is 32 bits on macOS, in a 64-bit slot.
     let t = |t: &Timeval| t.sec as f64 + (t.usec & 0xffff_ffff) as f64 / 1e6;
     t(&u.user) + t(&u.system)
+}
+
+/// shortcut: not measured on Windows, which has no `getrusage`; upgrade to
+/// `GetProcessTimes` if this is needed there.
+#[cfg(not(unix))]
+fn cpu_seconds() -> f64 {
+    0.0
 }
 
 /// One brush, dab after dab for a while (MASSIF_SECONDS, 12 by default),
@@ -399,9 +411,17 @@ fn caves_over_a_large_map() {
 }
 
 /// The most memory this process has held, in megabytes.
+#[cfg(unix)]
 fn peak_mb() -> f64 {
     // Bytes on macOS, kilobytes on Linux.
     rusage().map_or(0.0, |u| u.rest[0] as f64 / if cfg!(target_os = "macos") { 1048576.0 } else { 1024.0 })
+}
+
+/// shortcut: not measured on Windows; upgrade to
+/// `GetProcessMemoryInfo`'s `PeakWorkingSetSize` if this is needed there.
+#[cfg(not(unix))]
+fn peak_mb() -> f64 {
+    0.0
 }
 
 /// A new world from a real place MASSIF_REAL_SIZE blocks a side (16384 by

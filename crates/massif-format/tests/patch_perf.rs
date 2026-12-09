@@ -14,22 +14,26 @@ use massif_core::{Brush, BrushShape, Profile, World};
 use std::time::Instant;
 
 // getrusage's struct rusage: two timevals first, then longs.
+#[cfg(unix)]
 #[repr(C)]
 struct Timeval {
     sec: i64,
     usec: i64,
 }
+#[cfg(unix)]
 #[repr(C)]
 struct Rusage {
     user: Timeval,
     system: Timeval,
     rest: [i64; 14],
 }
+#[cfg(unix)]
 unsafe extern "C" {
     fn getrusage(who: i32, usage: *mut Rusage) -> i32;
 }
 
 /// The CPU time this process has used, user and system, in seconds.
+#[cfg(unix)]
 fn cpu_seconds() -> f64 {
     let mut u = Rusage { user: Timeval { sec: 0, usec: 0 }, system: Timeval { sec: 0, usec: 0 }, rest: [0; 14] };
     // SAFETY: getrusage fills the struct it is given.
@@ -39,6 +43,13 @@ fn cpu_seconds() -> f64 {
     // tv_usec is 32 bits on macOS, in a 64-bit slot.
     let t = |t: &Timeval| t.sec as f64 + (t.usec & 0xffff_ffff) as f64 / 1e6;
     t(&u.user) + t(&u.system)
+}
+
+/// shortcut: not measured on Windows, which has no `getrusage`; upgrade to
+/// `GetProcessTimes` if this is needed there.
+#[cfg(not(unix))]
+fn cpu_seconds() -> f64 {
+    0.0
 }
 
 /// Fingerprints of every tile of a generated map of 128 × 128 tiles, the
