@@ -479,7 +479,7 @@ fn title(ui: &mut Ui, text: &str) {
     let pal = Palette::of(ui);
     let id = ui.scope_id().with(("render fold", text));
     let open = ui.data_mut(|d| d.get_persisted::<bool>(id)).unwrap_or(true);
-    let arrow = if open { "▾" } else { "▸" };
+    let arrow = theme::glyph(if open { Icon::ChevronDown } else { Icon::ChevronRight });
     let response = ui.add(egui::Label::new(RichText::new(format!("{arrow} {text}")).size(12.0).color(pal.weak)).sense(Sense::click()));
     if response.clicked() {
         ui.data_mut(|d| d.insert_persisted(id, !open));
