@@ -141,7 +141,7 @@ impl Scene {
         set_fine(&mut self.renderer, fine);
         let (materials, fluids) = self.renderer.look_info();
         let wk = self.world.registry.well_known;
-        let substrate = Substrate { stone: self.world.registry.block(wk.stone).color, deepslate: self.world.registry.block(wk.deepslate).color, whole: false };
+        let substrate = Substrate { stone: self.world.registry.block(wk.stone).color, deepslate: self.world.registry.block(wk.deepslate).color, bedrock: self.world.registry.block(wk.bedrock).color, bedrock_mat: material(wk.bedrock.0 as u32), whole: false };
         let mut times = Vec::new();
         let frames = if timed { 16 } else { 1 };
         let mut out = None;
@@ -233,7 +233,7 @@ fn the_games_textures_in_the_views_look() {
     if dir.is_none() && !perf {
         return;
     }
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
         eprintln!("no GPU adapter: skipping");
         return;
@@ -301,13 +301,14 @@ fn the_games_textures_in_the_views_look() {
 /// whole, from as far as the 3D view frames it, and one of its sides up
 /// close, flat and textured, at one and two pixels a point. A side is the
 /// section through the land: its top block, the soil under it, the rock
-/// down to the bottom of the world (no streaks of the tops' colours).
+/// down to the bottom of the world (no streaks of the tops' colours). And
+/// the bottom, from under the map: bedrock.
 #[test]
 fn the_maps_sides() {
     let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) else {
         return;
     };
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
         eprintln!("no GPU adapter: skipping");
         return;
@@ -328,7 +329,9 @@ fn the_maps_sides() {
     let whole = Camera { target: [cx as f64, 64.0, ((lo.z * TILE_SIZE + z1) / 2) as f64], yaw: 0.65, pitch: 0.42, distance: 1250.0 };
     // Outside the south side, looking at it, a little from one side.
     let side = Camera { target: [cx as f64, (top + dim.min_y as f64) / 2.0, z1 as f64], yaw: 0.35, pitch: 0.12, distance: 170.0 };
-    for (name, camera) in [("whole", whole), ("side", side)] {
+    // Under the map, looking up at the bottom of the world: bedrock.
+    let below = Camera { target: [cx as f64, dim.min_y as f64, ((lo.z * TILE_SIZE + z1) / 2) as f64], yaw: 0.65, pitch: -0.42, distance: 1250.0 };
+    for (name, camera) in [("whole", whole), ("side", side), ("below", below)] {
         for ppp in [1u32, 2] {
             let size = [1600 * ppp, 1000 * ppp];
             let flat = sc.draw(&camera, size, false, true, true, false).0.unwrap();
@@ -348,7 +351,7 @@ fn grown_trees_on_a_slope() {
     use massif_core::history::History;
     use massif_core::treegen::{TreePreset, grow};
     let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) else { return };
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else { return };
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() })).unwrap();
     let Some(Ok(vanilla)) = massif_assets::load_newest() else {

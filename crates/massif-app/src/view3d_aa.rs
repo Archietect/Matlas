@@ -59,7 +59,7 @@ fn a_coast_far_off_does_not_alias() {
     let shape = GridShape::of(dim, PAGE_BUDGET).unwrap();
     let tiles: Vec<TilePos> = dim.ground().positions().collect();
     let built: Vec<(TilePos, TileBuild)> = tiles.iter().map(|&t| (t, build_tile(dim, &world.registry, sea, world.meta.seed, t, style))).collect();
-    let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+    let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], bedrock: [60; 3], bedrock_mat: 0, whole: false };
     // Low: one sample, two thirds of the pixels; Medium and High: four
     // samples, the traced ground once a pixel while moving, once a sample
     // still.

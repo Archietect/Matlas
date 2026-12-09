@@ -1169,6 +1169,18 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
         },
         |i, j, w, h, (y, c, mat)| out.solid.push(face(i as u8, j as u8, UP, w as u8, clamp16(y), h as i16, c, mat)),
     );
+    // The bottom of the world under the meshed columns that rest on it,
+    // seen from under the map: bedrock, as under the traced ones (the grey
+    // of the map's sides where the view colours its columns).
+    let (floor, floor_mat) = if colors.whole_walls() { (SIDE_GREY, 0) } else { (reg.block(wk.bedrock).color, material(wk.bedrock.0 as u32)) };
+    greedy(
+        n,
+        |i, j| {
+            let (x, z) = (cx + i as i32, cz + j as i32);
+            (meshed(x, z) && grid.spans(x, z)[0].y0 <= min_y).then_some(())
+        },
+        |i, j, w, h, ()| out.solid.push(face(i as u8, j as u8, DOWN, w as u8, clamp16(min_y), h as i16, rgba(floor, 255), floor_mat)),
+    );
     for j in 0..n {
         for i in 0..n {
             let (x, z) = (cx + i as i32, cz + j as i32);
@@ -1619,6 +1631,9 @@ struct TerrainUniform {
     /// block (see [`Renderer3d::begin_near`]): empty for this one. None
     /// when x1 ≤ x0.
     hole: [i32; 4],
+    /// The bottom of the world under the traced columns: bedrock's colour,
+    /// w its material.
+    bedrock: [f32; 4],
 }
 
 /// The map's sides where the view colours its columns (Height, Slope,
@@ -1630,6 +1645,10 @@ const SIDE_GREY: [u8; 3] = [143, 143, 148];
 pub struct Substrate {
     pub stone: [u8; 3],
     pub deepslate: [u8; 3],
+    /// The bottom of the world seen from under the map: bedrock's colour
+    /// and material, as the export lays it there.
+    pub bedrock: [u8; 3],
+    pub bedrock_mat: u16,
     /// Walls are the colour of their column all the way down (Height,
     /// Slope and Biome), not soil over rock.
     pub whole: bool,
@@ -2002,6 +2021,8 @@ struct Terrain {
     deepslate: vec4<f32>,
     // Columns [x0, x1) × [z0, z1) the near grid draws: empty here.
     hole: vec4<i32>,
+    // The bottom of the world: bedrock's colour, w its material.
+    bedrock: vec4<f32>,
 };
 @group(1) @binding(0) var<uniform> terrain: Terrain;
 // Packed columns, one page of 1024 × 1024 per layer: height above the
@@ -2440,6 +2461,29 @@ fn game_column(cell: vec2<i32>, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t:
     return game_marks(c, world, n, t);
 }
 
+/// The bottom of the world under a traced column, seen from under the map
+/// at `world`, `t` blocks away: bedrock, as the export lays it there (the
+/// neutral grey of the map's sides where the view colours its columns).
+fn world_floor(world: vec3<f32>, t: f32, view_d: vec3<f32>) -> vec3<f32> {
+    let n = vec3<f32>(0.0, -1.0, 0.0);
+    var flat = terrain.bedrock.rgb;
+    if (terrain.stone.w > 1.5) {
+        flat = SIDE_GREY;
+    }
+    let layer = face_layer(u32(terrain.bedrock.w), n, world.y);
+    if (layer == 0u || terrain.stone.w > 1.5) {
+        if (GAME_LOOK) {
+            return game_light(to_linear(flat), n, 1.0, t);
+        }
+        return shade(flat, n, t) * block_tint(world, n, t);
+    }
+    let base = texel(layer, face_uv(world, n), tex_lod(t, abs(dot(n, view_d)))).rgb;
+    if (GAME_LOOK) {
+        return game_light(base, n, 1.0, t);
+    }
+    return shade_lit(base, n, t, 1.0);
+}
+
 @fragment
 fn fs_trace(in: TraceOut) -> TraceFrag {
     let view_d = normalize(g.cam_f.xyz + g.cam_s.xyz * (in.ndc.x * g.cam_k.x) + g.cam_u.xyz * (in.ndc.y * g.cam_k.y));
@@ -2471,6 +2515,20 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
             axis = 0;
         } else if (near.z >= near.y) {
             axis = 1;
+        }
+    }
+    if (axis == 2 && t0 > 0.0 && d.y > 0.0) {
+        // Up into the bottom of the world from under the map: bedrock under
+        // a traced column, not its top seen through the ground (the meshes
+        // draw it under theirs).
+        let q = o + d * t0;
+        if ((column(vec2<i32>(floor(q.xz))) & 0xfffu) != 0u) {
+            let world = vec3<f32>(q.x * stride + terrain.origin.x, terrain.origin.z, q.z * stride + terrain.origin.y);
+            haze_xz = world.xz;
+            out.color = vec4<f32>(world_floor(world, t0, view_d), 1.0);
+            let clip = g.view_proj * vec4<f32>(world, 1.0);
+            out.depth = clamp(clip.z / clip.w, 0.0, 1.0);
+            return out;
         }
     }
     var start = t0;
@@ -4252,6 +4310,11 @@ impl Renderer3d {
                 },
                 deepslate: unit(substrate.deepslate),
                 hole,
+                bedrock: {
+                    let mut c = unit(substrate.bedrock);
+                    c[3] = substrate.bedrock_mat as f32;
+                    c
+                },
             }
         };
         if let Some(tr) = &self.tracer {
@@ -7617,12 +7680,16 @@ impl View3d {
                 Substrate {
                     stone: [176, 176, 180],
                     deepslate: [176, 176, 180],
+                    bedrock: doc.world.registry.block(wk.bedrock).color,
+                    bedrock_mat: material(wk.bedrock.0 as u32),
                     whole,
                 }
             } else {
                 Substrate {
                     stone: doc.world.registry.block(wk.stone).color,
                     deepslate: doc.world.registry.block(wk.deepslate).color,
+                    bedrock: doc.world.registry.block(wk.bedrock).color,
+                    bedrock_mat: material(wk.bedrock.0 as u32),
                     whole,
                 }
             };
@@ -7899,7 +7966,7 @@ impl Still3d {
         let wk = reg.well_known;
         let textured = (catalogue.is_some() && materials > 0).then(|| (materials as f32, [wk.stone.0 as f32, wk.deepslate.0 as f32, fluids[0] as f32, fluids[1] as f32]));
         renderer.fine = true;
-        let substrate = Substrate { stone: reg.block(wk.stone).color, deepslate: reg.block(wk.deepslate).color, whole: false };
+        let substrate = Substrate { stone: reg.block(wk.stone).color, deepslate: reg.block(wk.deepslate).color, bedrock: reg.block(wk.bedrock).color, bedrock_mat: material(wk.bedrock.0 as u32), whole: false };
         Some((Self { renderer, tiles, min_y: d.min_y, substrate, textured }, cells.len()))
     }
 
@@ -8429,12 +8496,18 @@ mod tests {
         let b = build_tile(dim, &w.registry, 63.0, w.meta.seed, tile, STYLE);
         assert!(!b.faces.solid.is_empty() && !b.faces.water.is_empty());
         let grid = compose_area(dim, 0, -128, 128, 128, MapMode::Terrain, false, massif_core::compose::Caves::Openings, None);
-        // Top faces of the meshed columns, per column.
+        // Top faces of the meshed columns, and the bottom of the world under
+        // them, per column.
         let mut tops = vec![0u8; 128 * 128];
-        for f in b.faces.solid.iter().filter(|f| f.dir == UP) {
+        let mut floors = vec![0u8; 128 * 128];
+        let bedrock = material(w.registry.well_known.bedrock.0 as u32);
+        for f in b.faces.solid.iter().filter(|f| f.dir == UP || (f.dir == DOWN && f.y as i32 == dim.min_y)) {
             for j in f.z as usize..f.z as usize + f.h as usize {
                 for i in f.x as usize..f.x as usize + f.len as usize {
-                    if grid.spans(i as i32, j as i32 - 128).last().is_some_and(|s| s.y1 == f.y as i32) {
+                    if f.dir == DOWN {
+                        assert_eq!(f.mat, bedrock);
+                        floors[j * 128 + i] += 1;
+                    } else if grid.spans(i as i32, j as i32 - 128).last().is_some_and(|s| s.y1 == f.y as i32) {
                         tops[j * 128 + i] += 1;
                     }
                 }
@@ -8448,11 +8521,12 @@ mod tests {
                 if spans.len() == 1 && spans[0].y0 <= dim.min_y {
                     assert_eq!(b.heights[c] as i32, spans[0].y1 - dim.min_y);
                     assert!((b.colors[c] as usize) < b.pairs.len());
-                    assert_eq!(tops[c], 0, "a traced column is not meshed");
+                    assert_eq!(tops[c] + floors[c], 0, "a traced column is not meshed");
                     traced += 1;
                 } else if !spans.is_empty() {
                     assert_eq!(b.heights[c], 0);
                     assert_eq!(tops[c], 1, "a meshed column has one top face");
+                    assert_eq!(floors[c], (spans[0].y0 <= dim.min_y) as u8, "bedrock under a meshed column on the bottom of the world");
                     meshed += 1;
                 }
             }
@@ -8471,7 +8545,7 @@ mod tests {
         }
         // The cave opens a pit: undersides (its roof) in the cave's tile.
         let cave = build_tile(dim, &w.registry, 63.0, w.meta.seed, TilePos::new(-1, 0), STYLE);
-        assert!(cave.faces.solid.iter().any(|f| f.dir == DOWN));
+        assert!(cave.faces.solid.iter().any(|f| f.dir == DOWN && f.y as i32 > dim.min_y));
         // Plain ground has nothing to mesh but its water.
         let plain = build_tile(dim, &w.registry, 63.0, w.meta.seed, TilePos::new(1, 1), STYLE);
         assert!(plain.faces.solid.is_empty());
@@ -8679,6 +8753,8 @@ mod tests {
         Substrate {
             stone: w.registry.block(w.registry.well_known.stone).color,
             deepslate: w.registry.block(w.registry.well_known.deepslate).color,
+            bedrock: w.registry.block(w.registry.well_known.bedrock).color,
+            bedrock_mat: material(w.registry.well_known.bedrock.0 as u32),
             whole: false,
         }
     }
@@ -8779,6 +8855,27 @@ mod tests {
             })
             .count();
         assert!(grey > 400 * 400 / 10, "the rock of the wall shows: {grey} grey pixels");
+
+        // From under the map, straight up: the bottom of the world, bedrock
+        // under the grass and under the sand alike, not their tops seen
+        // through the ground.
+        let below = Camera {
+            target: [0.0, w.dims[0].min_y as f64, 0.0],
+            yaw: 0.0,
+            pitch: -1.55,
+            distance: 160.0,
+        };
+        let globals = below.globals((0, 0), 1.0, 256.0, Sky::flat(sky), 400);
+        renderer.render(&globals, (0, 0), &tiles, w.dims[0].min_y, substrate(&w), [8192, 8192]);
+        let (width, height, rgba) = renderer.read_image().unwrap();
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR") {
+            image::save_buffer(std::path::Path::new(&dir).join("trace-below.png"), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+        }
+        let (a, b) = (mean(&rgba, width, 20, 180, 20, 380), mean(&rgba, width, 220, 380, 20, 380));
+        for half in [a, b] {
+            assert!((half[0] - half[1]).abs() < 12.0 && (half[1] - half[2]).abs() < 12.0 && half[0] < 160.0, "bedrock, grey: {half:?}");
+        }
+        assert!((0..3).all(|k| (a[k] - b[k]).abs() < 8.0), "the same bedrock under grass and sand: {a:?} {b:?}");
     }
 
     /// Render the island world offscreen: the tracer and the meshed island
@@ -8936,7 +9033,7 @@ mod perf {
         let (x0, z0, x1, z1) = ((lo.x * 128) as f64, (lo.z * 128) as f64, ((hi.x + 1) * 128) as f64, ((hi.z + 1) * 128) as f64);
         let extent = (x1 - x0).max(z1 - z0);
         let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
-        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], bedrock: [60; 3], bedrock_mat: 0, whole: false };
         let tiles: Vec<TilePos> = if stride == 1 { cells.clone() } else { Vec::new() };
         for (name, distance, pitch) in [("whole map", extent * 0.85, None), ("halfway", extent * 0.2, Some(0.35f32)), ("near the ground", 400.0, Some(0.12f32))] {
             let mut camera = Camera { target: [cx, 300.0, cz], distance: distance as f32, ..Camera::default() };
@@ -9001,7 +9098,7 @@ mod perf {
         let size = [1600u32, 1000];
         renderer.ensure_target(size);
         let ground = dim.ground().view(TilePos::new(0, 0)).map_or(70.0, |v| v.top.get(0));
-        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], bedrock: [60; 3], bedrock_mat: 0, whole: false };
         for game in [false, true] {
             let mut times = Vec::new();
             for k in 0..24 {
@@ -9091,7 +9188,7 @@ pub fn probe_ms(device: &wgpu::Device, queue: &wgpu::Queue) -> f32 {
     renderer.set_palette(pairs.list());
     let size = [1280u32, 720];
     renderer.ensure_target(size);
-    let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+    let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], bedrock: [60; 3], bedrock_mat: 0, whole: false };
     let mut camera = Camera { target: [512.0, 80.0, 512.0], distance: 700.0, pitch: 0.5, ..Camera::default() };
     let mut best = f32::MAX;
     for k in 0..8 {
@@ -9120,7 +9217,7 @@ mod graphics_perf {
     use crate::graphics::{Graphics, Preset};
 
     fn frames(renderer: &mut Renderer3d, camera: &Camera, extent: f32, tiles: &[TilePos], bottom: i32, region: [u32; 2], tweak: &dyn Fn(&mut Globals)) -> (f32, f32) {
-        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], bedrock: [60; 3], bedrock_mat: 0, whole: false };
         let mut times = Vec::new();
         let mut camera = *camera;
         for k in 0..16 {
@@ -9302,7 +9399,7 @@ mod gradient_shots {
         renderer.set_look(&atlas, &crate::textures::clouds(Some(cat)));
         let (materials, fluids) = renderer.look_info();
         renderer.ensure_target(size);
-        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], bedrock: [60; 3], bedrock_mat: 0, whole: false };
         let origin = (camera.target[0].floor() as i32, camera.target[2].floor() as i32);
         let mut globals = camera.globals(origin, size[0] as f32 / size[1] as f32, 512.0, Sky::GAME, size[1]);
         globals.look = [1.0, 1.0, CLOUDS_Y, materials as f32];
@@ -9663,7 +9760,7 @@ mod shaders_shots {
         renderer.flush();
         renderer.set_palette(pairs.list());
         let ground = |x: i32, z: i32| dim.ground().view(TilePos::new(x.div_euclid(TILE_SIZE), z.div_euclid(TILE_SIZE))).map_or(70.0, |v| v.top.get(local_index(x, z)));
-        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], bedrock: [60; 3], bedrock_mat: 0, whole: false };
         let extent = (x1 - x0) as f32;
         let sky = Sky::of(&crate::theme::Palette::LIGHT);
         let draw = |renderer: &mut Renderer3d, camera: &Camera, size: [u32; 2]| {
