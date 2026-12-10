@@ -259,6 +259,8 @@ pub struct Home {
     /// The name of the map open before, to go back to.
     pub back_to: Option<String>,
     waves: Option<Waves>,
+    /// The pond's frames, while it is the background.
+    pond: Option<crate::pond::View>,
     /// The ridges' colours and tables, for the theme they were made for.
     look: Option<(LookKey, backdrop::Look)>,
     /// The frame the background stands at while it does not move.
@@ -321,6 +323,7 @@ impl Home {
             heightmap: None,
             back_to: None,
             waves: None,
+            pond: None,
             look: None,
             still_frame: 0,
             background: backdrop::Background::default(),
@@ -900,25 +903,32 @@ impl Home {
         let pal = Palette::of(ui);
         ui.painter().rect_filled(rect, 0, backdrop_fill(&pal));
         let (now, focused) = ui.input(|i| (i.time, i.viewport().focused.unwrap_or(true)));
+        let fps = self.background.style.fps();
         let moving = self.animate && !theme::reduce_motion(ui.ctx()) && self.wave_time.is_none();
         let frame = match self.wave_time {
-            Some(t) => (t * backdrop::FPS) as i64,
+            Some(t) => (t * fps) as i64,
             // Where it stopped while the window was behind another.
             None if moving && !focused => self.waves.as_ref().map_or(self.still_frame, |w| w.frame),
-            None if moving => (now * backdrop::FPS) as i64,
+            None if moving => (now * fps) as i64,
             None => self.still_frame,
         };
         if moving && focused {
             self.still_frame = frame;
         }
         let b = self.background;
-        if b.style == backdrop::Style::Ridges {
+        if b.style != backdrop::Style::Pond {
+            self.pond = None;
+        }
+        if b.style == backdrop::Style::Pond {
+            self.waves = None;
+            crate::pond::paint(ui, rect, calm, backdrop_fill(&pal), frame, self.pond.get_or_insert_with(Default::default));
+        } else if b.style == backdrop::Style::Ridges {
             self.paint_ridges(ui, rect, calm, frame);
         } else {
             self.waves = None;
             let column = Rect::from_min_max(calm.min, pos2(calm.max.x, (calm.min.y + self.content_height + 12.0).min(calm.max.y)));
             let guard = backdrop::Guard::new(&pal, backdrop_fill(&pal), art_weak(&pal), Some(column), rect);
-            let t = (frame as f64 / backdrop::FPS) as f32;
+            let t = (frame as f64 / fps) as f32;
             if let Some(meshes) = backdrop::meshes(&b, &pal, backdrop_fill(&pal), &guard, rect, t) {
                 let painter = ui.painter_at(rect);
                 for mesh in meshes {
@@ -929,8 +939,8 @@ impl Home {
         // The next frame, only while it moves and the window is in front:
         // coming back to it asks for a frame of its own.
         if moving && focused {
-            let next = (frame + 1) as f64 / backdrop::FPS - now;
-            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(next.clamp(0.005, 1.0 / backdrop::FPS)));
+            let next = (frame + 1) as f64 / fps - now;
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(next.clamp(0.005, 1.0 / fps)));
         }
     }
 

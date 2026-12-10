@@ -1,4 +1,6 @@
-//! The background of the home screen, one of four styles:
+//! The background of the home screen, one of five styles:
+//! - **Pond**: a pond seen from above in blocks, its own module
+//!   ([`crate::pond`]);
 //! - **Ridges**: ranges of mountains under a glow of the accent, dithered
 //!   into dots, drawn on the processor into a texture of a cell every few
 //!   points (see [`frame`]);
@@ -24,8 +26,11 @@ pub const FPS: f64 = 12.0;
 /// What the background shows.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub enum Style {
-    /// Ranges of mountains seen from afar, under a glow of the accent.
+    /// A pond seen from above, in blocks: koi, lily pads, willows (see
+    /// [`crate::pond`]).
     #[default]
+    Pond,
+    /// Ranges of mountains seen from afar, under a glow of the accent.
     Ridges,
     /// Bands of colour that rise and melt into each other.
     Waves,
@@ -36,15 +41,21 @@ pub enum Style {
 }
 
 impl Style {
-    pub const ALL: [Style; 4] = [Style::Ridges, Style::Waves, Style::Pixel, Style::Prism];
+    pub const ALL: [Style; 5] = [Style::Pond, Style::Ridges, Style::Waves, Style::Pixel, Style::Prism];
 
     pub fn label(self) -> &'static str {
         match self {
+            Style::Pond => tn!("Pond"),
             Style::Ridges => tn!("Ridges"),
             Style::Waves => tn!("Waves"),
             Style::Pixel => tn!("Pixel"),
             Style::Prism => tn!("Prism"),
         }
+    }
+
+    /// Frames a second while it moves.
+    pub fn fps(self) -> f64 {
+        if self == Style::Pond { crate::pond::FPS } else { FPS }
     }
 }
 
@@ -695,7 +706,7 @@ pub fn meshes(background: &Background, pal: &Palette, page: Color32, guard: &Gua
     let point = |u: f32, v: f32| pos2(rect.left() + u * h, rect.top() + v * h);
     let mut mesh = egui::Mesh::default();
     match background.style {
-        Style::Ridges => return None,
+        Style::Pond | Style::Ridges => return None,
         Style::Waves => {
             let b = &background.waves;
             let ramp = waves_ramp(b.palette, pal, page_f);
@@ -854,7 +865,7 @@ pub fn colour_at(background: &Background, pal: &Palette, page: Color32, guard: &
                 c.map(|v| (v * facet).min(1.0))
             }
         }
-        Style::Ridges => page_f,
+        Style::Pond | Style::Ridges => page_f,
     };
     guard.hold(c, p)
 }
@@ -1288,6 +1299,7 @@ fn ridges(look: &Look, settings: &Ridges, finish: &Finish, cols: usize, rows: us
 #[derive(Default)]
 pub struct Preview {
     shown: Option<(PreviewKey, egui::TextureHandle)>,
+    pond: crate::pond::Pond,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1319,7 +1331,9 @@ impl Preview {
             return (texture.id(), uv);
         }
         let t = frame as f64 / FPS;
-        let (image, options) = if background.style == Style::Ridges {
+        let (image, options) = if background.style == Style::Pond {
+            (crate::pond::picture(&mut self.pond, pal, page, cols, rows, t), egui::TextureOptions::NEAREST)
+        } else if background.style == Style::Ridges {
             (self::frame(&Look::new(pal, page, muted, background.ridges.palette), &background.ridges, cols, rows, None, t), egui::TextureOptions::NEAREST)
         } else {
             let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(cols as f32 * 4.0, rows as f32 * 4.0));
@@ -1491,6 +1505,25 @@ mod tests {
             let b = Background { style, ..Background::default() };
             let guard = Guard::new(&pal, page, muted, Some(column), area);
             let look = Look::new(&pal, page, muted, RidgesPalette::Theme);
+            if style == Style::Pond {
+                // Its cells, every 6 points: on all the cores, and on one
+                // alone (what it costs the processor).
+                let mut pond = crate::pond::Pond::default();
+                let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
+                for (name, single) in [("all cores", false), ("one core", true)] {
+                    let (mut best, mut all) = (f64::MAX, 0.0);
+                    for k in 0..60 {
+                        let mut run = || std::hint::black_box(pond.frame(&pal, page, 223, 167, Some([46, 20, 176, 130]), k as f64 / crate::pond::FPS));
+                        let start = std::time::Instant::now();
+                        if single { one.install(&mut run); } else { run(); }
+                        let took = start.elapsed().as_secs_f64();
+                        best = best.min(took);
+                        all += took;
+                    }
+                    eprintln!("a frame of Pond ({name}): best {:.3} ms, mean {:.3} ms, at {} fps", best * 1e3, all / 60.0 * 1e3, crate::pond::FPS);
+                }
+                continue;
+            }
             let (mut best, mut all, mut corners) = (f64::MAX, 0.0, 0);
             for k in 0..40 {
                 let start = std::time::Instant::now();
@@ -1510,12 +1543,12 @@ mod tests {
     }
 
     /// Settings saved before the styles (none of these fields) read as the
-    /// ridges; each style's settings come back as they were.
+    /// pond; each style's settings come back as they were.
     #[test]
     fn a_background_reads_from_little() {
         let b: Background = serde_json::from_str("{}").unwrap();
         assert_eq!(b, Background::default());
-        assert_eq!(b.style, Style::Ridges);
+        assert_eq!(b.style, Style::Pond);
         let b: Background = serde_json::from_str(r#"{"style":"Prism","prism":{"shape":"Lens"}}"#).unwrap();
         assert_eq!((b.style, b.prism.shape, b.prism.palette), (Style::Prism, Shape::Lens, PrismPalette::Ember));
     }

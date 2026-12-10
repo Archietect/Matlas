@@ -115,14 +115,15 @@ WorldPainter](coming-from-worldpainter.md) has the whole table.
 
 ### The home screen's background
 
-Behind it is the background chosen in **Settings ▸ Appearance ▸ Home background**, one of four styles:
+Behind it is the background chosen in **Settings ▸ Appearance ▸ Home background**, one of five styles:
 
-- **Ridges**, the default: ranges of mountains seen from afar, one in front of the other, under a glow of the accent low on the right, made of dithered dots. The ranges drift and breathe; the glow pulses. **Palette** colours the glow and the crests (**Theme**, the accent, by default; **Ember**, **Glacier**, **Dusk**, **Forest**), **Height** sets how tall the ranges rise (60 to 140 %), **Glow** how strong the glow is (0 to 150 %) and **Ranges** how many there are (3 to 8).
+- **Pond**, the default: a pond seen from above, laid in blocks. Koi swim their rounds under the surface, their bodies bending from head to tail; lily pads bob, a lotus opens by them, willow strands hang from the top corners and sway; caustics dance on the bed, and the leaves, pads and fish cast shadows. Now and then a koi rises toward the light and rings spread from it, a petal lands and is pushed on by a koi's wake, a dragonfly lands on the lotus and leaves. In the light theme the light drifts from day to golden hour and back; in the dark one the pond is moonlit, with fireflies. It is a loop of 20 seconds that closes on itself, at 30 frames a second, and has no settings to change.
+- **Ridges**: ranges of mountains seen from afar, one in front of the other, under a glow of the accent low on the right, made of dithered dots. The ranges drift and breathe; the glow pulses. **Palette** colours the glow and the crests (**Theme**, the accent, by default; **Ember**, **Glacier**, **Dusk**, **Forest**), **Height** sets how tall the ranges rise (60 to 140 %), **Glow** how strong the glow is (0 to 150 %) and **Ranges** how many there are (3 to 8).
 - **Waves**: smooth bands of colour rising from the foot and melting into each other. **Palette** (**Theme**, **Flamingo**, the default, **Lagoon**, **Ember**, **Glacier**, **Ink**), **Scale**, **Melt**, **Speed** and **Direction**.
 - **Pixel**: the same waves in large square pixels, with a **Pixel size**.
 - **Prism**: crisp columns of colour drawing a **Shape** (**Crest**, **Valley**, **Tide**, **Slant**, **Lens**), growing from the side **Direction** says and moving as **Motion** says (**Expand**, **Gather**, **Breathe**), in their own palettes (**Theme**, **Ember**, the default, **Ultraviolet**, **Petrol**, **Citron**, **Blue hour**).
 
-The words over it always stay legible: the colours are held toward the page's own under the text, and over Waves, Pixel and Prism the new map's settings sit on a solid surface. In the light theme the colours soften into pastels; in high contrast they turn to calm greys. The background moves at 12 frames a second at most, only while the home screen is in front; with **Animate the background** off, or Reduce motion on, it stands still.
+The words over it always stay legible: the colours are held toward the page's own under the text, and over Waves, Pixel and Prism the new map's settings sit on a solid surface. In the light theme the colours soften into pastels; in high contrast they turn to calm greys. The background moves at 12 frames a second (the pond at 30), only while the home screen is in front; with **Animate the background** off, or Reduce motion on, it stands still.
 
 ![Settings ▸ Appearance: the Home background section with Waves chosen and its live picture](images/settings-appearance.png)
 

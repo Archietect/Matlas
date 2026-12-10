@@ -21,6 +21,7 @@ mod video;
 mod app;
 mod autosave;
 mod backdrop;
+mod pond;
 mod block_state;
 mod blocks;
 mod brushes;

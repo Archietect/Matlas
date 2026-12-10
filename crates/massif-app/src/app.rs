@@ -1807,7 +1807,7 @@ impl MassifApp {
             let picture = rect.shrink2(vec2(0.0, 10.0));
             let moving = self.settings.animate_backdrop && !reduced;
             let speed = match self.settings.backdrop.style {
-                Style::Ridges => 1.0,
+                Style::Pond | Style::Ridges => 1.0,
                 Style::Waves => self.settings.backdrop.waves.speed,
                 Style::Pixel => self.settings.backdrop.pixel.speed,
                 Style::Prism => self.settings.backdrop.prism.speed,
@@ -1867,6 +1867,8 @@ impl MassifApp {
             let ways: Vec<&str> = Direction::ALL.iter().map(|d| crate::i18n::tr_name(d.label())).collect();
             let b = &mut self.settings.backdrop;
             match b.style {
+                // As made: its colours follow the theme, its light the loop.
+                Style::Pond => {}
                 Style::Ridges => {
                     let names = RidgesPalette::ALL.iter().map(|p| (p.label(), p.swatch(&pal, page))).collect();
                     if let Some(k) = palette_row(ui, "ridges palette", names, RidgesPalette::ALL.iter().position(|p| *p == b.ridges.palette).unwrap_or(0)) {
@@ -2890,6 +2892,7 @@ impl MassifApp {
             ("Reduce motion".to_owned(), format!("{} (now {})", follow(s.reduce_motion), if s.reduce_motion.on(self.access.system.reduce_motion) { "on" } else { "off" })),
             ("Animated home background".to_owned(), if s.animate_backdrop { "on" } else { "off" }.to_owned()),
             ("Home background".to_owned(), match s.backdrop.style {
+                crate::backdrop::Style::Pond => "Pond".to_owned(),
                 crate::backdrop::Style::Ridges => "Ridges".to_owned(),
                 crate::backdrop::Style::Waves => format!("Waves, {:?}, scale {:.0}%, melt {:.0}%, speed {:.0}%, {:?}", s.backdrop.waves.palette, s.backdrop.waves.scale * 100.0, s.backdrop.waves.melt * 100.0, s.backdrop.waves.speed * 100.0, s.backdrop.waves.direction),
                 crate::backdrop::Style::Pixel => format!("Pixel, {:?}, {:.0} across, speed {:.0}%", s.backdrop.pixel.palette, s.backdrop.pixel.across, s.backdrop.pixel.speed * 100.0),
@@ -22295,6 +22298,7 @@ mod tests {
             b
         };
         let rows = [
+            ("pond", with(Style::Pond, WavesPalette::Flamingo, PrismPalette::Ember)),
             ("ridges", with(Style::Ridges, WavesPalette::Flamingo, PrismPalette::Ember)),
             ("waves-flamingo", with(Style::Waves, WavesPalette::Flamingo, PrismPalette::Ember)),
             ("waves-theme", with(Style::Waves, WavesPalette::Theme, PrismPalette::Ember)),
@@ -22335,7 +22339,7 @@ mod tests {
             sheet.save(dir.join(format!("home-backgrounds-sheet-{ppp}x.png"))).unwrap();
         }
         // Reduce motion: a still frame, and no frame asked for.
-        for style in [Style::Ridges, Style::Waves] {
+        for style in [Style::Pond, Style::Ridges, Style::Waves] {
             h.state_mut().settings.backdrop = Background { style, ..Background::default() };
             h.state_mut().settings.theme = ThemeChoice::Dark;
             h.state_mut().settings.high_contrast = Follow::Off;
@@ -22387,7 +22391,7 @@ mod tests {
             image::imageops::replace(&mut cell, &small, ((cw - small.width()) / 2) as i64, ((ch - small.height()) / 2) as i64);
             cell
         };
-        for (style, name) in [(Style::Waves, "waves"), (Style::Pixel, "pixel"), (Style::Prism, "prism"), (Style::Ridges, "ridges")] {
+        for (style, name) in [(Style::Pond, "pond"), (Style::Waves, "waves"), (Style::Pixel, "pixel"), (Style::Prism, "prism"), (Style::Ridges, "ridges")] {
             if only.as_deref().is_some_and(|o| !o.split(',').any(|n| n.trim() == name)) {
                 continue;
             }
@@ -22405,7 +22409,18 @@ mod tests {
                 fit(&h.render().unwrap())
             };
             let reference = refs.as_ref().and_then(|r| image::open(r.join(format!("{name}.png"))).ok()).map(|i| fit(&i.to_rgba8()));
-            let cells: Vec<Option<image::RgbaImage>> = if style == Style::Ridges {
+            let cells: Vec<Option<image::RgbaImage>> = if style == Style::Pond {
+                // Across the loop: day to golden hour in the light theme,
+                // moonlight to deep night in the dark one; high contrast.
+                let mut cells = Vec::new();
+                for (theme, t) in [(ThemeChoice::Light, 0.0), (ThemeChoice::Light, 6.0), (ThemeChoice::Light, 10.0), (ThemeChoice::Dark, 0.0), (ThemeChoice::Dark, 7.5), (ThemeChoice::Dark, 13.0)] {
+                    cells.push(Some(shot(&mut h, base, theme, false, t)));
+                }
+                cells.push(Some(shot(&mut h, base, ThemeChoice::Light, false, 15.0)));
+                cells.push(Some(shot(&mut h, base, ThemeChoice::Light, true, 0.0)));
+                cells.push(Some(shot(&mut h, base, ThemeChoice::Dark, true, 0.0)));
+                cells
+            } else if style == Style::Ridges {
                 // A palette a row: the dark theme low and tall, the light one.
                 let mut cells = Vec::new();
                 for palette in [crate::backdrop::RidgesPalette::Theme, crate::backdrop::RidgesPalette::Glacier, crate::backdrop::RidgesPalette::Dusk] {
@@ -22460,7 +22475,7 @@ mod tests {
         let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
         let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
         let mut h = harness(ThemeChoice::Dark);
-        assert_eq!(h.state().settings.backdrop.style, Style::Ridges, "the ridges by default");
+        assert_eq!(h.state().settings.backdrop.style, Style::Pond, "the pond by default");
         h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Appearance));
         h.run_steps(4);
         assert!(h.query_all_by_label("Melt").next().is_none(), "the waves' settings are not shown under the ridges");
@@ -22471,7 +22486,7 @@ mod tests {
             h.run_steps(2);
         }
         h.run_steps(10);
-        for (label, style, own) in [("Waves", Style::Waves, "Melt"), ("Pixel", Style::Pixel, "Pixel size"), ("Prism", Style::Prism, "Motion"), ("Ridges", Style::Ridges, "Glow")] {
+        for (label, style, own) in [("Waves", Style::Waves, "Melt"), ("Pixel", Style::Pixel, "Pixel size"), ("Prism", Style::Prism, "Motion"), ("Ridges", Style::Ridges, "Glow"), ("Pond", Style::Pond, "Animate the background")] {
             h.get_by_label(label).click();
             h.run_steps(4);
             assert_eq!(h.state().settings.backdrop.style, style);
