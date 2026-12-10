@@ -26,7 +26,6 @@
 
 use crate::theme::Palette;
 use egui::{Color32, Rect, pos2, vec2};
-use rayon::prelude::*;
 
 /// Frames a second while it moves.
 pub const FPS: f64 = 30.0;
@@ -1071,7 +1070,7 @@ impl Pond {
         self.rgb.resize(n, [0.0; 3]);
         let (col_tab, shadow, fish) = (&self.col_tab, &self.shadow, &self.fish);
         let (sun_dir, glint_power) = { let l = sky.sun[0].hypot(sky.sun[1]); ([-sky.sun[0] / l, -sky.sun[1] / l], if tones.night { 60 } else { 36 }) };
-        self.rgb.par_chunks_mut(cols).enumerate().for_each(|(y, row)| {
+        self.rgb.chunks_mut(cols).enumerate().for_each(|(y, row)| {
             let rt = &scene.row_tab[y * WAVES..(y + 1) * WAVES];
             for (x, out) in row.iter_mut().enumerate() {
                 let ct = &col_tab[x * WAVES..(x + 1) * WAVES];
@@ -1182,7 +1181,7 @@ impl Pond {
         let (mask_x, mask_y) = calm_masks(cols, rows, calm);
         let (high, grade, grain) = (pal.high, sky.grade, &scene.grain);
         let mut pixels = vec![Color32::BLACK; n];
-        pixels.par_chunks_mut(cols).enumerate().for_each(|(y, row)| {
+        pixels.chunks_mut(cols).enumerate().for_each(|(y, row)| {
             for (x, out) in row.iter_mut().enumerate() {
                 let i = y * cols + x;
                 let mut c = scale(times(self.rgb[i], grade), 1.0 + 0.045 * grain[i]);

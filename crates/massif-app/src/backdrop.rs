@@ -1506,22 +1506,17 @@ mod tests {
             let guard = Guard::new(&pal, page, muted, Some(column), area);
             let look = Look::new(&pal, page, muted, RidgesPalette::Theme);
             if style == Style::Pond {
-                // Its cells, every 6 points: on all the cores, and on one
-                // alone (what it costs the processor).
+                // Its cells, every 6 points, on the interface's thread.
                 let mut pond = crate::pond::Pond::default();
-                let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
-                for (name, single) in [("all cores", false), ("one core", true)] {
-                    let (mut best, mut all) = (f64::MAX, 0.0);
-                    for k in 0..60 {
-                        let mut run = || std::hint::black_box(pond.frame(&pal, page, 223, 167, Some([46, 20, 176, 130]), k as f64 / crate::pond::FPS));
-                        let start = std::time::Instant::now();
-                        if single { one.install(&mut run); } else { run(); }
-                        let took = start.elapsed().as_secs_f64();
-                        best = best.min(took);
-                        all += took;
-                    }
-                    eprintln!("a frame of Pond ({name}): best {:.3} ms, mean {:.3} ms, at {} fps", best * 1e3, all / 60.0 * 1e3, crate::pond::FPS);
+                let (mut best, mut all) = (f64::MAX, 0.0);
+                for k in 0..60 {
+                    let start = std::time::Instant::now();
+                    std::hint::black_box(pond.frame(&pal, page, 223, 167, Some([46, 20, 176, 130]), k as f64 / crate::pond::FPS));
+                    let took = start.elapsed().as_secs_f64();
+                    best = best.min(took);
+                    all += took;
                 }
+                eprintln!("a frame of Pond: best {:.3} ms, mean {:.3} ms, at {} fps", best * 1e3, all / 60.0 * 1e3, crate::pond::FPS);
                 continue;
             }
             let (mut best, mut all, mut corners) = (f64::MAX, 0.0, 0);

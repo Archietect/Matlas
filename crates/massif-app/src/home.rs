@@ -1861,7 +1861,7 @@ mod backdrop_tests {
         loop {
             h.step();
             let home = &h.state().1;
-            let done = home.waves.is_some() && home.ages.len() == 1;
+            let done = (home.waves.is_some() || home.pond.is_some()) && home.ages.len() == 1;
             if done {
                 assert_eq!(home.ages.values().next(), Some(&None), "the map is missing");
                 break;
