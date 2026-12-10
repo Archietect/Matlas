@@ -1226,7 +1226,7 @@ fn calm_masks(cols: usize, rows: usize, calm: Option<[i32; 4]>) -> (Vec<f32>, Ve
                 let out = ((lo - p).max(p - hi).max(0.0) / soft).min(1.0);
                 1.0 - out * out * (3.0 - 2.0 * out)
             };
-            ((0..cols).map(|x| inside(x as f32, x0 as f32, x1 as f32, 0.1 * w)).collect(), (0..rows).map(|y| inside(y as f32, y0 as f32, y1 as f32, 0.08 * h)).collect())
+            ((0..cols).map(|x| inside(x as f32, x0 as f32, x1 as f32, 0.1 * w)).collect(), (0..rows).map(|y| inside(y as f32, y0 as f32, y1 as f32, 0.16 * h)).collect())
         }
         None => (vec![0.0; cols], vec![0.0; rows]),
     }

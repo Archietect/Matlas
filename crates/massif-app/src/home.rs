@@ -895,8 +895,8 @@ impl Home {
 
     /// The background behind `rect`, on the page's colour, in the style of
     /// the settings (see [`backdrop`]), its light held where the settings are
-    /// written (`calm`, the words' column; the smooth styles only as far down
-    /// as the words go). Drawn again for each frame of [`backdrop::FPS`]
+    /// written (`calm`, the words' column; the pond and the smooth styles only
+    /// as far down as the words go). Drawn again for each frame of [`backdrop::FPS`]
     /// while it moves: with the setting on, Reduce motion off and the window
     /// in front; still otherwise, at its first frame or where it stopped.
     fn paint_backdrop(&mut self, ui: &Ui, rect: Rect, calm: Rect) {
@@ -919,14 +919,14 @@ impl Home {
         if b.style != backdrop::Style::Pond {
             self.pond = None;
         }
+        let column = Rect::from_min_max(calm.min, pos2(calm.max.x, (calm.min.y + self.content_height + 12.0).min(calm.max.y)));
         if b.style == backdrop::Style::Pond {
             self.waves = None;
-            crate::pond::paint(ui, rect, calm, backdrop_fill(&pal), frame, self.pond.get_or_insert_with(Default::default));
+            crate::pond::paint(ui, rect, column, backdrop_fill(&pal), frame, self.pond.get_or_insert_with(Default::default));
         } else if b.style == backdrop::Style::Ridges {
             self.paint_ridges(ui, rect, calm, frame);
         } else {
             self.waves = None;
-            let column = Rect::from_min_max(calm.min, pos2(calm.max.x, (calm.min.y + self.content_height + 12.0).min(calm.max.y)));
             let guard = backdrop::Guard::new(&pal, backdrop_fill(&pal), art_weak(&pal), Some(column), rect);
             let t = (frame as f64 / fps) as f32;
             if let Some(meshes) = backdrop::meshes(&b, &pal, backdrop_fill(&pal), &guard, rect, t) {
