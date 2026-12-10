@@ -4311,5 +4311,14 @@
   "few": "Восстановлено {n} чанка из «{name}»: отмените, чтобы вернуть",
   "many": "Восстановлено {n} чанков из «{name}»: отмените, чтобы вернуть",
   "other": "Восстановлено {n} чанка из «{name}»: отмените, чтобы вернуть"
+ },
+ "Pick tiles on the map": "Выбрать тайлы на карте",
+ "A click or a drag over the map picks tiles of 128 blocks, Shift adds and Cmd (Ctrl) takes them out. Accept or Reject decides those of each area, the rest of it as before.": "Щелчок или протягивание по карте выбирает тайлы по 128 блоков, Shift добавляет, Cmd (Ctrl) убирает. «Принять» или «Отклонить» решает их судьбу в каждой области, остальное — как прежде.",
+ "{n} of {all} tiles": "{n} из {all} тайлов",
+ "{n} tiles picked": {
+  "one": "Выбран {n} тайл",
+  "few": "Выбрано {n} тайла",
+  "many": "Выбрано {n} тайлов",
+  "other": "Выбрано {n} тайла"
  }
 }

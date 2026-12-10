@@ -4362,5 +4362,12 @@
  "The land Minecraft makes around the map for this seed: its heights, seas and biomes, the edges easing into them. The map takes the seed, so the game carries on from there.": "Das Land, das Minecraft für diesen Seed um die Karte erzeugt: seine Höhen, Meere und Biome, in die die Ränder sanft übergehen. Die Karte übernimmt den Seed, und das Spiel macht dort weiter.",
  "A band all around": "Ein Band rundherum",
  "Set": "Setzen",
- "Tiles enough on every side for a band that wide, the land eased over it": "Genug Kacheln an jeder Seite für ein so breites Band, das Land über seine Breite sanft übergeblendet"
+ "Tiles enough on every side for a band that wide, the land eased over it": "Genug Kacheln an jeder Seite für ein so breites Band, das Land über seine Breite sanft übergeblendet",
+ "Pick tiles on the map": "Kacheln auf der Karte wählen",
+ "A click or a drag over the map picks tiles of 128 blocks, Shift adds and Cmd (Ctrl) takes them out. Accept or Reject decides those of each area, the rest of it as before.": "Ein Klick oder Ziehen über die Karte wählt Kacheln von 128 Blöcken, Umschalt fügt hinzu und Cmd (Strg) nimmt heraus. Annehmen oder Ablehnen entscheidet über diese in jedem Bereich, der Rest bleibt wie zuvor.",
+ "{n} of {all} tiles": "{n} von {all} Kacheln",
+ "{n} tiles picked": {
+  "one": "{n} Kachel gewählt",
+  "other": "{n} Kacheln gewählt"
+ }
 }

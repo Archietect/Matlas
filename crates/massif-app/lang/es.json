@@ -4359,5 +4359,12 @@
  "The land Minecraft makes around the map for this seed: its heights, seas and biomes, the edges easing into them. The map takes the seed, so the game carries on from there.": "La tierra que Minecraft hace alrededor del mapa con esta semilla: sus alturas, mares y biomas, con los bordes fundiéndose en ella. El mapa toma la semilla, y el juego sigue desde ahí.",
  "A band all around": "Una franja alrededor",
  "Set": "Aplicar",
- "Tiles enough on every side for a band that wide, the land eased over it": "Teselas suficientes en cada lado para una franja de ese ancho, la tierra fundida a lo largo de ella"
+ "Tiles enough on every side for a band that wide, the land eased over it": "Teselas suficientes en cada lado para una franja de ese ancho, la tierra fundida a lo largo de ella",
+ "Pick tiles on the map": "Elegir teselas en el mapa",
+ "A click or a drag over the map picks tiles of 128 blocks, Shift adds and Cmd (Ctrl) takes them out. Accept or Reject decides those of each area, the rest of it as before.": "Un clic o un arrastre sobre el mapa elige teselas de 128 bloques, Mayús añade y Cmd (Ctrl) quita. Aceptar o Rechazar decide las de cada área; el resto, como antes.",
+ "{n} of {all} tiles": "{n} de {all} teselas",
+ "{n} tiles picked": {
+  "one": "{n} tesela elegida",
+  "other": "{n} teselas elegidas"
+ }
 }

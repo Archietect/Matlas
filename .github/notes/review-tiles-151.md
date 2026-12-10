@@ -1,0 +1,1 @@
+**Accept or reject single tiles of a contribution (Fenrir).** In the Versions panel's review, Pick tiles on the map lets you click or drag over the map to pick tiles of 128 blocks (Shift adds, Cmd or Ctrl takes out), then Accept or Reject only those, instead of a whole area at once. The rest of each area stays as you decided it, and the area says how many of its tiles are taken.

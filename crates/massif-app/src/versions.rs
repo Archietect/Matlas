@@ -348,7 +348,7 @@ impl VersionsUi {
         let points = &doc.world.points;
         let can_edit = doc.read_only.is_none();
         if let Some(r) = &mut self.reviewing {
-            return r.panel(ui, can_edit).map(Action::Review);
+            return r.panel(ui, can_edit, doc.dim).map(Action::Review);
         }
         if points.is_empty() && can_edit {
             return crate::collab::home(ui, busy, can_edit).map(Action::Home);

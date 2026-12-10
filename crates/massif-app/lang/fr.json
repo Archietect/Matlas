@@ -4460,5 +4460,12 @@
  "The land Minecraft makes around the map for this seed: its heights, seas and biomes, the edges easing into them. The map takes the seed, so the game carries on from there.": "La terre que Minecraft fait autour de la carte pour cette graine : ses hauteurs, ses mers et ses biomes, les bords s'y fondant. La carte prend la graine, et le jeu continue à partir de là.",
  "A band all around": "Une bande tout autour",
  "Set": "Régler",
- "Tiles enough on every side for a band that wide, the land eased over it": "Assez de tuiles de chaque côté pour une bande de cette largeur, la terre fondue sur toute sa largeur"
+ "Tiles enough on every side for a band that wide, the land eased over it": "Assez de tuiles de chaque côté pour une bande de cette largeur, la terre fondue sur toute sa largeur",
+ "Pick tiles on the map": "Choisir des tuiles sur la carte",
+ "A click or a drag over the map picks tiles of 128 blocks, Shift adds and Cmd (Ctrl) takes them out. Accept or Reject decides those of each area, the rest of it as before.": "Un clic ou un glissé sur la carte choisit des tuiles de 128 blocs, Maj en ajoute et Cmd (Ctrl) en retire. Accepter ou Refuser décide de celles de chaque zone, le reste de la zone comme avant.",
+ "{n} of {all} tiles": "{n} tuiles sur {all}",
+ "{n} tiles picked": {
+  "one": "{n} tuile choisie",
+  "other": "{n} tuiles choisies"
+ }
 }

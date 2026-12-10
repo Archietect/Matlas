@@ -161,6 +161,15 @@ conflict: three pictures, the map's tiles (**Mine**), the contribution's
 a choice for each tile in conflict. The other tiles of the area, changed by
 the contributor alone, are taken too unless turned off.
 
+To take only part of an area, switch on **Pick tiles on the map**: a click
+or a drag over the map picks tiles of 128 × 128 blocks, Shift adds to the
+pick and Cmd (Ctrl) takes tiles out, as Restore a zone picks chunks. Then
+**Accept** or **Reject** beside the count decides the tiles picked, in every
+area they fall in; the rest of each area stays as it was decided (pending
+tiles are left out). An area partly taken says how many of its tiles are, as
+**3 of 7 tiles**, and the map draws the tiles taken in their colour and those
+left out in grey; **Undo** takes the whole area back to undecided.
+
 The settings of the map the contribution changes (sea level, seed, ores,
 gradients…) are listed apart, each with its old and new value and a switch:
 a setting changes only if switched on.

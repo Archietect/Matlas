@@ -3606,6 +3606,24 @@ impl MassifApp {
         }
     }
 
+    /// Keep the map's pick of tiles and the review's in step, made or
+    /// dropped as the review picks or not: the side changed since they last
+    /// agreed (clicks on the map, or the review deciding the tiles) wins.
+    fn sync_tile_pick(&mut self) {
+        match &mut self.versions.reviewing {
+            Some(r) if r.picking => {
+                let pick = self.tools.tile_pick.get_or_insert_with(Default::default);
+                if pick.tiles != r.synced {
+                    r.picked = pick.tiles.clone();
+                } else {
+                    pick.tiles = r.picked.clone();
+                }
+                r.synced = r.picked.clone();
+            }
+            _ => self.tools.tile_pick = None,
+        }
+    }
+
     /// Merge what was accepted of the contribution under review: one step
     /// to undo, then a version of the map as it is after.
     fn apply_review(&mut self, ctx: &egui::Context) {
@@ -3618,8 +3636,12 @@ impl MassifApp {
         // in conflict now.
         if self.doc.revision != r.revision {
             let fresh = massif_core::merge::classify(&map, &r.patch);
-            let worse = r.review.areas.iter().zip(&r.verdicts).any(|(a, v)| {
-                *v == crate::collab::Verdict::Accepted && a.tiles.iter().any(|&(p, _)| fresh.items.iter().any(|it| it.dim == a.dim && it.pos == p && it.status == massif_core::merge::Status::Conflict))
+            let worse = r.review.areas.iter().enumerate().any(|(i, a)| {
+                let taken = match &r.verdicts[i] {
+                    crate::collab::Verdict::Accepted | crate::collab::Verdict::Tiles(_) => r.taken_tiles(i),
+                    _ => HashSet::new(),
+                };
+                taken.iter().any(|&p| fresh.items.iter().any(|it| it.dim == a.dim && it.pos == p && it.status == massif_core::merge::Status::Conflict))
             });
             if worse {
                 let ready = crate::collab::ReviewReady { patch: r.patch.clone(), review: fresh, registry: r.registry.clone(), added: r.added.clone(), source: r.source.clone(), base_known: r.base_known, revision: self.doc.revision, pictures: r.take_pictures() };
@@ -6718,7 +6740,9 @@ impl MassifApp {
                 self.sync_depot();
                 let busy = self.jobs.iter().any(|j| j.kind == jobs::JobKind::SavePoint);
                 let mut action = None;
+                self.sync_tile_pick();
                 scrolled(&mut cui, &mut |ui| action = self.versions.panel(ui, &self.doc, busy));
+                self.sync_tile_pick();
                 if let Some(action) = action {
                     let ctx = cui.ctx().clone();
                     self.versions_action(&ctx, action);
@@ -9227,6 +9251,8 @@ impl MassifApp {
         self.eyedrop_ui(&ctx);
         self.region_pick_ui(&ctx);
         self.chunk_pick_ui(&ctx);
+        // A review's pick of tiles on the map, made or dropped with it.
+        self.sync_tile_pick();
         self.ui_size_tag(&ctx);
         // A flood beyond a hollow to ask about.
         if self.dialog.is_none()

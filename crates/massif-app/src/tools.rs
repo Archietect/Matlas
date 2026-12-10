@@ -805,6 +805,9 @@ pub struct ToolState {
     /// holds them, picked on the map.
     #[serde(skip)]
     pub chunk_pick: Option<ChunkPick>,
+    /// Versions ▸ a review's tiles to accept or reject, picked on the map.
+    #[serde(skip)]
+    pub tile_pick: Option<TilePick>,
     /// What a new shape does to the selection when no key says otherwise.
     pub select_mode: massif_core::selection::Combine,
     /// Blocks over which a new shape's edge fades, on either side.
@@ -1569,6 +1572,7 @@ impl Default for ToolState {
             eyedrop_at: None,
             region_pick: None,
             chunk_pick: None,
+            tile_pick: None,
             select_mode: Default::default(),
             select_feather: 0,
             measure_kind: Default::default(),
@@ -1749,18 +1753,7 @@ impl ChunkPick {
     /// pick again, with Shift it adds to it, with Cmd (Ctrl) it takes chunks
     /// out; a drag goes on as its press began.
     pub fn press(&mut self, x: i32, z: i32, first: bool, shift: bool, command: bool) {
-        let c = (x.div_euclid(16), z.div_euclid(16));
-        if first || self.drag.is_none() {
-            if !shift && !command {
-                self.chunks.clear();
-            }
-            self.drag = Some(!command);
-        }
-        if self.drag == Some(true) {
-            self.chunks.insert(c);
-        } else {
-            self.chunks.remove(&c);
-        }
+        pick_cell(&mut self.chunks, &mut self.drag, (x.div_euclid(16), z.div_euclid(16)), first, shift, command);
     }
 
     /// Add the chunks the selection touches.
@@ -1773,6 +1766,43 @@ impl ChunkPick {
                 }
             }
         }
+    }
+}
+
+/// Cell `c` pressed or held in a pick of cells on the map: a press starts
+/// the pick again, with Shift it adds to it, with Cmd (Ctrl) it takes cells
+/// out; a drag goes on as its press began (`drag`: whether it takes).
+fn pick_cell(cells: &mut std::collections::BTreeSet<(i32, i32)>, drag: &mut Option<bool>, c: (i32, i32), first: bool, shift: bool, command: bool) {
+    if first || drag.is_none() {
+        if !shift && !command {
+            cells.clear();
+        }
+        *drag = Some(!command);
+    }
+    if *drag == Some(true) {
+        cells.insert(c);
+    } else {
+        cells.remove(&c);
+    }
+}
+
+/// Versions ▸ a review: the tiles of 128 × 128 blocks picked on the map,
+/// to accept or reject apart from the rest of their area.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TilePick {
+    /// Those picked, by their coordinates in tiles.
+    pub tiles: std::collections::BTreeSet<(i32, i32)>,
+    /// A drag under way: whether it takes (`true`) or leaves the tiles it
+    /// goes over.
+    pub drag: Option<bool>,
+}
+
+impl TilePick {
+    /// The button pressed or held over block `(x, z)`, as
+    /// [`ChunkPick::press`].
+    pub fn press(&mut self, x: i32, z: i32, first: bool, shift: bool, command: bool) {
+        let t = massif_core::TilePos::containing(x, z);
+        pick_cell(&mut self.tiles, &mut self.drag, (t.x, t.z), first, shift, command);
     }
 }
 

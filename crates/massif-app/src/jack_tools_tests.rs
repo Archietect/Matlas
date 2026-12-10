@@ -1018,3 +1018,102 @@ fn a_zone_of_chunks_is_restored_from_a_version() {
         assert_eq!(h.state().doc.history.undo_label(), Some("Raise"));
     }
 }
+
+/// Versions ▸ a contribution's review: tiles of an area picked on the map
+/// with a click and a Shift click, accepted, the rest of the area left out
+/// of the merge (Fenrir).
+#[test]
+fn tiles_of_an_area_are_accepted_apart() {
+    for ppp in densities() {
+        let mut h = app(ppp, Tool::Raise);
+        let ctx = h.ctx.clone();
+        let top = |h: &Harness<'_, MassifApp>, x: i32, z: i32| h.state().doc.world.dims[0].ground().view(massif_core::TilePos::containing(x, z)).unwrap().top.get(local_index(x, z));
+        // The Versions panel beside the map.
+        let mut areas = Vec::new();
+        h.state().layout.current().root.areas(&mut areas);
+        let panel = areas.iter().find(|a| a.1 != crate::layout::EditorKind::Map).expect("an area beside the map").0;
+        h.state_mut().layout.current_mut().root.set_editor(panel, crate::layout::EditorKind::Versions);
+        let (before, revision) = {
+            let app = h.state_mut();
+            app.doc.world.map_id();
+            let base = massif_core::versions::SavePoint::new(&mut app.doc.world, "Before the hill", 1);
+            app.doc.world.points.push(base.clone());
+            // The contributor raised four tiles, (2, 2) to (3, 3), by 20.
+            let mut theirs = app.doc.world.snapshot();
+            for (x, z) in [(2, 2), (3, 2), (2, 3), (3, 3)] {
+                let t = theirs.dims[0].ground_mut().tile_mut(massif_core::TilePos::new(x, z)).unwrap();
+                for i in 0..massif_core::coords::TILE_AREA {
+                    t.top.set(i, t.top.get(i) + 20.0);
+                }
+            }
+            let patch = massif_core::patch::Patch::since(&base, &theirs.snapshot(), massif_core::patch::Kind::Contribution, "Fenrir", "A hill", 2).unwrap();
+            let map = app.doc.world.snapshot();
+            let ready = crate::collab::ReviewReady::of(patch, &map, "hill.massifpatch".into(), true, app.doc.revision);
+            app.versions.reviewing = Some(crate::collab::Reviewing::new(ready));
+            (map, app.doc.revision)
+        };
+        let was = |x: i32, z: i32| before.dims[0].ground().view(massif_core::TilePos::containing(x, z)).unwrap().top.get(local_index(x, z));
+        {
+            let r = h.state_mut().versions.reviewing.as_mut().unwrap();
+            assert_eq!(r.review.areas.len(), 1, "one area of four tiles");
+            assert_eq!(r.review.areas[0].tiles.len(), 4);
+            r.picking = true;
+        }
+        look(&mut h, 384.0, 384.0, 1.5);
+        // Tile (2, 2), then (3, 2) added with Shift.
+        let p = map(&h).screen_of(300.0, 300.0);
+        super::tests::click_on(&mut h, p, PointerButton::Primary);
+        let p = map(&h).screen_of(440.0, 300.0);
+        h.event(egui::Event::PointerMoved(p));
+        h.step();
+        h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+        press(&mut h, p, true, Modifiers::SHIFT);
+        press(&mut h, p, false, Modifiers::SHIFT);
+        h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+        h.run_steps(4);
+        assert_eq!(h.state().doc.revision, revision, "the tool did nothing");
+        assert_eq!(h.state().tools.tile_pick.as_ref().unwrap().tiles.iter().copied().collect::<Vec<_>>(), [(2, 2), (3, 2)]);
+        assert_eq!(h.state().versions.reviewing.as_ref().unwrap().picked_in(0), 2);
+        save(&mut h, "versions-tiles-picked", ppp);
+        h.state_mut().layout.toggle_maximize(panel);
+        h.run_steps(3);
+        save(&mut h, "versions-tiles-picked-panel", ppp);
+        h.state_mut().layout.toggle_maximize(panel);
+        h.run_steps(3);
+        h.state_mut().versions.reviewing.as_mut().unwrap().decide_picked(0, true);
+        h.run_steps(4);
+        {
+            let r = h.state().versions.reviewing.as_ref().unwrap();
+            assert!(matches!(&r.verdicts[0], crate::collab::Verdict::Tiles(t) if t.len() == 2), "{:?}", r.verdicts[0]);
+            assert_eq!(r.taken(), 1);
+            assert!(h.state().tools.tile_pick.as_ref().unwrap().tiles.is_empty(), "the pick cleared");
+        }
+        save(&mut h, "versions-tiles-accepted", ppp);
+        h.state_mut().layout.toggle_maximize(panel);
+        h.run_steps(3);
+        save(&mut h, "versions-tiles-accepted-panel", ppp);
+        h.state_mut().layout.toggle_maximize(panel);
+        h.run_steps(3);
+        // Tile (3, 2) rejected, then accepted again.
+        h.state_mut().versions.reviewing.as_mut().unwrap().picked.insert((3, 2));
+        h.state_mut().versions.reviewing.as_mut().unwrap().decide_picked(0, false);
+        h.state_mut().versions.reviewing.as_mut().unwrap().picked.insert((3, 2));
+        h.state_mut().versions.reviewing.as_mut().unwrap().decide_picked(0, true);
+        h.state_mut().review_action(&ctx, crate::collab::ReviewAction::Apply);
+        let started = std::time::Instant::now();
+        while !h.state().jobs.is_empty() {
+            h.step();
+            assert!(started.elapsed().as_secs() < 120, "a job never ended");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        h.run_steps(4);
+        assert!(h.state().versions.reviewing.is_none());
+        assert!(h.state().tools.tile_pick.is_none(), "the pick ends with the review");
+        for (x, z) in [(300, 300), (420, 300)] {
+            assert_eq!(top(&h, x, z), was(x, z) + 20.0, "accepted at {x}, {z}");
+        }
+        for (x, z) in [(300, 420), (420, 420)] {
+            assert_eq!(top(&h, x, z), was(x, z), "left out at {x}, {z}");
+        }
+    }
+}
