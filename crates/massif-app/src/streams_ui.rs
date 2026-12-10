@@ -22,10 +22,27 @@ static PAINTED: RwLock<Option<Painted>> = RwLock::new(None);
 /// Keep the tiles where a stream is painted up to date: all of them read
 /// for a map opened (when it has streams), then those changed.
 pub fn track(doc: &Document, dirty: &[TilePos]) {
-    let Ok(mut painted) = PAINTED.write() else { return };
     let key = (doc.generation, doc.dim);
     let ground = doc.dimension().ground();
     let live = massif_core::streams::live(&doc.world.registry.streams);
+    // A new map is read on rayon's threads with no lock held: views reading
+    // `PAINTED` from those threads (`excerpt`) would wait on the write lock
+    // while it waits on them.
+    let known = PAINTED.read().ok().is_some_and(|p| p.as_ref().is_some_and(|(g, d, _)| (*g, *d) == key));
+    if !known {
+        use rayon::prelude::*;
+        let set: HashSet<TilePos> = if live {
+            let positions: Vec<TilePos> = ground.positions().collect();
+            positions.into_par_iter().filter(|&p| ground.view(p).is_some_and(|t| massif_core::streams::painted(&t))).collect()
+        } else {
+            HashSet::new()
+        };
+        if let Ok(mut painted) = PAINTED.write() {
+            *painted = Some((key.0, key.1, Arc::new(set)));
+        }
+        return;
+    }
+    let Ok(mut painted) = PAINTED.write() else { return };
     match painted.as_mut() {
         Some((g, d, set)) if (*g, *d) == key => {
             if dirty.is_empty() || (!live && set.is_empty()) {
@@ -40,16 +57,8 @@ pub fn track(doc: &Document, dirty: &[TilePos]) {
                 }
             }
         }
-        _ => {
-            use rayon::prelude::*;
-            let set: HashSet<TilePos> = if live {
-                let positions: Vec<TilePos> = ground.positions().collect();
-                positions.into_par_iter().filter(|&p| ground.view(p).is_some_and(|t| massif_core::streams::painted(&t))).collect()
-            } else {
-                HashSet::new()
-            };
-            *painted = Some((key.0, key.1, Arc::new(set)));
-        }
+        // Another map took its place meanwhile: the next frame reads it.
+        _ => {}
     }
 }
 
