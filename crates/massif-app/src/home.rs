@@ -255,6 +255,8 @@ pub struct Home {
     /// How tall what is written in the middle was last laid out: lifted
     /// when it would not fit under the top margin.
     content_height: f32,
+    /// The picture's rect, as last laid out (the veil follows it).
+    art: Rect,
     /// The samples' pictures, and those being drawn.
     sample_pictures: HashMap<Template, TextureHandle>,
     sample_drawing: Option<Receiver<(Template, egui::ColorImage)>>,
@@ -303,6 +305,7 @@ impl Home {
             update: None,
             logo: None,
             content_height: 0.0,
+            art: Rect::NOTHING,
             sample_pictures: HashMap::new(),
             sample_drawing: None,
         }
@@ -467,8 +470,9 @@ impl Home {
         let width = column.width();
         let mut ui = ui.new_child(UiBuilder::new().id_salt("home column").max_rect(column).layout(egui::Layout::top_down(Align::Center)));
         let ui = &mut ui;
-        // The veil behind the words, laid once they are (see [`veil`]).
-        let veil_at = ui.painter().add(egui::Shape::Noop);
+        // The veil along the foot of the picture, under the words.
+        self.art = area;
+        ui.painter().add(veil(area, &Ink::of(ui.ctx(), &pal)));
         let (title, subtitle) = match self.page {
             Page::NewMap => (tr!("What will you build?"), None::<&str>),
             Page::FromHeightmap => (tr!("A map from a height map"), Some(tr!("A greyscale picture from Gaea, World Machine or an image editor."))),
@@ -510,9 +514,7 @@ impl Home {
         }
         ui.add_space(6.0);
         art_label(ui, RichText::new(tr!("or drop a .massif, a .world or a height map on the window")).size(11.5).color(art_weak(&pal)));
-        let block = ui.min_rect();
-        ui.painter().set(veil_at, veil(block, &Ink::of(ui.ctx(), &pal)));
-        self.content_height = block.height();
+        self.content_height = ui.min_rect().height();
     }
 
     /// The new map, said in a short sentence set large on the picture: "A
@@ -1062,10 +1064,10 @@ impl Ink {
             return Self { text: pal.text, weak: art_weak(pal), veil: backdrop_fill(pal), strength: 0.85 };
         }
         match background.style {
-            backdrop::Style::Pond if !pal.dark => Self { text: Color32::from_rgb(6, 30, 36), weak: Color32::from_rgb(8, 38, 44), veil: Color32::from_rgb(226, 242, 238), strength: 0.38 },
-            backdrop::Style::River if !pal.dark => Self { text: Color32::from_rgb(255, 255, 255), weak: Color32::from_rgb(240, 244, 236), veil: Color32::from_rgb(8, 20, 16), strength: 0.72 },
+            backdrop::Style::Pond if !pal.dark => Self { text: Color32::from_rgb(6, 30, 36), weak: Color32::from_rgb(8, 36, 42), veil: Color32::from_rgb(226, 242, 238), strength: 0.52 },
+            backdrop::Style::River if !pal.dark => Self { text: Color32::from_rgb(255, 255, 255), weak: Color32::from_rgb(240, 244, 236), veil: Color32::from_rgb(8, 20, 16), strength: 0.7 },
             backdrop::Style::Solid => Self { text: pal.text, weak: art_weak(pal), veil: background.solid.colour(pal), strength: 0.0 },
-            _ => Self { text: pal.text, weak: art_weak(pal), veil: backdrop_fill(pal), strength: 0.62 },
+            _ => Self { text: pal.text, weak: art_weak(pal), veil: backdrop_fill(pal), strength: 0.3 },
         }
     }
 
@@ -1093,57 +1095,42 @@ fn paint_on_art(painter: &egui::Painter, at: egui::Pos2, galley: Arc<egui::Galle
     let own = galley.job.sections.first().map_or(pal.text, |s| s.format.color);
     let colour = art.map(ink.unwrap_or(own), pal);
     if art.strength > 0.0 {
-        painter.galley_with_override_text_color(at + vec2(0.0, 1.0), galley.clone(), art.veil.gamma_multiply(0.35));
+        painter.galley_with_override_text_color(at + vec2(0.0, 1.0), galley.clone(), art.veil.gamma_multiply(0.55));
     }
     painter.galley_with_override_text_color(at, galley, colour);
 }
 
-/// The veil behind the block of words `block`: the ink's veil, as strong
-/// as it says over the words, fading to nothing well around them with no
-/// edge to see.
-fn veil(block: Rect, ink: &Ink) -> egui::Shape {
+/// Where the veil starts, from the top of the picture: transparent above.
+const VEIL_FROM: f32 = 0.47;
+
+/// How much of the ink's veil lies at height `y` of the picture `art`:
+/// none down to [`VEIL_FROM`] of its height, then easing in to all of it
+/// at its foot.
+fn veil_alpha(art: Rect, y: f32, ink: &Ink) -> f32 {
+    let top = art.top() + art.height() * VEIL_FROM;
+    let t = ((y - top) / (art.bottom() - top)).clamp(0.0, 1.0);
+    ink.strength * t * t * (3.0 - 2.0 * t)
+}
+
+/// The veil along the foot of the picture `art`, across its whole width:
+/// the ink's veil, from nothing at [`VEIL_FROM`] of its height to its
+/// strongest at the bottom, in fine steps that show no band.
+fn veil(art: Rect, ink: &Ink) -> egui::Shape {
     if ink.strength <= 0.0 {
         return egui::Shape::Noop;
     }
-    // Rounded rectangles growing out from the words, each a little fainter.
-    let ring = |e: f32| -> Vec<egui::Pos2> {
-        let outer = block.expand2(vec2(28.0 + e, 10.0 + e * 0.8));
-        let radius = (36.0 + e).min(outer.height() / 2.0);
-        let r = outer.shrink(radius);
-        let mut points = Vec::with_capacity(40);
-        for (k, c) in [r.right_bottom(), r.left_bottom(), r.left_top(), r.right_top()].into_iter().enumerate() {
-            for j in 0..=9 {
-                let a = (k as f32 + j as f32 / 9.0) * std::f32::consts::FRAC_PI_2;
-                points.push(c + vec2(a.cos(), a.sin()) * radius);
-            }
-        }
-        points
-    };
-    // A lighter veil fades out sooner.
-    let (steps, reach) = (10, 40.0 + 130.0 * ink.strength);
+    let steps = 48;
+    let top = art.top() + art.height() * VEIL_FROM;
     let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(block.center(), ink.veil.gamma_multiply(ink.strength));
-    let mut rings = Vec::new();
     for i in 0..=steps {
-        let t = i as f32 / steps as f32;
-        let alpha = ink.strength * (1.0 - t * t * (3.0 - 2.0 * t));
-        let start = mesh.vertices.len() as u32;
-        let points = ring(reach * t);
-        for p in &points {
-            mesh.colored_vertex(*p, ink.veil.gamma_multiply(alpha));
-        }
-        rings.push((start, points.len() as u32));
-    }
-    let (first, n) = rings[0];
-    for j in 0..n {
-        mesh.add_triangle(0, first + j, first + (j + 1) % n);
-    }
-    for w in rings.windows(2) {
-        let ((a, n), (b, _)) = (w[0], w[1]);
-        for j in 0..n {
-            let k = (j + 1) % n;
-            mesh.add_triangle(a + j, b + j, b + k);
-            mesh.add_triangle(a + j, b + k, a + k);
+        let y = top + (art.bottom() - top) * i as f32 / steps as f32;
+        let c = ink.veil.gamma_multiply(veil_alpha(art, y, ink));
+        mesh.colored_vertex(pos2(art.left(), y), c);
+        mesh.colored_vertex(pos2(art.right(), y), c);
+        if i > 0 {
+            let k = 2 * i as u32;
+            mesh.add_triangle(k - 2, k - 1, k);
+            mesh.add_triangle(k - 1, k + 1, k);
         }
     }
     egui::Shape::mesh(mesh)
@@ -2156,16 +2143,26 @@ mod prompt_tests {
     /// the river, by day and by night, the words' ink and the small words'
     /// weaker one stand 4.5 times apart from the picture's worst cells (the
     /// lightest under light words, the darkest under dark ones, a few
-    /// sparkles left out) as the veil behind the words covers them.
+    /// sparkles left out) under the veil as it is at the highest of the
+    /// small words, the line under the sentence.
     #[test]
     fn the_small_words_read_over_the_background() {
         use crate::backdrop::{Background, Style, luminance, rgb_f};
         let page = Color32::from_rgb(248, 248, 249);
         let (cols, rows) = (1400 / 6, 1000 / 6);
+        let mut failed = Vec::new();
         for style in [Style::Pond, Style::River] {
             for dark in [false, true] {
                 let pal = Palette::themed(dark, false);
-                let ink = Ink::over(&Background { style, ..Background::default() }, &pal);
+                let background = Background { style, ..Background::default() };
+                let ink = Ink::over(&background, &pal);
+                // Where the line under the sentence is, in a window of the
+                // usual size.
+                let mut h = harness(vec2(1280.0, 800.0), if dark { egui::Theme::Dark } else { egui::Theme::Light }, 1.0);
+                h.state_mut().3.background = background;
+                h.run();
+                let y = h.get_by_label("Sea level").rect().top() as f32;
+                let cover = veil_alpha(h.state().3.art, y, &ink);
                 let mut cells = Vec::new();
                 for t in [0.0, 7.3, 13.1] {
                     let frame = match style {
@@ -2175,19 +2172,23 @@ mod prompt_tests {
                     cells.extend(frame.pixels.iter().map(|&c| rgb_f(c)));
                 }
                 cells.sort_by(|a, b| luminance(*a).total_cmp(&luminance(*b)));
-                // The veil over the words, at its strongest there.
-                let cover = ink.strength;
-                let halo = rgb_f(ink.veil);
+                let veil = rgb_f(ink.veil);
                 for (name, c) in [("text", ink.text), ("weak", ink.weak)] {
                     let l = luminance(rgb_f(c));
                     let light = l > 0.5;
                     let worst = if light { cells[cells.len() * 99 / 100] } else { cells[cells.len() / 100] };
-                    let seen = luminance([0, 1, 2].map(|k| worst[k] + (halo[k] - worst[k]) * cover));
+                    let seen = luminance([0, 1, 2].map(|k| worst[k] + (veil[k] - worst[k]) * cover));
                     let ratio = (l.max(seen) + 0.05) / (l.min(seen) + 0.05);
-                    assert!(ratio >= 4.5, "{style:?} {} {name}: {ratio:.2}", if dark { "dark" } else { "light" });
+                    if std::env::var_os("MASSIF_PERF").is_some() {
+                        eprintln!("{style:?} {} {name}: veil {cover:.2} there, {ratio:.2}", if dark { "dark" } else { "light" });
+                    }
+                    if ratio < 4.5 {
+                        failed.push(format!("{style:?} {} {name}: {ratio:.2}", if dark { "dark" } else { "light" }));
+                    }
                 }
             }
         }
+        assert!(failed.is_empty(), "{failed:?}");
     }
 
     /// The words change the map: a height, a land, a sea; Surprise me picks

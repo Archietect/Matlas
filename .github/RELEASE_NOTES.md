@@ -125,7 +125,7 @@ With Conquest Reforged read, Smooth terrain gave its grass, dirt, sands, gravels
 
 **Three home backgrounds, and nothing behind the words**
 
-Settings ▸ Appearance ▸ Home background now offers three styles: the Pond, a new **Forest river** (a river winding through a forest, seen from above in the same blocks as the pond: only its water flows and a few crowns sway, a summer day in the light theme and a warm dusk in the dark one) and **Solid colour**, one of twelve plain colours picked straight in the settings' picture. Ridges, Waves, Pixel and Prism are gone, and a background chosen among them comes back as the pond. The pale mist that sat behind the home screen's sentence is gone too: a soft veil that fades into the picture with no edge keeps the words readable instead.
+Settings ▸ Appearance ▸ Home background now offers three styles: the Pond, a new **Forest river** (a river winding through a forest, seen from above in the same blocks as the pond: only its water flows and a few crowns sway, a summer day in the light theme and a warm dusk in the dark one) and **Solid colour**, one of twelve plain colours picked straight in the settings' picture. Ridges, Waves, Pixel and Prism are gone, and a background chosen among them comes back as the pond. The pale mist that sat behind the home screen's sentence is gone too: the picture only darkens gently towards its foot, across its whole width (lightens, on the pond by day), which keeps the words readable instead.
 
 **The new map in one short sentence**
 
