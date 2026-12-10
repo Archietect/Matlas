@@ -1014,7 +1014,7 @@ fn row(ui: &mut Ui, e: &Entry, state: &mut LayersUi, names: &[String], actions: 
             actions.push(Action::Paint(e.kind, e.id));
             ui.close();
         }
-        if let Some(what) = e.find
+        if let Some(what) = e.find.clone()
             && crate::widgets::button(ui, theme::with_icon(Icon::Search, tr!("Find"))).on_hover_text(tr!("Move the map to the nearest place it is painted; again, to the next")).clicked()
         {
             actions.push(Action::Find(what));

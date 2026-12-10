@@ -4006,9 +4006,9 @@ impl MassifApp {
                 let list = if only { &mut self.tools.filter.only_on } else { &mut self.tools.filter.except_on };
                 let list = list.get_or_insert_with(Vec::new);
                 if !list.contains(&what) {
-                    list.push(what);
+                    list.push(what.clone());
                 }
-                self.tools.filter_used_now(what);
+                self.tools.filter_used_now(what.clone());
                 let name = crate::panels::match_name(&what, &self.doc.world.registry);
                 let text = if only { tr!("The brushes act only on {name}", name) } else { tr!("The brushes act everywhere but on {name}", name) };
                 self.say(ctx, text, false, None);
@@ -4083,8 +4083,8 @@ impl MassifApp {
     /// painted, from where it looks; asked again, to the next place, and
     /// round again past the last.
     fn find_on_map(&mut self, ctx: &egui::Context, what: massif_core::filter::Match) {
-        let places = self.presence().places(what);
         let name = crate::panels::match_name(&what, &self.doc.world.registry);
+        let places = self.presence().places(what.clone());
         if places.is_empty() {
             self.finding = None;
             self.say(ctx, tr!("{name} is not painted anywhere on this map", name), false, None);
@@ -9110,6 +9110,8 @@ impl MassifApp {
         step("the work done in the background (opening, saving, exporting)");
         self.poll_autosave_opening();
         self.poll_jobs(&ctx);
+        // The palettes the brush filter names, as they are now.
+        self.tools.filter.resolve(&self.doc.world.registry);
         // A template's graph, applied to the map just made from it.
         if let Some(t) = self.template_apply.take() {
             let reg = &self.doc.world.registry;

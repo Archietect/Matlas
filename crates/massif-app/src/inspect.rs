@@ -177,8 +177,8 @@ impl ColumnInfo {
             out.push(if self.water.is_some() { (Match::Water, tr!("Water").to_owned(), [60, 110, 200]) } else { (Match::Land, tr!("Dry land").to_owned(), [150, 130, 90]) });
         }
         for l in &self.layers {
-            if let Some(m) = l.matches {
-                out.push((m, format!("{}: {}", l.kind, l.name), l.color));
+            if let Some(m) = &l.matches {
+                out.push((m.clone(), format!("{}: {}", l.kind, l.name), l.color));
             }
         }
         out
@@ -227,7 +227,7 @@ pub fn paint_popup(ui: &mut Ui, info: &ColumnInfo, choices: &[(Paint, String, [u
             })
             .inner;
         if clicked {
-            out = Some(Some(*what));
+            out = Some(Some(what.clone()));
         }
     }
     ui.add_space(4.0);
@@ -393,7 +393,7 @@ pub fn pick_popup(ui: &mut Ui, info: &ColumnInfo, choices: &[(Match, String, [u8
             })
             .inner;
         if clicked {
-            out = Some(Some(*what));
+            out = Some(Some(what.clone()));
         }
     }
     ui.add_space(4.0);

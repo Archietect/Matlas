@@ -3822,7 +3822,8 @@ fn land_profile(ui: &mut Ui, f: &mut massif_core::filter::Filter, heights: Optio
 /// What a filter's test is on, by name.
 pub fn match_name(m: &massif_core::filter::Match, reg: &Registry) -> String {
     use massif_core::filter::{Match, Painted};
-    match *m {
+    match m.clone() {
+        Match::Palette(p) => p.name,
         Match::Terrain(t) => reg.terrain(TerrainId(t)).name.clone(),
         Match::Biome(b) => reg.biome(BiomeId(b)).name.clone(),
         Match::Water => tr!("Water").to_owned(),
@@ -3879,6 +3880,29 @@ pub fn filter_items(reg: &Registry, used: Option<&HashSet<massif_core::filter::M
     for (i, p) in reg.pockets.iter().enumerate().filter(|(_, p)| !p.removed) {
         out.push(FilterItem { what: Match::Layer(Painted::Pockets, i as u16 + 1), kind: tr!("Pockets"), name: p.name.clone(), color: p.color });
     }
+    // The palettes of the Layers panel: one item for every layer in it,
+    // whatever it holds when the brush paints. Those named by a layer only
+    // come after the others, as in the panel.
+    let mut palettes = reg.palettes.clone();
+    let named = reg.covers.iter().filter(|c| !c.removed).map(|c| &c.palette)
+        .chain(reg.object_layers.iter().filter(|l| !l.removed).map(|l| &l.palette))
+        .chain(reg.pockets.iter().filter(|p| !p.removed).map(|p| &p.palette))
+        .chain(reg.annotations.custom.iter().filter(|a| !a.removed).map(|a| &a.palette));
+    for name in named {
+        if !name.is_empty() && !palettes.contains(name) {
+            palettes.push(name.clone());
+        }
+    }
+    for name in &palettes {
+        let p = massif_core::filter::PaletteMatch { name: name.clone(), members: massif_core::filter::PaletteMatch::members_in(name, reg) };
+        let color = p.members.first().and_then(|&(plane, n)| match plane {
+            Painted::Cover => reg.cover(n).map(|c| c.color),
+            Painted::Objects | Painted::Understory => reg.object_layer(n).map(|l| l.color),
+            Painted::Pockets => reg.pocket(n).map(|p| p.color),
+            Painted::Annotation => reg.annotations.color(n),
+        });
+        out.push(FilterItem { what: Match::Palette(p), kind: tr!("Palette"), name: name.clone(), color: color.unwrap_or([150, 150, 150]) });
+    }
     // The annotations' colours the map has: the fifteen presets and its
     // own.
     for n in 1..=massif_core::annotations::MAX {
@@ -3908,7 +3932,12 @@ pub fn filter_rows(items: &[FilterItem], query: &str, sort: crate::tools::Filter
     let q = query.trim().to_lowercase();
     let mut found: Vec<usize> = (0..items.len()).filter(|&i| q.is_empty() || items[i].name.to_lowercase().contains(&q) || items[i].kind.to_lowercase().contains(&q) || crate::i18n::tr_name(&items[i].name).to_lowercase().contains(&q)).collect();
     found.sort_by_cached_key(|&i| crate::i18n::tr_name(&items[i].name).to_lowercase());
-    let on_map = |m: &Match| matches!(m, Match::Water | Match::Land) || used.is_some_and(|u| u.contains(m));
+    let on_map = |m: &Match| match m {
+        Match::Water | Match::Land => true,
+        // A palette is on the map where one of its layers is.
+        Match::Palette(p) => used.is_some_and(|u| p.members.iter().any(|&(plane, n)| u.contains(&Match::Layer(plane, n)))),
+        _ => used.is_some_and(|u| u.contains(m)),
+    };
     let mut rows = Vec::new();
     match sort {
         FilterSort::Name => rows.extend(found.into_iter().map(FilterRow::Item)),
@@ -3957,7 +3986,11 @@ fn match_list(ui: &mut Ui, label: &str, list: &mut Option<Vec<massif_core::filte
         ui.add_space(20.0);
         let mut remove = None;
         for (i, m) in items.iter().enumerate() {
-            let text = format!("{}  {}", match_name(m, reg), theme::glyph(Icon::X));
+            // A palette's chip says it is one: every layer in it.
+            let text = match m {
+                massif_core::filter::Match::Palette(_) => format!("{} {}  {}", theme::glyph(Icon::Layers), match_name(m, reg), theme::glyph(Icon::X)),
+                _ => format!("{}  {}", match_name(m, reg), theme::glyph(Icon::X)),
+            };
             if ui.add(egui::Button::new(RichText::new(text).size(11.5)).corner_radius(theme::PILL)).on_hover_text(tr!("Remove")).clicked() {
                 remove = Some(i);
             }
@@ -4003,9 +4036,9 @@ fn match_list(ui: &mut Ui, label: &str, list: &mut Option<Vec<massif_core::filte
                                 })
                                 .inner;
                             if clicked {
-                                items.push(item.what);
+                                items.push(item.what.clone());
                                 lists.recent.retain(|r| *r != item.what);
-                                lists.recent.insert(0, item.what);
+                                lists.recent.insert(0, item.what.clone());
                                 lists.recent.truncate(24);
                                 ui.close();
                             }

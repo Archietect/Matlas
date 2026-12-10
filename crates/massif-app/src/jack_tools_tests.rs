@@ -316,19 +316,19 @@ fn find_goes_from_place_to_place() {
     look(&mut h, 800.0, 650.0, 2.0);
     let ctx = h.ctx.clone();
     let what = Match::Layer(Painted::Cover, 1);
-    h.state_mut().find_on_map(&ctx, what);
+    h.state_mut().find_on_map(&ctx, what.clone());
     let first = h.state().finding.clone().unwrap();
     assert_eq!(first.1.len(), 2, "two patches: {:?}", first.1);
     assert_eq!(first.1[0], (900, 700), "the nearest first");
     h.run_steps(60);
     let c = map(&h).center;
     assert!((c[0] - 900.5).abs() < 2.0 && (c[1] - 700.5).abs() < 2.0, "the map went there: {c:?}");
-    h.state_mut().find_on_map(&ctx, what);
+    h.state_mut().find_on_map(&ctx, what.clone());
     assert_eq!(h.state().finding.as_ref().unwrap().2, 1);
     h.run_steps(60);
     let c = map(&h).center;
     assert!((c[0] - 300.0).abs() < 4.0 && (c[1] - 300.5).abs() < 2.0, "then the next: {c:?}");
-    h.state_mut().find_on_map(&ctx, what);
+    h.state_mut().find_on_map(&ctx, what.clone());
     assert_eq!(h.state().finding.as_ref().unwrap().2, 0, "round again");
     // A layer painted nowhere: said.
     h.state_mut().find_on_map(&ctx, Match::Layer(Painted::Cover, 3));
@@ -1116,4 +1116,106 @@ fn tiles_of_an_area_are_accepted_apart() {
             assert_eq!(top(&h, x, z), was(x, z), "left out at {x}, {z}");
         }
     }
+}
+
+// ------------------------------------------------------ palettes as filters --
+
+/// Jack's palettes as one entry of the filter: "only on Pines" stands for
+/// the three pine layers of the palette, the brush acts on each of them
+/// and nowhere else, and a layer put in the palette later counts too. The
+/// menu lists the palette, searched by its name, and its chip says it is
+/// one (rendered at 1× and 2×).
+#[test]
+fn a_palette_filter_stands_for_its_layers() {
+    use egui_kittest::kittest::Queryable;
+    use massif_core::filter::{Filter, PaletteMatch};
+    for ppp in densities() {
+        let mut h = app(ppp, Tool::Cover);
+        let pines: Vec<u16> = {
+            let reg = &mut h.state_mut().doc.world.registry;
+            reg.palettes.push("Pines".into());
+            (1..=3)
+                .map(|k| {
+                    let mut def = massif_core::objects::ObjectLayerDef::new(&format!("Pine {k}"), &[], reg);
+                    def.palette = "Pines".into();
+                    reg.add_object_layer(def)
+                })
+                .collect()
+        };
+        {
+            let ground = h.state_mut().doc.world.dims[0].ground_mut();
+            for (k, &n) in pines.iter().enumerate() {
+                let (x, z) = (310 + k as i32, 300);
+                ground.tile_mut(massif_core::TilePos::containing(x, z)).unwrap().objects.set(local_index(x, z), n);
+            }
+        }
+        // The menu, searched: the palette among its layers, said to be one.
+        {
+            let app = h.state_mut();
+            app.tools.filter.only_on = Some(Vec::new());
+            let mut areas = Vec::new();
+            app.layout.current().root.areas(&mut areas);
+            let id = areas.iter().find(|(_, e)| *e == crate::layout::EditorKind::BrushSettings).unwrap().0;
+            app.layout.toggle_maximize(id);
+        }
+        h.run_steps(3);
+        h.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("filter search").with("only on"), "pine".to_owned()));
+        h.get_by_label(&theme::with_icon(Icon::Plus, "Add")).click();
+        h.run_steps(3);
+        for k in 1..=3 {
+            assert!(h.query_by_label(&format!("Pine {k}")).is_some(), "Pine {k} in the menu");
+        }
+        assert!(h.query_by_label("Palette").is_some(), "the palette said to be one");
+        save(&mut h, "palette-menu", ppp);
+        h.get_by_label("Pines").click();
+        h.run_steps(3);
+        egui::Popup::close_all(&h.ctx);
+        h.run_steps(3);
+        let only = h.state().tools.filter.only_on.clone().unwrap();
+        assert_eq!(only, [Match::Palette(PaletteMatch::new("Pines"))]);
+        let Match::Palette(p) = &only[0] else { unreachable!() };
+        assert_eq!(p.members, pines.iter().map(|&n| (Painted::Objects, n)).collect::<Vec<_>>(), "read when shown");
+        assert!(h.query_by_label_contains("Pines").is_some(), "its chip");
+        save(&mut h, "palette-chip", ppp);
+        // Saved by its name only.
+        let json = serde_json::to_string(&h.state().tools.filter).unwrap();
+        assert!(json.contains(r#"{"Palette":"Pines"}"#), "{json}");
+        let back: Filter = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.only_on, Some(vec![Match::Palette(PaletteMatch::new("Pines"))]));
+    }
+}
+
+/// A palette in the filter weighs the columns of each of its layers, none
+/// else, and follows the palette: a layer moved into it counts at once.
+#[test]
+fn a_palette_filter_follows_the_palette() {
+    use massif_core::filter::{Filter, PaletteMatch};
+    let mut world = painted_world();
+    let reg = &mut world.registry;
+    let mut layer = |name: &str, palette: &str| {
+        let mut def = massif_core::objects::ObjectLayerDef::new(name, &[], reg);
+        def.palette = palette.into();
+        reg.add_object_layer(def)
+    };
+    let (a, b, c) = (layer("Pine 1", "Pines"), layer("Pine 2", "Pines"), layer("Birch", ""));
+    let ground = world.dims[0].ground_mut();
+    for (x, n) in [(310, a), (311, b), (312, c)] {
+        ground.tile_mut(massif_core::TilePos::containing(x, 300)).unwrap().objects.set(local_index(x, 300), n);
+    }
+    let rect = massif_core::BlockRect::new(309, 300, 314, 301);
+    let weights = |f: &Filter, world: &massif_core::World| (309..314).map(|x| f.mask(&world.dims[0], rect).get(x, 300)).collect::<Vec<f32>>();
+    let mut only = Filter { only_on: Some(vec![Match::Palette(PaletteMatch::new("Pines"))]), ..Default::default() };
+    only.resolve(&world.registry);
+    assert_eq!(weights(&only, &world), [0.0, 1.0, 1.0, 0.0, 0.0], "on the two pines only");
+    let mut except = Filter { except_on: Some(vec![Match::Palette(PaletteMatch::new("Pines"))]), ..Default::default() };
+    except.resolve(&world.registry);
+    assert_eq!(weights(&except, &world), [1.0, 0.0, 0.0, 1.0, 1.0], "everywhere but on them");
+    // The birch put in the palette: the filter follows.
+    world.registry.object_layers[c as usize - 1].palette = "Pines".into();
+    only.resolve(&world.registry);
+    assert_eq!(weights(&only, &world), [0.0, 1.0, 1.0, 1.0, 0.0]);
+    // With a terrain: the palette's layers on that terrain.
+    let stone = world.registry.terrain_by_name("Stone").unwrap().0;
+    only.only_on.as_mut().unwrap().push(Match::Terrain(stone));
+    assert_eq!(weights(&only, &world), [0.0, 0.0, 0.0, 0.0, 0.0], "no pine on stone here");
 }

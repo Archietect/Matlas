@@ -141,7 +141,7 @@ impl KeepAway {
         let blocks: Vec<&Near> = self.near.iter().filter(|n| !matches!(n, Near::Column(_))).collect();
         let over_ground = blocks.iter().any(|n| matches!(n, Near::Structures));
         let surface = (!columns.is_empty() || over_ground).then(|| {
-            let layers = columns.iter().any(|m| matches!(m, Match::Layer(..)));
+            let layers = columns.iter().any(|m| matches!(m, Match::Layer(..) | Match::Palette(_)));
             Surface::gather(dim, rect, layers)
         });
         if let Some(surface) = &surface

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 pub const FADE: f32 = 4.0;
 
 /// Something a column can be "on".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Match {
     /// The terrain of the surface.
     Terrain(u16),
@@ -29,6 +29,54 @@ pub enum Match {
     Land,
     /// A layer painted on the column, by its number in its plane.
     Layer(Painted, u16),
+    /// Any layer of a palette of the Layers panel (its covers, object
+    /// layers, pockets and annotation layers), whatever it holds when the
+    /// brush paints (see [`Filter::resolve`]).
+    Palette(PaletteMatch),
+}
+
+/// A palette a filter asks for: saved by its name; the layers it holds
+/// are read from the registry before the filter weighs the columns.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct PaletteMatch {
+    pub name: String,
+    /// The layers in the palette, as [`Filter::resolve`] last read them.
+    #[serde(skip)]
+    pub members: Vec<(Painted, u16)>,
+}
+
+impl PaletteMatch {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self { name: name.into(), members: Vec::new() }
+    }
+
+    /// The layers palette `name` holds in `reg`: its covers, object layers
+    /// (in the plane they are painted in), pockets and annotation layers,
+    /// leaving out those removed.
+    pub fn members_in(name: &str, reg: &crate::registry::Registry) -> Vec<(Painted, u16)> {
+        let mut out = Vec::new();
+        out.extend(reg.covers.iter().enumerate().filter(|(_, c)| !c.removed && c.palette == name).map(|(i, _)| (Painted::Cover, i as u16 + 1)));
+        out.extend(reg.object_layers.iter().enumerate().filter(|(_, l)| !l.removed && l.palette == name).map(|(i, l)| (if l.understory { Painted::Understory } else { Painted::Objects }, i as u16 + 1)));
+        out.extend(reg.pockets.iter().enumerate().filter(|(_, p)| !p.removed && p.palette == name).map(|(i, _)| (Painted::Pockets, i as u16 + 1)));
+        out.extend(reg.annotations.custom.iter().enumerate().filter(|(_, a)| !a.removed && a.palette == name).map(|(i, _)| (Painted::Annotation, i as u16 + 16)));
+        out
+    }
+}
+
+/// Palettes are the same by name, whatever was last read of them.
+impl PartialEq for PaletteMatch {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for PaletteMatch {}
+
+impl std::hash::Hash for PaletteMatch {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        self.name.hash(h);
+    }
 }
 
 /// A plane of layers painted on the columns, as [`crate::tile::Tile`] keeps
@@ -261,9 +309,22 @@ impl Filter {
         self.keep_away.as_ref().is_some_and(|k| k.is_active())
     }
 
+    /// Read the layers each palette of "only on" and "except on" holds in
+    /// `reg` now (see [`Match::Palette`]): before the filter weighs the
+    /// columns, after the palettes changed.
+    pub fn resolve(&mut self, reg: &crate::registry::Registry) {
+        let near = [&mut self.keep_away, &mut self.only_near].into_iter().flatten().flat_map(|k| k.near.iter_mut()).filter_map(|n| if let crate::keep_away::Near::Column(m) = n { Some(m) } else { None });
+        let lists = [&mut self.only_on, &mut self.except_on].into_iter().flatten().flat_map(|l| l.iter_mut());
+        for m in lists.chain(near) {
+            if let Match::Palette(p) = m {
+                p.members = PaletteMatch::members_in(&p.name, reg);
+            }
+        }
+    }
+
     /// Whether a test asks for the layers painted on the columns.
     fn needs_layers(&self) -> bool {
-        let has = |l: &Option<Vec<Match>>| l.as_ref().is_some_and(|l| l.iter().any(|m| matches!(m, Match::Layer(..))));
+        let has = |l: &Option<Vec<Match>>| l.as_ref().is_some_and(|l| l.iter().any(|m| matches!(m, Match::Layer(..) | Match::Palette(_))));
         has(&self.only_on) || has(&self.except_on)
     }
 
@@ -329,13 +390,20 @@ impl Filter {
     }
 
     pub(crate) fn matches(c: &Column, m: &Match) -> bool {
-        match *m {
-            Match::Terrain(t) => c.terrain == t,
-            Match::Biome(b) => c.biome == b,
+        match m {
+            &Match::Terrain(t) => c.terrain == t,
+            &Match::Biome(b) => c.biome == b,
             Match::Water => c.wet,
             Match::Land => !c.wet,
-            Match::Layer(Painted::Annotation, n) => c.painted[Painted::Annotation as usize] == n || (n != 0 && c.notes.contains(&n)),
-            Match::Layer(p, n) => c.painted[p as usize] == n,
+            &Match::Layer(p, n) => Self::painted(c, p, n),
+            Match::Palette(p) => p.members.iter().any(|&(plane, n)| Self::painted(c, plane, n)),
+        }
+    }
+
+    fn painted(c: &Column, p: Painted, n: u16) -> bool {
+        match p {
+            Painted::Annotation => c.painted[Painted::Annotation as usize] == n || (n != 0 && c.notes.contains(&n)),
+            _ => c.painted[p as usize] == n,
         }
     }
 
@@ -345,13 +413,16 @@ impl Filter {
     /// together on a column (one terrain, one cover…), so any of them does.
     fn matches_all(c: &Column, only: &[Match]) -> bool {
         // The kinds: terrain, biome, water or land, then each plane.
-        let kind = |m: &Match| match *m {
+        // A palette's layers lie in several planes: palettes are a kind
+        // of their own, any of them doing.
+        let kind = |m: &Match| match m {
             Match::Terrain(_) => 0,
             Match::Biome(_) => 1,
             Match::Water | Match::Land => 2,
-            Match::Layer(p, _) => 3 + p as usize,
+            &Match::Layer(p, _) => 3 + p as usize,
+            Match::Palette(_) => 3 + Painted::ALL.len(),
         };
-        let mut asked = [false; 3 + Painted::ALL.len()];
+        let mut asked = [false; 4 + Painted::ALL.len()];
         let mut met = asked;
         for m in only {
             let k = kind(m);

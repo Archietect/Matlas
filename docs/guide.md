@@ -460,7 +460,12 @@ what the map shows:
   cover and a terrain (meadow fescue and dirt) means that cover on that
   terrain, nowhere else; two of one kind that cannot share a column (two
   terrains, two biomes, two ground covers) mean either. **Except on** keeps
-  off any of what it lists. **Add**
+  off any of what it lists. A **palette** of the Layers panel is one entry
+  too, marked Palette in the list and by a layers icon on its chip: it
+  stands for every layer in it (only on a palette of three tree layers is
+  only on any of the three), whatever the palette holds when the brush
+  paints, so a layer moved in or out later counts or stops counting at
+  once; with a terrain, it means one of its layers on that terrain. **Add**
   opens a list to search, by name or kind, sorted three ways: **On the
   map** (what the map holds first, then the rest), **Recent** (what the
   filters were set to lately first) or **A–Z**. The **eyedropper** beside
