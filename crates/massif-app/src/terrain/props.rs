@@ -1729,15 +1729,15 @@ fn blocks_list(ui: &mut egui::Ui, key: &str, text: &str, width: f32) -> Option<S
         let search_id = ui.scope_id().with(("blocks search", key));
         let mut find: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
         widgets::combo(format!("blocks add {key}")).selected_text(tr!("Add a block…")).width(width).height(320.0).show_ui(ui, |ui| {
-            widgets::search(ui, &mut find, &tr!("Search or type an id"), f32::INFINITY);
+            widgets::search(ui, &mut find, tr!("Search or type an id"), f32::INFINITY);
             let f = find.trim().to_ascii_lowercase();
             let typed = massif_core::soil::parse_list(&f);
-            if let Some(t) = typed.first().filter(|t| !list.contains(t) && !t.starts_with('#')) {
-                if ui.selectable_label(false, format!("{} {t}", tr!("Add"))).clicked() {
-                    let mut l = list.clone();
-                    l.push(t.clone());
-                    out = Some(l.join(", "));
-                }
+            if let Some(t) = typed.first().filter(|t| !list.contains(t) && !t.starts_with('#'))
+                && ui.selectable_label(false, format!("{} {t}", tr!("Add"))).clicked()
+            {
+                let mut l = list.clone();
+                l.push(t.clone());
+                out = Some(l.join(", "));
             }
             for b in ground_choices().into_iter().filter(|b| !list.contains(b) && (f.is_empty() || b.contains(&f) || name(b).to_lowercase().contains(&f))) {
                 if ui.selectable_label(false, name(&b)).on_hover_text(b.as_str()).clicked() {
