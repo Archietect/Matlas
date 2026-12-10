@@ -227,7 +227,7 @@ pub fn paint_popup(ui: &mut Ui, info: &ColumnInfo, choices: &[(Paint, String, [u
             })
             .inner;
         if clicked {
-            out = Some(Some(what.clone()));
+            out = Some(Some(*what));
         }
     }
     ui.add_space(4.0);
