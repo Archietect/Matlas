@@ -259,7 +259,7 @@ pub fn set_decimals(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|d| d.insert_temp(decimals_key(), on));
 }
 
-fn decimals(ctx: &egui::Context) -> bool {
+pub fn decimals(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp(decimals_key())).unwrap_or(false)
 }
 

@@ -117,7 +117,7 @@ fn filtered_brushes() {
     let mut history = History::default();
     for radius in [200.0, 800.0, 2000.0] {
         for (name, filter) in [
-            ("height", massif_core::filter::Filter { above: Some(80), ..Default::default() }),
+            ("height", massif_core::filter::Filter { above: Some(80.0), ..Default::default() }),
             ("slope", massif_core::filter::Filter { slope_above: true, slope: 30.0, ..Default::default() }),
             ("hollows", massif_core::filter::Filter { hollows: true, depth: 2.0, radius: 16, ..Default::default() }),
         ] {
@@ -308,7 +308,7 @@ fn one_brush_again_and_again() {
     let which = std::env::var("MASSIF_BRUSH").unwrap_or_else(|_| "paint".into());
     let radius: f32 = std::env::var("MASSIF_RADIUS").ok().and_then(|r| r.parse().ok()).unwrap_or(800.0);
     let filter = match which.as_str() {
-        "height" => Some(massif_core::filter::Filter { above: Some(80), ..Default::default() }),
+        "height" => Some(massif_core::filter::Filter { above: Some(80.0), ..Default::default() }),
         "slope" => Some(massif_core::filter::Filter { slope_above: true, slope: 30.0, ..Default::default() }),
         "hollows" => Some(massif_core::filter::Filter { hollows: true, depth: 2.0, radius: 16, ..Default::default() }),
         _ => None,

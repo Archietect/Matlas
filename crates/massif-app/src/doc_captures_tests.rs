@@ -265,8 +265,8 @@ fn doc_captures_panels() {
     let card = top_layer(&h, &[egui::Order::Tooltip]).map_or(r, |c| c.union(r));
     save(&mut h, "tools-panel", Some(card));
     hover(&mut h, map.center());
-    h.state_mut().tools.filter.above = Some(66);
-    h.state_mut().tools.filter.below = Some(90);
+    h.state_mut().tools.filter.above = Some(66.0);
+    h.state_mut().tools.filter.below = Some(90.0);
     h.run_steps(8);
     // Brush Settings alone in the window, Height limits in sight.
     let settings = areas(&h).into_iter().find(|a| a.1 == EditorKind::BrushSettings).unwrap().0;

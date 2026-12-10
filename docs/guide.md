@@ -436,7 +436,12 @@ what the map shows:
   in blue and the heights on a scale beside it: the land at the heights the
   brush acts on, between the limits' lines, is in the accent. Each limit is
   a line across, dragged up or down (Shift: finely) or typed in. Under it,
-  the share of the map the brush acts on.
+  the share of the map the brush acts on. A whole height counts whole
+  blocks (a column is at the block its top is in); a height typed with its
+  decimals, such as 19.375 (three layers on block 19, as the Info panel
+  shows it with Heights with decimals on), is compared with the ground's
+  precise height, for maps of layered ground. With Heights with decimals
+  on, dragging a field moves it in eighths of a block.
 - **Only on / except on**: terrains, biomes, water or dry land, and layers.
   Water and dry land are as the game has them: a column is under water
   when its water stands over its top block, so a bank whose top block is

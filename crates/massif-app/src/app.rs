@@ -12230,10 +12230,10 @@ mod tests {
             let mut h = heights_harness(theme, ppp);
             let cases = [
                 ("none", None, None, false, false),
-                ("band", Some(60), Some(90), false, false),
-                ("outside", Some(60), Some(90), true, false),
-                ("all", Some(-64), None, false, false),
-                ("soft", None, Some(70), false, true),
+                ("band", Some(60.0), Some(90.0), false, false),
+                ("outside", Some(60.0), Some(90.0), true, false),
+                ("all", Some(-64.0), None, false, false),
+                ("soft", None, Some(70.0), false, true),
             ];
             for (case, above, below, beyond, fade) in cases {
                 {
@@ -12273,7 +12273,7 @@ mod tests {
         let mut h = heights_harness(ThemeChoice::Dark, 1.0);
         {
             let f = &mut h.state_mut().tools.filter;
-            (f.above, f.below) = (Some(60), Some(90));
+            (f.above, f.below) = (Some(60.0), Some(90.0));
         }
         h.run_steps(3);
         let (plot, v0, v1): (Rect, f32, f32) = h.ctx.data(|d| d.get_temp(Id::unique("height profile"))).expect("the picture of the land");
@@ -12304,18 +12304,18 @@ mod tests {
         let limits = |h: &egui_kittest::Harness<'static, MassifApp>| (h.state().tools.filter.above, h.state().tools.filter.below);
         // The line under the blocks at 60, let go over those at 70.
         drag(&mut h, y_of(59.5), y_of(69.6), false);
-        assert_eq!(limits(&h), (Some(70), Some(90)));
+        assert_eq!(limits(&h), (Some(70.0), Some(90.0)));
         // Dragged past the other limit, it stops at it.
         drag(&mut h, y_of(69.5), y_of(100.0), false);
-        assert_eq!(limits(&h), (Some(90), Some(90)));
+        assert_eq!(limits(&h), (Some(90.0), Some(90.0)));
         // Pressed under both lines, the one at the bottom of the band comes.
         drag(&mut h, y_of(75.0), y_of(64.6), false);
-        assert_eq!(limits(&h), (Some(65), Some(90)));
+        assert_eq!(limits(&h), (Some(65.0), Some(90.0)));
         // Shift: a tenth as far (the first points of a drag are a click's).
         let far = y_of(50.0) - y_of(84.0);
         drag(&mut h, y_of(90.5), y_of(90.5) + far, true);
         let (above, below) = limits(&h);
-        assert!(above == Some(65) && below.is_some_and(|b| (85..=89).contains(&b)), "34 blocks down, finely: {below:?}");
+        assert!(above == Some(65.0) && below.is_some_and(|b| (85.0..=89.0).contains(&b)), "34 blocks down, finely: {below:?}");
         let (after, _, _): (Rect, f32, f32) = h.ctx.data(|d| d.get_temp(Id::unique("height profile"))).unwrap();
         assert_eq!(after, plot, "the panel did not scroll under the drags");
     }
@@ -14030,8 +14030,8 @@ mod tests {
                 let app = h.state_mut();
                 let grass = app.doc.world.registry.terrain_by_name("Grass").unwrap().0;
                 app.tools.filter = massif_core::filter::Filter {
-                    above: Some(40),
-                    below: Some(120),
+                    above: Some(40.0),
+                    below: Some(120.0),
                     fade: true,
                     only_on: Some(vec![massif_core::filter::Match::Terrain(grass), massif_core::filter::Match::Water]),
                     slope_above: true,

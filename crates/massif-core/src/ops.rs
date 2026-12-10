@@ -3119,7 +3119,7 @@ mod tests {
         let mut brush = hard_brush(12.0);
         brush.strength = 0.3;
         brush.filter = Some(std::sync::Arc::new(crate::filter::Filter {
-            below: Some(63),
+            below: Some(63.0),
             ..crate::filter::Filter::default()
         }));
         for _ in 0..30 {
@@ -3578,7 +3578,7 @@ mod tests {
         // Only above 70: the flat ground at 64 is left alone.
         let high = Brush {
             filter: Some(Arc::new(Filter {
-                above: Some(70),
+                above: Some(70.0),
                 ..Filter::default()
             })),
             ..hard_brush(10.0)
@@ -3602,7 +3602,7 @@ mod tests {
         // Only below 70: it raises.
         let low = Brush {
             filter: Some(Arc::new(Filter {
-                below: Some(70),
+                below: Some(70.0),
                 ..Filter::default()
             })),
             ..hard_brush(10.0)

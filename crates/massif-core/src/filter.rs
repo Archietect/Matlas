@@ -67,10 +67,15 @@ impl Painted {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Filter {
-    /// Act only at or above this height.
-    pub above: Option<i32>,
-    /// Act only at or below this height.
-    pub below: Option<i32>,
+    /// Act only at or above this height. A whole number is a block's
+    /// (see [`Filter::height_weight`]); with a fraction (19.375, layered
+    /// ground) the column's precise height is compared. Saved as an integer
+    /// when whole, as filters always were.
+    #[serde(with = "limit")]
+    pub above: Option<f32>,
+    /// Act only at or below this height (as [`Filter::above`]).
+    #[serde(with = "limit")]
+    pub below: Option<f32>,
     /// With both limits: act outside the band instead of inside it.
     pub beyond: bool,
     /// Soften the height limits over [`FADE`] blocks.
@@ -105,10 +110,10 @@ pub struct Filter {
 }
 
 /// Sharp height limits, as a height tool keeps to them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Band {
-    above: Option<i32>,
-    below: Option<i32>,
+    above: Option<f32>,
+    below: Option<f32>,
     /// Act outside the band (both limits set).
     beyond: bool,
 }
@@ -122,28 +127,61 @@ impl Band {
     /// whose top is not where the test acts (the brush reached it through
     /// another level) is left as the tool has it.
     pub fn hold(&self, old: f32, new: f32) -> f32 {
-        let y = block_top(old);
-        if self.beyond {
-            let (a, b) = (self.above.unwrap_or(i32::MIN), self.below.unwrap_or(i32::MAX));
-            return if y < a {
-                new.min((a - 1) as f32)
-            } else if y > b {
-                new.max((b + 1) as f32)
+        if self.beyond
+            && let (Some(a), Some(b)) = (self.above, self.below)
+        {
+            // Under the band, a block under it (a sixteenth under a limit
+            // with a fraction); over it, a block over it.
+            let step = |l: f32| if whole(l) { 1.0 } else { 1.0 / 16.0 };
+            return if at_limit(old, a) < a {
+                new.min(a - step(a))
+            } else if at_limit(old, b) > b {
+                new.max(b + step(b))
             } else {
                 new
             };
         }
-        if self.above.is_some_and(|a| y < a) || self.below.is_some_and(|b| y > b) {
+        if self.above.is_some_and(|a| at_limit(old, a) < a) || self.below.is_some_and(|b| at_limit(old, b) > b) {
             return new;
         }
         let mut h = new;
         if let Some(b) = self.below {
-            h = h.min(b as f32);
+            h = h.min(b);
         }
         if let Some(a) = self.above {
-            h = h.max(a as f32);
+            h = h.max(a);
         }
         h
+    }
+}
+
+/// A height limit of whole blocks, as filters had only those.
+fn whole(limit: f32) -> bool {
+    limit.fract() == 0.0
+}
+
+/// The height of a column at `h` as a height test with `limit` reads it:
+/// the block its top is in for a whole limit, its precise height for one
+/// with a fraction.
+fn at_limit(h: f32, limit: f32) -> f32 {
+    if whole(limit) { block_top(h) as f32 } else { h }
+}
+
+/// A height limit saved as filters always saved it, an integer, when it
+/// is whole; with its fraction otherwise. Either is read.
+mod limit {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &Option<f32>, s: S) -> Result<S::Ok, S::Error> {
+        match *v {
+            Some(l) if super::whole(l) && l.abs() < 1e9 => s.serialize_some(&(l as i64)),
+            Some(l) => s.serialize_some(&l),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f32>, D::Error> {
+        Option::<f64>::deserialize(d).map(|v| v.map(|l| l as f32))
     }
 }
 
@@ -254,23 +292,24 @@ impl Filter {
     /// The tests are in whole blocks, as the game has the land: a column is
     /// at the height of its top ([`block_top`]), whatever fraction of a
     /// block it carries (a map from WorldPainter keeps them) — at 63.2 it is
-    /// at 63, at or below 63 like one at 63.0.
+    /// at 63, at or below 63 like one at 63.0. A limit with a fraction of a
+    /// block (19.375, the top of three layers on block 19) is compared with
+    /// the column's precise height: layered ground in eighths of a block.
     pub fn height_weight(&self, h: f32) -> f32 {
-        let y = block_top(h);
         let fade = if self.fade { FADE } else { 0.0 };
         // How far inside a limit the column is, in blocks: 1 well inside, 0
         // outside.
-        let inside = |d: i32| {
+        let inside = |d: f32| {
             if fade > 0.0 {
-                (d as f32 / fade + 0.5).clamp(0.0, 1.0)
-            } else if d >= 0 {
+                (d / fade + 0.5).clamp(0.0, 1.0)
+            } else if d >= 0.0 {
                 1.0
             } else {
                 0.0
             }
         };
-        let lo = self.above.map(|a| inside(y - a));
-        let hi = self.below.map(|b| inside(b - y));
+        let lo = self.above.map(|a| inside(at_limit(h, a) - a));
+        let hi = self.below.map(|b| inside(b - at_limit(h, b)));
         match (lo, hi) {
             (None, None) => 1.0,
             (Some(w), None) | (None, Some(w)) => w,
@@ -950,8 +989,8 @@ mod tests {
     #[test]
     fn height_bands_with_and_without_fade() {
         let mut f = Filter {
-            above: Some(60),
-            below: Some(100),
+            above: Some(60.0),
+            below: Some(100.0),
             ..Filter::default()
         };
         assert_eq!(f.height_weight(59.0), 0.0);
@@ -968,7 +1007,7 @@ mod tests {
         assert!(f.height_weight(57.0) < 0.01);
         assert!(f.height_weight(63.0) > 0.99);
         let only_above = Filter {
-            above: Some(70),
+            above: Some(70.0),
             ..Filter::default()
         };
         assert_eq!(only_above.height_weight(500.0), 1.0);
@@ -976,7 +1015,7 @@ mod tests {
         // In whole blocks: 69.9 and 63.2 are at 70 and 63.
         assert_eq!(only_above.height_weight(69.9), 1.0);
         let at_or_below = Filter {
-            below: Some(63),
+            below: Some(63.0),
             ..Filter::default()
         };
         assert_eq!(at_or_below.height_weight(63.2), 1.0);
@@ -989,7 +1028,7 @@ mod tests {
     #[test]
     fn height_tools_stop_at_the_limits() {
         let at_or_below = Filter {
-            below: Some(63),
+            below: Some(63.0),
             ..Filter::default()
         }
         .band()
@@ -1001,15 +1040,15 @@ mod tests {
         // Above the limit, the test does not act: left alone.
         assert_eq!(at_or_below.hold(70.0, 75.0), 75.0);
         let above = Filter {
-            above: Some(70),
+            above: Some(70.0),
             ..Filter::default()
         }
         .band()
         .unwrap();
         assert_eq!(above.hold(74.0, 66.0), 70.0);
         let beyond = Filter {
-            above: Some(60),
-            below: Some(80),
+            above: Some(60.0),
+            below: Some(80.0),
             beyond: true,
             ..Filter::default()
         }
@@ -1019,11 +1058,41 @@ mod tests {
         assert_eq!(beyond.hold(90.0, 70.0), 81.0);
         // Faded limits soften the tests: no sharp limit to keep to.
         let faded = Filter {
-            below: Some(63),
+            below: Some(63.0),
             fade: true,
             ..Filter::default()
         };
         assert_eq!(faded.band(), None);
+    }
+
+    /// Jack (layered maps): "At or above" and "At or below" take a height
+    /// with its fraction, as the Info panel shows them (19.375, three
+    /// layers on block 19), compared with the column's precise height;
+    /// whole numbers keep their whole blocks, and are saved as before.
+    #[test]
+    fn height_limits_take_decimals() {
+        let above = Filter { above: Some(19.375), ..Filter::default() };
+        assert_eq!(above.height_weight(19.375), 1.0);
+        assert_eq!(above.height_weight(19.5), 1.0);
+        assert_eq!(above.height_weight(19.25), 0.0, "two layers lie under three");
+        // A whole 19 counts the layers on block 19 as at 19, or 20 from
+        // half a block up.
+        let whole = Filter { above: Some(20.0), ..Filter::default() };
+        assert_eq!((whole.height_weight(19.25), whole.height_weight(19.5)), (0.0, 1.0));
+        let below = Filter { below: Some(18.875), ..Filter::default() };
+        assert_eq!((below.height_weight(18.875), below.height_weight(18.9)), (1.0, 0.0));
+        let band = Filter { above: Some(19.125), below: Some(19.75), ..Filter::default() }.band().unwrap();
+        assert_eq!(band.hold(19.5, 20.4), 19.75);
+        assert_eq!(band.hold(19.5, 18.0), 19.125);
+        let outside = Filter { above: Some(19.125), below: Some(19.75), beyond: true, ..Filter::default() }.band().unwrap();
+        assert_eq!(outside.hold(18.0, 19.5), 19.0625);
+        // Saved: whole numbers as integers, as always; read either way.
+        let saved = serde_json::to_string(&Filter { above: Some(63.0), below: Some(19.375), ..Filter::default() }).unwrap();
+        assert!(saved.contains("\"above\":63,") && saved.contains("\"below\":19.375"), "{saved}");
+        let old: Filter = serde_json::from_str(r#"{"above":70,"below":90}"#).unwrap();
+        assert_eq!((old.above, old.below), (Some(70.0), Some(90.0)));
+        let back: Filter = serde_json::from_str(&saved).unwrap();
+        assert_eq!((back.above, back.below), (Some(63.0), Some(19.375)));
     }
 
     #[test]
@@ -1114,7 +1183,7 @@ mod tests {
         let rect = BlockRect::new(0, 0, 128, 128);
 
         let high = Filter {
-            above: Some(65),
+            above: Some(65.0),
             ..Filter::default()
         }
         .mask(&dim, rect);

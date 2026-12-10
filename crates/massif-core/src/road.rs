@@ -608,7 +608,7 @@ mod tests {
         let mut h = History::default();
         let spec = RoadSpec { bridges: false, ..RoadSpec::default() };
         let plan = plan_road(&world.dims[0], &[(20.0, 64.0), (170.0, 64.0)], &spec);
-        let filter = Filter { below: Some(80), ..Filter::default() };
+        let filter = Filter { below: Some(80.0), ..Filter::default() };
         h.begin("Road", 0);
         build_road(&mut h, &mut world, 0, &plan, &spec, &|_, _| Some(TerrainId(7)), Some(&filter));
         h.commit();
