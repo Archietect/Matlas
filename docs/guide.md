@@ -1566,14 +1566,27 @@ of the map's own) and change what makes it:
 
 | Setting | What it does |
 |---|---|
+| Scale | **Game**: the game's sizes, an oak 5 to 8 blocks tall on a trunk of one with its leaves within reach, a spruce 7 to 11, the giants as the game's dark oak and mega spruce on trunks of two by two. **Grand**: trees two to four times as tall, as every tree of Massif was before 1.5.1. Switching a built-in species takes its settings at the other sizes |
+| Blocks | **Survival**: only logs and leaves, the blocks a tree of the game has. **Detailed**: thin branches of fences and walls, trunks that flare at their foot with stairs and slabs |
 | Height, Trunk width | The tree's size, up to 128 blocks tall and 9 across; each seed varies it a little |
 | Limbs | How many limbs leave the trunk, in a spiral (in whorls for a cone) |
 | Droop, Reach for the sun | How much branches bend down under their weight, and turn up to the light |
 | Crown | Cone, Round, Umbrella (flat clumps), Weeping (curtains of leaves), Palm (fronds) |
 | Clump size, Fullness | The clumps of leaves at the ends of the twigs; 0 % for a bare tree |
 | Wood, Leaves | The blocks |
-| Survival friendly | Only logs and leaves, the blocks a tree of the game has (on at first; off for fences, walls, stairs and slabs) |
 | More settings | The trunk's flare, how far up it goes, where the limbs start, branch levels (1 to 4), their angle, length and how crooked they grow |
+
+Species grow at **Game** scale with **Survival** blocks in a new map. A map
+made before 1.5.1 keeps the grand trees it had: its built-in species stay
+**Grand** in it, so its Forest, Populate and groups grow the same trees,
+block for block. The Forest node's **Size** and Populate's sizes still
+multiply a species' own. A script makes the two choices after an `@` in a
+species' id: `species.1: "oak@grand"`, `species.2: "spruce@game+detailed"`;
+the Forest's species picker shows them (**Oak · Grand**) and keeps them for
+the species picked, until **The species' own Scale and Blocks** takes them
+off. A bare id grows as the species says. A graph made before 1.5.1 has its
+Forests' built-in species written so (`oak@grand`), so that it grows the
+trees it grew.
 
 **Save species** keeps the settings as that species in the map, and every
 tree of the map grown from it grows again as it now says — the Forest

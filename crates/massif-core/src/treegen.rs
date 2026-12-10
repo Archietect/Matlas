@@ -88,9 +88,49 @@ pub struct TreeParams {
     /// The leaves, as the game names them: `oak` for `oak_leaves`.
     pub leaves: String,
     /// Only the blocks a tree of the game has: logs and leaves (and root
-    /// ground). On in every preset.
+    /// ground). On in every preset. Shown as Blocks: Survival (on) or
+    /// Detailed (off: thin branches as fences, walls and slabs, flared
+    /// trunks).
     pub survival: bool,
+    /// The sizes these settings were made at: the game's or grand ones.
+    /// Settings saved before the choice existed were all grand.
+    #[serde(default = "grand")]
+    pub scale: TreeScale,
     pub seed: u64,
+}
+
+fn grand() -> TreeScale {
+    TreeScale::Grand
+}
+
+/// The sizes a species of tree grows at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TreeScale {
+    /// As the game's trees: an oak 5 to 8 blocks tall on a trunk of one,
+    /// its leaves within a player's reach.
+    Game,
+    /// Trees of a grand landscape, two to four times the game's: what
+    /// every tree of Massif was before 1.5.1.
+    Grand,
+}
+
+impl TreeScale {
+    pub const ALL: [TreeScale; 2] = [TreeScale::Game, TreeScale::Grand];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            TreeScale::Game => "Game",
+            TreeScale::Grand => "Grand",
+        }
+    }
+
+    /// How a script writes it.
+    pub const fn id(self) -> &'static str {
+        match self {
+            TreeScale::Game => "game",
+            TreeScale::Grand => "grand",
+        }
+    }
 }
 
 /// Kinds of trees to start from.
@@ -126,8 +166,22 @@ impl TreePreset {
         }
     }
 
-    /// Its settings.
+    /// Its settings at grand sizes, as every preset was before 1.5.1.
     pub fn params(self) -> TreeParams {
+        self.params_at(TreeScale::Grand)
+    }
+
+    /// The preset whose settings at `scale` are `p`'s, its wood, leaves,
+    /// blocks and seed aside.
+    pub fn of(p: &TreeParams) -> Option<TreePreset> {
+        TreePreset::ALL.into_iter().find(|t| {
+            let q = t.params_at(p.scale);
+            TreeParams { wood: p.wood.clone(), leaves: p.leaves.clone(), survival: p.survival, seed: p.seed, ..q } == *p
+        })
+    }
+
+    /// Its settings at `scale`.
+    pub fn params_at(self, scale: TreeScale) -> TreeParams {
         let p = |height, trunk, flare, trunk_share, levels, branches, start, angle, length, falloff, gravity, sun, crook, crown, leaf_size, leaf_density, wood: &str, leaves: &str| TreeParams {
             height,
             trunk,
@@ -150,8 +204,26 @@ impl TreePreset {
             // Logs and leaves only unless asked: trees a player can cut
             // down as the game's.
             survival: true,
+            scale,
             seed: 1,
         };
+        if scale == TreeScale::Game {
+            // The game's proportions: a trunk of one (two by two for the
+            // giants, as the game's dark oak and mega spruce), crowns five
+            // to seven blocks across, their lowest leaves within reach.
+            return match self {
+                TreePreset::Oak => p(5.5, 1.0, 0.0, 1.0, 1, 5, 0.55, 70.0, 0.32, 0.5, 0.05, 0.3, 0.2, Crown::Round, 2.0, 0.95, "oak", "oak"),
+                TreePreset::Spruce => p(8.5, 1.0, 0.0, 1.0, 1, 24, 0.2, 95.0, 0.3, 0.35, 0.1, 0.05, 0.0, Crown::Cone, 1.2, 1.0, "spruce", "spruce"),
+                TreePreset::Birch => p(5.5, 1.0, 0.0, 1.0, 1, 5, 0.6, 55.0, 0.28, 0.5, 0.05, 0.3, 0.05, Crown::Round, 2.0, 0.95, "birch", "birch"),
+                TreePreset::Cherry => p(6.0, 1.0, 0.0, 0.6, 2, 3, 0.85, 50.0, 0.55, 0.5, 0.15, 0.3, 0.25, Crown::Umbrella, 2.2, 0.9, "cherry", "cherry"),
+                TreePreset::Palm => p(8.0, 1.0, 0.0, 1.0, 1, 7, 0.98, 62.0, 0.45, 0.5, 0.9, 0.0, 0.25, Crown::Palm, 1.0, 1.0, "jungle", "jungle"),
+                TreePreset::Willow => p(7.5, 1.0, 0.0, 0.7, 2, 5, 0.6, 60.0, 0.45, 0.5, 0.4, 0.2, 0.25, Crown::Weeping, 1.8, 0.9, "oak", "oak"),
+                TreePreset::Acacia => p(6.5, 1.0, 0.0, 0.55, 2, 2, 0.75, 45.0, 0.55, 0.45, 0.0, 0.15, 0.4, Crown::Umbrella, 2.0, 0.9, "acacia", "acacia"),
+                TreePreset::Dead => p(6.5, 1.0, 0.0, 0.7, 2, 3, 0.45, 45.0, 0.45, 0.5, 0.15, 0.3, 0.5, Crown::Round, 0.0, 0.0, "oak", ""),
+                TreePreset::GiantSequoia => p(20.0, 2.0, 0.0, 1.0, 1, 28, 0.4, 95.0, 0.22, 0.35, 0.1, 0.05, 0.0, Crown::Cone, 1.3, 1.0, "spruce", "spruce"),
+                TreePreset::GreatOak => p(7.0, 2.0, 0.0, 0.75, 2, 5, 0.6, 60.0, 0.45, 0.5, 0.1, 0.3, 0.2, Crown::Round, 2.4, 0.95, "dark_oak", "dark_oak"),
+            };
+        }
         match self {
             TreePreset::Oak => p(20.0, 2.0, 0.6, 0.5, 2, 5, 0.7, 45.0, 0.5, 0.6, 0.12, 0.5, 0.45, Crown::Round, 2.6, 0.7, "oak", "oak"),
             TreePreset::Spruce => p(28.0, 1.5, 0.35, 1.0, 1, 36, 0.25, 95.0, 0.17, 0.35, 0.12, 0.08, 0.05, Crown::Cone, 1.4, 0.95, "spruce", "spruce"),
@@ -1184,6 +1256,69 @@ mod tests {
             }
         }
         out
+    }
+
+    /// The height of a tree over its foot, and the width of its crown.
+    fn measure(def: &ObjectDef) -> (usize, usize) {
+        (def.size[1] as usize - def.anchor[1] as usize, def.size[0].max(def.size[2]) as usize)
+    }
+
+    #[test]
+    fn game_trees_are_the_game_s_size() {
+        // The game's: oak and birch 5 to 8 (a fancy oak to 12), spruce 7 to
+        // 11, cherry and acacia 5 to 8, jungle and palm 6 to 10, willow 6
+        // to 9, a dead tree 5 to 8, dark oak 7 to 10, mega spruce 15 to
+        // 25; a block or two more for the leaves over the trunk.
+        let mut wrong = Vec::new();
+        for preset in TreePreset::ALL {
+            let (lo, hi, wide) = match preset {
+                TreePreset::Oak | TreePreset::Birch | TreePreset::Cherry | TreePreset::Acacia | TreePreset::Dead => (5, 9, 11),
+                TreePreset::Spruce => (7, 12, 9),
+                TreePreset::Palm => (6, 11, 13),
+                TreePreset::Willow => (6, 10, 11),
+                TreePreset::GreatOak => (7, 11, 13),
+                TreePreset::GiantSequoia => (15, 26, 15),
+            };
+            for seed in 1..=24 {
+                let mut p = preset.params_at(TreeScale::Game);
+                p.seed = seed;
+                for survival in [true, false] {
+                    p.survival = survival;
+                    let (h, w) = measure(&grow(&p, "t"));
+                    if !(lo..=hi).contains(&h) || w > wide {
+                        wrong.push(format!("{} seed {seed}: {h} tall ({lo} to {hi}), {w} wide (to {wide})", preset.name()));
+                    }
+                }
+            }
+            // Grand trees are what they were: two to five times as tall.
+            let (g, _) = measure(&grow(&preset.params(), "t"));
+            assert!(g as f32 >= 1.5 * hi as f32 || preset == TreePreset::Palm, "{}: grand {g}", preset.name());
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_preset_is_found_from_its_settings_at_either_scale() {
+        for preset in TreePreset::ALL {
+            for scale in TreeScale::ALL {
+                let mut p = preset.params_at(scale);
+                p.seed = 9;
+                p.survival = false;
+                p.wood = "birch".into();
+                assert_eq!(TreePreset::of(&p), Some(preset));
+                p.height += 1.0;
+                assert_eq!(TreePreset::of(&p), None);
+            }
+        }
+    }
+
+    #[test]
+    fn settings_of_before_are_grand() {
+        let mut json = serde_json::to_value(TreePreset::Oak.params_at(TreeScale::Game)).unwrap();
+        assert_eq!(json["scale"], "Game");
+        json.as_object_mut().unwrap().remove("scale");
+        let p: TreeParams = serde_json::from_value(json).unwrap();
+        assert_eq!(p.scale, TreeScale::Grand);
     }
 
     #[test]

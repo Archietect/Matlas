@@ -34,8 +34,10 @@ use std::collections::BTreeMap;
 
 /// What the `format` field says.
 pub const FORMAT: &str = "massif.terrain-graph";
-/// The version of the format this crate writes.
-pub const VERSION: u32 = 3;
+/// The version of the format this crate writes. 4: a Forest's species
+/// without choices grow as their species says, at the game's sizes in a new
+/// map; those of before are written `oak@grand`.
+pub const VERSION: u32 = 4;
 
 fn format_name() -> String {
     FORMAT.to_owned()
@@ -298,6 +300,23 @@ pub struct Exposed {
 
 /// Whether a node type names a composite: `project:<name>` or
 /// `massif:<name>` (with `@N` for a later version).
+/// The Forests of `nodes` made before species had their Scale: each
+/// built-in species the tree generator grows, named without choices (or
+/// left at the Forest's default), is written at grand sizes, as it grew.
+fn grand_forests(nodes: &mut BTreeMap<String, Node>) {
+    let Some(spec) = crate::registry::latest("points.forest") else { return };
+    for n in nodes.values_mut().filter(|n| n.kind == "points.forest" || n.kind.starts_with("points.forest@")) {
+        for p in spec.params.iter().filter(|p| p.name.starts_with("species.")) {
+            let crate::registry::ParamKind::Text { default } = p.kind else { continue };
+            let key = n.params.get(p.name).and_then(|v| v.as_str()).unwrap_or(default).to_owned();
+            let grown = massif_core::species::find(&[], &key).is_some_and(|s| s.is_grown() && massif_core::species::is_builtin(&s.id));
+            if !key.contains('@') && grown {
+                n.params.insert(p.name.to_owned(), format!("{}@grand", key.trim()).into());
+            }
+        }
+    }
+}
+
 pub fn is_component_type(kind: &str) -> bool {
     kind.starts_with("project:") || kind.starts_with("massif:")
 }
@@ -366,10 +385,22 @@ impl Graph {
 
     /// Brings a graph of an earlier version up to this one, losing
     /// nothing: version 2's frames, which the editor kept under `editor`,
-    /// become the graph's own, holding the nodes that sit inside them. A
-    /// graph of a later version is left as it is (and not built).
+    /// become the graph's own, holding the nodes that sit inside them;
+    /// version 3's Forests keep the grand trees their built-in species grew
+    /// then (`oak` becomes `oak@grand`). A graph of a later version is left
+    /// as it is (and not built).
     pub fn upgrade(&mut self) {
+        if self.version >= VERSION {
+            return;
+        }
+        if self.version < 4 {
+            grand_forests(&mut self.nodes);
+            for c in self.components.values_mut() {
+                grand_forests(&mut c.nodes);
+            }
+        }
         if self.version >= 3 {
+            self.version = VERSION;
             return;
         }
         if self.frames.is_empty()
@@ -462,6 +493,28 @@ mod tests {
         assert!(moved.same_terrain(&g) && moved != g);
         moved.set("hills", "scale", 900);
         assert!(!moved.same_terrain(&g));
+    }
+
+    #[test]
+    fn a_forest_of_version_3_keeps_its_grand_trees() {
+        let text = r#"{ "version": 3, "nodes": {
+            "f": { "type": "points.forest", "params": { "species.2": "Dead tree", "species.3": "big_oaks", "species.4": "my_fir" } },
+            "g": { "type": "points.forest", "params": { "species.1": "spruce@game", "species.2": "none" } } },
+            "components": { "wood": { "label": "Wood", "nodes": { "f": { "type": "points.forest" } } } } }"#;
+        let g = Graph::from_json(text).unwrap();
+        assert_eq!(g.version, VERSION);
+        let f = &g.nodes["f"].params;
+        // The default oak written out, grand; the tree pack's and the map's
+        // own as they were.
+        assert_eq!((f["species.1"].as_str(), f["species.2"].as_str(), f["species.3"].as_str(), f["species.4"].as_str()), (Some("oak@grand"), Some("Dead tree@grand"), Some("big_oaks"), Some("my_fir")));
+        let g2 = &g.nodes["g"].params;
+        assert_eq!((g2["species.1"].as_str(), g2["species.2"].as_str(), g2["species.3"].as_str()), (Some("spruce@game"), Some("none"), Some("birch@grand")));
+        assert_eq!(g.components["wood"].nodes["f"].params["species.2"].as_str(), Some("spruce@grand"));
+        // Read again: as it is.
+        assert_eq!(Graph::from_json(&g.to_json()).unwrap(), g);
+        // A graph of this version: bare ids, the species' own choices.
+        let new = Graph::from_json(r#"{ "nodes": { "f": { "type": "points.forest" } } }"#).unwrap();
+        assert!(new.nodes["f"].params.is_empty());
     }
 
     #[test]

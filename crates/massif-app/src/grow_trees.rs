@@ -4,11 +4,11 @@
 
 use crate::theme::{self, Icon, Palette, RichTextExt};
 use crate::tools::ToolState;
-use crate::widgets::{Field, row, switch, well};
+use crate::widgets::{Field, row, well};
 use egui::{RichText, TextureHandle, TextureOptions, Ui, vec2};
 use massif_core::objects::{ObjectDef, ObjectLayerDef};
 use massif_core::species::{Origin, Recipe, Species};
-use massif_core::treegen::{Crown, TreeParams, grow, variants};
+use massif_core::treegen::{Crown, TreeParams, TreeScale, grow, variants};
 use crate::doc::Document;
 
 /// The woods offered, as the game names them.
@@ -60,18 +60,16 @@ impl GrowForm {
         form
     }
 
-    /// Edit species `s` (one the generator grows), the seed and the blocks'
-    /// survival kept.
+    /// Edit species `s` (one the generator grows), the seed kept.
     pub fn pick(&mut self, s: &Species) {
         let Recipe::Grown(p) = &s.recipe else { return };
-        let (seed, survival) = (self.params.seed, self.params.survival);
+        let seed = self.params.seed;
         self.species = s.id.clone();
         self.name = s.name.clone();
         self.base = p.clone();
         self.params = p.clone();
         if !self.species.is_empty() {
             self.params.seed = seed;
-            self.params.survival = survival;
         }
     }
 
@@ -178,7 +176,21 @@ impl GrowForm {
             row(ui, tr!("New species"), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.new_name).hint_text(tr!("Name, to save as a new species")).desired_width(190.0));
             });
+            let p = &mut self.params;
+            row(ui, tr!("Scale"), |ui| {
+                let labels: Vec<&str> = TreeScale::ALL.iter().map(|s| tr(s.name())).collect();
+                let on: Vec<bool> = TreeScale::ALL.iter().map(|&s| s == p.scale).collect();
+                if let Some(k) = crate::widgets::button_group(ui, "grow scale", &labels, &on) {
+                    *p = massif_core::species::rescale(p, TreeScale::ALL[k]);
+                }
+            });
+            row(ui, tr!("Blocks"), |ui| {
+                if let Some(k) = crate::widgets::button_group(ui, "grow blocks", &[tr!("Survival"), tr!("Detailed")], &[p.survival, !p.survival]) {
+                    p.survival = k == 0;
+                }
+            });
         });
+        ui.label(RichText::new(tr!("Game grows the game's sizes, an oak 5 to 8 blocks tall with its leaves within reach; Grand, trees two to four times as tall. Survival keeps to logs and leaves; Detailed adds thin branches of fences, walls and slabs.")).size(11.0).color(pal.weak));
         ui.label(RichText::new(tr!("A species is what the Forest node, Populate, vegetation groups and the Packs panel grow: saving it grows every tree of it in the map again.")).size(11.0).color(pal.weak));
         let p = &mut self.params;
         head(ui, tr!("Shape"));
@@ -230,9 +242,6 @@ impl GrowForm {
                     }
                 });
             });
-            row(ui, tr!("Survival friendly"), |ui| {
-                switch(ui, &mut p.survival).on_hover_text(tr!("Only logs and leaves, the blocks a tree of the game has: no fences, stairs or slabs"));
-            });
         });
         head(ui, tr!("Variants"));
         well(ui, |ui| {
@@ -274,10 +283,9 @@ impl GrowForm {
                 });
             });
             if ui.small_button(theme::with_icon(Icon::RotateCcw, tr!("Reset"))).clicked() {
-                let (seed, survival) = (p.seed, p.survival);
+                let seed = p.seed;
                 *p = self.base.clone();
                 p.seed = seed;
-                p.survival = survival;
             }
         }
     }
@@ -333,7 +341,7 @@ impl GrowForm {
 
 /// The built-in oak's settings.
 fn oak_params() -> TreeParams {
-    massif_core::treegen::TreePreset::Oak.params()
+    massif_core::treegen::TreePreset::Oak.params_at(TreeScale::Game)
 }
 
 /// Keep `form`'s settings as its species in the map (or as a new species

@@ -999,6 +999,8 @@ fn read_from(src: &dyn Source) -> Result<World> {
     let mut parsed = parse(src)?;
     let mut frames = Frames::new();
     let dims = read_dims(&parsed, &parsed.meta.dimensions, &mut frames, !parsed.points.is_empty())?;
+    // The built-in species of a map of before 1.5.1 keep their grand trees.
+    massif_core::species::migrate(&mut parsed.meta.registry);
     let mut points: Vec<SavePoint> = Vec::with_capacity(parsed.points.len());
     for (i, doc) in std::mem::take(&mut parsed.points).into_iter().enumerate() {
         // A point saved before versions had identifiers: its identifier is
@@ -1010,7 +1012,10 @@ fn read_from(src: &dyn Source) -> Result<World> {
         meta.head = Some(id);
         let world = World {
             meta,
-            registry: doc.registry.unwrap_or_else(|| parsed.meta.registry.clone()),
+            registry: doc.registry.map(|mut r| {
+                massif_core::species::migrate(&mut r);
+                r
+            }).unwrap_or_else(|| parsed.meta.registry.clone()),
             dims: read_dims(&parsed, &doc.dimensions, &mut frames, true)?,
             points: Vec::new(),
         };

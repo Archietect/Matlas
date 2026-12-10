@@ -307,6 +307,14 @@ fn numbered_settings_written_bare() {
         let text = serde_json::to_string(&g).unwrap();
         assert!(text.contains(&format!("\"species.1\":\"{id}\"")), "{text}");
     }
+    // A species with its two choices, Scale and Blocks, read and written
+    // back as they were.
+    let g = ok("h = FractalNoise();\nf = Forest(height: h, species.1: \"oak@grand+detailed\", species.2: \"spruce@game\");\noutput height = h;\n");
+    let text = serde_json::to_string(&g).unwrap();
+    assert!(text.contains("\"species.1\":\"oak@grand+detailed\"") && text.contains("\"species.2\":\"spruce@game\""), "{text}");
+    let written = decompile(&g, None);
+    assert!(written.contains("\"oak@grand+detailed\"") && written.contains("\"spruce@game\""), "{written}");
+    assert_eq!(shape(&ok(&written)).nodes, shape(&g).nodes);
     // A number alone still starts with its dot: `.5`.
     no_errors(&ok("let a = .5;\nh = Erosion(FractalNoise(), duration: a);\noutput height = h;\n"));
 }

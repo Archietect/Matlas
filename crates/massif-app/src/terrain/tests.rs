@@ -4478,6 +4478,42 @@ fn a_forest_grows_the_maps_species() {
     assert!(find(&reg.species, "My fir").is_some());
 }
 
+/// A new map's Forest grows trees of the game's sizes; a map of before
+/// 1.5.1, read from its file, grows the grand trees it grew then, block for
+/// block, and its saved map stays as it was.
+#[test]
+fn a_map_of_before_keeps_its_forest_grand() {
+    use massif_core::species::{Recipe, Species, preset_id};
+    use massif_core::treegen::TreePreset;
+    let fresh = || crate::doc::Document::new(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 2, tiles_z: 2, landform: massif_core::generate::Landform::Flat, ..Default::default() }), None, 1);
+    let graph = Graph::from_json(FOREST_GRAPH).unwrap();
+    let tall = |doc: &crate::doc::Document, id: &str| doc.world.registry.objects.iter().filter(|o| o.origin.as_ref().is_some_and(|g| g.species == id && g.shrink == 1.0)).map(|o| o.size[1] - o.anchor[1]).max().unwrap();
+    let mut new = fresh();
+    apply_to(&mut new, &graph, None);
+    // (The Forest's Size variation, a quarter, on top of the species'.)
+    assert!(tall(&new, "oak") <= 11 && tall(&new, "birch") <= 11, "game: oak {}, birch {}", tall(&new, "oak"), tall(&new, "birch"));
+    // A map saved by 1.5.0: no species, no species version.
+    let mut old = fresh();
+    old.world.registry.species_version = 0;
+    let mut bytes = Vec::new();
+    massif_format::write(&old.world.snapshot(), &mut bytes).unwrap();
+    let back = massif_format::read(&bytes).unwrap();
+    assert_eq!(back.registry.species_version, massif_core::species::VERSION);
+    // Saved again as read, it is the map it was, its species kept grand.
+    let mut again = Vec::new();
+    massif_format::write(&back, &mut again).unwrap();
+    assert_eq!(massif_format::read(&again).unwrap().registry, back.registry);
+    let mut old = crate::doc::Document::new(back, None, 1);
+    apply_to(&mut old, &graph, None);
+    // What 1.5.0 grew: the presets' settings as they were.
+    let mut then = fresh();
+    then.world.registry.species = TreePreset::ALL.iter().map(|&p| Species { id: preset_id(p).into(), name: p.name().into(), recipe: Recipe::Grown(p.params()) }).collect();
+    apply_to(&mut then, &graph, None);
+    assert_eq!(old.world.registry.objects, then.world.registry.objects);
+    assert_eq!(standing_trees(&old), standing_trees(&then));
+    assert!(tall(&old, "oak") >= 18, "grand oak {}", tall(&old, "oak"));
+}
+
 /// A Forest applied lays its floor around its trees: tall grass, ferns and
 /// flowers as Populate's covers, bushes under them, the same each time;
 /// with Undergrowth and Bushes at 0, none.

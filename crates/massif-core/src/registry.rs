@@ -661,6 +661,11 @@ pub struct Registry {
     /// it (see [`crate::species`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub species: Vec<crate::species::Species>,
+    /// [`crate::species::VERSION`] in a map made since the built-in
+    /// species grow at the game's sizes, 0 in one of before (see
+    /// [`crate::species::migrate`]).
+    #[serde(default)]
+    pub species_version: u8,
 }
 
 /// A size of tree: a mask Tree sizes paints, and that each object of a
@@ -827,6 +832,7 @@ impl Registry {
             streams: Vec::new(),
             vegetation_groups: Vec::new(),
             species: Vec::new(),
+            species_version: crate::species::VERSION,
             well_known: WellKnown {
                 stone: BlockId(0),
                 deepslate: BlockId(0),

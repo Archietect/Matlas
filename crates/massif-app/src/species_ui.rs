@@ -43,14 +43,32 @@ pub fn label(ctx: &Context, key: &str) -> String {
         return tr!("None").to_owned();
     }
     match massif_core::species::find(&own(ctx), key) {
-        Some(s) => crate::i18n::tr_name(&s.name).to_owned(),
+        // With the choices a graph makes for it: `Oak · Grand`.
+        Some(s) => std::iter::once(crate::i18n::tr_name(&s.name)).chain(choices(key).iter().map(|c| crate::i18n::tr(c))).collect::<Vec<_>>().join(" · "),
         None => tr!("{key} (not in this map)", key),
     }
 }
 
+/// The choices `key` makes after its `@` (`oak@grand+detailed`), by their
+/// names in Grow trees.
+fn choices(key: &str) -> Vec<&'static str> {
+    let Some((_, made)) = key.split_once('@') else { return Vec::new() };
+    made.split('+')
+        .filter_map(|c| match c.trim().to_ascii_lowercase().as_str() {
+            "game" => Some("Game"),
+            "grand" => Some("Grand"),
+            "survival" => Some("Survival"),
+            "detailed" => Some("Detailed"),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A picker of the map's species, `current` an id: gives the id picked.
 /// `none` offers None (an empty id); `grown_only` lists only those the
-/// tree generator grows (the ones Grow trees edits).
+/// tree generator grows (the ones Grow trees edits). Choices `current`
+/// makes after an `@` (a graph's `oak@grand`) stay with the species
+/// picked, until taken off.
 pub fn picker(ui: &mut Ui, id: impl egui::AsIdSalt, current: &str, width: f32, none: bool, grown_only: bool) -> Option<String> {
     let own = own(ui.ctx());
     let every: Vec<Species> = massif_core::species::all(&own).into_iter().filter(|s| !grown_only || s.is_grown()).collect();
@@ -60,6 +78,11 @@ pub fn picker(ui: &mut Ui, id: impl egui::AsIdSalt, current: &str, width: f32, n
         if none && ui.selectable_label(current.trim().is_empty(), tr!("None")).clicked() {
             picked = Some(String::new());
         }
+        if let Some((base, _)) = current.split_once('@')
+            && ui.selectable_label(false, tr!("The species' own Scale and Blocks")).clicked()
+        {
+            picked = Some(base.to_owned());
+        }
         let mut last = "";
         for s in &every {
             let f = family(s, &own);
@@ -67,9 +90,12 @@ pub fn picker(ui: &mut Ui, id: impl egui::AsIdSalt, current: &str, width: f32, n
                 ui.label(egui::RichText::new(crate::i18n::tr_name(f)).size(11.0).color(crate::theme::Palette::of(ui).weak));
                 last = f;
             }
-            let on = massif_core::species::find(&own, current).is_some_and(|c| c.id == s.id);
+            let on = massif_core::species::find(&own, current).is_some_and(|c| c.id.split('@').next() == Some(s.id.as_str()));
             if ui.selectable_label(on, crate::i18n::tr_name(&s.name)).clicked() {
-                picked = Some(s.id.clone());
+                picked = Some(match current.split_once('@') {
+                    Some((_, made)) => format!("{}@{made}", s.id),
+                    None => s.id.clone(),
+                });
             }
         }
     });

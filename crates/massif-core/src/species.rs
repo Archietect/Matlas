@@ -13,10 +13,17 @@
 //! Every tree grown from a species carries its [`Origin`]: saving a species
 //! grows every tree of the map made from it again ([`regrow`]), whatever
 //! made it.
+//!
+//! A species the generator grows makes two choices (see
+//! [`crate::treegen::TreeParams`]): its Blocks, Survival (logs and leaves)
+//! or Detailed, and its Scale, the game's sizes or grand ones. The built-in
+//! species grow at the game's sizes in a new map. A map of before 1.5.1
+//! keeps its grand trees: [`migrate`] keeps the built-in species in it as
+//! they were.
 
 use crate::objects::{ObjectDef, ObjectLayerDef};
 use crate::registry::Registry;
-use crate::treegen::{TreeParams, TreePreset};
+use crate::treegen::{TreeParams, TreePreset, TreeScale};
 use crate::treepack::{TreeKind, VARIANTS};
 use serde::{Deserialize, Serialize};
 
@@ -93,12 +100,58 @@ pub fn kind_id(k: TreeKind) -> String {
     id_of(k.name())
 }
 
-/// The built-in species: the generator's ten, then the tree pack's
-/// sixteen.
+/// The built-in species: the generator's ten, at the game's sizes, then
+/// the tree pack's sixteen.
 pub fn builtin() -> Vec<Species> {
-    let grown = TreePreset::ALL.iter().map(|&p| Species { id: preset_id(p).to_owned(), name: p.name().to_owned(), recipe: Recipe::Grown(p.params()) });
+    let grown = TreePreset::ALL.iter().map(|&p| grown_preset(p, TreeScale::Game));
     let pack = TreeKind::ALL.iter().map(|&k| Species { id: kind_id(k), name: k.name().to_owned(), recipe: Recipe::Pack(k) });
     grown.chain(pack).collect()
+}
+
+/// The built-in species of preset `p`, at `scale`.
+fn grown_preset(p: TreePreset, scale: TreeScale) -> Species {
+    Species { id: preset_id(p).to_owned(), name: p.name().to_owned(), recipe: Recipe::Grown(p.params_at(scale)) }
+}
+
+/// The species-version of the registry of a new map: its built-in
+/// species grow at the game's sizes. Maps of before have 0.
+pub const VERSION: u8 = 1;
+
+/// Bring the species of a registry read from disk up to [`VERSION`]: in a
+/// map of before 1.5.1, the generator's built-in species it has not edited
+/// are kept in it at grand sizes, as they grew then, so that its Forest,
+/// Populate and groups grow the trees they did. Gives whether it changed.
+pub fn migrate(reg: &mut Registry) -> bool {
+    if reg.species_version >= VERSION {
+        return false;
+    }
+    for p in TreePreset::ALL {
+        if !reg.species.iter().any(|s| s.id == preset_id(p)) {
+            reg.species.push(grown_preset(p, TreeScale::Grand));
+        }
+    }
+    reg.species_version = VERSION;
+    true
+}
+
+/// `p` at `scale`: a preset's settings at the other sizes, its wood,
+/// leaves, blocks and seed kept; settings of no preset made as much
+/// smaller or larger as an oak is.
+pub fn rescale(p: &TreeParams, scale: TreeScale) -> TreeParams {
+    if p.scale == scale {
+        return p.clone();
+    }
+    if let Some(preset) = TreePreset::of(p) {
+        return TreeParams { wood: p.wood.clone(), leaves: p.leaves.clone(), survival: p.survival, seed: p.seed, ..preset.params_at(scale) };
+    }
+    let (game, grand) = (TreePreset::Oak.params_at(TreeScale::Game), TreePreset::Oak.params_at(TreeScale::Grand));
+    let f = if scale == TreeScale::Game { game.height / grand.height } else { grand.height / game.height };
+    let mut q = p.clone();
+    q.scale = scale;
+    q.height = (p.height * f).clamp(5.0, 128.0).round();
+    q.trunk = (p.trunk * f).clamp(1.0, 9.0).round();
+    q.leaf_size = if scale == TreeScale::Game { p.leaf_size.min(2.2) } else { p.leaf_size.clamp(2.4, 6.0) };
+    q
 }
 
 /// Whether `id` names a built-in species.
@@ -117,9 +170,27 @@ pub fn all(own: &[Species]) -> Vec<Species> {
 
 /// The species `key` names, among those of a map of species `own`: by its
 /// id, else by its name or an older name (`Big oaks`, `Dead tree`), case
-/// and spaces aside.
+/// and spaces aside. A key may make the species' two choices after an
+/// `@`, as scripts write them: `oak@grand`, `spruce@game+detailed`
+/// (`game` or `grand`, `survival` or `detailed`, joined by `+`); the
+/// species found is then that one so made, of id the whole key.
 pub fn find(own: &[Species], key: &str) -> Option<Species> {
     let key = key.trim();
+    if let Some((base, choices)) = key.split_once('@') {
+        let mut s = find(own, base)?;
+        let Recipe::Grown(p) = &mut s.recipe else { return Some(s) };
+        for c in choices.split('+').map(|c| c.trim().to_ascii_lowercase()) {
+            match c.as_str() {
+                "game" => *p = rescale(p, TreeScale::Game),
+                "grand" => *p = rescale(p, TreeScale::Grand),
+                "survival" => p.survival = true,
+                "detailed" => p.survival = false,
+                _ => return None,
+            }
+        }
+        s.id = format!("{}@{}", s.id, choices.trim().to_ascii_lowercase());
+        return Some(s);
+    }
     if key.is_empty() || key.eq_ignore_ascii_case("none") {
         return None;
     }
@@ -235,7 +306,9 @@ fn pack_crown(k: TreeKind) -> f32 {
 
 /// The objects of `reg` grown from species `key`, by index.
 fn grown_from(reg: &Registry, id: &str) -> Vec<usize> {
-    reg.objects.iter().enumerate().filter(|(_, d)| d.origin.as_ref().is_some_and(|o| o.species == id)).map(|(k, _)| k).collect()
+    // (And those of its choices a script made: `oak@grand`.)
+    let made = |o: &str| o == id || o.strip_prefix(id).is_some_and(|rest| rest.starts_with('@'));
+    reg.objects.iter().enumerate().filter(|(_, d)| d.origin.as_ref().is_some_and(|o| made(&o.species))).map(|(k, _)| k).collect()
 }
 
 /// Keep `species` in the map (in place of the one of its id), then grow
@@ -258,7 +331,10 @@ pub fn regrow(reg: &mut Registry, id: &str) -> usize {
     for &k in &ks {
         let old = &reg.objects[k];
         let origin = old.origin.as_deref().cloned().expect("grown from a species");
-        let mut def = s.grow(&origin);
+        // A tree of the species as a script made it (`oak@grand`) grows of
+        // the species saved, so made.
+        let made = if origin.species == s.id { None } else { find(&reg.species, &origin.species) };
+        let mut def = made.as_ref().unwrap_or(&s).grow(&origin);
         def.name = old.name.clone();
         def.tree_size = old.tree_size;
         def.rules = old.rules.clone();
@@ -369,9 +445,11 @@ mod tests {
         let before: Vec<ObjectDef> = reg.objects.clone();
         let made = grown_from(&reg, "spruce").len();
         assert_eq!(made, 4 * VARIANTS, "both layers' spruces, with their smaller ones");
-        // Drooping spruces: saved in the map, every spruce grows again.
+        // Taller drooping spruces: saved in the map, every spruce grows
+        // again.
         let Recipe::Grown(mut p) = spruce.recipe.clone() else { panic!() };
         p.gravity = 0.9;
+        p.height += 6.0;
         assert_eq!(save(&mut reg, Species { recipe: Recipe::Grown(p.clone()), ..spruce.clone() }), made);
         for (k, (a, b)) in before.iter().zip(&reg.objects).enumerate() {
             let is_spruce = a.origin.as_ref().is_some_and(|o| o.species == "spruce");
@@ -425,5 +503,113 @@ mod tests {
         old.species.push(Species { id: "my_fir".into(), name: "My fir".into(), recipe: Recipe::Grown(TreePreset::Spruce.params()) });
         let back: Registry = serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
         assert_eq!(back, old);
+    }
+
+    /// The height of a tree over its foot.
+    fn tall(d: &ObjectDef) -> u16 {
+        d.size[1] - d.anchor[1]
+    }
+
+    #[test]
+    fn new_maps_grow_game_trees_of_logs_and_leaves() {
+        for p in TreePreset::ALL {
+            let s = find(&[], preset_id(p)).unwrap();
+            let Recipe::Grown(q) = &s.recipe else { panic!() };
+            assert_eq!((q.scale, q.survival), (TreeScale::Game, true), "{}", s.name);
+        }
+        assert_eq!(Registry::vanilla().species_version, VERSION);
+        // A species saved without the choice (of before) is grand.
+        let mut json = serde_json::to_value(Species { id: "fir".into(), name: "Fir".into(), recipe: Recipe::Grown(TreePreset::Spruce.params()) }).unwrap();
+        json["recipe"]["Grown"].as_object_mut().unwrap().remove("scale");
+        let back: Species = serde_json::from_value(json).unwrap();
+        assert_eq!(back.recipe.grown().unwrap().scale, TreeScale::Grand);
+    }
+
+    #[test]
+    fn a_map_of_before_keeps_its_grand_trees() {
+        // A registry of 1.5.0: no species version, no species; and one of a
+        // build of 1.5.1 with a species of its own, saved before the choice.
+        let mut json = serde_json::to_value(Registry::vanilla()).unwrap();
+        json.as_object_mut().unwrap().remove("species_version");
+        let mut old: Registry = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(old.species_version, 0);
+        let origin = |id: &str| Origin { species: id.into(), variant: 0, scale: 1.3, shrink: 1.0, seed: 7 };
+        assert!(migrate(&mut old));
+        assert!(!migrate(&mut old));
+        for p in TreePreset::ALL {
+            // As the generator grew them before 1.5.1, block for block.
+            let s = find(&old.species, preset_id(p)).unwrap();
+            let before = Species { id: preset_id(p).into(), name: p.name().into(), recipe: Recipe::Grown(p.params()) };
+            assert_eq!(s, before, "{}", p.name());
+            assert_eq!(s.grow(&origin(preset_id(p))), before.grow(&origin(preset_id(p))));
+        }
+        // Saved and read again: the same, not migrated twice.
+        let back: Registry = serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
+        assert_eq!(back, old);
+        // One edited of before keeps its own settings.
+        let mut edited = TreePreset::Oak.params();
+        edited.height = 31.0;
+        json["species"] = serde_json::to_value(vec![Species { id: "oak".into(), name: "Oak".into(), recipe: Recipe::Grown(edited.clone()) }]).unwrap();
+        json["species"][0]["recipe"]["Grown"].as_object_mut().unwrap().remove("scale");
+        let mut old: Registry = serde_json::from_value(json).unwrap();
+        migrate(&mut old);
+        assert_eq!(find(&old.species, "oak").unwrap().recipe, Recipe::Grown(edited));
+        assert_eq!(old.species.len(), TreePreset::ALL.len());
+    }
+
+    #[test]
+    fn a_preset_rescales_both_ways() {
+        for p in TreePreset::ALL {
+            let mut game = p.params_at(TreeScale::Game);
+            game.survival = false;
+            game.wood = "cherry".into();
+            let grand = rescale(&game, TreeScale::Grand);
+            assert_eq!((grand.height, grand.survival, grand.wood.as_str()), (p.params().height, false, "cherry"));
+            assert_eq!(rescale(&grand, TreeScale::Game), game);
+        }
+        // Settings of no preset: as much smaller as an oak.
+        let mut own = TreePreset::Oak.params();
+        own.height = 40.0;
+        let game = rescale(&own, TreeScale::Game);
+        assert_eq!(game.scale, TreeScale::Game);
+        assert!(game.height < 15.0 && game.trunk == 1.0, "{game:?}");
+    }
+
+    #[test]
+    fn a_script_makes_the_two_choices() {
+        let s = find(&[], "oak@grand+detailed").unwrap();
+        let p = s.recipe.clone().grown().unwrap();
+        assert_eq!((p.scale, p.survival, s.id.as_str()), (TreeScale::Grand, false, "oak@grand+detailed"));
+        assert_eq!(p.height, TreePreset::Oak.params().height);
+        assert_eq!(find(&[], "Big oaks@grand").unwrap().recipe, Recipe::Pack(TreeKind::BigOak));
+        assert!(find(&[], "oak@huge").is_none());
+        // Saving the oak grows the script's grand oaks again too, grand.
+        let mut reg = Registry::vanilla();
+        let layer = install(&s, &mut reg);
+        let before: Vec<u16> = reg.object_layer(layer).unwrap().objects.iter().map(|&(o, _)| tall(&reg.objects[o as usize])).collect();
+        let mut oak = find(&[], "oak").unwrap();
+        if let Recipe::Grown(p) = &mut oak.recipe {
+            p.wood = "birch".into();
+        }
+        assert!(save(&mut reg, oak) > 0);
+        let after: Vec<u16> = reg.object_layer(layer).unwrap().objects.iter().map(|&(o, _)| tall(&reg.objects[o as usize])).collect();
+        assert_eq!(before, after);
+        assert!(reg.objects.iter().any(|o| o.palette.iter().any(|b| b.contains("birch_log"))));
+    }
+
+    #[test]
+    fn a_species_saved_grand_grows_grand_wherever_it_grows() {
+        // Edited once in Grow trees: Populate and groups install it, the
+        // Forest grows it, both from the map's species.
+        let mut reg = Registry::vanilla();
+        let game = tall(&find(&reg.species, "spruce").unwrap().grow(&Origin { species: "spruce".into(), variant: 0, scale: 1.0, shrink: 1.0, seed: 3 }));
+        let mut s = find(&reg.species, "spruce").unwrap();
+        s.recipe = Recipe::Grown(rescale(&s.recipe.clone().grown().unwrap(), TreeScale::Grand));
+        save(&mut reg, s);
+        let s = find(&reg.species, "spruce").unwrap();
+        let layer = install(&s, &mut reg);
+        let populate = reg.object_layer(layer).unwrap().objects.iter().map(|&(o, _)| tall(&reg.objects[o as usize])).max().unwrap();
+        let forest = tall(&s.grow(&Origin { species: "spruce".into(), variant: 0, scale: 1.0, shrink: 1.0, seed: 3 }));
+        assert!(game <= 12 && populate >= 24 && forest >= 24, "game {game}, populate {populate}, forest {forest}");
     }
 }

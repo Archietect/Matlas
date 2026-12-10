@@ -60,6 +60,7 @@ fn grown_trees_go_to_a_new_layer_and_to_the_one_picked() {
     if let Some(Dialog::GrowTrees(f)) = &mut h.state_mut().dialog {
         f.pick(&massif_core::species::find(&[], "oak").unwrap());
         f.params.gravity = 0.95;
+        f.params.height += 4.0;
     }
     h.run_steps(4);
     h.get_by_label("Save species").click();
@@ -71,5 +72,42 @@ fn grown_trees_go_to_a_new_layer_and_to_the_one_picked() {
     assert!(!oaks.is_empty() && before.iter().zip(&after).all(|(a, b)| a != b), "every oak grown again");
     if let Some(Dialog::GrowTrees(f)) = &h.state().dialog {
         assert!(f.said.as_deref().is_some_and(|s| s.contains(&oaks.len().to_string())), "{:?}", f.said);
+    }
+}
+
+/// Scale and Blocks, two segmented controls under the species: Grand takes
+/// the preset's grand settings, Detailed its branches of fences; rendered
+/// light and dark with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn scale_and_blocks_are_two_choices_of_the_species() {
+    use massif_core::treegen::{TreePreset, TreeScale};
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let mut h = harness_with(theme, ppp());
+        h.run_steps(3);
+        h.state_mut().tools.grow_trees = true;
+        h.run_steps(20);
+        let params = |h: &egui_kittest::Harness<'_, crate::app::MassifApp>| match &h.state().dialog {
+            Some(Dialog::GrowTrees(f)) => f.params.clone(),
+            _ => panic!("the dialog is open"),
+        };
+        let p = params(&h);
+        assert_eq!((p.scale, p.survival, p.height), (TreeScale::Game, true, TreePreset::Oak.params_at(TreeScale::Game).height));
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            let _ = std::fs::create_dir_all(&dir);
+            h.render().expect("rendered").save(dir.join(format!("grow-trees-game-{theme:?}@{}x.png", ppp()))).unwrap();
+        }
+        h.get_by_label("Grand").click();
+        h.run_steps(4);
+        h.get_by_label("Detailed").click();
+        h.run_steps(4);
+        let p = params(&h);
+        assert_eq!((p.scale, p.survival, p.height), (TreeScale::Grand, false, TreePreset::Oak.params().height));
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            h.render().expect("rendered").save(dir.join(format!("grow-trees-grand-{theme:?}@{}x.png", ppp()))).unwrap();
+        }
+        h.get_by_label("Game").click();
+        h.run_steps(4);
+        let p = params(&h);
+        assert_eq!((p.scale, p.survival), (TreeScale::Game, false));
     }
 }
