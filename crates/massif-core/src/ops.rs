@@ -3712,4 +3712,44 @@ mod tests {
             assert_eq!(at(ground + 44), 0, "no higher");
         }
     }
+
+    /// Icon and Jack: "any time I try to lower terrain into the sea it
+    /// creates these walls around the area". Land lowered under the sea's
+    /// level beside it took no water, and the columns beside the sea were
+    /// brought back up to its level: a dry pit walled by banks. It now
+    /// deepens and widens the sea, on whole heights and on layers; a pit
+    /// dug inland, away from the sea, stays dry.
+    #[test]
+    fn lowering_into_the_sea_deepens_it() {
+        for amount in [-30.0, -29.6] {
+            let mut w = world(1);
+            let sea = w.meta.sea_level as i16;
+            let ground = w.dims[0].ground_mut();
+            for z in -TILE_SIZE..TILE_SIZE {
+                for x in -TILE_SIZE..TILE_SIZE {
+                    let tile = ground.tile_mut(TilePos::containing(x, z)).unwrap();
+                    let i = local_index(x, z);
+                    // The sea's bed at 50 west, land at 70 east, the sea's
+                    // level kept under it (as a generated map has it).
+                    tile.top.set(i, if x < 0 { 50.0 } else { 70.0 });
+                    tile.fluid.set(i, sea);
+                }
+            }
+            let mut h = History::default();
+            h.begin("lower", 0);
+            raise(&mut h.edit(&mut w, 0), &hard_brush(16.0), 8.0, 0.0, amount, Surface::Top);
+            raise(&mut h.edit(&mut w, 0), &hard_brush(8.0), 80.0, 0.0, amount, Surface::Top);
+            h.commit();
+            let dim = &w.dims[0];
+            let top = |x: i32, z: i32| dim.ground().view(TilePos::containing(x, z)).unwrap().top.get(local_index(x, z));
+            for x in 0..23 {
+                assert!(top(x, 0) < 41.0, "lowered at {x}: {}", top(x, 0));
+                assert_eq!(water_at(dim, x, 0), Some(sea), "the sea over {x} ({amount})");
+            }
+            assert_eq!(water_at(dim, -4, 0), Some(sea), "the sea's bed deeper, still under it");
+            assert_eq!((water_at(dim, 30, 0), top(30, 0)), (None, 70.0), "the land beyond untouched");
+            assert!(top(80, 0) < 41.0);
+            assert_eq!(water_at(dim, 80, 0), None, "a pit inland stays dry");
+        }
+    }
 }

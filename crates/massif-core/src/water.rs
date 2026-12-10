@@ -268,8 +268,14 @@ pub fn keep_dry(fluid: &mut crate::plane::Plane<i16>, i: usize, was: f32, now: f
 /// back up to the level of the water beside them where they went under it:
 /// water never stands beside lower dry land, where the game would run it
 /// out of its bed. With [`keep_dry`], the rule of the sculpting tools.
+///
+/// The sea is the exception: land lowered under the sea's level beside it
+/// takes the sea's water, and so does the land lowered with it under that
+/// level that it reaches, so that digging into the sea deepens and widens
+/// it rather than leaving a dry pit walled by banks at its level.
 pub fn hold_banks(edit: &mut crate::history::Edit, banks: &[(i32, i32)]) {
     use crate::compose::block_top;
+    use crate::tile::NO_FLUID;
     if edit.level_index() != 0 {
         return;
     }
@@ -279,11 +285,34 @@ pub fn hold_banks(edit: &mut crate::history::Edit, banks: &[(i32, i32)]) {
         let f = t.fluid.get(j);
         (t.present(j) && crate::ops::under_water(t.top.get(j), f, true)).then_some(f)
     };
+    let top_at = |edit: &crate::history::Edit, x: i32, z: i32| edit.view(TilePos::containing(x, z)).map(|t| t.top.get(local_index(x, z)));
+    let sea = edit.sea_level();
+    const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    // The sea runs into the lowered land under its level, from the
+    // columns beside it across the land lowered with them.
+    let under_sea = |edit: &crate::history::Edit, x: i32, z: i32| sea != NO_FLUID && top_at(edit, x, z).is_some_and(|h| (sea as i32) > crate::ops::wet_top(h));
+    let lowered: std::collections::HashSet<(i32, i32)> = banks.iter().copied().filter(|&(x, z)| under_sea(edit, x, z)).collect();
+    let mut seas: Vec<(i32, i32)> = lowered.iter().copied().filter(|&(x, z)| SIDES.iter().any(|(dx, dz)| wet(edit, x + dx, z + dz) == Some(sea))).collect();
+    let mut flooded: std::collections::HashSet<(i32, i32)> = seas.iter().copied().collect();
+    while let Some((x, z)) = seas.pop() {
+        for (dx, dz) in SIDES {
+            let n = (x + dx, z + dz);
+            if lowered.contains(&n) && flooded.insert(n) {
+                seas.push(n);
+            }
+        }
+    }
+    for &(x, z) in &flooded {
+        if let Some(t) = edit.tile_mut(TilePos::containing(x, z)) {
+            t.fluid.set(local_index(x, z), sea);
+        }
+    }
     let raised: Vec<(i32, i32, i16)> = banks
         .iter()
+        .filter(|b| !flooded.contains(b))
         .filter_map(|&(x, z)| {
-            let level = [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().filter_map(|(dx, dz)| wet(edit, x + dx, z + dz)).max()?;
-            let top = edit.view(TilePos::containing(x, z))?.top.get(local_index(x, z));
+            let level = SIDES.into_iter().filter_map(|(dx, dz)| wet(edit, x + dx, z + dz)).max()?;
+            let top = top_at(edit, x, z)?;
             (level as i32 > block_top(top)).then_some((x, z, level))
         })
         .collect();

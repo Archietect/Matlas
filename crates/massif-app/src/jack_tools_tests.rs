@@ -1335,3 +1335,47 @@ fn shallow_water_over_layers_is_water_for_the_filter() {
     h.run_steps(10);
     save(&mut h, "shallow-pond-after", 1.0);
 }
+
+// ------------------------------------------------------ digging into the sea --
+
+/// Icon and Jack: lowering the land into the sea left a dry pit walled by
+/// banks at the sea's level. The sea now runs into the land lowered under
+/// its level beside it: the 2D map and the 3D view show the sea widened,
+/// no wall. With MASSIF_SNAPSHOT_DIR, the app after the dig.
+#[test]
+fn digging_into_the_sea_widens_it() {
+    let mut w = massif_core::World::new(massif_core::world::WorldMeta::default());
+    let sea = w.meta.sea_level as i16;
+    let (grass, sand) = (w.registry.terrain_by_name("Grass").unwrap().0, w.registry.terrain_by_name("Sand").unwrap().0);
+    for z in -1..1 {
+        for x in -1..1 {
+            // The sea west, its bed at 50 of sand; grass at 70 east, the
+            // sea's level kept under it.
+            let (h, t) = if x < 0 { (50.0, sand) } else { (70.0, grass) };
+            w.dims[0].ground_mut().insert(massif_core::TilePos::new(x, z), massif_core::tile::Tile::ground(h, t, sea));
+        }
+    }
+    let mut h = harness_with(ThemeChoice::Dark, 1.0);
+    h.run_steps(3);
+    {
+        let app = h.state_mut();
+        app.doc = crate::doc::Document::new(w, None, 41);
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Raise);
+        let brush = massif_core::Brush { radius: 24.0, strength: 1.0, profile: massif_core::Profile::Constant, ..app.tools.stroke_brush() };
+        app.doc.history.begin("lower", 0);
+        for z in [-30.0, 0.0, 30.0] {
+            massif_core::ops::raise(&mut app.doc.history.edit(&mut app.doc.world, 0), &brush, 10.0, z, -25.0, massif_core::ops::Surface::Top);
+        }
+        app.doc.commit();
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+    }
+    look(&mut h, 0.0, 0.0, 3.0);
+    h.run_steps(10);
+    save(&mut h, "sea-dig", 1.0);
+    let dim = &h.state().doc.world.dims[0];
+    for x in 0..30 {
+        assert_eq!(massif_core::ops::water_at(dim, x, 0), Some(sea), "the sea over {x}");
+    }
+}
