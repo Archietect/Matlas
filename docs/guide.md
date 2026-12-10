@@ -608,7 +608,7 @@ A **terrain** is what the top of the ground is made of: grass, sand, stone, a mi
 - **Zones**: each column takes the terrain its height, slope and water call for (below).
 - **Gradient**: terrains blended across a boundary (see the Gradient brush below).
 
-The right button takes the ground back to the map's own terrain. **Paint biome** paints a biome from the **Biomes** panel the same way, its right button back to automatic.
+The right button takes the ground back to the map's own terrain. **Paint biome** paints a biome from the **Biomes** panel the same way, its right button back to automatic; with it in hand, **Tool Settings** lists the same biomes, with their search, to pick one there.
 
 ![The Painting workspace with Paint terrain in hand](images/painting-workspace.png)
 

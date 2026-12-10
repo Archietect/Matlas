@@ -11402,6 +11402,34 @@ mod tests {
         }
     }
 
+    /// With the Biome tool in hand, Tool Settings lists the biomes, as the
+    /// Biomes panel does: one clicked there is the one painted. Rendered
+    /// with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn the_biome_tool_picks_its_biome_in_tool_settings() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness(ThemeChoice::Dark);
+        h.run_steps(3);
+        h.state_mut().tools.select(Tool::PaintBiome);
+        h.run_steps(3);
+        assert!(h.query_by_label_contains("Painted biomes override").is_some(), "Tool Settings has the biome list");
+        h.get_all_by_label("Desert").last().unwrap().scroll_to_me();
+        h.run_steps(3);
+        let desert = h.get_all_by_label("Desert").last().unwrap().rect();
+        h.get_all_by_label("Desert").last().unwrap().click();
+        h.run_steps(2);
+        let want = h.state().doc.world.registry.biome_by_id("minecraft:desert").map(|b| b.0);
+        assert_eq!(Some(h.state().tools.biome), want);
+        assert_eq!(h.state().tools.tool, Tool::PaintBiome);
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            let image = h.render().unwrap();
+            let ppp = h.ctx.pixels_per_point();
+            let (x0, y0) = (((desert.left() - 40.0).max(0.0) * ppp) as u32, ((desert.top() - 300.0).max(0.0) * ppp) as u32);
+            let crop = image::imageops::crop_imm(&image, x0, y0, (380.0 * ppp) as u32, (420.0 * ppp) as u32).to_image();
+            crop.save(dir.join("tool-settings-biome.png")).unwrap();
+        }
+    }
+
     #[test]
     fn flatten_options_in_tool_settings() {
         use egui_kittest::kittest::Queryable;
@@ -25479,7 +25507,8 @@ mod tests {
         assert_eq!(h.state().doc.world.registry.biomes.len(), n + 1);
         h.state_mut().biome_search = "spikes".into();
         h.run_steps(3);
-        h.get_by_label("Ice Spikes").click();
+        // Tool Settings lists the biomes too, Paint biome being in hand.
+        h.query_all_by_label("Ice Spikes").next().unwrap().click();
         h.run_steps(3);
         assert!(h.state().doc.world.registry.biome_by_id("minecraft:ice_spikes").is_some(), "the game's biomes the map lacked");
 
@@ -25498,6 +25527,8 @@ mod tests {
         h.state_mut().biome_search = "Terralith:Bad Id".into();
         h.run_steps(3);
         assert!(h.query_by_label_contains("Use terralith").is_none(), "no id of capitals and spaces");
+        // Another tool in hand, the Biomes panel's list is the only one.
+        h.state_mut().tools.tool = Tool::Raise;
         h.state_mut().biome_search = "mystic".into();
         h.run_steps(3);
         h.get_by_label("Mystic Grove");

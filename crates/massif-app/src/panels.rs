@@ -545,13 +545,12 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
         }
         Tool::Village => crate::structure_tool::settings(ui, tools, doc, blocks.catalogue.clone()),
         Tool::PaintBiome => {
-            let reg = &doc.world.registry;
-            let def = reg.biome(BiomeId(tools.biome));
-            ui.horizontal(|ui| {
-                swatch(ui, theme::rgb(def.color));
-                ui.label(RichText::new(&def.name).bold());
-            });
-            hint(ui, tr!("Pick it in Biomes."));
+            // The biome painted, picked here from the list the Biomes panel
+            // shows (its own search).
+            let id = ui.make_persistent_id("tool biome search");
+            let mut search: String = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+            biome_panel(ui, tools, &mut doc.world.registry, blocks.catalogue.as_deref(), &mut search);
+            ui.data_mut(|d| d.insert_temp(id, search));
         }
         Tool::AutoBiome | Tool::AutoPaint => {
             let biomes = tool == Tool::AutoBiome;
