@@ -1027,7 +1027,7 @@ fn a_composites_columns_wire_its_inside() {
     p.connect("worn", 1, super::shape::OUT_COLUMN, &first);
     p.end_edit();
     let c = massif_terrain::lower::component(&p.graph, &kind).unwrap().into_owned();
-    assert_eq!(c.outputs[0].from, "worn.talus");
+    assert_eq!(c.outputs[0].from, "worn.scree");
     // Taken off: unlinked inside.
     p.doc_op(massif_terrain::format::Op::Unport { component: kind.clone(), name: input }).unwrap();
     p.end_edit();
