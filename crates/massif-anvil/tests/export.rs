@@ -2616,6 +2616,92 @@ fn a_stream_is_cut_on_export_only() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Fenrir's case: Smoothing painted "A slab" (stone slab, with its stairs)
+/// over a stream, then the stream rubbed out. The export cuts the stream
+/// and the slabs follow its banks; rubbed out, the land is as it was, flat,
+/// and no slab or stair is left where the stream was. The same from a map
+/// of 1.5.0, whose stream was cut into its land when it was saved.
+#[test]
+fn smoothing_over_a_stream_rubbed_out_leaves_no_steps() {
+    use massif_core::registry::{Mix, Stratum, TerrainDef, TerrainId};
+    use massif_core::streams::StreamDef;
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    let (meadow, slab) = {
+        let reg = &mut world.registry;
+        let b = reg.intern_block("minecraft:grass_block", [90, 140, 60]);
+        reg.terrains.push(TerrainDef { name: "Meadow".into(), group: "Test".into(), color: [128, 128, 128], strata: vec![Stratum { blocks: vec![(b, 1)], depth: (3, 5), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        (TerrainId((reg.terrains.len() - 1) as u16), reg.intern_block("minecraft:stone_slab", [120, 120, 120]))
+    };
+    world.registry.streams = vec![StreamDef { name: "Brook".into(), cut: 0.5, max_depth: 1.5, ..StreamDef::default() }];
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    let smoothing = massif_core::shapes::value(Some(slab), true);
+    {
+        let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            let (lx, lz) = ((i % 128) as i32, (i / 128) as i32);
+            tile.top.set(i, 64.0);
+            tile.fluid.set(i, massif_core::NO_FLUID);
+            tile.terrain.set(i, meadow.0);
+            tile.cover.set(i, 0);
+            tile.objects.set(i, 0);
+            // Smoothing painted wide over the stream.
+            if (5..115).contains(&lx) && (50..79).contains(&lz) {
+                tile.slabs.set(i, smoothing);
+            }
+            if (10..110).contains(&lx) && (60..69).contains(&lz) {
+                tile.streams.set(i, 1);
+            }
+        }
+    }
+    let options = ExportOptions { target: Target::release("1.21.1").unwrap(), ..ExportOptions::default() };
+    let steps = |dir: &Path| palette_set(dir).into_iter().filter(|s| s.contains("_slab") || s.contains("_stairs")).collect::<Vec<_>>();
+    let dir = temp_dir("smooth-stream");
+    // With the stream, its banks are smoothed.
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    assert!(!steps(&dir).is_empty(), "the stream's banks smoothed");
+    std::fs::remove_dir_all(&dir).unwrap();
+    // Rubbed out: flat land, nothing to smooth.
+    let mut erased = world.clone();
+    {
+        let tile = erased.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            tile.streams.set(i, 0);
+        }
+    }
+    export(&erased.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    assert_eq!(steps(&dir), Vec::<String>::new(), "no slab or stair left");
+    let mut r = Reader::new(&dir);
+    for z in oz + 50..oz + 79 {
+        assert_eq!((r.block(ox + 60, 63, z).as_str(), r.block(ox + 60, 64, z).as_str()), ("minecraft:grass_block", "minecraft:air"), "the land as it was at z {z}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    // A map of 1.5.0: the stream cut into its land (1.5 blocks, in the
+    // 64ths it counted in), read again, then rubbed out.
+    let mut old = world.clone();
+    {
+        let tile = old.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            if tile.streams.get(i) != 0 {
+                tile.top.set(i, 62.5);
+                tile.stream_cut.set(i, 96);
+                tile.stream_was.set(i, meadow.0 + 1);
+            }
+        }
+    }
+    assert_eq!(massif_core::streams::migrate(&mut old.dims[0], &old.registry.streams), 1);
+    {
+        let tile = old.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            tile.streams.set(i, 0);
+        }
+    }
+    export(&old.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    assert_eq!(steps(&dir), Vec::<String>::new(), "no slab or stair left from 1.5.0");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Plants on a block of layers that is the terrain's own top (a cover of
 /// layers made the ground's, `ochre_soil_slab[layers=5]`): Conquest's
 /// meadow grass sits on its five eighths (`layers=5`), its reeds (no
