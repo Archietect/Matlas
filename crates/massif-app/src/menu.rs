@@ -714,6 +714,7 @@ mod tests {
                 ("Deselect", Some(("d".to_owned(), command))),
                 ("Invert Selection", Some(("i".to_owned(), shifted))),
                 ("Fit the whole map", Some(("\u{F729}".to_owned(), Modifiers::NONE))),
+                ("Show Water", Some(("w".to_owned(), Modifiers::ALT))),
                 ("Massif Help", Some(("\u{F704}".to_owned(), Modifiers::NONE))),
             ]
         );
