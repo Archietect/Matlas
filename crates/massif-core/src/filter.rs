@@ -8,7 +8,6 @@
 
 use crate::compose::{Span, TileStack, block_top};
 use crate::coords::{BlockRect, TILE_SIZE, TilePos, local_index};
-use crate::tile::NO_FLUID;
 use crate::world::Dimension;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -155,6 +154,11 @@ pub struct Filter {
     /// distance in full, fading out over the soft edge beyond (the
     /// inverse of `keep_away`).
     pub only_near: Option<crate::keep_away::KeepAway>,
+    /// Water judged as on a map smoothed with layers and slopes, as Flood
+    /// lays it (see [`crate::ops::under_water`]): set by
+    /// [`Filter::resolve`] from the map, never saved.
+    #[serde(skip)]
+    pub layered: bool,
 }
 
 /// Sharp height limits, as a height tool keeps to them.
@@ -259,6 +263,7 @@ impl Default for Filter {
             facing_spread: 60.0,
             keep_away: None,
             only_near: None,
+            layered: false,
         }
     }
 }
@@ -311,8 +316,11 @@ impl Filter {
 
     /// Read the layers each palette of "only on" and "except on" holds in
     /// `reg` now (see [`Match::Palette`]): before the filter weighs the
-    /// columns, after the palettes changed.
-    pub fn resolve(&mut self, reg: &crate::registry::Registry) {
+    /// columns, after the palettes changed; and whether the map is smoothed
+    /// with layers, for its water.
+    pub fn resolve(&mut self, world: &crate::world::World) {
+        self.layered = world.meta.smooth.on;
+        let reg = &world.registry;
         let near = [&mut self.keep_away, &mut self.only_near].into_iter().flatten().flat_map(|k| k.near.iter_mut()).filter_map(|n| if let crate::keep_away::Near::Column(m) = n { Some(m) } else { None });
         let lists = [&mut self.only_on, &mut self.except_on].into_iter().flatten().flat_map(|l| l.iter_mut());
         for m in lists.chain(near) {
@@ -493,7 +501,7 @@ impl Filter {
         let done: Vec<(BlockRect, Vec<u8>)> = parts
             .into_par_iter()
             .map(|part| {
-                let surface = Surface::gather(dim, part.expand(ring), self.needs_layers());
+                let surface = Surface::gather(dim, part.expand(ring), self.needs_layers(), self.layered);
                 let relief = self.needs_relief().then(|| surface.local_means(ring));
                 // The slope of every column, from the heights alone.
                 let (sw, sd) = (surface.rect.width() as usize, surface.rect.depth() as usize);
@@ -523,13 +531,13 @@ impl Filter {
                     }
                 });
                 if let Some(keep) = self.keep_away.as_ref().filter(|k| k.is_active()) {
-                    let far = keep.weights(dim, part);
+                    let far = keep.weights_on(dim, part, self.layered);
                     for (v, f) in out.iter_mut().zip(far) {
                         *v = ((*v as u32 * f as u32 + 127) / 255) as u8;
                     }
                 }
                 if let Some(near) = self.only_near.as_ref().filter(|k| k.is_active()) {
-                    let far = near.weights(dim, part);
+                    let far = near.weights_on(dim, part, self.layered);
                     for (v, f) in out.iter_mut().zip(far) {
                         *v = ((*v as u32 * (255 - f) as u32 + 127) / 255) as u8;
                     }
@@ -559,7 +567,7 @@ pub const SLOPE_REACH: i32 = 4;
 /// Without `slopes`, the heights alone (the slopes all NaN).
 pub fn heights_and_slopes(dim: &Dimension, rect: BlockRect, slopes: bool) -> (Vec<f32>, Vec<f32>) {
     let ring = if slopes { SLOPE_REACH } else { 0 };
-    let surface = Surface::gather(dim, rect.expand(ring), false);
+    let surface = Surface::gather(dim, rect.expand(ring), false, false);
     let (sw, sd) = (surface.rect.width() as usize, surface.rect.depth() as usize);
     let all: Vec<f32> = surface.columns.iter().map(|c| c.map_or(f32::NAN, |c| c.height)).collect();
     let gradients = slopes.then(|| trend_gradients(&all, sw, sd, SLOPE_REACH));
@@ -730,7 +738,9 @@ pub(crate) struct Surface {
 }
 
 impl Surface {
-    pub(crate) fn gather(dim: &Dimension, rect: BlockRect, layers: bool) -> Self {
+    /// The columns of `rect`; their layers read with `layers`, their water
+    /// as on a `layered` map or not (see [`crate::ops::under_water`]).
+    pub(crate) fn gather(dim: &Dimension, rect: BlockRect, layers: bool, layered: bool) -> Self {
         let width = rect.width() as usize;
         let mut columns: Vec<Option<Column>> = vec![None; width * rect.depth() as usize];
         // In bands, one per row of tiles, filled in parallel; the ground
@@ -796,7 +806,7 @@ impl Surface {
                             height,
                             terrain,
                             biome: biomes[cell],
-                            wet: fluid != NO_FLUID && fluid as i32 > block_top(height),
+                            wet: crate::ops::under_water(height, fluid, layered),
                             slope: 0.0,
                             relief: 0.0,
                             aspect: None,

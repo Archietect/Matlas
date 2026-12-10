@@ -9110,8 +9110,9 @@ impl MassifApp {
         step("the work done in the background (opening, saving, exporting)");
         self.poll_autosave_opening();
         self.poll_jobs(&ctx);
-        // The palettes the brush filter names, as they are now.
-        self.tools.filter.resolve(&self.doc.world.registry);
+        // The palettes the brush filter names, as they are now, and the
+        // map's water as Flood lays it.
+        self.tools.filter.resolve(&self.doc.world);
         // A template's graph, applied to the map just made from it.
         if let Some(t) = self.template_apply.take() {
             let reg = &self.doc.world.registry;

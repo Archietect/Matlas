@@ -1,0 +1,3 @@
+**Shallow water over layered ground counts as water for the brush filter and Info**
+
+On a map smoothed with layers, the shallow water Flood lays over the layers under its waterline showed in the 3D view (and, since the fixes above, on the 2D map) but the brush filter's **Only on Water** did not paint there and **Except on Water** painted over it, as if it were dry land; the Info panel gave it no depth. The filter, its Keep away from and Only near water, and Info now judge water as Flood, the 2D map, the 3D view and the export do: over a smoothed map's layers under the waterline, the water is there. Maps not smoothed are unchanged.

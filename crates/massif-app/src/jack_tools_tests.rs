@@ -1205,17 +1205,133 @@ fn a_palette_filter_follows_the_palette() {
     let rect = massif_core::BlockRect::new(309, 300, 314, 301);
     let weights = |f: &Filter, world: &massif_core::World| (309..314).map(|x| f.mask(&world.dims[0], rect).get(x, 300)).collect::<Vec<f32>>();
     let mut only = Filter { only_on: Some(vec![Match::Palette(PaletteMatch::new("Pines"))]), ..Default::default() };
-    only.resolve(&world.registry);
+    only.resolve(&world);
     assert_eq!(weights(&only, &world), [0.0, 1.0, 1.0, 0.0, 0.0], "on the two pines only");
     let mut except = Filter { except_on: Some(vec![Match::Palette(PaletteMatch::new("Pines"))]), ..Default::default() };
-    except.resolve(&world.registry);
+    except.resolve(&world);
     assert_eq!(weights(&except, &world), [1.0, 0.0, 0.0, 1.0, 1.0], "everywhere but on them");
     // The birch put in the palette: the filter follows.
     world.registry.object_layers[c as usize - 1].palette = "Pines".into();
-    only.resolve(&world.registry);
+    only.resolve(&world);
     assert_eq!(weights(&only, &world), [0.0, 1.0, 1.0, 1.0, 0.0]);
     // With a terrain: the palette's layers on that terrain.
     let stone = world.registry.terrain_by_name("Stone").unwrap().0;
     only.only_on.as_mut().unwrap().push(Match::Terrain(stone));
     assert_eq!(weights(&only, &world), [0.0, 0.0, 0.0, 0.0, 0.0], "no pine on stone here");
+}
+
+// ------------------------------------------------- water over layered ground --
+
+/// A smoothed map with a shallow pond of layers (19.6, five eighths of
+/// block 19) around a deeper middle (17), flooded at 20 as Flood lays it,
+/// on grass at 23.
+fn shallow_pond() -> massif_core::World {
+    use massif_core::ops::{self, Surface};
+    use massif_core::{Brush, BrushShape, Profile};
+    let mut meta = massif_core::world::WorldMeta::default();
+    meta.smooth.on = true;
+    let mut w = massif_core::World::new(meta);
+    let t = w.registry.terrain_by_name("Grass").unwrap();
+    for z in -1..1 {
+        for x in -1..1 {
+            w.dims[0].ground_mut().insert(massif_core::TilePos::new(x, z), massif_core::tile::Tile::ground(23.0, t.0, massif_core::NO_FLUID));
+        }
+    }
+    let mut h = massif_core::history::History::default();
+    h.begin("flood", 0);
+    {
+        let mut e = h.edit(&mut w, 0);
+        let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+        ops::set_height(&mut e, &hard(60.0), 0.0, 0.0, 19.6, Surface::Top);
+        ops::set_height(&mut e, &hard(20.0), 0.0, 0.0, 17.0, Surface::Top);
+        ops::flood_fill(&mut e, 0, 0, ops::Flood::Fill(20), usize::MAX).unwrap();
+    }
+    h.commit();
+    w
+}
+
+/// Jack: "Massif doesn't know water is there despite it displaying in the
+/// 3D view". Over the shallow layers Flood filled, the brush filter's Only
+/// on Water paints, Except on Water does not, and Info says water, as the
+/// 2D map, the 3D view and the export have it; on the dry shore, none.
+/// With MASSIF_SNAPSHOT_DIR, the app after a cover painted only on water.
+#[test]
+fn shallow_water_over_layers_is_water_for_the_filter() {
+    use massif_core::filter::Filter;
+    let world = shallow_pond();
+    let dim = &world.dims[0];
+    assert_eq!(massif_core::ops::water_at(dim, 40, 0), Some(20), "Flood filled the layers");
+    let rect = massif_core::BlockRect::new(0, 0, 80, 1);
+    // At 10 the deep middle, at 40 the layers under the water, at 70 dry.
+    let at = |f: &Filter| [10, 40, 70].map(|x| f.mask(dim, rect).get(x, 0));
+    let mut only = Filter { only_on: Some(vec![Match::Water]), ..Default::default() };
+    only.resolve(&world);
+    assert_eq!(at(&only), [1.0, 1.0, 0.0], "only on water: the shallow layers too");
+    let mut except = Filter { except_on: Some(vec![Match::Water]), ..Default::default() };
+    except.resolve(&world);
+    assert_eq!(at(&except), [0.0, 0.0, 1.0]);
+    let mut doc = crate::doc::Document::new(world, None, 1);
+    let info = crate::inspect::ColumnInfo::read(&doc, 40, 0).unwrap();
+    assert_eq!(info.water, Some((20, 1)), "Info: water at 20 over block 19");
+    assert_eq!(crate::inspect::ColumnInfo::read(&doc, 70, 0).unwrap().water, None);
+    // Unsmoothed, the export keeps the layers whole blocks at 20: dry.
+    doc.world.meta.smooth.on = false;
+    only.resolve(&doc.world);
+    assert_eq!(at2(&only, &doc.world), [1.0, 0.0, 0.0]);
+    assert_eq!(crate::inspect::ColumnInfo::read(&doc, 40, 0).unwrap().water, None);
+    fn at2(f: &Filter, w: &massif_core::World) -> [f32; 3] {
+        [10, 40, 70].map(|x| f.mask(&w.dims[0], massif_core::BlockRect::new(0, 0, 80, 1)).get(x, 0))
+    }
+
+    // In the app: a ground cover painted only on water over the pond.
+    let mut h = harness_with(ThemeChoice::Dark, 1.0);
+    h.run_steps(3);
+    {
+        let app = h.state_mut();
+        app.doc = crate::doc::Document::new(shallow_pond(), None, 41);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Cover);
+        app.tools.filter.only_on = Some(vec![Match::Water]);
+    }
+    // Snow, white, painted where the water is; the map's water hidden to
+    // see it.
+    let snow = h.state().doc.world.registry.covers.iter().position(|c| c.name == "Snow").unwrap() as u16 + 1;
+    h.state_mut().maps.values_mut().next().unwrap().show_water = false;
+    h.run_steps(3);
+    let brush = massif_core::Brush { radius: 90.0, strength: 1.0, profile: massif_core::Profile::Constant, ..h.state().tools.stroke_brush() };
+    // Before: water judged by the layers' rounded height, the shallow
+    // ring left bare (for the eye, then undone).
+    if snapshot_dir().is_some() {
+        let mut old = (**brush.filter.as_ref().unwrap()).clone();
+        old.layered = false;
+        let before = massif_core::Brush { filter: Some(std::sync::Arc::new(old)), ..brush.clone() };
+        let app = h.state_mut();
+        app.doc.history.begin("cover", 0);
+        massif_core::ops::paint_cover(&mut app.doc.history.edit(&mut app.doc.world, 0), &before, 0.0, 0.0, snow, 1);
+        app.doc.commit();
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        look(&mut h, 0.0, 0.0, 3.0);
+        h.run_steps(10);
+        save(&mut h, "shallow-pond-before", 1.0);
+        let app = h.state_mut();
+        app.doc.undo();
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+    }
+    {
+        let app = h.state_mut();
+        app.doc.history.begin("cover", 0);
+        massif_core::ops::paint_cover(&mut app.doc.history.edit(&mut app.doc.world, 0), &brush, 0.0, 0.0, snow, 1);
+        app.doc.commit();
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+    }
+    let cover = |h: &Harness<'_, MassifApp>, x: i32| h.state().doc.world.dims[0].ground().view(massif_core::TilePos::containing(x, 0)).unwrap().cover.get(local_index(x, 0));
+    assert_eq!([10, 40, 70].map(|x| cover(&h, x)), [snow, snow, 0], "painted on the shallow water, not the shore");
+    look(&mut h, 0.0, 0.0, 3.0);
+    h.run_steps(10);
+    save(&mut h, "shallow-pond-after", 1.0);
 }

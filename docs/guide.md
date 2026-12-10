@@ -453,7 +453,9 @@ what the map shows:
 - **Only on / except on**: terrains, biomes, water or dry land, and layers.
   Water and dry land are as the game has them: a column is under water
   when its water stands over its top block, so a bank whose top block is
-  at the water's level is dry land. Then the layers:
+  at the water's level is dry land. On a map smoothed with layers, the
+  layers under the waterline that Flood fills are under water too, as the
+  2D map, the 3D view, Info and the export have them. Then the layers:
   ground covers (ferns, tall grass, Frost…), tree and object layers, the
   layers under the trees, underground pockets and annotations. As in
   WorldPainter, **only on** asks for every kind listed at once: a ground

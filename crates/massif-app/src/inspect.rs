@@ -85,7 +85,15 @@ impl ColumnInfo {
         let empty = s.is_empty();
         let height = (!empty).then(|| massif_core::compose::block_top(s.height));
         let exact_height = (!empty).then_some(s.height);
-        let water = (!empty && s.fluid != NO_FLUID).then(|| (s.fluid as i32, s.fluid as i32 - height.unwrap_or(0)));
+        // Water as the map, the filters and the export have it: on a map
+        // smoothed with layers, over the layers under its waterline too
+        // (Flood's rule), as deep as down to the block they lie on.
+        let layered = doc.world.meta.smooth.on;
+        let floor = if layered { massif_core::ops::wet_top(s.height) } else { massif_core::compose::block_top(s.height) };
+        // The water level as stored: the map's sampler hides the water
+        // over the layers as the 2D map is set to draw it.
+        let fluid = dim.ground().view(TilePos::containing(x, z)).map_or(NO_FLUID, |t| t.fluid.get(cell));
+        let water = (!empty && massif_core::ops::under_water(s.height, fluid, layered)).then(|| (fluid as i32, fluid as i32 - floor));
         let biome = (s.biome != 0).then_some(BiomeId(s.biome));
         // As the map's Biome view and its footer have it.
         let auto_biome = (biome.is_none() && !empty).then(|| BiomeId(crate::map_render::AutoBiome::new(reg).resolve(reg, &s, doc.world.meta.sea_level as f32)));
