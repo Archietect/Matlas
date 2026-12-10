@@ -1951,6 +1951,27 @@ pub fn apply_colors(reg: &mut Registry, cat: &Catalogue) {
     }
 }
 
+/// Give the covers' plants two blocks high their lower half
+/// (`mod:tall_plant` becomes `mod:tall_plant[half=lower]`), by what the
+/// blocks read say of them, so the export writes both halves and the 3D
+/// View draws them, however the plant came to the map (typed with its
+/// properties, by Populate, a pack, a map of before). Returns whether a
+/// cover changed.
+pub fn tall_halves(reg: &mut Registry, cat: &Catalogue) -> bool {
+    let mut changed = false;
+    for c in reg.covers.iter_mut().filter(|c| !c.removed) {
+        for (state, _) in &mut c.plants {
+            let (id, props) = state.split_once('[').map_or((state.as_str(), ""), |(id, p)| (id, p.trim_end_matches(']')));
+            if props.split(',').any(|kv| kv.split('=').next().is_some_and(|k| k.trim() == "half")) || !cat.block(id).is_some_and(|b| b.tall) {
+                continue;
+            }
+            *state = if props.trim().is_empty() { format!("{id}[half=lower]") } else { format!("{id}[{props},half=lower]") };
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// The group of the terrains made of one real block.
 pub const BLOCK_GROUP: &str = "Blocks";
 
@@ -2876,6 +2897,15 @@ mod tests {
         assert_eq!(lantern.color, [128, 128, 128], "no texture, no map colour: grey");
         assert_eq!(cat.block("conquest:dead_bush_tall").unwrap().category, Category::Plants, "the list says it is a plant");
         assert!(cat.block("conquest:dead_bush_tall").unwrap().tall, "two halves");
+        // A tall plant of the mod however it came to the map (bare, typed
+        // with other properties) is kept as its lower half; one given its
+        // half already, and a plant one block high, stay as they are.
+        let mut reg = Registry::vanilla();
+        let covers: Vec<u16> = ["conquest:dead_bush_tall", "conquest:dead_bush_tall[waterlogged=false]", "conquest:dead_bush_tall[half=upper]", "minecraft:poppy"].iter().map(|s| reg.add_cover(massif_core::registry::CoverDef::new(s, [0; 3], &[(s, 1)], 0.5))).collect();
+        assert!(tall_halves(&mut reg, &cat));
+        let states: Vec<&str> = covers.iter().map(|&c| reg.covers[c as usize - 1].plants[0].0.as_str()).collect();
+        assert_eq!(states, ["conquest:dead_bush_tall[half=lower]", "conquest:dead_bush_tall[waterlogged=false,half=lower]", "conquest:dead_bush_tall[half=upper]", "minecraft:poppy"]);
+        assert!(!tall_halves(&mut reg, &cat), "once");
         assert!(!pillar.tall && !masonry_block.tall);
         assert_eq!(cat.block("conquest:dead_bush_tall").unwrap().color, [0, 0x7c, 0]);
         // Only the textures the blocks show are read.

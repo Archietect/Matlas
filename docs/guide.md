@@ -2752,7 +2752,10 @@ every block and shape, ticked or not. A whole
 block becomes a terrain and any other (a plant, a shape) a ground cover, as
 the game's do. The terrains of a mod mix, lay in patterns and beds, and
 serve the automatic paint like any other. A mod's tall plants (its lilacs,
-peonies…) grow in their two halves, and its plants grow
+peonies…) grow in their two halves, the upper one a block over the
+lower with its other properties, and none where there is no room for it
+(any block whose states have a lower and an upper half, however it came to
+the map), and its plants grow
 on its own ground: its grass, moss, forest floors, dirts, soils, silts,
 muds and peat count as soil.
 

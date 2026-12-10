@@ -9088,6 +9088,11 @@ impl MassifApp {
             self.sculpt3d.invalidate_all();
             self.extra3d.iter_mut().for_each(View3d::invalidate_all);
         }
+        // A plant two blocks high, however it came to the map, is kept as
+        // its lower half: the export writes both, the 3D View draws both.
+        if let Some(cat) = self.blocks.catalogue.as_deref() {
+            massif_assets::tall_halves(&mut self.doc.world.registry, cat);
+        }
         // A cover or an object layer changed how it looks.
         let covers = covers_key(&self.doc.world.registry);
         if self.covers_key.is_some_and(|k| k != covers) {

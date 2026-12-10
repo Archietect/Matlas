@@ -1,0 +1,3 @@
+**Tall modded plants, the Biome tool's settings and exports that remember**
+
+A mod's plant two blocks high (Conquest Reforged's, Let's Do's…) now grows as both its halves however it came to the map: typed by its id, set in a ground cover, laid by Populate, a Workshop pack or a Forest's floor; it was written as its lower half alone. With Paint biome in hand, Tool Settings lists the biomes, with their search, to pick the one to paint there. Each map remembers, in its file, the part of its last Minecraft export (Only the selection, a test export's blocks or regions) and its data packs, and the export dialog offers them again. Smoothing painted over a stream leaves no slab or stair behind once the stream is rubbed out, in maps of 1.5.0 too.

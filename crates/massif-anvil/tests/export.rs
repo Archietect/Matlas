@@ -744,6 +744,26 @@ fn covered_world() -> World {
     w
 }
 
+/// A mod's plant two blocks high (as the Blocks panel keeps it, its lower
+/// half) is written as both halves, its other properties on each, as the
+/// game's tall grass is.
+#[test]
+fn a_mods_tall_plant_grows_both_halves() {
+    let mut world = covered_world();
+    let reg = &mut world.registry;
+    let tall = reg.cover_by_name("Tall grass only").unwrap();
+    reg.covers[tall as usize - 1].plants = vec![("vinery:tall_reed[age=2,half=lower]".to_owned(), 1)];
+    let dir = temp_dir("mod-tall");
+    let options = ExportOptions { target: Target::release("1.21.1").unwrap(), ..ExportOptions::default() };
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    assert_eq!(r.block(-40, 99, -40), "minecraft:grass_block");
+    assert_eq!(r.state(-40, 100, -40), "vinery:tall_reed|age=2,half=lower");
+    assert_eq!(r.state(-40, 101, -40), "vinery:tall_reed|age=2,half=upper");
+    assert_eq!(r.block(-40, 102, -40), "minecraft:air");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Underground pockets lie in the rock under the ground's strata, between
 /// their heights, about as much of it as their share. With ores on, every
 /// block of the columns painted is the one the survival check and the cut
