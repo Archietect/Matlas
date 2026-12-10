@@ -126,8 +126,10 @@ fn the_coverage_lies_under_the_crowns() {
         }
         s / k as f64
     };
+    // Game trees (the default species' scale) have crowns of 3 to 4 blocks:
+    // a quarter of the ground at a density of 0.875 and a spacing of 8.
     let (west, east) = (mean(0, 1), mean(3, 4));
-    assert!(west < 0.15 && east > 0.35 && east > 3.0 * west, "covered: {west:.2} west, {east:.2} east");
+    assert!(west < 0.1 && east > 0.2 && east > 4.0 * west, "covered: {west:.2} west, {east:.2} east");
 }
 
 #[test]

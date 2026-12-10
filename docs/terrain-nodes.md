@@ -3141,7 +3141,7 @@ Outputs:
 | `variation` | number | 0.25 | 0 to 0.9 | How much the trees' sizes differ, more or less than their species' size. |
 | `variants` | integer | 12 | 8 to 16 | How many trees Apply grows for each species, each turned and mirrored four ways as it stands. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
-| `species.1` | text | `oak` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it. |
+| `species.1` | text | `oak` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there. |
 | `share.1` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
 | `size.1` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
 | `cold.1` | number | 4 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
@@ -3149,7 +3149,7 @@ Outputs:
 | `dry.1` | number | 0.3 | 0 to 1 | The driest it grows at, when a humidity is given. |
 | `wet.1` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
 | `biomes.1` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
-| `species.2` | text | `spruce` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it. |
+| `species.2` | text | `spruce` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there. |
 | `share.2` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
 | `size.2` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
 | `cold.2` | number | -25 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
@@ -3157,7 +3157,7 @@ Outputs:
 | `dry.2` | number | 0.2 | 0 to 1 | The driest it grows at, when a humidity is given. |
 | `wet.2` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
 | `biomes.2` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
-| `species.3` | text | `birch` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it. |
+| `species.3` | text | `birch` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there. |
 | `share.3` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
 | `size.3` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
 | `cold.3` | number | 0 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
@@ -3165,7 +3165,7 @@ Outputs:
 | `dry.3` | number | 0.35 | 0 to 1 | The driest it grows at, when a humidity is given. |
 | `wet.3` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
 | `biomes.3` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
-| `species.4` | text | `` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it. |
+| `species.4` | text | `` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there. |
 | `share.4` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
 | `size.4` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
 | `cold.4` | number | -30 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |

@@ -18004,28 +18004,28 @@
             },
             "species.1": {
               "default": "oak",
-              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it.",
+              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.",
               "title": "Species 1",
               "type": "string",
               "x-section": "shape"
             },
             "species.2": {
               "default": "spruce",
-              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it.",
+              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.",
               "title": "Species 2",
               "type": "string",
               "x-section": "shape"
             },
             "species.3": {
               "default": "birch",
-              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it.",
+              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.",
               "title": "Species 3",
               "type": "string",
               "x-section": "shape"
             },
             "species.4": {
               "default": "",
-              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it.",
+              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.",
               "title": "Species 4",
               "type": "string",
               "x-section": "shape"
@@ -22070,8 +22070,8 @@
       "type": "object"
     },
     "version": {
-      "description": "The version of the format: 3 (2 is read and upgraded).",
-      "maximum": 3,
+      "description": "The version of the format: 4 (2 and 3 are read and upgraded).",
+      "maximum": 4,
       "minimum": 2,
       "type": "integer"
     }
