@@ -211,6 +211,9 @@ pub fn absorb_classic(world: &mut World) -> Option<Absorbed> {
     Some(Absorbed { nodes, approximated, notes, beside })
 }
 
+/// A terrain's top stratum, and the block of its top under water.
+type GroundTop = (Option<massif_core::registry::Stratum>, Option<u16>);
+
 /// A world's map as the graph reads it: its ground, water and terrains,
 /// and the files beside it.
 pub struct MapEnv {
@@ -232,7 +235,7 @@ pub struct MapEnv {
     species: Vec<massif_core::species::Species>,
     /// Each terrain's top stratum and its block under water, and the
     /// blocks' states by id: the blocks at the top of the ground.
-    tops: Arc<(Vec<(Option<massif_core::registry::Stratum>, Option<u16>)>, Vec<String>)>,
+    tops: Arc<(Vec<GroundTop>, Vec<String>)>,
     /// The world's seed, which mixes of blocks are drawn from.
     seed: u64,
     /// The blocks at the top of the ground of the tiles asked, by block id
