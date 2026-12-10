@@ -127,7 +127,18 @@ pub fn set_smooth(settings: &massif_core::shapes::SmoothSettings) -> bool {
 }
 
 fn smooth_settings() -> std::sync::Arc<massif_core::shapes::SmoothSettings> {
+    #[cfg(test)]
+    if let Some(s) = SMOOTH_HERE.with(|s| s.borrow().clone()) {
+        return s;
+    }
     SMOOTH.read().ok().and_then(|s| s.clone()).unwrap_or_default()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's own smoothing, on its thread, whatever the views of the
+    /// tests running beside it set.
+    static SMOOTH_HERE: std::cell::RefCell<Option<std::sync::Arc<massif_core::shapes::SmoothSettings>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// One face, drawn as an instanced quad. Positions are in blocks from the
@@ -426,6 +437,13 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
     }
     out
 }
+
+/// How much nearer the water's faces are drawn than they lie, in steps of
+/// the depth's precision (reversed depth: more is nearer); see
+/// `Renderer3d::new`. 4,096 steps are 0.05 % of the distance, under half a
+/// pixel: 128 left the layers flickering through a wide lake's water a
+/// hundred blocks off.
+const WATER_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState { constant: 4096, slope_scale: 0.0, clamp: 0.0 };
 
 /// Merged solid spans, surface water and top sample of every column of a
 /// rectangle.
@@ -3199,13 +3217,21 @@ impl Renderer3d {
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &attributes,
         })];
-        let depth = |write: bool, compare: wgpu::CompareFunction| {
+        // The water's faces are drawn a hair nearer than they lie: the top
+        // of water over layered ground under its waterline lies right on
+        // the layers' (both 14/16 of a block up), and their sides on the
+        // pieces' sides, which flickered as the view moved, whichever won
+        // the depth test (Jack's waterlogged shores). The bias is in steps
+        // of the depth's own precision (2^-23 of it), so it stays under
+        // half a pixel at every distance; the water wins, as the game draws
+        // it over the waterlogged layers.
+        let depth = |write: bool, compare: wgpu::CompareFunction, bias: wgpu::DepthBiasState| {
             Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: Some(write),
                 depth_compare: Some(compare),
                 stencil: Default::default(),
-                bias: Default::default(),
+                bias,
             })
         };
         let target = |blend: wgpu::BlendState| {
@@ -3235,7 +3261,7 @@ impl Renderer3d {
                     cull_mode: cull,
                     ..Default::default()
                 },
-                depth_stencil: depth(depth_write, compare),
+                depth_stencil: depth(depth_write, compare, if label == "massif 3d water" { WATER_BIAS } else { Default::default() }),
                 multisample,
                 fragment: Some(wgpu::FragmentState {
                     module: mesh_shader,
@@ -6959,7 +6985,9 @@ impl View3d {
             objects: self.objects_on(),
             density: self.density,
         };
-        let smooth_changed = set_smooth(&doc.world.meta.smooth);
+        // The far land's columns, read as the 2D map reads them: the water
+        // over the layers under its waterline on a smoothed map.
+        let smooth_changed = crate::map_render::set_layered_water(doc.world.meta.smooth.on) | set_smooth(&doc.world.meta.smooth);
         if self.style != Some(style) || smooth_changed {
             self.style = Some(style);
             self.invalidate_all();
@@ -9131,6 +9159,84 @@ mod gradient_shots {
     use massif_core::{Brush, BrushShape, Profile, World};
 
     /// The world drawn as the game's look draws it, from `camera`.
+    /// Jack (1.5.0): water over layered ground under its waterline
+    /// flickered against it as the view moved. Its top lies 14/16 of a
+    /// block up, right on layers of seven eighths, and the depth test drew
+    /// the one or the other pixel by pixel. A flooded plain of snow layers
+    /// seen at a low angle, near and far: with the water, no pixel of it
+    /// is left as the bare layers draw it.
+    #[test]
+    fn water_over_layers_does_not_flicker() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut w = World::new(massif_core::world::WorldMeta::default());
+        let snow = w.registry.terrain_by_name("Snow").unwrap();
+        for z in -2..2 {
+            for x in -2..2 {
+                w.dims[0].ground_mut().insert(TilePos::new(x, z), massif_core::tile::Tile::ground(64.875, snow.0, massif_core::NO_FLUID));
+            }
+        }
+        edit(&mut w, |e| {
+            ops::flood_fill(e, 0, 0, ops::Flood::Fill(65), usize::MAX).unwrap();
+        });
+        assert_eq!(ops::water_at(&w.dims[0], 0, 0), Some(65));
+        let settings = massif_core::shapes::SmoothSettings { on: true, terrains: [("Snow".to_owned(), massif_core::shapes::ShapeSet::of(&[massif_core::shapes::Shape::Layers]))].into() };
+        SMOOTH_HERE.with(|s| *s.borrow_mut() = Some(std::sync::Arc::new(settings.clone())));
+        let mut grid = compose_area(&w.dims[0], -1, -1, 130, 130, MapMode::Terrain, true, massif_core::compose::Caves::Openings, None);
+        let pieces = smooth_pieces(&w.dims[0], &w.registry, w.meta.seed, &settings, TilePos::new(0, 0), &mut grid);
+        assert!(pieces.iter().filter(|p| p.2 == 64 && p.3 == 7).count() > 10_000, "layers of seven eighths in block 64");
+        let size = [640u32, 400];
+        let shoot = |water: bool, camera: Camera| -> image::RgbaImage {
+            let mut renderer = Renderer3d::new(&device, &queue);
+            let style = Style { mode: MapMode::Terrain, water, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+            let dim = &w.dims[0];
+            let shape = GridShape::of(dim, PAGE_BUDGET).unwrap();
+            renderer.set_grid(shape.stride, shape.page0, shape.pages, &shape.present).unwrap();
+            let mut pairs = Pairs::default();
+            let tiles: Vec<TilePos> = dim.ground().positions().collect();
+            for &t in &tiles {
+                let b = build_tile(dim, &w.registry, w.meta.sea_level as f32, w.meta.seed, t, style);
+                renderer.upload_columns(t, &pairs.pack(&b));
+                renderer.upload(t, &b.faces);
+            }
+            renderer.flush();
+            renderer.set_palette(pairs.list());
+            renderer.ensure_target(size);
+            let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+            let origin = (camera.target[0].floor() as i32, camera.target[2].floor() as i32);
+            let globals = camera.globals(origin, size[0] as f32 / size[1] as f32, 512.0, Sky::flat([120, 160, 220]), size[1]);
+            renderer.render(&globals, origin, &tiles, dim.min_y, substrate, size);
+            renderer.wait();
+            let (iw, ih, rgba) = renderer.read_image().expect("the image");
+            image::RgbaImage::from_raw(iw, ih, rgba).unwrap()
+        };
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from);
+        for (name, camera) in [("near", Camera { target: [0.5, 65.0, 0.5], yaw: 0.4, pitch: 0.18, distance: 40.0 }), ("far", Camera { target: [0.5, 65.0, 0.5], yaw: 1.1, pitch: 0.12, distance: 160.0 })] {
+            let (bare, wet) = (shoot(false, camera), shoot(true, camera));
+            if let Some(dir) = &dir {
+                wet.save(dir.join(format!("3d-water-over-layers-{name}.png"))).unwrap();
+            }
+            // The lower half of the frame, all ground out to far off: the
+            // water tints every pixel of it.
+            let (mut ground, mut bare_left) = (0usize, 0usize);
+            for y in size[1] / 2..size[1] {
+                for x in 0..size[0] {
+                    let (a, b) = (bare.get_pixel(x, y).0, wet.get_pixel(x, y).0);
+                    ground += 1;
+                    if (0..3).all(|k| (a[k] as i32 - b[k] as i32).abs() <= 2) {
+                        bare_left += 1;
+                    }
+                }
+            }
+            assert!(bare_left * 1000 < ground, "{name}: {bare_left} of {ground} pixels drawn without the water over them");
+        }
+        SMOOTH_HERE.with(|s| *s.borrow_mut() = None);
+    }
+
     fn game_look(device: &wgpu::Device, queue: &wgpu::Queue, world: &World, cat: &massif_assets::Catalogue, camera: Camera, size: [u32; 2]) -> image::RgbImage {
         let mut renderer = Renderer3d::new(device, queue);
         let style = Style { mode: MapMode::Terrain, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };

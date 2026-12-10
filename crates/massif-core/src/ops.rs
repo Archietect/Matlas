@@ -1777,6 +1777,16 @@ pub fn wet_top(h: f32) -> i32 {
     (h + 0.0625).floor() as i32
 }
 
+/// Whether water level `fluid` stands over ground at precise height `h`.
+/// On a `layered` map (smoothed with layers and slabs) the water stands
+/// over the piece of a column whose top block lies under its waterline, as
+/// Flood lays it ([`wet_top`]) and the export waterlogs that piece; on
+/// another map the column's top is the whole block its height rounds to.
+#[inline]
+pub fn under_water(h: f32, fluid: i16, layered: bool) -> bool {
+    fluid != NO_FLUID && fluid as i32 > if layered { wet_top(h) } else { block_top(h) }
+}
+
 struct FloodTile {
     pos: TilePos,
     top: Vec<i32>,
@@ -1948,12 +1958,13 @@ fn write_plan(edit: &mut Edit, changed: Vec<(TilePos, Vec<i16>)>) {
     }
 }
 
-/// The level of the water standing on column `(x, z)`, if any.
+/// The level of the water standing on column `(x, z)`, if any, as Flood
+/// sees it: over the layers under its waterline too.
 pub fn water_at(dim: &Dimension, x: i32, z: i32) -> Option<i16> {
     let tile = dim.ground().view(TilePos::containing(x, z))?;
     let i = local_index(x, z);
-    let (top, fluid) = (block_top(tile.top.get(i)), tile.fluid.get(i));
-    (fluid != NO_FLUID && fluid as i32 > top).then_some(fluid)
+    let fluid = tile.fluid.get(i);
+    under_water(tile.top.get(i), fluid, true).then_some(fluid)
 }
 
 /// Raise the body of water on column `(x, z)` by one block: it fills up
@@ -3246,6 +3257,44 @@ mod tests {
     /// the sea's level (Fenrir's map): no water spreads onto the land,
     /// whatever level its columns kept under them (the river's, as in a
     /// WorldPainter map, or the sea's), and none runs out of its bed.
+    /// Jack (1.5.0, layered Conquest maps): a lake flooded over layered
+    /// ground was "half working". Flood fills the shallowest step of the
+    /// layers, whose top block lies under the waterline though its height
+    /// rounds up to it, but the other tools took that step for dry land:
+    /// a brush over the shore dropped its water, and the water tools found
+    /// none there.
+    #[test]
+    fn flooded_layers_stay_under_the_water() {
+        let mut w = world(1);
+        let ground = w.dims[0].ground_mut();
+        for z in -TILE_SIZE..TILE_SIZE {
+            for x in -TILE_SIZE..TILE_SIZE {
+                let tile = ground.tile_mut(TilePos::containing(x, z)).unwrap();
+                let i = local_index(x, z);
+                // A lake's bed at 17 west, a shore of layers at 19.6 (five
+                // eighths of block 19), land at 23 east; no water yet.
+                tile.top.set(i, if x < 0 { 17.0 } else if x < 24 { 19.6 } else { 23.0 });
+                tile.fluid.set(i, NO_FLUID);
+            }
+        }
+        let mut h = History::default();
+        h.begin("flood", 0);
+        flood_fill(&mut h.edit(&mut w, 0), -20, 0, Flood::Fill(20), usize::MAX).unwrap();
+        h.commit();
+        assert_eq!(water_at(&w.dims[0], -20, 0), Some(20));
+        assert_eq!(water_at(&w.dims[0], 10, 0), Some(20), "the layers under the waterline are under the water");
+        assert_eq!(water_at(&w.dims[0], 30, 0), None);
+        assert!(under_water(19.6, 20, true) && !under_water(19.6, 20, false) && !under_water(19.95, 20, true));
+        // The shore's layers smoothed a little lower stay under the water.
+        h.begin("shore", 0);
+        set_height(&mut h.edit(&mut w, 0), &hard_brush(4.0), 10.0, 0.0, 19.4, Surface::Top);
+        h.commit();
+        let t = w.dims[0].ground().view(TilePos::containing(10, 0)).unwrap();
+        assert!((t.top.get(local_index(10, 0)) - 19.4).abs() < 0.01);
+        assert_eq!(water_at(&w.dims[0], 10, 0), Some(20), "a brush over the flooded layers keeps their water");
+        assert_eq!(water_at(&w.dims[0], 12, 0), Some(20));
+    }
+
     #[test]
     fn no_sculpting_tool_floods_a_river_bank() {
         type Tool = fn(&mut Edit, f32, f32);

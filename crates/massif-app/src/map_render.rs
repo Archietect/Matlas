@@ -138,7 +138,7 @@ pub fn note_layers(g: &massif_core::Tile, cell: usize) -> [u8; 3] {
 #[inline]
 #[allow(clippy::too_many_arguments)]
 fn ground_sample(top: f32, terrain: u16, fluid: i16, biome: u16, (cover, cover_under): (u16, u16), objects: u16, annotation: u16, understory: u16, size: u16, pockets: u16, slabs: u16) -> Sample {
-    let fluid = if fluid != NO_FLUID && fluid as i32 > block_top(top) {
+    let fluid = if massif_core::ops::under_water(top, fluid, LAYERED_WATER.load(std::sync::atomic::Ordering::Relaxed)) {
         fluid
     } else {
         NO_FLUID
@@ -159,6 +159,17 @@ fn ground_sample(top: f32, terrain: u16, fluid: i16, biome: u16, (cover, cover_u
         flags: if slabs != 0 { FLAG_SLABS } else { 0 },
         levels: 1,
     }
+}
+
+/// The map drawn is smoothed: the water stands over the layers and slabs
+/// under its waterline, as Flood lays it and the export waterlogs them
+/// (see [`massif_core::ops::under_water`]).
+static LAYERED_WATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the map drawn is smoothed (see [`LAYERED_WATER`]); whether that
+/// changed, and its columns are to be read again.
+pub fn set_layered_water(on: bool) -> bool {
+    LAYERED_WATER.swap(on, std::sync::atomic::Ordering::Relaxed) != on
 }
 
 /// The streams' profiles of the map drawn (see [`set_streams`]).
@@ -510,6 +521,7 @@ impl Default for MapStyle {
             palette: 0,
             cut: None,
             objects: true,
+            layered: false,
         }
     }
 }
@@ -592,6 +604,9 @@ pub struct MapStyle {
     pub cut: Option<i32>,
     /// The objects of the layers drawn, seen from above.
     pub objects: bool,
+    /// The map is smoothed: water over the layers and slabs under its
+    /// waterline (see [`set_layered_water`]).
+    pub layered: bool,
 }
 
 /// How the contour lines are drawn: as WorldPainter's, a dark line every
@@ -1794,6 +1809,8 @@ pub struct MapCache {
     busy: bool,
     /// The height the grids and summaries were cut through at.
     cut: Option<i32>,
+    /// The water over the layers drawn ([`MapStyle::layered`]).
+    layered: bool,
     /// The tiles' columns at every height, while the map is cut: another
     /// height reads them rather than composing the tiles again. With when
     /// each was last used.
@@ -1830,6 +1847,7 @@ impl Default for MapCache {
             max_chunks: 1400,
             busy: false,
             cut: None,
+            layered: false,
             columns: HashMap::new(),
             columns_bytes: 0,
         }
@@ -1971,6 +1989,14 @@ impl MapCache {
         // The tiles a profile changed touches are made dirty by the Streams
         // settings.
         set_streams(&reg.streams);
+        // Smoothed or not: the water over the layers shown or not.
+        set_layered_water(style.layered);
+        if style.layered != self.layered {
+            self.layered = style.layered;
+            self.columns.clear();
+            self.columns_bytes = 0;
+            self.restale();
+        }
         // Cut through at another height: every column read again.
         if style.cut != self.cut {
             self.cut = style.cut;
@@ -2279,6 +2305,7 @@ pub fn render_region(
     chunks_x: i32,
     chunks_z: i32,
 ) -> ColorImage {
+    set_layered_water(style.layered);
     let colorizer = Colorizer::new(reg, style, sea).with_structures(&dim.structures).with_forest(&dim.forest);
     let first = ChunkKey {
         lod,
@@ -2616,6 +2643,47 @@ mod tests {
         let (inside, outside, hidden) = (reddish(&shown, -44, -44), reddish(&shown, 40, 40), reddish(&plain, -44, -44));
         assert!((16..=48).contains(&inside), "hatched: about half of the pixels, {inside} of 64");
         assert_eq!((outside, hidden), (0, 0), "nothing where they are not painted, nor while they are not");
+    }
+
+    /// Jack (1.5.0): water flooded over layered ground "doesn't show in
+    /// the 2D view". Flood fills the layers under its waterline (their
+    /// height rounds up to it) and the export waterlogs them; the map took
+    /// them for dry land. On a smoothed map it shows the water over them;
+    /// on another, whose export keeps them whole blocks, the ground.
+    #[test]
+    fn flooded_layers_show_on_the_map() {
+        let mut w = World::new(massif_core::world::WorldMeta::default());
+        let t = w.registry.terrain_by_name("Grass").unwrap();
+        for z in -1..1 {
+            for x in -1..1 {
+                w.dims[0].ground_mut().insert(TilePos::new(x, z), massif_core::tile::Tile::ground(23.0, t.0, massif_core::NO_FLUID));
+            }
+        }
+        let mut h = History::default();
+        h.begin("flood", 0);
+        {
+            let mut e = h.edit(&mut w, 0);
+            let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+            // A shallow pond of layers (19.6: five eighths of block 19)
+            // with a deeper middle at 17.
+            ops::set_height(&mut e, &hard(60.0), 0.0, 0.0, 19.6, Surface::Top);
+            ops::set_height(&mut e, &hard(20.0), 0.0, 0.0, 17.0, Surface::Top);
+            ops::flood_fill(&mut e, 0, 0, ops::Flood::Fill(20), usize::MAX).unwrap();
+        }
+        h.commit();
+        let dim = &w.dims[0];
+        assert_eq!(ops::water_at(dim, 40, 0), Some(20), "Flood filled the layers");
+        let stack = massif_core::TileStack::from_above(dim, TilePos::containing(40, 0), false).unwrap();
+        let mut sampler = ColumnSampler::default();
+        let cell = massif_core::coords::local_index(40, 0);
+        set_layered_water(true);
+        let smoothed = sampler.sample(&stack, cell).fluid;
+        set_layered_water(false);
+        let whole = sampler.sample(&stack, cell).fluid;
+        assert_eq!((smoothed, whole), (20, NO_FLUID));
+        let img = render_region(dim, &w.registry, 63.0, MapStyle { layered: true, ..MapStyle::default() }, 0, -128, -128, 2, 2);
+        set_layered_water(false);
+        save("map-flooded-layers.png", &img);
     }
 
     /// WorldPainter's Frost, Lava and annotations as the map shows them:

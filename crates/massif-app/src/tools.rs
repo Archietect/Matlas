@@ -2815,9 +2815,11 @@ fn pour_mode(doc: &Document, tools: &mut ToolState, x: i32, z: i32) -> Result<Fi
     }
 }
 
-/// The top of the ground at column `(x, z)`, as a block's y.
+/// The top of the ground at column `(x, z)` as water sees it, as a
+/// block's y: the whole block under its precise height, Flood filling the
+/// layers under its waterline ([`ops::wet_top`]).
 fn ground_top(doc: &Document, x: i32, z: i32) -> Option<i32> {
-    probe(doc, x, z).map(|p| block_top(p.height))
+    probe(doc, x, z).map(|p| ops::wet_top(p.height))
 }
 
 /// What a flood of `n` columns up to `level` (or a drain, `flood` false)

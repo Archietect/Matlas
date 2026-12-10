@@ -251,13 +251,13 @@ pub struct KeptDry {
 /// land. Water already over the ground stays (a lake's bed dug deeper).
 #[inline]
 pub fn keep_dry(fluid: &mut crate::plane::Plane<i16>, i: usize, was: f32, now: f32) -> KeptDry {
-    use crate::compose::block_top;
     use crate::tile::NO_FLUID;
     let water = fluid.get(i);
-    if water != NO_FLUID && water as i32 > block_top(was) {
+    // Water over the layers under its waterline is water (Flood's).
+    if crate::ops::under_water(was, water, true) {
         return KeptDry { dry: false, cleared: false };
     }
-    let cleared = water != NO_FLUID && water as i32 > block_top(now);
+    let cleared = crate::ops::under_water(now, water, true);
     if cleared {
         fluid.set(i, NO_FLUID);
     }
@@ -270,7 +270,6 @@ pub fn keep_dry(fluid: &mut crate::plane::Plane<i16>, i: usize, was: f32, now: f
 /// out of its bed. With [`keep_dry`], the rule of the sculpting tools.
 pub fn hold_banks(edit: &mut crate::history::Edit, banks: &[(i32, i32)]) {
     use crate::compose::block_top;
-    use crate::tile::NO_FLUID;
     if edit.level_index() != 0 {
         return;
     }
@@ -278,7 +277,7 @@ pub fn hold_banks(edit: &mut crate::history::Edit, banks: &[(i32, i32)]) {
         let t = edit.view(TilePos::containing(x, z))?;
         let j = local_index(x, z);
         let f = t.fluid.get(j);
-        (t.present(j) && f != NO_FLUID && f as i32 > block_top(t.top.get(j))).then_some(f)
+        (t.present(j) && crate::ops::under_water(t.top.get(j), f, true)).then_some(f)
     };
     let raised: Vec<(i32, i32, i16)> = banks
         .iter()

@@ -1733,6 +1733,13 @@ height comes back to Where I click until you pick one.
   67,108,864 columns. Nothing was flooded.**). Stopped halfway, the water
   would stand cut off where it stopped, a wall of water over the land and
   the sea beyond it.
+- On layered ground (a map smoothed with layers or slabs, such as one
+  imported from WorldPainter with Conquest's layers), the water reaches the
+  shallowest step under its waterline: a column whose top block lies under
+  the water, though its height rounds up to it (19.6 under water at 20),
+  is flooded, and its piece is waterlogged on export. The 2D map shows the
+  water over it, the 3D views draw it, and the sculpting brushes and water
+  tools keep it under the water.
 
 **Water brush.** It lays water under the brush at the water height chosen;
 the right button takes water off.
