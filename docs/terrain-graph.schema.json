@@ -17509,7 +17509,7 @@
     },
     "points.forest": {
       "additionalProperties": false,
-      "description": "Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
+      "description": "Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Apply keeps a trunk only on the ground Grows on allows, read from the block at the top of the ground it writes (Only these blocks: Soil blocks, every soil at first; never on Never on), with Soil around that share of the ground within its crown's reach allowed too. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
       "properties": {
         "bypass": {
           "description": "Left out of the graph: what it feeds takes its first input instead.",
@@ -17826,6 +17826,28 @@
               ],
               "x-unit": "ratio"
             },
+            "grows_on": {
+              "default": "soil",
+              "description": "The ground trees stand on, read at Apply from the block at the top of the ground where each trunk stands: only the soil blocks listed, or any ground. Forests of graphs saved before it grow on any ground.",
+              "enum": [
+                "soil",
+                "any"
+              ],
+              "title": "Grows on",
+              "x-options": [
+                {
+                  "help": "Trees grow only on the blocks listed in Soil blocks (grass, dirt, podzol, moss, mud… by default), never on rock or sand.",
+                  "label": "Only these blocks",
+                  "value": "soil"
+                },
+                {
+                  "help": "Trees grow on any ground, rock included, but the blocks in Never on.",
+                  "label": "Any ground",
+                  "value": "any"
+                }
+              ],
+              "x-section": "main"
+            },
             "high": {
               "default": 320.0,
               "description": "No tree stands higher than this height, in blocks: the tree line. Usually -64 to 320.",
@@ -17987,6 +18009,48 @@
                 90.0
               ],
               "x-unit": "degrees"
+            },
+            "soil": {
+              "default": "#soil",
+              "description": "The blocks trees grow on with Only these blocks, by their ids (podzol, minecraft:moss_block, conquest:forest_floor), separated by commas; #soil stands for every soil: grass blocks (snowy too), dirt, coarse and rooted dirt, podzol, mycelium, moss, mud, and the mods' grounds by their names.",
+              "title": "Soil blocks",
+              "type": "string",
+              "x-section": "main"
+            },
+            "soil_around": {
+              "default": 0.5,
+              "description": "How much of the ground around a trunk, within Soil radius, must be blocks it grows on: a lone patch of dirt in the rock grows no tree. 0: the trunk's block alone.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Soil around",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "soil_exclude": {
+              "default": "",
+              "description": "Blocks no tree grows on, whatever Grows on says, by their ids, separated by commas.",
+              "title": "Never on",
+              "type": "string",
+              "x-section": "main"
+            },
+            "soil_radius": {
+              "default": 0.0,
+              "description": "How far around the trunk Soil around looks, in blocks; 0: as far as the tree's crown reaches.",
+              "maximum": 32.0,
+              "minimum": 0.0,
+              "title": "Soil radius",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                32.0
+              ],
+              "x-unit": "blocks"
             },
             "spacing": {
               "default": 8.0,
@@ -22070,8 +22134,8 @@
       "type": "object"
     },
     "version": {
-      "description": "The version of the format: 4 (2 and 3 are read and upgraded).",
-      "maximum": 4,
+      "description": "The version of the format: 5 (2 to 4 are read and upgraded).",
+      "maximum": 5,
       "minimum": 2,
       "type": "integer"
     }

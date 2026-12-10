@@ -36,8 +36,9 @@ use std::collections::BTreeMap;
 pub const FORMAT: &str = "massif.terrain-graph";
 /// The version of the format this crate writes. 4: a Forest's species
 /// without choices grow as their species says, at the game's sizes in a new
-/// map; those of before are written `oak@grand`.
-pub const VERSION: u32 = 4;
+/// map; those of before are written `oak@grand`. 5: a new Forest grows
+/// on soil only; those of before grow on any ground (`grows_on: "any"`).
+pub const VERSION: u32 = 5;
 
 fn format_name() -> String {
     FORMAT.to_owned()
@@ -317,6 +318,14 @@ fn grand_forests(nodes: &mut BTreeMap<String, Node>) {
     }
 }
 
+/// The Forests of a graph of before version 5 keep growing on any ground,
+/// as they did then.
+fn any_ground_forests(nodes: &mut BTreeMap<String, Node>) {
+    for n in nodes.values_mut().filter(|n| n.kind == "points.forest" || n.kind.starts_with("points.forest@")) {
+        n.params.entry("grows_on".to_owned()).or_insert_with(|| "any".into());
+    }
+}
+
 pub fn is_component_type(kind: &str) -> bool {
     kind.starts_with("project:") || kind.starts_with("massif:")
 }
@@ -398,6 +407,10 @@ impl Graph {
             for c in self.components.values_mut() {
                 grand_forests(&mut c.nodes);
             }
+        }
+        any_ground_forests(&mut self.nodes);
+        for c in self.components.values_mut() {
+            any_ground_forests(&mut c.nodes);
         }
         if self.version >= 3 {
             self.version = VERSION;

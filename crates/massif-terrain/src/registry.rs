@@ -370,6 +370,8 @@ pub enum Picker {
     /// The ground covers Populate lays and the plant presets, by their
     /// names.
     Plants,
+    /// Blocks, by their ids, separated by commas.
+    Blocks,
 }
 
 impl ParamSpec {

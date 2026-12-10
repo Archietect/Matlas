@@ -9543,6 +9543,95 @@ mod gradient_shots {
         }
     }
 
+    /// A forested map's edge seen from beside it and from under it
+    /// (MASSIF_SNAPSHOT_DIR, MASSIF_SEE_EDGE and Minecraft): where the
+    /// trunks stand against the ground, and the map's cut side.
+    #[test]
+    fn forest_edge_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from).filter(|_| std::env::var_os("MASSIF_SEE_EDGE").is_some()) else {
+            return;
+        };
+        let Some((vanilla, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Hills, seed: 5, ..GenParams::default() });
+        let reg = &mut world.registry;
+        let first = reg.objects.len() as u32;
+        for (k, key) in ["oak", "cherry", "spruce"].iter().enumerate() {
+            let sp = massif_core::species::find(&[], key).unwrap();
+            reg.objects.push(sp.grow(&massif_core::species::Origin { species: sp.id.clone(), variant: 0, scale: 1.0, shrink: 1.0, seed: k as u64 + 1 }));
+        }
+        let layer = massif_core::objects::ObjectLayerDef::new("Edge wood", &[first, first + 1, first + 2], reg);
+        let layer = reg.add_object_layer(layer);
+        let (ox, oz) = world.dims[0].ground().positions().map(|p| p.origin()).min().unwrap();
+        let trees = (0..28).flat_map(|j| (0..28).map(move |i| (i, j))).map(|(i, j)| massif_core::forest::Tree { x: ox + 1 + i * 9, z: oz + 1 + j * 9, object: first + ((i + j) % 3) as u32, layer, turn: (i % 4) as u8, mirror: false });
+        world.dims[0].forest = std::sync::Arc::new(massif_core::forest::Forest::new(trees.collect::<Vec<_>>()));
+        massif_assets::apply_colors(&mut world.registry, &vanilla);
+        let (x, z) = (ox as f64, oz as f64 + 128.0);
+        let h = ops::height_at(&world.dims[0], 0, ox + 2, oz + 128, Surface::Top).unwrap_or(70.0) as f64;
+        // Yaw −90°: the eye west of the map, looking east at its west edge.
+        for (k, (pitch, lift, distance)) in [(0.15f32, 0.0, 60.0f32), (-0.35, -12.0, 40.0), (-0.05, -4.0, 25.0)].into_iter().enumerate() {
+            let camera = Camera { target: [x + 4.0, h + lift, z], yaw: -std::f32::consts::FRAC_PI_2, pitch, distance };
+            game_look(&device, &queue, &world, &vanilla, camera, [1200, 700]).save(dir.join(format!("edge-{k}.png"))).unwrap();
+        }
+    }
+
+    /// Every species a Forest can grow (MASSIF_SNAPSHOT_DIR,
+    /// MASSIF_TREE_GALLERY and Minecraft), one picture each on flat grass:
+    /// the generator's at Game and at Grand scale, the tree pack's as the
+    /// pack has them, written `gallery-<id>-<scale>.png`, with
+    /// `gallery.txt` listing them in order with their names.
+    #[test]
+    fn tree_gallery_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from).filter(|_| std::env::var_os("MASSIF_TREE_GALLERY").is_some()) else {
+            return;
+        };
+        let Some((vanilla, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut list = String::new();
+        for s in massif_core::species::builtin() {
+            let scales: &[&str] = if s.is_grown() { &["game", "grand"] } else { &["pack"] };
+            for &scale in scales {
+                let key = if scale == "pack" { s.id.clone() } else { format!("{}@{scale}", s.id) };
+                let sp = massif_core::species::find(&[], &key).unwrap();
+                let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, seed: 3, ..GenParams::default() });
+                let reg = &mut world.registry;
+                let first = reg.objects.len() as u32;
+                let def = sp.grow(&massif_core::species::Origin { species: sp.id.clone(), variant: 0, scale: 1.0, shrink: 1.0, seed: 7 });
+                let (tall, reach) = (def.size[1] as f32, def.reach() as f32);
+                reg.objects.push(def);
+                let layer = massif_core::objects::ObjectLayerDef::new(&sp.name, &[first], reg);
+                let layer = reg.add_object_layer(layer);
+                world.dims[0].forest = std::sync::Arc::new(massif_core::forest::Forest::new([massif_core::forest::Tree { x: 0, z: 0, object: first, layer, turn: 0, mirror: false }]));
+                massif_assets::apply_colors(&mut world.registry, &vanilla);
+                let h = ops::height_at(&world.dims[0], 0, 0, 0, Surface::Top).unwrap_or(70.0) as f64;
+                let distance = (tall * 1.35).max(reach * 3.2).max(14.0);
+                let camera = Camera { target: [0.5, h + tall as f64 * 0.45, 0.5], yaw: 0.6, pitch: 0.18, distance };
+                let file = format!("gallery-{}-{scale}.png", sp.id);
+                game_look(&device, &queue, &world, &vanilla, camera, [480, 480]).save(dir.join(&file)).unwrap();
+                list.push_str(&format!("{file}\t{} ({scale}, {} blocks high)\n", sp.name, tall as i32));
+            }
+        }
+        std::fs::write(dir.join("gallery.txt"), list).unwrap();
+    }
+
     /// Smooth terrain over Conquest Reforged's ground, on a slope
     /// (MASSIF_SNAPSHOT_DIR, Minecraft and MASSIF_CONQUEST_JAR): the game's
     /// grass with meadow grass growing on half of it, the game's stone

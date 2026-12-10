@@ -442,6 +442,24 @@ grows them as blocks.
   ranges are blurred by a few degrees so that woods mingle where they
   meet. Each tree's size varies by up to **Size variation**, and it is
   turned at random.
+- **Ground.** **Grows on** says what ground trees stand on: **Only
+  these blocks** (the default of a new Forest) or **Any ground**. The
+  blocks are listed in **Soil blocks** by their ids, `podzol` for the
+  game's, `conquest:forest_floor` for a mod's (in MassifScript
+  `soil: "#soil, sand"`), `#soil` standing for every soil: grass blocks
+  (snowy too), dirt, coarse and rooted dirt, podzol, mycelium, moss,
+  mud, and the mods' grounds by their names. **Never on**
+  (`soil_exclude`) lists blocks no tree stands on whatever Grows on
+  says. **Soil around** (`soil_around`, 0.5 at first) is how much of
+  the ground around a trunk must be blocks it grows on, within **Soil
+  radius** (`soil_radius`, 0: as far as the tree's crown reaches): a
+  lone patch of dirt in the rock grows no tree, the edge of a meadow
+  against a cliff grows few. Apply reads the block at the top of the
+  ground as it writes it (the terrains, the palette's blocks of a
+  SatMap), under each trunk and around it; the viewer shows the trees
+  that the map's ground as it is lets stand (as applied, after an
+  Apply). Forests of graphs saved before (format version 4 and older)
+  grow on any ground, as they did.
 - **Outputs.** **Trees** are the trunks (points: the species' name as
   their kind, their size as their scale, their turn, and the
   temperature and humidity where they stand); **Coverage** is 1

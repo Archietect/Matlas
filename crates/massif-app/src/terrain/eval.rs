@@ -751,7 +751,24 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
     if let Some(g) = geo
         && look.is_none_or(|l| !l.three_d)
     {
-        let shown = engine.geometry(c, g, cancel).map_err(|e| e.to_string())?;
+        let mut shown = engine.geometry(c, g, cancel).map_err(|e| e.to_string())?;
+        // A Forest's trees where its Grows on lets them stand, on the map's
+        // ground as it is, as Apply keeps them on the ground it writes.
+        let node = &c.nodes[massif_terrain::engine::resolve(c, g).0];
+        if node.spec.id == "points.forest"
+            && let massif_terrain::kernel::Geo::Points(p) = &*shown
+        {
+            let rule = massif_terrain::forest::grows_on(&node.params);
+            if !rule.is_any() {
+                let mut crowns = [4.0f32; massif_terrain::forest::SPECIES];
+                for s in massif_terrain::forest::species_of(&node.params, |k| req.env.species(k)) {
+                    crowns[s.slot] = s.crown();
+                }
+                let mut kept = p.clone();
+                kept.items.retain(|q| rule.keeps(q.pos[0].floor() as i32, q.pos[2].floor() as i32, crowns[massif_terrain::forest::slot_of(q)] * q.scale, |x, z| req.env.ground_block(x, z)));
+                shown = Arc::new(massif_terrain::kernel::Geo::Points(kept));
+            }
+        }
         let win = look.map_or([0.0, 0.0, 1.0, 1.0], |l| l.window);
         draw_geometry(&mut rgba, size, &shown, c, win, super::sockets::color(shown_kind).to_array());
     }

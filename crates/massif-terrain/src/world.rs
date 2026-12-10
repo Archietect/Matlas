@@ -230,6 +230,14 @@ pub struct MapEnv {
     area: Option<Arc<massif_core::areas::Weights>>,
     /// The map's own species of trees.
     species: Vec<massif_core::species::Species>,
+    /// Each terrain's top stratum and its block under water, and the
+    /// blocks' states by id: the blocks at the top of the ground.
+    tops: Arc<(Vec<(Option<massif_core::registry::Stratum>, Option<u16>)>, Vec<String>)>,
+    /// The world's seed, which mixes of blocks are drawn from.
+    seed: u64,
+    /// The blocks at the top of the ground of the tiles asked, by block id
+    /// (`u32::MAX`: none).
+    ground_tops: std::sync::Mutex<HashMap<TilePos, Option<Arc<Vec<u32>>>>>,
 }
 
 /// The number [`MapLayer::Painted`] gives cover `n`, and object layer `n`.
@@ -241,7 +249,14 @@ impl MapEnv {
     /// it), files read from beside the world, in `folder`. Copies the
     /// dimension: an app keeping one open passes a snapshot to [`MapEnv::of`].
     pub fn new(world: &World, dim: usize, revision: u64, folder: impl Into<PathBuf>) -> Self {
-        Self::of(world.dims[dim].clone(), &world.registry, revision, folder)
+        Self::of(world.dims[dim].clone(), &world.registry, revision, folder).seeded(world.meta.seed)
+    }
+
+    /// The same in a world of seed `seed` (the blocks of the terrains'
+    /// mixes each column has).
+    pub fn seeded(mut self, seed: i64) -> Self {
+        self.seed = seed as u64;
+        self
     }
 
     /// The map of `dim` (a snapshot: `Dimension::snapshot`), its terrains
@@ -279,7 +294,9 @@ impl MapEnv {
         for (k, o) in registry.object_layers.iter().enumerate().filter(|(_, o)| !o.removed) {
             painted.insert(o.name.to_ascii_lowercase(), PAINTED_OBJECTS | (k as u32 + 1));
         }
-        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder), painted, area: None, species: registry.species.clone() }
+        let tops = registry.terrains.iter().map(|t| (t.strata.first().filter(|s| !s.blocks.is_empty()).cloned(), t.submerged_top.map(|b| b.0))).collect();
+        let states = registry.blocks.iter().map(|b| b.state.clone()).collect();
+        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder), painted, area: None, species: registry.species.clone(), tops: Arc::new((tops, states)), seed: 0, ground_tops: Default::default() }
     }
 
     /// The map as a graph area reads it: under the area, the ground it
@@ -380,6 +397,41 @@ impl Env for MapEnv {
 
     fn painted_id(&self, name: &str) -> Option<u32> {
         self.painted.get(&name.trim().to_ascii_lowercase()).copied()
+    }
+
+    fn ground_block(&self, x: i32, z: i32) -> Option<String> {
+        let dim = self.dim.as_ref()?;
+        let pos = TilePos::new(x.div_euclid(TILE_SIZE), z.div_euclid(TILE_SIZE));
+        let (tops, states) = &*self.tops;
+        // Each tile's top blocks worked out once, the first time asked.
+        let tile = {
+            let mut cache = self.ground_tops.lock().unwrap_or_else(|e| e.into_inner());
+            cache
+                .entry(pos)
+                .or_insert_with(|| {
+                    let stack = TileStack::new_with(dim, pos, |_, level| v1::reads_level(level, &self.own))?;
+                    let (ox, oz) = pos.origin();
+                    let (mut spans, mut fluids) = (Vec::new(), Vec::new());
+                    let n = TILE_SIZE as usize;
+                    Some(Arc::new(
+                        (0..n * n)
+                            .map(|cell| {
+                                let (x, z) = (ox + (cell % n) as i32, oz + (cell / n) as i32);
+                                stack.spans(massif_core::coords::local_index(x, z), &mut spans);
+                                let Some(top) = spans.last().copied() else { return u32::MAX };
+                                stack.fluids(massif_core::coords::local_index(x, z), &spans, &mut fluids);
+                                let Some((stratum, wet)) = tops.get(top.terrain.index()) else { return u32::MAX };
+                                match wet.filter(|_| fluids.iter().any(|f| f.0 == top.y1)) {
+                                    Some(b) => b as u32,
+                                    None => stratum.as_ref().map_or(u32::MAX, |s| massif_core::compose::stratum_block(s, x, top.y1 - 1, z, self.seed).0 as u32),
+                                }
+                            })
+                            .collect::<Vec<u32>>(),
+                    ))
+                })
+                .clone()?
+        };
+        states.get(tile[massif_core::coords::local_index(x, z)] as usize).cloned()
     }
 }
 

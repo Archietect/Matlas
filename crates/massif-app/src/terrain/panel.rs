@@ -858,7 +858,7 @@ impl TerrainPanel {
             let recent = self.env_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250));
             if !(same_map && recent) {
                 self.env = if has_map {
-                    let env = massif_terrain::world::MapEnv::of(doc.world.dims[doc.dim].snapshot(), &doc.world.registry, self.map_revision, folder);
+                    let env = massif_terrain::world::MapEnv::of(doc.world.dims[doc.dim].snapshot(), &doc.world.registry, self.map_revision, folder).seeded(doc.world.meta.seed);
                     match (&area, self.graph_area.and_then(|id| super::apply::area_weights(doc, id))) {
                         (Some(a), Some(w)) => Arc::new(env.in_area(a, Arc::new(w))),
                         _ => Arc::new(env),

@@ -214,7 +214,7 @@ pub fn schema() -> Value {
         "additionalProperties": false,
         "properties": {
             "format": { "const": FORMAT },
-            "version": { "type": "integer", "minimum": 2, "maximum": VERSION, "description": "The version of the format: 4 (2 and 3 are read and upgraded)." },
+            "version": { "type": "integer", "minimum": 2, "maximum": VERSION, "description": "The version of the format: 5 (2 to 4 are read and upgraded)." },
             "terrain": {
                 "type": "object",
                 "additionalProperties": false,

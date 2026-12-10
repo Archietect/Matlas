@@ -74,6 +74,7 @@ pub mod rules;
 pub mod selection;
 pub mod block_families;
 pub mod shapes;
+pub mod soil;
 pub mod species;
 pub mod streams;
 pub mod surface_layers;

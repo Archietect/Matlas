@@ -741,7 +741,7 @@ impl Applying {
     /// their trunks, replacing the trees the graph stood before over the
     /// part of the map written. Gives how many.
     fn write_forest(&mut self, doc: &mut Document) -> usize {
-        let points = self.trees.take();
+        let points = self.trees.take().map(|p| on_its_ground(&self.compiled, p, &doc.world, doc.dim));
         let made = points.as_ref().map(|p| forest_trees(&self.compiled, p, &doc.world.registry, doc.world.meta.seed as u64));
         let mut forest = (*doc.dimension().forest).clone();
         // The graph's trees over the part written go.
@@ -775,6 +775,28 @@ impl Applying {
         }
         count
     }
+}
+
+/// The trees of `points` (the Forest feeding the Map Output's) that may
+/// stand where they are, by the Forest's Grows on: the block at the top of
+/// the ground of dimension `dim` of `world`, as written, under their
+/// trunks and around them.
+pub fn on_its_ground(c: &Compiled, mut points: Points, world: &massif_core::world::World, dim: usize) -> Points {
+    let Some(node) = c.output("forest").map(|o| massif_terrain::engine::resolve(c, o).0).map(|n| &c.nodes[n]).filter(|n| n.spec.id == "points.forest") else { return points };
+    let rule = massif_terrain::forest::grows_on(&node.params);
+    if rule.is_any() {
+        return points;
+    }
+    let mut crowns = [4.0f32; massif_terrain::forest::SPECIES];
+    for s in massif_terrain::forest::species_of(&node.params, |k| massif_core::species::find(&world.registry.species, k)) {
+        crowns[s.slot] = s.crown();
+    }
+    let mut tops = massif_core::soil::Tops::new(&world.dims[dim], &world.registry, world.meta.seed);
+    points.items.retain(|p| {
+        let (x, z) = (p.pos[0].floor() as i32, p.pos[2].floor() as i32);
+        rule.keeps(x, z, crowns[massif_terrain::forest::slot_of(p)] * p.scale, |x, z| tops.at(x, z))
+    });
+    points
 }
 
 /// A forest's floor: its trunks, the floor, the covers and the sub-canopy

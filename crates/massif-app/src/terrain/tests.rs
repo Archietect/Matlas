@@ -4446,6 +4446,65 @@ fn apply_stands_a_forest() {
     assert_eq!(back.dims[0].forest, doc.dimension().forest);
 }
 
+/// A Forest grows on soil only by default: over a checkerboard of grass
+/// and stone its trunks stand on the grass, with Any ground on both; over
+/// a grass island in the rock they stand inside the island, never on a
+/// lone grass block in the rock (Soil around), and a graph saved before
+/// Grows on keeps growing on any ground.
+#[test]
+fn a_forest_grows_on_soil() {
+    use massif_core::coords::local_index;
+    let world = |grass: &dyn Fn(i32, i32) -> bool| {
+        let mut w = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Flat, ..Default::default() });
+        let (g, stone) = (w.registry.terrain_by_name("Grass").unwrap().0, w.registry.terrain_by_name("Stone").unwrap().0);
+        let ground = w.dims[0].ground_mut();
+        for pos in ground.positions().collect::<Vec<_>>() {
+            let tile = ground.tile_mut(pos).unwrap();
+            let (ox, oz) = pos.origin();
+            for z in oz..oz + 128 {
+                for x in ox..ox + 128 {
+                    tile.terrain.set(local_index(x, z), if grass(x, z) { g } else { stone });
+                }
+            }
+        }
+        crate::doc::Document::new(w, None, 1)
+    };
+    let terrain = |doc: &crate::doc::Document, x: i32, z: i32| doc.world.registry.terrain(massif_core::TerrainId(doc.dimension().ground().view(massif_core::TilePos::containing(x, z)).unwrap().terrain.get(local_index(x, z)))).name.clone();
+    let graph = |extra: &str| Graph::from_json(&FOREST_GRAPH.replace(r#""variants": 8"#, &format!(r#""variants": 8{extra}"#))).unwrap();
+    // The checkerboard, of squares of 32 blocks.
+    let board = |x: i32, z: i32| (x.div_euclid(32) + z.div_euclid(32)) % 2 == 0;
+    let mut doc = world(&board);
+    apply_to(&mut doc, &graph(r#", "soil_around": 0"#), None);
+    let on: Vec<String> = doc.dimension().forest.trees().map(|t| terrain(&doc, t.x, t.z)).collect();
+    eprintln!("checkerboard, soil only: {} trees", on.len());
+    assert!(on.len() > 200 && on.iter().all(|t| t == "Grass"), "{} trees, {} off the grass", on.len(), on.iter().filter(|t| *t != "Grass").count());
+    let mut any = world(&board);
+    apply_to(&mut any, &graph(r#", "grows_on": "any""#), None);
+    let stone = any.dimension().forest.trees().filter(|t| terrain(&any, t.x, t.z) == "Stone").count();
+    assert!(stone * 3 > any.dimension().forest.len(), "any ground: {stone} of {} on stone", any.dimension().forest.len());
+    // The island of radius 80 in the middle, and lone grass blocks every
+    // 12 blocks in the rock.
+    let (cx, cz) = {
+        let d = world(&board);
+        let (ox, oz) = d.dimension().ground().positions().map(|p| p.origin()).min().unwrap();
+        (ox + 256, oz + 256)
+    };
+    let island = move |x: i32, z: i32| (x - cx).pow(2) + (z - cz).pow(2) <= 80 * 80 || (x.rem_euclid(12) == 0 && z.rem_euclid(12) == 0);
+    let mut doc = world(&island);
+    apply_to(&mut doc, &graph(""), None);
+    let far = doc.dimension().forest.trees().map(|t| (((t.x - cx).pow(2) + (t.z - cz).pow(2)) as f32).sqrt()).fold(0.0f32, f32::max);
+    eprintln!("island: {} trees, the farthest {far:.0} blocks from its middle", doc.dimension().forest.len());
+    assert!(doc.dimension().forest.len() > 60 && far <= 80.0, "{} trees, one {far} blocks out", doc.dimension().forest.len());
+    // Saved before Grows on: version 4, any ground.
+    let mut old = world(&island);
+    let mut g4 = graph("");
+    g4.version = 4;
+    let g4 = Graph::from_json(&g4.to_json()).unwrap();
+    apply_to(&mut old, &g4, None);
+    let out = old.dimension().forest.trees().filter(|t| ((t.x - cx).pow(2) + (t.z - cz).pow(2)) > 90 * 90).count();
+    assert!(out > 100, "a graph of before grows on the rock too: {out}");
+}
+
 /// A Forest's species are the map's: one made in Grow trees and a tree
 /// pack's, grown as every other tool grows them, and grown again when the
 /// species is saved.

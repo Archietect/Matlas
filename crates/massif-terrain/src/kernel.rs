@@ -445,6 +445,15 @@ pub trait Env: Send + Sync {
     fn species(&self, key: &str) -> Option<massif_core::species::Species> {
         massif_core::species::find(&[], key)
     }
+
+    /// The block at the top of the map's ground at column `(x, z)` (in
+    /// blocks of the world), as the export lays it; None where there is no
+    /// map. The Generator Viewer shows a Forest's trees where its Grows on
+    /// lets them stand on the map as it is.
+    fn ground_block(&self, x: i32, z: i32) -> Option<String> {
+        let _ = (x, z);
+        None
+    }
 }
 
 /// No map, no files.

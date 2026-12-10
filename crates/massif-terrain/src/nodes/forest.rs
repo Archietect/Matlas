@@ -15,7 +15,7 @@
 use super::climate::TABLE as BIOMES;
 use crate::kernel::{Ctx, Geo, Grid};
 use crate::noise::hash2;
-use crate::registry::{Family, Kernel, NodeSpec, ParamSpec, Picker, PortKind, PortSpec, Section, Unit};
+use crate::registry::{Choice, Family, Kernel, NodeSpec, ParamSpec, Picker, PortKind, PortSpec, Section, Unit};
 use massif_core::geometry::{Attrs, Point, Points};
 use massif_core::species::Recipe;
 use massif_core::treegen::TreeParams;
@@ -64,7 +64,12 @@ const F3: [ParamSpec; 3] = floor!("3", "Flowers", 0.3, 0.35);
 /// The floor's plants a Forest has room for.
 pub const FLOOR: usize = 3;
 
-const PARAMS: [ParamSpec; 50] = {
+const GROUNDS: &[Choice] = &[
+    Choice { value: "soil", label: "Only these blocks", help: "Trees grow only on the blocks listed in Soil blocks (grass, dirt, podzol, moss, mud… by default), never on rock or sand." },
+    Choice { value: "any", label: "Any ground", help: "Trees grow on any ground, rock included, but the blocks in Never on." },
+];
+
+const PARAMS: [ParamSpec; 55] = {
     let head = [
         ParamSpec::float("spacing", "Spacing", Unit::Blocks, 8.0, 2.0, 512.0, "The least distance between two trunks, in blocks: a dense forest at 6, open woodland at 16.").soft(3.0, 48.0),
         ParamSpec::float("slope", "Max slope", Unit::Degrees, 38.0, 0.0, 90.0, "No tree stands on ground steeper than this."),
@@ -74,7 +79,7 @@ const PARAMS: [ParamSpec; 50] = {
         ParamSpec::int("variants", "Variants", 12, 8, 16, "How many trees Apply grows for each species, each turned and mirrored four ways as it stands.").section(Section::Detail),
         ParamSpec::seed(),
     ];
-    let mut out = [head[0]; 50];
+    let mut out = [head[0]; 55];
     let mut k = 0;
     while k < 7 {
         out[k] = head[k];
@@ -102,15 +107,26 @@ const PARAMS: [ParamSpec; 50] = {
         }
         f += 1;
     }
+    out[50] = ParamSpec::choice("grows_on", "Grows on", GROUNDS, "soil", "The ground trees stand on, read at Apply from the block at the top of the ground where each trunk stands: only the soil blocks listed, or any ground. Forests of graphs saved before it grow on any ground.");
+    out[51] = ParamSpec::text("soil", "Soil blocks", massif_core::soil::SOIL, "The blocks trees grow on with Only these blocks, by their ids (podzol, minecraft:moss_block, conquest:forest_floor), separated by commas; #soil stands for every soil: grass blocks (snowy too), dirt, coarse and rooted dirt, podzol, mycelium, moss, mud, and the mods' grounds by their names.").picked(Picker::Blocks);
+    out[52] = ParamSpec::text("soil_exclude", "Never on", "", "Blocks no tree grows on, whatever Grows on says, by their ids, separated by commas.").picked(Picker::Blocks);
+    out[53] = ParamSpec::float("soil_around", "Soil around", Unit::Ratio, 0.5, 0.0, 1.0, "How much of the ground around a trunk, within Soil radius, must be blocks it grows on: a lone patch of dirt in the rock grows no tree. 0: the trunk's block alone.");
+    out[54] = ParamSpec::float("soil_radius", "Soil radius", Unit::Blocks, 0.0, 0.0, 32.0, "How far around the trunk Soil around looks, in blocks; 0: as far as the tree's crown reaches.").section(Section::Detail);
     out
 };
+
+/// The ground a Forest's trees grow on, as its settings say.
+pub fn grows_on(params: &crate::params::Params) -> massif_core::soil::GrowsOn {
+    use massif_core::soil::{GrowsOn, parse_list};
+    GrowsOn { limited: params.choice("grows_on") != "any", only: parse_list(params.text("soil")), exclude: parse_list(params.text("soil_exclude")), around: params.f("soil_around").clamp(0.0, 1.0), radius: params.f("soil_radius").max(0.0) }
+}
 
 pub static FOREST: NodeSpec = NodeSpec {
     id: "points.forest",
     label: "Forest",
     family: Family::Geometry,
     summary: "Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks.",
-    help: "Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
+    help: "Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Apply keeps a trunk only on the ground Grows on allows, read from the block at the top of the ground it writes (Only these blocks: Soil blocks, every soil at first; never on Never on), with Soil around that share of the ground within its crown's reach allowed too. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
     keywords: &["forest", "trees", "woods", "vegetation", "scatter", "poisson", "species", "plants", "jungle", "taiga"],
     inputs: &[
         PortSpec::new("density", "Density", PortKind::Mask, "How densely trees grow, from 0 to 1 (Biomes' Trees).").or("1 everywhere"),
