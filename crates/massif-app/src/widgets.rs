@@ -1034,7 +1034,7 @@ impl Combo {
 /// The rows of a select's menu: flat until pointed at, then a faint neutral
 /// fill, the chosen one a little stronger, their corners nested in the
 /// menu's at its margin.
-fn menu_rows(style: &mut egui::Style) {
+pub(crate) fn menu_rows(style: &mut egui::Style) {
     let radius = CornerRadius::same(theme::nested(theme::POPUP_RADIUS, style.spacing.menu_margin.leftf()));
     let ink = style.visuals.widgets.noninteractive.fg_stroke.color;
     let high = style.visuals.selection.stroke.width > 1.5;
@@ -1178,7 +1178,7 @@ pub fn drag_enabled(ui: &mut Ui, enabled: bool, d: egui::DragValue<'_>) -> Respo
 }
 
 /// The nearest value a number may be, and why.
-type Snap<'a> = (fn(i32) -> i32, &'a str);
+pub type Snap<'a> = (fn(i32) -> i32, &'a str);
 
 /// How long what a number became is shown under it.
 const NOTE_SECS: f64 = 2.6;
@@ -1197,9 +1197,16 @@ fn number(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i64, range: RangeIn
 
 /// A whole number typed as written (see [`number`]) in `rect`, frameless,
 /// in `font`: the fields written inline in a sentence (the home screen's).
-/// What is typed is under `id` while it is typed (see [`number_typed`]).
+/// What is typed is kept under `id` while it is typed.
 #[allow(clippy::too_many_arguments)]
 pub fn number_in(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i64, range: RangeInclusive<i64>, speed: f64, snap: Option<Snap>, align: Align2, font: FontId) -> bool {
+    number_in_ink(ui, rect, id, value, range, speed, snap, align, font, None)
+}
+
+/// [`number_in`], its number written in `ink` when not typed in (the
+/// theme's when `None`; a transparent ink leaves it to the caller).
+#[allow(clippy::too_many_arguments)]
+pub fn number_in_ink(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i64, range: RangeInclusive<i64>, speed: f64, snap: Option<Snap>, align: Align2, font: FontId, ink: Option<Color32>) -> bool {
     let pal = Palette::of(ui);
     let edit_id = id.with("edit");
     let mut changed = false;
@@ -1293,7 +1300,7 @@ pub fn number_in(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i64, range: 
         }
         response.widget_info(|| egui::WidgetInfo::drag_value(ui.is_enabled(), *value as f64));
         if ui.is_rect_visible(rect) {
-            ui.painter().text(align.pos_in_rect(&rect), align, value.to_string(), font, if ui.is_enabled() { pal.text } else { pal.weak });
+            ui.painter().text(align.pos_in_rect(&rect), align, value.to_string(), font, ink.unwrap_or(if ui.is_enabled() { pal.text } else { pal.weak }));
         }
     }
     // What a number typed became, a moment, under it.
@@ -1322,11 +1329,6 @@ pub fn number_in(ui: &mut Ui, rect: Rect, id: egui::Id, value: &mut i64, range: 
         }
     }
     changed
-}
-
-/// What is being typed in the number field `id` of [`number_in`], if it is.
-pub fn number_typed(ui: &Ui, id: egui::Id) -> Option<String> {
-    ui.data(|d| d.get_temp::<String>(id))
 }
 
 /// A whole number as people write it: `1024`, `1 024`, `1,024`, `-64`,

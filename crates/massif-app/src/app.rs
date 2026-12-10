@@ -1785,12 +1785,11 @@ impl MassifApp {
         self.prefs_home_background(ui, ctx);
     }
 
-    /// The home screen's background: its style, a live picture of it, and
-    /// that style's few settings — none to touch for it to look right.
+    /// The home screen's background: its style, and a live picture of it;
+    /// for a plain colour, the colours to pick from in the picture's place.
     fn prefs_home_background(&mut self, ui: &mut Ui, ctx: &egui::Context) {
-        use crate::backdrop::{Direction, FPS, Motion, PrismPalette, RidgesPalette, Shape, Style, WavesPalette};
+        use crate::backdrop::{Style, Swatch};
         let pal = Palette::of(ui);
-        let page = crate::home::backdrop_fill(&pal);
         let reduced = theme::reduce_motion(ctx);
         crate::widgets::well(ui, |ui| {
             crate::widgets::row(ui, tr!("Style"), |ui| {
@@ -1801,159 +1800,56 @@ impl MassifApp {
                     crate::sounds::play(Cue::Select);
                 }
             });
-            // The picture, alive while the background would move.
+            let style = self.settings.backdrop.style;
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 172.0), Sense::hover());
             ui.painter().hline(rect.x_range().expand(12.0), rect.top(), Stroke::new(1.0, pal.border));
             let picture = rect.shrink2(vec2(0.0, 10.0));
-            let moving = self.settings.animate_backdrop && !reduced;
-            let speed = match self.settings.backdrop.style {
-                Style::Pond | Style::Ridges => 1.0,
-                Style::Waves => self.settings.backdrop.waves.speed,
-                Style::Pixel => self.settings.backdrop.pixel.speed,
-                Style::Prism => self.settings.backdrop.prism.speed,
-            };
-            let frame = if moving { (ctx.input(|i| i.time) * FPS) as i64 } else { 0 };
-            let ppp = ctx.pixels_per_point();
-            let cell = (2.0 * ppp).round().max(1.0) / ppp;
-            let size = [(picture.width() / cell).ceil() as usize, (picture.height() / cell).ceil() as usize];
-            let (texture, uv) = self.backdrop_preview.texture(ctx, &pal, &self.settings.backdrop, size, frame);
-            ui.painter().add(egui::epaint::RectShape::filled(picture, theme::TILE_RADIUS, Color32::WHITE).with_texture(texture, uv));
-            ui.painter().rect_stroke(picture, theme::TILE_RADIUS, Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
-            if moving && speed > 0.0 {
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(1.0 / FPS));
-            }
-            let percent = |v: f64, _: std::ops::RangeInclusive<usize>| format!("{:.0}%", v * 100.0);
-            let parse = crate::widgets::parse_percent;
-            // A palette: its colours in a disc, its name, in a menu of rows.
-            let palette_row = |ui: &mut Ui, id: &str, names: Vec<(&'static str, Vec<Color32>)>, chosen: usize| -> Option<usize> {
-                let mut picked = None;
-                crate::widgets::row(ui, tr!("Palette"), |ui| {
-                    let swatch = |ui: &Ui, c: egui::Pos2, colours: &[Color32], r: f32| {
-                        let n = colours.len().max(1);
-                        for (k, colour) in colours.iter().enumerate() {
-                            let start = std::f32::consts::TAU * k as f32 / n as f32 - std::f32::consts::FRAC_PI_2;
-                            let mut points = vec![c];
-                            points.extend((0..=6).map(|i| {
-                                let a = start + std::f32::consts::TAU / n as f32 * i as f32 / 6.0;
-                                c + vec2(a.cos(), a.sin()) * r
-                            }));
-                            ui.painter().add(egui::Shape::convex_polygon(points, *colour, Stroke::NONE));
-                        }
-                        ui.painter().circle_stroke(c, r, Stroke::new(1.0, pal.border));
+            if style == Style::Solid {
+                // The colours, six a row, each with words over it as the
+                // home screen writes them.
+                let (cols, gap) = (6usize, 8.0);
+                let size = vec2((picture.width() - gap * (cols - 1) as f32) / cols as f32, (picture.height() - gap) / 2.0);
+                for (k, swatch) in Swatch::ALL.into_iter().enumerate() {
+                    let at = picture.min + vec2((k % cols) as f32 * (size.x + gap), (k / cols) as f32 * (size.y + gap));
+                    let tile = Rect::from_min_size(at, size);
+                    let response = ui.interact(tile, ui.make_persistent_id(("swatch", k)), Sense::click());
+                    let chosen = self.settings.backdrop.solid == swatch;
+                    let name = crate::i18n::tr_name(swatch.label());
+                    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, name));
+                    let painter = ui.painter();
+                    painter.rect_filled(tile, theme::TILE_RADIUS, swatch.colour(&pal));
+                    let edge = if chosen {
+                        Stroke::new(2.0, pal.accent)
+                    } else if response.hovered() {
+                        Stroke::new(1.0, pal.text)
+                    } else {
+                        Stroke::new(1.0, pal.border)
                     };
-                    let name = crate::i18n::tr_name(names[chosen].0);
-                    crate::widgets::combo(id).selected_text(name).width(150.0).show_ui(ui, |ui| {
-                        for (k, (label, colours)) in names.iter().enumerate() {
-                            let (rect, response) = ui.allocate_exact_size(vec2(170.0, 28.0), Sense::click());
-                            if response.hovered() || k == chosen {
-                                ui.painter().rect_filled(rect, theme::TILE_RADIUS, if k == chosen { pal.accent_soft } else { theme::mix(pal.well(), pal.text, 0.05) });
-                            }
-                            swatch(ui, pos2(rect.left() + 16.0, rect.center().y), colours, 9.0);
-                            let text = crate::i18n::tr_name(label);
-                            ui.painter().text(pos2(rect.left() + 34.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(12.5), pal.text);
-                            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, k == chosen, text));
-                            if response.clicked() {
-                                picked = Some(k);
-                            }
-                        }
-                    });
-                    let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-                    swatch(ui, rect.center(), &names[chosen].1, 9.0);
-                });
-                picked
-            };
-            let arrows: Vec<String> = Direction::ALL.iter().map(|d| theme::glyph(d.icon()).to_string()).collect();
-            let arrows: Vec<&str> = arrows.iter().map(String::as_str).collect();
-            let ways: Vec<&str> = Direction::ALL.iter().map(|d| crate::i18n::tr_name(d.label())).collect();
-            let b = &mut self.settings.backdrop;
-            match b.style {
-                // As made: its colours follow the theme, its light the loop.
-                Style::Pond => {}
-                Style::Ridges => {
-                    let names = RidgesPalette::ALL.iter().map(|p| (p.label(), p.swatch(&pal, page))).collect();
-                    if let Some(k) = palette_row(ui, "ridges palette", names, RidgesPalette::ALL.iter().position(|p| *p == b.ridges.palette).unwrap_or(0)) {
-                        b.ridges.palette = RidgesPalette::ALL[k];
+                    painter.rect_stroke(tile, theme::TILE_RADIUS, edge, egui::StrokeKind::Inside);
+                    painter.text(tile.center() - vec2(0.0, 7.0), Align2::CENTER_CENTER, "Aa", FontId::proportional(17.0), pal.text);
+                    painter.text(tile.center() + vec2(0.0, 14.0), Align2::CENTER_CENTER, name, FontId::proportional(11.0), crate::home::art_weak(&pal));
+                    if response.clicked() && !chosen {
+                        self.settings.backdrop.solid = swatch;
                         crate::sounds::play(Cue::Select);
                     }
-                    crate::widgets::row(ui, tr!("Height"), |ui| {
-                        ui.add(crate::widgets::Field::new(&mut b.ridges.height, 0.6..=1.4).custom_formatter(percent).custom_parser(parse).width(150.0));
-                    });
-                    crate::widgets::row(ui, tr!("Glow"), |ui| {
-                        ui.add(crate::widgets::Field::new(&mut b.ridges.glow, 0.0..=1.5).custom_formatter(percent).custom_parser(parse).width(150.0));
-                    });
-                    crate::widgets::row(ui, tr!("Ranges"), |ui| {
-                        ui.add(crate::widgets::Field::new(&mut b.ridges.ranges, 3..=8).width(150.0));
-                    });
                 }
-                Style::Waves => {
-                    let names = WavesPalette::ALL.iter().map(|p| (p.label(), p.swatch(&pal, page))).collect();
-                    if let Some(k) = palette_row(ui, "waves palette", names, WavesPalette::ALL.iter().position(|p| *p == b.waves.palette).unwrap_or(0)) {
-                        b.waves.palette = WavesPalette::ALL[k];
-                        crate::sounds::play(Cue::Select);
-                    }
-                    crate::widgets::row(ui, tr!("Scale"), |ui| {
-                        ui.add(crate::widgets::Field::new(&mut b.waves.scale, 0.5..=2.0).custom_formatter(percent).custom_parser(parse).width(150.0));
-                    });
-                    crate::widgets::row(ui, tr!("Melt"), |ui| {
-                        ui.add(crate::widgets::Field::new(&mut b.waves.melt, 0.0..=1.0).custom_formatter(percent).custom_parser(parse).width(150.0));
-                    });
-                    crate::widgets::row(ui, tr!("Speed"), |ui| {
-                        ui.add_enabled(moving, crate::widgets::Field::new(&mut b.waves.speed, 0.0..=2.0).custom_formatter(percent).custom_parser(parse).width(150.0));
-                    });
-                    crate::widgets::row(ui, tr!("Direction"), |ui| {
-                        let on: Vec<bool> = Direction::ALL.iter().map(|d| b.waves.direction == *d).collect();
-                        if let Some(k) = crate::widgets::button_group_named(ui, "waves direction", &arrows, &ways, &on) {
-                            b.waves.direction = Direction::ALL[k];
-                            crate::sounds::play(Cue::Select);
-                        }
-                    });
+            } else {
+                // The picture, alive while the background would move.
+                let moving = self.settings.animate_backdrop && !reduced;
+                let fps = style.fps();
+                let frame = if moving { (ctx.input(|i| i.time) * fps) as i64 } else { 0 };
+                let ppp = ctx.pixels_per_point();
+                let cell = (2.0 * ppp).round().max(1.0) / ppp;
+                let size = [(picture.width() / cell).ceil() as usize, (picture.height() / cell).ceil() as usize];
+                let (texture, uv) = self.backdrop_preview.texture(ctx, &pal, style, size, frame);
+                ui.painter().add(egui::epaint::RectShape::filled(picture, theme::TILE_RADIUS, Color32::WHITE).with_texture(texture, uv));
+                ui.painter().rect_stroke(picture, theme::TILE_RADIUS, Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+                if moving {
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(1.0 / fps));
                 }
-                Style::Pixel => {
-                    let names = WavesPalette::ALL.iter().map(|p| (p.label(), p.swatch(&pal, page))).collect();
-                    if let Some(k) = palette_row(ui, "pixel palette", names, WavesPalette::ALL.iter().position(|p| *p == b.pixel.palette).unwrap_or(0)) {
-                        b.pixel.palette = WavesPalette::ALL[k];
-                        crate::sounds::play(Cue::Select);
-                    }
-                    crate::widgets::row(ui, tr!("Pixel size"), |ui| {
-                        ui.add(crate::widgets::Field::new(&mut b.pixel.across, 12.0..=96.0).max_decimals(0).suffix(tr!(" across")).width(150.0));
-                    });
-                    crate::widgets::row(ui, tr!("Speed"), |ui| {
-                        ui.add_enabled(moving, crate::widgets::Field::new(&mut b.pixel.speed, 0.0..=2.0).custom_formatter(percent).custom_parser(parse).width(150.0));
-                    });
-                }
-                Style::Prism => {
-                    let names = PrismPalette::ALL.iter().map(|p| (p.label(), p.swatch(&pal, page))).collect();
-                    if let Some(k) = palette_row(ui, "prism palette", names, PrismPalette::ALL.iter().position(|p| *p == b.prism.palette).unwrap_or(0)) {
-                        b.prism.palette = PrismPalette::ALL[k];
-                        crate::sounds::play(Cue::Select);
-                    }
-                    crate::widgets::row(ui, tr!("Shape"), |ui| {
-                        let labels: Vec<&str> = Shape::ALL.iter().map(|s| crate::i18n::tr_name(s.label())).collect();
-                        let on: Vec<bool> = Shape::ALL.iter().map(|s| b.prism.shape == *s).collect();
-                        if let Some(k) = crate::widgets::button_group(ui, "prism shape", &labels, &on) {
-                            b.prism.shape = Shape::ALL[k];
-                            crate::sounds::play(Cue::Select);
-                        }
-                    });
-                    crate::widgets::row(ui, tr!("Direction"), |ui| {
-                        let on: Vec<bool> = Direction::ALL.iter().map(|d| b.prism.direction == *d).collect();
-                        if let Some(k) = crate::widgets::button_group_named(ui, "prism direction", &arrows, &ways, &on) {
-                            b.prism.direction = Direction::ALL[k];
-                            crate::sounds::play(Cue::Select);
-                        }
-                    });
-                    crate::widgets::row(ui, tr!("Motion"), |ui| {
-                        let labels: Vec<&str> = Motion::ALL.iter().map(|m| crate::i18n::tr_name(m.label())).collect();
-                        let on: Vec<bool> = Motion::ALL.iter().map(|m| b.prism.motion == *m).collect();
-                        if let Some(k) = crate::widgets::button_group(ui, "prism motion", &labels, &on) {
-                            b.prism.motion = Motion::ALL[k];
-                            crate::sounds::play(Cue::Select);
-                        }
-                    });
-                    crate::widgets::row(ui, tr!("Speed"), |ui| {
-                        ui.add_enabled(moving, crate::widgets::Field::new(&mut b.prism.speed, 0.0..=2.0).custom_formatter(percent).custom_parser(parse).width(150.0));
-                    });
-                }
+            }
+            if style == Style::Solid {
+                return;
             }
             crate::widgets::row(ui, tr!("Animate the background"), |ui| {
                 let mut on = self.settings.animate_backdrop && !reduced;
@@ -2892,11 +2788,8 @@ impl MassifApp {
             ("Reduce motion".to_owned(), format!("{} (now {})", follow(s.reduce_motion), if s.reduce_motion.on(self.access.system.reduce_motion) { "on" } else { "off" })),
             ("Animated home background".to_owned(), if s.animate_backdrop { "on" } else { "off" }.to_owned()),
             ("Home background".to_owned(), match s.backdrop.style {
-                crate::backdrop::Style::Pond => "Pond".to_owned(),
-                crate::backdrop::Style::Ridges => "Ridges".to_owned(),
-                crate::backdrop::Style::Waves => format!("Waves, {:?}, scale {:.0}%, melt {:.0}%, speed {:.0}%, {:?}", s.backdrop.waves.palette, s.backdrop.waves.scale * 100.0, s.backdrop.waves.melt * 100.0, s.backdrop.waves.speed * 100.0, s.backdrop.waves.direction),
-                crate::backdrop::Style::Pixel => format!("Pixel, {:?}, {:.0} across, speed {:.0}%", s.backdrop.pixel.palette, s.backdrop.pixel.across, s.backdrop.pixel.speed * 100.0),
-                crate::backdrop::Style::Prism => format!("Prism, {:?}, {:?}, {:?}, {:?}, speed {:.0}%", s.backdrop.prism.palette, s.backdrop.prism.shape, s.backdrop.prism.direction, s.backdrop.prism.motion, s.backdrop.prism.speed * 100.0),
+                crate::backdrop::Style::Solid => format!("Solid colour, {:?}", s.backdrop.solid),
+                style => format!("{style:?}"),
             }),
             ("Memory for decoded tiles".to_owned(), if s.memory_mb == 0 { "as much as it takes".to_owned() } else { format!("{} MB", s.memory_mb) }),
             ("Load".to_owned(), if s.load_whole { "the whole map".to_owned() } else { format!("around the view, {} blocks", s.view_distance) }),
@@ -22296,14 +22189,15 @@ mod tests {
         }
     }
 
-    /// Every background behind the home screen (MASSIF_SNAPSHOT_DIR): each
-    /// style in two palettes, in the dark and light themes at two moments,
-    /// and in high contrast; and still with Reduce motion on (no frame asked
-    /// for). A sheet of them all, a style and palette a row, is written
-    /// beside them.
+    /// Every background behind the home screen (MASSIF_SNAPSHOT_DIR): the
+    /// pond, the river and every plain colour, in the dark and light themes
+    /// (the pond and the river at two moments), and in high contrast; still
+    /// with Reduce motion on (no frame asked for). The words keep their
+    /// contrast over every plain colour. A sheet of them all, a background a
+    /// row, is written beside them.
     #[test]
     fn the_home_backgrounds() {
-        use crate::backdrop::{Background, PrismPalette, Style, WavesPalette};
+        use crate::backdrop::{Background, Style, Swatch};
         let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
         let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
         let mut h = harness(ThemeChoice::Dark);
@@ -22314,23 +22208,8 @@ mod tests {
             app.open_home(Page::NewMap);
         }
         h.run_steps(5);
-        let with = |style: Style, waves: WavesPalette, prism: PrismPalette| {
-            let mut b = Background { style, ..Background::default() };
-            b.waves.palette = waves;
-            b.pixel.palette = waves;
-            b.prism.palette = prism;
-            b
-        };
-        let rows = [
-            ("pond", with(Style::Pond, WavesPalette::Flamingo, PrismPalette::Ember)),
-            ("ridges", with(Style::Ridges, WavesPalette::Flamingo, PrismPalette::Ember)),
-            ("waves-flamingo", with(Style::Waves, WavesPalette::Flamingo, PrismPalette::Ember)),
-            ("waves-theme", with(Style::Waves, WavesPalette::Theme, PrismPalette::Ember)),
-            ("pixel-flamingo", with(Style::Pixel, WavesPalette::Flamingo, PrismPalette::Ember)),
-            ("pixel-lagoon", with(Style::Pixel, WavesPalette::Lagoon, PrismPalette::Ember)),
-            ("prism-ember", with(Style::Prism, WavesPalette::Flamingo, PrismPalette::Ember)),
-            ("prism-ultraviolet", with(Style::Prism, WavesPalette::Flamingo, PrismPalette::Ultraviolet)),
-        ];
+        let mut rows = vec![("pond".to_owned(), Background { style: Style::Pond, ..Background::default() }), ("river".to_owned(), Background { style: Style::River, ..Background::default() })];
+        rows.extend(Swatch::ALL.map(|solid| (format!("solid-{}", format!("{solid:?}").to_lowercase()), Background { style: Style::Solid, solid })));
         let shots = [
             (ThemeChoice::Dark, false, 0.0, "dark-t0"),
             (ThemeChoice::Dark, false, 6.0, "dark-t1"),
@@ -22357,13 +22236,17 @@ mod tests {
                     image::imageops::replace(&mut sheet, &small, (col as u32 * tw) as i64, (row as u32 * th) as i64);
                 }
             }
-            assert_ne!(frames[0], frames[1], "{name} moves");
+            if background.style == Style::Solid {
+                assert_eq!(frames[0], frames[1], "{name} stands still");
+            } else {
+                assert_ne!(frames[0], frames[1], "{name} moves");
+            }
         }
         if let Some(dir) = &dir {
             sheet.save(dir.join(format!("home-backgrounds-sheet-{ppp}x.png"))).unwrap();
         }
         // Reduce motion: a still frame, and no frame asked for.
-        for style in [Style::Pond, Style::Ridges, Style::Waves] {
+        for style in [Style::Pond, Style::River] {
             h.state_mut().settings.backdrop = Background { style, ..Background::default() };
             h.state_mut().settings.theme = ThemeChoice::Dark;
             h.state_mut().settings.high_contrast = Follow::Off;
@@ -22382,119 +22265,13 @@ mod tests {
         }
     }
 
-    /// Contact sheets of the home backgrounds, to judge them by eye
-    /// (MASSIF_BACKGROUND_PREVIEWS, a folder): one PNG a style, named
-    /// `<style>-<n>.png`, `n` one more than the last one there. On a sheet,
-    /// a cell a picture: the reference the style is drawn after (from
-    /// MASSIF_BACKGROUND_REFS, `<style>.png`, where there is one), the dark
-    /// theme, the light one; three moments of the dark theme 4 s apart;
-    /// high contrast dark and light, and another palette. MASSIF_BACKGROUND_ONLY
-    /// (styles, by name, with commas) draws only those.
-    #[test]
-    fn background_previews() {
-        use crate::backdrop::{Background, PrismPalette, Style, WavesPalette};
-        let Some(out) = std::env::var_os("MASSIF_BACKGROUND_PREVIEWS").map(PathBuf::from) else {
-            return;
-        };
-        let refs = std::env::var_os("MASSIF_BACKGROUND_REFS").map(PathBuf::from);
-        let only = std::env::var("MASSIF_BACKGROUND_ONLY").ok();
-        std::fs::create_dir_all(&out).unwrap();
-        let mut h = harness(ThemeChoice::Dark);
-        {
-            let app = h.state_mut();
-            app.has_map = false;
-            app.settings.recent.clear();
-            app.open_home(Page::NewMap);
-        }
-        h.run_steps(5);
-        let (cw, ch) = (800u32, 500u32);
-        let fit = |img: &image::RgbaImage| -> image::RgbaImage {
-            let k = (cw as f32 / img.width() as f32).min(ch as f32 / img.height() as f32);
-            let small = image::imageops::resize(img, (img.width() as f32 * k) as u32, (img.height() as f32 * k) as u32, image::imageops::FilterType::Triangle);
-            let mut cell = image::RgbaImage::from_pixel(cw, ch, image::Rgba([24, 24, 27, 255]));
-            image::imageops::replace(&mut cell, &small, ((cw - small.width()) / 2) as i64, ((ch - small.height()) / 2) as i64);
-            cell
-        };
-        for (style, name) in [(Style::Pond, "pond"), (Style::Waves, "waves"), (Style::Pixel, "pixel"), (Style::Prism, "prism"), (Style::Ridges, "ridges")] {
-            if only.as_deref().is_some_and(|o| !o.split(',').any(|n| n.trim() == name)) {
-                continue;
-            }
-            let base = Background { style, ..Background::default() };
-            let mut other = base;
-            other.waves.palette = WavesPalette::Lagoon;
-            other.pixel.palette = WavesPalette::Lagoon;
-            other.prism.palette = PrismPalette::Ultraviolet;
-            let shot = |h: &mut egui_kittest::Harness<'static, MassifApp>, b: Background, theme: ThemeChoice, high: bool, t: f64| {
-                h.state_mut().settings.backdrop = b;
-                h.state_mut().settings.theme = theme;
-                h.state_mut().settings.high_contrast = if high { Follow::On } else { Follow::Off };
-                h.state_mut().home.as_mut().unwrap().wave_time = Some(t);
-                h.run_steps(3);
-                fit(&h.render().unwrap())
-            };
-            let reference = refs.as_ref().and_then(|r| image::open(r.join(format!("{name}.png"))).ok()).map(|i| fit(&i.to_rgba8()));
-            let cells: Vec<Option<image::RgbaImage>> = if style == Style::Pond {
-                // Across the loop: day to golden hour in the light theme,
-                // moonlight to deep night in the dark one; high contrast.
-                let mut cells = Vec::new();
-                for (theme, t) in [(ThemeChoice::Light, 0.0), (ThemeChoice::Light, 6.0), (ThemeChoice::Light, 10.0), (ThemeChoice::Dark, 0.0), (ThemeChoice::Dark, 7.5), (ThemeChoice::Dark, 13.0)] {
-                    cells.push(Some(shot(&mut h, base, theme, false, t)));
-                }
-                cells.push(Some(shot(&mut h, base, ThemeChoice::Light, false, 15.0)));
-                cells.push(Some(shot(&mut h, base, ThemeChoice::Light, true, 0.0)));
-                cells.push(Some(shot(&mut h, base, ThemeChoice::Dark, true, 0.0)));
-                cells
-            } else if style == Style::Ridges {
-                // A palette a row: the dark theme low and tall, the light one.
-                let mut cells = Vec::new();
-                for palette in [crate::backdrop::RidgesPalette::Theme, crate::backdrop::RidgesPalette::Glacier, crate::backdrop::RidgesPalette::Dusk] {
-                    for (theme, height) in [(ThemeChoice::Dark, 0.7), (ThemeChoice::Dark, 1.3), (ThemeChoice::Light, 1.0)] {
-                        let mut b = base;
-                        b.ridges.palette = palette;
-                        b.ridges.height = height;
-                        cells.push(Some(shot(&mut h, b, theme, false, 0.0)));
-                    }
-                }
-                cells
-            } else {
-                vec![
-                    reference,
-                    Some(shot(&mut h, base, ThemeChoice::Dark, false, 0.0)),
-                    Some(shot(&mut h, base, ThemeChoice::Light, false, 0.0)),
-                    Some(shot(&mut h, base, ThemeChoice::Dark, false, 4.0)),
-                    Some(shot(&mut h, base, ThemeChoice::Dark, false, 8.0)),
-                    Some(shot(&mut h, base, ThemeChoice::Dark, false, 12.0)),
-                    Some(shot(&mut h, base, ThemeChoice::Dark, true, 0.0)),
-                    Some(shot(&mut h, base, ThemeChoice::Light, true, 0.0)),
-                    Some(shot(&mut h, other, ThemeChoice::Dark, false, 0.0)),
-                ]
-            };
-            let gap = 8u32;
-            let mut sheet = image::RgbaImage::from_pixel(3 * cw + 4 * gap, 3 * ch + 4 * gap, image::Rgba([12, 12, 14, 255]));
-            for (k, cell) in cells.iter().enumerate() {
-                if let Some(cell) = cell {
-                    let (col, row) = (k as u32 % 3, k as u32 / 3);
-                    image::imageops::replace(&mut sheet, cell, (gap + col * (cw + gap)) as i64, (gap + row * (ch + gap)) as i64);
-                }
-            }
-            // The next number of this style.
-            let n = std::fs::read_dir(&out)
-                .unwrap()
-                .filter_map(|e| e.ok()?.file_name().into_string().ok())
-                .filter_map(|f| f.strip_prefix(&format!("{name}-"))?.strip_suffix(".png")?.parse::<u32>().ok())
-                .max()
-                .unwrap_or(0)
-                + 1;
-            sheet.save(out.join(format!("{name}-{n}.png"))).unwrap();
-        }
-    }
-
     /// Settings ▸ Appearance ▸ Home background: a click on a style shows its
-    /// picture and its own few settings; the page rendered for each style
-    /// with MASSIF_SNAPSHOT_DIR, in both themes.
+    /// picture, a plain colour the colours to pick from in its place; the
+    /// page rendered for each style with MASSIF_SNAPSHOT_DIR, in both
+    /// themes.
     #[test]
     fn choosing_a_background() {
-        use crate::backdrop::Style;
+        use crate::backdrop::{Style, Swatch};
         use egui_kittest::kittest::Queryable;
         let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
         let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
@@ -22502,7 +22279,6 @@ mod tests {
         assert_eq!(h.state().settings.backdrop.style, Style::Pond, "the pond by default");
         h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Appearance));
         h.run_steps(4);
-        assert!(h.query_all_by_label("Melt").next().is_none(), "the waves' settings are not shown under the ridges");
         // The background's settings, at the bottom of the page.
         h.event(egui::Event::PointerMoved(pos2(880.0, 560.0)));
         for _ in 0..12 {
@@ -22510,23 +22286,18 @@ mod tests {
             h.run_steps(2);
         }
         h.run_steps(10);
-        for (label, style, own) in [("Waves", Style::Waves, "Melt"), ("Pixel", Style::Pixel, "Pixel size"), ("Prism", Style::Prism, "Motion"), ("Ridges", Style::Ridges, "Glow"), ("Pond", Style::Pond, "Animate the background")] {
+        assert!(h.query_all_by_label("Periwinkle").next().is_none(), "the colours only for a plain colour");
+        for (label, style) in [("Forest river", Style::River), ("Solid colour", Style::Solid), ("Pond", Style::Pond)] {
             h.get_by_label(label).click();
             h.run_steps(4);
             assert_eq!(h.state().settings.backdrop.style, style);
-            h.get_by_label(own);
-            if style == Style::Waves {
-                // The palettes, a row each with its colours.
-                h.get_by_value("Flamingo").click();
+            if style == Style::Solid {
+                assert!(h.query_all_by_label("Animate the background").next().is_none(), "a plain colour does not move");
+                h.get_by_label("Periwinkle").click();
                 h.run_steps(4);
-                if let Some(dir) = &dir {
-                    h.render().unwrap().save(dir.join(format!("dialog-settings-background-palettes-dark-{ppp}x.png"))).unwrap();
-                }
-                h.get_by_label("Lagoon").click();
-                h.run_steps(4);
-                assert_eq!(h.state().settings.backdrop.waves.palette, crate::backdrop::WavesPalette::Lagoon);
-                h.state_mut().settings.backdrop.waves.palette = crate::backdrop::WavesPalette::Flamingo;
-                h.run_steps(4);
+                assert_eq!(h.state().settings.backdrop.solid, Swatch::Periwinkle);
+            } else {
+                h.get_by_label("Animate the background");
             }
             if let Some(dir) = &dir {
                 let name = format!("{style:?}").to_lowercase();
@@ -22538,9 +22309,12 @@ mod tests {
                 h.run_steps(4);
             }
         }
-        // Settings from before the backgrounds read as the ridges.
+        // Settings from before the backgrounds, or with a style gone, read
+        // as the pond.
         let old: Settings = serde_json::from_str(r#"{"theme":"Dark","animate_backdrop":true,"recent":[]}"#).unwrap();
         assert_eq!(old.backdrop, crate::backdrop::Background::default());
+        let gone: Settings = serde_json::from_str(r#"{"theme":"Dark","recent":[],"backdrop":{"style":"Prism","prism":{"palette":"Ember"}}}"#).unwrap();
+        assert_eq!(gone.backdrop.style, Style::Pond);
     }
 
     /// A new map is at most 65,536 blocks a side, and up to

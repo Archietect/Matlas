@@ -20,9 +20,7 @@
 //!
 //! The frame is drawn on the processor, rows in parallel, into a texture of
 //! one texel a cell (a few tens of thousands of cells, whatever the screen's
-//! density), at [`FPS`]. As the other styles, its light is drawn toward the
-//! page's colour where the home screen's words are, and turns to greys in
-//! high contrast.
+//! density), at [`FPS`]. It turns to greys in high contrast.
 
 use crate::theme::Palette;
 use egui::{Color32, Rect, pos2, vec2};
@@ -972,10 +970,8 @@ fn draw_dragonfly(at: [f32; 2], head: [f32; 2], flying: bool, t: f32, tones: &To
 
 impl Pond {
     /// One frame, `cols` × `rows` cells, `t` seconds in (any: the loop
-    /// repeats), for the theme of `pal` on the page's colour `page`, its
-    /// light drawn toward the page around `calm` (cells, where the words
-    /// are; none for a preview).
-    pub fn frame(&mut self, pal: &Palette, page: Color32, cols: usize, rows: usize, calm: Option<[i32; 4]>, t: f64) -> egui::ColorImage {
+    /// repeats), for the theme of `pal` on the page's colour `page`.
+    pub fn frame(&mut self, pal: &Palette, page: Color32, cols: usize, rows: usize, t: f64) -> egui::ColorImage {
         let (cols, rows) = (cols.max(1), rows.max(1));
         if self.scene.as_ref().is_none_or(|s| s.cols != cols || s.rows != rows) {
             self.scene = Some(Scene::new(cols, rows));
@@ -1175,10 +1171,9 @@ impl Pond {
             }
         }
 
-        // The last pass: the light, the cells' own small differences, the
-        // words' column drawn toward the page, greys in high contrast.
+        // The last pass: the light, the cells' own small differences, greys
+        // in high contrast.
         let page_rgb = crate::backdrop::rgb_f(page);
-        let (mask_x, mask_y) = calm_masks(cols, rows, calm);
         let (high, grade, grain) = (pal.high, sky.grade, &scene.grain);
         let mut pixels = vec![Color32::BLACK; n];
         pixels.chunks_mut(cols).enumerate().for_each(|(y, row)| {
@@ -1188,10 +1183,6 @@ impl Pond {
                 if high {
                     let l = crate::backdrop::luminance([c[0].clamp(0.0, 1.0), c[1].clamp(0.0, 1.0), c[2].clamp(0.0, 1.0)]).powf(1.0 / 2.2);
                     c = mix(page_rgb, [l; 3], 0.45);
-                }
-                let m = mask_x[x] * mask_y[y];
-                if m > 0.0 {
-                    c = mix(c, page_rgb, m * if high { 0.5 } else { 0.62 });
                 }
                 *out = Color32::from_rgb(to_u8(c[0]), to_u8(c[1]), to_u8(c[2]));
             }
@@ -1216,22 +1207,6 @@ fn petal_at(scene: &Scene, t: f32) -> Option<([f32; 2], f32)> {
     scene.petal.get(i).map(|p| (*p, fade))
 }
 
-/// How much each column and row is under the words: 1 inside `calm`,
-/// fading out around it.
-fn calm_masks(cols: usize, rows: usize, calm: Option<[i32; 4]>) -> (Vec<f32>, Vec<f32>) {
-    let (w, h) = (cols as f32, rows as f32);
-    match calm {
-        Some([x0, y0, x1, y1]) => {
-            let inside = |p: f32, lo: f32, hi: f32, soft: f32| {
-                let out = ((lo - p).max(p - hi).max(0.0) / soft).min(1.0);
-                1.0 - out * out * (3.0 - 2.0 * out)
-            };
-            ((0..cols).map(|x| inside(x as f32, x0 as f32, x1 as f32, 0.1 * w)).collect(), (0..rows).map(|y| inside(y as f32, y0 as f32, y1 as f32, 0.16 * h)).collect())
-        }
-        None => (vec![0.0; cols], vec![0.0; rows]),
-    }
-}
-
 // --------------------------------------------------------- on the page --
 
 /// The pond as the home screen keeps it: the frames' texture, and the
@@ -1240,13 +1215,13 @@ fn calm_masks(cols: usize, rows: usize, calm: Option<[i32; 4]>) -> (Vec<f32>, Ve
 pub struct View {
     pond: Pond,
     texture: Option<egui::TextureHandle>,
-    key: Option<(usize, usize, [i32; 4], bool, bool, i64)>,
+    key: Option<(usize, usize, bool, bool, i64)>,
     bevel: Option<((usize, bool), egui::TextureHandle)>,
 }
 
-/// The pond behind `rect`, at frame `frame` (of [`FPS`]), the words in
-/// `calm`; drawn again only when the frame or what it is drawn for changes.
-pub fn paint(ui: &egui::Ui, rect: Rect, calm: Rect, page: Color32, frame: i64, view: &mut View) {
+/// The pond behind `rect`, at frame `frame` (of [`FPS`]); drawn again only
+/// when the frame or what it is drawn for changes.
+pub fn paint(ui: &egui::Ui, rect: Rect, page: Color32, frame: i64, view: &mut View) {
     let pal = Palette::of(ui);
     let ppp = ui.ctx().pixels_per_point();
     let pitch = ((CELL * ppp).round() as usize).max(3);
@@ -1256,12 +1231,9 @@ pub fn paint(ui: &egui::Ui, rect: Rect, calm: Rect, page: Color32, frame: i64, v
     // Anchored to the top left, where the willows hang, on whole pixels.
     let origin = pos2((rect.left() * ppp).round() / ppp, (rect.top() * ppp).round() / ppp);
     let shown = Rect::from_min_size(origin, vec2(cols as f32, rows as f32) * cell);
-    let in_cells = |p: egui::Pos2| [((p.x - shown.left()) / cell) as i32, ((p.y - shown.top()) / cell) as i32];
-    let ([x0, y0], [x1, y1]) = (in_cells(calm.min), in_cells(calm.max));
-    let calm = [x0, y0, x1, y1];
-    let key = (cols, rows, calm, pal.dark, pal.high, frame);
+    let key = (cols, rows, pal.dark, pal.high, frame);
     if view.key != Some(key) || view.texture.is_none() {
-        let image = view.pond.frame(&pal, page, cols, rows, Some(calm), frame as f64 / FPS);
+        let image = view.pond.frame(&pal, page, cols, rows, frame as f64 / FPS);
         match &mut view.texture {
             Some(t) => t.set(image, egui::TextureOptions::NEAREST),
             None => view.texture = Some(ui.ctx().load_texture("home pond", image, egui::TextureOptions::NEAREST)),
@@ -1283,7 +1255,7 @@ pub fn paint(ui: &egui::Ui, rect: Rect, calm: Rect, page: Color32, frame: i64, v
 
 /// A cell's bevel, `pitch` pixels a side: lit along its top and left, a
 /// shade along its bottom and right, so that cells read as blocks.
-fn bevel(pitch: usize, dark: bool) -> egui::ColorImage {
+pub(crate) fn bevel(pitch: usize, dark: bool) -> egui::ColorImage {
     let (light, shade) = if dark { (8u8, 40u8) } else { (16u8, 16u8) };
     let mut pixels = vec![Color32::TRANSPARENT; pitch * pitch];
     for y in 0..pitch {
@@ -1304,7 +1276,7 @@ fn bevel(pitch: usize, dark: bool) -> egui::ColorImage {
 /// A picture of the pond for the settings: `cols` × `rows` cells at `t`
 /// seconds, with no words over it.
 pub fn picture(pond: &mut Pond, pal: &Palette, page: Color32, cols: usize, rows: usize, t: f64) -> egui::ColorImage {
-    pond.frame(pal, page, cols, rows, None, t)
+    pond.frame(pal, page, cols, rows, t)
 }
 
 #[cfg(test)]
@@ -1319,8 +1291,8 @@ mod tests {
     fn the_loop_closes() {
         let mut pond = Pond::default();
         let page = Color32::from_rgb(248, 248, 249);
-        let a = pond.frame(&pal(false), page, 120, 80, None, 0.0);
-        let b = pond.frame(&pal(false), page, 120, 80, None, LOOP);
+        let a = pond.frame(&pal(false), page, 120, 80, 0.0);
+        let b = pond.frame(&pal(false), page, 120, 80, LOOP);
         let diff: u32 = a.pixels.iter().zip(&b.pixels).map(|(p, q)| (p.r() as i32 - q.r() as i32).unsigned_abs() + (p.g() as i32 - q.g() as i32).unsigned_abs()).sum();
         // Floats round a little differently a loop later, no more.
         assert!(diff < 120 * 80 / 4, "the loop's end differs from its start by {diff}");
@@ -1330,9 +1302,9 @@ mod tests {
     fn it_moves_and_is_the_same_twice() {
         let mut pond = Pond::default();
         let page = Color32::from_rgb(8, 8, 9);
-        let a = pond.frame(&pal(true), page, 100, 60, None, 3.0);
-        let b = pond.frame(&pal(true), page, 100, 60, None, 3.0);
-        let c = pond.frame(&pal(true), page, 100, 60, None, 3.5);
+        let a = pond.frame(&pal(true), page, 100, 60, 3.0);
+        let b = pond.frame(&pal(true), page, 100, 60, 3.0);
+        let c = pond.frame(&pal(true), page, 100, 60, 3.5);
         assert_eq!(a.pixels, b.pixels);
         assert_ne!(a.pixels, c.pixels);
     }
@@ -1344,12 +1316,11 @@ mod tests {
         let mut pond = Pond::default();
         let page = Color32::from_rgb(248, 248, 249);
         let (cols, rows) = (1400 / 6, 1000 / 6);
-        let calm = Some([40, 20, 190, 160]);
-        pond.frame(&pal(false), page, cols, rows, calm, 0.0);
+        pond.frame(&pal(false), page, cols, rows, 0.0);
         let runs = 30;
         let start = std::time::Instant::now();
         for i in 0..runs {
-            pond.frame(&pal(false), page, cols, rows, calm, i as f64 / FPS);
+            pond.frame(&pal(false), page, cols, rows, i as f64 / FPS);
         }
         let each = start.elapsed().as_secs_f64() * 1000.0 / runs as f64;
         if std::env::var_os("MASSIF_PERF").is_some() {
@@ -1372,7 +1343,7 @@ mod tests {
             let tile = bevel(pitch, dark);
             let mut pond = Pond::default();
             for f in 0..(LOOP * FPS) as usize {
-                let image = pond.frame(&pal(dark), page, cols, rows, None, f as f64 / FPS);
+                let image = pond.frame(&pal(dark), page, cols, rows, f as f64 / FPS);
                 let mut px = image::RgbImage::new((cols * pitch) as u32, (rows * pitch) as u32);
                 for (i, c) in image.pixels.iter().enumerate() {
                     let (cx, cy) = (i % cols, i / cols);

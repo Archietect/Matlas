@@ -39,7 +39,7 @@ Massif tells you when a new version is out, once a day at most (see [New version
 ### Your first map
 
 1. Start Massif. It opens on the [home screen](#the-home-screen). The very first time, it asks **Coming from WorldPainter?**: **Yes** lays the window out like WorldPainter and sets its keys; **No** keeps Massif's own layout.
-2. Choose **New map**: the sentence in the middle already reads "A map of 1024 × 1024 blocks, 384 high from −64, with Hills", a good first map. Change its words if you like, and press **Create map** (or Enter).
+2. Choose **New map**: the sentence near the foot of the window already reads "A 1024 × 1024 map of Hills in Vanilla", a good first map. Change its words if you like, and press **Create map** (or Enter).
 3. The map opens on the **World** side. Pick **Raise / Lower** in the **Tools** panel and paint on the map: the left button raises the ground, the right button lowers it. The wheel sizes the brush.
 4. Pick **Paint terrain**, choose a terrain in the **Terrain** panel, and paint it on. **Ground cover** and **Objects** grow grass, flowers and trees where you paint them.
 5. Look at it in the **3D View** (drag to turn, scroll to come closer, WASD to fly).
@@ -78,13 +78,13 @@ On the left are the ways in:
 
 A `.massif`, a `.world` or a height map dropped on the window opens too.
 
-A new map is one sentence: **A map of** *1024 × 1024* **blocks,** *384* **high from** *−64*, **with** *Hills*. The words in pills are its fields; Tab goes from one to the next.
+A new map is one short sentence set large near the foot of the window, on the background: **A** *1024* 🔗 *1024* **map of** *Hills* **in** *Vanilla*, with **Create map** at its end (under it in a narrow window). The values in the accent colour, underlined, are its fields: click a number to type it (or drag it), a name to pick another, the chain between the sides to link them (one sets both, at first) or set them apart; Tab goes from one to the next. Each field is as wide as its longest value, so nothing moves whatever you pick (a name too long for it ends in an ellipsis); in a narrow window the sentence goes on a second line before *in*. The small line under the button sets the rest and says what the map makes: *384* **high from** *−64* · **sea off** · the game · its size on disk.
 
-- **Size**: width × depth in blocks, in whole tiles of 128 blocks, up to 65,536 (262,144 with **Settings ▸ Experimental ▸ Larger maps**, see [Settings](#settings)). Type any number: on Enter or leaving the field, it becomes the nearest multiple and a note says so (5000 becomes 4,992). The line under **Create map** says how long the map takes to cross on foot.
-- **High**: the world's height, from Minecraft's own 384 blocks to 2,048 and the most there is (a top at Y 2,032); **from** its bottom, −64 at first, in whole sections of 16 blocks down to −2,032. Taller worlds come with a data pack the export writes.
-- **With**: the land, a landform (**Flat**, **Plains**, **Hills**, **Mountains**, **Islands**) or a template **From the terrain generator** (alpine range, archipelago, river valley…), whose map then opens on the Terrain side with its nodes; **Surprise me** picks one of them by the map's seed. Each makes its own relief, water and beaches, with the automatic surface (grass, sand, rock and snow by height and slope).
-- **+ sea level** adds **— a sea at** *63* to the sentence, to set the level of the water; **− sea level** takes it off again.
-- **made of** *Vanilla* shows when you have block palettes to pick from: **Vanilla**, a palette of a mod read for this map, or one of your own (see [Block palettes](#block-palettes)).
+- **Size**: width × depth in blocks, in whole tiles of 128 blocks, up to 65,536 (262,144 with **Settings ▸ Experimental ▸ Larger maps**, see [Settings](#settings)). Type any number: on Enter or leaving the field, it becomes the nearest multiple and a note says so (5000 becomes 4,992). The line under **Create map** says how much room the map takes.
+- **High** (in the small line): the world's height, from Minecraft's own 384 blocks to 2,048 and the most there is (a top at Y 2,032); **from** its bottom, −64 at first, in whole sections of 16 blocks down to −2,032. Taller worlds come with a data pack the export writes.
+- **Of**: the land, a landform (**Flat**, **Plains**, **Hills**, **Mountains**, **Islands**) or a template **From the terrain generator** (alpine range, archipelago, river valley…), whose map then opens on the Terrain side with its nodes; **Surprise me** picks one of them by the map's seed. Each makes its own relief, water and beaches, with the automatic surface (grass, sand, rock and snow by height and slope).
+- **in** *Vanilla*: the block palette, **Vanilla**, a palette of a mod read for this map, or one of your own (see [Block palettes](#block-palettes)).
+- **sea off** (in the small line) becomes **sea at** *63*, to set the level of the water; a click on **sea at** takes it off again.
 
 The map is named **New World** and gets a seed of its own; its name, seed, sea level and blocks can change later in the Info panel.
 
@@ -115,17 +115,15 @@ WorldPainter](coming-from-worldpainter.md) has the whole table.
 
 ### The home screen's background
 
-Behind it is the background chosen in **Settings ▸ Appearance ▸ Home background**, one of five styles:
+Behind it is the background chosen in **Settings ▸ Appearance ▸ Home background**, one of three styles:
 
-- **Pond**, the default: a pond seen from above, laid in blocks. Koi swim their rounds under the surface, their bodies bending from head to tail; lily pads bob, a lotus opens by them, willow strands hang from the top corners and sway; caustics dance on the bed, and the leaves, pads and fish cast shadows. Now and then a koi rises toward the light and rings spread from it, a petal lands and is pushed on by a koi's wake, a dragonfly lands on the lotus and leaves. In the light theme the light drifts from day to golden hour and back; in the dark one the pond is moonlit, with fireflies. It is a loop of 20 seconds that closes on itself, at 30 frames a second, and has no settings to change.
-- **Ridges**: ranges of mountains seen from afar, one in front of the other, under a glow of the accent low on the right, made of dithered dots. The ranges drift and breathe; the glow pulses. **Palette** colours the glow and the crests (**Theme**, the accent, by default; **Ember**, **Glacier**, **Dusk**, **Forest**), **Height** sets how tall the ranges rise (60 to 140 %), **Glow** how strong the glow is (0 to 150 %) and **Ranges** how many there are (3 to 8).
-- **Waves**: smooth bands of colour rising from the foot and melting into each other. **Palette** (**Theme**, **Flamingo**, the default, **Lagoon**, **Ember**, **Glacier**, **Ink**), **Scale**, **Melt**, **Speed** and **Direction**.
-- **Pixel**: the same waves in large square pixels, with a **Pixel size**.
-- **Prism**: crisp columns of colour drawing a **Shape** (**Crest**, **Valley**, **Tide**, **Slant**, **Lens**), growing from the side **Direction** says and moving as **Motion** says (**Expand**, **Gather**, **Breathe**), in their own palettes (**Theme**, **Ember**, the default, **Ultraviolet**, **Petrol**, **Citron**, **Blue hour**).
+- **Pond**, the default: a pond seen from above, laid in blocks. Koi swim their rounds under the surface, their bodies bending from head to tail; lily pads bob, a lotus opens by them, willow strands hang from the top corners and sway; caustics dance on the bed, and the leaves, pads and fish cast shadows. Now and then a koi rises toward the light and rings spread from it, a petal lands and is pushed on by a koi's wake, a dragonfly lands on the lotus and leaves. In the light theme the light drifts from day to golden hour and back; in the dark one the pond is moonlit, with fireflies. It is a loop of 20 seconds that closes on itself, at 30 frames a second.
+- **Forest river**: a river seen from above in the same blocks, winding through a forest between low banks of sandy rock, grey boulders along the water and a little falls near the top. Conifers, broadleaf crowns, a few autumn trees, one or two in blossom and lilac bushes line the banks, each casting its shadow to the bottom right (long, to the right, at dusk). The view is fixed: only the water moves, its ripples and sparkles drifting downstream and its foam flickering at the falls and around the rocks, with a few crowns swaying; a summer day in the light theme; in the dark one a dusk, the low sun golden from the left, the ripples catching orange and pink, a few fireflies.
+- **Solid colour**: one plain colour, picked among twelve (Sand, Clay, Rose, Lilac, Periwinkle, Sky, Lagoon, Sage, Moss, Butter, Stone, Slate) shown in the picture's place. Each is pale in the light theme and deep in the dark one.
 
-The words over it always stay legible: the colours are held toward the page's own under the text, and over Waves, Pixel and Prism the new map's settings sit on a solid surface. In the light theme the colours soften into pastels; in high contrast they turn to calm greys. The background moves at 12 frames a second (the pond at 30), only while the home screen is in front; with **Animate the background** off, or Reduce motion on, it stands still.
+Nothing sits between the background and the words but a soft veil, light under the pond's dark words by day, dark under light words elsewhere, strongest behind the words and fading into the picture with no edge; on a plain colour there is none. In high contrast the colours turn to calm greys. The background moves only while the home screen is in front; with **Animate the background** off, or Reduce motion on, it stands still. Backgrounds chosen in versions before 1.5.1 (Ridges, Waves, Pixel, Prism) come back as the pond.
 
-![Settings ▸ Appearance: the Home background section with Waves chosen and its live picture](images/settings-appearance.png)
+![Settings ▸ Appearance: the Home background section with Forest river chosen and its live picture](images/settings-appearance.png)
 
 ## The window
 

@@ -192,12 +192,12 @@ fn command(h: &mut Harness<'_, MassifApp>, c: Command) {
 #[ignore]
 fn doc_captures_settings() {
     let mut h = harness(world(Landform::Hills, 2), vec2(1280.0, 1700.0));
-    h.state_mut().settings.backdrop.style = crate::backdrop::Style::Waves;
+    h.state_mut().settings.backdrop.style = crate::backdrop::Style::River;
     for (section, name) in [(PrefsSection::Appearance, "settings-appearance"), (PrefsSection::Graphics, "settings-graphics"), (PrefsSection::Keyboard, "settings-keyboard")] {
         h.state_mut().dialog = Some(Dialog::Preferences(section));
         h.run_steps(12);
         if section == PrefsSection::Appearance {
-            h.get_by_label("Waves").scroll_to_me();
+            h.get_by_label("Forest river").scroll_to_me();
             h.run_steps(12);
         }
         let r = top_window(&h);

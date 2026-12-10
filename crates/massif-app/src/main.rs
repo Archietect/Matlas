@@ -22,6 +22,7 @@ mod app;
 mod autosave;
 mod backdrop;
 mod pond;
+mod river;
 mod block_state;
 mod blocks;
 mod brushes;
