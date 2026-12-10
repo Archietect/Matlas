@@ -39,7 +39,7 @@ Massif tells you when a new version is out, once a day at most (see [New version
 ### Your first map
 
 1. Start Massif. It opens on the [home screen](#the-home-screen). The very first time, it asks **Coming from WorldPainter?**: **Yes** lays the window out like WorldPainter and sets its keys; **No** keeps Massif's own layout.
-2. Choose **New map**, give it a size (1,024 × 1,024 blocks is a good first map), a **Land** (try **Hills**) and a **Seed**, and press **Create map** (or Enter).
+2. Choose **New map**: the sentence in the middle already reads "A map of 1024 × 1024 blocks, 384 high from −64, with Hills", a good first map. Change its words if you like, and press **Create map** (or Enter).
 3. The map opens on the **World** side. Pick **Raise / Lower** in the **Tools** panel and paint on the map: the left button raises the ground, the right button lowers it. The wheel sizes the brush.
 4. Pick **Paint terrain**, choose a terrain in the **Terrain** panel, and paint it on. **Ground cover** and **Objects** grow grass, flowers and trees where you paint them.
 5. Look at it in the **3D View** (drag to turn, scroll to come closer, WASD to fly).
@@ -78,20 +78,19 @@ On the left are the ways in:
 
 A `.massif`, a `.world` or a height map dropped on the window opens too.
 
-The settings of a new map sit beside a preview of the whole map, as tall as it is (the cross marks its centre), redrawn as you change them:
+A new map is one sentence: **A map of** *1024 × 1024* **blocks,** *384* **high from** *−64*, **with** *Hills*. The words in pills are its fields; Tab goes from one to the next.
 
-- **Name your map**.
-- **Size**: width × depth in blocks, in whole tiles of 128 blocks, up to 65,536 (262,144 with **Settings ▸ Experimental ▸ Larger maps**, see [Settings](#settings)). Type any number: on Enter or leaving the field, it becomes the nearest multiple and a note says so (5000 becomes 4,992). The chain between the two links them for a square map; click it to set them apart. The line under it says how long the map takes to cross on foot.
-- **Height**: Minecraft's own (Y −64 to 320) or taller, in whole sections of 16 blocks, up to Y 2,032 and down to −2,032 (taller worlds come with a data pack the export writes).
-- **Land**: a landform (**Flat**, **Plains**, **Hills**, **Mountains**, **Islands**) with its **Relief** height, **Features** size and **Ground** level, or a template **From the terrain generator** (alpine range, continents, archipelago…), whose map then opens on the Terrain side with its nodes.
-- **Automatic surface** (grass, sand, rock and snow by height and slope) or one terrain for the whole ground.
-- **Water**: its **Level**, **Lava** in place of water (opaque and glowing, its shores scorched basalt and blackstone), and **Beaches** of sand along the water.
-- **Blocks**: the block palette the terrains are made of: **Vanilla**, a palette of a mod read for this map, or one of your own (see [Block palettes](#block-palettes)).
-- **Seed**, with **Another seed**: the same seed always gives the same land.
+- **Size**: width × depth in blocks, in whole tiles of 128 blocks, up to 65,536 (262,144 with **Settings ▸ Experimental ▸ Larger maps**, see [Settings](#settings)). Type any number: on Enter or leaving the field, it becomes the nearest multiple and a note says so (5000 becomes 4,992). The line under **Create map** says how long the map takes to cross on foot.
+- **High**: the world's height, from Minecraft's own 384 blocks to 2,048 and the most there is (a top at Y 2,032); **from** its bottom, −64 at first, in whole sections of 16 blocks down to −2,032. Taller worlds come with a data pack the export writes.
+- **With**: the land, a landform (**Flat**, **Plains**, **Hills**, **Mountains**, **Islands**) or a template **From the terrain generator** (alpine range, archipelago, river valley…), whose map then opens on the Terrain side with its nodes; **Surprise me** picks one of them by the map's seed. Each makes its own relief, water and beaches, with the automatic surface (grass, sand, rock and snow by height and slope).
+- **+ sea level** adds **— a sea at** *63* to the sentence, to set the level of the water; **− sea level** takes it off again.
+- **made of** *Vanilla* shows when you have block palettes to pick from: **Vanilla**, a palette of a mod read for this map, or one of your own (see [Block palettes](#block-palettes)).
+
+The map is named **New World** and gets a seed of its own; its name, seed, sea level and blocks can change later in the Info panel.
 
 **Create map** (Enter) makes it.
 
-[![New map selected on the home screen, with dimensions, land and water settings, a live preview and Create map.](assets/workspaces/new-map.webp)](assets/workspaces/new-map.webp)
+[![New map selected on the home screen: the sentence of the new map and Create map.](assets/workspaces/new-map.webp)](assets/workspaces/new-map.webp)
 
 ### The tour
 

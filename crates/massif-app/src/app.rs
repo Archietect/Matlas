@@ -22441,11 +22441,15 @@ mod tests {
             h.render().unwrap().save(dir.join("home-dark.png")).unwrap();
         }
         // The highest Minecraft allows, and back.
-        h.get_by_label("2032").click();
+        h.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("384")).click();
+        h.run_steps(2);
+        h.get_by_label_contains("the most").click();
         h.run_steps(2);
         let p = &h.state().home.as_ref().unwrap().new_map.params;
         assert_eq!((p.min_y, p.max_y), (-64, 2032));
-        h.get_by_label("320").click();
+        h.get(egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox).value("2,096")).click();
+        h.run_steps(2);
+        h.get_by_label_contains("as in Minecraft").click();
         h.run_steps(2);
         let p = &h.state().home.as_ref().unwrap().new_map.params;
         assert_eq!((p.min_y, p.max_y), (-64, 320));

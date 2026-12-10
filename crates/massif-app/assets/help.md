@@ -2,13 +2,12 @@
 Massif makes Minecraft maps. Shape the land, paint it, decorate it, then write it to a Minecraft world.
 
 ## The home screen
-The home screen opens with Massif. On the left are the ways in: **New map**, **From a height map**, **From a real place**, **Open a map…** (a `.massif` file), **Import from WorldPainter…** (a `.world` file), **Import a Minecraft world…** (a world's folder), and the maps opened lately. In the middle are the settings of a new map, with a preview of the whole map.
-- **Size**: width × depth in blocks, in steps of 128. Type any number: when you press Enter or leave the field, it becomes the nearest step (5000 becomes 4992), and a note under it says so. The chain between them links the two sides: linked (at first), typing one sets the other to it, for a square map; click it to set them apart. Up to 65,536 blocks a side; **Settings ▸ Experimental ▸ Larger maps** allows up to 262,144, and a line under the size then says how much memory the map takes (about 12 KB a tile of 128 × 128 blocks, so 12 GB at 131,072 a side), in red when the computer cannot spare it. Such maps take minutes to make and the editor is slower over them.
-- **Height**: Minecraft's own (−64 to 320) or taller, up to 2032 blocks.
-- **Land**: a landform (flat, plains, hills, mountains, islands) or a template of the terrain generator, and how the ground is painted.
-- **Water**: its level, water or lava, and beaches along the shores.
-- **Seed**: the same seed always gives the same land. A seed is typed in as a number, never slid; its dice draws another.
-- **Blocks**: the block palette the terrains are made of: Vanilla, a palette of a mod read for this map, or one of your own: see Painting ▸ Block palettes.
+The home screen opens with Massif. On the left are the ways in: **New map**, **From a height map**, **From a real place**, **Open a map…** (a `.massif` file), **Import from WorldPainter…** (a `.world` file), **Import a Minecraft world…** (a world's folder), and the maps opened lately. In the middle, a new map is one sentence: "A map of 1024 × 1024 blocks, 384 high from −64, with Hills". The words in pills are its fields; `Tab` goes from one to the next.
+- **Size**: width × depth in blocks, in steps of 128. Type any number: when you press Enter or leave the field, it becomes the nearest step (5000 becomes 4992), and a note under it says so. Up to 65,536 blocks a side; **Settings ▸ Experimental ▸ Larger maps** allows up to 262,144, and a line under the sentence then says how much memory the map takes (about 12 KB a tile of 128 × 128 blocks, so 12 GB at 131,072 a side), in red when the computer cannot spare it. Such maps take minutes to make and the editor is slower over them.
+- **High from**: the world's height, Minecraft's own 384 blocks or taller up to a top at Y 2032, and its bottom, −64 or deeper in steps of 16.
+- **With**: a landform (flat, plains, hills, mountains, islands), a template of the terrain generator, or **Surprise me**, one of them picked by the map's seed. Each makes its own relief, water and beaches.
+- **+ sea level** adds "— a sea at 63" to set the water's level; **− sea level** takes it off.
+- **Made of**: shown when there are block palettes to pick from (a mod's, your own): see Painting ▸ Block palettes.
 Press **Create map** (or `Enter`). A `.massif`, a `.world` or a height map dropped on the window opens too.
 
 **From a height map** reads a 16-bit PNG, JPEG, OpenEXR, `.r16` or `.r32`. An OpenEXR keeps its floats whole: the page shows the file's lowest and highest values and starts with black and white at those heights (within the world's limits). **File ▸ Export Height Map…** saves the map's surface as a 16-bit PNG or, picked in the dialog, an OpenEXR of each column's height in blocks (one 32-bit float channel `Y`), for Gaea, World Machine or Houdini.
@@ -197,7 +196,7 @@ Under the map's terrains, **From your game and mods** lists the blocks that make
 ## Block palettes
 A block palette says what the terrains are made of: the grass, rock, sand, gravel and snow the generator lays by height and slope, the other natural terrains, and the rock under them where caves are carved and ores laid. A terrain a palette leaves out is the game's; terrains of your own are never touched.
 - **Vanilla** comes with Massif. A mod may bring a palette of its blocks (Conquest Reforged's mixes its grass blocks, loamy dirt, limestones, sands, gravels and snow in patches), offered only once that mod's blocks are read: the menus list Vanilla, the palettes of the mods read, and your own.
-- **Blocks** in the New map settings picks the palette of a new map. **Blocks** in the Info panel makes the whole map of another palette at once, in one step to undo.
+- **Made of** in the New map sentence picks the palette of a new map (it shows once there is more than Vanilla to pick). **Blocks** in the Info panel makes the whole map of another palette at once, in one step to undo.
 - **Edit palettes…** at the bottom of either menu: **Duplicate** a palette or make one **From this map**, pick a terrain, then for each layer its depth, **In patches**, and its blocks with their weights. Click a layer, then a block in the grid, or type any id (`mod:block[axis=x]`). **Rock under the terrains** sets the rock above and under Y 0. Your palettes are kept with the settings.
 
 ## Blocks from mods
