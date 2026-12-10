@@ -141,6 +141,31 @@ thread_local! {
     static SMOOTH_HERE: std::cell::RefCell<Option<std::sync::Arc<massif_core::shapes::SmoothSettings>>> = const { std::cell::RefCell::new(None) };
 }
 
+/// Cover steep terrain (see [`massif_core::world::WorldMeta::cover_steep`]):
+/// the walls of a column the colour of its terrain down to the lowest
+/// column around, as the export lays its blocks, rather than soil over
+/// rock.
+static COVER_STEEP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Build the tiles with Cover steep terrain on or off; whether it changed.
+pub fn set_cover_steep(on: bool) -> bool {
+    COVER_STEEP.swap(on, std::sync::atomic::Ordering::Relaxed) != on
+}
+
+fn cover_steep() -> bool {
+    #[cfg(test)]
+    if let Some(on) = COVER_HERE.with(|c| c.get()) {
+        return on;
+    }
+    COVER_STEEP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's own Cover steep terrain, on its thread.
+    static COVER_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 /// One face, drawn as an instanced quad. Positions are in blocks from the
 /// north-west corner of the chunk.
 ///
@@ -1249,9 +1274,14 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
     let mut gaps = Vec::new();
     let mut pieces: Vec<Piece> = Vec::new();
     // The pieces of wall the column `(x, z)` shows toward `(nx, nz)`.
+    // Cover steep terrain: the land's top of a column, its terrain going
+    // on down to the lowest of the four around it.
+    let steep = cover_steep() && matches!(colors.mode, MapMode::Terrain | MapMode::TrueColour);
+    let land_top = |x: i32, z: i32| grid.spans(x, z).iter().rev().find(|s| s.color.is_none()).map_or(i32::MAX, |s| s.y1);
     let mut wall = |x: i32, z: i32, nx: i32, nz: i32, pieces: &mut Vec<Piece>| {
         pieces.clear();
         let (i, j) = ((x - cx) as usize, (z - cz) as usize);
+        let land = if steep { grid.spans(x, z).iter().rposition(|s| s.color.is_none()) } else { None };
         // The map's sides where the view colours its columns: a neutral
         // grey, not each edge column's colour down to the bottom.
         let edge = colors.whole_walls() && grid.spans(nx, nz).is_empty();
@@ -1266,7 +1296,11 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
                 continue;
             }
             let skin = tops[j * n + i][k];
-            let soil_floor = if colors.whole_walls() { s.y0 } else { (s.y1 - 3).max(s.y0) };
+            let mut soil_floor = if colors.whole_walls() { s.y0 } else { (s.y1 - 3).max(s.y0) };
+            if Some(k) == land {
+                let floor = land_top(x - 1, z).min(land_top(x + 1, z)).min(land_top(x, z - 1)).min(land_top(x, z + 1));
+                soil_floor = soil_floor.min(floor).max(s.y0);
+            }
             let top_floor = (s.y1 - 1).max(soil_floor);
             for &(a, b) in &gaps {
                 let soil = rgba(skin.soil, 255);
@@ -6987,7 +7021,7 @@ impl View3d {
         };
         // The far land's columns, read as the 2D map reads them: the water
         // over the layers under its waterline on a smoothed map.
-        let smooth_changed = crate::map_render::set_layered_water(doc.world.meta.smooth.on) | set_smooth(&doc.world.meta.smooth);
+        let smooth_changed = crate::map_render::set_layered_water(doc.world.meta.smooth.on) | set_smooth(&doc.world.meta.smooth) | set_cover_steep(doc.world.meta.cover_steep);
         if self.style != Some(style) || smooth_changed {
             self.style = Some(style);
             self.invalidate_all();
@@ -7555,7 +7589,9 @@ impl View3d {
                 })
                 .collect();
             let wk = doc.world.registry.well_known;
-            let whole = matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome);
+            // Cover steep terrain: what shows of a wall is above the
+            // column beside it, so the terrain's colour down all of it.
+            let whole = matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome) || (cover_steep() && matches!(self.mode, MapMode::Terrain | MapMode::TrueColour));
             let substrate = if self.mode == MapMode::Relief {
                 Substrate {
                     stone: [176, 176, 180],
@@ -9235,6 +9271,70 @@ mod gradient_shots {
             assert!(bare_left * 1000 < ground, "{name}: {bare_left} of {ground} pixels drawn without the water over them");
         }
         SMOOTH_HERE.with(|s| *s.borrow_mut() = None);
+    }
+
+    /// Cover steep terrain in the 3D view, as the export lays it: a grass
+    /// plateau's cliffs are dirt down to the plain around (Jack: his steep
+    /// slopes read as grey stone in place of the blocks he painted), and
+    /// soil over stone without it.
+    #[test]
+    fn cover_steep_terrain_shows_on_the_cliffs() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut w = World::new(massif_core::world::WorldMeta::default());
+        let grass = w.registry.terrain_by_name("Grass").unwrap();
+        for z in -2..2 {
+            for x in -2..2 {
+                w.dims[0].ground_mut().insert(TilePos::new(x, z), massif_core::tile::Tile::ground(64.0, grass.0, massif_core::NO_FLUID));
+            }
+        }
+        edit(&mut w, |e| {
+            let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+            ops::set_height(e, &hard(24.0), 0.0, 0.0, 100.0, Surface::Top);
+        });
+        let size = [640u32, 400];
+        let shoot = |cover: bool| -> image::RgbaImage {
+            COVER_HERE.with(|c| c.set(Some(cover)));
+            let mut renderer = Renderer3d::new(&device, &queue);
+            let style = Style { mode: MapMode::Terrain, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+            let dim = &w.dims[0];
+            let shape = GridShape::of(dim, PAGE_BUDGET).unwrap();
+            renderer.set_grid(shape.stride, shape.page0, shape.pages, &shape.present).unwrap();
+            let mut pairs = Pairs::default();
+            let tiles: Vec<TilePos> = dim.ground().positions().collect();
+            for &t in &tiles {
+                let b = build_tile(dim, &w.registry, w.meta.sea_level as f32, w.meta.seed, t, style);
+                renderer.upload_columns(t, &pairs.pack(&b));
+                renderer.upload(t, &b.faces);
+            }
+            renderer.flush();
+            renderer.set_palette(pairs.list());
+            renderer.ensure_target(size);
+            let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: cover };
+            let camera = Camera { target: [0.5, 80.0, 0.5], yaw: 0.5, pitch: 0.12, distance: 110.0 };
+            let origin = (camera.target[0].floor() as i32, camera.target[2].floor() as i32);
+            let globals = camera.globals(origin, size[0] as f32 / size[1] as f32, 512.0, Sky::flat([120, 160, 220]), size[1]);
+            renderer.render(&globals, origin, &tiles, dim.min_y, substrate, size);
+            renderer.wait();
+            let (iw, ih, rgba) = renderer.read_image().expect("the image");
+            COVER_HERE.with(|c| c.set(None));
+            image::RgbaImage::from_raw(iw, ih, rgba).unwrap()
+        };
+        let (off, on) = (shoot(false), shoot(true));
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
+            off.save(dir.join("3d-cover-steep-off.png")).unwrap();
+            on.save(dir.join("3d-cover-steep-on.png")).unwrap();
+        }
+        // The stone of the cliffs: grey pixels (the sky is blue, the grass
+        // green, the dirt brown).
+        let grey = |img: &image::RgbaImage| img.pixels().filter(|p| (p.0[0] as i32 - p.0[1] as i32).abs() < 8 && (p.0[1] as i32 - p.0[2] as i32).abs() < 8).count();
+        let (stone_off, stone_on) = (grey(&off), grey(&on));
+        assert!(stone_off > 5_000, "the cliffs are stone without it: {stone_off} grey pixels");
+        assert!(stone_on * 20 < stone_off, "dirt down the cliffs with it: {stone_on} grey pixels left of {stone_off}");
     }
 
     fn game_look(device: &wgpu::Device, queue: &wgpu::Queue, world: &World, cat: &massif_assets::Catalogue, camera: Camera, size: [u32; 2]) -> image::RgbImage {

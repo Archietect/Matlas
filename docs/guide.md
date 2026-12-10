@@ -307,6 +307,13 @@ The world's own details — its name, seed, sea level, spawn and block
 palette, the map's size, the memory it takes and the map's cache, its
 file — are in **File ▸ World Information…**.
 
+**Cover steep terrain**, there too, is WorldPainter's option of the same
+name: on, the terrain painted on a column goes on down its sides to the
+lowest column around (its last layer, dirt under grass, a custom terrain's
+own blocks), so that cliffs and steep slopes show it in the export and in
+the 3D view rather than the stone under its top layers. It is off for a
+new map and for maps of before; a WorldPainter world brings its own.
+
 **Help ▸ Massif Help** (F1) opens the help: every part of Massif, topic by
 topic, with a search, and the keyboard shortcuts.
 

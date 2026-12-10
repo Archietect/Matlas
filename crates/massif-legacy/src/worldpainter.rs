@@ -722,6 +722,12 @@ fn custom_biomes(arena: &Arena, dimension: Value) -> Vec<(u8, String, Option<[u8
         .collect()
 }
 
+/// WorldPainter's Cover steep terrain, as `dimension` has it; off for a
+/// map from before the setting, which has none.
+fn cover_steep(arena: &Arena, dimension: Value) -> bool {
+    arena.field(dimension, "coverSteepTerrain").and_then(|v| arena.bool(v)).unwrap_or(false)
+}
+
 fn palette_visibility(arena: &Arena, dimension: Value, reg: &mut Registry) {
     let hidden: Vec<String> = arena
         .field(dimension, "hiddenPalettes")
@@ -1102,6 +1108,7 @@ pub fn import_stream<R: Read + Send>(reader: R, progress: &ImportProgress) -> Re
         .map_or(sea_level + 1, block_top);
 
     palette_visibility(&arena, main, &mut mapper.registry);
+    let cover_steep = cover_steep(&arena, main);
     report.custom_biomes = mapper.name_custom_biomes(&custom_biomes(&arena, main));
     report.overlays = references.len();
     report.ground_covers = converter.laid.clone();
@@ -1146,6 +1153,7 @@ pub fn import_stream<R: Read + Send>(reader: R, progress: &ImportProgress) -> Re
             paint_rules: None,
             palette: Default::default(),
             smooth: Default::default(),
+            cover_steep,
             references,
             import_report: serde_json::to_value(&report).ok(),
             ..Default::default()
@@ -1801,6 +1809,28 @@ mod tests {
             }
         }
         w.out
+    }
+
+    /// Cover steep terrain comes as the surface had it in WorldPainter: on
+    /// or off, and off for a map from before the setting.
+    #[test]
+    fn cover_steep_terrain_is_read() {
+        let read = |fields: &[(u8, &str, Option<&str>)], value: Option<bool>| {
+            let mut w = StreamWriter::new();
+            w.u8(TC_OBJECT).class("org.pepsoft.worldpainter.Dimension", SC_SERIALIZABLE, fields, |w| {
+                w.u8(TC_NULL);
+            });
+            w.handle();
+            if let Some(v) = value {
+                w.u8(v as u8);
+            }
+            let mut parser = Parser::new(&w.out[..]).unwrap();
+            let dim = parser.next_object().unwrap().unwrap();
+            cover_steep(&parser.arena, dim)
+        };
+        assert!(read(&[(b'Z', "coverSteepTerrain", None)], Some(true)));
+        assert!(!read(&[(b'Z', "coverSteepTerrain", None)], Some(false)));
+        assert!(!read(&[], None));
     }
 
     /// The palettes WorldPainter hid stay hidden: their covers and object

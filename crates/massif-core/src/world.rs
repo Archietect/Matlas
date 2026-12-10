@@ -54,6 +54,12 @@ pub struct WorldMeta {
     /// is exported (see [`crate::shapes`]).
     #[serde(default, skip_serializing_if = "crate::shapes::SmoothSettings::is_off")]
     pub smooth: crate::shapes::SmoothSettings,
+    /// Cover steep terrain, as WorldPainter's: a column's terrain goes on
+    /// down its sides to the lowest column around (its last layer in place
+    /// of the rock under it), so that cliffs and steep slopes show the
+    /// terrain painted on them rather than the stone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cover_steep: bool,
     /// The camera path of the Render side's animation, when one was made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animation: Option<crate::animation::Animation>,
@@ -136,6 +142,7 @@ impl Default for WorldMeta {
             paint_rules: None,
             palette: Default::default(),
             smooth: Default::default(),
+            cover_steep: false,
             animation: None,
             references: Vec::new(),
             map_id: None,

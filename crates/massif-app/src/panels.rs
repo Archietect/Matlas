@@ -5702,6 +5702,17 @@ pub fn world_info(ui: &mut Ui, doc: &mut Document, cache: (usize, usize, usize),
         } else {
             crate::widgets::row(ui, tr!("Spawn"), &mut spawn);
         }
+        // WorldPainter's Cover steep terrain: the terrain painted down the
+        // sides of cliffs rather than the rock under its top layers.
+        crate::widgets::row(ui, tr!("Cover steep terrain"), |ui| {
+            if crate::widgets::switch(ui, &mut meta.cover_steep)
+                .on_hover_text(tr!("Cliffs and steep slopes show the terrain painted on them, down to the lowest column around, rather than the stone under its top layers (WorldPainter's option of the same name)."))
+                .changed()
+            {
+                changed = true;
+                affects_map = true;
+            }
+        });
         // What the built-in terrains are made of: changed, they are made
         // again of the other blocks, all over the map at once.
         crate::widgets::row(ui, tr!("Blocks"), |ui| {

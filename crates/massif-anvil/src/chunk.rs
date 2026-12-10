@@ -43,6 +43,8 @@ const SKIP: u16 = u16::MAX;
 pub struct ExportContext<'a> {
     reg: &'a Registry,
     mat: Materializer<'a>,
+    /// Cover steep terrain (see [`massif_core::world::WorldMeta::cover_steep`]).
+    cover_steep: bool,
     pub min_y: i32,
     pub max_y: i32,
     sea_level: i32,
@@ -763,6 +765,7 @@ impl<'a> ExportContext<'a> {
             pieces,
             terrain_shapes,
             structures,
+            cover_steep: world.meta.cover_steep,
         })
     }
 
@@ -1533,7 +1536,8 @@ fn fill_chunk(
         column_spans.extend_from_slice(spans);
         laid = match spans.first() {
             Some(span) => {
-                let recipe = ctx.mat.recipe_depth(span.terrain, bx0 + lx as i32, bz0 + lz as i32);
+                let cover = if ctx.cover_steep { stack.steep_cover(cell_index(cx * 16 + lx, cz * 16 + lz), span) } else { 0 };
+                let recipe = ctx.mat.recipe_depth(span.terrain, bx0 + lx as i32, bz0 + lz as i32).max(cover);
                 recipes[column] = recipe;
                 let split = if recipe >= (span.y1 - span.y0) as u32 { span.y0 } else { span.y1 - recipe as i32 };
                 if span.y0 <= min_y { laid.min(split) } else { min_y }
@@ -1555,7 +1559,10 @@ fn fill_chunk(
             stack.fluids(cell, spans, fluids);
             for (k, span) in spans.iter().enumerate() {
                 let submerged = fluids.iter().any(|f| f.0 == span.y1);
-                let recipe = if k == 0 { recipes[column] } else { ctx.mat.recipe_depth(span.terrain, x, z) };
+                // Cover steep terrain: the terrain on down the column's
+                // sides, to the lowest column around.
+                let cover = if ctx.cover_steep { stack.steep_cover(cell, span) } else { 0 };
+                let recipe = if k == 0 { recipes[column] } else { ctx.mat.recipe_depth(span.terrain, x, z).max(cover) };
                 let split = if recipe >= (span.y1 - span.y0) as u32 {
                     span.y0
                 } else {
@@ -1565,7 +1572,7 @@ fn fill_chunk(
                 fill_substrate(ctx, x, z, (span.y0.max(min_y), split.min(max_y)), laid, blocks, column);
                 let (lo, hi) = (split.max(min_y), span.y1.min(max_y));
                 if lo < hi {
-                    ctx.mat.recipe_column(span, x, z, submerged, (lo, hi), |y, b| blocks[at(y)] = b.0);
+                    ctx.mat.recipe_column(span, x, z, submerged, (lo, hi), cover, |y, b| blocks[at(y)] = b.0);
                 }
                 top = top.max(span.y1);
             }

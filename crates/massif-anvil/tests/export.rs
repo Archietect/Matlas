@@ -3356,3 +3356,44 @@ fn a_layered_bank_under_water_of_eighths_is_waterlogged() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Cover steep terrain, as WorldPainter's: a cliff's columns are their
+/// terrain (its last layer, dirt under grass) down to the lowest column
+/// beside them, not the stone under the terrain's top layers; across the
+/// edge of a tile too. Off, the export is what it was.
+#[test]
+fn cover_steep_terrain_paints_the_cliffs() {
+    let mut w = World::new(massif_core::world::WorldMeta::default());
+    w.meta.ores.on = false;
+    let grass = w.registry.terrain_by_name("Grass").unwrap();
+    for z in 0..2 {
+        for x in 0..2 {
+            w.dims[0].ground_mut().insert(TilePos::new(x, z), massif_core::tile::Tile::ground(64.0, grass.0, massif_core::NO_FLUID));
+        }
+    }
+    // A plateau at 100 whose east cliff is the last column of the first
+    // tile, x = 127.
+    let mut h = History::default();
+    h.begin("plateau", 0);
+    ops::set_height(&mut h.edit(&mut w, 0), &hard(12.0), 116.0, 64.0, 100.0, Surface::Top);
+    h.commit();
+    let top = |w: &World, x: i32| ops::height_at(&w.dims[0], 0, x, 64, Surface::Top).unwrap();
+    let east = (100..140).filter(|&x| top(&w, x) > 99.0).max().unwrap();
+    let west = (100..140).filter(|&x| top(&w, x) > 99.0).min().unwrap();
+    assert_eq!((east, top(&w, east + 1)), (127, 64.0), "the cliff on the tile's edge");
+    let blocks = |w: &mut World, name: &str| {
+        let dir = temp_dir(name);
+        export(&w.snapshot(), &dir, &ExportOptions::default(), &Progress::default()).unwrap();
+        let mut r = Reader::new(&dir);
+        let got: Vec<String> = [(east, 70), (east, 64), (east, 63), (west, 80), (116, 70), (116, 99), (116, 98)].iter().map(|&(x, y)| r.block(x, y, 64)).collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        got
+    };
+    let off = blocks(&mut w, "steep-off");
+    assert_eq!(off, ["minecraft:stone", "minecraft:stone", "minecraft:stone", "minecraft:stone", "minecraft:stone", "minecraft:grass_block", "minecraft:dirt"]);
+    w.meta.cover_steep = true;
+    let on = blocks(&mut w, "steep-on");
+    // The cliffs' faces dirt down to the ground beside them (its top block
+    // at 63), the plateau's middle as before.
+    assert_eq!(on, ["minecraft:dirt", "minecraft:dirt", "minecraft:stone", "minecraft:dirt", "minecraft:stone", "minecraft:grass_block", "minecraft:dirt"]);
+}
