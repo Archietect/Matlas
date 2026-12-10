@@ -320,6 +320,38 @@ fn grand_forests(nodes: &mut BTreeMap<String, Node>) {
 
 /// The Forests of a graph of before version 5 keep growing on any ground,
 /// as they did then.
+/// `source` (`node` or `node.output`) with the output's current name, if
+/// the node's type renamed it since.
+fn current_source(nodes: &BTreeMap<String, Node>, source: &str) -> Option<String> {
+    let (node, port) = source.split_once('.')?;
+    let spec = crate::registry::spec(&nodes.get(node)?.kind)?;
+    let now = spec.current_output(port);
+    (now != port).then(|| format!("{node}.{now}"))
+}
+
+/// Links and a component's outputs that name an output renamed since
+/// (Thermal erosion's Talus, now Scree) name it as it is now.
+fn renamed_outputs(nodes: &mut BTreeMap<String, Node>, outputs: Option<&mut Vec<OutputDecl>>) {
+    let mut moved: Vec<(String, String, String)> = Vec::new();
+    for (id, n) in nodes.iter() {
+        for (input, source) in &n.inputs {
+            if let Some(now) = current_source(nodes, source) {
+                moved.push((id.clone(), input.clone(), now));
+            }
+        }
+    }
+    for (id, input, now) in moved {
+        if let Some(n) = nodes.get_mut(&id) {
+            n.inputs.insert(input, now);
+        }
+    }
+    for o in outputs.into_iter().flatten() {
+        if let Some(now) = current_source(nodes, &o.from) {
+            o.from = now;
+        }
+    }
+}
+
 fn any_ground_forests(nodes: &mut BTreeMap<String, Node>) {
     for n in nodes.values_mut().filter(|n| n.kind == "points.forest" || n.kind.starts_with("points.forest@")) {
         n.params.entry("grows_on".to_owned()).or_insert_with(|| "any".into());
@@ -399,6 +431,11 @@ impl Graph {
     /// then (`oak` becomes `oak@grand`). A graph of a later version is left
     /// as it is (and not built).
     pub fn upgrade(&mut self) {
+        // Whatever the version: outputs are renamed within one.
+        renamed_outputs(&mut self.nodes, None);
+        for c in self.components.values_mut() {
+            renamed_outputs(&mut c.nodes, Some(&mut c.outputs));
+        }
         if self.version >= VERSION {
             return;
         }
@@ -467,6 +504,21 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Thermal erosion's Talus is Scree: a graph naming the old output
+    /// reads it, and is rewritten with the new name, in its components too.
+    #[test]
+    fn renamed_outputs_still_read() {
+        let mut g = Graph::from_json(r#"{ "version": 5, "nodes": {
+            "t": { "type": "erosion.thermal" },
+            "m": { "type": "adjust.blur", "inputs": { "in": "t.talus" } } },
+          "components": { "project:x": { "label": "X", "outputs": [{ "name": "talus", "label": "Talus", "from": "t.talus" }], "nodes": { "t": { "type": "erosion.thermal" } } } } }"#).unwrap();
+        assert_eq!(g.nodes["m"].inputs["in"], "t.scree");
+        assert_eq!(g.components["project:x"].outputs[0].from, "t.scree");
+        assert_eq!(crate::registry::spec("erosion.thermal").unwrap().output("talus"), Some(1));
+        g.upgrade();
+        assert_eq!(g.nodes["m"].inputs["in"], "t.scree");
+    }
 
     #[test]
     fn reads_and_writes() {

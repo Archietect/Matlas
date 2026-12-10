@@ -243,22 +243,22 @@ pub const BLOCK_CHOICES: &[Choice] = &[
 /// height (as its colours, from 0 to 1), the rock's, thin beds of rock by
 /// height in turn (badlands), and the blocks of scree, deposits and the
 /// water's paths. Minecraft ids, all of them in [`materials::MATERIALS`].
-pub struct Blocks {
-    pub ground: &'static [(f32, &'static str)],
-    pub rock: &'static [(f32, &'static str)],
-    pub strata: &'static [&'static str],
+pub struct Blocks<'a> {
+    pub ground: &'a [(f32, &'static str)],
+    pub rock: &'a [(f32, &'static str)],
+    pub strata: &'a [&'static str],
     pub scree: &'static str,
     pub sediment: &'static str,
     pub gully: &'static str,
 }
 
-const fn b(ground: &'static [(f32, &'static str)], rock: &'static [(f32, &'static str)], strata: &'static [&'static str], scree: &'static str, sediment: &'static str, gully: &'static str) -> Blocks {
+const fn b(ground: &'static [(f32, &'static str)], rock: &'static [(f32, &'static str)], strata: &'static [&'static str], scree: &'static str, sediment: &'static str, gully: &'static str) -> Blocks<'static> {
     Blocks { ground, rock, strata, scree, sediment, gully }
 }
 
 /// Each palette's blocks, by its name (Custom has none: its colours become
-/// the nearest blocks).
-pub static PALETTE_BLOCKS: &[(&str, Blocks)] = &[
+/// the nearest blocks, see [`Nearest`]).
+pub static PALETTE_BLOCKS: &[(&str, Blocks<'static>)] = &[
     ("alpine", b(&[(0.0, "minecraft:grass_block"), (0.52, "minecraft:coarse_dirt"), (0.7, "minecraft:stone"), (0.8, "minecraft:snow_block")], &[(0.0, "minecraft:stone"), (0.45, "minecraft:andesite"), (0.88, "minecraft:calcite")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:gravel")),
     ("olive", b(&[(0.0, "minecraft:grass_block"), (0.8, "minecraft:coarse_dirt")], &[(0.0, "minecraft:andesite"), (0.6, "minecraft:stone")], &[], "minecraft:gravel", "minecraft:coarse_dirt", "minecraft:coarse_dirt")),
     ("ochre", b(&[(0.0, "minecraft:coarse_dirt"), (0.45, "minecraft:packed_mud"), (0.85, "minecraft:sandstone")], &[(0.0, "minecraft:brown_terracotta"), (0.5, "minecraft:dripstone_block"), (0.9, "minecraft:granite")], &[], "minecraft:gravel", "minecraft:sand", "minecraft:mud")),
@@ -294,34 +294,55 @@ pub static PALETTE_BLOCKS: &[(&str, Blocks)] = &[
 ];
 
 /// The blocks of the palette named `name`.
-pub fn blocks_of(name: &str) -> Option<&'static Blocks> {
+pub fn blocks_of(name: &str) -> Option<&'static Blocks<'static>> {
     PALETTE_BLOCKS.iter().find(|(n, _)| *n == name).map(|(_, b)| b)
 }
 
 /// The blocks a SatMap with settings `p` lays: its palette's, or for
 /// Custom those its Blocks names (none when it says the nearest to the
 /// colours).
-pub fn blocks_for(p: &crate::params::Params) -> Option<&'static Blocks> {
+pub fn blocks_for(p: &crate::params::Params) -> Option<&'static Blocks<'static>> {
     match p.choice("palette") {
         "custom" => p.spec().param("blocks").and_then(|_| blocks_of(p.choice("blocks"))),
         name => blocks_of(name),
     }
 }
 
-pub static SATMAP: NodeSpec = NodeSpec {
+pub static SATMAP: NodeSpec = SATMAP_1;
+
+/// Version 2: without Deposition, the gentle floors of valleys take the
+/// sediment's colour (and its block), worked out from the relief.
+pub static SATMAP_2: NodeSpec = NodeSpec {
+    version: 2,
+    help: HELP_2,
+    inputs: &[HEIGHT_IN, FLOW_IN, WEAR_IN, PortSpec::new("deposition", "Deposition", PortKind::Mask, DEPOSITION_HELP).or("worked out from the relief: gentle valley floors"), SCREE_IN, ROCK_IN],
+    ..SATMAP_1
+};
+
+const HEIGHT_IN: PortSpec = PortSpec::new("height", "Height", PortKind::Height, "The relief to colour.");
+const FLOW_IN: PortSpec = PortSpec::new("flow", "Flow", PortKind::Mask, "Where water runs (an Erosion node's Flow): darkened toward the gully colour.").or("none: hollows darken by Cavity alone");
+const WEAR_IN: PortSpec = PortSpec::new("wear", "Wear", PortKind::Mask, "Where the ground was worn away (an Erosion node's Wear): rock shows.").or("none: the slope alone shows rock");
+const DEPOSITION_HELP: &str = "Where sediment settled (an Erosion node's Deposition): the sediment colour.";
+const SCREE_IN: PortSpec = PortSpec::new("scree", "Scree", PortKind::Mask, "Where scree lies (a Rock slide's or Thermal erosion's Scree): broken rock, paler than the faces.").or("none");
+const ROCK_IN: PortSpec = PortSpec::new("cliffs", "Rock", PortKind::Mask, "Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope.").or("none: the slope alone shows rock");
+
+const HELP_1: &str = "Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's (or Thermal erosion's) Scree and Rock, for colours that follow its gullies, fans, scree and faces. Without them, the slope and the hollows come from the relief itself. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Rock). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, it takes this node's Terrain: Apply lays this palette's blocks (Custom lays those its Blocks names, by default for each zone the block nearest to its colour). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.";
+const HELP_2: &str = "Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's (or Thermal erosion's) Scree and Rock, for colours that follow its gullies, fans, scree and faces. Without them, the slope and the hollows come from the relief itself, and so do deposits: the gentle floors of valleys take the sediment's colour. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Rock). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, it takes this node's Terrain: Apply lays this palette's blocks (Custom lays those its Blocks names, by default for each zone the block nearest to its colour). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.";
+
+const SATMAP_1: NodeSpec = NodeSpec {
     id: "color.satmap",
     label: "SatMap",
     family: Family::Color,
     summary: "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette.",
-    help: "Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom lays those its Blocks names, by default the blocks nearest to its colours). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.",
+    help: HELP_1,
     keywords: &["satmap", "satellite", "colour", "color", "albedo", "palette", "texture", "lut", "gradient", "colorize", "colourize"],
     inputs: &[
-        PortSpec::new("height", "Height", PortKind::Height, "The relief to colour."),
-        PortSpec::new("flow", "Flow", PortKind::Mask, "Where water runs (an Erosion node's Flow): darkened toward the gully colour.").optional(),
-        PortSpec::new("wear", "Wear", PortKind::Mask, "Where the ground was worn away (an Erosion node's Wear): rock shows.").optional(),
-        PortSpec::new("deposition", "Deposition", PortKind::Mask, "Where sediment settled (an Erosion node's Deposition): the sediment colour.").optional(),
-        PortSpec::new("scree", "Scree", PortKind::Mask, "Where scree lies (a Rock slide's Scree): broken rock, paler than the faces.").optional(),
-        PortSpec::new("cliffs", "Cliffs", PortKind::Mask, "Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope.").optional(),
+        HEIGHT_IN,
+        FLOW_IN,
+        WEAR_IN,
+        PortSpec::new("deposition", "Deposition", PortKind::Mask, DEPOSITION_HELP).or("none"),
+        SCREE_IN,
+        ROCK_IN,
     ],
     outputs: &[
         PortSpec::new("color", "Colour", PortKind::Color, "The colours, for the preview."),
@@ -416,12 +437,27 @@ fn satmap_footprint(params: &Params, lod: i8, input: usize) -> Footprint {
     // The erosion's masks come from a coarser simulation: read a little
     // around, to smooth its steps.
     // Blocks are chosen a sample around too, to drop lone ones.
-    let halo = if input == 0 { cavity_radius(params, lod).max(3).max(Follow::radius(params, lod)) } else { MASK_RADIUS as u32 + 2 };
+    let halo = if input == 0 { cavity_radius(params, lod).max(3).max(Follow::radius(params, lod)).max(deposit_radius(lod)) } else { MASK_RADIUS as u32 + 2 };
     Footprint { lod, halo, map: None }
 }
 
 /// Samples around a mask's sample it is averaged over.
 const MASK_RADIUS: i32 = 1;
+
+/// Samples around the valleys whose floors take deposits are measured
+/// over, when Deposition is left empty.
+fn deposit_radius(lod: i8) -> u32 {
+    ((24.0 / Space::spacing(lod)).round() as u32).clamp(2, 24)
+}
+
+/// Where deposits lie when Deposition is left empty: on the gentle floors
+/// of valleys, the more the lower they lie under the ground around (in
+/// full 6 blocks under it), from 0 to 0.8.
+#[inline]
+fn derived_deposit(heights: &Boxed, x: i32, z: i32, r: i32, v: f32, slope: f32) -> f32 {
+    let under = ((heights.mean(x, z, r) - v) / 6.0).clamp(0.0, 1.0);
+    0.8 * under * under * (3.0 - 2.0 * under) * (1.0 - smoothstep(3.0, 12.0, slope))
+}
 
 /// Entries of a gradient's table.
 const LUT: usize = 256;
@@ -551,6 +587,9 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
     let heights = Boxed::new(h);
     let masks: Vec<Option<Boxed>> = inputs[1..6].iter().map(|m| m.map(Boxed::new)).collect();
     let mask = |m: usize, x: i32, z: i32| masks[m].as_ref().map(|b| b.mean(x, z, MASK_RADIUS).clamp(0.0, 1.0));
+    let dep_r = deposit_radius(ctx.lod) as i32;
+    // Version 2 works deposits out from the relief when Deposition is empty.
+    let derive = p.spec().version >= 2;
     // Hollows reach their darkest a quarter of the cavity's size deep.
     let depth = (p.f("cavity_size") * 0.25).max(spacing * 0.5);
     let n = ctx.rect.area();
@@ -602,7 +641,8 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
             let broken = mix(stone, lut.sediment, 0.45).map(|q| q * 1.08);
             c = mix(c, broken, (sc * scree_k).min(1.0));
         }
-        if let Some(dep) = mask(2, x, z) {
+        let dep = mask(2, x, z).unwrap_or_else(|| if derive { derived_deposit(&heights, x, z, dep_r, v, slope) } else { 0.0 });
+        if dep > 0.0 {
             c = mix(c, lut.sediment, (dep * dep_k * (1.0 - 0.6 * rock)).min(1.0));
         }
         if cavity > 0.0 {
@@ -760,6 +800,60 @@ impl Ids {
     }
 }
 
+/// A Custom palette's blocks when its Blocks says the nearest to its
+/// colours: for each zone, the block of [`materials::MATERIALS`] whose
+/// colour is the nearest to the zone's (in OKLab), the gradients sampled
+/// every 1/32 and alike neighbours merged into one band.
+struct Nearest {
+    ground: Vec<(f32, &'static str)>,
+    rock: Vec<(f32, &'static str)>,
+    scree: &'static str,
+    sediment: &'static str,
+    gully: &'static str,
+}
+
+impl Nearest {
+    fn of(p: &Params) -> Self {
+        let lut = Lut::of(p);
+        let bands = |t: &[[f32; 3]]| {
+            let mut out: Vec<(f32, &'static str)> = Vec::new();
+            for k in 0..=32 {
+                let at = k as f32 / 32.0;
+                let b = nearest_block(Lut::at(t, at));
+                if out.last().is_none_or(|l| l.1 != b) {
+                    // The band starts halfway from the sample before.
+                    out.push((if out.is_empty() { 0.0 } else { at - 1.0 / 64.0 }, b));
+                }
+            }
+            out
+        };
+        let broken = mix(Lut::at(&lut.rock, 0.5), lut.sediment, 0.45).map(|q| q * 1.08);
+        Self { ground: bands(&lut.ground), rock: bands(&lut.rock), scree: nearest_block(broken), sediment: nearest_block(lut.sediment), gully: nearest_block(lut.gully) }
+    }
+
+    fn blocks(&self) -> Blocks<'_> {
+        Blocks { ground: &self.ground, rock: &self.rock, strata: &[], scree: self.scree, sediment: self.sediment, gully: self.gully }
+    }
+}
+
+/// OKLab of a linear colour.
+fn oklab(c: [f32; 3]) -> [f32; 3] {
+    let l = (0.412_221_47 * c[0] + 0.536_332_55 * c[1] + 0.051_445_99 * c[2]).cbrt();
+    let m = (0.211_903_5 * c[0] + 0.680_699_5 * c[1] + 0.107_396_96 * c[2]).cbrt();
+    let s = (0.088_302_46 * c[0] + 0.281_718_85 * c[1] + 0.629_978_7 * c[2]).cbrt();
+    [0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s, 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s, 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s]
+}
+
+/// The block palettes lay whose colour is the nearest to linear colour `c`.
+fn nearest_block(c: [f32; 3]) -> &'static str {
+    let want = oklab(c.map(|v| v.max(0.0)));
+    let dist = |m: &materials::Material| {
+        let o = oklab(crate::params::linear(m.color.map(|v| v as f32 / 255.0)));
+        (0..3).map(|k| (o[k] - want[k]).powi(2)).sum::<f32>()
+    };
+    materials::MATERIALS.iter().min_by(|a, b| dist(a).total_cmp(&dist(b))).map_or("minecraft:stone", |m| m.block)
+}
+
 /// The block of a band list at `t`: the last whose start `t` passed.
 fn band(list: &[(f32, &'static str)], t: f32) -> &'static str {
     list.iter().rev().find(|(at, _)| t >= *at).or(list.first()).map_or("minecraft:stone", |b| b.1)
@@ -797,16 +891,24 @@ const BEDS: usize = 640;
 /// a block alike none of its four neighbours then takes its neighbours'.
 fn materials_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], lo: f32, span: f32, out: &mut [f32]) {
     let p = ctx.params;
-    let Some(blocks) = blocks_for(p) else {
-        // Custom: no blocks of its own (the Map Output matches colours).
-        out.fill(0.0);
-        return;
+    let (nearest, custom);
+    let blocks: &Blocks = match blocks_for(p) {
+        Some(b) => b,
+        None => {
+            // Custom, its Blocks the nearest to its colours.
+            nearest = Nearest::of(p);
+            custom = nearest.blocks();
+            &custom
+        }
     };
     let ids = Ids::new(ctx, blocks);
     let h = inputs[0].expect("the satmap has its relief");
     let heights = Boxed::new(h);
     let masks: Vec<Option<Boxed>> = inputs[1..6].iter().map(|m| m.map(Boxed::new)).collect();
     let mask = |m: usize, x: i32, z: i32| masks[m].as_ref().map(|b| b.mean(x, z, MASK_RADIUS).clamp(0.0, 1.0));
+    let dep_r = deposit_radius(ctx.lod) as i32;
+    // Version 2 works deposits out from the relief when Deposition is empty.
+    let derive = p.spec().version >= 2;
     let shift = p.f("shift");
     let (rock_from, rock_to) = (p.f("rock_from"), p.f("rock_to").max(p.f("rock_from") + 0.5));
     let (flow_k, wear_k, dep_k, scree_k) = (p.f("flow_strength"), p.f("wear_strength"), p.f("deposition_strength"), p.f("scree_strength"));
@@ -848,7 +950,7 @@ fn materials_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], lo: f32, span: f32, out: &
             let followed = follow.as_ref().map_or(0.0, |f| f.shift(&heights, x, z, v, (dx, dz), (wx, wz)));
             let t = (v - lo) / span - shift + var * 0.06 * pv + 0.02 * fray + followed;
             let sc = mask(3, x, z).map_or(0.0, |m| m * scree_k);
-            let dep = mask(2, x, z).map_or(0.0, |m| m * dep_k * (1.0 - 0.6 * rock));
+            let dep = mask(2, x, z).unwrap_or_else(|| if derive { derived_deposit(&heights, x, z, dep_r, v, slope) } else { 0.0 }) * dep_k * (1.0 - 0.6 * rock);
             let on_slope = 0.3 + 0.7 * smoothstep(4.0, 20.0, slope);
             let fl = mask(0, x, z).map_or(0.0, |m| m * flow_k * on_slope);
             chosen[j * w + i] = if sc > 0.5 + fray {
@@ -948,6 +1050,48 @@ mod tests {
   }} }}"#
         );
         Graph::from_json(&json).expect("the graph reads")
+    }
+
+    /// A Custom palette whose Blocks says the nearest to its colours lays
+    /// blocks of its own, zone by zone, and the Map Output's empty Terrain
+    /// takes them (the user's Lena Winter palette: a whole map of grass
+    /// before, the Map Output matching each column against its list).
+    #[test]
+    fn a_custom_palette_lays_the_blocks_nearest_to_its_colours() {
+        let g = graph("custom", r##", "blocks": "colours", "ground": [{ "at": 0.5, "color": "#6e5232" }, { "at": 0.9, "color": "#dfe3e6" }, { "at": 1.0, "color": "#f6f8fa" }], "rock": [{ "at": 0.5, "color": "#5c4a38" }, { "at": 1.0, "color": "#8a7660" }], "sediment": "#c9c2b4", "gully": "#2a2018""##);
+        let p = crate::params::Params::decode(crate::registry::spec("color.satmap").unwrap(), "sat", &g.nodes["sat"].params, "sat", &mut Vec::new());
+        let n = Nearest::of(&p);
+        assert_eq!(n.ground.first().map(|b| b.1), Some("minecraft:coarse_dirt"), "{:?}", n.ground);
+        assert_eq!(n.ground.last().map(|b| b.1), Some("minecraft:snow_block"), "{:?}", n.ground);
+        assert!(!n.ground.iter().any(|b| b.1 == "minecraft:grass_block"), "{:?}", n.ground);
+        let (c, d) = compile(&g, Space::new(2048), 256);
+        assert!(d.is_empty(), "{d:?}");
+        let ((node, port), own) = crate::world::terrain_source(&c).expect("the Map Output's Terrain follows SatMap");
+        assert!(own);
+        assert_eq!(c.nodes[node].spec.outputs[port as usize].name, "terrain");
+        let engine = Engine::new(Default::default());
+        let t = engine.whole(&c, (node, port), 3, &never).unwrap();
+        let mut ids: Vec<u16> = t.data.iter().map(|v| *v as u16).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert!(ids.len() >= 3 && !ids.contains(&0), "{ids:?}");
+    }
+
+    /// Version 2 lays deposits on the valleys' floors when Deposition is
+    /// left empty; version 1 leaves its colours as they were.
+    #[test]
+    fn version_2_works_deposits_out_from_the_relief() {
+        let sediment = |kind: &str| {
+            let json = format!(r#"{{ "terrain": {{ "size": 2048, "seed": 7 }}, "nodes": {{ "m": {{ "type": "mountain.single" }}, "e": {{ "type": "erosion.stream", "inputs": {{ "height": "m" }} }}, "sat": {{ "type": "{kind}", "inputs": {{ "height": "e" }}, "params": {{ "palette": "alpine" }} }}, "out": {{ "type": "output.map", "inputs": {{ "height": "e", "albedo": "sat" }} }} }} }}"#);
+            let g = Graph::from_json(&json).unwrap();
+            let (c, _) = compile(&g, Space::new(2048), 256);
+            let (node, _) = c.output("albedo").unwrap();
+            let t = Engine::new(Default::default()).whole(&c, (node, 2), 3, &never).unwrap();
+            let id = materials::pending("minecraft:coarse_dirt").unwrap() as f32;
+            t.data.iter().filter(|v| **v == id).count()
+        };
+        let (one, two) = (sediment("color.satmap"), sediment("color.satmap@2"));
+        assert!(two > one, "coarse dirt (Alpine's sediment) in valleys: {one} → {two}");
     }
 
     #[test]

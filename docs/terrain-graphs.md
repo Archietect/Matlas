@@ -106,7 +106,10 @@ gathers any number of reliefs: connect **In 1**, and an empty **In 2**
 appears, and so on; each input after the first has a **Mask** of its own,
 and they combine in the order of their numbers by one mode (Blend, Add,
 Subtract, Max, Min, Multiply, Average, Difference, Screen, Overlay, Power)
-and **Strength**. In MassifScript the inputs are given in order,
+and **Strength**. Difference is |A − B|, how far the inputs lie apart: low
+where both are high, so mountains next to a caldera become hollows. To set
+one landform into another, use Max (a caldera into a range) or Blend
+through a mask. In MassifScript the inputs are given in order,
 `Mixer(a, b, c, mode: "max")`, a mask by its name in backquotes
 (`` `mask.2`: m ``); in a graph's JSON they are `in.1`, `in.2`… and
 `mask.2`, `mask.3`….
@@ -172,7 +175,7 @@ the way Gaea's erosion leaves it, at the simulation's full resolution:
   valleys as they are. **Scale** is how far apart the gullies run,
   **Strength** how deep they cut, **Debris** how much of what they cut
   stays at the slopes' feet; **Hardness** keeps rock smooth and **Mask**
-  says where it acts. Its **Gullies** and **Debris** masks colour them.
+  says where it acts. Its **Wear** and **Deposition** masks colour them.
 - **Rock slide** makes bare faces over scree: slopes steeper than **Cliff
   angle** shed rock, more down their hollows (chutes) than off their ribs;
   the rock falls while the ground is steeper than the **Talus angle**, then
@@ -235,8 +238,12 @@ shows through some meadows. Hollows darken toward the gully colour and
 crests lighten (**Cavity**, over **Cavity size**), the water's paths darken
 on slopes and only faintly on the flats (**Flow**), worn ground shows rock
 (**Wear**), deposits take the sediment's colour (**Deposition**), a Rock
-slide's **Scree** a paler broken rock and its bare faces (**Cliffs**) the
-rock's colours. **Detail** darkens and lightens the finest rills and ribs,
+slide's (or Thermal erosion's) **Scree** a paler broken rock and its bare
+faces (**Rock**) the rock's colours. An input left empty says on the node
+what stands in: without Flow, hollows darken by Cavity alone; without Wear
+or Rock, the slope alone shows rock; without Deposition, the gentle floors
+of valleys (the lower under the ground around, the more) take the
+sediment's colour. **Detail** darkens and lightens the finest rills and ribs,
 a block or two across; **Tones** gives the rock beds and a fine grain, and
 the colours warmer and cooler patches. Fed by Micro erosion and Rock
 slide, whose masks are made at the simulation's full resolution, the
@@ -804,6 +811,22 @@ put between them (points into a mask: **Points to mask**). Right-click (or Alt-c
 wire to cut it; double-click it to add a reroute point, which drags, and
 which a right-click removes.
 
+Outputs and inputs of the same name mean the same thing on every node, so
+that they connect by name:
+
+| Name | What it says, from 0 to 1 | Made by |
+|---|---|---|
+| **Flow** | where water runs, 1 in the largest rivers | Erosion, Micro erosion, Particle erosion, Flow |
+| **Wear** | where the ground was worn away, the most where it lost the most | Erosion, Micro erosion, Rock slide, Glacial valleys, Glaciers, Sediment, Wind |
+| **Deposition** | where what was worn away came to rest (fans, valley floors, debris, moraines) | Erosion, Micro erosion, Particle erosion, Glaciers, Sediment |
+| **Scree** | where loose rock lies at the foot of faces | Rock slide, Thermal erosion |
+| **Rock** | bare rock faces | Rock slide, SatMap |
+| **Load** | how much sediment the water still carries at the end | Erosion, Sediment |
+
+SatMap, the Map Output and the composites take them under the same names.
+Thermal erosion's Scree was called Talus before 1.5.2, and graphs naming
+`talus` still read it (they are written back with `scree`).
+
 ## The Map Output
 
 A graph ends in one **Map Output**, as a Blender material ends in its
@@ -824,7 +847,11 @@ says so at the top of the canvas, with a button that adds one, its Height
 fed by the rightmost node making heights; Apply says so too.
 
 - **Ground**: Height, Water.
-- **Surface**: Albedo (the ground's colour), Terrain, Biome.
+- **Surface**: Albedo (the ground's colour), Terrain, Biome. Terrain left
+  empty takes the Terrain of the node feeding Albedo (a SatMap's: its
+  palette's blocks, zone by zone; a Custom one's, by default the block
+  nearest to each zone's colour), else the blocks nearest to Albedo's
+  colours.
 - **Climate**: Temperature, Humidity. **Life**: Vegetation. **Underground**:
   Caves.
 - **Rock over the void**: the top and underside of layers of rock over the

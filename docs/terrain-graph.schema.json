@@ -4872,7 +4872,7 @@
     },
     "color.satmap": {
       "additionalProperties": false,
-      "description": "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom lays those its Blocks names, by default the blocks nearest to its colours). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.",
+      "description": "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's (or Thermal erosion's) Scree and Rock, for colours that follow its gullies, fans, scree and faces. Without them, the slope and the hollows come from the relief itself. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Rock). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, it takes this node's Terrain: Apply lays this palette's blocks (Custom lays those its Blocks names, by default for each zone the block nearest to its colour). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.",
       "properties": {
         "bypass": {
           "description": "Left out of the graph: what it feeds takes its first input instead.",
@@ -4883,17 +4883,17 @@
           "properties": {
             "cliffs": {
               "$ref": "#/$defs/source",
-              "description": "Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope. (mask)",
-              "title": "Cliffs"
+              "description": "Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope. (mask) Left empty: none: the slope alone shows rock.",
+              "title": "Rock"
             },
             "deposition": {
               "$ref": "#/$defs/source",
-              "description": "Where sediment settled (an Erosion node's Deposition): the sediment colour. (mask)",
+              "description": "Where sediment settled (an Erosion node's Deposition): the sediment colour. (mask) Left empty: none.",
               "title": "Deposition"
             },
             "flow": {
               "$ref": "#/$defs/source",
-              "description": "Where water runs (an Erosion node's Flow): darkened toward the gully colour. (mask)",
+              "description": "Where water runs (an Erosion node's Flow): darkened toward the gully colour. (mask) Left empty: none: hollows darken by Cavity alone.",
               "title": "Flow"
             },
             "height": {
@@ -4903,12 +4903,12 @@
             },
             "scree": {
               "$ref": "#/$defs/source",
-              "description": "Where scree lies (a Rock slide's Scree): broken rock, paler than the faces. (mask)",
+              "description": "Where scree lies (a Rock slide's or Thermal erosion's Scree): broken rock, paler than the faces. (mask) Left empty: none.",
               "title": "Scree"
             },
             "wear": {
               "$ref": "#/$defs/source",
-              "description": "Where the ground was worn away (an Erosion node's Wear): rock shows. (mask)",
+              "description": "Where the ground was worn away (an Erosion node's Wear): rock shows. (mask) Left empty: none: the slope alone shows rock.",
               "title": "Wear"
             }
           },
@@ -5657,6 +5657,793 @@
       "title": "SatMap",
       "type": "object"
     },
+    "color.satmap@2": {
+      "additionalProperties": false,
+      "description": "Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's (or Thermal erosion's) Scree and Rock, for colours that follow its gullies, fans, scree and faces. Without them, the slope and the hollows come from the relief itself, and so do deposits: the gentle floors of valleys take the sediment's colour. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Rock). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, it takes this node's Terrain: Apply lays this palette's blocks (Custom lays those its Blocks names, by default for each zone the block nearest to its colour). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "cliffs": {
+              "$ref": "#/$defs/source",
+              "description": "Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope. (mask) Left empty: none: the slope alone shows rock.",
+              "title": "Rock"
+            },
+            "deposition": {
+              "$ref": "#/$defs/source",
+              "description": "Where sediment settled (an Erosion node's Deposition): the sediment colour. (mask) Left empty: worked out from the relief: gentle valley floors.",
+              "title": "Deposition"
+            },
+            "flow": {
+              "$ref": "#/$defs/source",
+              "description": "Where water runs (an Erosion node's Flow): darkened toward the gully colour. (mask) Left empty: none: hollows darken by Cavity alone.",
+              "title": "Flow"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief to colour. (height)",
+              "title": "Height"
+            },
+            "scree": {
+              "$ref": "#/$defs/source",
+              "description": "Where scree lies (a Rock slide's or Thermal erosion's Scree): broken rock, paler than the faces. (mask) Left empty: none.",
+              "title": "Scree"
+            },
+            "wear": {
+              "$ref": "#/$defs/source",
+              "description": "Where the ground was worn away (an Erosion node's Wear): rock shows. (mask) Left empty: none: the slope alone shows rock.",
+              "title": "Wear"
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "auto": {
+              "default": true,
+              "description": "Spread the palette from the relief's lowest to its highest ground.",
+              "title": "Auto",
+              "type": "boolean",
+              "x-section": "main"
+            },
+            "blocks": {
+              "default": "colours",
+              "description": "The blocks Apply lays when Palette is Custom: those nearest to its colours, or those of one of Massif's palettes.",
+              "enum": [
+                "colours",
+                "alpine",
+                "olive",
+                "ochre",
+                "desert",
+                "badlands",
+                "highlands",
+                "tundra",
+                "volcanic",
+                "stone",
+                "tropical",
+                "ice",
+                "ultra_ice",
+                "martian",
+                "moon",
+                "canyon",
+                "iceland",
+                "autumn",
+                "savanna",
+                "rainforest",
+                "chalk",
+                "salt_flats",
+                "dolomites"
+              ],
+              "title": "Blocks",
+              "x-options": [
+                {
+                  "help": "The blocks whose colours are nearest to the palette's.",
+                  "label": "Nearest to the colours",
+                  "value": "colours"
+                },
+                {
+                  "help": "The blocks Alpine lays.",
+                  "label": "Alpine",
+                  "value": "alpine"
+                },
+                {
+                  "help": "The blocks Olive ridge lays.",
+                  "label": "Olive ridge",
+                  "value": "olive"
+                },
+                {
+                  "help": "The blocks Ochre lays.",
+                  "label": "Ochre",
+                  "value": "ochre"
+                },
+                {
+                  "help": "The blocks Desert lays.",
+                  "label": "Desert",
+                  "value": "desert"
+                },
+                {
+                  "help": "The blocks Badlands lays.",
+                  "label": "Badlands",
+                  "value": "badlands"
+                },
+                {
+                  "help": "The blocks Highlands lays.",
+                  "label": "Highlands",
+                  "value": "highlands"
+                },
+                {
+                  "help": "The blocks Tundra lays.",
+                  "label": "Tundra",
+                  "value": "tundra"
+                },
+                {
+                  "help": "The blocks Volcanic lays.",
+                  "label": "Volcanic",
+                  "value": "volcanic"
+                },
+                {
+                  "help": "The blocks Stone lays.",
+                  "label": "Stone",
+                  "value": "stone"
+                },
+                {
+                  "help": "The blocks Tropical lays.",
+                  "label": "Tropical",
+                  "value": "tropical"
+                },
+                {
+                  "help": "The blocks Ice lays.",
+                  "label": "Ice",
+                  "value": "ice"
+                },
+                {
+                  "help": "The blocks Ultra ice lays.",
+                  "label": "Ultra ice",
+                  "value": "ultra_ice"
+                },
+                {
+                  "help": "The blocks Martian lays.",
+                  "label": "Martian",
+                  "value": "martian"
+                },
+                {
+                  "help": "The blocks Moon lays.",
+                  "label": "Moon",
+                  "value": "moon"
+                },
+                {
+                  "help": "The blocks Red rock canyon lays.",
+                  "label": "Red rock canyon",
+                  "value": "canyon"
+                },
+                {
+                  "help": "The blocks Icelandic moss lays.",
+                  "label": "Icelandic moss",
+                  "value": "iceland"
+                },
+                {
+                  "help": "The blocks Autumn forest lays.",
+                  "label": "Autumn forest",
+                  "value": "autumn"
+                },
+                {
+                  "help": "The blocks Savanna lays.",
+                  "label": "Savanna",
+                  "value": "savanna"
+                },
+                {
+                  "help": "The blocks Mossy rainforest lays.",
+                  "label": "Mossy rainforest",
+                  "value": "rainforest"
+                },
+                {
+                  "help": "The blocks Chalk cliffs lays.",
+                  "label": "Chalk cliffs",
+                  "value": "chalk"
+                },
+                {
+                  "help": "The blocks Salt flats lays.",
+                  "label": "Salt flats",
+                  "value": "salt_flats"
+                },
+                {
+                  "help": "The blocks Dolomites lays.",
+                  "label": "Dolomites",
+                  "value": "dolomites"
+                }
+              ],
+              "x-section": "advanced"
+            },
+            "cavity": {
+              "default": 0.8,
+              "description": "How much hollows darken and crests lighten.",
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "title": "Cavity",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                2.0
+              ],
+              "x-unit": "ratio"
+            },
+            "cavity_size": {
+              "default": 10.0,
+              "description": "The size of the hollows and crests measured. In blocks.",
+              "maximum": 64.0,
+              "minimum": 1.0,
+              "title": "Cavity size",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                1.0,
+                64.0
+              ],
+              "x-unit": "blocks"
+            },
+            "deposition_strength": {
+              "default": 0.7,
+              "description": "How much deposits take the sediment colour, from the Deposition input.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Deposition",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "detail": {
+              "default": 0.6,
+              "description": "How much the finest hollows and crests, a block or two across, darken and lighten: every rill and rib.",
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "title": "Detail",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                2.0
+              ],
+              "x-unit": "ratio"
+            },
+            "flow_strength": {
+              "default": 0.6,
+              "description": "How dark the water's paths are, from the Flow input.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Flow",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "follow": {
+              "default": 0.0,
+              "description": "How much the ground's colours follow its shape rather than its height alone: grass climbing the valleys, snow lying on flats and crests but off steep slopes and more on north faces, the rock showing sooner, along an irregular edge.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Follow ground",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "ground": {
+              "default": [
+                {
+                  "at": 0.0,
+                  "color": "#4a5a2c"
+                },
+                {
+                  "at": 0.3,
+                  "color": "#66693a"
+                },
+                {
+                  "at": 0.55,
+                  "color": "#7a7158"
+                },
+                {
+                  "at": 0.74,
+                  "color": "#8b8780"
+                },
+                {
+                  "at": 0.82,
+                  "color": "#dfe3e7"
+                },
+                {
+                  "at": 1.0,
+                  "color": "#f4f6f8"
+                }
+              ],
+              "description": "The ground's colours over the height, when Palette is Custom.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "color": {
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "color"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "type": "string"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "title": "Ground",
+              "type": "array",
+              "x-section": "advanced"
+            },
+            "gully": {
+              "anyOf": [
+                {
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              ],
+              "default": "#36332e",
+              "description": "The colour hollows and the water's paths darken toward, when Palette is Custom.",
+              "title": "Gully",
+              "x-section": "advanced"
+            },
+            "high": {
+              "default": 300.0,
+              "description": "The height that takes its last colours, when Auto is off. In blocks. Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -4096.0,
+              "title": "High",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "low": {
+              "default": 62.0,
+              "description": "The height that takes the palette's first colours, when Auto is off. In blocks. Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -4096.0,
+              "title": "Low",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "palette": {
+              "default": "alpine",
+              "description": "The colours, after satellite pictures of real ranges, or Custom.",
+              "enum": [
+                "alpine",
+                "olive",
+                "ochre",
+                "desert",
+                "badlands",
+                "highlands",
+                "tundra",
+                "volcanic",
+                "stone",
+                "tropical",
+                "ice",
+                "ultra_ice",
+                "martian",
+                "moon",
+                "canyon",
+                "iceland",
+                "autumn",
+                "savanna",
+                "rainforest",
+                "chalk",
+                "salt_flats",
+                "dolomites",
+                "custom"
+              ],
+              "title": "Palette",
+              "x-options": [
+                {
+                  "help": "Green valleys, olive and brown meadows, grey rock, snow on the summits.",
+                  "label": "Alpine",
+                  "value": "alpine"
+                },
+                {
+                  "help": "Olive grass on gentle slopes, grey rock on steep ones.",
+                  "label": "Olive ridge",
+                  "value": "olive"
+                },
+                {
+                  "help": "Dry ochre ground, dark brown rock in the gullies and on the cliffs.",
+                  "label": "Ochre",
+                  "value": "ochre"
+                },
+                {
+                  "help": "Pale sand on the flats, red rock on the slopes.",
+                  "label": "Desert",
+                  "value": "desert"
+                },
+                {
+                  "help": "Bands of red, orange and cream rock by height.",
+                  "label": "Badlands",
+                  "value": "badlands"
+                },
+                {
+                  "help": "Green hills, olive moors, grey crags.",
+                  "label": "Highlands",
+                  "value": "highlands"
+                },
+                {
+                  "help": "Olive moss, grey stone, snow.",
+                  "label": "Tundra",
+                  "value": "tundra"
+                },
+                {
+                  "help": "Black basalt and ash, rusty slopes.",
+                  "label": "Volcanic",
+                  "value": "volcanic"
+                },
+                {
+                  "help": "Bare grey stone, darker in the gullies.",
+                  "label": "Stone",
+                  "value": "stone"
+                },
+                {
+                  "help": "White sand, deep greens, dark rock.",
+                  "label": "Tropical",
+                  "value": "tropical"
+                },
+                {
+                  "help": "Frozen land: snow over packed ice, grey-blue rock, frozen streams.",
+                  "label": "Ice",
+                  "value": "ice"
+                },
+                {
+                  "help": "Ice everywhere: blue ice, packed ice and snow, even on the faces.",
+                  "label": "Ultra ice",
+                  "value": "ultra_ice"
+                },
+                {
+                  "help": "Rusty dust, red rock, dark gullies.",
+                  "label": "Martian",
+                  "value": "martian"
+                },
+                {
+                  "help": "Grey regolith, dark rock, bright ejecta around the craters.",
+                  "label": "Moon",
+                  "value": "moon"
+                },
+                {
+                  "help": "Red sand flats, walls of red sandstone and orange rock, pale sandy beds.",
+                  "label": "Red rock canyon",
+                  "value": "canyon"
+                },
+                {
+                  "help": "Green moss over black basalt, dark sand in the valleys.",
+                  "label": "Icelandic moss",
+                  "value": "iceland"
+                },
+                {
+                  "help": "Russet and gold forest floor, grey rock.",
+                  "label": "Autumn forest",
+                  "value": "autumn"
+                },
+                {
+                  "help": "Dry yellow grass, ochre plateaus, warm rock.",
+                  "label": "Savanna",
+                  "value": "savanna"
+                },
+                {
+                  "help": "Deep green moss, wet dark ground, mossy rock.",
+                  "label": "Mossy rainforest",
+                  "value": "rainforest"
+                },
+                {
+                  "help": "Green downs over white chalk faces.",
+                  "label": "Chalk cliffs",
+                  "value": "chalk"
+                },
+                {
+                  "help": "White salt on the flats, pink-beige clay and sand above, red-brown terracotta faces.",
+                  "label": "Salt flats",
+                  "value": "salt_flats"
+                },
+                {
+                  "help": "Green alps under pale limestone towers, grey scree, snow.",
+                  "label": "Dolomites",
+                  "value": "dolomites"
+                },
+                {
+                  "help": "The gradients and colours under Custom palette.",
+                  "label": "Custom",
+                  "value": "custom"
+                }
+              ],
+              "x-section": "main"
+            },
+            "rock": {
+              "default": [
+                {
+                  "at": 0.0,
+                  "color": "#5c5850"
+                },
+                {
+                  "at": 0.5,
+                  "color": "#74716a"
+                },
+                {
+                  "at": 0.8,
+                  "color": "#8a8883"
+                },
+                {
+                  "at": 1.0,
+                  "color": "#b4b7bb"
+                }
+              ],
+              "description": "The rock's colours over the height, when Palette is Custom.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "color": {
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "color"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "type": "string"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "title": "Rock",
+              "type": "array",
+              "x-section": "advanced"
+            },
+            "rock_from": {
+              "default": 32.0,
+              "description": "The slope where the rock starts to show. In degrees.",
+              "maximum": 90.0,
+              "minimum": 0.0,
+              "title": "Rock from",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                90.0
+              ],
+              "x-unit": "degrees"
+            },
+            "rock_to": {
+              "default": 48.0,
+              "description": "The slope where only rock shows. In degrees.",
+              "maximum": 90.0,
+              "minimum": 0.0,
+              "title": "Rock at",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                90.0
+              ],
+              "x-unit": "degrees"
+            },
+            "scree_strength": {
+              "default": 0.7,
+              "description": "How much scree takes its paler colour, from the Scree input.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Scree",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "sediment": {
+              "anyOf": [
+                {
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              ],
+              "default": "#8b8170",
+              "description": "The colour of deposits, when Palette is Custom.",
+              "title": "Sediment",
+              "x-section": "advanced"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "shift": {
+              "default": 0.0,
+              "description": "Moves every colour up (negative) or down the slopes: snow lower, grass higher.",
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "title": "Shift",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -1.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "tones": {
+              "default": 0.5,
+              "description": "How many tones the rock and the ground take: beds across the faces, a fine grain, warmer and cooler patches.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Tones",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "variation": {
+              "default": 0.4,
+              "description": "How much the colours and the rock's edge vary from place to place.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Variation",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "variation_size": {
+              "default": 96.0,
+              "description": "The size of the patches the colours vary in. In blocks.",
+              "maximum": 1024.0,
+              "minimum": 8.0,
+              "title": "Variation size",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                8.0,
+                1024.0
+              ],
+              "x-unit": "blocks"
+            },
+            "wear_strength": {
+              "default": 0.5,
+              "description": "How much worn ground shows rock, from the Wear input.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wear",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "color.satmap@2"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "SatMap",
+      "type": "object"
+    },
     "color.solid": {
       "additionalProperties": false,
       "description": "One colour everywhere. A colour to mix in through a mask: snow white where the snow mask says, grey rock on cliffs.",
@@ -5793,7 +6580,7 @@
                   "value": "multiply"
                 },
                 {
-                  "help": "The higher of A and B: two landforms side by side.",
+                  "help": "The higher of A and B: two landforms side by side, a caldera set into a range.",
                   "label": "Max",
                   "value": "max"
                 },
@@ -5808,7 +6595,7 @@
                   "value": "average"
                 },
                 {
-                  "help": "How far A and B lie apart.",
+                  "help": "|A − B|: how far A and B lie apart, never below 0. Where both are high it is low: two reliefs give a third, not one set into the other (use Max, or Replace through a mask).",
                   "label": "Difference",
                   "value": "difference"
                 },
@@ -5927,7 +6714,7 @@
                   "value": "multiply"
                 },
                 {
-                  "help": "The higher of A and B: two landforms side by side.",
+                  "help": "The higher of A and B: two landforms side by side, a caldera set into a range.",
                   "label": "Max",
                   "value": "max"
                 },
@@ -5942,7 +6729,7 @@
                   "value": "average"
                 },
                 {
-                  "help": "How far A and B lie apart.",
+                  "help": "|A − B|: how far A and B lie apart, never below 0. Where both are high it is low: two reliefs give a third, not one set into the other (use Max, or Replace through a mask).",
                   "label": "Difference",
                   "value": "difference"
                 },
@@ -6081,7 +6868,7 @@
                   "value": "average"
                 },
                 {
-                  "help": "How far each input lies from the ones before.",
+                  "help": "|input − the ones before|: how far apart they lie, never below 0, low where both are high. To set one landform into another, use Max or Blend.",
                   "label": "Difference",
                   "value": "difference"
                 },
@@ -7763,7 +8550,7 @@
     },
     "erosion.thermal": {
       "additionalProperties": false,
-      "description": "Loose rock slides down slopes steeper than its angle of repose, and gathers at their feet as scree. Wears cliffs back and fills the feet of slopes with talus, the way frost and gravity do: what is steeper than Talus angle sheds material to the lower neighbours until it is stable. More iterations go further towards that angle; Strength is how much moves at each; Hardness keeps cliffs of hard rock standing while soft beds crumble. The Talus output is where material came to rest: scree, gravel, rubble.",
+      "description": "Loose rock slides down slopes steeper than its angle of repose, and gathers at their feet as scree. Wears cliffs back and fills the feet of slopes with talus, the way frost and gravity do: what is steeper than Talus angle sheds material to the lower neighbours until it is stable. More iterations go further towards that angle; Strength is how much moves at each; Hardness keeps cliffs of hard rock standing while soft beds crumble. The Scree output is where material came to rest: scree, gravel, rubble.",
       "properties": {
         "bypass": {
           "description": "Left out of the graph: what it feeds takes its first input instead.",
@@ -15340,6 +16127,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "color.satmap@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/color.satmap@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "color.ramp"
               }
             },
@@ -16148,6 +16950,7 @@
                 "mask.invert",
                 "mask.expand",
                 "color.satmap",
+                "color.satmap@2",
                 "color.ramp",
                 "color.gradient",
                 "color.solid",
@@ -16692,7 +17495,7 @@
           "properties": {
             "albedo": {
               "$ref": "#/$defs/source",
-              "description": "The colour of the ground, for the preview. When Terrain is left empty, Apply lays the blocks of the palette that made it (a SatMap's), else the blocks nearest to it. (color) Left empty: none.",
+              "description": "The colour of the ground, for the preview. When Terrain is left empty, Apply lays the blocks of the node that made it (a SatMap's Terrain), else the blocks nearest to it. (color) Left empty: none.",
               "title": "Albedo"
             },
             "annotations": {
@@ -16842,7 +17645,7 @@
             },
             "terrain": {
               "$ref": "#/$defs/source",
-              "description": "The terrain (the block material) of each column. (terrain) Left empty: the blocks of Albedo's palette, else those nearest to Albedo's colours, else the map's terrains.",
+              "description": "The terrain (the block material) of each column. (terrain) Left empty: the Terrain of the node feeding Albedo (a SatMap's blocks), else the blocks nearest to Albedo's colours, else the map's terrains.",
               "title": "Terrain"
             },
             "understory": {

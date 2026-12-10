@@ -496,8 +496,9 @@ fn palette_of(c: &Compiled) -> BlockPalette {
 }
 
 /// Where the terrains Apply lays come from: the Map Output's Terrain, or,
-/// when it is left empty, the blocks of the palette that colours its
-/// Albedo (a SatMap's Terrain output), with whether it is the palette's.
+/// when it is left empty, the Terrain output of the node that colours its
+/// Albedo (a SatMap's: its palette's blocks, a Custom one's nearest to its
+/// colours), with whether it is that node's.
 pub fn terrain_source(c: &Compiled) -> Option<((usize, u8), bool)> {
     if let Some(t) = c.output("terrain") {
         return Some((t, false));
@@ -505,9 +506,6 @@ pub fn terrain_source(c: &Compiled) -> Option<((usize, u8), bool)> {
     let (n, _) = c.output("albedo")?;
     let node = c.nodes.get(n)?;
     let port = node.spec.outputs.iter().position(|o| o.name == "terrain" && o.kind == crate::registry::PortKind::Terrain)?;
-    if node.spec.param("palette").is_some() && crate::nodes::satmap::blocks_for(&node.params).is_none() {
-        return None;
-    }
     Some(((n, port as u8), true))
 }
 

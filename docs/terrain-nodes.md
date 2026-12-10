@@ -1483,7 +1483,7 @@ Outputs:
 - `flow` (mask) — Where water runs: 1 in the largest rivers, fading up the smallest rills.
 - `wear` (mask) — Where the water wore the ground away, the most where it cut the most: river beds, gullies.
 - `deposition` (mask) — Where what was worn away came to rest: fans, valley floors, deltas.
-- `sediment` (mask) — How much sediment the water carries at the end: muddy rivers, gravel beds.
+- `sediment` (mask) — How much sediment the water still carries at the end (not where it settled: that is Deposition): muddy rivers, gravel beds.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -1525,7 +1525,7 @@ Outputs:
 - `height` (height) — The relief with its gullies.
 - `flow` (mask) — Where water runs: 1 in the largest rivers, fading up the smallest rills.
 - `wear` (mask) — Where the rills and gullies cut, the most in the deepest.
-- `deposition` (mask) — Where what they cut came to rest: the feet of slopes, hollows.
+- `deposition` (mask) — Where what they cut came to rest: debris at the feet of slopes, in hollows.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -1563,7 +1563,7 @@ Outputs:
 - `height` (height) — The relief, its faces worn back over their scree.
 - `scree` (mask) — Where the scree lies, by how deep (a half at a block and a half).
 - `rock` (mask) — The bare faces steeper than Cliff angle.
-- `wear` (mask) — Where the faces shed the most rock.
+- `wear` (mask) — Where the faces shed the most rock: their chutes.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -1600,7 +1600,7 @@ Inputs:
 Outputs:
 
 - `height` (height) — The relief, its valleys scoured into troughs.
-- `ice` (mask) — Where the ice scoured, the most on the troughs' floors.
+- `ice` (mask) — Where the ice scoured, the most on the troughs' floors (not the ice itself: a Glaciers node's Ice).
 - `wear` (mask) — Where the water wore the ground away, the most where it cut the most: river beds, gullies.
 
 | Setting | Kind | Default | Range | What it does |
@@ -1667,7 +1667,7 @@ Outputs:
 
 ### Thermal erosion — `erosion.thermal`
 
-Loose rock slides down slopes steeper than its angle of repose, and gathers at their feet as scree. Wears cliffs back and fills the feet of slopes with talus, the way frost and gravity do: what is steeper than Talus angle sheds material to the lower neighbours until it is stable. More iterations go further towards that angle; Strength is how much moves at each; Hardness keeps cliffs of hard rock standing while soft beds crumble. The Talus output is where material came to rest: scree, gravel, rubble.
+Loose rock slides down slopes steeper than its angle of repose, and gathers at their feet as scree. Wears cliffs back and fills the feet of slopes with talus, the way frost and gravity do: what is steeper than Talus angle sheds material to the lower neighbours until it is stable. More iterations go further towards that angle; Strength is how much moves at each; Hardness keeps cliffs of hard rock standing while soft beds crumble. The Scree output is where material came to rest: scree, gravel, rubble.
 
 A simulation: it works over the whole terrain at the simulations' resolution.
 
@@ -1679,7 +1679,7 @@ Inputs:
 Outputs:
 
 - `height` (height) — The relief worn.
-- `talus` (mask) — Where material came to rest, by how much (1 for 2 blocks and more).
+- `scree` (mask) — Where loose rock came to rest, by how much (1 for 2 blocks and more).
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -1719,7 +1719,7 @@ Outputs:
 - `height` (height) — The relief with its sediment laid down.
 - `deposition` (mask) — Where what was worn away came to rest: fans, valley floors, deltas.
 - `wear` (mask) — Where the material came from.
-- `sediment` (mask) — How much sediment the water carries at the end: muddy rivers, gravel beds.
+- `sediment` (mask) — How much sediment the water still carries at the end (not where it settled: that is Deposition): muddy rivers, gravel beds.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -2697,18 +2697,18 @@ Outputs:
 
 ## Colours
 
-### SatMap — `color.satmap`
+### SatMap — `color.satmap@2`
 
-Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's Scree and Rock, for colours that follow its gullies, fans, scree and faces. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Cliffs). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, Apply lays this palette's blocks (Custom lays those its Blocks names, by default the blocks nearest to its colours). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.
+Colours the ground as satellite pictures of mountains do: by height and slope, darker in gullies and where water runs, sediment in the valleys, from a palette. Connect the relief to Height; connect an Erosion or Micro erosion node's Flow, Wear and Deposition masks too, and a Rock slide's (or Thermal erosion's) Scree and Rock, for colours that follow its gullies, fans, scree and faces. Without them, the slope and the hollows come from the relief itself, and so do deposits: the gentle floors of valleys take the sediment's colour. The palette gives the ground's colours over the height (soil, grass, snow) and the rock's: slopes steeper than Rock from take the rock's, frayed by Variation. Hollows and the water's paths darken toward the gully colour, crests lighten (Cavity, Flow), worn ground shows rock (Wear), deposits take the sediment's colour (Deposition), scree a paler broken rock (Scree), and bare faces the rock's (Rock). Detail darkens and lightens the finest rills and ribs; Tones gives the rock beds and grain and the colours warmer and cooler patches. Auto spreads the palette from the relief's lowest to its highest ground. Custom uses the gradients and colours of Custom palette: start from a palette you like and change them. The colours are the preview's; the blocks follow the palette: Terrain gives each place the palette's block for its zone (the ground's by height, rock, thin beds of terracotta for Badlands, scree, deposits, the water's paths), in areas with organic edges. Feed the Map Output's Albedo with the colours: when its Terrain is left empty, it takes this node's Terrain: Apply lays this palette's blocks (Custom lays those its Blocks names, by default for each zone the block nearest to its colour). Palettes installed from the Workshop are in the Palette list too: picking one sets Custom to its colours and its blocks. The Rock output is a mask of where rock shows, for Terrain layers.
 
 Inputs:
 
 - `height` (height) — The relief to colour.
-- `flow` (mask, optional) — Where water runs (an Erosion node's Flow): darkened toward the gully colour.
-- `wear` (mask, optional) — Where the ground was worn away (an Erosion node's Wear): rock shows.
-- `deposition` (mask, optional) — Where sediment settled (an Erosion node's Deposition): the sediment colour.
-- `scree` (mask, optional) — Where scree lies (a Rock slide's Scree): broken rock, paler than the faces.
-- `cliffs` (mask, optional) — Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope.
+- `flow` (mask, optional) — Where water runs (an Erosion node's Flow): darkened toward the gully colour. Left empty: none: hollows darken by Cavity alone.
+- `wear` (mask, optional) — Where the ground was worn away (an Erosion node's Wear): rock shows. Left empty: none: the slope alone shows rock.
+- `deposition` (mask, optional) — Where sediment settled (an Erosion node's Deposition): the sediment colour. Left empty: worked out from the relief: gentle valley floors.
+- `scree` (mask, optional) — Where scree lies (a Rock slide's or Thermal erosion's Scree): broken rock, paler than the faces. Left empty: none.
+- `cliffs` (mask, optional) — Bare faces (a Rock slide's Rock): the rock's colours, whatever the slope. Left empty: none: the slope alone shows rock.
 
 Outputs:
 
@@ -2749,7 +2749,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "albedo": "satmap", "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "satmap": { "type": "color.satmap", "inputs": { "height": "relief" } }
+    "satmap": { "type": "color.satmap@2", "inputs": { "height": "relief" } }
   }
 }
 ```
@@ -3006,7 +3006,7 @@ Outputs:
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `mode` | choice | `max` | `blend`, `add`, `subtract`, `max`, `min`, `multiply`, `average`, `difference`, `screen`, `overlay`, `power` | How each input combines with the ones before it. `blend`: Each input laid over the ones before, through its mask: where the mask is 1, the input. `add`: Each input raised on top of the ones before. `subtract`: Each input dug out of the ones before. `max`: The highest of the inputs: landforms side by side. `min`: The lowest of the inputs: one relief cut down by the others. `multiply`: The inputs multiplied: masks cutting each other. `average`: The mean of the inputs, each weighted by its mask. `difference`: How far each input lies from the ones before. `screen`: 1 − (1 − A)(1 − B), for masks: any of them. `overlay`: For masks: each input deepens the contrast of the ones before. `power`: For masks: the ones before raised to the power of each input, which darkens them where it is high. |
+| `mode` | choice | `max` | `blend`, `add`, `subtract`, `max`, `min`, `multiply`, `average`, `difference`, `screen`, `overlay`, `power` | How each input combines with the ones before it. `blend`: Each input laid over the ones before, through its mask: where the mask is 1, the input. `add`: Each input raised on top of the ones before. `subtract`: Each input dug out of the ones before. `max`: The highest of the inputs: landforms side by side. `min`: The lowest of the inputs: one relief cut down by the others. `multiply`: The inputs multiplied: masks cutting each other. `average`: The mean of the inputs, each weighted by its mask. `difference`: \|input − the ones before\|: how far apart they lie, never below 0, low where both are high. To set one landform into another, use Max or Blend. `screen`: 1 − (1 − A)(1 − B), for masks: any of them. `overlay`: For masks: each input deepens the contrast of the ones before. `power`: For masks: the ones before raised to the power of each input, which darkens them where it is high. |
 | `strength` | number | 1 | 0 to 1 | How much of each input after the first is taken: 0 leaves In 1. |
 
 ```json
@@ -3033,7 +3033,7 @@ Outputs:
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `mode` | choice | `add` | `add`, `subtract`, `multiply`, `max`, `min`, `average`, `difference`, `screen`, `overlay`, `replace` | How each input combines with the ones above it, unless it has a mode of its own. `add`: A + B: B raised on top of A. `subtract`: A − B: B dug out of A. `multiply`: A × B: with a mask, A where the mask is 1 and 0 where it is 0. `max`: The higher of A and B: two landforms side by side. `min`: The lower of A and B: one relief cut down by another. `average`: Halfway between A and B. `difference`: How far A and B lie apart. `screen`: 1 − (1 − A)(1 − B), for masks: either one. `overlay`: For masks: B deepens A's contrast. `replace`: B: with a mask, B where the mask is 1 and A elsewhere. |
+| `mode` | choice | `add` | `add`, `subtract`, `multiply`, `max`, `min`, `average`, `difference`, `screen`, `overlay`, `replace` | How each input combines with the ones above it, unless it has a mode of its own. `add`: A + B: B raised on top of A. `subtract`: A − B: B dug out of A. `multiply`: A × B: with a mask, A where the mask is 1 and 0 where it is 0. `max`: The higher of A and B: two landforms side by side, a caldera set into a range. `min`: The lower of A and B: one relief cut down by another. `average`: Halfway between A and B. `difference`: \|A − B\|: how far A and B lie apart, never below 0. Where both are high it is low: two reliefs give a third, not one set into the other (use Max, or Replace through a mask). `screen`: 1 − (1 − A)(1 − B), for masks: either one. `overlay`: For masks: B deepens A's contrast. `replace`: B: with a mask, B where the mask is 1 and A elsewhere. |
 | `strength` | number | 1 | 0 to 1 | How much of each input after A is taken: 0 leaves A. |
 
 ```json
@@ -3867,8 +3867,8 @@ Inputs:
 
 - `height` (height, optional) — The ground's height, in blocks. Left empty: the map's ground as it is.
 - `water` (height, optional) — The surface of rivers and lakes, in blocks: where it lies above the ground, water fills up to it. Left empty: none: the world's sea only.
-- `albedo` (color, optional) — The colour of the ground, for the preview. When Terrain is left empty, Apply lays the blocks of the palette that made it (a SatMap's), else the blocks nearest to it. Left empty: none.
-- `terrain` (terrain, optional) — The terrain (the block material) of each column. Left empty: the blocks of Albedo's palette, else those nearest to Albedo's colours, else the map's terrains.
+- `albedo` (color, optional) — The colour of the ground, for the preview. When Terrain is left empty, Apply lays the blocks of the node that made it (a SatMap's Terrain), else the blocks nearest to it. Left empty: none.
+- `terrain` (terrain, optional) — The terrain (the block material) of each column. Left empty: the Terrain of the node feeding Albedo (a SatMap's blocks), else the blocks nearest to Albedo's colours, else the map's terrains.
 - `biome` (biome, optional) — The game's biome of each column. Left empty: from Temperature and Humidity when given, else the map's biomes.
 - `temperature` (mask, optional) — The climate's temperature: 0 is −30 °C, 1 is +45 °C. Left empty: none.
 - `humidity` (mask, optional) — How wet the climate is, from 0 to 1. Left empty: none.

@@ -526,6 +526,10 @@ pub struct NodeSpec {
     /// A, B, C… (`in.1` is A) rather than In 1, In 2…
     pub open_letters: bool,
     pub outputs: &'static [PortSpec],
+    /// Outputs renamed since, as (old name, new name): a graph naming the
+    /// old one still reads it (see [`NodeSpec::output`]), and is rewritten
+    /// with the new name when it loads.
+    pub renamed: &'static [(&'static str, &'static str)],
     pub params: &'static [ParamSpec],
     pub kernel: Kernel,
     pub reads: Reads,
@@ -555,6 +559,7 @@ impl NodeSpec {
         open_params: &[],
         open_letters: false,
         outputs: &[],
+        renamed: &[],
         params: &[],
         kernel: Kernel::Output,
         reads: Reads::Nothing,
@@ -600,8 +605,18 @@ impl NodeSpec {
         self.open_inputs.is_some() && !self.is_output()
     }
 
+    /// The output named `name`, or named so before it was renamed.
     pub fn output(&self, name: &str) -> Option<usize> {
+        let name = self.current_output(name);
         self.outputs.iter().position(|p| p.name == name)
+    }
+
+    /// The name output `name` has now, if it was renamed since.
+    pub fn current_output<'a>(&self, name: &'a str) -> &'a str
+    where
+        'static: 'a,
+    {
+        self.renamed.iter().find(|(old, _)| *old == name).map_or(name, |(_, new)| *new)
     }
 
     pub fn is_output(&self) -> bool {
