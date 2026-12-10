@@ -1527,8 +1527,12 @@ at all, typed or picked from the game's blocks — with its colour on the map
 and the **opacity** it shows at, a **density** (the
 share of the painted ground where something grows), a **height** (cane and
 cactus 1 to 3 blocks), **only on soil** (grass, dirt, podzol, moss, mud:
-plants pop off sand and stone in the game) and **under water** (seagrass,
-coral). The right button takes a cover off. The brush, its intensity and its
+plants pop off sand and stone in the game) and **where** it grows:
+**Ground**, **Under water** (seagrass, coral) or **On water**, floating on
+the top of still water (lily pads, Conquest Reforged's duckweed): in the air
+just over the water's top block where that block is still, never on the
+flowing water at an edge or a fall, nor on dry ground (the **Lily pads**
+preset, among the water plants, is one). The right button takes a cover off. The brush, its intensity and its
 options (height band, slope, only on a terrain…) apply as with any paint;
 the eyedropper picks the cover under the cursor.
 

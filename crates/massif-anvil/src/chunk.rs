@@ -45,6 +45,8 @@ pub struct ExportContext<'a> {
     mat: Materializer<'a>,
     /// Cover steep terrain (see [`massif_core::world::WorldMeta::cover_steep`]).
     cover_steep: bool,
+    /// Some cover floats on the water (see [`float`]).
+    floats: bool,
     pub min_y: i32,
     pub max_y: i32,
     sea_level: i32,
@@ -766,6 +768,7 @@ impl<'a> ExportContext<'a> {
             terrain_shapes,
             structures,
             cover_steep: world.meta.cover_steep,
+            floats: reg.covers.iter().any(|c| c.on_water && !c.removed),
         })
     }
 
@@ -926,7 +929,8 @@ struct Plant {
 fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, blocks: &mut [u16], column: usize) -> i32 {
     let (min_y, max_y) = (ctx.min_y, ctx.max_y);
     let (Some(def), Some(plants)) = (ctx.reg.cover(cover), ctx.covers.get(cover as usize - 1)) else { return y };
-    if y <= min_y || y >= max_y {
+    // A cover that floats grows once the water has settled (see [`float`]).
+    if y <= min_y || y >= max_y || def.on_water {
         return y;
     }
     let at = |y: i32| (((y - min_y) as usize) << 8) | column;
@@ -1000,6 +1004,33 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
     y + height
 }
 
+/// Float the topmost cover that floats among `covers` (lily pads,
+/// duckweed) on the water of a column whose ground is at `y - 1`: in the
+/// air just over its top block, when that block is still water (a source,
+/// not the flowing water of an edge or a fall, nor ice or lava). Returns the
+/// height above the block it put (`y` if none).
+#[allow(clippy::too_many_arguments)]
+fn float(ctx: &ExportContext, covers: &[u16], x: i32, y: i32, z: i32, blocks: &mut [u16], column: usize) -> i32 {
+    let (min_y, max_y) = (ctx.min_y, ctx.max_y);
+    if ctx.lava || y <= min_y || y >= max_y {
+        return y;
+    }
+    let Some(&cover) = covers.iter().rev().find(|&&c| c != 0 && ctx.reg.cover(c).is_some_and(|d| d.on_water)) else { return y };
+    let (Some(def), Some(plants)) = (ctx.reg.cover(cover), ctx.covers.get(cover as usize - 1)) else { return y };
+    let at = |y: i32| (((y - min_y) as usize) << 8) | column;
+    let mut t = y;
+    while t + 1 < max_y && blocks[at(t + 1)] == ctx.water {
+        t += 1;
+    }
+    if blocks[at(t)] != ctx.water || t + 1 >= max_y || blocks[at(t + 1)] != 0 {
+        return y;
+    }
+    let Some(growth) = def.growth(x, z, ctx.seed) else { return y };
+    let Some(&Some(plant)) = plants.get(growth.plant) else { return y };
+    blocks[at(t + 1)] = plant.lower;
+    t + 2
+}
+
 /// How many eighths high a state is when it is a block of layers or a
 /// bottom slab (1 to 7), else 0.
 fn state_eighths(name: &str, props: &[(String, String)]) -> u8 {
@@ -1034,7 +1065,9 @@ fn grow_stack(ctx: &ExportContext, under: &[u16], top: u16, x: i32, y: i32, z: i
     // under it (WorldPainter writes them at the same height, the last
     // one staying).
     let laid = |c: u16| ctx.reg.cover(c).is_some_and(|d| d.is_laid());
-    let all: Vec<u16> = under.iter().copied().chain(std::iter::once(top)).filter(|&c| c != 0 && !changes_water(c)).collect();
+    // What floats grows once the water has settled (see [`float`]).
+    let floats = |c: u16| ctx.reg.cover(c).is_some_and(|d| d.on_water);
+    let all: Vec<u16> = under.iter().copied().chain(std::iter::once(top)).filter(|&c| c != 0 && !changes_water(c) && !floats(c)).collect();
     // A cover of snow layers lies only where nothing solid does.
     let snow_cover = |c: u16| ctx.reg.cover(c).is_some_and(|d| !d.plants.is_empty() && d.plants.iter().all(|p| p.0.starts_with("minecraft:snow[") || p.0 == "minecraft:snow"));
     let mut h = y;
@@ -1667,6 +1700,14 @@ fn fill_chunk(
                     };
                     top = top.max(s.y + 1);
                 }
+            }
+            // What floats on the water, once it has settled.
+            if ctx.floats
+                && let Some(surface) = spans.last()
+            {
+                let mut covers = stack.surface_under(cell, surface);
+                covers.push(stack.surface_cover(cell, surface));
+                top = top.max(float(ctx, &covers, x, surface.y1, z, blocks, column));
             }
             // A world cut at 0 gets its floor of bedrock there.
             if ctx.era != Era::Modern && blocks[at(min_y)] != 0 {

@@ -969,7 +969,6 @@
  "Grow it": "Le faire pousser",
  "Grows": "Pousse",
  "Grows grass, flowers, snow — or any blocks — over the ground.": "Fait pousser herbe, fleurs, neige — ou n'importe quels blocs — sur le sol.",
- "Grows in the water (seagrass, coral) rather than in the air": "Pousse dans l'eau (herbiers, corail) plutôt que dans l'air",
  "Guide it through a point": "La guider par un point",
  "Half of them mirrored": "La moitié en miroir",
  "Hard": "Difficile",
@@ -4447,5 +4446,7 @@
   "A {size} map of {terrain} in {blocks}": "Une carte de {size} avec {terrain} en {blocks}",
   "{height} high from {bottom}": "{height} de haut depuis {bottom}",
   "sea off": "pas de mer",
-  "{game}{pack}  ·  about {size}": "{game}{pack}  ·  environ {size}"
+  "{game}{pack}  ·  about {size}": "{game}{pack}  ·  environ {size}",
+  " · on the water": " · sur l'eau",
+  "On the ground in the air, in the water (seagrass, coral), or floating on still water (lily pads, duckweed)": "Sur le sol à l'air libre, dans l'eau (herbiers, corail), ou flottant sur l'eau calme (nénuphars, lentilles d'eau)"
 }

@@ -957,7 +957,6 @@
  "Grow it": "Вырастить",
  "Grows": "Растёт",
  "Grows grass, flowers, snow — or any blocks — over the ground.": "Выращивает траву, цветы, снег — или любые блоки — поверх земли.",
- "Grows in the water (seagrass, coral) rather than in the air": "Растёт в воде (морская трава, кораллы), а не в воздухе",
  "Guide it through a point": "Провести через точку",
  "Half of them mirrored": "Половина из них отражена",
  "Hard": "Трудный",
@@ -4300,5 +4299,7 @@
   "A {size} map of {terrain} in {blocks}": "Карта {size}: {terrain} из {blocks}",
   "{height} high from {bottom}": "{height} в высоту от {bottom}",
   "sea off": "без моря",
-  "{game}{pack}  ·  about {size}": "{game}{pack}  ·  около {size}"
+  "{game}{pack}  ·  about {size}": "{game}{pack}  ·  около {size}",
+  " · on the water": " · на воде",
+  "On the ground in the air, in the water (seagrass, coral), or floating on still water (lily pads, duckweed)": "На земле на воздухе, в воде (морская трава, кораллы) или на поверхности стоячей воды (кувшинки, ряска)"
 }

@@ -261,6 +261,10 @@ pub struct CoverDef {
     /// Grows under water rather than in the open air.
     #[serde(default)]
     pub underwater: bool,
+    /// Floats on the water (lily pads, duckweed): grows in the air just
+    /// over the top of still water, and nowhere on dry ground.
+    #[serde(default, skip_serializing_if = "crate::registry::is_false")]
+    pub on_water: bool,
     /// Frost, as WorldPainter's: where it is painted, the top of the water
     /// turns to ice; on dry ground its plants grow as any cover's (snow).
     #[serde(default, skip_serializing_if = "crate::registry::is_false")]
@@ -454,7 +458,7 @@ impl CoverDef {
     /// of its blocks is a plant, it needs no soil, and it leaves the water
     /// as it is.
     pub fn is_laid(&self) -> bool {
-        !self.soil_only && !self.changes_water() && !self.underwater && !self.plants.is_empty() && self.plants.iter().all(|p| plant_color(&p.0).is_none())
+        !self.soil_only && !self.changes_water() && !self.underwater && !self.on_water && !self.plants.is_empty() && self.plants.iter().all(|p| plant_color(&p.0).is_none())
     }
 
     /// A cover of one block, or of the blocks given with their weights.
@@ -468,6 +472,7 @@ impl CoverDef {
             height: one_high(),
             soil_only: true,
             underwater: false,
+            on_water: false,
             frost: false,
             lava: false,
             locked: false,
@@ -1321,6 +1326,23 @@ impl Registry {
 
 #[cfg(test)]
 mod tests {
+    /// A cover that floats is saved as such; one that does not writes
+    /// nothing new, and a map of before reads as on the ground.
+    #[test]
+    fn floating_covers_are_saved() {
+        let mut reg = super::Registry::vanilla();
+        assert!(!serde_json::to_string(&reg).unwrap().contains("on_water"));
+        let n = crate::packs::PLANT_PRESETS.iter().find(|p| p.name == "Lily pads").unwrap().install(&mut reg);
+        let def = reg.cover(n).unwrap();
+        assert!(def.on_water && !def.underwater && !def.soil_only && !def.is_laid());
+        let json = serde_json::to_string(def).unwrap();
+        assert!(json.contains("\"on_water\":true"));
+        let back: super::CoverDef = serde_json::from_str(&json).unwrap();
+        assert_eq!(&back, def);
+        let old: super::CoverDef = serde_json::from_str(&json.replace(",\"on_water\":true", "")).unwrap();
+        assert!(!old.on_water);
+    }
+
     /// Terrains dragged to sort: placed before or after another, into its
     /// category; a colour set, then Auto again; both in the file only once
     /// set.

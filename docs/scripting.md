@@ -236,6 +236,7 @@ weight of 1) or as `{ block, weight }`. A colour is `{ r, g, b }`.
 | `height` | how high it grows, `{ least, most }` blocks (cane, cactus) |
 | `soil_only` | only on soil, as plants need (true) |
 | `underwater` | under water rather than in the air (false) |
+| `on_water` | floating on still water, as lily pads (false) |
 | `color` | its colour on the map |
 
 `map:add_objects{ … }` gives `{ kind = "trees", id = … }`, for

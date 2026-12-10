@@ -947,21 +947,26 @@ impl<'a> Colorizer<'a> {
     /// something grows in that column and lighter where the ground is bare
     /// ([`BARE`]); from afar (`None`), as thick as it grows. Nothing where it
     /// does not grow: off soil, or in the air for a cover of the water.
-    fn with_cover(&self, ground: Rgb, c: &Sample, at: Option<(i32, i32)>) -> Rgb {
+    /// `afloat`: the covers that float on the water (lily pads), drawn over
+    /// it, rather than those of the ground.
+    fn with_cover(&self, ground: Rgb, c: &Sample, at: Option<(i32, i32)>, afloat: bool) -> Rgb {
         let Some(def) = self.shown_cover(c) else { return ground };
         let wet = c.water_depth() > 0.0;
-        if def.underwater != wet || (wet && self.style.lava) || (def.soil_only && !self.soil.get(c.terrain as usize).copied().unwrap_or(false)) {
+        let grows = if def.on_water { wet && !self.style.lava } else { def.underwater == wet && !(wet && self.style.lava) && (!def.soil_only || self.soil.get(c.terrain as usize).copied().unwrap_or(false)) };
+        if def.on_water != afloat || !grows {
             return ground;
         }
+        // Open water stays as it is between what floats on it.
+        let bare = if def.on_water { 0.0 } else { BARE };
         let share = match at {
             Some((x, z)) => {
                 if def.growth(x, z, self.style.seed as u64).is_some() {
                     1.0
                 } else {
-                    BARE
+                    bare
                 }
             }
-            None => BARE + (1.0 - BARE) * def.density.clamp(0.0, 1.0),
+            None => bare + (1.0 - bare) * def.density.clamp(0.0, 1.0),
         };
         // In True Colour, the plants as the game colours them in the
         // column's biome: the one growing there, or all of them by weight.
@@ -1076,7 +1081,7 @@ impl<'a> Colorizer<'a> {
             MapMode::Terrain => {
                 let ground = self.terrain_rgb(c.terrain);
                 // What grows on it shows over it, as thick as it grows.
-                let ground = self.with_cover(ground, c, at);
+                let ground = self.with_cover(ground, c, at, false);
                 scale(ground, shade)
             }
             MapMode::Height => scale(rgb(height_color_to(level(c.height), self.sea, self.style.top as f32)), 0.7 + 0.3 * shade),
@@ -1099,7 +1104,7 @@ impl<'a> Colorizer<'a> {
                 Some(t) => {
                     let biome = self.auto.resolve(self.reg, c, self.sea);
                     let ground = self.true_ground(t, c, at, biome, [l, r, u, d]);
-                    let ground = self.with_cover(ground, c, at);
+                    let ground = self.with_cover(ground, c, at, false);
                     scale(ground, shade)
                 }
                 None => scale(self.terrain_rgb(c.terrain), shade),
@@ -1135,6 +1140,10 @@ impl<'a> Colorizer<'a> {
             } else {
                 let water = if self.style.mode == MapMode::Relief { [70.0, 110.0, 170.0] } else { WATER };
                 out = mix(out, water, 0.5 + 0.42 * t);
+            }
+            // What floats on it (lily pads), over the water.
+            if !frozen && !lava && matches!(self.style.mode, MapMode::Terrain | MapMode::TrueColour) {
+                out = self.with_cover(out, c, at, true);
             }
         }
 
@@ -3255,6 +3264,54 @@ mod tests {
     /// trees laid over it as they were drawn before
     /// (analysis-slope-before.png: the pixels the trees change in the
     /// Terrain view, copied over).
+    /// Lily pads painted over a pond and the land beside it show over the
+    /// water, one by one, and nowhere on the land; rendered to
+    /// MASSIF_SNAPSHOT_DIR (map-lily-pads-*.png).
+    #[test]
+    fn floating_covers_show_over_the_water() {
+        let mut w = generate(&GenParams { tiles_x: 2, tiles_z: 2, seed: 3, ..GenParams::default() });
+        let lily = massif_core::packs::PLANT_PRESETS.iter().find(|p| p.name == "Lily pads").unwrap().install(&mut w.registry);
+        w.registry.covers[lily as usize - 1].density = 0.35;
+        let (grass, sand) = (w.registry.terrain_by_name("Grass").unwrap(), w.registry.terrain_by_name("Sand").unwrap());
+        let pond = |x: i32, z: i32| (-100..-28).contains(&x) && (-100..-28).contains(&z);
+        let painted = |x: i32, z: i32| (-90..-10).contains(&x) && (-90..-40).contains(&z);
+        for pos in w.dims[0].ground().positions().collect::<Vec<_>>() {
+            let (ox, oz) = pos.origin();
+            let t = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..massif_core::TILE_AREA {
+                let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+                t.top.set(i, if pond(x, z) { 60.0 } else { 66.0 });
+                t.fluid.set(i, if pond(x, z) { 64 } else { massif_core::NO_FLUID });
+                t.terrain.set(i, if pond(x, z) { sand.0 } else { grass.0 });
+                t.cover.set(i, if painted(x, z) { lily } else { 0 });
+                t.objects.set(i, 0);
+            }
+        }
+        let dim = &w.dims[0];
+        let grids: HashMap<TilePos, GridEntry> = dim.ground().positions().map(|t| (t, GridEntry { grid: SurfaceGrid::build(dim, t).map(Arc::new), used: 0 })).collect();
+        let summaries = HashMap::new();
+        let sources = Sources { grids: &grids, summaries: &summaries };
+        let key = ChunkKey::of_tile(TilePos::new(-1, -1), 0);
+        let image = |reg: &Registry, mode: MapMode| build_chunk(key, &sources, &Colorizer::new(reg, MapStyle { mode, ..MapStyle::default() }, w.meta.sea_level as f32));
+        let mut bare = w.registry.clone();
+        bare.covers[lily as usize - 1].hidden = true;
+        for mode in [MapMode::Terrain, MapMode::TrueColour] {
+            let (with, without) = (image(&w.registry, mode), image(&bare, mode));
+            let side = with.size[0];
+            let block = |k: usize| (-128 + (k % side * 128 / side) as i32, -128 + (k / side * 128 / side) as i32);
+            let changed: Vec<(i32, i32)> = with.pixels.iter().zip(&without.pixels).enumerate().filter(|(_, (p, q))| p != q).map(|(k, _)| block(k)).collect();
+            // Over the water, about a third of it; never on the land.
+            assert!(changed.len() > side * side / 20, "{mode:?}: {} pixels", changed.len());
+            assert!(changed.iter().all(|&(x, z)| pond(x, z) && painted(x, z)), "{mode:?}");
+            if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
+                let rgba: Vec<u8> = with.pixels.iter().flat_map(|c| c.to_array()).collect();
+                let img = image::RgbaImage::from_raw(side as u32, with.size[1] as u32, rgba).unwrap();
+                let big = image::imageops::resize(&img, side as u32 * 4, with.size[1] as u32 * 4, image::imageops::FilterType::Nearest);
+                big.save(dir.join(format!("map-lily-pads-{mode:?}.png"))).unwrap();
+            }
+        }
+    }
+
     #[test]
     fn analysis_views_hide_the_objects() {
         use massif_core::objects::{ObjectDef, ObjectLayerDef};

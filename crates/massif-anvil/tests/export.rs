@@ -1017,6 +1017,46 @@ fn frost_lays_snow_and_freezes_the_water() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Lily pads float on the basin's still water, in the air over its top
+/// block, the water and the sand under them as they were; on dry ground
+/// they grow nowhere.
+#[test]
+fn floating_covers_grow_on_the_water() {
+    let mut world = build_world();
+    let lily = massif_core::packs::PLANT_PRESETS.iter().find(|p| p.name == "Lily pads").unwrap().install(&mut world.registry);
+    world.registry.covers[lily as usize - 1].density = 1.0;
+    let mut h = History::default();
+    h.begin("lily pads", 0);
+    {
+        let mut e = h.edit(&mut world, 0);
+        ops::paint_cover(&mut e, &hard(6.0), 40.0, 40.0, lily, 1);
+        ops::paint_cover(&mut e, &hard(6.0), -40.0, -40.0, lily, 2);
+    }
+    h.commit();
+    let dir = temp_dir("lily-pads");
+    let options = ExportOptions {
+        target: Target::release("1.21.11").unwrap(),
+        ..ExportOptions::default()
+    };
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    for x in 37..=43 {
+        for z in 37..=43 {
+            assert_eq!(r.block(x, 49, z), "minecraft:sand");
+            for y in 50..=62 {
+                assert_eq!(r.block(x, y, z), "minecraft:water", "at ({x}, {y}, {z})");
+            }
+            assert_eq!(r.block(x, 63, z), "minecraft:lily_pad", "at ({x}, 63, {z})");
+            assert_eq!(r.block(x, 64, z), "minecraft:air");
+        }
+    }
+    // Beyond the brush, open water; on the plateau, nothing.
+    assert_eq!(r.block(40, 63, 50), "minecraft:air");
+    assert_eq!(r.block(-40, 99, -40), "minecraft:grass_block");
+    assert_eq!(r.block(-40, 100, -40), "minecraft:air");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn covers_grow_where_they_are_painted() {
     let mut world = covered_world();

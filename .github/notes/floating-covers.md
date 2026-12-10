@@ -1,0 +1,3 @@
+**Ground covers that float on the water**
+
+A ground cover's settings have a **Where** choice: **Ground** (as before), **Under water** (seagrass, coral) or **On water**. A cover on water grows in the air just over the top of still water, as lily pads or Conquest Reforged's duckweed do in the game: on the map, in the 3D views and in the export alike, never on the flowing water at the edge of a step or a fall, nor on dry ground, so it can be painted over a whole lake and its shores. A **Lily pads** preset joins the water plants in Packs, and a block of lily pads or duckweed picked in the Blocks panel makes a cover on water by itself. Maps saved before open unchanged.

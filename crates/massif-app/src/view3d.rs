@@ -426,7 +426,7 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
         if let Some(d) = cover {
             // The game's plants cannot sit on layers: the top stays whole
             // under them, as the export leaves it.
-            if !d.is_laid() && !d.changes_water() && !d.plants.iter().all(|(s, _)| s.contains("layers=")) {
+            if !d.is_laid() && !d.changes_water() && !d.on_water && !d.plants.iter().all(|(s, _)| s.contains("layers=")) {
                 continue;
             }
             may = may.and(ShapeSet::of(&[Shape::Layers, Shape::Slab]));
@@ -462,7 +462,7 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
         // in the Layers panel leaves the block's colour.
         let bare = reg.block(block).color;
         let wet = c.water != massif_core::NO_FLUID && c.water as i32 >= c.y1;
-        let grows = |d: &&massif_core::registry::CoverDef| !d.hidden && d.underwater == wet && (!d.soil_only || massif_core::registry::is_soil(&reg.block(block).state));
+        let grows = |d: &&massif_core::registry::CoverDef| !d.hidden && !d.on_water && d.underwater == wet && (!d.soil_only || massif_core::registry::is_soil(&reg.block(block).state));
         let color = match cover.filter(grows).and_then(|d| d.growth(x, z, seed as u64).map(|g| (d, g))) {
             Some((d, g)) => {
                 let plant = d.plants.get(g.plant).and_then(|p| massif_core::registry::plant_color(&p.0)).unwrap_or(d.color);
@@ -867,6 +867,7 @@ impl Colors<'_> {
                 }
                 if let Some(def) = self.reg.cover(cover)
                     && !def.hidden
+                    && !def.on_water
                     && def.underwater == wet
                     && !(wet && self.lava)
                     && (!def.soil_only || massif_core::registry::is_soil(&self.reg.block(block).state))
@@ -895,6 +896,20 @@ impl Colors<'_> {
             }
             MapMode::Relief => Skin::flat([206, 206, 210], [190, 190, 194]),
         }
+    }
+
+    /// The colour of what floats where cover `cover` is painted on the
+    /// water at `(x, z)`, its top block's air at `y` (lily pads, duckweed):
+    /// `None` where nothing floats.
+    fn floating(&self, cover: u16, x: i32, z: i32, sample: &Sample, y: i32) -> Option<[u8; 3]> {
+        if !matches!(self.mode, MapMode::Terrain | MapMode::TrueColour) {
+            return None;
+        }
+        let def = self.reg.cover(cover).filter(|d| d.on_water && !d.hidden)?;
+        let g = def.growth(x, z, self.seed)?;
+        let p = &def.plants.get(g.plant)?.0;
+        let truth = self.truth.as_ref().and_then(|t| t.state(p, self.auto.resolve(self.reg, sample, self.sea), y)).map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8));
+        Some(truth.or_else(|| massif_core::registry::plant_color(p)).unwrap_or(def.color))
     }
 
     /// Whether a column's walls are its colour all the way down (what the
@@ -1511,6 +1526,22 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
         for (c, t) in tops.iter().enumerate() {
             if let Some((hi, k, d)) = t.filter(|t| !flat(t.2)) {
                 out.water.push(water_face((c % n) as u8, (c / n) as u8, UP, 1, hi + 1, 1, colour(k), d));
+            }
+        }
+        // What floats on the water (lily pads), as the export lays it: a
+        // thin leaf over the top of still water, not where it flows.
+        if !style.lava {
+            for (c, t) in tops.iter().enumerate() {
+                let Some((hi, 0, _)) = *t else { continue };
+                let (i, j) = (c % n, c / n);
+                let (x, z) = (cx + i as i32, cz + j as i32);
+                let Some(g) = cell(x, z) else { continue };
+                if fluid[g].1 || hi != top[g] {
+                    continue;
+                }
+                if let Some(color) = colors.floating(grid.cover[g], x, z, &grid.top[g], hi + 1) {
+                    out.solid.push(face(i as u8, j as u8, part(UP, 1), 1, clamp16(hi + 1), 1, rgba(color, 255), 0));
+                }
             }
         }
         // The sides, wherever the water stands over what is beside it: air
@@ -8500,6 +8531,62 @@ mod tests {
         shot(&w, Style { water: false, ..STYLE }, "3d-water-hidden.png");
         w.registry.covers[low as usize - 1].hidden = true;
         shot(&w, STYLE, "3d-cover-hidden.png");
+    }
+
+    /// Lily pads painted over a pond and the land beside it float as thin
+    /// leaves on the water's top, none on the land; rendered to
+    /// MASSIF_SNAPSHOT_DIR (needs a GPU).
+    #[test]
+    fn floating_covers_lie_on_the_water() {
+        let mut w = stepped_world();
+        let lily = massif_core::packs::PLANT_PRESETS.iter().find(|p| p.name == "Lily pads").unwrap().install(&mut w.registry);
+        w.registry.covers[lily as usize - 1].density = 0.35;
+        let (grass, sand) = (w.registry.terrain_by_name("Grass").unwrap(), w.registry.terrain_by_name("Sand").unwrap());
+        for pos in w.dims[0].ground().positions().collect::<Vec<_>>() {
+            let (ox, oz) = pos.origin();
+            let t = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..massif_core::TILE_AREA {
+                let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+                t.terrain.set(i, grass.0);
+                if (-60..-32).contains(&x) && (-40..-12).contains(&z) {
+                    t.top.set(i, 60.0);
+                    t.fluid.set(i, 64);
+                    t.terrain.set(i, sand.0);
+                }
+                if (-56..-20).contains(&x) && (-36..-16).contains(&z) {
+                    t.cover.set(i, lily);
+                }
+            }
+        }
+        let pads = |w: &World, style: Style| {
+            let b = build_tile(&w.dims[0], &w.registry, 63.0, w.meta.seed, TilePos::new(-1, -1), style);
+            b.faces.solid.iter().filter(|f| f.dir == part(UP, 1)).map(|f| (f.y, f.x as i32 - 128)).collect::<Vec<_>>()
+        };
+        let shown = pads(&w, STYLE);
+        // On the water's top only (its top block 63, the pads in the air
+        // over it), never past the pond's west edge at x = -32.
+        assert!(shown.len() > 50, "{} pads", shown.len());
+        assert!(shown.iter().all(|&(y, x)| y == 64 && x < -32), "{shown:?}");
+        assert!(pads(&w, Style { lava: true, ..STYLE }).is_empty());
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some((device, queue)) = gpu() else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let mut renderer = Renderer3d::new(&device, &queue);
+        renderer.ensure_target([900, 600]);
+        let camera = Camera { target: [-40.0, 64.0, -26.0], yaw: 0.9, pitch: 0.6, distance: 45.0 };
+        let mut shot = |w: &World, style: Style, name: &str| {
+            let tiles = load(&mut renderer, w, style);
+            let globals = camera.globals((-40, -26), 1.5, 256.0, Sky::flat([200, 210, 225]), 600);
+            renderer.render(&globals, (-40, -26), &tiles, w.dims[0].min_y, substrate(w), [8192, 8192]);
+            let (width, height, rgba) = renderer.read_image().unwrap();
+            image::save_buffer(dir.join(name), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+        };
+        shot(&w, STYLE, "3d-lily-pads.png");
+        shot(&w, Style { mode: MapMode::TrueColour, ..STYLE }, "3d-lily-pads-true-colour.png");
     }
 
     /// Columns of plain ground go to the tracer at their exact height; the

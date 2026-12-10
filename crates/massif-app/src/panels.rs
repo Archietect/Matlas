@@ -1888,6 +1888,7 @@ pub fn describe_cover(def: &massif_core::registry::CoverDef) -> String {
     let total: u32 = def.plants.iter().map(|p| p.1 as u32).sum::<u32>().max(1);
     let plants: Vec<String> = def.plants.iter().map(|(b, w)| format!("{} {:.0}%", plant_name(b), *w as f32 * 100.0 / total as f32)).collect();
     let where_ = match (def.underwater, def.soil_only) {
+        _ if def.on_water => tr!(" · on the water"),
         (true, _) => tr!(" · under water"),
         (false, true) => tr!(" · on soil"),
         _ => "",
@@ -1911,7 +1912,8 @@ pub fn block_cover(reg: &mut Registry, block: &massif_assets::Block) -> u16 {
     let mut def = massif_core::registry::CoverDef::new(&block.name, color, &[(&state, 1)], if plant { 0.35 } else { 1.0 });
     def.soil_only = plant;
     def.underwater = ["seagrass", "kelp", "coral", "sea_pickle"].iter().any(|w| block.id.contains(w));
-    if def.underwater {
+    def.on_water = ["lily_pad", "duckweed"].iter().any(|w| block.id.contains(w));
+    if def.underwater || def.on_water {
         def.soil_only = false;
     }
     reg.add_cover(def)
@@ -2497,7 +2499,29 @@ pub fn cover_editor(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
         def.height = [lo as u8, hi.max(lo) as u8];
     });
     crate::widgets::checkbox(ui, &mut def.soil_only, tr!("Only on soil")).on_hover_text(tr!("Grass, dirt, podzol, moss, mud… as plants need in the game"));
-    crate::widgets::checkbox(ui, &mut def.underwater, tr!("Under water")).on_hover_text(tr!("Grows in the water (seagrass, coral) rather than in the air"));
+    // Where it grows: on the ground, under water, or floating on it.
+    let place = |ui: &mut Ui, def: &mut massif_core::registry::CoverDef| {
+        let chosen = [!def.underwater && !def.on_water, def.underwater && !def.on_water, def.on_water];
+        if let Some(k) = crate::widgets::button_group(ui, "cover place", &[tr!("Ground"), tr!("Under water"), tr!("On water")], &chosen) {
+            (def.underwater, def.on_water) = (k == 1, k == 2);
+            if k > 0 {
+                def.soil_only = false;
+            }
+        }
+    };
+    if ui.available_width() < 72.0 + 240.0 {
+        ui.vertical(|ui| {
+            ui.label(tr!("Where"));
+            place(ui, def);
+        })
+    } else {
+        ui.horizontal(|ui| {
+            crate::widgets::name_label(ui, tr!("Where"), vec2(72.0, 18.0));
+            place(ui, def);
+        })
+    }
+    .response
+    .on_hover_text(tr!("On the ground in the air, in the water (seagrass, coral), or floating on still water (lily pads, duckweed)"));
     // In a narrow panel, the choices under their label.
     let water = |ui: &mut Ui, def: &mut massif_core::registry::CoverDef| {
         let chosen = [!def.frost && !def.lava, def.frost, def.lava];
