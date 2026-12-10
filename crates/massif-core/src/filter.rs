@@ -1028,7 +1028,7 @@ mod tests {
     fn the_facing_test_reads_the_map() {
         // A pyramid: each of its four sides faces its own way.
         let mut dim = Dimension::new(DimensionKind::Overworld, -64, 320);
-        let mut tile = Tile::ground(60.0, 1, NO_FLUID);
+        let mut tile = Tile::ground(60.0, 1, crate::tile::NO_FLUID);
         for z in 0..128i32 {
             for x in 0..128i32 {
                 let d = (x - 64).abs().max((z - 64).abs());
@@ -1249,7 +1249,7 @@ mod tests {
         // A tile at 60 with a 10-block-high square plateau in it, half of it
         // under water.
         let mut dim = Dimension::new(DimensionKind::Overworld, -64, 320);
-        let mut tile = Tile::ground(60.0, 1, NO_FLUID);
+        let mut tile = Tile::ground(60.0, 1, crate::tile::NO_FLUID);
         for z in 40..60 {
             for x in 40..60 {
                 tile.top.set(local_index(x, z), 70.0);
