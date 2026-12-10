@@ -17075,7 +17075,7 @@ mod tests {
         for (name, forced) in [("map2d-biome-paint", false), ("map2d-biome-paint-objects", true)] {
             for m in h.state_mut().maps.values_mut() {
                 m.mode = MapMode::Biome;
-                m.objects = forced;
+                m.objects = forced.then_some(true);
                 assert_eq!(m.objects_shown(Tool::PaintBiome), forced);
                 assert!(m.objects_shown(Tool::Objects), "shown with the Decor tools");
             }

@@ -3294,8 +3294,15 @@ mod tests {
         // back there.
         for mode in MapMode::ALL {
             let mut view = crate::map_view::MapView::default();
-            (view.mode, view.objects) = (mode, true);
+            (view.mode, view.objects) = (mode, Some(true));
             assert_eq!(view.objects_shown(crate::tools::Tool::Objects), !mode.is_analysis(), "{mode:?}");
+            // Turned off, the button hides them whatever the tool and the
+            // view: with the Objects tool in hand, in True Colour (the user
+            // turned the trees off and they stayed).
+            view.objects = Some(false);
+            assert!(!view.objects_shown(crate::tools::Tool::Objects) && !view.objects_shown(crate::tools::Tool::Pan), "{mode:?}");
+            view.objects = None;
+            assert_eq!(view.objects_shown(crate::tools::Tool::Objects), !mode.is_analysis(), "automatic, {mode:?}");
         }
         if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
             let save = |img: &ColorImage, name: &str| {
@@ -3313,6 +3320,12 @@ mod tests {
             save(&before, "slope-before");
             save(&after, "slope-after");
             save(&with, "terrain");
+            // The Objects tool in hand, the map bar's Objects button off:
+            // the trees stayed (before), they go (after).
+            let mut view = crate::map_view::MapView::default();
+            save(&image(MapMode::Terrain, view.objects_shown(crate::tools::Tool::Objects)), "objects-off-before");
+            view.objects = Some(false);
+            save(&image(MapMode::Terrain, view.objects_shown(crate::tools::Tool::Objects)), "objects-off-after");
         }
     }
 

@@ -1,0 +1,3 @@
+**Trees turned off stay off**
+
+The map's **Objects** button (the tree) turned off did not hide the trees with the Objects tool or another Decor tool in hand, nor in True Colour, nor with most other tools: off only meant "as the tool calls for". Clicked, it now shows or hides the trees, bushes and rocks whatever the tool, and its right-click's **Automatic** goes back to letting the tool and the view decide. The Diorama and the Render side also left in the trees of object layers hidden in the Layers panel (a Forest node's "Forest · Oak", Bushes…); they leave them out now, as the map and the 3D view do. The export still lays every layer.

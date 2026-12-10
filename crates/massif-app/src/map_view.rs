@@ -262,9 +262,10 @@ pub struct MapView {
     /// Shading from the smooth heights rather than whole blocks.
     pub smooth: bool,
     pub grid: bool,
-    /// The objects drawn whatever the tool and the view (see
-    /// [`MapView::objects_shown`]).
-    pub objects: bool,
+    /// The objects shown or hidden by the map bar's Objects button,
+    /// whatever the tool and the view; `None`: as the tool and the view
+    /// call for (see [`MapView::objects_shown`]).
+    pub objects: Option<bool>,
     /// The water and lava drawn over the land; off, the ground under them
     /// shows (see [`MapStyle::water`]).
     pub show_water: bool,
@@ -394,7 +395,7 @@ impl Default for MapView {
             smooth: false,
             grid: false,
             show_water: true,
-            objects: false,
+            objects: None,
             cut: None,
             cut_y: 0,
             layer_synced: 0,
@@ -542,14 +543,18 @@ impl MapView {
     /// never in the views that read the shape of the ground (Height, Slope,
     /// Relief: see [`MapMode::is_analysis`]); with the Decor tools and in
     /// True Colour; not in the Biome view nor with the tools that shape or
-    /// paint the land, where they hide what is worked on; otherwise always
-    /// when the map bar's Objects button is on.
+    /// paint the land, where they hide what is worked on; elsewhere shown.
+    /// The map bar's Objects button, once clicked, shows or hides them
+    /// whatever the tool and the view.
     pub fn objects_shown(&self, tool: Tool) -> bool {
         if self.mode.is_analysis() {
             return false;
         }
+        if let Some(on) = self.objects {
+            return on;
+        }
         let in_group = |name: &str| Tool::GROUPS.iter().any(|g| g.0 == name && g.2.contains(&tool));
-        if self.objects || in_group("Decor") || self.mode == MapMode::TrueColour {
+        if in_group("Decor") || self.mode == MapMode::TrueColour {
             return true;
         }
         !(self.mode == MapMode::Biome || in_group(tools::SCULPT_GROUP) || in_group("Paint"))
@@ -608,8 +613,23 @@ impl MapView {
         {
             self.smooth = !steps;
         }
-        ui.toggle_value(&mut self.objects, theme::glyph(Icon::TreePine).to_string())
-            .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, always shown. Off, they show with the Decor tools and in True Colour, and hide in the Slope, Biome and Relief views and with the Sculpt and Paint tools"));
+        // The objects as they are drawn now; a click shows or hides them
+        // whatever the tool, until the right-click's Automatic.
+        let mut objects = self.objects_shown(tools.tool);
+        let r = ui
+            .add_enabled(!self.mode.is_analysis(), egui::Button::selectable(objects, theme::glyph(Icon::TreePine).to_string()))
+            .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, shown or hidden whatever the tool. Right-click ▸ Automatic: shown with the Decor tools and in True Colour, hidden in the Biome view and with the Sculpt and Paint tools. Never in the Height, Slope and Relief views"))
+            .on_disabled_hover_text(tr!("Objects: never drawn in the Height, Slope and Relief views, which read the shape of the ground"));
+        if r.clicked() {
+            objects = !objects;
+            self.objects = Some(objects);
+        }
+        r.context_menu(|ui| {
+            let mut auto = self.objects.is_none();
+            if crate::widgets::checkbox(ui, &mut auto, tr!("Automatic")).on_hover_text(tr!("Shown with the Decor tools and in True Colour, hidden in the Biome view and with the Sculpt and Paint tools")).changed() {
+                self.objects = if auto { None } else { Some(objects) };
+            }
+        });
         ui.toggle_value(&mut self.show_water, theme::glyph(Icon::Waves).to_string())
             .on_hover_text(tr!("Show water: off, the ground under the water and lava shows, to paint it. Only the view changes, never the map"));
         ui.toggle_value(&mut self.grid, theme::glyph(Icon::Grid3x3).to_string())
