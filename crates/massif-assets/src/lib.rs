@@ -1937,7 +1937,7 @@ pub fn apply_colors(reg: &mut Registry, cat: &Catalogue) {
         }
     }
     let blocks = reg.blocks.clone();
-    for t in reg.terrains.iter_mut() {
+    for (i, t) in reg.terrains.iter_mut().enumerate() {
         let Some(top) = t.strata.first() else { continue };
         let total: u32 = top.blocks.iter().map(|b| b.1 as u32).sum::<u32>().max(1);
         let mut c = [0u32; 3];
@@ -1947,7 +1947,13 @@ pub fn apply_colors(reg: &mut Registry, cat: &Catalogue) {
                 c[k] += bc[k] as u32 * w as u32;
             }
         }
-        t.color = c.map(|v| (v / total) as u8);
+        let own = c.map(|v| (v / total) as u8);
+        // A colour the user set (or the map came with from WorldPainter)
+        // stays; its own, for Auto, is the blocks' real one.
+        match reg.terrain_colors.iter_mut().find(|(o, _)| *o as usize == i) {
+            Some((_, auto)) => *auto = own,
+            None => t.color = own,
+        }
     }
 }
 
@@ -2665,6 +2671,17 @@ mod tests {
         assert_eq!(reg.biome(b), &def);
         let p = reg.biome_by_id("minecraft:plains").unwrap();
         assert_eq!((reg.biome(p).name.as_str(), reg.biome(p).grass), ("Plains", Some([10, 200, 30])));
+
+        // A terrain's colour the user set (or WorldPainter's, brought in
+        // with the map) stays; Auto goes back to its blocks' real one.
+        let grass = reg.terrain_by_name("Grass").unwrap().0;
+        let real = reg.terrains[grass as usize].color;
+        let mut reg = Registry::vanilla();
+        reg.set_terrain_color(grass, Some([90, 90, 96]));
+        apply_colors(&mut reg, &cat);
+        assert_eq!(reg.terrains[grass as usize].color, [90, 90, 96]);
+        reg.set_terrain_color(grass, None);
+        assert_eq!(reg.terrains[grass as usize].color, real);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

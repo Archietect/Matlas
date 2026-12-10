@@ -2686,6 +2686,43 @@ mod tests {
         save("map-flooded-layers.png", &img);
     }
 
+    /// A WorldPainter map's custom terrains and layers in the colours
+    /// WorldPainter draws them, as the app shows the map once the game's
+    /// blocks are read: `MASSIF_WP_WORLD=<.world>` with
+    /// `MASSIF_SNAPSHOT_DIR`, and `MASSIF_WP_AT=x,z` for a closer look.
+    #[test]
+    fn worldpainter_colours_on_a_real_map() {
+        let (Some(path), Some(_)) = (std::env::var_os("MASSIF_WP_WORLD"), std::env::var_os("MASSIF_SNAPSHOT_DIR")) else { return };
+        let (mut w, _) = massif_legacy::worldpainter::import_world(std::path::Path::new(&path), None).unwrap();
+        if let Some(Ok(cat)) = massif_assets::load_newest() {
+            massif_assets::apply_colors(&mut w.registry, &cat);
+        }
+        let reg = &w.registry;
+        for (i, t) in reg.terrains.iter().enumerate().skip(Registry::vanilla().terrains.len()) {
+            eprintln!("terrain {i} {:?} {:?} set {}", t.name, t.color, reg.terrain_color_set(i as u16));
+        }
+        for c in &reg.covers {
+            eprintln!("cover {:?} {:?} {}", c.name, c.color, c.opacity);
+        }
+        for l in &reg.object_layers {
+            eprintln!("objects {:?} {:?}", l.name, l.color);
+        }
+        let dim = &w.dims[0];
+        let (lo, hi) = dim.bounds().unwrap();
+        let style = MapStyle { layered: w.meta.smooth.on, ..MapStyle::default() };
+        let blocks = ((hi.x - lo.x + 1) * 128).max((hi.z - lo.z + 1) * 128);
+        let lod = (0..8u8).find(|&l| blocks >> l <= 3072).unwrap_or(8);
+        let chunks = |n: i32| (((n * 128) >> lod) as u32).div_ceil(CHUNK_PX as u32) as i32;
+        let img = render_region(dim, reg, w.meta.sea_level as f32, style, lod, lo.x * 128, lo.z * 128, chunks(hi.x - lo.x + 1), chunks(hi.z - lo.z + 1));
+        save("wp-colours-map.png", &img);
+        if let Ok(at) = std::env::var("MASSIF_WP_AT") {
+            let [x, z] = at.split(',').map(|v| v.trim().parse::<i32>().unwrap()).collect::<Vec<_>>()[..] else { panic!("MASSIF_WP_AT=x,z") };
+            let img = render_region(dim, reg, w.meta.sea_level as f32, style, 0, x - 512, z - 512, 8, 8);
+            save("wp-colours-detail.png", &img);
+        }
+        set_layered_water(false);
+    }
+
     /// WorldPainter's Frost, Lava and annotations as the map shows them:
     /// ice over the water painted with Frost, lava where Lava is painted,
     /// open water around; the colour of an annotation over the land, gone

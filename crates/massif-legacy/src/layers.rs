@@ -284,7 +284,7 @@ impl Converter {
                 let cover = GroundCover { name, blocks, thickness };
                 if self.lay_covers {
                     let mut def = cover_def(&cover);
-                    if let Some(c) = arena.field(key, "colour").and_then(|c| arena.int(c)).filter(|&c| c != 0) {
+                    if let Some(c) = wp_colour(arena, key) {
                         def.color = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
                     }
                     if let Some(o) = arena.field(key, "opacity").and_then(|o| arena.float(o)) {
@@ -324,7 +324,7 @@ impl Converter {
                 let share = (int("frequency", 50) as f32 / 1000.0).clamp(0.001, 1.0);
                 let size = (4.099 * int("scale", 100) as f32 / 100.0).max(1.0);
                 let (low, high) = (int("minLevel", i32::MIN as i64) as i32, int("maxLevel", i32::MAX as i64) as i32);
-                let color = arena.field(key, "colour").and_then(|c| arena.int(c)).map_or([150, 150, 150], |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+                let color = wp_colour(arena, key).map_or([150, 150, 150], |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
                 let mut def = massif_core::pockets::PocketDef::new(&name, color, &blocks, share, size, low, high);
                 def.palette = palette_of(arena, key, &mut mapper.registry);
                 vec![(Conv::Pockets(mapper.registry.add_pocket(def)), 1.0)]
@@ -380,7 +380,7 @@ impl Converter {
                 // first layer of each slot it holds, at its factor (caves,
                 // tunnels and custom ground covers are applied as read).
                 use massif_core::combined::{CombinedDef, Part};
-                let color = arena.field(key, "colour").and_then(|c| arena.int(c)).map_or([96, 132, 62], |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+                let color = wp_colour(arena, key).map_or([96, 132, 62], |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
                 let mut def = CombinedDef::new(&name, color);
                 for (conv, f) in &parts {
                     let (part, layer) = match conv {
@@ -452,7 +452,7 @@ pub fn convert(arena: &Arena, key: Value, class: &str, reg: &mut Registry) -> Op
     // A custom layer keeps its colour on the map, and the opacity
     // WorldPainter draws it with (its own layers keep Massif's colours).
     if arena.field(key, "storedIcon").is_some() || arena.field(key, "palette").is_some() {
-        let color = arena.field(key, "colour").and_then(|c| arena.int(c)).filter(|&c| c != 0 && c != -1).map(|c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+        let color = wp_colour(arena, key).map(|c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
         let opacity = arena.field(key, "opacity").and_then(|o| arena.float(o)).map(|o| o.clamp(0.0, 1.0) as f32);
         match conv {
             Conv::Cover(n) => {
@@ -552,11 +552,20 @@ fn convert_layer(arena: &Arena, key: Value, class: &str, reg: &mut Registry) -> 
     }
 }
 
+/// A custom layer's colour as WorldPainter draws it: CustomLayer's ARGB
+/// `colour`, -1 for white. GroundCoverLayer and Bo2Layer keep a legacy
+/// `colour` of their own, saved as 0, which a lookup by name finds first
+/// and would hide the real one: the last colour that is not 0, from the
+/// base class to the most derived, is the one painted.
+fn wp_colour(arena: &Arena, key: Value) -> Option<i64> {
+    arena.fields(key).into_iter().filter(|(name, _)| *name == "colour").filter_map(|(_, v)| arena.int(v)).rfind(|&c| c != 0)
+}
+
 /// A custom layer as an annotation layer of the map's, by its name and in
 /// its colour: WorldPainter's custom annotation layers, and the layers it
 /// never exports (placeholders marking where something goes).
 fn note_layer(arena: &Arena, key: Value, reg: &mut Registry) -> Conv {
-    let rgb = arena.field(key, "colour").and_then(|c| arena.int(c)).map_or([230, 60, 40], |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+    let rgb = wp_colour(arena, key).map_or([230, 60, 40], |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
     let name = arena.field(key, "name").and_then(|v| arena.string(v)).map_or_else(|| "Annotations".to_owned(), str::to_owned);
     let palette = &mut reg.annotations;
     let k = match palette.custom.iter().position(|c| c.name == name) {
@@ -679,7 +688,7 @@ fn object_layer(arena: &Arena, key: Value, name: &str, reg: &mut Registry) -> Op
     layer.mirror = rotate;
     layer.underwater = water && !land;
     layer.soil_only = false;
-    if let Some(c) = arena.field(key, "colour").and_then(|c| arena.int(c)).filter(|&c| c != 0) {
+    if let Some(c) = wp_colour(arena, key) {
         layer.color = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
     }
     // As many as WorldPainter stands: played on flat land, the objects
@@ -1395,7 +1404,7 @@ fn plant_cover(arena: &Arena, key: Value, reg: &mut Registry) -> Option<u16> {
     // side are left out.
     let underwater = wet > dry;
     plants.retain(|(state, _)| PLANTS.iter().any(|(s, kind)| state.ends_with(s) && !s.is_empty() && (*kind == Kind::Water) == underwater));
-    let color = arena.field(key, "colour").and_then(|c| arena.int(c)).map_or([96, 160, 72], |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+    let color = wp_colour(arena, key).map_or([96, 160, 72], |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
     let soil_only = arena.field(key, "onlyOnValidBlocks").and_then(|v| arena.bool(v)).unwrap_or(true) && !underwater;
     let mut def = CoverDef::new(&name, color, &[], 1.0);
     def.plants = plants;
@@ -2139,5 +2148,65 @@ mod tests {
         assert!((4_700..5_300).contains(&half), "{half}");
         let quarter = count(128, Curve::Square);
         assert!((2_200..2_800).contains(&quarter), "{quarter}");
+    }
+
+    /// A custom ground cover keeps the colour WorldPainter paints it in:
+    /// CustomLayer's own `colour`, which the cover's legacy `colour` of 0,
+    /// in the class derived from it, does not hide (Jack's paths came out
+    /// in the default red instead of their pinkish white).
+    #[test]
+    fn a_ground_cover_keeps_its_custom_layers_colour() {
+        use crate::javaser::tests::StreamWriter;
+        use crate::javaser::*;
+        let mut w = StreamWriter::new();
+        // GroundCoverLayer { I colour, I thickness, L material, L name }
+        // extends CustomLayer { I colour, F opacity, L palette }.
+        w.u8(TC_OBJECT).class(
+            "org.pepsoft.worldpainter.layers.groundcover.GroundCoverLayer",
+            SC_SERIALIZABLE,
+            &[(b'I', "colour", None), (b'I', "thickness", None), (b'L', "material", Some("Lorg/pepsoft/minecraft/Material;")), (b'L', "name", Some("Ljava/lang/String;"))],
+            |w| {
+                w.class("org.pepsoft.worldpainter.layers.CustomLayer", SC_SERIALIZABLE, &[(b'I', "colour", None), (b'F', "opacity", None), (b'L', "palette", Some("Ljava/lang/String;"))], |w| {
+                    w.u8(TC_NULL);
+                });
+            },
+        );
+        w.handle();
+        // The base class's fields first: a pinkish white, fully opaque.
+        w.i32(0xFFF0_D8E0_u32 as i32).i32(1.0f32.to_bits() as i32);
+        w.string("Paths");
+        w.i32(0).i32(1);
+        w.u8(TC_OBJECT).class(
+            "org.pepsoft.minecraft.Material",
+            SC_SERIALIZABLE,
+            &[(b'I', "blockType", None), (b'I', "data", None), (b'L', "identity", Some("Lorg/pepsoft/minecraft/Material$Identity;"))],
+            |w| {
+                w.u8(TC_NULL);
+            },
+        );
+        w.handle();
+        w.i32(-1).i32(-1);
+        w.u8(TC_OBJECT).class(
+            "org.pepsoft.minecraft.Material$Identity",
+            SC_SERIALIZABLE,
+            &[(b'L', "name", Some("Ljava/lang/String;")), (b'L', "properties", Some("Ljava/util/Map;"))],
+            |w| {
+                w.u8(TC_NULL);
+            },
+        );
+        w.handle();
+        w.string("minecraft:gravel");
+        w.u8(TC_NULL);
+        w.string("Path");
+
+        let mut parser = Parser::new(&w.out[..]).unwrap();
+        let value = parser.next_object().unwrap().unwrap();
+        let arena = &parser.arena;
+        let Value::Ref(h) = value else { panic!() };
+        let mut mapper = Mapper::new(Registry::vanilla());
+        let mut conv = Converter { lay_covers: true, ..Converter::default() };
+        let parts = conv.parts(arena, value, h, &mut mapper);
+        let [(Conv::Laid { cover, .. }, _)] = parts[..] else { panic!("{parts:?}") };
+        assert_eq!(mapper.registry.covers[cover as usize - 1].color, [0xF0, 0xD8, 0xE0]);
     }
 }
