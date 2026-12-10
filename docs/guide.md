@@ -1343,8 +1343,11 @@ all), each with the pieces it may use: a box per kind, greyed where its top
 block has none in the game or the mods read. Those you change are in bold;
 the others take the defaults of their block, from the game (slabs and stairs
 for stone, bricks and planks, layers for snow) and from the mods' profiles —
-Conquest Reforged's gives its soils, sands and gravels layers and its rock
-and masonry the whole range. A block no rule names takes its height in
+Conquest Reforged's gives its soils, sands, gravels, mudstones (the game's
+terracottas), dripstone, rock and masonry the whole range: layers, and
+stairs, vertical slabs and corners where a slope climbs more than layers
+can follow. The game's deepslate has no pieces in Conquest, and stays
+whole. A block no rule names takes its height in
 layers or slabs, where it has them. **Back to the defaults** forgets the changes;
 **Apply** is one step to undo.
 

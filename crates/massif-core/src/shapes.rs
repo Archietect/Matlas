@@ -875,6 +875,20 @@ mod tests {
         assert_eq!(choose(&c(8, 0, 0, 0b0100), pieces, false).map(|p| p.kind), Some(Kind::VerticalSlab(Side::South)));
     }
 
+    /// Conquest Reforged has every piece of its soils (grass, gravel, sand,
+    /// mycelium, dirt) and of its mudstones (the game's terracottas) and
+    /// dripstone: by default the smoothing takes them all, so that steep
+    /// slopes of soil take stairs and vertical slabs, not layers alone
+    /// (whole steps where the land climbs more than a block a column), and
+    /// dirt, which has no layers there, is smoothed at all.
+    #[test]
+    fn conquest_soils_and_mudstones_take_every_piece() {
+        let all = ShapeSet::of(&Shape::ALL);
+        for name in ["minecraft:grass_block", "minecraft:gravel", "minecraft:red_sand", "minecraft:mycelium", "minecraft:dirt", "minecraft:terracotta", "minecraft:orange_terracotta", "minecraft:dripstone_block", "conquest:orange_mudstone"] {
+            assert_eq!(default_shapes(name), all, "{name}");
+        }
+    }
+
     #[test]
     fn profiles_add_suffixes_and_defaults_as_data() {
         let p = fake_profile();
