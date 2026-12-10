@@ -3372,6 +3372,8 @@ from a height map takes a height too.
 - **World border**: its **Centre** and **Size**, and **Fit the map** to centre it on the map, just large enough.
 - **Data packs**: zips or folders copied into the world and enabled (**Add data packs**, **Add a data pack folder**, **Remove**).
 
+The map keeps, in its file, what its last export was made with: its rules, **Only the selection**, a test export's part (blocks typed in, regions picked) and its data packs. Exporting the same map again, the dialog offers them as they were; a data pack no longer where it was is left out.
+
 [![General tab showing the saves folder, world name, Minecraft version, world border and data packs.](assets/workspaces/export-general.webp)](assets/workspaces/export-general.webp)
 
 #### World

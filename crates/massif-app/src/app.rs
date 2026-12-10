@@ -4451,6 +4451,17 @@ impl MassifApp {
         let name = crate::world_export::free_folder(&parent, &stem);
         // The rules this map was last exported with.
         let remembered = self.doc.world.meta.export_rules;
+        // And the part and the data packs (those still there).
+        let choices = self.doc.world.meta.export_choices.clone().unwrap_or_default();
+        let has_selection = self.doc.selection().is_some();
+        let test_area = match choices.test_area {
+            Some(0) if has_selection => TestArea::Selection,
+            Some(1) => TestArea::View,
+            Some(2) => TestArea::Blocks,
+            Some(3) if !choices.test_regions.is_empty() => TestArea::Regions,
+            _ if has_selection => TestArea::Selection,
+            _ => TestArea::View,
+        };
         self.dialog = Some(Dialog::Export(Box::new(ExportForm {
             target,
             versions,
@@ -4473,18 +4484,18 @@ impl MassifApp {
             surroundings: Surroundings::Vanilla,
             ores: self.doc.world.meta.ores.on,
             structures: true,
-            has_selection: self.doc.selection().is_some(),
-            selection_only: false,
+            has_selection,
+            selection_only: has_selection && choices.selection_only,
             overwrite: false,
             border: massif_anvil::WorldBorder::default(),
-            datapacks: Vec::new(),
+            datapacks: choices.datapacks.into_iter().filter(|p| p.exists()).collect(),
             selected_pack: None,
             spawn: self.doc.world.meta.spawn,
             test_centre: centre,
             testing: false,
-            test_area: if self.doc.selection().is_some() { TestArea::Selection } else { TestArea::View },
-            test_blocks: [centre.0 - 192, centre.1 - 192, 384, 384],
-            test_regions: Default::default(),
+            test_area,
+            test_blocks: choices.test_blocks.unwrap_or([centre.0 - 192, centre.1 - 192, 384, 384]),
+            test_regions: choices.test_regions.into_iter().collect(),
             snap_regions: false,
             pick_regions: false,
             selection_regions: self.doc.selection().map(|s| s.positions().map(|p| (p.x.div_euclid(4), p.z.div_euclid(4))).collect()).unwrap_or_default(),
@@ -8453,6 +8464,18 @@ impl MassifApp {
                     let rules = massif_core::world::ExportRules { rules: form.rules, game_mode: form.game_mode as u8, difficulty: form.difficulty as u8 };
                     if self.doc.world.meta.export_rules != Some(rules) {
                         self.doc.world.meta.export_rules = Some(rules);
+                        self.doc.mark_changed();
+                    }
+                    // Its part and its data packs too.
+                    let choices = massif_core::world::ExportChoices {
+                        selection_only: form.selection_only,
+                        test_area: Some(form.test_area as u8),
+                        test_blocks: Some(form.test_blocks),
+                        test_regions: form.test_regions.iter().copied().collect(),
+                        datapacks: form.datapacks.clone(),
+                    };
+                    if self.doc.world.meta.export_choices.as_ref() != Some(&choices) {
+                        self.doc.world.meta.export_choices = Some(choices);
                         self.doc.mark_changed();
                     }
                     let snapshot = self.doc.world.snapshot();
@@ -23142,6 +23165,66 @@ mod tests {
         }
         h.run_steps(5);
         h.render().unwrap().save(dir.join("dialog-export-world.png")).unwrap();
+    }
+
+    /// The map keeps what it was last exported with besides its rules: the
+    /// part of a test export (blocks typed in, region files picked) and the
+    /// data packs, offered again at its next export, and kept in its file.
+    /// A data pack gone since is left out.
+    #[test]
+    fn the_export_remembers_its_part_and_data_packs_with_the_map() {
+        use egui_kittest::kittest::Queryable;
+        let out = std::env::temp_dir().join(format!("massif-export-choices-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&out);
+        let (pack, gone) = (out.join("packs").join("trees"), out.join("packs").join("gone"));
+        for p in [&pack, &gone] {
+            std::fs::create_dir_all(p).unwrap();
+            std::fs::write(p.join("pack.mcmeta"), r#"{"pack":{"pack_format":48,"description":"test"}}"#).unwrap();
+        }
+        let mut h = harness(ThemeChoice::Dark);
+        h.run_steps(3);
+        h.state_mut().open_export_dialog();
+        h.run_steps(2);
+        let Some(Dialog::Export(form)) = &mut h.state_mut().dialog else { panic!("the export dialog") };
+        assert!(form.datapacks.is_empty() && form.test_regions.is_empty(), "nothing remembered at first");
+        form.target = massif_anvil::Target::release("1.21.11").unwrap();
+        form.parent = out.clone();
+        form.name = "choices".into();
+        form.tab = ExportTab::Rules;
+        form.test_area = TestArea::Blocks;
+        form.test_blocks = [-64, -32, 128, 96];
+        form.test_regions = [(0, 0), (-1, 0)].into_iter().collect();
+        form.datapacks = vec![pack.clone(), gone.clone()];
+        h.run_steps(4);
+        h.get_by_label("Export").click();
+        h.run_steps(2);
+        while !h.state().jobs.is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            h.run_steps(1);
+        }
+        assert!(out.join("choices").join("datapacks").join("trees").join("pack.mcmeta").exists(), "the data pack in the world");
+        let kept = h.state().doc.world.meta.export_choices.clone().expect("kept with the map");
+        assert_eq!((kept.test_area, kept.test_blocks), (Some(TestArea::Blocks as u8), Some([-64, -32, 128, 96])));
+        // In the map's file.
+        let text = serde_json::to_string(&h.state().doc.world.meta).unwrap();
+        let read: massif_core::world::WorldMeta = serde_json::from_str(&text).unwrap();
+        assert_eq!(read.export_choices.as_ref(), Some(&kept));
+        // Offered again, without the pack gone since.
+        std::fs::remove_dir_all(&gone).unwrap();
+        h.state_mut().open_export_dialog();
+        h.run_steps(2);
+        let Some(Dialog::Export(form)) = &h.state().dialog else { panic!("the export dialog") };
+        assert_eq!(form.datapacks, vec![pack.clone()]);
+        assert_eq!(form.test_area, TestArea::Blocks);
+        assert_eq!(form.test_blocks, [-64, -32, 128, 96]);
+        assert_eq!(form.test_regions, [(0, 0), (-1, 0)].into_iter().collect());
+        // Another map has its own.
+        h.state_mut().doc.world.meta.export_choices = None;
+        h.state_mut().open_export_dialog();
+        h.run_steps(2);
+        let Some(Dialog::Export(form)) = &h.state().dialog else { panic!("the export dialog") };
+        assert!(form.datapacks.is_empty() && form.test_regions.is_empty());
+        let _ = std::fs::remove_dir_all(&out);
     }
 
     /// The export dialog's Rules: a preset chosen sets every rule; a rule

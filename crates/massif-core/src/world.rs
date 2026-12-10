@@ -78,6 +78,10 @@ pub struct WorldMeta {
     /// dialog offers them again. `None`: never chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export_rules: Option<ExportRules>,
+    /// What the map was last exported to Minecraft with besides: its part
+    /// and its data packs, offered again at its next export.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export_choices: Option<ExportChoices>,
     /// What the import of the WorldPainter world it was made of brought in
     /// and left out (`massif_legacy::ImportReport`), to read again: File ▸
     /// Import Report…
@@ -95,6 +99,24 @@ pub struct ExportRules {
     pub game_mode: u8,
     /// 0 peaceful to 3 hard.
     pub difficulty: u8,
+}
+
+/// The part of the map a Minecraft export took and the data packs it added,
+/// kept with the map from one export to the next.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExportChoices {
+    /// Only the selection.
+    pub selection_only: bool,
+    /// A test export's part: 0 the selection, 1 around the view, 2 blocks
+    /// typed in, 3 region files.
+    pub test_area: Option<u8>,
+    /// The blocks typed in: x, z, width, depth.
+    pub test_blocks: Option<[i32; 4]>,
+    /// The region files picked (`r.x.z.mca`).
+    pub test_regions: Vec<(i32, i32)>,
+    /// The data packs (folders or zip files) added to the world.
+    pub datapacks: Vec<std::path::PathBuf>,
 }
 
 impl Default for WorldMeta {
@@ -120,6 +142,7 @@ impl Default for WorldMeta {
             head: None,
             region: None,
             export_rules: None,
+            export_choices: None,
             import_report: None,
         }
     }
