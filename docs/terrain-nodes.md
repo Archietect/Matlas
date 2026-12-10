@@ -2583,7 +2583,7 @@ Outputs:
 
 ### Region — `mask.region`
 
-The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside. Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it, so it follows the basin's real outline rather than a circle. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.
+The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside. Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it up to the rim's lowest saddle, then up the walls to the crest, so it follows the basin's real outline rather than a circle. Gullies and notches narrower than Rim width do not cut the rim. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.
 
 A simulation: it works over the whole terrain at the simulations' resolution.
 

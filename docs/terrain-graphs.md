@@ -61,12 +61,15 @@ setting is listed in [terrain-nodes.md](terrain-nodes.md).
 **Region** (Masks) follows a basin's real outline rather than a circle. Its
 **Seeds** are placed on the Generator Viewer: with the node selected, click
 the terrain (in 2D, or on the 3D relief) to add one, drag one to move it,
-right-click one to take it away. From its seeds the region grows over its
-**Height** input as water rising there would, while water rises from the
-terrain's edges too: the two meet along the crest that rings the basin, so
-the region of a crater or a caldera stops on its rim's crest all round,
-whatever the rim's notches, and a seed in a valley takes the valley up to
-its ridges. **Keep** says what the mask covers: **Floor**, the bottom of the
+right-click one to take it away. With no seed it grows from the middle of
+the terrain. It reads its **Height** input at the scale of **Rim width**, so
+that gullies and notches narrower than the rim do not cut it: water rising
+from the seeds fills the basin up to its pour point, the lowest saddle of
+the rim, and the region is that lake and all that rises from it, up to the
+crest that rings it. A crater or a caldera thus stops on its rim's crest all
+round, its outer slopes and the valleys beyond its notches left out, and its
+outline is one closed line, smooth at that scale; a seed in a valley takes
+the valley up to its ridges. **Keep** says what the mask covers: **Floor**, the bottom of the
 basin (its lowest **Floor share** of the depth, a quarter at first);
 **Inside**, the floor and the inner walls up to the crest; **Rim**, a band
 **Rim width** blocks wide astride the crest; **Outside**, everything beyond
