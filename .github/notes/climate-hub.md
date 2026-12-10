@@ -1,3 +1,0 @@
-**One Climate node for the whole climate**
-
-The Generator Graph has a **Climate** node, in the Node Library's Climate section: plug a relief into its Height and it gives the wind, temperature, humidity, rain, biomes, tree density and biome colours, ready for a Forest and the Map Output. It holds the Wind, Humidity, Temperature and Biomes nodes wired together and shows the settings most maps change (wind direction and speed, the warm side, Warm and Cold, moisture, peaks, beaches, one seed); open it to see the nodes inside, and Edit a copy to change anything else. A new example, **Climate and forest**, goes from a relief through Climate to a Forest. Graphs made before are unchanged.

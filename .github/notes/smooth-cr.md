@@ -1,3 +1,0 @@
-**Smooth terrain on Conquest Reforged maps: every piece by default**
-
-With Conquest Reforged read, Smooth terrain gave its grass, dirt, sands, gravels and mycelium layers only, so steep slopes of soil kept whole steps wherever the land climbs more than a block from one column to the next, and dirt (no layers in Conquest) was not smoothed at all; the game's terracottas (Conquest's mudstones) and dripstone had no vertical slabs or corners. They now take every piece Conquest has: layers, slabs, stairs, vertical slabs and corners. Terrains you set by hand in Edit ▸ Smooth terrain… keep your choice; **Back to the defaults** gives them the new ones.

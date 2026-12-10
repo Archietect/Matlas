@@ -2,6 +2,135 @@ Massif is a map editor for Minecraft Java worlds in the spirit of WorldPainter, 
 
 ## New in 1.5.1
 
+**Streams change the land only on export**
+
+The Streams tool paints a layer, as WorldPainter's layers are: the map's heights, terrains and water stay as they are, and a stream's bed, water and banks are made when the world is exported, from the land as it is then, while the 2D map and the 3D view show them already. Rubbing a stream out leaves nothing of it, even where the land was sculpted under it since, and a profile changed changes every stream painted with it; trees, rocks and plants painted over a stream stand in it at their height. The settings are laid out as asked: Bed (cut, max depth, terrain), Non-full blocks (on the streambed, on the banks, bank width) and Water (smooth water, height), and the warning about smooth water over non-full blocks no longer shows when the Water Levels extension is installed. Maps saved by 1.4 and 1.5, whose streams were cut into the land, get their land back when opened.
+
+
+**One list of tree species for every tool**
+
+Trees came from three places that did not agree: the Forest node's fixed list, the tree pack that Populate and the Packs panel use, and Grow trees, whose settings were kept nowhere. They now share one list of species: the tree generator's ten, the tree pack's sixteen, and the map's own. Grow trees edits a species: **Save species** keeps it in the map and grows every tree of it again wherever it stands (the Forest's, Populate's, a group's, the Packs panel's), and a name under **New species** saves a new one. The Forest node's species slots, Populate's **Trees** of each family of biomes, vegetation groups and scripts pick from that list, by id or by name; maps, graphs and scripts of before keep their trees (`species.1: "spruce"` still works, and `species.1: "big_oaks"` now does).
+
+
+**Forests with a floor**
+
+The Forest node now lays the floor of its woods when you Apply: tall grass, ferns and flowers in patches around and under the trees, as Populate's own ground covers, and bushes under them. A dense wood gets a full floor and a lone tree a ring under its crown; wet climates grow more ferns, dry ones more flowers, and nothing grows in water or on steep ground. Floor and Bushes set how much, and three Plant slots pick which plants, from the same list Populate uses.
+
+
+**One Climate node for the whole climate**
+
+The Generator Graph has a **Climate** node, in the Node Library's Climate section: plug a relief into its Height and it gives the wind, temperature, humidity, rain, biomes, tree density and biome colours, ready for a Forest and the Map Output. It holds the Wind, Humidity, Temperature and Biomes nodes wired together and shows the settings most maps change (wind direction and speed, the warm side, Warm and Cold, moisture, peaks, beaches, one seed); open it to see the nodes inside, and Edit a copy to change anything else. A new example, **Climate and forest**, goes from a relief through Climate to a Forest. Graphs made before are unchanged.
+
+
+**Tall modded plants, the Biome tool's settings and exports that remember**
+
+A mod's plant two blocks high (Conquest Reforged's, Let's Do's…) now grows as both its halves however it came to the map: typed by its id, set in a ground cover, laid by Populate, a Workshop pack or a Forest's floor; it was written as its lower half alone. With Paint biome in hand, Tool Settings lists the biomes, with their search, to pick the one to paint there. Each map remembers, in its file, the part of its last Minecraft export (Only the selection, a test export's blocks or regions) and its data packs, and the export dialog offers them again. Smoothing painted over a stream leaves no slab or stair behind once the stream is rubbed out, in maps of 1.5.0 too.
+
+
+**A new map in one sentence**
+
+The home screen's New map is now a single line, "A map of 1024 × 1024 blocks, 384 high from −64, with Hills", whose words in pills are its fields: the size, the world's height and bottom, and the land (a landform, a template of the terrain generator, or Surprise me, picked by the seed). "+ sea level" adds a sea at the level you type, and "made of" appears when you have block palettes to choose from. Tab moves between the fields and Enter creates the map; the open, import, height map and real place links sit under it. The defaults make the same map as before.
+
+
+**Water over layered ground: Flood, the 2D map and the 3D view agree**
+
+Three water fixes announced in 1.5.0 did not cover layered ground (maps smoothed with layers or slabs, such as Conquest maps imported from WorldPainter). Flood filled the shallowest step of layers under its waterline, but the 2D map showed it as dry land, so a shallow pond of layers did not show at all and a lake looked flooded in some places and not others; the sculpting brushes then took that water away, and the water tools said the ground there was dry. The 2D map now shows that water on a smoothed map, and the brushes and the water tools keep it. In the 3D view, water over layers seven eighths high lay exactly on them and flickered with them pixel by pixel, near and far, as the view moved: the water is now always drawn over them.
+
+
+**Region follows a caldera's rim**
+
+The Region node's outline now stays on the crest that rings its basin. On a caldera with gullied walls it used to leak down the outer slopes, through the rim's lowest notch and along a valley to the terrain's edge, and it was jagged where it did follow the rim. It now reads the relief at the scale of Rim width, so gullies and notches narrower than the rim no longer cut it: the whole crater is inside, the outer slopes outside, and the outline is one closed, smooth line. Keep, Fade and the seeds work as before.
+
+
+**The map no longer freezes when it opens with streams**
+
+Opening a map, or switching dimension, while the 2D or 3D view was drawing could freeze Massif for good on a map with streams: reading which tiles hold a stream and drawing the tiles near them waited on each other. They no longer do.
+
+
+**Trees at the game's size**
+
+Every tree species now makes two choices, in Grow trees: **Scale**, Game or Grand, and **Blocks**, Survival or Detailed. Game trees have the game's proportions: an oak 5 to 8 blocks tall on a trunk of one with its leaves within reach, a spruce 7 to 11, the Great oak and the Giant sequoia as the game's dark oak and mega spruce. Grand trees are the two to four times taller ones every tree of Massif was until now. Survival keeps to logs and leaves; Detailed adds thin branches of fences and walls and flared trunks. New maps grow Game and Survival trees, in the Forest node, Populate and vegetation groups alike; maps made before keep their grand trees, block for block. A Forest slot or a script can make the choices for its own trees after an `@`, `species.1: "oak@grand+detailed"`, shown as Oak · Grand · Detailed; graphs made before are written so, and keep their trees.
+
+
+**Height limits with decimals**
+
+A brush's **At or above** and **At or below** height limits take a height with its decimals, such as 19.375 (three layers on block 19), and compare it with the ground's precise height: on layered maps a brush can keep to a step of layers. Whole heights work as before, counting whole blocks, and saved filters and maps are unchanged. The fields show decimals only when typed, or slide in eighths of a block with **Settings ▸ Appearance ▸ Heights with decimals in Info** on.
+
+
+**Map Size: grow or crop the map by tiles (nedgar).** Edit ▸ Map Size… adds tiles of 128 blocks to any side of the map or takes them away, and a click or a drag on the map's picture adds or removes tiles one by one, as WorldPainter's Add/Remove Tiles. The land added continues the map's edges (their heights, water, terrains and biomes, smoothed farther out), or slopes into a sea, eases to flat land, or into generated hills, over as many blocks as you choose, so the map ends in no cliff. One step to undo. Tiles taken away drop what lay on them (layers, streams, caves, sculpted blocks, Forest trees, and the structures, villages and graph areas left with nothing on the map).
+
+
+**Accept or reject single tiles of a contribution (Fenrir).** In the Versions panel's review, Pick tiles on the map lets you click or drag over the map to pick tiles of 128 blocks (Shift adds, Cmd or Ctrl takes out), then Accept or Reject only those, instead of a whole area at once. The rest of each area stays as you decided it, and the area says how many of its tiles are taken.
+
+
+**A living pond behind the home screen**
+
+The home screen has a new background, **Pond**, now the default for new installs: a pond seen from above, laid in blocks. Koi swim their rounds under the surface, lily pads bob, a lotus opens, willow strands sway from the top corners and caustics dance on the bed; now and then a koi rises toward the light, a petal is pushed by a koi's wake and a dragonfly lands on the lotus. The light theme drifts from day to golden hour, the dark one is a moonlit pond with fireflies. It is a 20-second loop at 30 frames a second, stops when the window is behind another, and stands still with Reduce motion. Pick it, or keep your current background, in **Settings ▸ Appearance ▸ Home background**.
+
+
+**WorldPainter maps keep their colours**
+
+Custom terrains and custom layers imported from WorldPainter show on the 2D map in the colours WorldPainter shows them in (Jack). A ground cover or a custom object layer took Massif's default colour instead of its own, a terrain's colour from WorldPainter was replaced by its blocks' once the game was read, and a custom terrain without one took its first block's colour rather than that of the blocks it mixes. A terrain's colour from WorldPainter now counts as one set with Map colour in its right-click menu, which Auto turns back to its blocks' colour, and a colour set there no longer goes back to the blocks' when the game is read again. Maps imported before keep the colours they were saved with: import the .world again to get WorldPainter's.
+
+
+**Arranging a graph with a node wired to nothing no longer crashes**
+
+Arrange in the Generator Graph stopped Massif with an error when the graph held a node connected to nothing. Such a node is now left where the layout puts it.
+
+
+**Cover steep terrain**
+
+File ▸ World Information… has WorldPainter's Cover steep terrain (Jack). On, the terrain painted on a column goes on down its sides to the lowest column around, so that cliffs and steep slopes show the blocks painted on them (dirt under grass, a custom terrain's own blocks) in the export and in the 3D view, rather than the grey stone under the terrain's top layers. It is off for new maps and maps of before, whose exports stay exactly as they were, and a WorldPainter world brings the setting it had.
+
+
+**Forests grow on soil, not on bare rock**
+
+A new Forest node grows its trees only on soil: grass blocks (snowy too), dirt, coarse and rooted dirt, podzol, mycelium, moss, mud and the mods' soils, read from the block at the top of the ground as Apply writes it, so a caldera of basalt stays bare. Its new Grows on setting switches to Any ground; Soil blocks lists the blocks trees grow on (add or remove blocks from its list, type any block's id), Never on the blocks they never grow on, and Soil around asks that much of the ground within a tree's crown be soil too, so a lone dirt block in the rock grows no tree. The Generator Viewer shows the trees the map's ground lets stand. Forests of graphs made before keep growing on any ground. In the 3D View, the underside of oak, spruce and other tinted leaves is green again, where it showed grey like stone when seen from below.
+
+
+**Hide the water to see the ground under it, and hidden layers hidden in 3D**
+
+The 2D map's header has a **Show water** button (the waves), as the 3D views had: off, the water and lava are no longer drawn and the ground under them shows as if dry, to see and paint a lake's or the sea's floor. **View ▸ Show Water** (⌥W, in Settings ▸ Keyboard) turns them off or on in every map and 3D view at once. Only the views change; the map keeps its water and exports it. In the 3D view, ground covers hidden in the Layers panel (such as Conquest's grass layers on a smoothed map) still coloured the layers and slabs of the smoothed ground: hidden, those now show their own blocks, and shown, they take the cover's colour only where it grows, as the full blocks around them do.
+
+
+**Palettes in the brush filter**
+
+Brush Settings ▸ What is on the map can now be only on, or except on, a whole palette of the Layers panel: **Add** lists your palettes with the terrains, biomes and layers, marked Palette and found by their name in the search, and a palette's chip carries a layers icon. One entry stands for every layer in the palette ("only on Trees" in place of each species one by one), and it follows the palette: a layer moved into it or out of it later counts, or stops counting, the next time you paint. The filter keeps the palette by its name with the brush settings.
+
+
+**Shallow water over layered ground counts as water for the brush filter and Info**
+
+On a map smoothed with layers, the shallow water Flood lays over the layers under its waterline showed in the 3D view (and, since the fixes above, on the 2D map) but the brush filter's **Only on Water** did not paint there and **Except on Water** painted over it, as if it were dry land; the Info panel gave it no depth. The filter, its Keep away from and Only near water, and Info now judge water as Flood, the 2D map, the 3D view and the export do: over a smoothed map's layers under the waterline, the water is there. Maps not smoothed are unchanged.
+
+
+**Lowering the land into the sea deepens it, with no walls**
+
+Lowering the land into the sea, with Raise / Lower or any tool that lowers the ground, left a dry pit walled all around by a ring of columns at the sea's level, white walls in the 3D view and an outline on the 2D map, unless the water was erased first. The sea now runs into the land lowered under its level beside it, on plain and layered ground alike: the 2D map, the 3D view and the export show the sea widened and deeper. Land lowered beside a lake or a river still stops at its level, and a pit dug inland stays dry.
+
+
+**The 3D View's Studio shows the land whole**
+
+In the 3D View's Studio, the map's outer sides are drawn as in the normal view. Left out, the land was a hollow skin: seen from beside or below the map's edge, the surface floated over the dark sky, and the walls of some columns (over caves, under overhangs) hung from it as long thin pillars of stone.
+
+
+**Trees turned off stay off**
+
+The map's **Objects** button (the tree) turned off did not hide the trees with the Objects tool or another Decor tool in hand, nor in True Colour, nor with most other tools: off only meant "as the tool calls for". Clicked, it now shows or hides the trees, bushes and rocks whatever the tool, and its right-click's **Automatic** goes back to letting the tool and the view decide. The Diorama and the Render side also left in the trees of object layers hidden in the Layers panel (a Forest node's "Forest · Oak", Bushes…); they leave them out now, as the map and the 3D view do. The export still lays every layer.
+
+
+**Smooth terrain on Conquest Reforged maps: every piece by default**
+
+With Conquest Reforged read, Smooth terrain gave its grass, dirt, sands, gravels and mycelium layers only, so steep slopes of soil kept whole steps wherever the land climbs more than a block from one column to the next, and dirt (no layers in Conquest) was not smoothed at all; the game's terracottas (Conquest's mudstones) and dripstone had no vertical slabs or corners. They now take every piece Conquest has: layers, slabs, stairs, vertical slabs and corners. Terrains you set by hand in Edit ▸ Smooth terrain… keep your choice; **Back to the defaults** gives them the new ones.
+
+
+**Three home backgrounds, and nothing behind the words**
+
+Settings ▸ Appearance ▸ Home background now offers three styles: the Pond, a new **Forest river** (a river winding through a forest, seen from above in the same blocks as the pond: only its water flows and a few crowns sway, a summer day in the light theme and a warm dusk in the dark one) and **Solid colour**, one of twelve plain colours picked straight in the settings' picture. Ridges, Waves, Pixel and Prism are gone, and a background chosen among them comes back as the pond. The pale mist that sat behind the home screen's sentence is gone too: a soft veil that fades into the picture with no edge keeps the words readable instead.
+
+**The new map in one short sentence**
+
+The new map is now one short sentence set large near the foot of the home screen, straight on the background: "A 1024 × 1024 map of Hills in Vanilla", its values in the accent colour to click, type or pick in place, and **Create map** at its end; the chain between the two sides links them, as before. The height, the bottom and the sea level moved to the small line under the button, set the same way ("384 high from −64 · sea off · …"). Every value keeps its width whatever you pick, so nothing moves; a narrow window puts the sentence on two lines.
+
 ## New in 1.5.0
 
 **Place a Shape by pointing**

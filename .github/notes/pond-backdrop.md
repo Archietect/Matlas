@@ -1,3 +1,0 @@
-**A living pond behind the home screen**
-
-The home screen has a new background, **Pond**, now the default for new installs: a pond seen from above, laid in blocks. Koi swim their rounds under the surface, lily pads bob, a lotus opens, willow strands sway from the top corners and caustics dance on the bed; now and then a koi rises toward the light, a petal is pushed by a koi's wake and a dragonfly lands on the lotus. The light theme drifts from day to golden hour, the dark one is a moonlit pond with fireflies. It is a 20-second loop at 30 frames a second, stops when the window is behind another, and stands still with Reduce motion. Pick it, or keep your current background, in **Settings ▸ Appearance ▸ Home background**.
