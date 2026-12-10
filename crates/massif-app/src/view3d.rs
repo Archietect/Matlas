@@ -2552,16 +2552,10 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
         return out;
     }
     let p = o + d * hit.t;
-    // The map's sides (a wall with nothing beyond it): left out in the
-    // studio (g.cam_s.w 2), the sky behind; a neutral grey where the view
-    // colours the columns (1), not each edge column's colour down to the
-    // bottom of the world in stripes.
+    // The map's sides (a wall with nothing beyond it): a neutral grey where
+    // the view colours the columns (g.cam_s.w 1), not each edge column's
+    // colour down to the bottom of the world in stripes.
     let off_map = hit.normal.y < 0.5 && column(vec2<i32>(floor(p.xz + vec2<f32>(hit.normal.x, hit.normal.z) * 0.5))) == 0u;
-    if (off_map && g.cam_s.w > 1.5) {
-        out.color = vec4<f32>(background(view_d), 1.0);
-        out.depth = 0.0;
-        return out;
-    }
     if (off_map && g.cam_s.w > 0.5) {
         let world = vec3<f32>(p.x * stride + terrain.origin.x, p.y, p.z * stride + terrain.origin.y);
         haze_xz = world.xz;
@@ -7505,9 +7499,12 @@ impl View3d {
         if (!graphics.fog || self.studio) && !under_water {
             globals.mist[3] = 0.0;
         }
-        // The map's sides: left out in the studio, a neutral grey where the
-        // view colours the columns.
-        globals.cam_s[3] = if self.studio { 2.0 } else if matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome) { 1.0 } else { 0.0 };
+        // The map's sides: a neutral grey where the view colours the
+        // columns. The studio draws them too: left out, the land was a
+        // hollow skin seen from beside or below it, with the walls of the
+        // columns the mesher draws (over caves, under overhangs) hanging
+        // from it as lone pillars.
+        globals.cam_s[3] = if matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome) { 1.0 } else { 0.0 };
         // Loading around the view: past the view distance the land fades a
         // little into the haze, over the coarser rings of detail beyond (see
         // `crate::lod`), seen through it out to the map's edge; not under
@@ -9432,6 +9429,12 @@ mod gradient_shots {
     }
 
     fn game_look(device: &wgpu::Device, queue: &wgpu::Queue, world: &World, cat: &massif_assets::Catalogue, camera: Camera, size: [u32; 2]) -> image::RgbImage {
+        look_with(device, queue, world, cat, camera, size, &|_| {})
+    }
+
+    /// [`game_look`] with the globals changed by `tweak` (the studio's
+    /// sides, say).
+    fn look_with(device: &wgpu::Device, queue: &wgpu::Queue, world: &World, cat: &massif_assets::Catalogue, camera: Camera, size: [u32; 2], tweak: &dyn Fn(&mut Globals)) -> image::RgbImage {
         let mut renderer = Renderer3d::new(device, queue);
         let style = Style { mode: MapMode::Terrain, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
         let dim = &world.dims[0];
@@ -9457,6 +9460,7 @@ mod gradient_shots {
         globals.look = [1.0, 1.0, CLOUDS_Y, materials as f32];
         globals.fog = [192.0, 1536.0, globals.fog[2], globals.fog[3]];
         globals.rock = [world.registry.well_known.stone.0 as f32, world.registry.well_known.deepslate.0 as f32, fluids[0] as f32, fluids[1] as f32];
+        tweak(&mut globals);
         renderer.render(&globals, origin, &tiles, dim.min_y, substrate, size);
         renderer.wait();
         let (w, h, rgba) = renderer.read_image().expect("the image");
@@ -9634,6 +9638,48 @@ mod gradient_shots {
                 let camera = Camera { target: [0.0, h + lift, 0.0], yaw, pitch, distance };
                 game_look(&device, &queue, &world, &vanilla, camera, [1200, 760]).save(dir.join(format!("trees-{name}-{k}.png"))).unwrap();
             }
+        }
+    }
+
+    /// A real map's edge from beside and below it, in the 3D View's own
+    /// looks: as the game, and in the studio (MASSIF_SNAPSHOT_DIR,
+    /// MASSIF_COLUMNS_WORLD a .massif, and Minecraft).
+    #[test]
+    fn map_sides_render() {
+        let (Some(dir), Some(path)) = (std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from), std::env::var_os("MASSIF_COLUMNS_WORLD")) else {
+            return;
+        };
+        let Some((vanilla, cr)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let cat = cr.unwrap_or(vanilla);
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut world = massif_format::read(&std::fs::read(path).unwrap()).unwrap();
+        massif_assets::apply_colors(&mut world.registry, &cat);
+        let dim = &world.dims[0];
+        let (x0, z0) = dim.ground().positions().map(|p| p.origin()).min().unwrap();
+        let z1 = dim.ground().positions().map(|p| p.origin().1).max().unwrap() + 128;
+        let z = (z0 + z1) / 2;
+        let h = ops::height_at(dim, 0, x0 + 1, z, Surface::Top).unwrap_or(100.0) as f64;
+        eprintln!("map from ({x0}, {z0}), {} tiles, min_y {}, ground {h} at the west edge", dim.ground().positions().count(), dim.min_y);
+        for (k, (pitch, lift, distance)) in [(0.1f32, -20.0, 140.0f32), (-0.3, -40.0, 160.0)].into_iter().enumerate() {
+            let camera = Camera { target: [x0 as f64 + 30.0, h + lift, z as f64], yaw: -std::f32::consts::FRAC_PI_2 - 0.5, pitch, distance };
+            // The studio: a plain dark sky, no mist; its sides drawn as the
+            // game's (they were left out, a hollow skin).
+            let studio = |g: &mut Globals| {
+                g.sky = [0.07, 0.075, 0.09, g.sky[3]];
+                g.horizon = [0.07, 0.075, 0.09, g.horizon[3]];
+                g.mist[3] = 0.0;
+            };
+            look_with(&device, &queue, &world, &cat, camera, [1200, 700], &|_| {}).save(dir.join(format!("sides-game-{k}.png"))).unwrap();
+            look_with(&device, &queue, &world, &cat, camera, [1200, 700], &studio).save(dir.join(format!("sides-studio-{k}.png"))).unwrap();
         }
     }
 
