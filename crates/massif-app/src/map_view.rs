@@ -265,6 +265,9 @@ pub struct MapView {
     /// The objects drawn whatever the tool and the view (see
     /// [`MapView::objects_shown`]).
     pub objects: bool,
+    /// The water and lava drawn over the land; off, the ground under them
+    /// shows (see [`MapStyle::water`]).
+    pub show_water: bool,
     /// The map cut through at this height, its caves as a plan (see
     /// [`MapStyle::cut`]); `None`: seen from above.
     pub cut: Option<i32>,
@@ -390,6 +393,7 @@ impl Default for MapView {
             contours: true,
             smooth: false,
             grid: false,
+            show_water: true,
             objects: false,
             cut: None,
             cut_y: 0,
@@ -606,6 +610,8 @@ impl MapView {
         }
         ui.toggle_value(&mut self.objects, theme::glyph(Icon::TreePine).to_string())
             .on_hover_text(tr!("Objects: the trees, bushes and rocks of the layers, always shown. Off, they show with the Decor tools and in True Colour, and hide in the Slope, Biome and Relief views and with the Sculpt and Paint tools"));
+        ui.toggle_value(&mut self.show_water, theme::glyph(Icon::Waves).to_string())
+            .on_hover_text(tr!("Show water: off, the ground under the water and lava shows, to paint it. Only the view changes, never the map"));
         ui.toggle_value(&mut self.grid, theme::glyph(Icon::Grid3x3).to_string())
             .on_hover_text(tr!("Grid of chunks, tiles and region files (r.x.z.mca, 512 blocks)"));
         ui.toggle_value(&mut tools.show_annotations, theme::glyph(Icon::PenLine).to_string())
@@ -2218,6 +2224,7 @@ impl MapView {
             cut: self.cut,
             objects: self.objects_shown(tools.tool),
             layered: doc.world.meta.smooth.on,
+            water: self.show_water,
         };
         let ppp = ui.ctx().pixels_per_point();
         let blocks_per_px = 1.0 / (self.zoom * ppp);

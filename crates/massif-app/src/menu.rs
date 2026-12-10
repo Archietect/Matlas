@@ -103,6 +103,9 @@ pub enum Command {
     FitMap,
     /// View ▸ Show Annotations: on the map and in 3D, or hidden.
     ShowAnnotations,
+    /// The water and lava drawn in the map and the 3D views, or the
+    /// ground under them.
+    ShowWater,
     ShowSpawn,
     ShowPlayer,
     /// View ▸ Compact mode: one bar at the top and square panels docked flush, or not.
@@ -161,6 +164,7 @@ impl Command {
             Command::Quit => Action::Quit,
             Command::FullScreen => Action::FullScreen,
             Command::FitMap => Action::MapFit,
+            Command::ShowWater => Action::ShowWater,
             _ => return None,
         })
     }
@@ -201,6 +205,8 @@ pub struct State<'a> {
     pub selected: bool,
     /// The annotations are shown.
     pub annotations: bool,
+    /// The map and 3D views show the water.
+    pub water: bool,
     /// The spawn point's pin and the 3D View's mark are shown.
     pub spawn: bool,
     pub player: bool,
@@ -376,6 +382,11 @@ pub fn menus(state: &State) -> Vec<Menu> {
         Entry::Item(Item {
             checked: Some(state.annotations),
             ..Item::new(Command::ShowAnnotations, None, tr!("Show Annotations"), map)
+        }),
+        Entry::Item(Item {
+            checked: Some(state.water),
+            tip: Some(tr!("Off, the map and the 3D views show the ground under the water and lava, to paint it. The map keeps its water").to_owned()),
+            ..Item::new(Command::ShowWater, None, tr!("Show Water"), map)
         }),
         Entry::Item(Item {
             checked: Some(state.spawn),
@@ -576,6 +587,7 @@ mod tests {
             theme: ThemeChoice::Dark,
             selected: true,
             annotations: true,
+            water: false,
             spawn: false,
             player: false,
             compact: false,

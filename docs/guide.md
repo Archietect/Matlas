@@ -225,7 +225,7 @@ The menus hold every command, each item with its shortcut beside it (⌘ on a Ma
 - **Massif** (the Mac's app menu; the first menu on Windows and Linux): **About Massif**, **Settings…** (⌘,), **Check for Updates…**, **Full Screen** (F11), **Quit**.
 - **File**: **New World…** (⌘N), **Open…** (⌘O), **Import WorldPainter World…**, **Import Minecraft World…**, **Merge Massif Map…**, **New World from Height Map…**, **New World from a Real Place…**, **Open Recent**; **Save** (⌘S), **Save As…**, **Save Point…**, **World Information…**, **Import Report…** (after importing a WorldPainter world), **Game & mods…**; **Share Image…**, **Export Height Map…**, **Export Region…**, **Export Selection as Schematic…**, **Export to Minecraft…** (⌘E); **Run Script…**; **Import Pack…**, **Export Pack…**.
 - **Edit**: **Undo** and **Redo** (naming the step), **Select All**, **Deselect**, **Invert Selection**; **Auto biome: whole map**, **Auto paint: whole map…** (asks the style), **Automatic rules…**, **Smooth terrain…**, **Covers of Layers to Ground…**; **Whole map ▸** (Erosion, Thermal erosion, Rivers, Lakes, Smooth, Sharpen, Terraces, Strata, Scale and raise, then Snowfall… and Caves…), **Replace terrain…**, **Relief of a Real Place…**, **Import Mask…**, **Add Reference Image…**; **Ores…**, **Analyse the map…**.
-- **View**: the theme (**Follow the system**, **Light**, **Dark**), **Fit the whole map**, **Show Annotations**, **Reset workspaces**.
+- **View**: the theme (**Follow the system**, **Light**, **Dark**), **Fit the whole map**, **Show Annotations**, **Show Water** (⌥W), **Reset workspaces**.
 - **Help**: **Massif Help** (F1), **Keyboard shortcuts**, **Take the tour**, **Where are my WorldPainter tools?**, **Report a Problem…**, **Record Performance…**, **Join the Discord…**, **Home screen**.
 
 ## The map view
@@ -2175,6 +2175,16 @@ objects per 100 blocks², from few (blue) to many (red), with its scale at
 the bottom left. Land where nothing is placed keeps its colours, and the
 objects step aside while the density shows, so that how thick each forest,
 thicket or scree will be can be seen before exporting.
+
+### Hiding the water
+
+**Show water** (the waves) in the header of the 2D map and of each 3D view
+shows or hides the water and lava over the land, in that view alone;
+**View ▸ Show Water** (⌥W) does it in every view at once. Hidden, the
+ground under them shows as if dry, to see and paint a lake's or the sea's
+floor: the brushes reach the ground under the water either way. Only the
+views change: the map keeps its water, and the export lays it.
+
 ### Underground on the 2D map
 
 **Underground** in the 2D map's header (the split square) cuts the map

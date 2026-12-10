@@ -457,7 +457,20 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
                 grid.water[cell] = grid.water[cell].max(c.water as i32);
             }
         }
-        let (color, mat) = (cover.map_or(reg.block(block).color, |d| d.color), material(block.0 as u32));
+        // The piece in its block's colour, its cover's plants over it where
+        // they grow, as the top of a whole block shows them; a cover hidden
+        // in the Layers panel leaves the block's colour.
+        let bare = reg.block(block).color;
+        let wet = c.water != massif_core::NO_FLUID && c.water as i32 >= c.y1;
+        let grows = |d: &&massif_core::registry::CoverDef| !d.hidden && d.underwater == wet && (!d.soil_only || massif_core::registry::is_soil(&reg.block(block).state));
+        let color = match cover.filter(grows).and_then(|d| d.growth(x, z, seed as u64).map(|g| (d, g))) {
+            Some((d, g)) => {
+                let plant = d.plants.get(g.plant).and_then(|p| massif_core::registry::plant_color(&p.0)).unwrap_or(d.color);
+                std::array::from_fn(|k| (bare[k] as f32 + (plant[k] as f32 - bare[k] as f32) * 0.75) as u8)
+            }
+            None => bare,
+        };
+        let mat = material(block.0 as u32);
         out.push((i, j, piece.y, piece.kind.eighths(), color, mat));
     }
     out
@@ -4696,13 +4709,14 @@ fn map_rect(doc: &Document) -> Option<(f64, f64, f64, f64)> {
     Some((lo.x as f64 * t, lo.z as f64 * t, (hi.x + 1) as f64 * t, (hi.z + 1) as f64 * t))
 }
 
-/// Where the wheel takes the view: the land the ray `o + t d` meets, or the
-/// surface of the water over it (the rays go through water to its bed, and
-/// the view would have gone under the sea).
-fn zoom_point(dim: &Dimension, o: [f64; 3], d: [f64; 3], max: f64) -> Option<[f64; 3]> {
+/// Where the wheel takes the view: the land the ray `o + t d` meets, or,
+/// the `water` shown, the surface of the water over it (the rays go through
+/// water to its bed, and the view would have gone under the sea).
+fn zoom_point(dim: &Dimension, o: [f64; 3], d: [f64; 3], max: f64, water: bool) -> Option<[f64; 3]> {
     let hit = massif_core::voxel::raycast(dim, o, d, max)?;
     let (x, _, z) = hit.block;
-    if let Some(level) = massif_core::ops::water_at(dim, x, z)
+    if water
+        && let Some(level) = massif_core::ops::water_at(dim, x, z)
         && d[1] < 0.0
         && (level as f64) > hit.point[1]
     {
@@ -7174,7 +7188,7 @@ impl View3d {
                     && let Some(p) = response.hover_pos()
                 {
                     let (o, d) = self.ray(rect, p);
-                    if let Some(point) = zoom_point(doc.dimension(), o, d, (self.camera.distance as f64 + extent as f64) * 1.5) {
+                    if let Some(point) = zoom_point(doc.dimension(), o, d, (self.camera.distance as f64 + extent as f64) * 1.5, self.water) {
                         let k = 1.0 - factor as f64;
                         for (t, p) in self.camera.target.iter_mut().zip(point) {
                             *t += (p - *t) * k;
@@ -8409,6 +8423,86 @@ mod tests {
         assert!(pieces.iter().any(|p| (p.0, p.1) == (10, 10)), "the ground under a crown is smooth");
         assert!(!pieces.iter().any(|p| (p.0, p.1) == (20, 20)), "the ground under a trunk stays whole");
         assert!(pieces.iter().any(|p| (p.0, p.1) == (30, 30)), "a trunk reaching down stands on the layers");
+    }
+
+    /// Jack (1.5.0): ground covers hidden in the Layers panel still showed
+    /// in 3D on smoothed ground, the pieces (layers, slabs) always in the
+    /// cover's colour. A shown cover tints the pieces where it grows, as
+    /// the tops of whole blocks; hidden, the pieces are their blocks'.
+    #[test]
+    fn hidden_covers_leave_the_pieces_their_blocks() {
+        let mut w = stepped_world();
+        // A cover of layer blocks, as WorldPainter's custom ground covers.
+        let mut def = massif_core::registry::CoverDef::new("Low Grasses", [200, 230, 40], &[("conquest:grass_layers[layers=2]", 1)], 1.0);
+        def.soil_only = false;
+        let low = w.registry.add_cover(def);
+        let tile = TilePos::new(-1, -1);
+        let t = w.dims[0].ground_mut().tile_mut(tile).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            t.cover.set(i, low);
+        }
+        let (ox, oz) = tile.origin();
+        let pieces = |w: &World| {
+            let mut grid = compose_area(&w.dims[0], ox - 1, oz - 1, 130, 130, MapMode::Terrain, false, massif_core::compose::Caves::Openings, None);
+            smooth_pieces(&w.dims[0], &w.registry, w.meta.seed, &massif_core::shapes::SmoothSettings::default(), tile, &mut grid)
+        };
+        let shown = pieces(&w);
+        assert!(shown.len() > 20, "the steps' slabs: {}", shown.len());
+        let green = |c: [u8; 3]| c[1] as i32 > c[2] as i32 + 60;
+        assert!(shown.iter().all(|p| green(p.4)), "the cover over every piece: {:?}", shown.first().map(|p| p.4));
+        w.registry.covers[low as usize - 1].hidden = true;
+        let hidden = pieces(&w);
+        assert_eq!(hidden.iter().map(|p| (p.0, p.1, p.2, p.3)).collect::<Vec<_>>(), shown.iter().map(|p| (p.0, p.1, p.2, p.3)).collect::<Vec<_>>(), "the same pieces");
+        let stone = w.registry.block(w.registry.well_known.stone).color;
+        assert!(hidden.iter().all(|p| p.4 == stone), "hidden, the stone's own colour: {:?}", hidden.first().map(|p| p.4));
+    }
+
+    /// Jack's two requests, rendered to MASSIF_SNAPSHOT_DIR: a cover of
+    /// layers over smoothed steps shown and hidden, and a pond with its
+    /// water shown and hidden (needs a GPU).
+    #[test]
+    fn hidden_covers_and_water_in_3d_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some((device, queue)) = gpu() else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let mut w = stepped_world();
+        // A cover of layer blocks, as WorldPainter's custom ground covers.
+        let mut def = massif_core::registry::CoverDef::new("Low Grasses", [200, 230, 40], &[("conquest:grass_layers[layers=2]", 1)], 1.0);
+        def.soil_only = false;
+        let low = w.registry.add_cover(def);
+        for pos in w.dims[0].ground().positions().collect::<Vec<_>>() {
+            let (ox, oz) = pos.origin();
+            let t = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..massif_core::TILE_AREA {
+                let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+                // The cover over the steps' south half; a pond west of them.
+                if z < -12 && x > -26 {
+                    t.cover.set(i, low);
+                }
+                if (-60..-32).contains(&x) && (-40..-12).contains(&z) {
+                    t.top.set(i, 60.0);
+                    t.fluid.set(i, 64);
+                }
+            }
+        }
+        let mut renderer = Renderer3d::new(&device, &queue);
+        renderer.ensure_target([900, 600]);
+        let camera = Camera { target: [-20.0, 66.0, -20.0], yaw: 0.9, pitch: 0.55, distance: 70.0 };
+        let mut shot = |w: &World, style: Style, name: &str| {
+            let tiles = load(&mut renderer, w, style);
+            let globals = camera.globals((-20, -20), 1.5, 256.0, Sky::flat([200, 210, 225]), 600);
+            renderer.render(&globals, (-20, -20), &tiles, w.dims[0].min_y, substrate(w), [8192, 8192]);
+            let (width, height, rgba) = renderer.read_image().unwrap();
+            image::save_buffer(dir.join(name), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+        };
+        shot(&w, STYLE, "3d-cover-shown.png");
+        shot(&w, Style { water: false, ..STYLE }, "3d-water-hidden.png");
+        w.registry.covers[low as usize - 1].hidden = true;
+        shot(&w, STYLE, "3d-cover-hidden.png");
     }
 
     /// Columns of plain ground go to the tracer at their exact height; the

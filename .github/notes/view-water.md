@@ -1,0 +1,3 @@
+**Hide the water to see the ground under it, and hidden layers hidden in 3D**
+
+The 2D map's header has a **Show water** button (the waves), as the 3D views had: off, the water and lava are no longer drawn and the ground under them shows as if dry, to see and paint a lake's or the sea's floor. **View ▸ Show Water** (⌥W, in Settings ▸ Keyboard) turns them off or on in every map and 3D view at once. Only the views change; the map keeps its water and exports it. In the 3D view, ground covers hidden in the Layers panel (such as Conquest's grass layers on a smoothed map) still coloured the layers and slabs of the smoothed ground: hidden, those now show their own blocks, and shown, they take the cover's colour only where it grows, as the full blocks around them do.

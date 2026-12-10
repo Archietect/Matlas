@@ -522,6 +522,7 @@ impl Default for MapStyle {
             cut: None,
             objects: true,
             layered: false,
+            water: true,
         }
     }
 }
@@ -607,6 +608,9 @@ pub struct MapStyle {
     /// The map is smoothed: water over the layers and slabs under its
     /// waterline (see [`set_layered_water`]).
     pub layered: bool,
+    /// The water and lava over the land drawn; off, the ground under them
+    /// shows as if dry (the map keeps its water).
+    pub water: bool,
 }
 
 /// How the contour lines are drawn: as WorldPainter's, a dark line every
@@ -1103,7 +1107,7 @@ impl<'a> Colorizer<'a> {
         };
 
         let depth = c.water_depth();
-        if depth > 0.0 && !matches!(self.style.mode, MapMode::Slope | MapMode::Biome) {
+        if depth > 0.0 && self.style.water && !matches!(self.style.mode, MapMode::Slope | MapMode::Biome) {
             let t = (depth / 18.0).min(1.0);
             let cover = self.shown_cover(c);
             let (frozen, lava) = cover.map_or((false, false), |d| (d.frost && !self.style.lava, d.lava));
@@ -1743,7 +1747,7 @@ fn draw_structures(key: ChunkKey, sources: &Sources, colorizer: &Colorizer, pixe
         let land = if at.is_empty() { i32::MIN } else { block_top(at.height) };
         // Under the land (and its water): hidden. A path one block down,
         // in the land's top, shows.
-        let water = if at.fluid != NO_FLUID { at.fluid as i32 } else { i32::MIN };
+        let water = if at.fluid != NO_FLUID && colorizer.style.water { at.fluid as i32 } else { i32::MIN };
         if y + 1 < land.max(water) {
             continue;
         }
@@ -2760,6 +2764,13 @@ mod tests {
         let land = at(&hidden, 60, 60);
         assert!(land.g() >= land.r(), "the land without its annotation {land:?}");
         assert_eq!(at(&hidden, -70, -60), ice, "only the annotations go");
+        // The water hidden (Jack, to paint under it): the pond's floor, as
+        // dry land of its terrain shows it; the land around unchanged.
+        let dry = render_region(dim, &w.registry, 63.0, MapStyle { water: false, ..MapStyle::default() }, 0, -128, -128, 2, 2);
+        save("map-water-hidden.png", &dry);
+        let floor = at(&dry, -60, -40);
+        assert!(floor.b() < floor.r() + 20, "no water over the floor {floor:?}");
+        assert_eq!(at(&dry, 60, 60), mark, "the land as it was");
     }
 
     /// A ground cover painted on grass in bands of three of its densities

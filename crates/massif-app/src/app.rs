@@ -5146,6 +5146,9 @@ impl MassifApp {
         if pressed(Action::MapFit) {
             self.fit_map();
         }
+        if pressed(Action::ShowWater) {
+            self.show_water(!self.water_shown());
+        }
         // The map cut a layer higher or lower (PageUp, PageDown; Shift: 8),
         // turned underground first when it shows the surface.
         for (action, dir) in [(Action::LayerUp, 1), (Action::LayerDown, -1)] {
@@ -5489,6 +5492,7 @@ impl MassifApp {
             theme: self.settings.theme,
             selected: self.doc.selection().is_some(),
             annotations: self.tools.show_annotations,
+            water: self.water_shown(),
             spawn: self.tools.show_spawn,
             player: self.tools.show_player,
             compact: self.settings.compact,
@@ -5636,6 +5640,7 @@ impl MassifApp {
             }
             Command::FitMap => self.fit_map(),
             Command::ShowAnnotations => self.tools.show_annotations = !self.tools.show_annotations,
+            Command::ShowWater => self.show_water(!self.water_shown()),
             Command::ShowSpawn => self.tools.show_spawn = !self.tools.show_spawn,
             Command::ShowPlayer => self.tools.show_player = !self.tools.show_player,
             Command::CompactMode => self.settings.compact = !self.settings.compact,
@@ -9349,6 +9354,22 @@ impl MassifApp {
 impl MassifApp {
     /// The whole map in the map view the user last worked in (View ▸ Fit
     /// the whole map, Home, the button by the zoom).
+    /// Whether the map and 3D views show the water: all of them do.
+    fn water_shown(&self) -> bool {
+        self.maps.values().all(|m| m.show_water) && std::iter::once(&self.view3d).chain(&self.extra3d).chain([&self.sculpt3d]).all(|v| v.water)
+    }
+
+    /// The water shown, or hidden, in every map and 3D view (View ▸ Show
+    /// Water, ⌥W): each view's own button follows.
+    fn show_water(&mut self, on: bool) {
+        for m in self.maps.values_mut() {
+            m.show_water = on;
+        }
+        for v in std::iter::once(&mut self.view3d).chain(&mut self.extra3d).chain([&mut self.sculpt3d]) {
+            v.water = on;
+        }
+    }
+
     fn fit_map(&mut self) {
         let id = self.active_map.or_else(|| self.maps.keys().next().copied());
         if let Some(view) = id.and_then(|id| self.maps.get_mut(&id)) {
@@ -11759,7 +11780,7 @@ mod tests {
         // Massif, File, Edit and View open, their shortcuts beside their
         // items.
         add_tower(&mut h);
-        for (menu, height) in [("Massif", 260), ("File", 380), ("Edit", 380), ("View", 220)] {
+        for (menu, height) in [("Massif", 260), ("File", 380), ("Edit", 380), ("View", 330)] {
             h.get_by_role_and_label(egui::accesskit::Role::Button, menu).click();
             h.run_steps(3);
             let image = h.render().expect("rendered");
