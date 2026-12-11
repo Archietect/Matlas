@@ -1100,6 +1100,22 @@ mod tests {
         }
     }
 
+    /// Settings ▸ Keyboard rebinding Walk left to Q (replacing Sneak's
+    /// alternate Q, as the clash dialog does) makes `held` see it down.
+    #[test]
+    fn a_held_action_rebound_to_a_taken_key_still_holds() {
+        let mut saved = Saved::default();
+        let sneak: Vec<Chord> = saved.keymap().keys(Action::Sneak).iter().copied().filter(|c| c.key != Some(Key::Q)).collect();
+        saved.set(Action::Sneak, &sneak);
+        saved.set(Action::WalkLeft, &[Chord::key(Key::Q)]);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(100.0, 100.0)).build_ui(move |ui| apply(ui.ctx(), &saved));
+        h.key_down(Key::Q);
+        h.run_steps(2);
+        let (left, sneaking) = h.ctx.input(|i| (held(i, Action::WalkLeft), held(i, Action::Sneak)));
+        assert!(left, "Q, now Walk left's key, should be held down");
+        assert!(!sneaking, "Sneak no longer has Q once it was given to Walk left");
+    }
+
     #[test]
     fn rebinding_and_clashes() {
         let mut saved = Saved::default();
