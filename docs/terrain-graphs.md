@@ -306,6 +306,16 @@ Albedo is enough. The Generator Viewer shows the map in the Albedo's
 colours, as SatMap's own preview does; the blocks show on the World side's
 map once applied.
 
+SatMap nodes added from 1.5.2 on (version 3) choose the blocks by the
+ground's shape more than by its height: on a face, the rock's lighter blocks
+(andesite for Alpine) run down the crests and spurs and its darker ones
+(stone) fill the gullies, the scree block gathers in steep hollows, and the
+ground's zones by height climb the crests and come down the hollows. Where
+zones meet by height they mingle over many blocks, in blots, rather than
+along one level line round the mountain, and no lone blocks are left. SatMap
+nodes already in a graph keep version 2, so maps already made export as
+they did.
+
 | Palette | Ground (low → high) | Rock | Scree · deposits · water's paths |
 |---|---|---|---|
 | Alpine | grass, coarse dirt, stone, snow | stone, andesite, calcite | gravel · coarse dirt · gravel |
