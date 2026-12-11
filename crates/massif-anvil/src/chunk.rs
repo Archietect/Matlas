@@ -639,10 +639,16 @@ impl<'a> ExportContext<'a> {
                             Kind::Slab(n) if f.slab_layers => vec![s("layers", &n.to_string()), s("type", "bottom")],
                             Kind::Slab(_) => vec![s("type", "bottom")],
                             Kind::Stairs(side, sh) => vec![s("facing", side.id()), s("half", "bottom"), s("shape", sh.id())],
+                            // Conquest Reforged's vertical slab faces away from the
+                            // half it fills (facing=north lies along the block's
+                            // south side, its models show), and its `layer` is its
+                            // thickness: 1 to 4 for 2, 4, 8 and 12 sixteenths. Against
+                            // the land on `side`: facing the other way, 3 for half a
+                            // block (2, a quarter, stood as a thin plate).
                             Kind::VerticalSlab(side) => {
-                                let mut v = vec![s("facing", side.id())];
+                                let mut v = vec![s("facing", side.opposite().id())];
                                 if known.has_property(name, "layer") {
-                                    v.push(s("layer", "2"));
+                                    v.push(s("layer", "3"));
                                 }
                                 v
                             }

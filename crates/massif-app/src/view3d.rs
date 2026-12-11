@@ -10080,6 +10080,43 @@ mod gradient_shots {
         set_smooth(&massif_core::shapes::SmoothSettings::default());
     }
 
+    /// A mountain of Conquest's gray limestone, smoothed (MASSIF_SNAPSHOT_DIR,
+    /// Minecraft and MASSIF_CONQUEST_JAR): its slab by eighths over the
+    /// slopes, a stair only where the land beside is a block higher, and
+    /// whole blocks at the foot of its cliffs.
+    #[test]
+    fn smooth_conquest_rock_slope_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some((_, Some(cat))) = shots::catalogues() else {
+            eprintln!("needs Minecraft and MASSIF_CONQUEST_JAR: skipping");
+            return;
+        };
+        let shared = std::sync::Arc::new(cat.clone());
+        crate::blocks::note_catalogue(Some(&shared));
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Mountains, seed: 7, ..GenParams::default() });
+        let b = world.registry.intern_block("conquest:gray_limestone", [128, 128, 128]);
+        world.registry.terrains.push(massif_core::registry::TerrainDef { name: "Gray limestone".into(), group: "Test".into(), color: [128, 128, 128], strata: vec![massif_core::registry::Stratum { blocks: vec![(b, 1)], depth: (3, 5), mix: massif_core::registry::Mix::Grain }], submerged_top: None, biome_hint: None });
+        let rock = TerrainId((world.registry.terrains.len() - 1) as u16);
+        massif_assets::apply_colors(&mut world.registry, &cat);
+        edit(&mut world, |e| ops::paint_terrain(e, &Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Square, Profile::Constant, 128.0) }, 0.0, 0.0, rock, 1));
+        let h = ops::height_at(&world.dims[0], 0, 0, 0, Surface::Top).unwrap_or(90.0) as f64;
+        let near = Camera { target: [0.0, h, 0.0], yaw: 0.75, pitch: 0.45, distance: 45.0 };
+        let wide = Camera { target: [0.0, h, 0.0], yaw: 0.75, pitch: 0.55, distance: 110.0 };
+        set_smooth(&massif_core::shapes::SmoothSettings { on: true, ..Default::default() });
+        let size = [1200, 760];
+        game_look(&device, &queue, &world, &cat, near, size).save(dir.join("3d-conquest-rock-slope.png")).unwrap();
+        game_look(&device, &queue, &world, &cat, wide, size).save(dir.join("3d-conquest-rock-slope-wide.png")).unwrap();
+        set_smooth(&massif_core::shapes::SmoothSettings::default());
+    }
+
     /// Jack's streams on layered ground (MASSIF_SNAPSHOT_DIR, Minecraft and
     /// MASSIF_CONQUEST_JAR): a plateau of Conquest's grass at 64.4 (its top
     /// block layers), smoothed, a winding brook across it and a pond, their

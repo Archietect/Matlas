@@ -2307,6 +2307,8 @@ fn smooth_terrain_follows_the_painted_terrain() {
     assert_eq!(r.block(-70, 62, -10), "minecraft:stone");
     // At the pool's edge, under water: a stair, waterlogged (see below).
     assert_eq!(r.block(-31, 63, -10), "minecraft:stone_stairs");
+    // At its west edge the land only five eighths higher: no stair there.
+    assert_eq!(r.block(-60, 63, -10), "minecraft:water", "no stair against land five eighths higher");
     // The game's grass, with the mod's layers: five layers in its place.
     let s = r.state(-70, 63, 25);
     assert!(has(&s, &["conquest:grass_block_layer", "layers=5"]), "{s}");
@@ -2319,7 +2321,7 @@ fn smooth_terrain_follows_the_painted_terrain() {
     assert_eq!(r.block(-70, 63, 50), "minecraft:glowstone");
     assert_eq!(r.block(-1, 64, 50), "minecraft:air");
     let states = palette_set(&dir);
-    for want in ["minecraft:stone_stairs[facing=west,half=bottom,shape=straight,waterlogged=true]", "minecraft:stone_slab[type=bottom,waterlogged=false]", "conquest:grass_block_layer[layers=5]"] {
+    for want in ["minecraft:stone_stairs[facing=east,half=bottom,shape=straight,waterlogged=true]", "minecraft:stone_slab[type=bottom,waterlogged=false]", "conquest:grass_block_layer[layers=5]"] {
         assert!(states.contains(want), "{want} in {:?}", states.iter().filter(|s| s.contains("slab") || s.contains("stairs") || s.contains("layer")).collect::<Vec<_>>());
     }
     std::fs::remove_dir_all(&dir).unwrap();
@@ -2338,6 +2340,144 @@ fn smooth_terrain_follows_the_painted_terrain() {
     assert_eq!(r.block(-1, 64, 25), "minecraft:oak_stairs", "the chosen slab's stairs at the step");
     assert_eq!(r.block(-1, 64, -10), "minecraft:air", "elsewhere, the map is not smoothed");
     assert_eq!(r.block(-70, 63, -10), "minecraft:stone");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A mod's rock smoothed with every piece (its slab by eighths, stairs,
+/// vertical slabs, corners), on ramps of half a block, a block and three
+/// blocks a column and a diagonal one: a step's piece only where it
+/// carries the surface on, never standing more than half a block over the
+/// land around it, and no vertical slab at a cliff's foot (Conquest's
+/// stood as thin plates over a mountain's slopes, and its steps as a
+/// checker). A vertical slab, of a rock without stairs, lies against the
+/// step: Conquest's faces away from the half it fills, half a block thick.
+#[test]
+fn smooth_rock_pieces_carry_the_slope_on() {
+    use massif_core::registry::{Mix, Stratum, TerrainDef, TerrainId};
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    world.meta.smooth.on = true;
+    let mut rock = |name: &str| {
+        let reg = &mut world.registry;
+        let b = reg.intern_block(name, [128, 128, 128]);
+        reg.terrains.push(TerrainDef { name: name.into(), group: "Conquest Reforged".into(), color: [128, 128, 128], strata: vec![Stratum { blocks: vec![(b, 1)], depth: (3, 5), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        TerrainId((reg.terrains.len() - 1) as u16)
+    };
+    let (limestone, chalk) = (rock("conquest:gray_limestone"), rock("conquest:white_chalk"));
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    // Bands of 25 rows: ramps up and down x (a triangle wave) of 0.5, 1
+    // and 3 blocks a column, a diagonal one of half a block a column each
+    // way, and the chalk (no stairs) on the ramp of a block.
+    let tri = |v: i32, p: i32| {
+        let m = v.rem_euclid(2 * p);
+        m.min(2 * p - m) as f32
+    };
+    let height = |x: i32, z: i32| -> f32 {
+        let (x, z) = (x - ox, z - oz);
+        match z / 25 {
+            0 => 60.0 + 0.5 * tri(x, 40),
+            1 | 4 => 60.0 + tri(x, 24),
+            2 => 60.0 + 3.0 * tri(x, 8),
+            _ => 60.0 + 0.5 * tri(x + z, 40),
+        }
+    };
+    let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+    for i in 0..massif_core::TILE_AREA {
+        let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+        tile.top.set(i, height(x, z));
+        tile.fluid.set(i, massif_core::NO_FLUID);
+        tile.terrain.set(i, if (z - oz) / 25 == 4 { chalk.0 } else { limestone.0 });
+        tile.cover.set(i, 0);
+        tile.objects.set(i, 0);
+    }
+    let props = |p: &str| p.split(',').map(String::from).collect::<Vec<_>>();
+    let mods: HashMap<String, Vec<String>> = [
+        ("conquest:gray_limestone", ""),
+        ("conquest:gray_limestone_slab", "layers,type,waterlogged"),
+        ("conquest:gray_limestone_stairs", "facing,half,shape,waterlogged"),
+        ("conquest:gray_limestone_vertical_slab", "extension_toggle,facing,layer,waterlogged"),
+        ("conquest:gray_limestone_corner_slab", "facing,type,waterlogged"),
+        ("conquest:white_chalk", ""),
+        ("conquest:white_chalk_slab", "layers,type,waterlogged"),
+        ("conquest:white_chalk_vertical_slab", "extension_toggle,facing,layer,waterlogged"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), if v.is_empty() { Vec::new() } else { props(v) }))
+    .collect();
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), mod_blocks: std::sync::Arc::new(mods), ..ExportOptions::default() };
+    let dir = temp_dir("smooth-rock-ramps");
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    // Each column's top: its piece, the height of the ground it stands on
+    // (a step's piece on a whole block) and the height of its top.
+    #[derive(Debug, Clone, PartialEq)]
+    enum Top {
+        Whole,
+        Slab,
+        Step(String),
+    }
+    let mut tops: HashMap<(i32, i32), (Top, f32, f32, String)> = HashMap::new();
+    for z in oz..oz + 128 {
+        for x in ox..ox + 128 {
+            let y = (40..120).rev().find(|&y| r.block(x, y, z) != "minecraft:air").unwrap();
+            let s = r.state(x, y, z);
+            let layers = s.split(['|', ',', '[', ']']).find_map(|p| p.strip_prefix("layers=")).map(|n| n.parse::<f32>().unwrap());
+            let facing = s.split(['|', ',', '[', ']']).find_map(|p| p.strip_prefix("facing=")).unwrap_or("").to_owned();
+            let top = if s.contains("_vertical_slab") || s.contains("_stairs") {
+                (Top::Step(facing), y as f32, y as f32 + 1.0)
+            } else if s.contains("_corner_slab") {
+                (Top::Step(facing), y as f32, y as f32 + 0.5)
+            } else if s.contains("_slab") {
+                let n = layers.unwrap_or(4.0) / 8.0;
+                (Top::Slab, y as f32 + n, y as f32 + n)
+            } else {
+                (Top::Whole, y as f32 + 1.0, y as f32 + 1.0)
+            };
+            tops.insert((x, z), (top.0, top.1, top.2, s));
+        }
+    }
+    let step = |dir: &str| match dir {
+        "north" => (0, -1),
+        "south" => (0, 1),
+        "east" => (1, 0),
+        _ => (-1, 0),
+    };
+    let mut count: HashMap<(i32, &str), usize> = HashMap::new();
+    for z in oz + 1..oz + 127 {
+        let band = (z - oz) / 25;
+        if (z - oz) % 25 == 0 || (z - oz) % 25 == 24 {
+            continue;
+        }
+        for x in ox + 1..ox + 127 {
+            let (top, _, high, s) = &tops[&(x, z)];
+            let Top::Step(facing) = top else { continue };
+            let around: Vec<f32> = [(0, -1), (1, 0), (0, 1), (-1, 0)].iter().map(|(dx, dz)| tops[&(x + dx, z + dz)].1).collect();
+            let highest = around.iter().copied().fold(f32::MIN, f32::max);
+            let kind = if s.contains("_vertical_slab") { "vertical slab" } else if s.contains("_stairs") { "stairs" } else { "corner" };
+            *count.entry((band, kind)).or_default() += 1;
+            assert!(*high <= highest + 0.5 + 1e-3, "a {kind} at ({x}, {z}) stands {} over the land around it {around:?}: {s}", high - highest);
+            assert!(around.iter().all(|&a| a < high + 1.0 - 1e-3), "a {kind} at ({x}, {z}) at a cliff's foot {around:?}: {s}");
+            // The land it leans on a block higher, to the eighth.
+            let land = if kind == "vertical slab" {
+                assert!(s.contains("layer=3"), "half a block thick: {s}");
+                let (dx, dz) = step(facing);
+                (-dx, -dz)
+            } else if kind == "stairs" {
+                step(facing)
+            } else {
+                continue;
+            };
+            let beside = tops[&(x + land.0, z + land.1)].1;
+            assert!((beside - high).abs() <= 0.125 + 1e-3, "a {kind} at ({x}, {z}) against land at {beside}, its top at {high}: {s}");
+        }
+    }
+    eprintln!("pieces by band (0.5, 1, 3, diagonal, chalk): {count:?}");
+    assert!(count.get(&(1, "stairs")).copied().unwrap_or(0) > 100, "a staircase on the ramp of a block: {count:?}");
+    assert!(count.get(&(4, "vertical slab")).copied().unwrap_or(0) > 100, "the chalk's vertical slabs against its steps: {count:?}");
+    for band in [0, 2] {
+        assert!(["stairs", "vertical slab", "corner"].iter().all(|k| !count.contains_key(&(band, *k))), "no step's piece on band {band}: {count:?}");
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
