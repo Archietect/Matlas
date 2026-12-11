@@ -2128,14 +2128,19 @@ pub fn terrain_block<'a>(reg: &Registry, cat: &'a Catalogue, terrain: TerrainId)
 /// lit, the two sides in shade. `size` pixels square, RGBA, transparent
 /// around the cube.
 pub fn cube_icon(cat: &Catalogue, block: &Block, size: usize) -> Vec<u8> {
-    let s = size as f32;
     let tex = |key: &Option<String>, tint: Tint| key.as_ref().and_then(|k| cat.texture(k)).map(|t| t.tinted(tint));
-    let top = tex(&block.top, block.top_tint);
-    let side = tex(&block.side, block.side_tint);
+    cube_of(tex(&block.top, block.top_tint).as_ref(), tex(&block.side, block.side_tint).as_ref(), [block.color, block.side_color], size)
+}
+
+/// A cube of `size` pixels as [`cube_icon`] draws it, of textures `top` and
+/// `side` (tinted already), or of the colours `plain` (top, side) where
+/// there is none.
+pub fn cube_of(top: Option<&Texture>, side: Option<&Texture>, plain: [[u8; 3]; 2], size: usize) -> Vec<u8> {
+    let s = size as f32;
     let mut out = vec![0u8; size * size * 4];
     // Corners of the cube's outline.
     let (t, r, b, l) = ((s / 2.0, 0.0), (s, s / 4.0), (s / 2.0, s / 2.0), (0.0, s / 4.0));
-    let sample = |tx: &Option<Texture>, u: f32, v: f32, fallback: [u8; 3]| -> [u8; 4] {
+    let sample = |tx: Option<&Texture>, u: f32, v: f32, fallback: [u8; 3]| -> [u8; 4] {
         match tx {
             Some(t) => {
                 let x = ((u.clamp(0.0, 0.999)) * t.width as f32) as usize;
@@ -2158,15 +2163,15 @@ pub fn cube_icon(cat: &Catalogue, block: &Block, size: usize) -> Vec<u8> {
             let inside = |u: f32, v: f32| (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v);
             let (u, v) = solve(p, t, (r.0 - t.0, r.1 - t.1), (l.0 - t.0, l.1 - t.1));
             let (c, shade) = if inside(u, v) {
-                (sample(&top, u, v, block.color), 1.0)
+                (sample(top, u, v, plain[0]), 1.0)
             } else {
                 let (u, v) = solve(p, l, (b.0 - l.0, b.1 - l.1), (0.0, s / 2.0));
                 if inside(u, v) {
-                    (sample(&side, u, v, block.side_color), 0.78)
+                    (sample(side, u, v, plain[1]), 0.78)
                 } else {
                     let (u, v) = solve(p, b, (r.0 - b.0, r.1 - b.1), (0.0, s / 2.0));
                     if inside(u, v) {
-                        (sample(&side, u, v, block.side_color), 0.6)
+                        (sample(side, u, v, plain[1]), 0.6)
                     } else {
                         continue;
                     }

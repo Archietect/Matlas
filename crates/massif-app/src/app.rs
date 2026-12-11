@@ -7394,8 +7394,9 @@ impl MassifApp {
                 let mut choice = Choice::Keep;
                 let n = self.tools.object_layer;
                 let layer = n.checked_sub(1).and_then(|k| self.doc.world.registry.object_layers.get(k as usize)).filter(|l| !l.removed).map(|l| l.name.clone());
+                let catalogue = self.blocks.catalogue.clone();
                 let response = modal(ctx, "grow trees").show(ctx, |ui| {
-                    choice = form.ui(ui, layer.as_deref());
+                    choice = form.ui(ui, layer.as_deref(), catalogue.as_deref());
                 });
                 if response.should_close() {
                     keep = false;

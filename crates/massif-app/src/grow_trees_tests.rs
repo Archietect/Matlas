@@ -119,6 +119,11 @@ fn scale_and_blocks_are_two_choices_of_the_species() {
 fn conquest_growth_and_forms_are_choices_of_the_species() {
     use massif_core::treegen::{Engine, Form};
     let mut h = harness_with(ThemeChoice::Dark, ppp());
+    // The game's blocks and the mod's, where they are (MASSIF_CONQUEST_JAR):
+    // the trees with their textures.
+    if let Some((vanilla, modded)) = crate::gradient_ui::shots::catalogues() {
+        h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(modded.unwrap_or(vanilla)));
+    }
     h.run_steps(3);
     h.state_mut().tools.grow_trees = true;
     h.run_steps(20);
@@ -126,6 +131,10 @@ fn conquest_growth_and_forms_are_choices_of_the_species() {
         Some(Dialog::GrowTrees(f)) => f.params.clone(),
         _ => panic!("the dialog is open"),
     };
+    if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+        let _ = std::fs::create_dir_all(&dir);
+        h.render().expect("rendered").save(dir.join(format!("grow-trees-minecraft@{}x.png", ppp()))).unwrap();
+    }
     h.get_by_label("Grand").click();
     h.run_steps(4);
     h.get_by_label("Conquest Reforged").click();

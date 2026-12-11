@@ -38,6 +38,9 @@ fn offered(set: Option<&BlockSet>) -> (Vec<String>, Vec<String>) {
     }
 }
 
+/// The width of a column of settings.
+const COLUMN: f32 = 330.0;
+
 /// A tree's picture, and its size in pixels.
 type Picture = (TextureHandle, [usize; 2]);
 
@@ -109,10 +112,14 @@ impl GrowForm {
         self.said = Some(trn!("Saved {name}: {n} tree of the map grown again", "Saved {name}: {n} trees of the map grown again", n = regrown, name = crate::i18n::tr_name(&s.name)));
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, layer: Option<&str>) -> Choice {
+    /// The dialog; `catalogue`, the game's and the mods' blocks, draws the
+    /// trees with their textures (without it, in their colours).
+    pub fn ui(&mut self, ui: &mut Ui, layer: Option<&str>, catalogue: Option<&massif_assets::Catalogue>) -> Choice {
         let pal = Palette::of(ui);
         let mut choice = Choice::Keep;
-        ui.set_width(700.0);
+        // Wide: two columns of settings, the picture as tall as they are.
+        let width = (ui.ctx().content_rect().width() - 96.0).clamp(720.0, 1320.0);
+        ui.set_width(width);
         ui.horizontal(|ui| {
             ui.label(RichText::new(theme::glyph(Icon::TreeDeciduous).to_string()).size(17.0).color(pal.accent));
             ui.label(RichText::new(tr!("Grow trees")).size(16.0).bold());
@@ -127,15 +134,25 @@ impl GrowForm {
         );
         ui.add_space(12.0);
         let room = (ui.ctx().content_rect().height() - 290.0).max(160.0);
-        egui::ScrollArea::vertical().id_salt("grow trees settings").max_height(room).show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(340.0);
-                    self.settings(ui);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(2.0 * COLUMN + 24.0);
+                egui::ScrollArea::vertical().id_salt("grow trees settings").max_height(room).show(ui, |ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(COLUMN);
+                            self.settings(ui);
+                        });
+                        ui.add_space(12.0);
+                        ui.vertical(|ui| {
+                            ui.set_width(COLUMN);
+                            self.more_settings(ui);
+                        });
+                    });
                 });
-                ui.add_space(12.0);
-                ui.vertical(|ui| self.preview(ui));
             });
+            ui.add_space(12.0);
+            ui.vertical(|ui| self.preview(ui, room, catalogue));
         });
         ui.add_space(10.0);
         ui.label(RichText::new(tr!("Smaller trees for Tree sizes are grown with them. The trees are part of the map; nothing is written to disk.")).size(11.5).color(pal.weak));
@@ -275,6 +292,18 @@ impl GrowForm {
         if let Some(k) = crate::widgets::button_rows(ui, "grow crown", &crowns, &on) {
             p.crown = Crown::ALL[k];
         }
+    }
+
+    /// The leaves, the blocks, the seeds and More settings: the second
+    /// column.
+    fn more_settings(&mut self, ui: &mut Ui) {
+        let pal = Palette::of(ui);
+        let head = |ui: &mut Ui, name: &str| {
+            ui.add_space(4.0);
+            ui.label(RichText::new(name).size(11.5).color(pal.weak).medium());
+            ui.add_space(2.0);
+        };
+        let p = &mut self.params;
         head(ui, tr!("Leaves"));
         well(ui, |ui| {
             row(ui, tr!("Clump size"), |ui| {
@@ -353,35 +382,49 @@ impl GrowForm {
 
     /// The tree of this seed, and the next seeds' smaller under it: grown
     /// again when the settings change. Picking one takes its seed.
-    fn preview(&mut self, ui: &mut Ui) {
+    fn preview(&mut self, ui: &mut Ui, height: f32, catalogue: Option<&massif_assets::Catalogue>) {
         let pal = Palette::of(ui);
-        let key = format!("{:?}", self.params);
+        let key = format!("{:?} {}", self.params, catalogue.is_some());
         if self.pictures.as_ref().is_none_or(|(k, _)| *k != key) {
             let pictures = (0..1 + NEXT)
                 .map(|k| {
                     let mut q = self.params.clone();
                     q.seed = q.seed.wrapping_add(k as u64);
-                    let image = crate::panels::object_picture(&grow(&q, "preview"));
+                    let tree = grow(&q, "preview");
+                    // With the blocks' textures: a block as wide as fits
+                    // the picture (the next seeds' smaller).
+                    let image = match catalogue {
+                        Some(cat) => {
+                            let across = (tree.size[0] + tree.size[2]) as usize;
+                            let s = if k == 0 { (2400 / across.max(1)).clamp(4, 32) } else { (800 / across.max(1)).clamp(4, 16) };
+                            crate::panels::object_picture_textured(&tree, cat, s)
+                        }
+                        None => crate::panels::object_picture(&tree),
+                    };
                     let size = image.size;
-                    (ui.ctx().load_texture(format!("grown tree {k}"), image, TextureOptions::NEAREST), size)
+                    let filter = if catalogue.is_some() { TextureOptions::LINEAR } else { TextureOptions::NEAREST };
+                    (ui.ctx().load_texture(format!("grown tree {k}"), image, filter), size)
                 })
                 .collect();
             self.pictures = Some((key, pictures));
         }
         let Some((_, pictures)) = &self.pictures else { return };
         let width = ui.available_width().max(300.0);
+        // (A picture of textures as large as it fits, one of colours in
+        // whole pixels where they fit.)
+        let smooth = catalogue.is_some();
         let draw = |ui: &Ui, rect: egui::Rect, (texture, [w, h]): &Picture, hovered: bool| {
             ui.painter().rect_filled(rect, theme::TILE_RADIUS, if hovered { pal.accent_soft } else { pal.header });
-            // Whole pixels where they fit.
             let fit = ((rect.width() - 12.0) / *w as f32).min((rect.height() - 12.0) / *h as f32);
-            let scale = if fit >= 1.0 { fit.floor() } else { fit };
+            let scale = if fit >= 1.0 && !smooth { fit.floor() } else { fit };
             let at = egui::Rect::from_center_size(rect.center(), vec2(*w as f32, *h as f32) * scale);
             ui.painter().image(texture.id(), at, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
         };
-        let (rect, _) = ui.allocate_exact_size(vec2(width, 300.0), egui::Sense::hover());
+        let side = (width - 4.0 * (NEXT as f32 - 1.0)) / NEXT as f32;
+        let note = if self.params.block_set.is_some() { 24.0 } else { 0.0 };
+        let (rect, _) = ui.allocate_exact_size(vec2(width, (height - side * 1.2 - 4.0 - note).max(240.0)), egui::Sense::hover());
         draw(ui, rect, &pictures[0], false);
         ui.add_space(4.0);
-        let side = (width - 4.0 * (NEXT as f32 - 1.0)) / NEXT as f32;
         let mut picked = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -399,7 +442,7 @@ impl GrowForm {
         }
         if self.params.block_set.is_some() {
             ui.add_space(4.0);
-            ui.label(RichText::new(tr!("A sketch in the blocks' plain colours: the Render side shows the mod's own textures and models.")).size(11.0).color(pal.weak));
+            ui.label(RichText::new(tr!("Each block as a cube of its textures: the Render side shows the mod's own models, its needles and branches.")).size(11.0).color(pal.weak));
         }
     }
 }

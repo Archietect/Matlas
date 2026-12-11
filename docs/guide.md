@@ -1640,6 +1640,11 @@ off. A bare id grows as the species says. A graph made before 1.5.1 has its
 Forests' built-in species written so (`oak@grand`), so that it grows the
 trees it grew.
 
+The settings stand in two columns beside a large picture of the tree of
+the **Seed**, drawn with its blocks' own textures (the game's, or Conquest
+Reforged's for that block set), and the next four seeds' under it: a click
+takes one.
+
 **Save species** keeps the settings as that species in the map, and every
 tree of the map grown from it grows again as it now says — the Forest
 node's, Populate's, a vegetation group's, the Packs panel's and those Grow
