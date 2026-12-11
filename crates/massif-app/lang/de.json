@@ -4350,5 +4350,7 @@
   "sea off": "kein Meer",
   "{game}{pack}  ·  about {size}": "{game}{pack}  ·  etwa {size}",
   " · on the water": " · auf dem Wasser",
-  "On the ground in the air, in the water (seagrass, coral), or floating on still water (lily pads, duckweed)": "Auf dem Boden an der Luft, im Wasser (Seegras, Korallen) oder auf stillem Wasser schwimmend (Seerosenblätter, Wasserlinsen)"
+  "Ground & water": "Boden & Wasser",
+  " · on land and in shallow water": " · an Land und in seichtem Wasser",
+  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "Auf dem Boden an der Luft; auf dem Boden und in seichtem Wasser, aus ihm herausragend (Schilf); im Wasser (Seegras, Korallen); oder auf stillem Wasser schwimmend (Seerosenblätter, Wasserlinsen)"
 }

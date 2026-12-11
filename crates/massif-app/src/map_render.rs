@@ -952,12 +952,25 @@ impl<'a> Colorizer<'a> {
     fn with_cover(&self, ground: Rgb, c: &Sample, at: Option<(i32, i32)>, afloat: bool) -> Rgb {
         let Some(def) = self.shown_cover(c) else { return ground };
         let wet = c.water_depth() > 0.0;
-        let grows = if def.on_water { wet && !self.style.lava } else { def.underwater == wet && !(wet && self.style.lava) && (!def.soil_only || self.soil.get(c.terrain as usize).copied().unwrap_or(false)) };
-        if def.on_water != afloat || !grows {
+        // Where it grows, as the export: in water a plant of land and water
+        // only as deep as it is high (from afar, as its tallest).
+        let depth = if wet { (c.water_depth().ceil() as i32).max(1) } else { 0 };
+        let growth = at.and_then(|(x, z)| def.growth(x, z, self.style.seed as u64));
+        let tallest = if def.plants.iter().any(|p| massif_core::registry::is_tall_plant(&p.0)) { 2 } else { def.height[1].max(1) as i32 };
+        let placed = match &growth {
+            Some(g) => def.grows_at(g, depth),
+            None if depth > 0 => def.underwater && !def.on_water && (!def.on_land || depth <= tallest),
+            None => def.on_dry_ground(),
+        };
+        let grows = if def.on_water { wet && !self.style.lava } else { placed && !(wet && self.style.lava) && (!def.soil_only || self.soil.get(c.terrain as usize).copied().unwrap_or(false)) };
+        // What floats, and a plant of land and water rising out of it, show
+        // over the water.
+        let over_water = def.on_water || (def.underwater && def.on_land && wet);
+        if over_water != afloat || !grows {
             return ground;
         }
         // Open water stays as it is between what floats on it.
-        let bare = if def.on_water { 0.0 } else { BARE };
+        let bare = if over_water { 0.0 } else { BARE };
         let share = match at {
             Some((x, z)) => {
                 if def.growth(x, z, self.style.seed as u64).is_some() {
@@ -3309,6 +3322,53 @@ mod tests {
                 let big = image::imageops::resize(&img, side as u32 * 4, with.size[1] as u32 * 4, image::imageops::FilterType::Nearest);
                 big.save(dir.join(format!("map-lily-pads-{mode:?}.png"))).unwrap();
             }
+        }
+    }
+
+    /// Reeds of land and water painted over a shore, a shelf one block deep
+    /// and a pond four deep show on the shore and over the shelf's water,
+    /// never over the deep water; rendered to MASSIF_SNAPSHOT_DIR
+    /// (map-reeds-*.png).
+    #[test]
+    fn plants_of_land_and_water_show_in_the_shallows() {
+        let mut w = generate(&GenParams { tiles_x: 2, tiles_z: 2, seed: 3, ..GenParams::default() });
+        let mut def = massif_core::registry::CoverDef::new("Reeds", [230, 200, 40], &[("conquest:reeds", 1)], 0.6);
+        (def.soil_only, def.underwater, def.on_land, def.opacity) = (false, true, true, 1.0);
+        let reeds = w.registry.add_cover(def);
+        let (grass, sand) = (w.registry.terrain_by_name("Grass").unwrap(), w.registry.terrain_by_name("Sand").unwrap());
+        let pond = |x: i32, z: i32| (-100..-28).contains(&x) && (-100..-28).contains(&z);
+        let shelf = |x: i32, z: i32| pond(x, z) && x >= -44;
+        let painted = |x: i32, z: i32| (-70..-10).contains(&x) && (-90..-40).contains(&z);
+        for pos in w.dims[0].ground().positions().collect::<Vec<_>>() {
+            let (ox, oz) = pos.origin();
+            let t = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..massif_core::TILE_AREA {
+                let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+                t.top.set(i, if shelf(x, z) { 63.0 } else if pond(x, z) { 60.0 } else { 66.0 });
+                t.fluid.set(i, if pond(x, z) { 64 } else { massif_core::NO_FLUID });
+                t.terrain.set(i, if pond(x, z) { sand.0 } else { grass.0 });
+                t.cover.set(i, if painted(x, z) { reeds } else { 0 });
+                t.objects.set(i, 0);
+            }
+        }
+        let dim = &w.dims[0];
+        let grids: HashMap<TilePos, GridEntry> = dim.ground().positions().map(|t| (t, GridEntry { grid: SurfaceGrid::build(dim, t).map(Arc::new), used: 0 })).collect();
+        let summaries = HashMap::new();
+        let sources = Sources { grids: &grids, summaries: &summaries };
+        let key = ChunkKey::of_tile(TilePos::new(-1, -1), 0);
+        let image = |reg: &Registry| build_chunk(key, &sources, &Colorizer::new(reg, MapStyle { mode: MapMode::Terrain, ..MapStyle::default() }, w.meta.sea_level as f32));
+        let mut bare = w.registry.clone();
+        bare.covers[reeds as usize - 1].hidden = true;
+        let (with, without) = (image(&w.registry), image(&bare));
+        let side = with.size[0];
+        let block = |k: usize| (-128 + (k % side * 128 / side) as i32, -128 + (k / side * 128 / side) as i32);
+        let changed: Vec<(i32, i32)> = with.pixels.iter().zip(&without.pixels).enumerate().filter(|(_, (p, q))| p != q).map(|(k, _)| block(k)).collect();
+        assert!(changed.iter().all(|&(x, z)| painted(x, z) && (!pond(x, z) || shelf(x, z))), "over the deep water");
+        assert!(changed.iter().filter(|&&(x, z)| shelf(x, z)).count() > 50 && changed.iter().filter(|&&(x, z)| !pond(x, z)).count() > 50);
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
+            let rgba: Vec<u8> = with.pixels.iter().flat_map(|c| c.to_array()).collect();
+            let img = image::RgbaImage::from_raw(side as u32, with.size[1] as u32, rgba).unwrap();
+            image::imageops::resize(&img, side as u32 * 4, with.size[1] as u32 * 4, image::imageops::FilterType::Nearest).save(dir.join("map-reeds.png")).unwrap();
         }
     }
 

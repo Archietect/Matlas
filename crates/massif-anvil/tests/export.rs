@@ -1057,6 +1057,48 @@ fn floating_covers_grow_on_the_water() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// A plant of land and water (reeds by a river) grows on dry ground and
+/// in water as shallow as it is high, waterlogged there; not in deep water.
+#[test]
+fn plants_of_land_and_water_grow_in_the_shallows() {
+    let mut world = build_world();
+    let mut def = CoverDef::new("Reeds", [90, 140, 60], &[("minecraft:mangrove_propagule[waterlogged=false]", 1)], 1.0);
+    (def.soil_only, def.underwater, def.on_land) = (false, true, true);
+    let reeds = world.registry.add_cover(def);
+    let mut h = History::default();
+    h.begin("reeds", 0);
+    {
+        let mut e = h.edit(&mut world, 0);
+        // A shelf one block deep, one two deep, in the basin flooded to 63.
+        ops::set_height(&mut e, &hard(2.0), 36.0, 40.0, 62.0, Surface::Top);
+        ops::set_height(&mut e, &hard(2.0), 44.0, 40.0, 61.0, Surface::Top);
+        ops::paint_cover(&mut e, &hard(7.0), 40.0, 40.0, reeds, 1);
+        ops::paint_cover(&mut e, &hard(6.0), -40.0, -40.0, reeds, 2);
+    }
+    h.commit();
+    let dir = temp_dir("reeds");
+    let options = ExportOptions {
+        target: Target::release("1.21.11").unwrap(),
+        ..ExportOptions::default()
+    };
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    // On the plateau, dry.
+    assert_eq!(r.block(-40, 99, -40), "minecraft:grass_block");
+    assert_eq!(r.block(-40, 100, -40), "minecraft:mangrove_propagule");
+    assert_eq!(waterlogged(&dir, -40, -40, "minecraft:mangrove_propagule"), ["false"]);
+    // On the shelf one deep, in the water's top block, waterlogged (which
+    // fastanvil does not read: from the chunk's palette).
+    assert_eq!(r.block(36, 62, 40), "minecraft:mangrove_propagule");
+    assert_eq!(waterlogged(&dir, 36, 40, "minecraft:mangrove_propagule"), ["true"]);
+    assert_eq!(r.block(36, 63, 40), "minecraft:air");
+    // Two deep, and in the deep basin: water only.
+    assert_eq!(r.block(44, 61, 40), "minecraft:water");
+    assert_eq!(r.block(44, 62, 40), "minecraft:water");
+    assert_eq!(r.block(40, 50, 40), "minecraft:water");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn covers_grow_where_they_are_painted() {
     let mut world = covered_world();
@@ -1647,6 +1689,36 @@ fn sculpted_cave_lakes_are_exported() {
 }
 
 /// The block entities of the chunk holding `(x, z)`: their ids and places.
+/// The `waterlogged` values of block `name` in the palettes of the chunk
+/// holding `(x, z)`.
+fn waterlogged(dir: &Path, x: i32, z: i32, name: &str) -> Vec<String> {
+    use fastnbt::Value;
+    let (cx, cz) = (x >> 4, z >> 4);
+    let path = region_dir(dir).join(format!("r.{}.{}.mca", cx >> 5, cz >> 5));
+    let mut region = Region::from_stream(std::fs::File::open(path).unwrap()).unwrap();
+    let data = region.read_chunk((cx & 31) as usize, (cz & 31) as usize).unwrap().unwrap();
+    let Value::Compound(root) = fastnbt::from_bytes::<Value>(&data).unwrap() else { panic!("a chunk is a compound") };
+    let Some(Value::List(sections)) = root.get("sections") else { return Vec::new() };
+    let mut out = Vec::new();
+    for section in sections {
+        let Value::Compound(section) = section else { continue };
+        let Some(Value::Compound(states)) = section.get("block_states") else { continue };
+        let Some(Value::List(palette)) = states.get("palette") else { continue };
+        for entry in palette {
+            let Value::Compound(entry) = entry else { continue };
+            if entry.get("Name") != Some(&Value::String(name.to_owned())) {
+                continue;
+            }
+            if let Some(Value::Compound(props)) = entry.get("Properties")
+                && let Some(Value::String(v)) = props.get("waterlogged")
+            {
+                out.push(v.clone());
+            }
+        }
+    }
+    out
+}
+
 fn block_entities(dir: &Path, x: i32, z: i32) -> Vec<(String, i32, i32, i32)> {
     use fastnbt::Value;
     let (cx, cz) = (x >> 4, z >> 4);

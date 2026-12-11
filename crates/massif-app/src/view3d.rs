@@ -462,8 +462,9 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
         // in the Layers panel leaves the block's colour.
         let bare = reg.block(block).color;
         let wet = c.water != massif_core::NO_FLUID && c.water as i32 >= c.y1;
-        let grows = |d: &&massif_core::registry::CoverDef| !d.hidden && !d.on_water && d.underwater == wet && (!d.soil_only || massif_core::registry::is_soil(&reg.block(block).state));
-        let color = match cover.filter(grows).and_then(|d| d.growth(x, z, seed as u64).map(|g| (d, g))) {
+        let depth = if wet { (c.water as i32 - c.y1).max(1) } else { 0 };
+        let grows = |d: &&massif_core::registry::CoverDef| !d.hidden && (!d.soil_only || massif_core::registry::is_soil(&reg.block(block).state));
+        let color = match cover.filter(grows).and_then(|d| d.growth(x, z, seed as u64).filter(|g| d.grows_at(g, depth)).map(|g| (d, g))) {
             Some((d, g)) => {
                 let plant = d.plants.get(g.plant).and_then(|p| massif_core::registry::plant_color(&p.0)).unwrap_or(d.color);
                 std::array::from_fn(|k| (bare[k] as f32 + (plant[k] as f32 - bare[k] as f32) * 0.75) as u8)
@@ -493,6 +494,9 @@ struct Grid {
     offsets: Vec<u32>,
     spans: Vec<CellSpan>,
     water: Vec<i32>,
+    /// The top of the water over each column's land, shown or not (MIN:
+    /// dry): what keeps the plants of land and water to the shallows.
+    fluid: Vec<i32>,
     top: Vec<Sample>,
     /// The cover painted on the top of each column; 0: none.
     cover: Vec<u16>,
@@ -547,6 +551,7 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                 spans: Vec::with_capacity(w * 2),
                 ends: Vec::with_capacity(w),
                 water: Vec::with_capacity(w),
+                fluid: Vec::with_capacity(w),
                 top: Vec::with_capacity(w),
                 cover: Vec::with_capacity(w),
             };
@@ -557,11 +562,13 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                 let x = x0 + i;
                 let start = row.spans.len();
                 let mut wet = i32::MIN;
+                let mut fluid = i32::MIN;
                 let mut top = Sample::EMPTY;
                 let mut cover = 0;
                 if !kept(x, z) {
                     row.ends.push(row.spans.len() as u32);
                     row.water.push(wet);
+                    row.fluid.push(fluid);
                     row.top.push(top);
                     row.cover.push(cover);
                     continue;
@@ -572,11 +579,13 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                     stack.fluids(cell, &sp, &mut fl);
                     // The water over the land: on its highest span, or on
                     // the bottom of the world over ground that deep.
-                    if water
-                        && let Some(&(f0, f1)) = fl.last()
+                    if let Some(&(f0, f1)) = fl.last()
                         && f0 == sp.last().map_or(dim.min_y, |t| t.y1)
                     {
-                        wet = f1;
+                        fluid = f1;
+                        if water {
+                            wet = f1;
+                        }
                     }
                     // Ground at the bottom of the world leaves its column no
                     // block; a block of its terrain stands for that bottom
@@ -634,6 +643,7 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                 }
                 row.ends.push(row.spans.len() as u32);
                 row.water.push(wet);
+                row.fluid.push(fluid);
                 row.top.push(top);
                 row.cover.push(cover);
             }
@@ -648,6 +658,7 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
         offsets: Vec::with_capacity(w * d + 1),
         spans: Vec::with_capacity(rows.iter().map(|r| r.spans.len()).sum()),
         water: Vec::with_capacity(w * d),
+        fluid: Vec::with_capacity(w * d),
         top: Vec::with_capacity(w * d),
         cover: Vec::with_capacity(w * d),
     };
@@ -657,6 +668,7 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
         grid.spans.extend(row.spans);
         grid.offsets.extend(row.ends.iter().map(|e| base + e));
         grid.water.extend(row.water);
+        grid.fluid.extend(row.fluid);
         grid.top.extend(row.top);
         grid.cover.extend(row.cover);
     }
@@ -669,6 +681,7 @@ struct GridRow {
     spans: Vec<CellSpan>,
     ends: Vec<u32>,
     water: Vec<i32>,
+    fluid: Vec<i32>,
     top: Vec<Sample>,
     cover: Vec<u16>,
 }
@@ -824,14 +837,14 @@ impl Colors<'_> {
     /// Colour of the top face of a span, and of the soil just under it, for
     /// the column `(x, z)` whose ground slopes `slope` degrees, with the
     /// blocks they are. On the column's top, what the cover numbered
-    /// `cover` grows there shows over the ground (`wet`: the top is under
-    /// water).
+    /// `cover` grows there shows over the ground (`depth`: how many blocks
+    /// of water over the top, 0 dry).
     ///
     /// An annotation shows over the top, in its colour, without the
     /// texture of its block.
     #[allow(clippy::too_many_arguments)]
-    fn top(&self, terrain: u16, y0: i32, y1: i32, x: i32, z: i32, slope: f32, sample: &Sample, cover: u16, wet: bool) -> Skin {
-        let mut skin = self.bare_top(terrain, y0, y1, x, z, slope, sample, cover, wet);
+    fn top(&self, terrain: u16, y0: i32, y1: i32, x: i32, z: i32, slope: f32, sample: &Sample, cover: u16, depth: i32) -> Skin {
+        let mut skin = self.bare_top(terrain, y0, y1, x, z, slope, sample, cover, depth);
         for n in std::iter::once(sample.annotation).chain(sample.notes) {
             if let Some(Some((c, alpha))) = self.notes.get(n as usize) {
                 skin.top = std::array::from_fn(|k| (skin.top[k] as f32 + (c[k] as f32 - skin.top[k] as f32) * alpha).round() as u8);
@@ -842,7 +855,7 @@ impl Colors<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn bare_top(&self, terrain: u16, y0: i32, y1: i32, x: i32, z: i32, slope: f32, sample: &Sample, cover: u16, wet: bool) -> Skin {
+    fn bare_top(&self, terrain: u16, y0: i32, y1: i32, x: i32, z: i32, slope: f32, sample: &Sample, cover: u16, depth: i32) -> Skin {
         let flat = |c: [u8; 3]| Skin::flat(c, c);
         match self.mode {
             MapMode::Terrain | MapMode::TrueColour => {
@@ -867,11 +880,10 @@ impl Colors<'_> {
                 }
                 if let Some(def) = self.reg.cover(cover)
                     && !def.hidden
-                    && !def.on_water
-                    && def.underwater == wet
-                    && !(wet && self.lava)
+                    && !(depth > 0 && self.lava)
                     && (!def.soil_only || massif_core::registry::is_soil(&self.reg.block(block).state))
                     && let Some(g) = def.growth(x, z, self.seed)
+                    && def.grows_at(&g, depth)
                 {
                     let truth = |p: &str| self.truth.as_ref().zip(biome).and_then(|(t, b)| t.state(p, b, y1)).map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8));
                     let plant = def.plants.get(g.plant).and_then(|p| truth(&p.0).or_else(|| massif_core::registry::plant_color(&p.0))).unwrap_or(def.color);
@@ -898,15 +910,20 @@ impl Colors<'_> {
         }
     }
 
-    /// The colour of what floats where cover `cover` is painted on the
-    /// water at `(x, z)`, its top block's air at `y` (lily pads, duckweed):
-    /// `None` where nothing floats.
-    fn floating(&self, cover: u16, x: i32, z: i32, sample: &Sample, y: i32) -> Option<[u8; 3]> {
+    /// The colour of what shows on the top of the water where cover
+    /// `cover` is painted at `(x, z)`, its top block's air at `y`, `depth`
+    /// blocks deep: what floats (lily pads, duckweed), or a plant of land
+    /// and water rising out of it (reeds); `None` where nothing does.
+    #[allow(clippy::too_many_arguments)]
+    fn floating(&self, cover: u16, x: i32, z: i32, sample: &Sample, y: i32, depth: i32) -> Option<[u8; 3]> {
         if !matches!(self.mode, MapMode::Terrain | MapMode::TrueColour) {
             return None;
         }
-        let def = self.reg.cover(cover).filter(|d| d.on_water && !d.hidden)?;
+        let def = self.reg.cover(cover).filter(|d| !d.hidden && (d.on_water || d.underwater && d.on_land))?;
         let g = def.growth(x, z, self.seed)?;
+        if !def.on_water && !def.grows_at(&g, depth) {
+            return None;
+        }
         let p = &def.plants.get(g.plant)?.0;
         let truth = self.truth.as_ref().and_then(|t| t.state(p, self.auto.resolve(self.reg, sample, self.sea), y)).map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8));
         Some(truth.or_else(|| massif_core::registry::plant_color(p)).unwrap_or(def.color))
@@ -1167,7 +1184,15 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
                             };
                         }
                         let on_top = Some(k) == land;
-                        let skin = colors.top(s.terrain, s.y0, s.y1, x, z, slope, &sample, if on_top { cover } else { 0 }, on_top && wet);
+                        // The water over it, shown or not (a plant of land
+                        // and water keeps to the shallows either way).
+                        let depth = match () {
+                            _ if !on_top => 0,
+                            _ if wet => (grid.water[c] - s.y1).max(1),
+                            _ if grid.fluid[c] != i32::MIN => (grid.fluid[c] - s.y1).max(0),
+                            _ => 0,
+                        };
+                        let skin = colors.top(s.terrain, s.y0, s.y1, x, z, slope, &sample, if on_top { cover } else { 0 }, depth);
                         match density.get(j as usize * n + i as usize) {
                             // The land tinted by its density, its blocks'
                             // pictures left out for the tint to show.
@@ -1539,7 +1564,7 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
                 if fluid[g].1 || hi != top[g] {
                     continue;
                 }
-                if let Some(color) = colors.floating(grid.cover[g], x, z, &grid.top[g], hi + 1) {
+                if let Some(color) = colors.floating(grid.cover[g], x, z, &grid.top[g], hi + 1, hi + 1 - ground[g]) {
                     out.solid.push(face(i as u8, j as u8, part(UP, 1), 1, clamp16(hi + 1), 1, rgba(color, 255), 0));
                 }
             }
@@ -5018,7 +5043,8 @@ fn build_glimpse(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, cell: Til
                                 if style.water && wet {
                                     ((sample.fluid as i32 - dim.min_y).clamp(1, HEIGHT_MASK as i32) as u16, pair(water_pair))
                                 } else {
-                                    let skin = colours.top(sample.terrain, dim.min_y, top, x, z, 0.0, &sample, sample.cover, wet);
+                                    let depth = if wet { (sample.fluid as i32 - top).max(1) } else { 0 };
+                                    let skin = colours.top(sample.terrain, dim.min_y, top, x, z, 0.0, &sample, sample.cover, depth);
                                     ((top - dim.min_y).clamp(1, HEIGHT_MASK as i32) as u16, pair(skin))
                                 }
                             };
@@ -8587,6 +8613,54 @@ mod tests {
         };
         shot(&w, STYLE, "3d-lily-pads.png");
         shot(&w, Style { mode: MapMode::TrueColour, ..STYLE }, "3d-lily-pads-true-colour.png");
+    }
+
+    /// Reeds of land and water over a pond's shore, its shallow shelf and
+    /// its deep middle, rendered to MASSIF_SNAPSHOT_DIR (3d-reeds.png;
+    /// needs a GPU): on the shore and the shelf, not in the deep water.
+    #[test]
+    fn plants_of_land_and_water_in_3d() {
+        let mut w = stepped_world();
+        let mut def = massif_core::registry::CoverDef::new("Reeds", [230, 200, 40], &[("conquest:reeds", 1)], 0.6);
+        (def.soil_only, def.underwater, def.on_land) = (false, true, true);
+        let reeds = w.registry.add_cover(def);
+        let (grass, sand) = (w.registry.terrain_by_name("Grass").unwrap(), w.registry.terrain_by_name("Sand").unwrap());
+        for pos in w.dims[0].ground().positions().collect::<Vec<_>>() {
+            let (ox, oz) = pos.origin();
+            let t = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..massif_core::TILE_AREA {
+                let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+                t.terrain.set(i, grass.0);
+                if (-60..-32).contains(&x) && (-40..-12).contains(&z) {
+                    // Four deep, a shelf one deep along the east shore.
+                    t.top.set(i, if x >= -38 { 63.0 } else { 60.0 });
+                    t.fluid.set(i, 64);
+                    t.terrain.set(i, sand.0);
+                }
+                if (-50..-22).contains(&x) && (-36..-16).contains(&z) {
+                    t.cover.set(i, reeds);
+                }
+            }
+        }
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some((device, queue)) = gpu() else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let mut renderer = Renderer3d::new(&device, &queue);
+        renderer.ensure_target([900, 600]);
+        let camera = Camera { target: [-38.0, 63.0, -26.0], yaw: 0.9, pitch: 0.6, distance: 45.0 };
+        let mut shot = |w: &World, style: Style, name: &str| {
+            let tiles = load(&mut renderer, w, style);
+            let globals = camera.globals((-38, -26), 1.5, 256.0, Sky::flat([200, 210, 225]), 600);
+            renderer.render(&globals, (-38, -26), &tiles, w.dims[0].min_y, substrate(w), [8192, 8192]);
+            let (width, height, rgba) = renderer.read_image().unwrap();
+            image::save_buffer(dir.join(name), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+        };
+        shot(&w, STYLE, "3d-reeds.png");
+        shot(&w, Style { water: false, ..STYLE }, "3d-reeds-water-hidden.png");
     }
 
     /// Columns of plain ground go to the tracer at their exact height; the

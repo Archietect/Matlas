@@ -4347,5 +4347,7 @@
   "sea off": "sin mar",
   "{game}{pack}  ·  about {size}": "{game}{pack}  ·  unos {size}",
   " · on the water": " · sobre el agua",
-  "On the ground in the air, in the water (seagrass, coral), or floating on still water (lily pads, duckweed)": "En el suelo al aire libre, en el agua (pastos marinos, coral) o flotando sobre agua quieta (nenúfares, lentejas de agua)"
+  "Ground & water": "Suelo y agua",
+  " · on land and in shallow water": " · en tierra y en agua poco profunda",
+  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "En el suelo al aire libre; en el suelo y en agua poco profunda, sobresaliendo de ella (juncos); en el agua (pastos marinos, coral); o flotando sobre agua quieta (nenúfares, lentejas de agua)"
 }

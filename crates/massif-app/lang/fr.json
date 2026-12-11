@@ -4448,5 +4448,7 @@
   "sea off": "pas de mer",
   "{game}{pack}  ·  about {size}": "{game}{pack}  ·  environ {size}",
   " · on the water": " · sur l'eau",
-  "On the ground in the air, in the water (seagrass, coral), or floating on still water (lily pads, duckweed)": "Sur le sol à l'air libre, dans l'eau (herbiers, corail), ou flottant sur l'eau calme (nénuphars, lentilles d'eau)"
+  "Ground & water": "Sol et eau",
+  " · on land and in shallow water": " · sur terre et en eau peu profonde",
+  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "Sur le sol à l'air libre ; sur le sol et en eau peu profonde, en sortant (roseaux) ; dans l'eau (herbiers, corail) ; ou flottant sur l'eau calme (nénuphars, lentilles d'eau)"
 }

@@ -106,6 +106,9 @@ pub struct ExportContext<'a> {
     /// that many eighths high, on the layers under them): of each of their
     /// states, the same with `layers` 1 to 8.
     plant_layers: HashMap<u16, [u16; 8]>,
+    /// The plants of covers that grow on land and in water, waterlogged
+    /// where they stand in it: by their state on land.
+    plant_wet: HashMap<u16, u16>,
     /// The states of the mods' plants with no `layers` property (Conquest
     /// Reforged's reeds): on layers, they stand on them all the same, the
     /// layers kept under them, as WorldPainter lays them.
@@ -267,6 +270,7 @@ impl<'a> ExportContext<'a> {
         let mut frosted = Vec::new();
         let mut snowy = Vec::new();
         let mut plant_layers: HashMap<u16, [u16; 8]> = HashMap::new();
+        let mut plant_wet: HashMap<u16, u16> = HashMap::new();
         let mut perched = std::collections::HashSet::new();
         let mut cover_layers: HashMap<u16, [u16; 8]> = HashMap::new();
         let mut smooth_covers = std::collections::HashSet::new();
@@ -302,6 +306,17 @@ impl<'a> ExportContext<'a> {
                 let lower = add(tall.then_some("lower"), number);
                 // Before 1.13 the top half of every tall plant is 175:8.
                 let upper = tall.then(|| add(Some("upper"), number.map(|(id, _)| (id, 8))));
+                // A plant of land and water, waterlogged in the water when
+                // it may be (a mod's whose properties are not known: as
+                // the game's shapes).
+                let waterloggable = props.iter().any(|(k, _)| k == "waterlogged") || mods.get(name).is_some_and(|ps| ps.is_empty() || ps.iter().any(|p| p == "waterlogged"));
+                if def.underwater && def.on_land && era != Era::Numbered && waterloggable {
+                    let mut wet: Vec<(String, String)> = props.iter().filter(|(k, _)| k != "waterlogged").cloned().collect();
+                    wet.push(("waterlogged".to_owned(), "true".to_owned()));
+                    wet.extend(tall.then(|| ("half".to_owned(), "lower".to_owned())));
+                    states.push((name.to_owned(), wet));
+                    plant_wet.insert(lower, (states.len() - 1) as u16);
+                }
                 let short = name.split_once(':').map_or(name, |p| p.1);
                 let frost = if laid || short.ends_with("_layer") || short.ends_with("_layers") || short == "snow" {
                     Frosted::Over
@@ -746,6 +761,7 @@ impl<'a> ExportContext<'a> {
             frosted,
             snowy,
             plant_layers,
+            plant_wet,
             perched,
             cover_layers,
             smooth_covers,
@@ -955,7 +971,10 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
     if def.soil_only && !ctx.soil.get(blocks[at(y - 1)] as usize).copied().unwrap_or(false) {
         return y;
     }
+    // A plant of land and water: in the air on dry ground.
+    let both = def.underwater && def.on_land;
     let medium = match (def.underwater, ctx.lava) {
+        _ if both && blocks[at(y)] == 0 => 0,
         (false, _) => 0,
         (true, false) => ctx.water,
         (true, true) => return y,
@@ -974,7 +993,10 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
             plant.lower = heights[7];
         }
     }
-    if y + height > max_y || (0..height).any(|k| blocks[at(y + k)] != medium) {
+    // In the water, a plant of land and water rises out of it, or reaches
+    // its top: no deeper than it is high.
+    let depth = if both && medium == ctx.water { (0..height).take_while(|&k| blocks[at(y + k)] == ctx.water).count() as i32 } else { height };
+    if y + height > max_y || (0..height).any(|k| blocks[at(y + k)] != if k < depth { medium } else { 0 }) || (both && medium == ctx.water && depth == height && y + height < max_y && blocks[at(y + height)] == ctx.water) {
         return y;
     }
     // On a block of layers (a cover's, a terrain's): a plant that sits on
@@ -995,6 +1017,7 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
     for k in 0..height {
         blocks[at(y + k)] = match plant.upper {
             Some(upper) if k == 1 => upper,
+            _ if both && k < depth && medium == ctx.water => ctx.plant_wet.get(&plant.lower).copied().unwrap_or(plant.lower),
             _ => plant.lower,
         };
     }

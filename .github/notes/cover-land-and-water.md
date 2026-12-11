@@ -1,0 +1,3 @@
+**Plants on land and in shallow water**
+
+A ground cover's **Where** choice has **Ground & water**: the cover grows on dry ground and in water no deeper than its plants are high, rising out of it, so one cover of reeds or cattails paints a river's bank and its shallows alike, instead of a land cover and a water one. In the water its plants are waterlogged where their block can be, and the map and the 3D views show them where the export puts them. **Under water** still grows only in water, at any depth, and covers of older maps keep their place. A reed or cattail block of a mod picked in the Blocks panel makes such a cover by itself.

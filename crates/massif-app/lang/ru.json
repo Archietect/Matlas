@@ -4301,5 +4301,7 @@
   "sea off": "без моря",
   "{game}{pack}  ·  about {size}": "{game}{pack}  ·  около {size}",
   " · on the water": " · на воде",
-  "On the ground in the air, in the water (seagrass, coral), or floating on still water (lily pads, duckweed)": "На земле на воздухе, в воде (морская трава, кораллы) или на поверхности стоячей воды (кувшинки, ряска)"
+  "Ground & water": "Земля и вода",
+  " · on land and in shallow water": " · на суше и на мелководье",
+  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "На земле на воздухе; на земле и на мелководье, поднимаясь над водой (тростник); в воде (морская трава, кораллы); или на поверхности стоячей воды (кувшинки, ряска)"
 }

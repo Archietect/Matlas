@@ -206,6 +206,9 @@ pub struct PackCover {
     /// Floats on the water (see [`CoverDef::on_water`]).
     #[serde(default, skip_serializing_if = "crate::registry::is_false")]
     pub on_water: bool,
+    /// Grows on land too (see [`CoverDef::on_land`]).
+    #[serde(default, skip_serializing_if = "crate::registry::is_false")]
+    pub on_land: bool,
     /// Frost: ice on the water where it is painted.
     #[serde(default, skip_serializing_if = "crate::registry::is_false")]
     pub frost: bool,
@@ -673,6 +676,7 @@ impl Pack {
         def.soil_only = cover.soil_only;
         def.underwater = cover.underwater;
         def.on_water = cover.on_water;
+        def.on_land = cover.on_land;
         def.frost = cover.frost;
         def.lava = cover.lava;
         reg.add_cover(def)
@@ -934,6 +938,7 @@ fn cover_of(c: &CoverDef) -> PackCover {
         soil_only: c.soil_only,
         underwater: c.underwater,
         on_water: c.on_water,
+        on_land: c.on_land,
         frost: c.frost,
         lava: c.lava,
     }
@@ -981,7 +986,7 @@ fn object_of(o: &ObjectDef) -> PackObject {
 
 /// The same plants, the same way, whatever their name and colour.
 fn same_cover(a: &PackCover, b: &PackCover) -> bool {
-    a.plants == b.plants && a.density == b.density && a.height == b.height && a.soil_only == b.soil_only && a.underwater == b.underwater && a.on_water == b.on_water && a.frost == b.frost && a.lava == b.lava
+    a.plants == b.plants && a.density == b.density && a.height == b.height && a.soil_only == b.soil_only && a.underwater == b.underwater && a.on_water == b.on_water && a.on_land == b.on_land && a.frost == b.frost && a.lava == b.lava
 }
 
 /// The same blocks, the same way, whatever their colours.

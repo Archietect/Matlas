@@ -1528,7 +1528,10 @@ and the **opacity** it shows at, a **density** (the
 share of the painted ground where something grows), a **height** (cane and
 cactus 1 to 3 blocks), **only on soil** (grass, dirt, podzol, moss, mud:
 plants pop off sand and stone in the game) and **where** it grows:
-**Ground**, **Under water** (seagrass, coral) or **On water**, floating on
+**Ground**, **Ground & water** (on dry ground and in water no deeper than
+the plant is high, rising out of it and waterlogged where its block can be:
+reeds by a river, one cover for the bank and the shallows), **Under water**
+(seagrass, coral, at any depth) or **On water**, floating on
 the top of still water (lily pads, Conquest Reforged's duckweed): in the air
 just over the water's top block where that block is still, never on the
 flowing water at an edge or a fall, nor on dry ground (the **Lily pads**
