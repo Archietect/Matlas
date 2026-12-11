@@ -156,7 +156,9 @@ pub struct Face {
 
 /// What the top of a column shows and the side of the soil under it: their
 /// colours, the top's own colour before what grows on it (`bare`), and the
-/// blocks they are, for the game's textures.
+/// blocks they are, for the game's textures; `deep_mat` is what the span's
+/// wall is made of under its soil: the rock (`ROCK`), or the one block a
+/// span of kept blocks is all the way down (a trunk), coloured `deep`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Skin {
     pub top: [u8; 3],
@@ -164,6 +166,8 @@ pub struct Skin {
     pub bare: [u8; 3],
     pub top_mat: u16,
     pub soil_mat: u16,
+    pub deep: [u8; 3],
+    pub deep_mat: u16,
 }
 
 impl Skin {
@@ -175,6 +179,8 @@ impl Skin {
             bare: top,
             top_mat: 0,
             soil_mat: 0,
+            deep: soil,
+            deep_mat: ROCK,
         }
     }
 }
@@ -529,7 +535,8 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                         sp.push(Span { y0: dim.min_y, y1: dim.min_y + 1, terrain: TerrainId(ground.terrain.get(cell)), top: ground.top.get(cell) });
                     }
                     for s in &sp {
-                        let contiguous = row.spans.len() > start && row.spans.last().is_some_and(|l: &CellSpan| l.y1 == s.y0);
+                        // A span shows one terrain: blocks kept as they were (a trunk on the ground) stay spans of their own.
+                        let contiguous = row.spans.len() > start && row.spans.last().is_some_and(|l: &CellSpan| l.y1 == s.y0 && l.terrain == s.terrain.0);
                         if contiguous {
                             let last = row.spans.last_mut().expect("checked above");
                             last.y1 = s.y1;
@@ -819,12 +826,17 @@ impl Colors<'_> {
                     top = std::array::from_fn(|c| (top[c] as f32 + (plant[c] as f32 - top[c] as f32) * k) as u8);
                 }
                 let under = if y1 - 2 >= y0 { self.mat.block(&span, x, y1 - 2, z, false) } else { block };
+                // Under the soil, the rock, unless the span is one block all the way down.
+                let wk = self.reg.well_known;
+                let deep = (y1 - 4 >= y0).then(|| self.mat.block(&span, x, y1 - 4, z, false)).filter(|&d| d != wk.stone && d != wk.deepslate && d == self.mat.block(&span, x, y0, z, false));
                 Skin {
                     top,
                     soil: self.block(under),
                     bare,
                     top_mat: block.0,
                     soil_mat: under.0,
+                    deep: deep.map_or(self.block(under), |d| self.block(d)),
+                    deep_mat: deep.map_or(ROCK, |d| d.0),
                 }
             }
             MapMode::Height => flat(height_color(y1 as f32, self.sea)),
@@ -1190,10 +1202,11 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
             let spans = grid.spans(x, z);
             for (k, s) in spans.iter().enumerate() {
                 let skin = tops[j * n + i][k];
-                if k + 1 < spans.len() && s.y1 < max_y {
+                // None between spans that touch: the faces would be hidden.
+                if k + 1 < spans.len() && s.y1 < max_y && spans[k + 1].y0 > s.y1 {
                     out.solid.push(face(i as u8, j as u8, UP, 1, clamp16(s.y1), 1, rgba(skin.top, 255), skin.top_mat));
                 }
-                if s.y0 > min_y {
+                if s.y0 > min_y && (k == 0 || spans[k - 1].y1 < s.y0) {
                     let (under, mat) = match s.color {
                         Some(c) => (c.map(|v| (v as f32 * 0.6) as u8), s.mat),
                         None if colors.whole_walls() => (theme_dark(skin.soil), 0),
@@ -1248,7 +1261,7 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
             for &(a, b) in &gaps {
                 let soil = rgba(skin.soil, 255);
                 for (lo, hi, c, mat) in [
-                    (a, b.min(soil_floor), rgba(colors.substrate(a), 255), ROCK),
+                    (a, b.min(soil_floor), rgba(if skin.deep_mat == ROCK { colors.substrate(a) } else { skin.deep }, 255), skin.deep_mat),
                     (a.max(soil_floor), b.min(top_floor), soil, skin.soil_mat),
                     (a.max(top_floor), b, soil, skin.top_mat),
                 ] {
@@ -8507,6 +8520,34 @@ mod tests {
         // None on grass, north of z = 0.
         let b = build_tile(dim, &w.registry, 63.0, w.meta.seed, TilePos::new(-1, 0), STYLE);
         assert!(!b.faces.solid.iter().any(|f| f.dir >> 3 != 0), "grass has no pieces of its own");
+    }
+
+    /// A trunk kept block for block on the ground (as a world imported with
+    /// what stands on it): its sides are its log all the way down, not the
+    /// rock under the ground's soil.
+    #[test]
+    fn a_kept_trunk_shows_its_log_down_to_the_ground() {
+        use massif_core::registry::{Mix, Stratum, TerrainDef, TerrainId};
+        let mut w = World::new(massif_core::world::WorldMeta::default());
+        let reg = &mut w.registry;
+        let log = reg.intern_block("minecraft:poplar_log", [90, 70, 50]);
+        reg.terrains.push(TerrainDef { name: "Poplar log".into(), group: "Test".into(), color: [90, 70, 50], strata: vec![Stratum { blocks: vec![(log, 1)], depth: (4096, 4096), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        let trunk = TerrainId((reg.terrains.len() - 1) as u16);
+        let tile = TilePos::new(0, 0);
+        w.dims[0].ground_mut().insert(tile, massif_core::tile::Tile::ground(80.0, 0, massif_core::NO_FLUID));
+        let mut v = massif_core::voxel::VoxelChunk::air();
+        for ly in 0..8 {
+            v.set(5, ly, 5, 255);
+            v.set_terrain(5, ly, 5, Some(trunk));
+        }
+        w.dims[0].voxels.insert(massif_core::voxel::ChunkPos { x: 0, y: 5, z: 0 }, std::sync::Arc::new(v));
+        let b = build_tile(&w.dims[0], &w.registry, 63.0, w.meta.seed, tile, STYLE);
+        let sides: Vec<&Face> = b.faces.solid.iter().filter(|f| f.dir == EAST && f.x == 6 && f.z == 5).collect();
+        assert!(!sides.is_empty(), "the trunk has an east side");
+        for f in &sides {
+            assert_eq!(f.mat, log.0, "the trunk's side at y {} ({} high) is its log", f.y, f.h);
+        }
+        assert_eq!(sides.iter().map(|f| f.h as i32).sum::<i32>(), 8, "all 8 blocks of the trunk");
     }
 
     /// Smooth terrain over a terrain of a mix (Jack's "Mixed Upland"): each
