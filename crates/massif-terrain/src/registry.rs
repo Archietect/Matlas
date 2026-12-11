@@ -537,6 +537,11 @@ pub struct NodeSpec {
     /// finer than the simulations' (see [`crate::kernel::RefineFn`]); the
     /// others bring their whole result there smoothly.
     pub refine: Option<crate::kernel::RefineFn>,
+    /// Whether the refinement changes anything, given the node's settings,
+    /// when the simulations run `spacing` blocks apart: where it would give
+    /// the whole result back as it is, the finer tiles take that result
+    /// brought to them smoothly, and no window is made. `None`: always.
+    pub refines: Option<fn(&crate::params::Params, f64) -> bool>,
     /// A geometry node's raster outputs (a Forest's coverage), made tile by
     /// tile from its geometry (see [`crate::kernel::RasterizeFn`]); its
     /// geometry outputs come first.
@@ -564,8 +569,23 @@ impl NodeSpec {
         kernel: Kernel::Output,
         reads: Reads::Nothing,
         refine: None,
+        refines: None,
         rasterize: None,
     };
+
+    /// Whether this node refines its result window by window over tiles
+    /// finer than its simulation, run `spacing` blocks apart with `params`.
+    /// Never over a simulation run a block a sample or finer: a block is
+    /// the finest a map is made at (Apply, Live and the map's views go no
+    /// finer, so this never changes what they make), and views finer than
+    /// that (the Generator Viewer's 8K of a 4096-block terrain) take the
+    /// whole run's result enlarged smoothly. Refined, every simulation of a
+    /// chain was made again window by window, sixteen windows a node at 8K,
+    /// and again when the cache had let them go: 375 s for Caldera at 8K
+    /// rather than 39 (Caldera 1.0.12, whose Micro erosion and Rock slide are version 2).
+    pub fn refines_at(&self, params: &crate::params::Params, spacing: f64) -> bool {
+        self.refine.is_some() && matches!(self.kernel, Kernel::Global { .. }) && spacing > 1.0 && self.refines.is_none_or(|f| f(params, spacing))
+    }
 }
 
 impl std::fmt::Debug for NodeSpec {

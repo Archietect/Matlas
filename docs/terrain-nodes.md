@@ -1508,7 +1508,7 @@ Outputs:
 }
 ```
 
-### Micro erosion — `erosion.micro@2`
+### Micro erosion — `erosion.micro@3`
 
 Fine rills and gullies cut down every slope, side by side and branching, their debris laid at the slopes' feet: the last texture of an eroded relief. Gives an eroded relief its fine texture: on every slope the rain gathers into rills a few blocks apart that run straight down, join and cut gullies, while what they wear away settles where the slope eases. It leaves the large valleys as they are, so use it after Erosion (or on any relief already shaped). Scale is how far apart the gullies are; Strength how deep they cut; Debris how much of what they cut stays at the slopes' feet rather than going down the rivers. Hardness keeps some rock smooth; Mask says where it acts.
 
@@ -1540,14 +1540,14 @@ Outputs:
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "micro": { "type": "erosion.micro@2", "inputs": { "height": "relief" } },
+    "micro": { "type": "erosion.micro@3", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "micro" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
   }
 }
 ```
 
-### Rock slide — `erosion.rockslide@2`
+### Rock slide — `erosion.rockslide@3`
 
 Steep faces shed rock down their chutes, left bare and sharp above aprons and cones of scree at the angle of repose. What frost and gravity do to mountains: slopes steeper than Cliff angle are bare rock that sheds, more down the hollows of the faces (chutes) than off their ribs. The rock falls while the ground is steeper than the talus angle, then gathers at the faces' feet into aprons and cones standing at that angle, burying the foot of the cliffs. Amount is how much rock the faces shed, in blocks of retreat; Reach how far the scree may spread. Use it after Erosion and Micro erosion; colour the Scree and Rock masks as gravel and stone.
 
@@ -1581,7 +1581,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "rockslide" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "rockslide": { "type": "erosion.rockslide@2", "inputs": { "height": "relief" } }
+    "rockslide": { "type": "erosion.rockslide@3", "inputs": { "height": "relief" } }
   }
 }
 ```

@@ -397,7 +397,7 @@ impl Applying {
         let gauge = Arc::new(Gauge::default());
         let refined = {
             let sims: Vec<_> = compiled.nodes.iter().filter(|n| n.broken.is_none() && matches!(n.spec.kernel, massif_terrain::registry::Kernel::Global { .. })).collect();
-            if compiled.sim_lod() == 0 || sims.is_empty() { 0.0 } else { sims.iter().filter(|n| n.spec.refine.is_some()).count() as f64 / sims.len() as f64 }
+            if compiled.sim_lod() == 0 || sims.is_empty() { 0.0 } else { sims.iter().filter(|n| n.spec.refines_at(&n.params, massif_terrain::space::Space::spacing(compiled.sim_lod()))).count() as f64 / sims.len() as f64 }
         };
         let (e, c, stop, count, took, g) = (engine.clone(), compiled.clone(), cancel.clone(), made.clone(), making.clone(), gauge.clone());
         std::thread::Builder::new()

@@ -7562,6 +7562,136 @@
       "title": "Micro erosion",
       "type": "object"
     },
+    "erosion.micro@3": {
+      "additionalProperties": false,
+      "description": "Fine rills and gullies cut down every slope, side by side and branching, their debris laid at the slopes' feet: the last texture of an eroded relief. Gives an eroded relief its fine texture: on every slope the rain gathers into rills a few blocks apart that run straight down, join and cut gullies, while what they wear away settles where the slope eases. It leaves the large valleys as they are, so use it after Erosion (or on any relief already shaped). Scale is how far apart the gullies are; Strength how deep they cut; Debris how much of what they cut stays at the slopes' feet rather than going down the rivers. Hardness keeps some rock smooth; Mask says where it acts.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "hardness": {
+              "$ref": "#/$defs/source",
+              "description": "Rock that resists: 1 wears twenty times slower than 0. (mask) Left empty: soft rock everywhere.",
+              "title": "Hardness"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief to texture, already eroded. (height)",
+              "title": "Height"
+            },
+            "mask": {
+              "$ref": "#/$defs/source",
+              "description": "Where the gullies are cut: 0 nowhere. (mask) Left empty: everywhere.",
+              "title": "Mask"
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "debris": {
+              "default": 0.5,
+              "description": "How much of what the gullies cut settles at the slopes' feet: 0 carries it all away.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Debris",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "scale": {
+              "default": 16.0,
+              "description": "How far apart the gullies run, and how wide the smallest is: under twice the simulation's sample it is that. In blocks. Usually 4 to 64.",
+              "maximum": 256.0,
+              "minimum": 2.0,
+              "title": "Scale",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                4.0,
+                64.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "steps": {
+              "default": 12,
+              "description": "Steps of the simulation: more, gullies more joined and branching, slower.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Steps",
+              "type": "integer",
+              "x-section": "advanced"
+            },
+            "strength": {
+              "default": 1.0,
+              "description": "How deep the gullies cut. Usually 0 to 3.",
+              "maximum": 10.0,
+              "minimum": 0.0,
+              "title": "Strength",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "talus": {
+              "default": 50.0,
+              "description": "The steepest the gullies' walls stand: lower, broader and softer gullies. In degrees.",
+              "maximum": 80.0,
+              "minimum": 10.0,
+              "title": "Talus angle",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                10.0,
+                80.0
+              ],
+              "x-unit": "degrees"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "erosion.micro@3"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "Micro erosion",
+      "type": "object"
+    },
     "erosion.particle": {
       "additionalProperties": false,
       "description": "Raindrops run down the slopes, wearing gullies and rills where they speed up and laying soil where they slow down. The fine detail of erosion: each drop of rain runs downhill, picks up soil where it gathers speed and drops it where it slows, in hollows and at the feet of slopes. Use it after Stream erosion, or on its own on hills and cliffs, for gullies, rills, scree fans and soft valley floors. More Rain cuts deeper; Capacity is how much a drop carries; Radius how wide it wears.",
@@ -8004,6 +8134,150 @@
         },
         "type": {
           "const": "erosion.rockslide@2"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "Rock slide",
+      "type": "object"
+    },
+    "erosion.rockslide@3": {
+      "additionalProperties": false,
+      "description": "Steep faces shed rock down their chutes, left bare and sharp above aprons and cones of scree at the angle of repose. What frost and gravity do to mountains: slopes steeper than Cliff angle are bare rock that sheds, more down the hollows of the faces (chutes) than off their ribs. The rock falls while the ground is steeper than the talus angle, then gathers at the faces' feet into aprons and cones standing at that angle, burying the foot of the cliffs. Amount is how much rock the faces shed, in blocks of retreat; Reach how far the scree may spread. Use it after Erosion and Micro erosion; colour the Scree and Rock masks as gravel and stone.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "hardness": {
+              "$ref": "#/$defs/source",
+              "description": "Rock that holds: 1 sheds nothing. (mask) Left empty: the same rock everywhere.",
+              "title": "Hardness"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief whose faces shed. (height)",
+              "title": "Height"
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "amount": {
+              "default": 6.0,
+              "description": "How much rock the steepest faces shed, in blocks they wear back. Usually 0 to 32.",
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "title": "Amount",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                32.0
+              ],
+              "x-unit": "blocks"
+            },
+            "angle": {
+              "default": 40.0,
+              "description": "Slopes steeper than this are bare rock that sheds. In degrees.",
+              "maximum": 85.0,
+              "minimum": 15.0,
+              "title": "Cliff angle",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                15.0,
+                85.0
+              ],
+              "x-unit": "degrees"
+            },
+            "chutes": {
+              "default": 0.6,
+              "description": "How much more the hollows of the faces shed than their ribs: higher, deeper chutes between sharper ribs.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Chutes",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "reach": {
+              "default": 160.0,
+              "description": "How far the scree may spread from the faces: further, slower. In blocks. Usually 32 to 512.",
+              "maximum": 2048.0,
+              "minimum": 8.0,
+              "title": "Reach",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                32.0,
+                512.0
+              ],
+              "x-unit": "blocks"
+            },
+            "removal": {
+              "default": 0.8,
+              "description": "How much of the rock that falls into a river or stream it carries away: 0 leaves cones in the valleys' beds.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "River removal",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "talus": {
+              "default": 32.0,
+              "description": "The angle of repose the scree stands at: lower, wider aprons. In degrees.",
+              "maximum": 80.0,
+              "minimum": 10.0,
+              "title": "Talus angle",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                10.0,
+                80.0
+              ],
+              "x-unit": "degrees"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "erosion.rockslide@3"
         }
       },
       "required": [
@@ -15729,6 +16003,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "erosion.micro@3"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/erosion.micro@3"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "erosion.micro@2"
               }
             },
@@ -15753,6 +16042,21 @@
           },
           "then": {
             "$ref": "#/$defs/erosion.micro"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "erosion.rockslide@3"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/erosion.rockslide@3"
           }
         },
         {
@@ -17099,8 +17403,10 @@
                 "erosion.stream@4",
                 "erosion.stream@3",
                 "erosion.stream@2",
+                "erosion.micro@3",
                 "erosion.micro@2",
                 "erosion.micro",
+                "erosion.rockslide@3",
                 "erosion.rockslide@2",
                 "erosion.rockslide",
                 "ice.valleys@2",

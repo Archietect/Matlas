@@ -2001,19 +2001,24 @@ fn apply_speed() {
 /// lit as the app shows it, saved as a picture: MASSIF_VIEW_SCRIPT (the
 /// script), MASSIF_VIEW_OUT (the picture), MASSIF_VIEW_CAM ("yaw, pitch,
 /// distance, target x, y, z"), MASSIF_VIEW_SUN ("azimuth, elevation"),
-/// MASSIF_VIEW_RES (samples a side), MASSIF_VIEW_SIM (the simulations'). For comparing colourings with the
+/// MASSIF_VIEW_RES (samples a side), MASSIF_VIEW_SIM (the simulations'); the script may be a terrain graph file (.json). For comparing colourings with the
 /// pictures they aim at.
 #[test]
 fn a_script_seen_in_3d() {
     let (Ok(script), Ok(out)) = (std::env::var("MASSIF_VIEW_SCRIPT"), std::env::var("MASSIF_VIEW_OUT")) else { return };
     let Some(gpu) = Gpu::headless() else { return };
     let text = std::fs::read_to_string(&script).unwrap();
-    let mut loader = massif_terrain::mscript::FileLoader { dir: std::path::Path::new(&script).parent().map(|p| p.to_path_buf()) };
-    let compiled = massif_terrain::mscript::compile_named(&script, &text, &mut loader);
-    for e in &compiled.errors {
-        eprintln!("{}:{}: {}", e.span.line, e.span.col, e.message);
-    }
-    let graph = compiled.graph.expect("the script makes a graph");
+    // A terrain graph file (.json) as it is, or a script.
+    let graph = if script.ends_with(".json") {
+        Graph::from_json(&text).unwrap()
+    } else {
+        let mut loader = massif_terrain::mscript::FileLoader { dir: std::path::Path::new(&script).parent().map(|p| p.to_path_buf()) };
+        let compiled = massif_terrain::mscript::compile_named(&script, &text, &mut loader);
+        for e in &compiled.errors {
+            eprintln!("{}:{}: {}", e.span.line, e.span.col, e.message);
+        }
+        compiled.graph.expect("the script makes a graph")
+    };
     let nums = |k: &str, d: &[f32]| -> Vec<f32> { std::env::var(k).ok().map(|v| v.split(',').map(|s| s.trim().parse().unwrap()).collect()).unwrap_or(d.to_vec()) };
     let cam = nums("MASSIF_VIEW_CAM", &[30.0, 0.5, 1.1, 0.0, 0.0, 0.0]);
     let sun = nums("MASSIF_VIEW_SUN", &[250.0, 25.0]);

@@ -21,7 +21,7 @@ use crate::registry::{Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, S
 use rayon::prelude::*;
 
 /// The node types of this family, in the library's order.
-pub static NODES: &[&NodeSpec] = &[&STREAM_4, &STREAM_3, &STREAM_2, &MICRO_2, &MICRO, &ROCKSLIDE_2, &ROCKSLIDE, &VALLEYS_2, &VALLEYS, &STREAM, &PARTICLE, &THERMAL, &DEPOSIT, &GLACIER, &WIND, &FLOW, &RIVERS, &LAKES, &SEA];
+pub static NODES: &[&NodeSpec] = &[&STREAM_4, &STREAM_3, &STREAM_2, &MICRO_3, &MICRO_2, &MICRO, &ROCKSLIDE_3, &ROCKSLIDE_2, &ROCKSLIDE, &VALLEYS_2, &VALLEYS, &STREAM, &PARTICLE, &THERMAL, &DEPOSIT, &GLACIER, &WIND, &FLOW, &RIVERS, &LAKES, &SEA];
 
 /// The masks every erosion node gives beside its height, named as the Map
 /// Output's inputs are.
@@ -51,6 +51,9 @@ pub static STREAM_4: NodeSpec = NodeSpec {
     ],
     kernel: Kernel::Global { cpu: hydraulic::erosion4_cpu, gpu: None, carry: &[Some(0), None, None, None, None] },
     refine: Some(hydraulic::erosion4_refine),
+    // Its refinement gives the whole result back as it is where the whole
+    // run is already as fine as the smallest valleys (see `run_levels`).
+    refines: Some(|p, spacing| spacing > p.f("scale").max(1.0) as f64),
     ..STREAM_3
 };
 
@@ -105,6 +108,17 @@ pub static STREAM_2: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
+/// Version 3 works at 2 blocks a sample or more (see [`fine::FINEST`]), so
+/// that a view or a map finer than that has the gullies a coarser one has
+/// rather than needles, and takes its noise by the place on the terrain.
+pub static MICRO_3: NodeSpec = NodeSpec {
+    version: 3,
+    kernel: Kernel::Global { cpu: fine::micro3_cpu, gpu: None, carry: &[Some(0), None, None, None] },
+    refine: Some(fine::micro3_refine),
+    refines: Some(fine::refines3),
+    ..MICRO
+};
+
 pub static MICRO_2: NodeSpec = NodeSpec { version: 2, ..MICRO };
 
 pub static MICRO: NodeSpec = NodeSpec {
@@ -127,6 +141,15 @@ pub static MICRO: NodeSpec = NodeSpec {
     kernel: Kernel::Global { cpu: fine::micro_cpu, gpu: None, carry: &[Some(0), None, None, None] },
     refine: Some(fine::micro_refine),
     ..NodeSpec::BASE
+};
+
+/// Version 3 works at 2 blocks a sample or more, as Micro erosion 3.
+pub static ROCKSLIDE_3: NodeSpec = NodeSpec {
+    version: 3,
+    kernel: Kernel::Global { cpu: fine::rockslide3_cpu, gpu: None, carry: &[Some(0), None, None, None] },
+    refine: Some(fine::rockslide3_refine),
+    refines: Some(fine::refines3),
+    ..ROCKSLIDE
 };
 
 pub static ROCKSLIDE_2: NodeSpec = NodeSpec { version: 2, ..ROCKSLIDE };

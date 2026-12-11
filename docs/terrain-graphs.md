@@ -224,6 +224,22 @@ over a wider patch. Graphs made before keep version 1 of both. The **Alpine Rang
 version 3 adds them too, with Glaciers and Gullies exposed; maps made
 before keep version 2.
 
+Version 3 of **Micro erosion** and **Rock slide** gives the same relief at
+every resolution. Both step from sample to sample (a rill one sample wide,
+loose rock cascading down one sample's way), so finer than 2 blocks a
+sample they stood up needles a block or two wide and up to some 40 blocks
+high that coarser views never showed: Caldera seen at 4096 samples a side
+of its 4096 blocks had 337 a square kilometre on its crater's walls, none
+at 1024. Version 3 works at 2 blocks a sample or more: on a finer grid
+(a 4K or 8K view of a 4096-block terrain, Apply a block a sample with the
+simulations at full resolution) its inputs are averaged down to 2 blocks,
+and the change it makes there is brought back over the grid's own detail.
+It also takes its noise by the place on the terrain, so that the windows
+of a large map and its whole run agree. Measured on Caldera at 1K, 2K and
+4K: no needles at any, and its heights within 6.3 blocks of the 1K view on
+average; at 4K it takes half the time (41 s of processor rather than 76).
+Graphs made before keep version 2 and their result.
+
 Version 4 of the **Alpine Range** composite is sharp at every scale: a
 Mountain range node set to Alpine stands on the drawn crest's mass, so
 that knife-edge crests, horns and arêtes rise from it before its rivers
@@ -528,7 +544,17 @@ run's result there, Erosion cutting on the finer levels only where they are
 no finer than its Erosion scale (a river is never cut narrower than its
 smallest valleys: finer, it would be a groove of one block running straight
 down the slope), Micro
-erosion and Rock slide running on the window's own relief. Neighbouring
+erosion and Rock slide running on the window's own relief. No node refines over
+simulations run at a block a sample or finer: a block is the finest a
+map is made at, and a view finer than that (8K of a 4096-block terrain)
+takes the whole run's result enlarged smoothly, where refining made every
+simulation of a chain again window by window (Caldera at 8K: 375 s, now
+39 s). A node whose
+refinement would change nothing makes no window either: Erosion 4 where the whole
+run is already as fine as its Erosion scale, Micro erosion 3 and Rock
+slide 3 where it is already 2 blocks a sample or finer (they work no finer
+than that); the finer tiles take the whole run's result, enlarged
+smoothly. Neighbouring
 windows overlap and are blended over 128 samples, so no seam shows; a
 chain of these nodes passes each window on before blending, so it costs
 one window per node. On an M4 a window of 2048² blocks takes about 0.8 s

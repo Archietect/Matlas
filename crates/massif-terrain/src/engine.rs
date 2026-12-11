@@ -713,7 +713,7 @@ impl Engine {
                     })
                     .collect()
             }
-            Kernel::Global { .. } if node.spec.refine.is_some() && tiles.iter().all(|t| t.0 < c.sim_lod()) => {
+            Kernel::Global { .. } if tiles.iter().all(|t| t.0 < c.sim_lod()) && node.spec.refines_at(&node.params, Space::spacing(c.sim_lod())) => {
                 // Finer than the simulation: refined window by window,
                 // the windows each tile overlaps blended.
                 let mut need: BTreeSet<(i8, u32, u32)> = BTreeSet::new();
@@ -1063,7 +1063,7 @@ impl Engine {
         // each, not the windows around too.
         let read = |src: (usize, u8)| -> Result<Grid, EvalError> {
             let from = &c.nodes[src.0];
-            if from.spec.refine.is_some() && from.broken.is_none() && matches!(from.spec.kernel, Kernel::Global { .. }) {
+            if from.broken.is_none() && from.spec.refines_at(&from.params, Space::spacing(run)) {
                 Ok((*self.window(c, src.0, l, wx, wz, cancel)?[src.1 as usize]).clone())
             } else {
                 self.region(c, src, l, rect, cancel)
