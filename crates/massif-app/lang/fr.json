@@ -4450,5 +4450,15 @@
   " · on the water": " · sur l'eau",
   "Ground & water": "Sol et eau",
   " · on land and in shallow water": " · sur terre et en eau peu profonde",
-  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "Sur le sol à l'air libre ; sur le sol et en eau peu profonde, en sortant (roseaux) ; dans l'eau (herbiers, corail) ; ou flottant sur l'eau calme (nénuphars, lentilles d'eau)"
+  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "Sur le sol à l'air libre ; sur le sol et en eau peu profonde, en sortant (roseaux) ; dans l'eau (herbiers, corail) ; ou flottant sur l'eau calme (nénuphars, lentilles d'eau)",
+  "Block set": "Jeu de blocs",
+  "Engine": "Moteur",
+  "Form": "Forme",
+  "Growth": "Croissance",
+  "Alive": "Vivant",
+  "Dead": "Mort",
+  "Fallen": "Tombé",
+  "Stump": "Souche",
+  "Growth grows the limbs branch by branch towards the light; Conquest Reforged lays the mod's logs, branches, bark and needle plates, for maps played with the mod.": "Croissance fait pousser les branches une à une vers la lumière ; Conquest Reforged pose les bûches, branches, écorces et plaques d'aiguilles du mod, pour les cartes jouées avec le mod.",
+  "A sketch in the blocks' plain colours: the Render side shows the mod's own textures and models.": "Un croquis aux couleurs unies des blocs : le côté Rendu montre les textures et les modèles du mod."
 }

@@ -8,13 +8,35 @@ use crate::widgets::{Field, row, well};
 use egui::{RichText, TextureHandle, TextureOptions, Ui, vec2};
 use massif_core::objects::{ObjectDef, ObjectLayerDef};
 use massif_core::species::{Origin, Recipe, Species};
-use massif_core::treegen::{Crown, TreeParams, TreeScale, grow, variants};
+use massif_core::blockset::BlockSet;
+use massif_core::treegen::{Crown, Engine, Form, TreeParams, TreeScale, grow, variants};
 use crate::doc::Document;
 
 /// The woods offered, as the game names them.
 const WOODS: [&str; 9] = ["oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak"];
 /// The leaves offered.
 const LEAVES: [&str; 11] = ["oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "azalea", "flowering_azalea"];
+
+/// Conquest Reforged's blocks for trees: its logs, branches, bark, leaves
+/// and needle plates by the part of the tree they make.
+pub fn conquest_set() -> &'static BlockSet {
+    static SET: std::sync::OnceLock<BlockSet> = std::sync::OnceLock::new();
+    SET.get_or_init(|| serde_json::from_str(include_str!("../assets/workshop/conquest_trees.json")).expect("the Conquest Trees block set reads"))
+}
+
+/// The woods and the leaves offered with block set `set`: the game's, or
+/// the mod's (its own leaves and needles by their ids).
+fn offered(set: Option<&BlockSet>) -> (Vec<String>, Vec<String>) {
+    match set {
+        None => (WOODS.map(str::to_owned).to_vec(), LEAVES.map(str::to_owned).to_vec()),
+        Some(s) => {
+            let woods = s.woods.keys().filter(|w| !matches!(w.as_str(), "spruce" | "jungle")).cloned().collect();
+            let mut leaves: Vec<String> = s.props.keys().filter(|b| b.starts_with("conquest:") && (b.ends_with("_leaves") || b.ends_with("_needles"))).cloned().collect();
+            leaves.extend(s.leaves.keys().filter(|l| !l.contains(':')).cloned());
+            (woods, leaves)
+        }
+    }
+}
 
 /// A tree's picture, and its size in pixels.
 type Picture = (TextureHandle, [usize; 2]);
@@ -184,12 +206,48 @@ impl GrowForm {
                     *p = massif_core::species::rescale(p, TreeScale::ALL[k]);
                 }
             });
-            row(ui, tr!("Blocks"), |ui| {
-                if let Some(k) = crate::widgets::button_group(ui, "grow blocks", &[tr!("Survival"), tr!("Detailed")], &[p.survival, !p.survival]) {
-                    p.survival = k == 0;
+            row(ui, tr!("Block set"), |ui| {
+                let conquest = p.block_set.is_some();
+                if let Some(k) = crate::widgets::button_group(ui, "grow set", &["Minecraft", "Conquest Reforged"], &[!conquest, conquest]) {
+                    p.block_set = (k == 1).then(|| Box::new(conquest_set().clone()));
+                    // (A wood or leaves the other set does not have: oak's.)
+                    let (woods, leaves) = offered(p.block_set.as_deref());
+                    if !woods.contains(&p.wood) {
+                        p.wood = "oak".into();
+                    }
+                    if !leaves.contains(&p.leaves) {
+                        p.leaves = "oak".into();
+                    }
+                }
+            });
+            if p.block_set.is_none() {
+                row(ui, tr!("Blocks"), |ui| {
+                    if let Some(k) = crate::widgets::button_group(ui, "grow blocks", &[tr!("Survival"), tr!("Detailed")], &[p.survival, !p.survival]) {
+                        p.survival = k == 0;
+                    }
+                });
+            }
+            row(ui, tr!("Engine"), |ui| {
+                let names: Vec<&str> = Engine::ALL.iter().map(|e| tr(e.name())).collect();
+                let on: Vec<bool> = Engine::ALL.iter().map(|&e| e == p.engine).collect();
+                if let Some(k) = crate::widgets::button_group(ui, "grow engine", &names, &on) {
+                    p.engine = Engine::ALL[k];
+                }
+            });
+            row(ui, tr!("Form"), |ui| {
+                let names: Vec<&str> = Form::ALL.iter().map(|f| tr(f.name())).collect();
+                let on: Vec<bool> = Form::ALL.iter().map(|&f| f == p.form).collect();
+                if let Some(k) = crate::widgets::button_group(ui, "grow form", &names, &on) {
+                    p.form = Form::ALL[k];
                 }
             });
         });
+        if self.params.block_set.is_some() || self.params.engine == Engine::Growth {
+            ui.horizontal_wrapped(|ui| {
+                crate::layers::experimental(ui);
+                ui.label(RichText::new(tr!("Growth grows the limbs branch by branch towards the light; Conquest Reforged lays the mod's logs, branches, bark and needle plates, for maps played with the mod.")).size(11.0).color(pal.weak));
+            });
+        }
         ui.label(RichText::new(tr!("Game grows the game's sizes, an oak 5 to 8 blocks tall with its leaves within reach; Grand, trees two to four times as tall. Survival keeps to logs and leaves; Detailed adds thin branches of fences, walls and slabs.")).size(11.0).color(pal.weak));
         ui.label(RichText::new(tr!("A species is what the Forest node, Populate, vegetation groups and the Packs panel grow: saving it grows every tree of it in the map again.")).size(11.0).color(pal.weak));
         let p = &mut self.params;
@@ -227,19 +285,22 @@ impl GrowForm {
             });
         });
         head(ui, tr!("Blocks"));
+        let (woods, leaves) = offered(p.block_set.as_deref());
         well(ui, |ui| {
             row(ui, tr!("Wood"), |ui| {
-                crate::widgets::combo("grow wood").selected_text(pretty(&p.wood)).width(150.0).show_ui(ui, |ui| {
-                    for w in WOODS {
-                        ui.selectable_value(&mut p.wood, w.to_owned(), pretty(w));
+                crate::widgets::combo("grow wood").selected_text(pretty(&p.wood)).width(190.0).show_ui(ui, |ui| {
+                    for w in &woods {
+                        ui.selectable_value(&mut p.wood, w.clone(), pretty(w));
                     }
                 });
             });
             row(ui, tr!("Leaves"), |ui| {
-                crate::widgets::combo("grow leaves").selected_text(pretty(&p.leaves)).width(150.0).show_ui(ui, |ui| {
-                    for l in LEAVES {
-                        ui.selectable_value(&mut p.leaves, l.to_owned(), pretty(l));
-                    }
+                crate::widgets::combo("grow leaves").selected_text(pretty(&p.leaves)).width(190.0).show_ui(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        for l in &leaves {
+                            ui.selectable_value(&mut p.leaves, l.clone(), pretty(l));
+                        }
+                    });
                 });
             });
         });
@@ -336,6 +397,10 @@ impl GrowForm {
         if let Some(seed) = picked {
             self.params.seed = seed;
         }
+        if self.params.block_set.is_some() {
+            ui.add_space(4.0);
+            ui.label(RichText::new(tr!("A sketch in the blocks' plain colours: the Render side shows the mod's own textures and models.")).size(11.0).color(pal.weak));
+        }
     }
 }
 
@@ -374,6 +439,7 @@ fn percent(v: &mut f32) -> Field<'_> {
 
 /// `dark_oak` as `Dark oak`.
 fn pretty(id: &str) -> String {
+    let id = id.rsplit(':').next().unwrap_or(id);
     let s = id.replace('_', " ");
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())

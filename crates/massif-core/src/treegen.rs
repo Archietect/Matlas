@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::f32::consts::PI;
 
+mod growth;
+
 /// What the generator's trees say they were read from.
 pub const SOURCE: &str = "Massif tree generator";
 
@@ -118,7 +120,48 @@ pub struct TreeParams {
     /// a stump most, low on a standing one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub moss: f32,
+    /// How its wood and leaves grow: by the first generator's rules, or
+    /// towards the light (see [`Engine`]).
+    #[serde(default, skip_serializing_if = "Engine::is_rules")]
+    pub engine: Engine,
     pub seed: u64,
+}
+
+/// How a tree's wood and leaves are grown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Engine {
+    /// Limbs laid along the trunk by rules, branches forking from them, the
+    /// leaves in clumps at their ends: the trees of before 1.5.2.
+    #[default]
+    Rules,
+    /// Grown towards the light: buds reach for the open space of the crown
+    /// (space colonisation), each branch as thick as the twigs it carries
+    /// (the pipe model), shaded twigs bare, the leaves in small tufts along
+    /// the twigs (see the `growth` module).
+    Growth,
+}
+
+impl Engine {
+    pub const ALL: [Engine; 2] = [Engine::Rules, Engine::Growth];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Engine::Rules => "Rules",
+            Engine::Growth => "Growth",
+        }
+    }
+
+    /// Its id in species keys: `oak@growth`.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Engine::Rules => "rules",
+            Engine::Growth => "growth",
+        }
+    }
+
+    fn is_rules(&self) -> bool {
+        *self == Engine::Rules
+    }
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -184,9 +227,9 @@ impl TreeParams {
     }
 
     /// `q`'s shape with this one's look: its wood, leaves, blocks, form,
-    /// wind, rims, moss and seed.
+    /// wind, rims, moss, engine and seed.
     pub fn look_on(&self, q: TreeParams) -> TreeParams {
-        TreeParams { wood: self.wood.clone(), leaves: self.leaves.clone(), survival: self.survival, block_set: self.block_set.clone(), form: self.form, lean: self.lean, edge: self.edge, moss: self.moss, seed: self.seed, ..q }
+        TreeParams { wood: self.wood.clone(), leaves: self.leaves.clone(), survival: self.survival, block_set: self.block_set.clone(), form: self.form, lean: self.lean, edge: self.edge, moss: self.moss, engine: self.engine, seed: self.seed, ..q }
     }
 }
 
@@ -314,6 +357,7 @@ impl TreePreset {
             lean: 0.0,
             edge: 0.0,
             moss: 0.0,
+            engine: Engine::Rules,
             seed: 1,
         };
         if scale == TreeScale::Game {
@@ -469,6 +513,8 @@ struct Skeleton {
     roots: Vec<(f32, f32, f32)>,
     /// The trunk's axis and radius, from its foot up.
     trunk: Vec<(V, f32)>,
+    /// Small tufts of leaves along the twigs (the Growth engine's).
+    tufts: Vec<growth::Tuft>,
 }
 
 struct Grower<'a> {
@@ -740,6 +786,9 @@ enum B {
     Bark,
     /// A branch a block wide.
     Branch,
+    /// The thin top of a trunk, standing: of the set's thinner widths, the
+    /// one at this index (0 the thinnest, 4 the thickest).
+    Pillar(u8),
     /// A root.
     Root,
     /// A wall, between logs and fences as branches thin.
@@ -763,7 +812,7 @@ enum B {
 
 impl B {
     fn wood(self) -> bool {
-        matches!(self, B::Log(_) | B::Bark | B::Branch | B::Root | B::Wall | B::Fence)
+        matches!(self, B::Log(_) | B::Bark | B::Branch | B::Pillar(_) | B::Root | B::Wall | B::Fence)
     }
 
     /// Wood a block thick or more.
@@ -777,6 +826,7 @@ impl B {
             B::Log(_) => Role::Trunk,
             B::Bark => Role::Bark,
             B::Branch => Role::Branch,
+            B::Pillar(_) => Role::TrunkThin,
             B::Root => Role::Root,
             B::Wall => Role::BranchThin,
             B::Fence => Role::Twig,
@@ -806,6 +856,9 @@ struct Voxels {
     edge: HashSet<(i32, i32, i32)>,
     /// Wood moss has grown over.
     mossy: HashSet<(i32, i32, i32)>,
+    /// The way a needle plate reaches out, where it is not away from the
+    /// trunk.
+    face: HashMap<(i32, i32, i32), (i8, i8)>,
 }
 
 impl Voxels {
@@ -820,7 +873,7 @@ impl Voxels {
         }
         let rank = |b: B| match b {
             B::Log(_) | B::Bark | B::Branch | B::Root => 3,
-            B::Wall => 2,
+            B::Wall | B::Pillar(_) => 2,
             B::Fence => 1,
             _ => 0,
         };
@@ -829,9 +882,19 @@ impl Voxels {
         }
     }
 
-    /// The blocks on the line from `a` to `b`, each touching the one before
-    /// by a face.
+    /// Lay `block` on the line from `a` to `b`.
     fn line(&mut self, a: V, b: V, block: B) {
+        for (x, y, z) in line_cells(a, b) {
+            self.put(x, y, z, block);
+        }
+    }
+}
+
+/// The blocks on the line from `a` to `b`, each touching the one before by
+/// a face.
+fn line_cells(a: V, b: V) -> Vec<(i32, i32, i32)> {
+    let mut out = Vec::new();
+    {
         let mut c = [a[0].floor() as i32, a[1].floor() as i32, a[2].floor() as i32];
         let end = [b[0].floor() as i32, b[1].floor() as i32, b[2].floor() as i32];
         let d = sub(b, a);
@@ -846,7 +909,7 @@ impl Voxels {
         };
         let mut t_max = [next(0), next(1), next(2)];
         let t_delta = [1.0 / d[0].abs().max(1e-6), 1.0 / d[1].abs().max(1e-6), 1.0 / d[2].abs().max(1e-6)];
-        self.put(c[0], c[1], c[2], block);
+        out.push((c[0], c[1], c[2]));
         for _ in 0..256 {
             if c == end {
                 break;
@@ -857,9 +920,10 @@ impl Voxels {
             }
             c[i] += step[i];
             t_max[i] += t_delta[i];
-            self.put(c[0], c[1], c[2], block);
+            out.push((c[0], c[1], c[2]));
         }
     }
+    out
 }
 
 /// The axis a piece of wood along `d` lies on.
@@ -887,15 +951,32 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
         bare = TreeParams { leaf_density: 0.0, ..p.clone() };
         &bare
     };
-    let mut sk = Grower { p, fine, branches: 0, rng, sk: Skeleton::default(), height }.grow();
-    let top = wither(&mut sk, p, height);
+    // (A palm grows by the rules either way: a trunk and its fronds.)
+    let growth = p.engine == Engine::Growth && p.crown != Crown::Palm;
+    let mut sk = if growth { growth::grow(p, fine, rng, height) } else { Grower { p, fine, branches: 0, rng, sk: Skeleton::default(), height }.grow() };
+    let top = wither(&mut sk, p, height, growth);
     let fallen = p.form == Form::Fallen;
-    let mut v = Voxels { m: HashMap::new(), over: HashMap::new(), edge: HashSet::new(), mossy: HashSet::new() };
+    let mut v = Voxels { m: HashMap::new(), over: HashMap::new(), edge: HashSet::new(), mossy: HashSet::new(), face: HashMap::new() };
+
+    // A pad of needles' blocks, with the middle of its pad.
+    let mut pads: HashMap<(i32, i32, i32), [f32; 2]> = HashMap::new();
+    // A grown conifer's sprays are needles, not a lattice of twigs under
+    // them: plates of them where the set has (a mod's), as hand-built
+    // conifers are.
+    let sprays = growth && p.crown == Crown::Cone && p.leaf_density > 0.0;
 
     // Wood: thick parts filled round, thin ones as a line. The trunk is
     // logs standing up; branches are wood, bark on every face, so that no
     // log end shows across the crown.
     for s in &sk.wood {
+        if sprays && s.level >= 2 {
+            // (Wood laid there stays: leaves never cover it.)
+            for (x, y, z) in line_cells(s.a, s.b) {
+                v.put(x, y, z, B::Leaves);
+                pads.entry((x, y, z)).or_insert([s.a[0], s.a[1]]);
+            }
+            continue;
+        }
         let dir = sub(s.b, s.a);
         let ax = axis(dir);
         let r = s.ra.max(s.rb);
@@ -907,11 +988,26 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
         // Then thinner branches and twigs as the wood thins (the game's
         // Survival lays them a block thick all the same).
         let mean = (s.ra + s.rb) * 0.5;
-        let line_block = match mean {
-            _ if trunk || r >= 0.7 => solid,
-            m if m < 0.3 => B::Fence,
-            m if m < 0.42 => B::Wall,
-            _ => B::Branch,
+        let line_block = if growth {
+            // Grown wood thins down to its twigs, the trunk's top too:
+            // standing, in the set's thinner widths (2 to 12 pixels).
+            match mean {
+                _ if r >= 0.7 || mean >= 0.45 => solid,
+                m if trunk && ax == 2 => {
+                    let px = m * 32.0;
+                    B::Pillar([2.0f32, 4.0, 6.0, 8.0, 12.0].iter().enumerate().min_by(|a, b| (a.1 - px).abs().total_cmp(&(b.1 - px).abs())).map_or(0, |(k, _)| k as u8))
+                }
+                m if m < 0.18 => B::Fence,
+                m if m < 0.3 => B::Wall,
+                _ => B::Branch,
+            }
+        } else {
+            match mean {
+                _ if trunk || r >= 0.7 => solid,
+                m if m < 0.3 => B::Fence,
+                m if m < 0.42 => B::Wall,
+                _ => B::Branch,
+            }
         };
         v.line(s.a, s.b, line_block);
         if r >= 0.7 {
@@ -988,7 +1084,7 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
     };
 
     // A conifer's branches under a coat of needles (not its roots).
-    if p.crown == Crown::Cone && p.leaf_density > 0.0 {
+    if p.crown == Crown::Cone && p.leaf_density > 0.0 && !growth {
         let reach = p.trunk * 0.5 + 0.6;
         let tops: Vec<(i32, i32, i32)> = v.m.iter().filter(|(k, b)| b.wood() && k.2 as f32 > height * p.start * 0.8 && ((k.0 as f32 + 0.5).powi(2) + (k.1 as f32 + 0.5).powi(2)).sqrt() > reach).map(|(k, _)| *k).collect();
         for (x, y, z) in tops {
@@ -1085,6 +1181,47 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
             }
         }
     }
+    // The Growth engine's tufts: small, ragged at the rim, a conifer's flat.
+    for (ti, t) in sk.tufts.iter().enumerate() {
+        let rz = (t.r * t.flat).max(0.55);
+        let n = t.r.ceil() as i32 + 1;
+        let (cx, cy, cz) = (t.c[0].floor() as i32, t.c[1].floor() as i32, t.c[2].floor() as i32);
+        for x in cx - n..=cx + n {
+            for y in cy - n..=cy + n {
+                for z in cz - n..=cz + n {
+                    let at = [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5];
+                    let q = [(at[0] - t.c[0]) / t.r, (at[1] - t.c[1]) / t.r, (at[2] - t.c[2]) / rz];
+                    let f = 1.0 - dot(q, q) + (vnoise(at[0] * 0.8, at[1] * 0.8, at[2] * 0.8, seed ^ 0x7F7) - 0.5) * 0.7;
+                    if (f <= 0.0 && (x, y, z) != (cx, cy, cz)) || inside(x, y, z) {
+                        continue;
+                    }
+                    // (The block it grows from is always there.)
+                    let rim = f < 0.3 && (x, y, z) != (cx, cy, cz);
+                    if rim && hash3(x, y, z, seed ^ (0xED6E + ti as u64 % 7)) < 0.3 + p.edge * 0.5 {
+                        continue;
+                    }
+                    v.put(x, y, z, B::Leaves);
+                    if t.needles {
+                        pads.entry((x, y, z)).or_insert([t.c[0], t.c[1]]);
+                    } else if rim {
+                        v.edge.insert((x, y, z));
+                    }
+                }
+            }
+        }
+    }
+    // A pad's rim is needle plates reaching out of it, its top tips of
+    // needles; its middle stays a block of needles.
+    for (&(x, y, z), c) in &pads {
+        let away = [x as f32 + 0.5 - c[0], y as f32 + 0.5 - c[1]];
+        let open = SIDES[..4].iter().filter(|(dx, dy, _)| !v.m.contains_key(&(x + dx, y + dy, z))).max_by(|a, b| (a.0 as f32 * away[0] + a.1 as f32 * away[1]).total_cmp(&(b.0 as f32 * away[0] + b.1 as f32 * away[1])));
+        if let Some(&(dx, dy, _)) = open {
+            v.over.insert((x, y, z), Role::Needles);
+            v.face.insert((x, y, z), (dx as i8, dy as i8));
+        } else if !v.m.contains_key(&(x, y, z + 1)) {
+            v.over.insert((x, y, z), Role::Top);
+        }
+    }
     for line in &sk.fronds {
         for w in line.windows(2) {
             v.line(w[0], w[1], B::Leaves);
@@ -1112,7 +1249,28 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
         for (x, y, z) in starts {
             let out = ((x * x + y * y) as f32).sqrt() / reach.max(1.0);
             // Strands a block apart, longer towards the rim.
-            if out > 0.3 && (x + y).rem_euclid(2) == 0 && hash3(x, y, z, seed ^ 7) < 0.6 {
+            if growth {
+                // In veils, with the sky between them; each strand drifts
+                // out a little as it falls.
+                let veil = vnoise(x as f32 * 0.35, y as f32 * 0.35, 0.0, seed ^ 0x7E11) > 0.42;
+                if out > 0.35 && veil && (x + y).rem_euclid(2) == 0 && hash3(x, y, z, seed ^ 7) < 0.55 {
+                    let length = 2 + (hash3(x, y, z, seed ^ 11) * height * 0.5 * out.powf(1.5)) as i32;
+                    let (dx, dy) = if x.abs() >= y.abs() { (x.signum(), 0) } else { (0, y.signum()) };
+                    let (mut sx, mut sy) = (x, y);
+                    for k in 1..=length {
+                        let zz = z - k;
+                        if zz < 1 {
+                            break;
+                        }
+                        if k % 4 == 0 {
+                            (sx, sy) = (sx + dx, sy + dy);
+                        }
+                        if v.get(sx, sy, zz).is_none() {
+                            v.put(sx, sy, zz, B::Leaves);
+                        }
+                    }
+                }
+            } else if out > 0.3 && (x + y).rem_euclid(2) == 0 && hash3(x, y, z, seed ^ 7) < 0.6 {
                 let length = 2 + (hash3(x, y, z, seed ^ 11) * height * 0.55 * out) as i32;
                 for zz in (z - length).max(1)..z {
                     if v.get(x, y, zz).is_none() {
@@ -1323,7 +1481,7 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
 /// grown whole and bare: the trunk broken or cut, the limbs broken short,
 /// a fallen one laid along the ground (towards +x). Gives where a standing
 /// trunk now ends.
-fn wither(sk: &mut Skeleton, p: &TreeParams, height: f32) -> Option<f32> {
+fn wither(sk: &mut Skeleton, p: &TreeParams, height: f32, growth: bool) -> Option<f32> {
     let mut rng = Rng(p.seed ^ 0xDEAD_7EE5);
     let top = match p.form {
         Form::Alive => return None,
@@ -1333,7 +1491,18 @@ fn wither(sk: &mut Skeleton, p: &TreeParams, height: f32) -> Option<f32> {
     };
     sk.clumps.clear();
     sk.fronds.clear();
+    sk.tufts.clear();
     let h = |branch: u32, salt: i32| hash3(branch as i32, salt, 0, p.seed ^ 0xB4A);
+    // A grown tree has many limbs: a dead one keeps its thickest, longer,
+    // not a stub of each.
+    let mut thick: HashMap<u32, f32> = HashMap::new();
+    for s in sk.wood.iter().filter(|s| s.level == 1) {
+        let r = thick.entry(s.branch).or_insert(0.0);
+        *r = r.max(s.ra);
+    }
+    let mut radii: Vec<f32> = thick.values().copied().collect();
+    radii.sort_by(|a, b| b.total_cmp(a));
+    let stout = radii.get(radii.len() * 2 / 5).copied().unwrap_or(0.0);
     let wood = std::mem::take(&mut sk.wood);
     for mut s in wood {
         if s.branch == 0 {
@@ -1351,6 +1520,9 @@ fn wither(sk: &mut Skeleton, p: &TreeParams, height: f32) -> Option<f32> {
         // How much of a branch is left.
         let keep = match (p.form, s.level) {
             (Form::Stump, _) => 0.0,
+            (_, 1) if growth && thick.get(&s.branch).copied().unwrap_or(0.0) < stout => 0.0,
+            (_, 1) if growth => 0.4 + 0.5 * h(s.branch, 1),
+            (_, 2) if growth => if h(s.branch, 2) < 0.25 { 0.6 } else { 0.0 },
             (Form::Fallen, 1) => 0.35 + 0.5 * h(s.branch, 1),
             (_, 1) => 0.2 + 0.55 * h(s.branch, 1),
             (_, 2) if h(s.branch, 2) < 0.35 => 0.5,
@@ -1482,6 +1654,8 @@ pub fn reach(crown: Crown) -> u8 {
 fn build(v: &Voxels, dist: &HashMap<(i32, i32, i32), u8>, p: &TreeParams, name: &str) -> ObjectDef {
     let set = p.blocks().resolve(&p.wood, &p.leaves);
     let centre = if (p.trunk.round() as i32).max(1) % 2 == 0 { 0.0 } else { 0.5 };
+    // (How tall it stands, for a role's lower part.)
+    let tall = v.m.keys().map(|&(_, _, z)| z + 1).max().unwrap_or(1).max(1) as f32;
     let state = |k: (i32, i32, i32), b: B| -> Option<String> {
         let (x, y, z) = k;
         let role = match v.over.get(&k) {
@@ -1496,6 +1670,7 @@ fn build(v: &Voxels, dist: &HashMap<(i32, i32, i32), u8>, p: &TreeParams, name: 
         };
         let mut cell = match b {
             B::Log(a) => Cell { axis: a, ..Cell::default() },
+            B::Pillar(k) => Cell { thickness: k as f32 / 4.0, ..Cell::default() },
             B::Leaves => Cell { distance: dist.get(&k).copied().unwrap_or(1), ..Cell::default() },
             B::Stair(dx, dy) => Cell { facing: (dx, dy), ..Cell::default() },
             B::Vine(face) => Cell { count: face, ..Cell::default() },
@@ -1504,14 +1679,21 @@ fn build(v: &Voxels, dist: &HashMap<(i32, i32, i32), u8>, p: &TreeParams, name: 
             _ => Cell::default(),
         };
         if matches!(role, Role::Needles | Role::LeavesEdge) {
-            cell.facing = out();
+            cell.facing = v.face.get(&k).copied().unwrap_or_else(out);
         }
         cell.mossy = v.mossy.contains(&k);
         let beside = |side: usize| {
             let (dx, dy, dz) = SIDES[side];
             v.get(x + dx, y + dy, z + dz).map(B::role)
         };
-        let patch = set.mix(role).is_some_and(|(_, above, scale)| vnoise(x as f32 * scale, y as f32 * scale, z as f32 * scale, p.seed ^ 0x313) > above);
+        let patch = set.mix(role).is_some_and(|(_, above, scale, below)| {
+            if below > 0.0 {
+                // The lower part, its edge ragged.
+                z as f32 / tall + (vnoise(x as f32 * 0.7, y as f32 * 0.7, z as f32 * 0.25, p.seed ^ 0x314) - 0.5) * 0.16 < below
+            } else {
+                vnoise(x as f32 * scale, y as f32 * scale, z as f32 * scale, p.seed ^ 0x313) > above
+            }
+        });
         set.state(role, cell, &beside, patch)
     };
     let reach = v.m.keys().map(|&(x, y, _)| x.abs().max(y.abs())).max().unwrap_or(0);
@@ -1819,10 +2001,9 @@ mod tests {
         // (The game's sets lay a stump as the trunk.)
         let none = |_: usize| None;
         assert_eq!(set.state(Role::Stump, Cell::default(), &none, false).as_deref(), Some("minecraft:dark_oak_log[axis=y]"));
-        let mut sk = Skeleton::default();
-        sk.trunk = vec![([0.0, 0.0, 0.0], 1.0), ([0.0, 0.0, 9.0], 1.0)];
+        let mut sk = Skeleton { trunk: vec![([0.0, 0.0, 0.0], 1.0), ([0.0, 0.0, 9.0], 1.0)], ..Skeleton::default() };
         sk.wood.push(Segment { a: [0.0, 0.0, 0.0], b: [0.0, 0.0, 9.0], ra: 1.0, rb: 1.0, branch: 0, level: 0, along: 0.0, length: 0.0 });
-        let top = wither(&mut sk, &p, 9.0).unwrap();
+        let top = wither(&mut sk, &p, 9.0, false).unwrap();
         assert!((1.0..=4.5).contains(&top), "{top}");
         assert!(sk.wood.iter().all(|s| s.b[2] <= top + 1e-4));
     }
@@ -1863,13 +2044,51 @@ mod tests {
     fn new_settings_are_left_out_of_old_files() {
         let p = TreePreset::Oak.params_at(TreeScale::Game);
         let json = serde_json::to_value(&p).unwrap();
-        for k in ["form", "lean", "edge", "moss", "block_set"] {
+        for k in ["form", "lean", "edge", "moss", "block_set", "engine"] {
             assert!(json.get(k).is_none(), "{k}");
         }
         let mut q = p.clone();
         q.form = Form::Fallen;
         q.lean = 0.5;
+        q.engine = Engine::Growth;
         let back: TreeParams = serde_json::from_value(serde_json::to_value(&q).unwrap()).unwrap();
         assert_eq!(back, q);
+    }
+
+    /// Every species grown towards the light, at both scales and in both of
+    /// the game's sets: whole, about its height, leafy where it has
+    /// leaves, its wood thinning to twigs in Detailed, the same for the
+    /// same seed; and in every form.
+    #[test]
+    fn grown_trees_stand_whole_at_their_size() {
+        for preset in TreePreset::ALL {
+            for scale in TreeScale::ALL {
+                for (seed, survival) in [(1, false), (2, false), (3, true)] {
+                    let mut p = preset.params_at(scale);
+                    (p.engine, p.seed, p.survival) = (Engine::Growth, seed, survival);
+                    let t = grow(&p, "t");
+                    let what = format!("{preset:?} {scale:?} seed {seed} survival {survival}");
+                    assert!(whole(&t), "{what}: nothing floats");
+                    let (h, _) = measure(&t);
+                    assert!(h as f32 >= p.height * 0.6 && h as f32 <= p.height * 1.35 + 3.0, "{what}: {h} high for {}", p.height);
+                    let all = blocks(&t);
+                    let leaves = all.iter().filter(|(_, s)| s.contains("leaves")).count();
+                    if p.leaf_density > 0.0 {
+                        assert!(leaves >= 8, "{what}: {leaves} leaves");
+                    }
+                    if !survival && scale == TreeScale::Grand && preset != TreePreset::Palm {
+                        assert!(all.iter().any(|(_, s)| s.contains("_fence") || s.contains("_wall")), "{what}: twigs");
+                    }
+                    assert_eq!(grow(&p, "t"), t, "{what}: the same again");
+                    for form in [Form::Dead, Form::Fallen, Form::Stump] {
+                        let dead = grow(&TreeParams { form, ..p.clone() }, "t");
+                        assert!(whole(&dead), "{what} {form:?}: nothing floats");
+                    }
+                }
+            }
+        }
+        let s = crate::species::find(&[], "oak@grand+growth").unwrap();
+        let crate::species::Recipe::Grown(p) = s.recipe else { panic!() };
+        assert_eq!(p.engine, Engine::Growth);
     }
 }

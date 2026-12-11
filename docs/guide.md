@@ -1617,6 +1617,9 @@ of the map's own) and change what makes it:
 |---|---|
 | Scale | **Game**: the game's sizes, an oak 5 to 8 blocks tall on a trunk of one with its leaves within reach, a spruce 7 to 11, the giants as the game's dark oak and mega spruce on trunks of two by two. **Grand**: trees two to four times as tall, as every tree of Massif was before 1.5.1. Switching a built-in species takes its settings at the other sizes |
 | Blocks | **Survival**: only logs and leaves, the blocks a tree of the game has. **Detailed**: thin branches of fences and walls, trunks that flare at their foot with stairs and slabs |
+| Block set | **Minecraft**, the game's blocks, or **Conquest Reforged** (Experimental): the mod's logs, log branches of every thickness, bark, leaves and needle plates, by the part of the tree they make; its Wood and Leaves lists are the mod's. A map of them is for the mod |
+| Engine | **Rules**, the trees Massif has always grown. **Growth** (Experimental) grows them limb by limb towards the light, as a real tree fills its crown: a conifer's needles in pads and sprays, a broadleaf's leaves in clumps at its twigs' ends with the sky between them |
+| Form | **Alive**, or **Dead** (broken high up, a few bare limbs left), **Fallen** (lying along the ground, its root plate raised) or **Stump** (cut a block or a few above the ground) |
 | Height, Trunk width | The tree's size, up to 128 blocks tall and 9 across; each seed varies it a little |
 | Limbs | How many limbs leave the trunk, in a spiral (in whorls for a cone) |
 | Droop, Reach for the sun | How much branches bend down under their weight, and turn up to the light |

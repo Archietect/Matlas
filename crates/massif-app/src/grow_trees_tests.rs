@@ -111,3 +111,46 @@ fn scale_and_blocks_are_two_choices_of_the_species() {
         assert_eq!((p.scale, p.survival), (TreeScale::Game, false));
     }
 }
+
+/// Block set, Engine and Form: Conquest Reforged lays the mod's blocks and
+/// offers its woods and leaves, Growth and a form are kept in the species'
+/// settings; rendered with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn conquest_growth_and_forms_are_choices_of_the_species() {
+    use massif_core::treegen::{Engine, Form};
+    let mut h = harness_with(ThemeChoice::Dark, ppp());
+    h.run_steps(3);
+    h.state_mut().tools.grow_trees = true;
+    h.run_steps(20);
+    let params = |h: &egui_kittest::Harness<'_, crate::app::MassifApp>| match &h.state().dialog {
+        Some(Dialog::GrowTrees(f)) => f.params.clone(),
+        _ => panic!("the dialog is open"),
+    };
+    h.get_by_label("Grand").click();
+    h.run_steps(4);
+    h.get_by_label("Conquest Reforged").click();
+    h.run_steps(4);
+    h.get_by_label("Growth").click();
+    h.run_steps(4);
+    let p = params(&h);
+    assert_eq!(p.block_set.as_ref().map(|s| s.id.as_str()), Some("conquest_trees"));
+    assert_eq!((p.engine, p.form, p.wood.as_str()), (Engine::Growth, Form::Alive, "oak"));
+    if let Some(Dialog::GrowTrees(f)) = &mut h.state_mut().dialog {
+        f.params.leaves = "conquest:beech_tree_leaves".into();
+    }
+    h.run_steps(20);
+    if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+        let _ = std::fs::create_dir_all(&dir);
+        h.render().expect("rendered").save(dir.join(format!("grow-trees-conquest@{}x.png", ppp()))).unwrap();
+    }
+    h.get_by_label("Dead").click();
+    h.run_steps(20);
+    assert_eq!(params(&h).form, Form::Dead);
+    if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+        h.render().expect("rendered").save(dir.join(format!("grow-trees-conquest-dead@{}x.png", ppp()))).unwrap();
+    }
+    h.get_by_label("Minecraft").click();
+    h.run_steps(4);
+    let p = params(&h);
+    assert!(p.block_set.is_none() && p.leaves == "oak", "back to the game's blocks and leaves");
+}

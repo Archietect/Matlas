@@ -174,13 +174,23 @@ pub struct RoleBlock {
 }
 
 /// Patches of another block: where a smooth noise of the place, at `scale`
-/// per block, passes `above` (0 to 1).
+/// per block, passes `above` (0 to 1); or, with `below`, the lower part of
+/// the tree.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Mix {
     /// The block, a template; empty for none.
     pub block: String,
     pub above: f32,
     pub scale: f32,
+    /// The block below this share of the tree's height (0 to 1), its edge
+    /// ragged, rather than in patches: a pine's thick grey bark under its
+    /// orange. 0 for patches.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub below: f32,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
 }
 
 /// A set of blocks for the tree generator.
@@ -215,6 +225,11 @@ pub struct BlockSet {
     /// the others are left out of its state.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub props: BTreeMap<String, Vec<String>>,
+    /// Blocks whose `facing` names the side they hold to, towards the
+    /// trunk, rather than the way they reach out (Conquest Reforged's
+    /// spruce leaf branches, beside its pine needle edges).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub facing_in: Vec<String>,
 }
 
 /// What a role's block is told of where it lies.
@@ -296,14 +311,14 @@ impl BlockSet {
                 if let Some(b) = self.roles.get(&role) {
                     let block = fill(&b.block);
                     if !block.is_empty() {
-                        return Some(Filled { block, shape: b.shape.clone(), mix: b.mix.as_ref().map(|m| (fill(&m.block), m.above, m.scale)).filter(|m| !m.0.is_empty()), mossy: b.mossy.as_deref().map(fill).filter(|m| !m.is_empty()) });
+                        return Some(Filled { block, shape: b.shape.clone(), mix: b.mix.as_ref().map(|m| (fill(&m.block), m.above, m.scale, m.below)).filter(|m| !m.0.is_empty()), mossy: b.mossy.as_deref().map(fill).filter(|m| !m.is_empty()) });
                     }
                 }
                 at = role.parent();
             }
             None
         });
-        Resolved { roles, props: self.props.clone() }
+        Resolved { roles, props: self.props.clone(), facing_in: self.facing_in.clone() }
     }
 }
 
@@ -334,7 +349,7 @@ fn expand(t: &str, lookup: &dyn Fn(&str) -> Option<String>, depth: u8) -> String
 struct Filled {
     block: String,
     shape: Shape,
-    mix: Option<(String, f32, f32)>,
+    mix: Option<(String, f32, f32, f32)>,
     mossy: Option<String>,
 }
 
@@ -343,6 +358,7 @@ struct Filled {
 pub struct Resolved {
     roles: [Option<Filled>; 21],
     props: BTreeMap<String, Vec<String>>,
+    facing_in: Vec<String>,
 }
 
 impl Resolved {
@@ -350,9 +366,10 @@ impl Resolved {
         self.roles[role as usize].as_ref()
     }
 
-    /// The patches of another block among `role`'s: (block, above, scale).
-    pub fn mix(&self, role: Role) -> Option<(&str, f32, f32)> {
-        self.get(role).and_then(|f| f.mix.as_ref()).map(|(b, a, s)| (b.as_str(), *a, *s))
+    /// The patches of another block among `role`'s: (block, above, scale,
+    /// below).
+    pub fn mix(&self, role: Role) -> Option<(&str, f32, f32, f32)> {
+        self.get(role).and_then(|f| f.mix.as_ref()).map(|(b, a, s, w)| (b.as_str(), *a, *s, *w))
     }
 
     /// The state of `role` at a place, or none where the set has no block
@@ -360,7 +377,7 @@ impl Resolved {
     /// it on that side of [`SIDES`]; `patch` whether the place lies in a
     /// patch of the role's mix.
     pub fn state(&self, role: Role, cell: Cell, beside: &dyn Fn(usize) -> Option<Role>, patch: bool) -> Option<String> {
-        let state = self.shaped(role, cell, beside, patch)?;
+        let state = merged(self.shaped(role, cell, beside, patch)?);
         // Only the properties the block has.
         let Some((id, rest)) = state.split_once('[') else { return Some(state) };
         let Some(has) = self.props.get(id) else { return Some(state) };
@@ -372,7 +389,7 @@ impl Resolved {
         let f = self.get(role)?;
         let block = match (&f.mix, &f.mossy) {
             (_, Some(m)) if cell.mossy => m.as_str(),
-            (Some((m, _, _)), _) if patch => m.as_str(),
+            (Some((m, ..)), _) if patch => m.as_str(),
             _ => f.block.as_str(),
         };
         let b = |v: bool| if v { "true" } else { "false" };
@@ -414,9 +431,31 @@ impl Resolved {
                 let k = (cell.thickness.clamp(0.0, 1.0) * last as f32).round() as usize;
                 format!("{block}[{prop}={},waterlogged=false]", values[k.min(last)])
             }
-            Shape::Facing => format!("{block}[facing={}]", facing_name(cell.facing.0, cell.facing.1)),
+            Shape::Facing => {
+                let id = block.split('[').next().unwrap_or(block);
+                let (dx, dy) = if self.facing_in.iter().any(|b| b == id) { (-cell.facing.0, -cell.facing.1) } else { cell.facing };
+                format!("{block}[facing={}]", facing_name(dx, dy))
+            }
         })
     }
+}
+
+/// A state whose block's template gave properties of its own before its
+/// shape's (`conquest:pine_needles_edge[toggle=2][facing=east]`), as one
+/// list in the order of their names; the shape's win.
+fn merged(state: String) -> String {
+    let Some((id, rest)) = state.split_once('[') else { return state };
+    if !rest.contains("][") {
+        return state;
+    }
+    let mut props: BTreeMap<&str, &str> = BTreeMap::new();
+    for kv in rest.split(['[', ']', ',']).filter(|kv| !kv.is_empty()) {
+        if let Some((k, v)) = kv.split_once('=') {
+            props.insert(k, v);
+        }
+    }
+    let list: Vec<String> = props.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    format!("{id}[{}]", list.join(","))
 }
 
 /// The game's blocks, as the generator laid them before it laid roles.
@@ -463,7 +502,7 @@ fn vanilla_set(survival: bool) -> BlockSet {
     }
     roles.insert(Role::Flare, role("minecraft:{trim}_stairs", Shape::Stair));
     roles.insert(Role::FlareSlab, role("minecraft:{trim}_slab[type=bottom,waterlogged=false]", Shape::Plain));
-    roles.insert(Role::Leaves, RoleBlock { block: s("{leaves_block}"), shape: Shape::Leaves, mix: Some(Mix { block: s("{mix}"), above: 0.62, scale: 0.4 }), mossy: None });
+    roles.insert(Role::Leaves, RoleBlock { block: s("{leaves_block}"), shape: Shape::Leaves, mix: Some(Mix { block: s("{mix}"), above: 0.62, scale: 0.4, below: 0.0 }), mossy: None });
     roles.insert(Role::Moss, role("minecraft:moss_carpet", Shape::Plain));
     roles.insert(Role::Ground, role("minecraft:rooted_dirt", Shape::Plain));
     roles.insert(Role::GroundLight, role("minecraft:coarse_dirt", Shape::Plain));
@@ -471,7 +510,7 @@ fn vanilla_set(survival: bool) -> BlockSet {
     roles.insert(Role::Litter, role("minecraft:leaf_litter", Shape::Litter { amount: s("segment_amount") }));
     roles.insert(Role::Petals, role("minecraft:pink_petals", Shape::Litter { amount: s("flower_amount") }));
     let (id, name) = if survival { ("vanilla_survival", "Vanilla · Survival") } else { ("vanilla_detailed", "Vanilla · Detailed") };
-    BlockSet { id: s(id), name: s(name), experimental: false, requires: Vec::new(), fine: !survival, vars, woods, leaves, roles, props: BTreeMap::new() }
+    BlockSet { id: s(id), name: s(name), experimental: false, requires: Vec::new(), fine: !survival, vars, woods, leaves, roles, props: BTreeMap::new(), facing_in: Vec::new() }
 }
 
 #[cfg(test)]
@@ -509,6 +548,27 @@ mod tests {
         assert_eq!(m.state(Role::Leaves, Cell::default(), &none, false).as_deref(), Some("conquest:ash_tree_leaves[distance=1,persistent=true,waterlogged=false]"));
         assert!(m.mix(Role::Leaves).is_none(), "no mix for a mod's leaves");
         assert_eq!(m.state(Role::Twig, Cell::default(), &none, false).as_deref(), Some("minecraft:oak_wood[axis=y]"));
+    }
+
+    #[test]
+    fn needle_plates_face_as_their_block_wants() {
+        let json = r#"{"id":"m","name":"M","roles":{
+            "Leaves":{"block":"{leaves_block}","shape":"Leaves"},
+            "Needles":{"block":"{plate}","shape":"Facing","mix":{"block":"{plate_b}","above":0.5,"scale":0.5}}},
+            "leaves":{"m:pine":{"plate":"m:edge[toggle=1]","plate_b":"m:edge[toggle=2]"},"m:spruce":{"plate":"m:branch[toggle=1]","plate_b":""}},
+            "facing_in":["m:branch"]}"#;
+        let set: BlockSet = serde_json::from_str(json).unwrap();
+        let none = |_: usize| None;
+        let east = Cell { facing: (1, 0), ..Cell::default() };
+        let pine = set.resolve("pine", "m:pine");
+        assert_eq!(pine.state(Role::Needles, east, &none, false).as_deref(), Some("m:edge[facing=east,toggle=1]"));
+        assert_eq!(pine.state(Role::Needles, east, &none, true).as_deref(), Some("m:edge[facing=east,toggle=2]"));
+        // Its facing towards the trunk.
+        let spruce = set.resolve("spruce", "m:spruce");
+        assert_eq!(spruce.state(Role::Needles, east, &none, true).as_deref(), Some("m:branch[facing=west,toggle=1]"));
+        // Leaves with no plate keep their block.
+        let oak = set.resolve("oak", "m:oak");
+        assert_eq!(oak.state(Role::Needles, east, &none, false).as_deref(), Some("m:oak[distance=1,persistent=true,waterlogged=false]"));
     }
 
     #[test]

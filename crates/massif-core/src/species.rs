@@ -179,9 +179,9 @@ pub fn all(own: &[Species]) -> Vec<Species> {
 /// id, else by its name or an older name (`Big oaks`, `Dead tree`), case
 /// and spaces aside. A key may make the species' choices after an `@`, as
 /// scripts write them: `oak@grand`, `spruce@game+detailed`, `oak@fallen`
-/// (`game` or `grand`, `survival` or `detailed`, and a form: `alive`,
-/// `dead`, `fallen` or `stump`, joined by `+`); the species found is then
-/// that one so made, of id the whole key.
+/// (`game` or `grand`, `survival` or `detailed`, a form: `alive`, `dead`,
+/// `fallen` or `stump`, and an engine: `rules` or `growth`, joined by
+/// `+`); the species found is then that one so made, of id the whole key.
 pub fn find(own: &[Species], key: &str) -> Option<Species> {
     let key = key.trim();
     if let Some((base, choices)) = key.split_once('@') {
@@ -193,7 +193,10 @@ pub fn find(own: &[Species], key: &str) -> Option<Species> {
                 "grand" => *p = rescale(p, TreeScale::Grand),
                 "survival" => p.survival = true,
                 "detailed" => p.survival = false,
-                c => p.form = crate::treegen::Form::ALL.into_iter().find(|f| f.id() == c)?,
+                c => match crate::treegen::Engine::ALL.into_iter().find(|e| e.id() == c) {
+                    Some(e) => p.engine = e,
+                    None => p.form = crate::treegen::Form::ALL.into_iter().find(|f| f.id() == c)?,
+                },
             }
         }
         s.id = format!("{}@{}", s.id, choices.trim().to_ascii_lowercase());
