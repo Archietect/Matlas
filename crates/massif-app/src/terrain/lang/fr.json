@@ -813,10 +813,10 @@
   "Humidity 3": "Humidité 3",
   "Climate and forest": "Climat et forêt",
   "A relief through one Climate node to a Forest: wind, temperature, humidity and biomes made inside, trees where they grow.": "Un relief passé par un seul nœud Climat jusqu'à une Forêt : vent, température, humidité et biomes faits à l'intérieur, des arbres là où ils poussent.",
-  "A newer version of this node is out: click to update it. Its settings are kept and the new ones take their defaults; the relief and the blocks it makes will change.": "Une version plus récente de ce nœud existe : cliquez pour le mettre à jour. Ses réglages sont gardés, les nouveaux prennent leur valeur par défaut ; le relief et les blocs qu'il produit vont changer.",
   "Update to the latest version": "Mettre à jour vers la dernière version",
   "Its settings are kept and the new ones take their defaults; the relief and the blocks it makes will change. Undo puts it back.": "Ses réglages sont gardés, les nouveaux prennent leur valeur par défaut ; le relief et les blocs qu'il produit vont changer. Annuler le remet comme avant.",
   "Updated to the latest version: the relief and the blocks change. Undo puts it back.": "Mis à jour vers la dernière version : le relief et les blocs changent. Annuler le remet comme avant.",
-  "Update all nodes: {n} have a newer version (inside the composites too). Their settings are kept and the new ones take their defaults; the relief and the blocks will change. Undo puts them back.": "Mettre à jour tous les nœuds : {n} ont une version plus récente (dans les composites aussi). Leurs réglages sont gardés, les nouveaux prennent leur valeur par défaut ; le relief et les blocs vont changer. Annuler les remet comme avant.",
-  "{n} nodes updated to the latest version: the relief and the blocks change. Undo puts them back.": "{n} nœuds mis à jour vers la dernière version : le relief et les blocs changent. Annuler les remet comme avant."
+  "1 node updated to its latest version: the relief may differ.": "1 nœud mis à jour vers sa dernière version : le relief peut différer.",
+  "{n} nodes updated to their latest version: the relief may differ.": "{n} nœuds mis à jour vers leur dernière version : le relief peut différer.",
+  "Puts back the versions the nodes had, and keeps them whenever this graph is opened.": "Remet les versions qu'avaient les nœuds, et les garde à chaque ouverture de ce graphe."
 }

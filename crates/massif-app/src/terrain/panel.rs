@@ -61,6 +61,10 @@ pub struct Layout {
     /// and zoom at the graph's top), by its area of the app's layout.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub graphs: BTreeMap<String, [f32; 3]>,
+    /// The nodes keep the versions they have when the graph is opened
+    /// (its author undid their update).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_versions: bool,
 }
 
 /// One Generator Viewer panel as the map keeps it.
@@ -447,7 +451,7 @@ pub struct TerrainPanel {
     /// The area the environment was made for, as it was (its pointer).
     area_seen: usize,
     /// Changed since written into the document.
-    dirty: bool,
+    pub(super) dirty: bool,
     /// ⌘Z and ⌘⇧Z over the canvas undo here (alone, in the tests); in the
     /// app, its own shortcuts route them (`undo`, `redo`).
     pub own_undo_keys: bool,
@@ -465,6 +469,9 @@ pub struct TerrainPanel {
     pub map_revision: u64,
     /// What reading the world's graph said (a graph of 1.2 migrated).
     pub notes: Vec<String>,
+    /// Nodes brought up to their latest version when the graph was opened:
+    /// how many, and the graph as it was, to put back.
+    pub updated: Option<(usize, Graph)>,
     /// The Script pane beside the graph (MassifScript).
     pub script: super::script::ScriptPane,
     /// Drawn as separate panels of the app's layout (`Part`), each in an
@@ -650,6 +657,7 @@ impl TerrainPanel {
             doc_seen: 0,
             map_revision: 0,
             notes: Vec::new(),
+            updated: None,
             script: Default::default(),
         }
     }
@@ -711,6 +719,7 @@ impl TerrainPanel {
         }
         self.layout = Layout::of(&graph);
         self.graph = graph;
+        self.updated = None;
         self.outer.clear();
         self.scope_revision += 1;
         self.auto_place();
@@ -755,6 +764,34 @@ impl TerrainPanel {
         }
     }
 
+    /// Brings every node of the graph just opened up to the latest version
+    /// of its type, inside its composites too, unless its author kept their
+    /// versions: what the map makes changes, and is written back as an edit
+    /// is. The canvas says how many, with Undo.
+    pub fn update_opened(&mut self) {
+        if self.layout.keep_versions {
+            return;
+        }
+        let before = self.graph.clone();
+        let n = massif_terrain::update::all(&mut self.graph);
+        if n > 0 {
+            self.updated = Some((n, before));
+            self.revision += 1;
+            self.dirty = true;
+        }
+    }
+
+    /// The update of a graph just opened undone: its nodes back at the
+    /// versions they had, kept from now on (Update to the latest version, in
+    /// a node's menu, still updates one).
+    pub fn keep_versions(&mut self) {
+        let Some((_, before)) = self.updated.take() else { return };
+        self.edit();
+        self.graph = before;
+        self.layout.keep_versions = true;
+        self.end_edit();
+    }
+
     /// A graph to start from on a world that has none: its Map Output
     /// alone, to connect what is added.
     pub fn starter() -> Graph {
@@ -797,6 +834,7 @@ impl TerrainPanel {
                 self.written = Some(stored);
                 self.dirty = false;
                 self.doc_seen = doc.revision;
+                self.update_opened();
             }
         } else if self.written.as_ref() != Some(&doc.world.meta.terrain_graph) {
             // The world's graph, or its graph of 1.2 migrated (kept in the
@@ -817,6 +855,7 @@ impl TerrainPanel {
             self.written = Some(doc.world.meta.terrain_graph.clone());
             self.dirty = false;
             self.doc_seen = doc.revision;
+            self.update_opened();
         }
         // The square of the world, as Live and Apply take it, with the
         // graph's own settings over the world's (as compiling does).
@@ -1912,6 +1951,10 @@ impl TerrainPanel {
         let stem = if stem.is_empty() { "composite".to_owned() } else { stem };
         let mut component = c.component.clone();
         component.version = 1;
+        // Its nodes at the latest versions, as a graph opened.
+        for n in component.nodes.values_mut() {
+            massif_terrain::update::node(n);
+        }
         // The copy taken before, if the same; else a free name.
         let mut kind = format!("project:{stem}");
         let mut k = 2;

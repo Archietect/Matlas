@@ -1251,7 +1251,7 @@ fn apply_in(graph: &mut Graph, op: &Op, inputs: &[String]) -> Result<String, Str
         Op::Update { node: Some(node) } => {
             let Some(n) = graph.nodes.get_mut(node) else { return Err(no_node(graph, node)) };
             if !crate::update::node(n) {
-                return Err(format!("“{node}” is of the latest version of its type already"));
+                return Err(format!("“{node}” has no newer version that keeps its settings and inputs"));
             }
             Ok(node.clone())
         }

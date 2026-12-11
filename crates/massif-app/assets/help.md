@@ -396,7 +396,7 @@ Its panels are editors as on the other sides (the **Render** section of an area'
 ## Nodes
 The **Terrain** side builds land from nodes, as in Gaea: generators (mountains, dunes, noise…), filters (erosion, rivers, lakes, terraces…), masks and outputs. Press `Shift A` (or `Tab` outside a composite) to add a node: type part of its name (in any language, or its letters in order), choose with ↑ ↓ and add it with Enter; the nodes added last come first. Drag from an output to an input to link them. `V` views the selected node in the viewport, `V` again goes back to the graph's output.
 
-When a node gets a new version that changes what it makes, nodes already in a graph keep theirs, so that a map exports as it did; an older node shows a mark at the right of its title. Click it, or choose **Update to the latest version** in its menu, to update it: its settings are kept, new ones take their defaults, and the relief and blocks it makes change. **Update all nodes**, in the graph's header while any node is older, updates them all, inside the document's composites too. Undo puts them back.
+When a node gets a new version that changes what it makes, a graph opened has its nodes brought up to their latest versions, inside its composites too: their settings are kept and new ones take their defaults. The canvas says how many were updated, as the relief, the blocks and the export may differ; **Undo** there puts the old versions back and keeps them whenever the graph is opened, and **Update to the latest version**, in a node's menu, still updates one.
 
 ### Keys of the Generator Graph
 The graph answers Blender's node editor's keys while the pointer is over it and no text field is typed in (`Ctrl` works as `⌘` on a Mac):
