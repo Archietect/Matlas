@@ -1663,7 +1663,7 @@ mod tests {
         let ppp: f32 = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0);
         for (name, dark) in [("light", false), ("dark", true)] {
             let mut tex = None;
-            let mut h = Harness::builder().with_size(vec2(360.0, 190.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let mut h = Harness::builder().with_size(vec2(360.0, 190.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui(move |ui| {
                 theme::install(ui.ctx());
                 ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                 let pal = Palette::of(ui);
@@ -1943,7 +1943,7 @@ mod tests {
         };
         let ppp: f32 = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
         for (name, dark, high, still) in [("light", false, false, false), ("dark", true, false, false), ("light-high", false, true, false), ("dark-high", true, true, false), ("dark-still", true, false, true)] {
-            let mut h = Harness::builder().with_size(vec2(420.0, 470.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let mut h = Harness::builder().with_size(vec2(420.0, 470.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui(move |ui| {
                 theme::install(ui.ctx());
                 ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                 theme::set_access(ui.ctx(), high, still);

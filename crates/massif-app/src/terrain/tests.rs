@@ -73,7 +73,7 @@ fn the_panel_renders() {
                 let mut panel = super::TerrainPanel::with_graph(engine.clone(), example(name));
                 panel.selected = vec![select.to_owned()];
                 panel.look.three_d = three_d;
-                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                     move |ui, p: &mut super::TerrainPanel| {
                         if ui.ctx().cumulative_pass_nr() == 0 {
                             crate::theme::install(ui.ctx());
@@ -243,7 +243,7 @@ fn arranging_lays_out_in_layers() {
                 let mut panel = panel;
                 panel.split = 0.08;
                 panel.frame_all_pending = true;
-                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1800.0, 1100.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1800.0, 1100.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
                 h.run_steps(8);
                 h.render().unwrap().save(dir.join(format!("arrange-{name}-{tag}.png"))).unwrap();
             }
@@ -289,7 +289,7 @@ fn the_viewer_renders_in_3d() {
         panel.split = 0.62;
         panel.view3d.render.sea = sea;
         panel.view3d.render.clouds = tag == "dark-sea";
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme });
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme });
         h.run_steps(3);
         let t0 = std::time::Instant::now();
         loop {
@@ -326,7 +326,7 @@ fn studio_lighting_hides_the_sun() {
             panel.view3d.render.studio = studio;
             panel.view3d.camera.yaw = side as f32 * std::f32::consts::FRAC_PI_2;
             panel.view3d.camera.pitch = 0.32;
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
             h.run_steps(3);
             let t0 = std::time::Instant::now();
             while !(h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp)) && t0.elapsed().as_secs() < 60 {
@@ -864,7 +864,7 @@ fn render_editor(dir: &std::path::Path, name: &str, theme: egui::Theme, ppp: f32
 fn render_editor_then(dir: &std::path::Path, name: &str, theme: egui::Theme, ppp: f32, engine: Arc<Engine>, graph: Graph, prepare: impl FnOnce(&mut super::TerrainPanel), last: impl FnOnce(&mut super::TerrainPanel)) {
     let mut panel = super::TerrainPanel::with_graph(engine, graph);
     prepare(&mut panel);
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
         move |ui, p: &mut super::TerrainPanel| {
             if ui.ctx().cumulative_pass_nr() == 0 {
                 crate::theme::install(ui.ctx());
@@ -1302,7 +1302,7 @@ fn minimap_renders() {
             panel.selected = vec!["m".to_owned()];
             panel.fit_pending = false;
             panel.view = super::panel::View { offset, zoom: 1.0 };
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 620.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 620.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                 move |ui, p: &mut super::TerrainPanel| {
                     if ui.ctx().cumulative_pass_nr() == 0 {
                         crate::theme::install(ui.ctx());
@@ -1805,7 +1805,7 @@ fn the_viewer_options_render() {
             let mut panel = super::TerrainPanel::with_graph(engine.clone(), example("m4-alpine-colors"));
             panel.look.three_d = three_d;
             panel.look.sides = sides;
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(760.0, 520.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(760.0, 520.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                 move |ui, p: &mut super::TerrainPanel| {
                     if ui.ctx().cumulative_pass_nr() == 0 {
                         crate::theme::install(ui.ctx());
@@ -2027,7 +2027,7 @@ fn a_script_seen_in_3d() {
     panel.split = 0.3;
     panel.view3d.render.sun_azimuth = sun[0];
     panel.view3d.render.sun_elevation = sun[1];
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
     h.run_steps(3);
     let t0 = std::time::Instant::now();
     loop {
@@ -2085,7 +2085,7 @@ fn the_points_table_renders() {
         for width in [300.0, 420.0] {
             for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
                 let pts = vec![massif_terrain::params::Point { x: 0.25, z: 0.5, values: vec![1.0, 2.36] }, massif_terrain::params::Point { x: 0.6, z: 0.4, values: vec![1.0, 0.5] }];
-                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(width, 300.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(width, 300.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                     move |ui, pts: &mut Vec<massif_terrain::params::Point>| {
                         if ui.ctx().cumulative_pass_nr() == 0 {
                             crate::theme::install(ui.ctx());
@@ -2275,7 +2275,7 @@ fn a_flat_map_keeps_its_albedo() {
     let mut panel = super::TerrainPanel::with_graph(engine, graph);
     panel.look.three_d = true;
     panel.split = 0.62;
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
     h.run_steps(3);
     let t0 = std::time::Instant::now();
     while !(h.state().panel.previews_idle() && h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp)) && t0.elapsed().as_secs() < 60 {
@@ -2334,7 +2334,7 @@ fn the_camera_saves_the_view_at_once() {
     for three_d in [false, true] {
         let mut panel = super::TerrainPanel::with_graph(engine.clone(), example("m4-alpine-colors"));
         panel.look.three_d = three_d;
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
         h.run_steps(3);
         let t0 = std::time::Instant::now();
         while !(h.state().panel.previews_idle() && (h.state().panel.viewer.as_ref().is_some_and(|v| v.1.sharp) || h.state().panel.viewer3d.as_ref().is_some_and(|v| v.sharp))) && t0.elapsed().as_secs() < 60 {
@@ -2486,7 +2486,7 @@ fn memory_over_a_session() {
     panel.look.three_d = true;
     panel.look.surface = Surface::Colour;
     panel.look.resolution = std::env::var("MASSIF_MEM_RES").ok().and_then(|v| v.parse().ok()).unwrap_or(8192);
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
     let settle = |h: &mut egui_kittest::Harness<PanelApp>| {
         let t0 = std::time::Instant::now();
         h.run_steps(3);
@@ -2522,7 +2522,7 @@ fn the_library_shows_its_examples() {
     let Some(dir) = snapshot_dir() else { return };
     for (theme, tag) in [(egui::Theme::Dark, "dark"), (egui::Theme::Light, "light")] {
         let panel = super::TerrainPanel::new(Arc::new(Engine::new(Default::default())));
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(230.0, 3000.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(230.0, 3000.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
             move |ui, p: &mut super::TerrainPanel| {
                 if ui.ctx().cumulative_pass_nr() == 0 {
                     crate::theme::install(ui.ctx());
@@ -2578,7 +2578,7 @@ fn satmap_palettes_render() {
         let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph(name));
         panel.selected = vec!["sat".to_owned()];
         panel.look.three_d = true;
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
         h.run_steps(3);
         let t0 = std::time::Instant::now();
         loop {
@@ -2983,7 +2983,7 @@ fn graph_areas_render() {
         let mut panel = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), mountain_graph());
         panel.areas = vec![mountain.clone(), village.clone()];
         panel.graph_area = Some(1);
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(360.0, 520.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(360.0, 520.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
             move |ui, p: &mut super::TerrainPanel| {
                 if ui.ctx().cumulative_pass_nr() == 0 {
                     crate::theme::install(ui.ctx());
@@ -3010,7 +3010,7 @@ fn graph_areas_render() {
         let picture = massif_core::thumbnail::render(&doc.world, 1024).unwrap();
         let (pw, ph) = (picture.width(), picture.height());
         let state = (doc, crate::graph_areas::AreaHandles::default(), None::<egui::TextureHandle>, picture);
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(pw as f32 / 2.0, ph as f32 / 2.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(pw as f32 / 2.0, ph as f32 / 2.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
             move |ui, s: &mut (crate::doc::Document, crate::graph_areas::AreaHandles, Option<egui::TextureHandle>, image::RgbImage)| {
                 if ui.ctx().cumulative_pass_nr() == 0 {
                     crate::theme::install(ui.ctx());
@@ -3166,7 +3166,7 @@ const VOLCANIC_NIGHT: &str = r##"{"label": "Volcanic Night", "help": "Navy and p
 /// Two Generator Graph panels side by side, in areas 21 and 22.
 fn two_graphs(panel: super::TerrainPanel, ppp: f32, gpu: bool) -> egui_kittest::Harness<'static, super::TerrainPanel> {
     let b = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).with_pixels_per_point(ppp).with_accessibility_check(false);
-    let b = if gpu { b.wgpu() } else { b };
+    let b = if gpu { b.renderer(crate::test_gpu()) } else { b };
     b.build_ui_state(
         |ui, p: &mut super::TerrainPanel| {
             if ui.ctx().cumulative_pass_nr() == 0 {
@@ -3328,7 +3328,7 @@ fn viewer_by_regions() {
         panel.look.three_d = true;
         panel.look.resolution = size;
         let before = rss_mb();
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
         let t0 = std::time::Instant::now();
         let (mut most, mut regions) = (0.0f64, None);
         h.run_steps(3);
@@ -3414,7 +3414,7 @@ fn frames_while_computing(name: &str, size: u32, resolution: u32, three_d: bool,
     let look = super::eval::ViewerLook { three_d, resolution, ..Default::default() };
     crate::terrain_view::AS_BEFORE.store(setup == Setup::Before, std::sync::atomic::Ordering::Relaxed);
     let app = ComputingApp { panel: None, graph, setup, look, away: false };
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| app);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| app);
     let frame = |h: &mut egui_kittest::Harness<'_, ComputingApp>| {
         let t = std::time::Instant::now();
         h.step();
@@ -3562,7 +3562,7 @@ fn frames_during_slow_pass(setup: Setup) -> Option<(usize, f64, f64)> {
     graph.terrain.size = Some(1024);
     let look = super::eval::ViewerLook { three_d: false, ..Default::default() };
     let app = ComputingApp { panel: None, graph, setup, look, away: false };
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| app);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| app);
     h.run_steps(3);
     let t0 = std::time::Instant::now();
     while !h.state().panel.as_ref()?.previews_idle() && t0.elapsed().as_secs() < 60 {
@@ -3633,7 +3633,7 @@ fn a_slow_recompute_says_it_is_computing() {
     let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
     let mut panel = super::TerrainPanel::with_graph(engine, mountain_graph());
     panel.look.three_d = false;
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
     let settle = |h: &mut egui_kittest::Harness<'_, PanelApp>| {
         let t0 = std::time::Instant::now();
         h.run_steps(3);
@@ -3681,7 +3681,7 @@ fn a_level_finer_than_the_terrain_says_so_and_raises_its_size() {
     let mut panel = super::TerrainPanel::with_graph(engine, graph);
     panel.look.resolution = 8192;
     panel.look.three_d = false;
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
     h.run_steps(3);
     let t0 = std::time::Instant::now();
     while !(h.state().panel.previews_idle() && h.state().panel.viewer.as_ref().is_some_and(|v| v.1.sharp)) && t0.elapsed().as_secs() < 60 {
@@ -3809,7 +3809,7 @@ fn the_3d_view_shows_satmaps_colours() {
         panel.split = 0.62;
         panel.selected = vec!["sat".into()];
         let theme = egui::Theme::Dark;
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme });
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme });
         h.run_steps(3);
         let t0 = std::time::Instant::now();
         loop {
@@ -3939,7 +3939,7 @@ fn node_headers_render() {
             panel.fit_pending = false;
             panel.view = super::panel::View { offset: egui::vec2(40.0, 30.0), zoom: 1.0 };
             let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(2.0);
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(940.0, 680.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(940.0, 680.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                 move |ui, p: &mut super::TerrainPanel| {
                     if ui.ctx().cumulative_pass_nr() == 0 {
                         crate::theme::install(ui.ctx());
@@ -3965,7 +3965,7 @@ fn node_headers_render() {
                 panel.fit_pending = false;
                 panel.view = super::panel::View { offset: egui::vec2(40.0, 30.0), zoom: 1.0 };
                 let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(2.0);
-                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(940.0, 680.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(940.0, 680.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                     move |ui, p: &mut super::TerrainPanel| {
                         if ui.ctx().cumulative_pass_nr() == 0 {
                             crate::theme::install(ui.ctx());
@@ -4004,7 +4004,7 @@ fn a_shape_fits_the_crater() {
         panel.look.three_d = three_d;
         panel.selected = vec!["disc".to_owned()];
         panel.split = 0.62;
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
         h.run_steps(3);
         let t0 = std::time::Instant::now();
         let ready = |p: &super::TerrainPanel| p.previews_idle() && if p.look.three_d { p.viewer3d.as_ref().is_some_and(|v| v.sharp) } else { p.viewer.as_ref().is_some_and(|v| v.1.sharp) };
@@ -4093,7 +4093,7 @@ fn a_size_slider_fits_the_terrain() {
         let mut panel = super::TerrainPanel::with_graph(engine.clone(), graph(r));
         panel.selected = vec!["disc".to_owned()];
         panel.split = 0.62;
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
         h.run_steps(3);
         let t0 = std::time::Instant::now();
         while !h.state().panel.previews_idle() && t0.elapsed().as_secs() < 60 {
@@ -4165,7 +4165,7 @@ fn a_region_reaches_the_crest() {
                 panel.look.three_d = three_d;
                 panel.selected = vec!["region".to_owned()];
                 panel.split = 0.62;
-                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+                let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
                 h.run_steps(3);
                 let t0 = std::time::Instant::now();
                 let ready = |p: &super::TerrainPanel| p.previews_idle() && if p.look.three_d { p.viewer3d.as_ref().is_some_and(|v| v.sharp) } else { p.viewer.as_ref().is_some_and(|v| v.1.sharp) };

@@ -456,7 +456,7 @@ mod tests {
                 let mut window = TerrainWindow::new(&reg, t);
                 window.mode = mode;
                 (window.repeat, window.angles) = (true, [30.0, 0.0]);
-                let mut h = egui_kittest::Harness::builder().with_size(vec2(620.0, 640.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+                let mut h = egui_kittest::Harness::builder().with_size(vec2(620.0, 640.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                     move |ui, s: &mut S| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                         crate::theme::install(ui.ctx());
@@ -484,7 +484,7 @@ mod tests {
         for (t, def) in reg.terrains.iter().enumerate().filter(|(_, d)| matches!(d.strata.first().map(|s| s.mix), Some(Mix::Blobs { .. }))).take(3) {
             let window = TerrainWindow::new(&reg, t as u16);
             assert_eq!(window.mode, Mode::Blobs, "{}", def.name);
-            let mut h = egui_kittest::Harness::builder().with_size(vec2(620.0, 700.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(620.0, 700.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                 |ui, s: &mut S| {
                     ui.ctx().set_theme(egui::Theme::Dark);
                     crate::theme::install(ui.ctx());

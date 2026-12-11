@@ -58,7 +58,7 @@ fn snowfall_lays_drifts_seen_in_3d() {
         .with_size(vec2(1600.0, 1000.0))
         .with_pixels_per_point(ppp())
         .with_accessibility_check(false)
-        .wgpu()
+        .renderer(crate::test_gpu())
         .build_eframe(|cc| {
             theme::install(&cc.egui_ctx);
             let world = generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Mountains, ..GenParams::default() });

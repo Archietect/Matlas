@@ -180,7 +180,7 @@ fn the_word_shows_on_the_map() {
         if let Some(dir) = snapshot_dir() {
             for dark in [true, false] {
                 let (info, reg, note) = (info.clone(), reg.clone(), note.clone());
-                let mut p = egui_kittest::Harness::builder().with_size(egui::vec2(272.0, 620.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+                let mut p = egui_kittest::Harness::builder().with_size(egui::vec2(272.0, 620.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui(move |ui| {
                     crate::theme::install(ui.ctx());
                     ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                     let pal = crate::theme::Palette::of(ui);

@@ -536,7 +536,7 @@ mod tests {
             for dark in [true, false] {
                 let of_map = Palette { name: "Map".into(), terrains: BTreeMap::new(), stone: None, deepslate: None, colors: BTreeMap::new() };
                 let editor = PaletteEditor::new(Vec::new(), vec![own()], Some("Mine"), of_map);
-                let mut h = egui_kittest::Harness::builder().with_size(vec2(WIDTH + 40.0, 560.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+                let mut h = egui_kittest::Harness::builder().with_size(vec2(WIDTH + 40.0, 560.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                     move |ui, s: &mut (PaletteEditor, BlockLibrary)| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                         crate::theme::install(ui.ctx());

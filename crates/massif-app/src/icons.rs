@@ -528,7 +528,7 @@ mod tests {
             let mut h = egui_kittest::Harness::builder()
                 .with_size(egui::vec2(ALL.len() as f32 * 60.0 + 20.0, 150.0))
                 .with_pixels_per_point(2.0)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui(move |ui| {
                     crate::theme::install(ui.ctx());
                     ui.ctx().set_visuals(if dark { egui::Visuals::dark() } else { egui::Visuals::light() });
@@ -567,7 +567,7 @@ mod water_row {
             let mut h = egui_kittest::Harness::builder()
                 .with_size(egui::vec2(col_w, THEMES.len() as f32 * row_h))
                 .with_pixels_per_point(ppp)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui(move |ui| {
                     crate::theme::install(ui.ctx());
                     for (k, (dark, high, name)) in THEMES.iter().enumerate() {
@@ -611,7 +611,7 @@ mod sheet {
             let mut h = egui_kittest::Harness::builder()
                 .with_size(egui::vec2(col_w * 2.0, rows as f32 * row_h + 40.0))
                 .with_pixels_per_point(ppp)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui(move |ui| {
                     crate::theme::install(ui.ctx());
                     for (side, dark) in [(0.0, true), (1.0, false)] {

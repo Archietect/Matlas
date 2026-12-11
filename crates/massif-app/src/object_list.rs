@@ -686,7 +686,7 @@ mod tests {
                 .with_size(vec2(340.0, 1250.0))
                 .with_pixels_per_point(ppp)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, reg: &mut Registry| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });

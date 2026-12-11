@@ -51,7 +51,7 @@ fn real_biomes_drawn() {
     let only = std::env::var("MASSIF_REAL_ONLY").ok();
     for (key, name, area) in places.into_iter().filter(|p| only.as_deref().is_none_or(|o| o == p.0)) {
         for stage in ["plain", "biomes", "populated"] {
-            let mut h = Harness::builder().with_size(egui::vec2(1500.0, 950.0)).with_pixels_per_point(ppp()).with_accessibility_check(false).wgpu().build_eframe(|cc| {
+            let mut h = Harness::builder().with_size(egui::vec2(1500.0, 950.0)).with_pixels_per_point(ppp()).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(|cc| {
                 theme::install(&cc.egui_ctx);
                 let mut app = MassifApp::for_tests(massif_core::World::new(Default::default()));
                 app.settings.theme = ThemeChoice::Dark;

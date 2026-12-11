@@ -84,6 +84,18 @@ mod curve_draft;
 mod select;
 mod settings_backup;
 mod share;
+/// What the tests' harnesses draw with: one GPU device shared by them all,
+/// since a device made per test, many side by side, crashes the driver on
+/// Windows (D3D12 and Vulkan alike).
+#[cfg(test)]
+fn test_gpu() -> egui_kittest::wgpu::WgpuTestRenderer {
+    static GPU: std::sync::OnceLock<egui_wgpu::WgpuSetupExisting> = std::sync::OnceLock::new();
+    let gpu = GPU.get_or_init(|| {
+        let s = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
+        egui_wgpu::WgpuSetupExisting { instance: s.instance.clone(), adapter: s.adapter.clone(), device: s.device.clone(), queue: s.queue.clone() }
+    });
+    egui_kittest::wgpu::WgpuTestRenderer::from_setup(gpu.clone().into())
+}
 #[cfg(test)]
 mod memory_tests;
 #[cfg(test)]

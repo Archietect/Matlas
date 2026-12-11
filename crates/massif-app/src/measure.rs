@@ -1435,7 +1435,7 @@ mod tests {
         for (name, report) in [("line", line), ("area", area)] {
             for dark in [true, false] {
                 let (info, reg, report) = (info.clone(), doc.world.registry.clone(), report.clone());
-                let mut h = egui_kittest::Harness::builder().with_size(vec2(272.0, 900.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+                let mut h = egui_kittest::Harness::builder().with_size(vec2(272.0, 900.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui(move |ui| {
                     theme::install(ui.ctx());
                     ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                     let pal = Palette::of(ui);

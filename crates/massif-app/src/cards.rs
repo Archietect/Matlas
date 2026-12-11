@@ -1538,7 +1538,7 @@ mod tests {
         let brush = Brush::default();
         for (name, which) in [("card-cover", 0), ("card-river", 1), ("card-brush", 2), ("card-objects", 3), ("card-water", 4), ("card-flood", 5)] {
             let brush = brush.clone();
-            let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 420.0)).with_pixels_per_point(2.0).wgpu().build_ui(move |ui| {
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 420.0)).with_pixels_per_point(2.0).renderer(crate::test_gpu()).build_ui(move |ui| {
                 crate::theme::install(ui.ctx());
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     let card = match which {

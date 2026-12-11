@@ -214,7 +214,7 @@ mod tests {
                 .with_size(vec2(340.0, 380.0))
                 .with_pixels_per_point(ppp)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, reg: &mut Registry| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
@@ -283,7 +283,7 @@ mod tests {
         let after = placed(&w);
         for dark in [true, false] {
             let (before, after) = (before.clone(), after.clone());
-            let mut h = egui_kittest::Harness::builder().with_size(vec2(620.0, 340.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(620.0, 340.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui(move |ui| {
                 theme::install(ui.ctx());
                 ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                 let pal = Palette::of(ui);
@@ -340,7 +340,7 @@ mod tests {
             reg.add_object_layer(layer);
             let tools = crate::tools::ToolState { object_layer: 1, ..Default::default() };
             let state = S { tools, doc, blocks: crate::blocks::BlockLibrary::default() };
-            let mut h = egui_kittest::Harness::builder().with_size(vec2(340.0, 640.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(340.0, 640.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                 move |ui, s: &mut S| {
                     theme::install(ui.ctx());
                     ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });

@@ -1515,7 +1515,7 @@ mod tests {
             let gap = 16.0;
             let rows = specs.len().div_ceil(cols);
             let total = vec2(cols as f32 * (size.x + gap) + gap, rows as f32 * (size.y + gap) + gap);
-            let mut h = egui_kittest::Harness::builder().with_size(total).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+            let mut h = egui_kittest::Harness::builder().with_size(total).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                 move |ui, covers: &mut Covers| {
                     crate::theme::install(ui.ctx());
                     ui.ctx().set_visuals(egui::Visuals::dark());

@@ -1413,7 +1413,7 @@ mod tests {
     /// (here an offscreen image) gave an image to draw on.
     #[test]
     fn the_probe_follows_a_frame_to_its_image() {
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(64.0, 64.0)).wgpu().build_ui(|ui| {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(64.0, 64.0)).renderer(crate::test_gpu()).build_ui(|ui| {
             let corner = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1.0, 1.0));
             ui.painter().add(egui_wgpu::Callback::new_paint_callback(corner, Probe(1000)));
         });

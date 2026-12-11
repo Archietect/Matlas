@@ -5798,7 +5798,7 @@ mod tests {
         let mut tools = ToolState::default();
         tools.pattern.terrains = vec![("Grass".into(), 2.0), ("Mossy cobblestone".into(), 1.0), ("A name far too long for the panel".into(), 1.0), ("Sand".into(), 0.5)];
         let state = S { tools, doc: Document::new(world, None, 1), blocks: BlockLibrary::default() };
-        let mut h = egui_kittest::Harness::builder().with_size(vec2(230.0, 900.0)).with_accessibility_check(false).wgpu().build_ui_state(
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(230.0, 900.0)).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
             |ui, s: &mut S| {
                 crate::theme::install(ui.ctx());
                 egui::Frame::new().fill(crate::theme::Palette::of(ui).panel).inner_margin(8).show(ui, |ui| pattern_settings(ui, &mut s.tools, &mut s.doc, &mut s.blocks));
@@ -5855,7 +5855,7 @@ mod tests {
         assert!(h.query_by_role(egui::accesskit::Role::TextInput).is_none(), "the menu closed");
         if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
             for dark in [true, false] {
-                let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 200.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+                let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 200.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                     move |ui, ps: &mut crate::tools::PatternSettings| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                         crate::theme::install(ui.ctx());
@@ -5937,7 +5937,7 @@ mod tests {
         h.run_steps(2);
         if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
             let s = h.state_mut();
-            let mut r = egui_kittest::Harness::builder().with_size(vec2(320.0, 700.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(draw, S { tools: ToolState { terrain: last, ..ToolState::default() }, reg: s.reg.clone(), blocks: BlockLibrary::default() });
+            let mut r = egui_kittest::Harness::builder().with_size(vec2(320.0, 700.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(draw, S { tools: ToolState { terrain: last, ..ToolState::default() }, reg: s.reg.clone(), blocks: BlockLibrary::default() });
             r.run_steps(2);
             r.get_by_label("Grass").click_secondary();
             r.run_steps(3);
@@ -6039,7 +6039,7 @@ mod tests {
                 let mut reg = Registry::vanilla();
                 reg.move_terrain(sand as u16, "Beaches");
                 reg.hide_terrain(grass as u16, true);
-                let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 900.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(
+                let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 900.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                     move |ui, s: &mut S| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
                         crate::theme::install(ui.ctx());
@@ -6135,7 +6135,7 @@ mod tests {
         if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
             h.state_mut().search.clear();
             let s = h.state_mut();
-            let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 1500.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_ui_state(draw, S { tools: ToolState { terrain: 1, ..ToolState::default() }, reg: s.reg.clone(), blocks: std::mem::take(&mut s.blocks), search: String::new() });
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 1500.0)).with_pixels_per_point(2.0).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(draw, S { tools: ToolState { terrain: 1, ..ToolState::default() }, reg: s.reg.clone(), blocks: std::mem::take(&mut s.blocks), search: String::new() });
             h.run_steps(2);
             h.get_by_label("Conquest Reforged · Soil, sand and snow").click();
             h.run_steps(3);
@@ -6227,7 +6227,7 @@ mod tests {
                     });
                 });
             };
-            let mut h = if dir.is_some() { builder.wgpu().build_ui_state(ui_fn, blocks) } else { builder.build_ui_state(ui_fn, blocks) };
+            let mut h = if dir.is_some() { builder.renderer(crate::test_gpu()).build_ui_state(ui_fn, blocks) } else { builder.build_ui_state(ui_fn, blocks) };
             h.run_steps(3);
             let save = |h: &mut egui_kittest::Harness<'_, BlockLibrary>, name: &str| {
                 if let Some(dir) = &dir {
@@ -6302,7 +6302,7 @@ mod tests {
                 .with_size(vec2(340.0, 1180.0))
                 .with_pixels_per_point(2.0)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, s: &mut Noise| {
                         theme::install(ui.ctx());
@@ -6359,7 +6359,7 @@ mod tests {
                 .with_size(vec2(340.0, 760.0))
                 .with_pixels_per_point(2.0)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, s: &mut Noise| {
                         theme::install(ui.ctx());
@@ -6434,7 +6434,7 @@ mod tests {
                 .with_size(vec2(width, 640.0))
                 .with_pixels_per_point(2.0)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, s: &mut Noise| {
                         theme::install(ui.ctx());

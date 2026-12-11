@@ -842,7 +842,7 @@ mod tests {
                 .with_size(vec2(340.0, 900.0))
                 .with_pixels_per_point(ppp)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, s: &mut Panel| {
                         ui.ctx().set_theme(theme);
@@ -877,7 +877,7 @@ mod tests {
                     .with_size(vec2(620.0, 640.0))
                     .with_pixels_per_point(ppp)
                     .with_accessibility_check(false)
-                    .wgpu()
+                    .renderer(crate::test_gpu())
                     .build_ui_state(
                         move |ui, s: &mut State| {
                             ui.ctx().set_theme(theme);

@@ -31,7 +31,7 @@ fn a_map_wider_than_the_old_limit_goes_through_the_app() {
     let mut h = egui_kittest::Harness::builder()
         .with_size(egui::vec2(1200.0, 800.0))
         .with_accessibility_check(false)
-        .wgpu()
+        .renderer(crate::test_gpu())
         .build_eframe(move |cc| {
             crate::theme::install(&cc.egui_ctx);
             MassifApp::for_tests(world)

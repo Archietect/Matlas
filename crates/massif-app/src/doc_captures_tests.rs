@@ -22,7 +22,7 @@ fn out_dir() -> PathBuf {
 /// The app over `world`, in the dark theme, still, in a window of `size`
 /// points, the game's blocks read where the game is installed.
 fn harness(world: World, size: Vec2) -> Harness<'static, MassifApp> {
-    let mut h = Harness::builder().with_size(size).with_pixels_per_point(ppp()).with_accessibility_check(false).wgpu().build_eframe(move |cc| {
+    let mut h = Harness::builder().with_size(size).with_pixels_per_point(ppp()).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |cc| {
         theme::install(&cc.egui_ctx);
         let mut app = MassifApp::for_tests(world);
         app.settings.theme = ThemeChoice::Dark;

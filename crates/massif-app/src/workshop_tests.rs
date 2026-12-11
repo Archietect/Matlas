@@ -18,7 +18,7 @@ fn harness() -> H {
         .with_pixels_per_point(std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0))
         .with_step_dt(1.0 / 60.0)
         .with_accessibility_check(false)
-        .wgpu()
+        .renderer(crate::test_gpu())
         .build_eframe(move |cc| {
             theme::install(&cc.egui_ctx);
             MassifApp::for_tests(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 2, tiles_z: 2, ..Default::default() }))
@@ -374,7 +374,7 @@ fn harness_sized(size: egui::Vec2) -> H {
         .with_pixels_per_point(std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0))
         .with_step_dt(1.0 / 60.0)
         .with_accessibility_check(false)
-        .wgpu()
+        .renderer(crate::test_gpu())
         .build_eframe(move |cc| {
             theme::install(&cc.egui_ctx);
             let mut app = MassifApp::for_tests(massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, ..Default::default() }));

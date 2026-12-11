@@ -1176,7 +1176,7 @@ mod tests {
             let mut state = (ToolState::default(), flat());
             state.0.select(crate::tools::Tool::Gradient);
             state.1.world.meta.gradients.push(Gradient::new("Dark pit", &[("Blackstone", 4.0), ("Andesite", 3.0), ("Stone", 3.0), ("Grass", 4.0)], &[Transition::hard(), Transition::noise(3.0, 0.6, 3.0), Transition::blobs(5.0, 0.7, 4.0)]));
-            let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 640.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui_state(
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 640.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
                 move |ui, s: &mut (ToolState, Document)| {
                     if ui.ctx().cumulative_pass_nr() == 0 {
                         crate::theme::install(ui.ctx());
@@ -1192,7 +1192,7 @@ mod tests {
             h.run_steps(4);
             h.render().unwrap().save(dir.join(format!("gradient-settings-{suffix}.png"))).unwrap();
             let blocks: Vec<&crate::help::Block> = topic.blocks[start..end].iter().collect();
-            let mut h = egui_kittest::Harness::builder().with_size(vec2(560.0, 560.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(560.0, 560.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui(move |ui| {
                 if ui.ctx().cumulative_pass_nr() == 0 {
                     crate::theme::install(ui.ctx());
                 }

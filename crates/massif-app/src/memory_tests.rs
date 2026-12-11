@@ -66,7 +66,7 @@ fn a_huge_map_within_its_memory() {
     let mut h = egui_kittest::Harness::builder()
         .with_size(egui::vec2(1600.0, 1000.0))
         .with_accessibility_check(false)
-        .wgpu()
+        .renderer(crate::test_gpu())
         .build_eframe(move |cc| {
             crate::theme::install(&cc.egui_ctx);
             MassifApp::for_tests(world)

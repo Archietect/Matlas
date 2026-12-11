@@ -1693,7 +1693,7 @@ mod tests {
         let snapshots = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from);
         let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
         let builder = egui_kittest::Harness::builder().with_size(vec2(320.0, 1500.0)).with_pixels_per_point(ppp);
-        let mut h = if snapshots.is_some() { builder.with_accessibility_check(false).wgpu().build_ui_state(draw, s) } else { builder.build_ui_state(draw, s) };
+        let mut h = if snapshots.is_some() { builder.with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(draw, s) } else { builder.build_ui_state(draw, s) };
         h.run_steps(2);
         if let Some(dir) = &snapshots {
             h.render().unwrap().save(dir.join(format!("annotation-palettes-{ppp}x.png"))).unwrap();
@@ -1894,7 +1894,7 @@ mod tests {
         let snapshots = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from);
         let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
         let builder = egui_kittest::Harness::builder().with_size(vec2(320.0, 1400.0)).with_pixels_per_point(ppp);
-        let mut h = if snapshots.is_some() { builder.with_accessibility_check(false).wgpu().build_ui_state(draw, s) } else { builder.build_ui_state(draw, s) };
+        let mut h = if snapshots.is_some() { builder.with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(draw, s) } else { builder.build_ui_state(draw, s) };
         h.run_steps(2);
         let shown = |h: &egui_kittest::Harness<'_, State>| -> Vec<String> {
             // The rows above the first section's title: the palette's.
@@ -2194,7 +2194,7 @@ mod tests {
                 .with_size(vec2(320.0, 900.0))
                 .with_pixels_per_point(ppp)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, s: &mut State| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
@@ -2240,7 +2240,7 @@ mod tests {
                 .with_size(vec2(320.0, 360.0))
                 .with_pixels_per_point(ppp)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, s: &mut State| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
@@ -2285,7 +2285,7 @@ mod tests {
                 .with_size(vec2(320.0, 520.0))
                 .with_pixels_per_point(ppp)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, s: &mut State| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
@@ -2335,7 +2335,7 @@ mod tests {
             .with_size(vec2(640.0, 1100.0))
             .with_pixels_per_point(2.0)
             .with_accessibility_check(false)
-            .wgpu()
+            .renderer(crate::test_gpu())
             .build_ui_state(
                 |ui, s: &mut State| {
                     ui.ctx().set_theme(egui::Theme::Dark);
@@ -2390,7 +2390,7 @@ mod tests {
                 .with_size(vec2(320.0, 1400.0))
                 .with_pixels_per_point(ppp)
                 .with_accessibility_check(false)
-                .wgpu()
+                .renderer(crate::test_gpu())
                 .build_ui_state(
                     move |ui, s: &mut State| {
                         ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });

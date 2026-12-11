@@ -15,7 +15,7 @@ fn ppp() -> f32 {
 
 fn harness(size: egui::Vec2, compact: bool) -> Harness<'static, MassifApp> {
     let world = generate(&GenParams { tiles_x: 3, tiles_z: 3, landform: Landform::Hills, ..GenParams::default() });
-    let mut h = Harness::builder().with_size(size).with_pixels_per_point(ppp()).with_accessibility_check(false).wgpu().build_eframe(move |cc| {
+    let mut h = Harness::builder().with_size(size).with_pixels_per_point(ppp()).with_accessibility_check(false).renderer(crate::test_gpu()).build_eframe(move |cc| {
         theme::install(&cc.egui_ctx);
         let mut app = MassifApp::for_tests(world);
         // MASSIF_AUDIT_LIGHT=1: in the light theme.

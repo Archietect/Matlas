@@ -20,7 +20,7 @@ fn harness(world: World) -> H {
         .with_pixels_per_point(1.0)
         .with_step_dt(1.0 / 60.0)
         .with_accessibility_check(false)
-        .wgpu()
+        .renderer(crate::test_gpu())
         .build_eframe(move |cc| {
             theme::install(&cc.egui_ctx);
             MassifApp::for_tests(world)

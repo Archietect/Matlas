@@ -1764,7 +1764,7 @@ mod backdrop_tests {
             .with_pixels_per_point(std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0))
             .with_accessibility_check(false)
             .with_max_steps(32)
-            .wgpu()
+            .renderer(crate::test_gpu())
             .build_ui_state(move |ui, (made, shown, home): &mut (bool, bool, Home)| {
                 // The app's fonts first, as the app has them when it starts.
                 if !*shown {
