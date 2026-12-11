@@ -43,6 +43,7 @@ fn candidates() -> Vec<(&'static str, String)> {
         ("Eroded noise", one(r#""h": { "type": "noise.eroded", "params": { "height": 1000, "scale": 6000 } }"#)),
         ("Alpine + erosion", one(r#""m": { "type": "mountain.alpine", "params": { "height": 1000, "peak_spacing": 3000, "coverage": 1, "detail": 600 } }, "h": { "type": "erosion.stream", "inputs": { "height": "m.height" } }"#)),
         ("Mountain + Erosion", one(r#""m": { "type": "mountain.single", "params": { "scale": 15000, "height": 1000, "style": "alpine", "bulk": "high" } }, "h": { "type": "erosion.stream@2", "inputs": { "height": "m.height" } }"#)),
+        ("Alpine + Erosion 4", one(r#""m": { "type": "mountain.alpine", "params": { "height": 1000, "peak_spacing": 3000, "coverage": 1, "detail": 600 } }, "h": { "type": "erosion.stream@4", "inputs": { "height": "m.height" } }"#)),
         ("Alpine + Erosion 3", one(r#""m": { "type": "mountain.alpine", "params": { "height": 1000, "peak_spacing": 3000, "coverage": 1, "detail": 600 } }, "h": { "type": "erosion.stream@3", "inputs": { "height": "m.height" } }"#)),
         ("Alpine + Erosion 2", one(r#""m": { "type": "mountain.alpine", "params": { "height": 1000, "peak_spacing": 3000, "coverage": 1, "detail": 600 } }, "h": { "type": "erosion.stream@2", "inputs": { "height": "m.height" } }"#)),
         ("Noise + Erosion 2", one(r#""m": { "type": "noise.fbm", "params": { "scale": 6000, "height": 1000 } }, "h": { "type": "erosion.stream@2", "inputs": { "height": "m.height" } }"#)),

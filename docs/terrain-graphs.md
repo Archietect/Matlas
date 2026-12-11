@@ -164,6 +164,19 @@ eight directions; the warps of every level add up into bends at every
 scale. It costs about a fifth more (0.69 s instead of 0.47 s on a
 2048² relief). Graphs made before keep version 2 (`Erosion@2`).
 
+Erosion's version 4 leaves ridges and summits sharp. In version 3 the
+slopes crept over about half the Erosion scale, and with its default 64
+blocks that wore every summit into a dome: on a mountain range the whole
+relief came out smoother than the shape it was given. Version 4 creeps
+over less than a fifth of what version 3 did, so creep only rounds what
+is well under the smallest valleys, and its defaults cut valleys up every
+slope: Duration 3, Downcutting 0.6, Erosion scale 16 blocks. The levels
+finer than the simulated ones, which only enlarge the change, are let
+slide to the talus angle, so no needle of uncut ground is left standing
+beside a valley. It takes the same time (7.3 s instead of 6.9 s for a
+4096² view of a 2048-block range). Graphs made before keep version 3
+(`Erosion@3`).
+
 ### Fine erosion: Micro erosion, Rock slide, Glacial valleys
 
 Three nodes of the Simulate family finish a relief Erosion has shaped,

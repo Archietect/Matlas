@@ -67,6 +67,10 @@ pub(super) struct P {
     /// Whether what settles under the base level stops at it (version 3):
     /// without, a river's whole load could pile on one sample of the sea.
     pub cap: bool,
+    /// Whether the levels finer than the simulated ones are let slide to
+    /// the talus angle once enlarged (version 4): the coarse change brought
+    /// there can leave a needle standing in a valley cut deep beside it.
+    pub settle_fine: bool,
 }
 
 impl P {
@@ -89,7 +93,20 @@ impl P {
             base: ctx.params.f("base").max(ctx.space.sea_level),
             warp: 0.0,
             cap: false,
+            settle_fine: false,
         }
+    }
+
+    /// Version 4: creep rounds only what is well under the erosion scale,
+    /// so ridges and summits stay sharp where version 3 wore them into
+    /// domes; the rivers cut, carry and lay as in version 3, its levels
+    /// warped, nothing laid above the base level, and the finest levels
+    /// let slide to the talus angle.
+    pub fn of4(ctx: &Ctx) -> Self {
+        let p = Self::of(ctx);
+        let down = ctx.params.f("downcutting").clamp(0.0, 1.0);
+        let soft = ctx.params.f("softness").clamp(0.0, 1.0);
+        Self { creep: (0.15 * p.width * (1.0 - down) * (0.5 + soft)).powi(2), warp: WARP, cap: true, settle_fine: true, ..p }
     }
 }
 
@@ -408,9 +425,27 @@ fn run_levels(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, rain:
         (worn, laid) = (up(&worn, None), up(&laid, None));
         // A coarse sample drains four fine ones.
         last = (up(&last.0, None).into_iter().map(|a| 4.0 * a).collect(), up(&last.1, None));
+        if p.settle_fine {
+            let sp = sp0 * (1u32 << l) as f32;
+            settle(&mut h, n, [p.talus * sp, p.talus * sp * DIST[0]], hards[l].as_deref());
+        }
     }
     Some(Run { h, area: last.0, qs: last.1, worn, laid })
 }
+
+/// A few passes of loose rock sliding over `h` (`n` a side) where it stands
+/// steeper than `drop` (straight and diagonal), so that nothing the
+/// enlarged change left stands as a needle.
+fn settle(h: &mut [f32], n: usize, drop: [f32; 2], hard: Option<&[f32]>) {
+    let (mut next, mut shed, mut total) = (vec![0.0; n * n], vec![0.0; n * n], vec![0.0; n * n]);
+    for _ in 0..SETTLE_PASSES {
+        thermal_pass(h, &mut next, &mut shed, &mut total, n, drop, 1.0, hard, &Strata::default());
+        h.copy_from_slice(&next);
+    }
+}
+
+/// Passes of [`settle`] on each level finer than the simulated ones.
+const SETTLE_PASSES: usize = 6;
 
 /// The node's outputs: height, flow, wear, deposition, sediment.
 fn outputs(r: Run, n: usize) -> Vec<Vec<f32>> {
@@ -433,13 +468,27 @@ pub(super) fn erosion3_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn
     erode(ctx, inputs, cancel, P { warp: WARP, cap: true, ..P::of(ctx) })
 }
 
+/// Version 4: the same as version 3, with less creep and the finest levels
+/// let slide ([`P::of4`]).
+pub(super) fn erosion4_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    erode(ctx, inputs, cancel, P::of4(ctx))
+}
+
+/// Version 4 refined over a window, as [`erosion3_refine`].
+pub(super) fn erosion4_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], coarse_lod: i8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    refine(ctx, inputs, coarse, coarse_lod, cancel, P::of4(ctx))
+}
+
 /// Version 3 at a level finer than the simulations', over a window: the
 /// whole run's result brought there (`coarse`) eroded further on the
 /// levels finer than the simulations', each step as long as the whole
 /// run's, so that valleys narrower than its samples are cut. The masks
 /// stay the whole run's, the same across windows.
 pub(super) fn erosion3_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], coarse_lod: i8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
-    let p = P { warp: WARP, cap: true, ..P::of(ctx) };
+    refine(ctx, inputs, coarse, coarse_lod, cancel, P { warp: WARP, cap: true, ..P::of(ctx) })
+}
+
+fn refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], coarse_lod: i8, cancel: &(dyn Fn() -> bool + Sync), p: P) -> Option<Vec<Vec<f32>>> {
     let n = ctx.rect.w as usize;
     let plane = |i: usize| inputs.get(i).copied().flatten().map(|g| g.plane(0));
     let finer = coarse_lod.saturating_sub(ctx.lod) as usize;

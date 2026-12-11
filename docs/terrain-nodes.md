@@ -1465,7 +1465,7 @@ Outputs:
 
 ## Simulate
 
-### Erosion — `erosion.stream@3`
+### Erosion — `erosion.stream@4`
 
 Rivers cut valleys that branch up into every slope, leaving sharp ridges between them; the slopes creep and slide, and what the water carries settles on valley floors and in fans at their feet. The erosion that makes mountains look like mountains, worked out coarse to fine over the whole terrain, the large valleys winding as rivers do: water gathers into rivers that cut their beds by stream power (the more water and the steeper, the deeper), carry what they cut and lay it down where they slow, while the slopes between them creep and slide back to the talus angle. Use it after shapes and noise: Duration is how long the land has eroded, Downcutting how much the rivers cut down rather than wear the land broad, Erosion scale the size of the smallest valleys, Sediment removal how much of what is cut leaves the terrain rather than filling the valleys, Rock softness how easily the rock gives. Hardness keeps some rock standing; Rainfall gives more water where it falls. The Flow, Wear and Deposition masks colour rivers, gullies and alluvium.
 
@@ -1487,9 +1487,9 @@ Outputs:
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `duration` | number | 1 | 0 to 20 | How long the land has eroded: longer, valleys cut deeper and reaching further up into the land. Usually 0 to 4. |
-| `downcutting` | number | 0.35 | 0 to 1 | How much the large rivers cut down rather than the slopes wear back: high, deep narrow valleys and sharp ridges; low, broad valleys and rounded hills. |
-| `scale` | number | 64 | 4 to 4096 blocks | How wide the smallest valleys and rivers are: under it the ground only creeps and slides. Wider also works coarser, and quicker. In blocks. Usually 8 to 512. |
+| `duration` | number | 3 | 0 to 20 | How long the land has eroded: longer, valleys cut deeper and reaching further up into the land. Usually 0 to 8. |
+| `downcutting` | number | 0.6 | 0 to 1 | How much the large rivers cut down rather than the slopes wear back: high, deep narrow valleys and sharp ridges; low, broad valleys and rounded hills. |
+| `scale` | number | 16 | 4 to 4096 blocks | How wide the smallest valleys and rivers are: under it the ground only creeps and slides. Wider also works coarser, and quicker. In blocks. Usually 4 to 512. |
 | `removal` | number | 0.2 | 0 to 1 | How much of what the rivers cut leaves the terrain: 0 fills the valley floors and spreads fans; 1 carries it all out. |
 | `softness` | number | 0.5 | 0 to 1 | How easily the rock gives to the water and creeps. |
 | `base` | number | -64 | -64 to 512 blocks | The height under which the water has left: nothing is cut below it (the sea, when higher). In blocks. |
@@ -1503,7 +1503,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "stream" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "stream": { "type": "erosion.stream@3", "inputs": { "height": "relief" } }
+    "stream": { "type": "erosion.stream@4", "inputs": { "height": "relief" } }
   }
 }
 ```
