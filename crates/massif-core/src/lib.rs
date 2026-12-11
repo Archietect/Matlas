@@ -24,6 +24,7 @@ pub mod animation;
 pub mod annotations;
 pub mod atomic;
 pub mod auto;
+pub mod blockset;
 pub mod brush;
 pub mod caves;
 pub mod coast;

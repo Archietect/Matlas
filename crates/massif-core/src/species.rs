@@ -142,7 +142,7 @@ pub fn rescale(p: &TreeParams, scale: TreeScale) -> TreeParams {
         return p.clone();
     }
     if let Some(preset) = TreePreset::of(p) {
-        return TreeParams { wood: p.wood.clone(), leaves: p.leaves.clone(), survival: p.survival, seed: p.seed, ..preset.params_at(scale) };
+        return TreeParams { wood: p.wood.clone(), leaves: p.leaves.clone(), survival: p.survival, block_set: p.block_set.clone(), seed: p.seed, ..preset.params_at(scale) };
     }
     let (game, grand) = (TreePreset::Oak.params_at(TreeScale::Game), TreePreset::Oak.params_at(TreeScale::Grand));
     let f = if scale == TreeScale::Game { game.height / grand.height } else { grand.height / game.height };

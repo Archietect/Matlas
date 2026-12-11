@@ -9,6 +9,7 @@
 //! tree of the game has. The result is an [`ObjectDef`], as the tree pack's
 //! trees are, so object layers, tree sizes and canopies take it as it is.
 
+use crate::blockset::{BlockSet, Cell, Role, SIDES};
 use crate::objects::ObjectDef;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
@@ -96,7 +97,29 @@ pub struct TreeParams {
     /// Settings saved before the choice existed were all grand.
     #[serde(default = "grand")]
     pub scale: TreeScale,
+    /// The blocks its parts are laid in, when not the game's: a mod's set
+    /// (see [`crate::blockset`]), kept whole so that the species grows the
+    /// same anywhere. `None`: the game's, Survival or Detailed as
+    /// `survival` says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block_set: Option<Box<BlockSet>>,
     pub seed: u64,
+}
+
+impl TreeParams {
+    /// The block set its trees are laid in.
+    pub fn blocks(&self) -> &BlockSet {
+        match &self.block_set {
+            Some(b) => b,
+            None => BlockSet::vanilla(self.survival),
+        }
+    }
+
+    /// Whether its wood thins below a block (twigs, the flare at the foot,
+    /// a palm's bulb): its block set has blocks for it.
+    pub fn fine(&self) -> bool {
+        self.blocks().fine
+    }
 }
 
 fn grand() -> TreeScale {
@@ -176,7 +199,7 @@ impl TreePreset {
     pub fn of(p: &TreeParams) -> Option<TreePreset> {
         TreePreset::ALL.into_iter().find(|t| {
             let q = t.params_at(p.scale);
-            TreeParams { wood: p.wood.clone(), leaves: p.leaves.clone(), survival: p.survival, seed: p.seed, ..q } == *p
+            TreeParams { wood: p.wood.clone(), leaves: p.leaves.clone(), survival: p.survival, block_set: p.block_set.clone(), seed: p.seed, ..q } == *p
         })
     }
 
@@ -205,6 +228,7 @@ impl TreePreset {
             // down as the game's.
             survival: true,
             scale,
+            block_set: None,
             seed: 1,
         };
         if scale == TreeScale::Game {
@@ -342,6 +366,8 @@ struct Skeleton {
 
 struct Grower<'a> {
     p: &'a TreeParams,
+    /// Whether the wood thins below a block ([`TreeParams::fine`]).
+    fine: bool,
     rng: Rng,
     sk: Skeleton,
     height: f32,
@@ -357,7 +383,7 @@ impl Grower<'_> {
         }
         let steps = length.ceil().max(1.0) as usize;
         let step = length / steps as f32;
-        let tip = if p.survival { 0.5 } else { 0.25 };
+        let tip = if self.fine { 0.25 } else { 0.5 };
         let (mut pos, mut d) = (start, dir);
         let mut path = Vec::with_capacity(steps + 1);
         path.push((pos, radius));
@@ -585,8 +611,13 @@ impl Grower<'_> {
 enum B {
     /// A log along an axis: 0 x, 1 y, 2 up.
     Log(u8),
-    /// Wood with bark on every face: branches and roots.
+    /// Wood with bark on every face: the thick of a limb, a leaning
+    /// trunk.
     Bark,
+    /// A branch a block wide.
+    Branch,
+    /// A root.
+    Root,
     /// A wall, between logs and fences as branches thin.
     Wall,
     Fence,
@@ -606,14 +637,38 @@ enum B {
 
 impl B {
     fn wood(self) -> bool {
-        matches!(self, B::Log(_) | B::Bark | B::Wall | B::Fence)
+        matches!(self, B::Log(_) | B::Bark | B::Branch | B::Root | B::Wall | B::Fence)
+    }
+
+    /// Wood a block thick or more.
+    fn solid(self) -> bool {
+        matches!(self, B::Log(_) | B::Bark | B::Branch | B::Root)
+    }
+
+    /// Its role.
+    fn role(self) -> Role {
+        match self {
+            B::Log(_) => Role::Trunk,
+            B::Bark => Role::Bark,
+            B::Branch => Role::Branch,
+            B::Root => Role::Root,
+            B::Wall => Role::BranchThin,
+            B::Fence => Role::Twig,
+            B::Leaves => Role::Leaves,
+            B::Stair(..) => Role::Flare,
+            B::Slab => Role::FlareSlab,
+            B::Ground(true) => Role::Ground,
+            B::Ground(false) => Role::GroundLight,
+            B::Vine(_) => Role::Vine,
+            B::Litter(0, ..) => Role::Litter,
+            B::Litter(..) => Role::Petals,
+        }
     }
 }
 
 /// How deep a tree's roots and root ground go under its foot.
 const DEPTH: i32 = 3;
 
-const SIDES: [(i32, i32, i32); 6] = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
 
 struct Voxels {
     m: HashMap<(i32, i32, i32), B>,
@@ -630,7 +685,7 @@ impl Voxels {
             return;
         }
         let rank = |b: B| match b {
-            B::Log(_) | B::Bark => 3,
+            B::Log(_) | B::Bark | B::Branch | B::Root => 3,
             B::Wall => 2,
             B::Fence => 1,
             _ => 0,
@@ -689,7 +744,8 @@ fn axis(d: V) -> u8 {
 pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
     let mut rng = Rng(p.seed.wrapping_mul(0x2545_F491_4F6C_DD1D) ^ 0x5EED);
     let height = (p.height * (0.88 + rng.f() * 0.24)).max(4.0);
-    let sk = Grower { p, rng, sk: Skeleton::default(), height }.grow();
+    let fine = p.fine();
+    let sk = Grower { p, fine, rng, sk: Skeleton::default(), height }.grow();
     let mut v = Voxels { m: HashMap::new() };
 
     // Wood: thick parts filled round, thin ones as a line. The trunk is
@@ -703,13 +759,14 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
         // (A trunk's piece that leans more than it stands, as a palm's or an
         // acacia's, is bark too: its log ends would show.)
         let solid = if k < trunk_n && ax == 2 { B::Log(ax) } else { B::Bark };
-        // Then walls, then fences as the wood thins.
+        // Then thinner branches and twigs as the wood thins (the game's
+        // Survival lays them a block thick all the same).
         let mean = (s.ra + s.rb) * 0.5;
         let line_block = match mean {
-            _ if p.survival || k < trunk_n => solid,
+            _ if k < trunk_n || r >= 0.7 => solid,
             m if m < 0.3 => B::Fence,
             m if m < 0.42 => B::Wall,
-            _ => solid,
+            _ => B::Branch,
         };
         v.line(s.a, s.b, line_block);
         if r >= 0.7 {
@@ -755,7 +812,7 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
                 let past = ((x as f32 + 0.5 - c0[0]).hypot(y as f32 + 0.5 - c0[1]) - rb).max(0.0);
                 let top = (rise * (1.0 - past / reach)).round() as i32 - 1;
                 for z in -2..=top.max(-1) {
-                    v.put(x, y, z, B::Bark);
+                    v.put(x, y, z, B::Root);
                 }
             }
         }
@@ -931,17 +988,17 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
     }
 
     // The flare smoothed: stairs on its steps, slabs on its root tips.
-    if !p.survival && p.flare > 0.0 {
+    if fine && p.flare > 0.0 {
         let flare_top = (2.0 + p.trunk * 1.2).ceil() as i32;
         let mut stairs = Vec::new();
         let mut slabs = Vec::new();
         for (&(x, y, z), &b) in &v.m {
-            if !matches!(b, B::Log(_) | B::Bark) || z < 0 || z > flare_top || v.get(x, y, z + 1).is_some() {
+            if !b.solid() || z < 0 || z > flare_top || v.get(x, y, z + 1).is_some() {
                 continue;
             }
             let (cx, cy) = (x as f32 + 0.5 - p.trunk * 0.25, y as f32 + 0.5 - p.trunk * 0.25);
             let (dx, dy) = if cx.abs() >= cy.abs() { (-(cx.signum() as i8), 0) } else { (0, -(cy.signum() as i8)) };
-            if matches!(v.get(x + dx as i32, y + dy as i32, z + 1), Some(B::Log(_) | B::Bark)) {
+            if v.get(x + dx as i32, y + dy as i32, z + 1).is_some_and(B::solid) {
                 stairs.push(((x, y, z + 1), B::Stair(dx, dy)));
             } else if z == 0 && SIDES[..4].iter().filter(|s| v.get(x + s.0, y + s.1, z).is_some_and(B::wood)).count() == 1 {
                 slabs.push((x, y, z));
@@ -1005,7 +1062,7 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
     let r0 = (p.trunk * 0.5).max(0.5);
     let centre = if (p.trunk.round() as i32).max(1) % 2 == 0 { 0.0 } else { 0.5 };
     if p.crown == Crown::Palm {
-        if !p.survival {
+        if fine {
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                 if v.get(dx, dy, 0).is_none() {
                     v.m.insert((dx, dy, 0), B::Stair(-dx as i8, -dy as i8));
@@ -1108,17 +1165,6 @@ fn litter(p: &TreeParams) -> Option<u8> {
     }
 }
 
-/// Leaves mixed into a tree's own, here and there, as hand-built trees
-/// have: their game name, or none.
-fn leaf_mix(leaves: &str) -> Option<&'static str> {
-    match leaves {
-        "oak" => Some("dark_oak"),
-        "dark_oak" => Some("oak"),
-        "azalea" => Some("flowering_azalea"),
-        _ => None,
-    }
-}
-
 /// How far leaves may be from wood, counted through leaves: a little past
 /// the game's reach, so that the reach does not cut a crown flat (the
 /// leaves are persistent, and the farthest say 7), and further for a
@@ -1127,59 +1173,28 @@ pub fn reach(crown: Crown) -> u8 {
     if crown == Crown::Palm { 12 } else { 8 }
 }
 
-/// The block state of each block, and the object they make.
+/// The block state of each block, as the tree's block set says its role
+/// is laid, and the object they make.
 fn build(v: &Voxels, dist: &HashMap<(i32, i32, i32), u8>, p: &TreeParams, name: &str) -> ObjectDef {
-    let wood = if p.wood.is_empty() { "oak" } else { p.wood.as_str() };
-    let stem = matches!(wood, "crimson" | "warped");
-    let log = if stem { format!("minecraft:{wood}_stem") } else { format!("minecraft:{wood}_log") };
-    let bark = if stem { format!("minecraft:{wood}_hyphae[axis=y]") } else { format!("minecraft:{wood}_wood[axis=y]") };
-    let leaves = match p.leaves.as_str() {
-        "" => "minecraft:oak_leaves".to_owned(),
-        l if l.contains(':') => l.to_owned(),
-        l => format!("minecraft:{l}_leaves"),
-    };
-    let mix = leaf_mix(p.leaves.as_str()).map(|l| format!("minecraft:{l}_leaves"));
-    let trim = trim(wood);
-    // Massif's directions: x east, y south.
-    let facing = |dx: i8, dy: i8| match (dx, dy) {
-        (1, _) => "east",
-        (-1, _) => "west",
-        (_, 1) => "south",
-        _ => "north",
-    };
+    let set = p.blocks().resolve(&p.wood, &p.leaves);
     let state = |k: (i32, i32, i32), b: B| -> String {
-        match b {
-            B::Log(a) => format!("{log}[axis={}]", ["x", "z", "y"][a as usize]),
-            B::Bark => bark.clone(),
-            B::Leaves => {
-                // Patches of the other leaves, a fifth of the crown or so.
-                let (x, y, z) = k;
-                let other = mix.as_ref().filter(|_| vnoise(x as f32 * 0.4, y as f32 * 0.4, z as f32 * 0.4, p.seed ^ 0x313) > 0.62);
-                format!("{}[distance={},persistent=true,waterlogged=false]", other.unwrap_or(&leaves), dist.get(&k).copied().unwrap_or(1).clamp(1, 7))
-            }
-            B::Vine(face) => {
-                let on = |f: u8| face == f;
-                format!("minecraft:vine[east={},north={},south={},up=false,west={}]", on(0), on(3), on(2), on(1))
-            }
-            B::Litter(kind, n, f) => {
-                let facing = ["north", "east", "south", "west"][f as usize % 4];
-                if kind == 1 { format!("minecraft:pink_petals[facing={facing},flower_amount={n}]") } else { format!("minecraft:leaf_litter[facing={facing},segment_amount={n}]") }
-            }
-            B::Fence => {
-                let (x, y, z) = k;
-                let joins = |dx: i32, dy: i32| v.get(x + dx, y + dy, z).is_some_and(|b| !matches!(b, B::Stair(..) | B::Slab | B::Wall | B::Vine(_) | B::Litter(..)));
-                format!("minecraft:{trim}_fence[east={},north={},south={},waterlogged=false,west={}]", joins(1, 0), joins(0, -1), joins(0, 1), joins(-1, 0))
-            }
-            B::Wall => {
-                let (x, y, z) = k;
-                let side = |dx: i32, dy: i32| if v.get(x + dx, y + dy, z).is_some_and(|b| matches!(b, B::Log(_) | B::Bark | B::Wall | B::Leaves)) { "low" } else { "none" };
-                format!("minecraft:{}_wall[east={},north={},south={},up=true,waterlogged=false,west={}]", wall(wood), side(1, 0), side(0, -1), side(0, 1), side(-1, 0))
-            }
-            B::Stair(dx, dy) => format!("minecraft:{trim}_stairs[facing={},half=bottom,shape=straight,waterlogged=false]", facing(dx, dy)),
-            B::Slab => format!("minecraft:{trim}_slab[type=bottom,waterlogged=false]"),
-            B::Ground(true) => "minecraft:rooted_dirt".to_owned(),
-            B::Ground(false) => "minecraft:coarse_dirt".to_owned(),
-        }
+        let (x, y, z) = k;
+        let role = b.role();
+        let cell = match b {
+            B::Log(a) => Cell { axis: a, ..Cell::default() },
+            B::Leaves => Cell { distance: dist.get(&k).copied().unwrap_or(1), ..Cell::default() },
+            B::Stair(dx, dy) => Cell { facing: (dx, dy), ..Cell::default() },
+            B::Vine(face) => Cell { count: face, ..Cell::default() },
+            // (Facing north, east, south, west.)
+            B::Litter(_, n, f) => Cell { count: n, facing: [(0, -1), (1, 0), (0, 1), (-1, 0)][f as usize % 4], ..Cell::default() },
+            _ => Cell::default(),
+        };
+        let beside = |side: usize| {
+            let (dx, dy, dz) = SIDES[side];
+            v.get(x + dx, y + dy, z + dz).map(B::role)
+        };
+        let patch = set.mix(role).is_some_and(|(_, above, scale)| vnoise(x as f32 * scale, y as f32 * scale, z as f32 * scale, p.seed ^ 0x313) > above);
+        set.state(role, cell, &beside, patch)
     };
     let reach = v.m.keys().map(|&(x, y, _)| x.abs().max(y.abs())).max().unwrap_or(0);
     // Roots and root ground go under the foot, the anchor.
@@ -1204,27 +1219,6 @@ fn build(v: &Voxels, dist: &HashMap<(i32, i32, i32), u8>, p: &TreeParams, name: 
     def.anchor = [reach as u16, depth as u16, reach as u16];
     def.source = SOURCE.to_owned();
     def
-}
-
-/// The planks whose fences, stairs and slabs look most like the bark of
-/// `wood`: the game has no bark stairs.
-pub fn trim(wood: &str) -> &str {
-    match wood {
-        "oak" | "jungle" | "mangrove" | "acacia" => "spruce",
-        "spruce" | "dark_oak" | "cherry" | "pale_oak" => "dark_oak",
-        w => w,
-    }
-}
-
-/// The wall that looks most like the bark of `wood`, for branches too thin
-/// for logs: the game has no wooden walls.
-pub fn wall(wood: &str) -> &'static str {
-    match wood {
-        "birch" => "diorite",
-        "acacia" => "andesite",
-        "spruce" | "dark_oak" | "cherry" | "pale_oak" => "polished_blackstone",
-        _ => "mud_brick",
-    }
 }
 
 /// `n` trees of the same settings, each of its own seed: `seed`, `seed + 1`…
