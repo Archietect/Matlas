@@ -3309,7 +3309,15 @@ mod tests {
         let mut bare = w.registry.clone();
         bare.covers[lily as usize - 1].hidden = true;
         for mode in [MapMode::Terrain, MapMode::TrueColour] {
-            let (with, without) = (image(&w.registry, mode), image(&bare, mode));
+            // True colour follows the game's blocks read, which other tests
+            // note at any time: both pictures made with the same.
+            let (with, without) = loop {
+                let key = crate::true_color::key(&w.registry);
+                let pair = (image(&w.registry, mode), image(&bare, mode));
+                if crate::true_color::key(&w.registry) == key {
+                    break pair;
+                }
+            };
             let side = with.size[0];
             let block = |k: usize| (-128 + (k % side * 128 / side) as i32, -128 + (k / side * 128 / side) as i32);
             let changed: Vec<(i32, i32)> = with.pixels.iter().zip(&without.pixels).enumerate().filter(|(_, (p, q))| p != q).map(|(k, _)| block(k)).collect();
