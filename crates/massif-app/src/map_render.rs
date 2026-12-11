@@ -3310,11 +3310,12 @@ mod tests {
         bare.covers[lily as usize - 1].hidden = true;
         for mode in [MapMode::Terrain, MapMode::TrueColour] {
             // True colour follows the game's blocks read, which other tests
-            // note at any time: both pictures made with the same.
+            // note at any time (and note back): both pictures made with the
+            // same.
             let (with, without) = loop {
-                let key = crate::true_color::key(&w.registry);
+                let noted = crate::true_color::noted();
                 let pair = (image(&w.registry, mode), image(&bare, mode));
-                if crate::true_color::key(&w.registry) == key {
+                if crate::true_color::noted() == noted {
                     break pair;
                 }
             };
