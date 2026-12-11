@@ -186,6 +186,7 @@ impl MapBuilder {
                                             }
                                         }
                                     }
+                                    patch.spread_models(&materials);
                                     Some(Built { tile: pos, chunks: patch.build(&materials.classes(), &materials.lights()) })
                                 },
                             )

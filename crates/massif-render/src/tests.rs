@@ -479,7 +479,7 @@ fn models_up_close() {
 
 /// A zip of `(name, bytes)` stored as they are (no compression, no CRC:
 /// the reader needs neither), for a resource pack made in a test.
-fn stored_zip(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn stored_zip(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let (mut out, mut central) = (Vec::new(), Vec::new());
     let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
     let le32 = |v: &mut Vec<u8>, x: u32| v.extend_from_slice(&x.to_le_bytes());

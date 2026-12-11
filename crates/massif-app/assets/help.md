@@ -376,7 +376,7 @@ The **Diorama** (Beta), in the **View** section of an area's chooser, shows the 
 - The tiles are built in the background, nearest the view first: a map of 1024 × 1024 blocks takes a fraction of a second on a recent Mac. From afar it shows a small image of each tile; up close, every block.
 
 # Render
-The **Render** side draws the open map path-traced: sunlight and skylight bouncing off the land, soft shadows, water that mirrors the sky and shows the shallows' floor, glowing blocks lighting what is around them, with the game's textures and models. The map is built as an export would write it, nearest the view first. Still, the image grows clean; moving, it is drawn coarser.
+The **Render** side draws the open map path-traced: sunlight and skylight bouncing off the land, soft shadows, water that mirrors the sky and shows the shallows' floor, glowing blocks lighting what is around them, with the game's textures and models. Mods' models are drawn too, OBJ ones included (Conquest Reforged's needles, leaf plates and branches), even where they reach past their block, their larger textures kept up to 64 pixels. The map is built as an export would write it, nearest the view first. Still, the image grows clean; moving, it is drawn coarser.
 
 Its panels are editors as on the other sides (the **Render** section of an area's chooser): **Render Viewport**, **Sun and Sky**, **Camera**, **Render Output**, **Timeline**; workspaces **Still** and **Animation**.
 

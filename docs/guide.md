@@ -3723,6 +3723,16 @@ the view first: the image fills in from the middle out. While the view
 stays still it adds a sample a pixel a frame and grows clean; moving, it
 draws a quarter of the pixels and starts again.
 
+Mods' blocks are drawn with their own models too: the JSON models of the
+game's kind and the OBJ models mods load with Forge's or Porting Lib's
+loader (Conquest Reforged's needles, leaf plates, branches and many of its
+props), turned as their block states say. A model may reach past its
+block, as Conquest Reforged's pine needles spread over the blocks around
+them: it is drawn there too, unless a whole block stands there. The
+textures of models larger than the game's 16 pixels (Conquest Reforged's
+are 32 and 64) keep up to 64 pixels, so fine needles stay sharp up close.
+The 3D views still draw such blocks as cubes or leave them out.
+
 Its panels are editors as any other, in the **Render** section of an
 area's chooser: **Render Viewport**, **Sun and Sky**, **Camera**, **Render
 Output** and **Timeline**. **Still** shows the viewport with the sky, the
