@@ -1867,6 +1867,12 @@ fn the_viewer_settings_are_in_one_place() {
 }
 
 /// The CPU time this process has used, user and system, in seconds.
+#[cfg(not(unix))]
+fn cpu() -> f64 {
+    0.0
+}
+
+#[cfg(unix)]
 fn cpu() -> f64 {
     #[repr(C)]
     struct Timeval {
