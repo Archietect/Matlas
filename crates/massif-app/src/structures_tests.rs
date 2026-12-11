@@ -301,14 +301,14 @@ fn the_tools_rows_line_up() {
     let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from);
     for lang in [crate::i18n::Language::English, crate::i18n::Language::French] {
         crate::i18n::set_language(lang);
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(380.0, 330.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(460.0, 330.0)).with_pixels_per_point(ppp).with_accessibility_check(false).renderer(crate::test_gpu()).build_ui_state(
             |ui, tools: &mut crate::tools::ToolState| {
                 if ui.ctx().cumulative_pass_nr() == 0 {
                     crate::theme::install(ui.ctx());
                 }
                 ui.ctx().set_theme(egui::Theme::Dark);
                 egui::Frame::new().fill(crate::theme::Palette::of(ui).panel).inner_margin(8).show(ui, |ui| {
-                    ui.set_width(364.0);
+                    ui.set_width(444.0);
                     crate::panels::tools_panel(ui, tools);
                 });
             },
