@@ -583,6 +583,11 @@ fn crashed_before_window(crash: &str) {
 /// A message box of the system, waited on.
 pub fn tell(text: &str) {
     flush();
+    // Tests run unattended: a box there pops up on the desktop and waits for a click.
+    if cfg!(test) {
+        eprintln!("{text}");
+        return;
+    }
     let _ = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("Massif")
