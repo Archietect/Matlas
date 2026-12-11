@@ -3509,3 +3509,41 @@ fn cover_steep_terrain_paints_the_cliffs() {
     // at 63), the plateau's middle as before.
     assert_eq!(on, ["minecraft:dirt", "minecraft:dirt", "minecraft:stone", "minecraft:dirt", "minecraft:stone", "minecraft:grass_block", "minecraft:dirt"]);
 }
+
+/// Cover steep terrain for any terrain, as WorldPainter's: a plateau of a
+/// terrain of one block (Jack's Blue Schist, here blue terracotta) is that
+/// block down its cliffs to the ground beside them, stone without it.
+#[test]
+fn cover_steep_terrain_paints_any_terrain() {
+    let mut w = World::new(massif_core::world::WorldMeta::default());
+    w.meta.ores.on = false;
+    let block = w.registry.intern_block("minecraft:blue_terracotta", [74, 60, 91]);
+    w.registry.terrains.push(massif_core::registry::TerrainDef {
+        name: "Blue Schist".into(),
+        group: "Blocks".into(),
+        color: [74, 60, 91],
+        strata: vec![massif_core::registry::Stratum { blocks: vec![(block, 1)], depth: (3, 5), mix: Default::default() }],
+        submerged_top: None,
+        biome_hint: None,
+    });
+    let schist = massif_core::TerrainId((w.registry.terrains.len() - 1) as u16);
+    w.dims[0].ground_mut().insert(TilePos::new(0, 0), massif_core::tile::Tile::ground(64.0, schist.0, massif_core::NO_FLUID));
+    let mut h = History::default();
+    h.begin("plateau", 0);
+    ops::set_height(&mut h.edit(&mut w, 0), &hard(12.0), 64.0, 64.0, 100.0, Surface::Top);
+    h.commit();
+    let top = |w: &World, x: i32| ops::height_at(&w.dims[0], 0, x, 64, Surface::Top).unwrap();
+    let east = (60..90).filter(|&x| top(&w, x) > 99.0).max().unwrap();
+    let blocks = |w: &mut World, name: &str| {
+        let dir = temp_dir(name);
+        export(&w.snapshot(), &dir, &ExportOptions::default(), &Progress::default()).unwrap();
+        let mut r = Reader::new(&dir);
+        let got: Vec<String> = [(east, 99), (east, 80), (east, 64), (east, 63), (64, 80)].iter().map(|&(x, y)| r.block(x, y, 64)).collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        got
+    };
+    let blue = "minecraft:blue_terracotta";
+    assert_eq!(blocks(&mut w, "steep-any-off"), [blue, "minecraft:stone", "minecraft:stone", "minecraft:stone", "minecraft:stone"]);
+    w.meta.cover_steep = true;
+    assert_eq!(blocks(&mut w, "steep-any-on"), [blue, blue, blue, "minecraft:stone", "minecraft:stone"]);
+}

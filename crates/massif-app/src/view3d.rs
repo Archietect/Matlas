@@ -2462,10 +2462,12 @@ fn column_base(col: u32, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t: f32, v
     let height = terrain.origin.z + f32(col & 0xfffu);
     let up = n.y > 0.5;
     let m = textureLoad(pair_mats, vec2<i32>(pair, 0), 0);
+    // Cover steep terrain (`terrain.stone.w` 2): the soil's block down
+    // all of the side, as its colour without the textures.
     var mat = ROCK;
     if (up || height - p.y <= 1.0) {
         mat = m.x;
-    } else if (height - p.y <= 3.0) {
+    } else if (height - p.y <= 3.0 || terrain.stone.w > 1.5) {
         mat = m.y;
     }
     let layer = face_layer(mat, n, p.y);
@@ -2509,7 +2511,7 @@ fn far_side(col: u32, y: f32, n: vec3<f32>) -> vec3<f32> {
     var mat = ROCK;
     if (height - y <= 1.0) {
         mat = m.x;
-    } else if (height - y <= 3.0) {
+    } else if (height - y <= 3.0 || terrain.stone.w > 1.5) {
         mat = m.y;
     }
     let layer = face_layer(mat, n, y);
@@ -9587,6 +9589,91 @@ mod gradient_shots {
         let (stone_off, stone_on) = (grey(&off), grey(&on));
         assert!(stone_off > 5_000, "the cliffs are stone without it: {stone_off} grey pixels");
         assert!(stone_on * 20 < stone_off, "dirt down the cliffs with it: {stone_on} grey pixels left of {stone_off}");
+    }
+
+    /// Cover steep terrain with the game's textures, for any terrain: a
+    /// plateau of a terrain of one block (Jack's Blue Schist, here blue
+    /// terracotta) shows that block down its cliffs, not the stone the
+    /// tracer textured under a column's top three blocks whatever the
+    /// option (Jack: "it shouldn't matter what kind of terrain is painted").
+    #[test]
+    fn cover_steep_terrain_textures_the_cliffs() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let Some(cat) = massif_assets::load_newest().and_then(Result::ok) else {
+            eprintln!("no game to take the textures from: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut w = World::new(massif_core::world::WorldMeta::default());
+        let block = w.registry.intern_block("minecraft:blue_terracotta", [74, 60, 91]);
+        w.registry.terrains.push(massif_core::registry::TerrainDef {
+            name: "Blue Schist".into(),
+            group: "Blocks".into(),
+            color: [74, 60, 91],
+            strata: vec![massif_core::registry::Stratum { blocks: vec![(block, 1)], depth: (3, 5), mix: Default::default() }],
+            submerged_top: None,
+            biome_hint: None,
+        });
+        let schist = TerrainId((w.registry.terrains.len() - 1) as u16);
+        massif_assets::apply_colors(&mut w.registry, &cat);
+        for z in -2..2 {
+            for x in -2..2 {
+                w.dims[0].ground_mut().insert(TilePos::new(x, z), massif_core::tile::Tile::ground(64.0, schist.0, massif_core::NO_FLUID));
+            }
+        }
+        edit(&mut w, |e| {
+            let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+            ops::set_height(e, &hard(24.0), 0.0, 0.0, 100.0, Surface::Top);
+        });
+        let size = [640u32, 400];
+        let most = device.limits().max_texture_array_layers as usize;
+        let atlas = crate::textures::atlas(&w.registry, &cat, most);
+        let shoot = |cover: bool| -> image::RgbaImage {
+            COVER_HERE.with(|c| c.set(Some(cover)));
+            let mut renderer = Renderer3d::new(&device, &queue);
+            let style = Style { mode: MapMode::Terrain, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+            let dim = &w.dims[0];
+            let shape = GridShape::of(dim, PAGE_BUDGET).unwrap();
+            renderer.set_grid(shape.stride, shape.page0, shape.pages, &shape.present).unwrap();
+            let mut pairs = Pairs::default();
+            let tiles: Vec<TilePos> = dim.ground().positions().collect();
+            for &t in &tiles {
+                let b = build_tile(dim, &w.registry, w.meta.sea_level as f32, w.meta.seed, t, style);
+                renderer.upload_columns(t, &pairs.pack(&b));
+                renderer.upload(t, &b.faces);
+            }
+            renderer.flush();
+            renderer.set_palette(pairs.list());
+            renderer.set_look(&atlas, &crate::textures::clouds(Some(&cat)));
+            let (materials, _) = renderer.look_info();
+            renderer.ensure_target(size);
+            let wk = w.registry.well_known;
+            let substrate = Substrate { stone: w.registry.block(wk.stone).color, deepslate: w.registry.block(wk.deepslate).color, whole: cover };
+            let camera = Camera { target: [0.5, 80.0, 0.5], yaw: 0.5, pitch: 0.12, distance: 110.0 };
+            let origin = (camera.target[0].floor() as i32, camera.target[2].floor() as i32);
+            let mut globals = camera.globals(origin, size[0] as f32 / size[1] as f32, 512.0, Sky::flat([120, 160, 220]), size[1]);
+            globals.look = [1.0, 0.0, 0.0, materials as f32];
+            renderer.render(&globals, origin, &tiles, dim.min_y, substrate, size);
+            renderer.wait();
+            let (iw, ih, rgba) = renderer.read_image().expect("the image");
+            COVER_HERE.with(|c| c.set(None));
+            image::RgbaImage::from_raw(iw, ih, rgba).unwrap()
+        };
+        let (off, on) = (shoot(false), shoot(true));
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
+            off.save(dir.join("3d-cover-steep-textured-off.png")).unwrap();
+            on.save(dir.join("3d-cover-steep-textured-on.png")).unwrap();
+        }
+        // The stone's texture: grey pixels (the sky is a clear blue, the
+        // terracotta a greyish purple, redder and bluer than green).
+        let grey = |img: &image::RgbaImage| img.pixels().filter(|p| (p.0[0] as i32 - p.0[1] as i32).abs() < 6 && (p.0[1] as i32 - p.0[2] as i32).abs() < 6 && p.0[0] > 40).count();
+        let (stone_off, stone_on) = (grey(&off), grey(&on));
+        assert!(stone_off > 5_000, "the cliffs are stone without it: {stone_off} grey pixels");
+        assert!(stone_on * 20 < stone_off, "the terrain's block down the cliffs with it: {stone_on} grey pixels left of {stone_off}");
     }
 
     fn game_look(device: &wgpu::Device, queue: &wgpu::Queue, world: &World, cat: &massif_assets::Catalogue, camera: Camera, size: [u32; 2]) -> image::RgbImage {
