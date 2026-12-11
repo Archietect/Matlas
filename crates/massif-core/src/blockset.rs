@@ -63,10 +63,12 @@ pub enum Role {
     Litter,
     /// Petals fallen on the ground.
     Petals,
+    /// Moss over old wood near the ground.
+    Moss,
 }
 
 impl Role {
-    pub const ALL: [Role; 20] = [
+    pub const ALL: [Role; 21] = [
         Role::Trunk,
         Role::TrunkThin,
         Role::Bark,
@@ -87,6 +89,7 @@ impl Role {
         Role::Vine,
         Role::Litter,
         Role::Petals,
+        Role::Moss,
     ];
 
     /// The role whose block it takes in a set that gives it none.
@@ -100,7 +103,7 @@ impl Role {
             Role::LeavesEdge | Role::Needles | Role::Top => Some(Role::Leaves),
             Role::GroundLight => Some(Role::Ground),
             Role::Petals => Some(Role::Litter),
-            Role::Trunk | Role::Leaves | Role::Ground | Role::Vine | Role::Litter => None,
+            Role::Trunk | Role::Leaves | Role::Ground | Role::Vine | Role::Litter | Role::Moss => None,
         }
     }
 
@@ -133,9 +136,10 @@ pub enum Shape {
     /// A wall: `east`, `north`, `south`, `west` low against wood and
     /// leaves, `up=true`, `waterlogged=false`.
     Wall,
-    /// A branch of a mod's: `down`, `east`, `north`, `south`, `up`, `west`
-    /// joined to the wood beside it, `waterlogged=false`.
-    Connected,
+    /// A branch of a mod's: each of `sides` (of `down`, `east`, `north`,
+    /// `south`, `up`, `west`) joined to the wood beside it, and
+    /// `waterlogged=false`.
+    Connected { sides: Vec<String> },
     /// A stair: `facing` its high side, `half=bottom`, `shape=straight`,
     /// `waterlogged=false`.
     Stair,
@@ -145,9 +149,10 @@ pub enum Shape {
     /// Things lying on the ground: `facing` and how many (`amount` names
     /// the property: `segment_amount`, `flower_amount`).
     Litter { amount: String },
-    /// A thickness from `min` (the thinnest) to `max` (the thickest), in
-    /// the property `prop`, with `waterlogged=false`.
-    Layer { prop: String, min: u8, max: u8 },
+    /// A thickness, in the property `prop`: its `values` from the thinnest
+    /// to the thickest (a mod's are not always in order), with
+    /// `waterlogged=false`.
+    Thickness { prop: String, values: Vec<String> },
     /// `facing` away from the trunk.
     Facing,
 }
@@ -162,6 +167,10 @@ pub struct RoleBlock {
     /// Patches of another block among it, as hand-built crowns have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mix: Option<Mix>,
+    /// The block where moss has grown over it, a template: a mod's mossy
+    /// logs and branches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mossy: Option<String>,
 }
 
 /// Patches of another block: where a smooth noise of the place, at `scale`
@@ -201,6 +210,11 @@ pub struct BlockSet {
     #[serde(default)]
     pub leaves: BTreeMap<String, BTreeMap<String, String>>,
     pub roles: BTreeMap<Role, RoleBlock>,
+    /// The properties a block has, by its id, where they are not all those
+    /// its shape writes (a mod's leaves with `age` and no `waterlogged`):
+    /// the others are left out of its state.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub props: BTreeMap<String, Vec<String>>,
 }
 
 /// What a role's block is told of where it lies.
@@ -218,11 +232,13 @@ pub struct Cell {
     pub count: u8,
     /// How thick, 0 (the thinnest) to 1.
     pub thickness: f32,
+    /// Whether moss grows over it.
+    pub mossy: bool,
 }
 
 impl Default for Cell {
     fn default() -> Self {
-        Cell { axis: 2, distance: 1, facing: (0, -1), count: 1, thickness: 1.0 }
+        Cell { axis: 2, distance: 1, facing: (0, -1), count: 1, thickness: 1.0, mossy: false }
     }
 }
 
@@ -272,10 +288,22 @@ impl BlockSet {
             }
         };
         let fill = |t: &str| expand(t, &lookup, 0);
+        // (A block that comes out empty for this wood, one the mod does not
+        // have, is the parent role's.)
         let roles = Role::ALL.map(|r| {
-            self.role(r).map(|b| Filled { block: fill(&b.block), shape: b.shape.clone(), mix: b.mix.as_ref().map(|m| (fill(&m.block), m.above, m.scale)).filter(|m| !m.0.is_empty()) })
+            let mut at = Some(r);
+            while let Some(role) = at {
+                if let Some(b) = self.roles.get(&role) {
+                    let block = fill(&b.block);
+                    if !block.is_empty() {
+                        return Some(Filled { block, shape: b.shape.clone(), mix: b.mix.as_ref().map(|m| (fill(&m.block), m.above, m.scale)).filter(|m| !m.0.is_empty()), mossy: b.mossy.as_deref().map(fill).filter(|m| !m.is_empty()) });
+                    }
+                }
+                at = role.parent();
+            }
+            None
         });
-        Resolved { roles }
+        Resolved { roles, props: self.props.clone() }
     }
 }
 
@@ -307,12 +335,14 @@ struct Filled {
     block: String,
     shape: Shape,
     mix: Option<(String, f32, f32)>,
+    mossy: Option<String>,
 }
 
 /// A block set's blocks for one species.
 #[derive(Debug, Clone)]
 pub struct Resolved {
-    roles: [Option<Filled>; 20],
+    roles: [Option<Filled>; 21],
+    props: BTreeMap<String, Vec<String>>,
 }
 
 impl Resolved {
@@ -325,31 +355,51 @@ impl Resolved {
         self.get(role).and_then(|f| f.mix.as_ref()).map(|(b, a, s)| (b.as_str(), *a, *s))
     }
 
-    /// The state of `role` at a place. `beside(side)` is the role beside it
-    /// on that side of [`SIDES`]; `patch` whether the place lies in a patch
-    /// of the role's mix.
-    pub fn state(&self, role: Role, cell: Cell, beside: &dyn Fn(usize) -> Option<Role>, patch: bool) -> String {
-        let Some(f) = self.get(role) else { return "minecraft:air".to_owned() };
-        let block = match &f.mix {
-            Some((m, _, _)) if patch => m.as_str(),
+    /// The state of `role` at a place, or none where the set has no block
+    /// for it (nothing is laid there). `beside(side)` is the role beside
+    /// it on that side of [`SIDES`]; `patch` whether the place lies in a
+    /// patch of the role's mix.
+    pub fn state(&self, role: Role, cell: Cell, beside: &dyn Fn(usize) -> Option<Role>, patch: bool) -> Option<String> {
+        let state = self.shaped(role, cell, beside, patch)?;
+        // Only the properties the block has.
+        let Some((id, rest)) = state.split_once('[') else { return Some(state) };
+        let Some(has) = self.props.get(id) else { return Some(state) };
+        let kept: Vec<&str> = rest.trim_end_matches(']').split(',').filter(|kv| kv.split_once('=').is_some_and(|(k, _)| has.iter().any(|h| h == k))).collect();
+        Some(if kept.is_empty() { id.to_owned() } else { format!("{id}[{}]", kept.join(",")) })
+    }
+
+    fn shaped(&self, role: Role, cell: Cell, beside: &dyn Fn(usize) -> Option<Role>, patch: bool) -> Option<String> {
+        let f = self.get(role)?;
+        let block = match (&f.mix, &f.mossy) {
+            (_, Some(m)) if cell.mossy => m.as_str(),
+            (Some((m, _, _)), _) if patch => m.as_str(),
             _ => f.block.as_str(),
         };
         let b = |v: bool| if v { "true" } else { "false" };
-        match &f.shape {
+        Some(match &f.shape {
             Shape::Plain => block.to_owned(),
             Shape::Axis => format!("{block}[axis={}]", ["x", "z", "y"][cell.axis as usize % 3]),
             Shape::Leaves => format!("{block}[distance={},persistent=true,waterlogged=false]", cell.distance.clamp(1, 7)),
             Shape::Fence => {
-                let joins = |s: usize| beside(s).is_some_and(|r| !matches!(r, Role::Flare | Role::FlareSlab | Role::BranchThin | Role::Vine | Role::Litter | Role::Petals));
+                let joins = |s: usize| beside(s).is_some_and(|r| !matches!(r, Role::Flare | Role::FlareSlab | Role::BranchThin | Role::Vine | Role::Litter | Role::Petals | Role::Moss));
                 format!("{block}[east={},north={},south={},waterlogged=false,west={}]", b(joins(0)), b(joins(3)), b(joins(2)), b(joins(1)))
             }
             Shape::Wall => {
                 let side = |s: usize| if beside(s).is_some_and(|r| r.wood() && !matches!(r, Role::Twig) || r.leaves()) { "low" } else { "none" };
                 format!("{block}[east={},north={},south={},up=true,waterlogged=false,west={}]", side(0), side(3), side(2), side(1))
             }
-            Shape::Connected => {
+            Shape::Connected { sides } => {
                 let joins = |s: usize| beside(s).is_some_and(Role::wood);
-                format!("{block}[down={},east={},north={},south={},up={},waterlogged=false,west={}]", b(joins(5)), b(joins(0)), b(joins(3)), b(joins(2)), b(joins(4)), b(joins(1)))
+                let mut props: Vec<String> = sides
+                    .iter()
+                    .filter_map(|n| {
+                        let s = ["east", "west", "south", "north", "up", "down"].iter().position(|x| x == n)?;
+                        Some(format!("{n}={}", b(joins(s))))
+                    })
+                    .collect();
+                props.push("waterlogged=false".to_owned());
+                props.sort();
+                format!("{block}[{}]", props.join(","))
             }
             Shape::Stair => format!("{block}[facing={},half=bottom,shape=straight,waterlogged=false]", facing_name(cell.facing.0, cell.facing.1)),
             Shape::Vine => {
@@ -359,19 +409,20 @@ impl Resolved {
             Shape::Litter { amount } => {
                 format!("{block}[facing={},{amount}={}]", facing_name(cell.facing.0, cell.facing.1), cell.count.max(1))
             }
-            Shape::Layer { prop, min, max } => {
-                let n = (*min as f32 + (*max as f32 - *min as f32) * cell.thickness.clamp(0.0, 1.0)).round() as u8;
-                format!("{block}[{prop}={},waterlogged=false]", n.clamp((*min).min(*max), (*max).max(*min)))
+            Shape::Thickness { prop, values } => {
+                let Some(last) = values.len().checked_sub(1) else { return Some(block.to_owned()) };
+                let k = (cell.thickness.clamp(0.0, 1.0) * last as f32).round() as usize;
+                format!("{block}[{prop}={},waterlogged=false]", values[k.min(last)])
             }
             Shape::Facing => format!("{block}[facing={}]", facing_name(cell.facing.0, cell.facing.1)),
-        }
+        })
     }
 }
 
 /// The game's blocks, as the generator laid them before it laid roles.
 fn vanilla_set(survival: bool) -> BlockSet {
     let s = |t: &str| t.to_owned();
-    let role = |block: &str, shape: Shape| RoleBlock { block: s(block), shape, mix: None };
+    let role = |block: &str, shape: Shape| RoleBlock { block: s(block), shape, mix: None, mossy: None };
     let vars: BTreeMap<String, String> = [("log", "{wood}_log"), ("bark", "{wood}_wood"), ("trim", "{wood}"), ("wall", "mud_brick"), ("leaves_block", "minecraft:{leaves}_leaves"), ("mix", "")].into_iter().map(|(k, v)| (s(k), s(v))).collect();
     let mut woods: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     let mut set = |wood: &str, k: &str, v: &str| {
@@ -412,14 +463,15 @@ fn vanilla_set(survival: bool) -> BlockSet {
     }
     roles.insert(Role::Flare, role("minecraft:{trim}_stairs", Shape::Stair));
     roles.insert(Role::FlareSlab, role("minecraft:{trim}_slab[type=bottom,waterlogged=false]", Shape::Plain));
-    roles.insert(Role::Leaves, RoleBlock { block: s("{leaves_block}"), shape: Shape::Leaves, mix: Some(Mix { block: s("{mix}"), above: 0.62, scale: 0.4 }) });
+    roles.insert(Role::Leaves, RoleBlock { block: s("{leaves_block}"), shape: Shape::Leaves, mix: Some(Mix { block: s("{mix}"), above: 0.62, scale: 0.4 }), mossy: None });
+    roles.insert(Role::Moss, role("minecraft:moss_carpet", Shape::Plain));
     roles.insert(Role::Ground, role("minecraft:rooted_dirt", Shape::Plain));
     roles.insert(Role::GroundLight, role("minecraft:coarse_dirt", Shape::Plain));
     roles.insert(Role::Vine, role("minecraft:vine", Shape::Vine));
     roles.insert(Role::Litter, role("minecraft:leaf_litter", Shape::Litter { amount: s("segment_amount") }));
     roles.insert(Role::Petals, role("minecraft:pink_petals", Shape::Litter { amount: s("flower_amount") }));
     let (id, name) = if survival { ("vanilla_survival", "Vanilla · Survival") } else { ("vanilla_detailed", "Vanilla · Detailed") };
-    BlockSet { id: s(id), name: s(name), experimental: false, requires: Vec::new(), fine: !survival, vars, woods, leaves, roles }
+    BlockSet { id: s(id), name: s(name), experimental: false, requires: Vec::new(), fine: !survival, vars, woods, leaves, roles, props: BTreeMap::new() }
 }
 
 #[cfg(test)]
@@ -448,15 +500,15 @@ mod tests {
     fn templates_take_the_wood_and_leaves() {
         let d = BlockSet::vanilla(false).resolve("crimson", "warped_wart_block");
         let none = |_: usize| None;
-        assert_eq!(d.state(Role::Trunk, Cell { axis: 0, ..Cell::default() }, &none, false), "minecraft:crimson_stem[axis=x]");
-        assert_eq!(d.state(Role::Root, Cell::default(), &none, false), "minecraft:crimson_hyphae[axis=y]");
+        assert_eq!(d.state(Role::Trunk, Cell { axis: 0, ..Cell::default() }, &none, false).as_deref(), Some("minecraft:crimson_stem[axis=x]"));
+        assert_eq!(d.state(Role::Root, Cell::default(), &none, false).as_deref(), Some("minecraft:crimson_hyphae[axis=y]"));
         let o = BlockSet::vanilla(false).resolve("oak", "oak");
-        assert_eq!(o.state(Role::Twig, Cell::default(), &none, false), "minecraft:spruce_fence[east=false,north=false,south=false,waterlogged=false,west=false]");
-        assert_eq!(o.state(Role::Leaves, Cell { distance: 3, ..Cell::default() }, &none, true), "minecraft:dark_oak_leaves[distance=3,persistent=true,waterlogged=false]");
+        assert_eq!(o.state(Role::Twig, Cell::default(), &none, false).as_deref(), Some("minecraft:spruce_fence[east=false,north=false,south=false,waterlogged=false,west=false]"));
+        assert_eq!(o.state(Role::Leaves, Cell { distance: 3, ..Cell::default() }, &none, true).as_deref(), Some("minecraft:dark_oak_leaves[distance=3,persistent=true,waterlogged=false]"));
         let m = BlockSet::vanilla(true).resolve("oak", "conquest:ash_tree_leaves");
-        assert_eq!(m.state(Role::Leaves, Cell::default(), &none, false), "conquest:ash_tree_leaves[distance=1,persistent=true,waterlogged=false]");
+        assert_eq!(m.state(Role::Leaves, Cell::default(), &none, false).as_deref(), Some("conquest:ash_tree_leaves[distance=1,persistent=true,waterlogged=false]"));
         assert!(m.mix(Role::Leaves).is_none(), "no mix for a mod's leaves");
-        assert_eq!(m.state(Role::Twig, Cell::default(), &none, false), "minecraft:oak_wood[axis=y]");
+        assert_eq!(m.state(Role::Twig, Cell::default(), &none, false).as_deref(), Some("minecraft:oak_wood[axis=y]"));
     }
 
     #[test]
@@ -470,14 +522,19 @@ mod tests {
         // A mod's set, as a pack writes it.
         let json = r#"{"id":"m","name":"M","fine":true,"roles":{
             "Trunk":{"block":"m:{wood}_log","shape":"Axis"},
-            "Branch":{"block":"m:{wood}_branch","shape":"Connected"},
-            "Stump":{"block":"m:{wood}_stump","shape":{"Layer":{"prop":"layer","min":1,"max":5}}},
-            "Leaves":{"block":"m:{leaves}","shape":"Leaves"}}}"#;
+            "Branch":{"block":"m:{wood}_branch","shape":{"Connected":{"sides":["east","north","south","up","west"]}}},
+            "Stump":{"block":"m:{wood}_stump","shape":{"Thickness":{"prop":"layer","values":["5","1","4","2","3"]}}},
+            "Leaves":{"block":"m:{leaves}","shape":"Leaves"}},
+            "props":{"m:old_leaves":["distance","persistent","age"]}}"#;
         let set: BlockSet = serde_json::from_str(json).unwrap();
         let r = set.resolve("ash", "ash_leaves");
         let beside = |s: usize| (s == 4 || s == 1).then_some(Role::Trunk);
-        assert_eq!(r.state(Role::Twig, Cell::default(), &beside, false), "m:ash_branch[down=false,east=false,north=false,south=false,up=true,waterlogged=false,west=true]");
-        assert_eq!(r.state(Role::Stump, Cell { thickness: 0.5, ..Cell::default() }, &beside, false), "m:ash_stump[layer=3,waterlogged=false]");
-        assert_eq!(r.state(Role::Root, Cell::default(), &beside, false), "m:ash_branch[down=false,east=false,north=false,south=false,up=true,waterlogged=false,west=true]");
+        assert_eq!(r.state(Role::Twig, Cell::default(), &beside, false).as_deref(), Some("m:ash_branch[east=false,north=false,south=false,up=true,waterlogged=false,west=true]"));
+        assert_eq!(r.state(Role::Stump, Cell { thickness: 0.5, ..Cell::default() }, &beside, false).as_deref(), Some("m:ash_stump[layer=4,waterlogged=false]"));
+        assert_eq!(r.state(Role::Stump, Cell::default(), &beside, false).as_deref(), Some("m:ash_stump[layer=3,waterlogged=false]"));
+        assert_eq!(r.state(Role::Root, Cell::default(), &beside, false).as_deref(), Some("m:ash_branch[east=false,north=false,south=false,up=true,waterlogged=false,west=true]"));
+        // Leaves without `waterlogged`.
+        let r = set.resolve("ash", "old_leaves");
+        assert_eq!(r.state(Role::Leaves, Cell::default(), &beside, false).as_deref(), Some("m:old_leaves[distance=1,persistent=true]"));
     }
 }

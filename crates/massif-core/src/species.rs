@@ -92,6 +92,11 @@ pub fn preset_id(p: TreePreset) -> &'static str {
         TreePreset::Dead => "dead",
         TreePreset::GiantSequoia => "giant_sequoia",
         TreePreset::GreatOak => "great_oak",
+        TreePreset::Pine => "pine",
+        TreePreset::Fir => "fir",
+        TreePreset::Poplar => "poplar",
+        TreePreset::Beech => "beech",
+        TreePreset::Bush => "bush",
     }
 }
 
@@ -125,7 +130,9 @@ pub fn migrate(reg: &mut Registry) -> bool {
     if reg.species_version >= VERSION {
         return false;
     }
-    for p in TreePreset::ALL {
+    // (The presets of then: the later ones grew at the game's sizes from
+    // the start.)
+    for p in TreePreset::BEFORE_1_5_2 {
         if !reg.species.iter().any(|s| s.id == preset_id(p)) {
             reg.species.push(grown_preset(p, TreeScale::Grand));
         }
@@ -142,7 +149,7 @@ pub fn rescale(p: &TreeParams, scale: TreeScale) -> TreeParams {
         return p.clone();
     }
     if let Some(preset) = TreePreset::of(p) {
-        return TreeParams { wood: p.wood.clone(), leaves: p.leaves.clone(), survival: p.survival, block_set: p.block_set.clone(), seed: p.seed, ..preset.params_at(scale) };
+        return p.look_on(preset.params_at(scale));
     }
     let (game, grand) = (TreePreset::Oak.params_at(TreeScale::Game), TreePreset::Oak.params_at(TreeScale::Grand));
     let f = if scale == TreeScale::Game { game.height / grand.height } else { grand.height / game.height };
@@ -170,10 +177,11 @@ pub fn all(own: &[Species]) -> Vec<Species> {
 
 /// The species `key` names, among those of a map of species `own`: by its
 /// id, else by its name or an older name (`Big oaks`, `Dead tree`), case
-/// and spaces aside. A key may make the species' two choices after an
-/// `@`, as scripts write them: `oak@grand`, `spruce@game+detailed`
-/// (`game` or `grand`, `survival` or `detailed`, joined by `+`); the
-/// species found is then that one so made, of id the whole key.
+/// and spaces aside. A key may make the species' choices after an `@`, as
+/// scripts write them: `oak@grand`, `spruce@game+detailed`, `oak@fallen`
+/// (`game` or `grand`, `survival` or `detailed`, and a form: `alive`,
+/// `dead`, `fallen` or `stump`, joined by `+`); the species found is then
+/// that one so made, of id the whole key.
 pub fn find(own: &[Species], key: &str) -> Option<Species> {
     let key = key.trim();
     if let Some((base, choices)) = key.split_once('@') {
@@ -185,7 +193,7 @@ pub fn find(own: &[Species], key: &str) -> Option<Species> {
                 "grand" => *p = rescale(p, TreeScale::Grand),
                 "survival" => p.survival = true,
                 "detailed" => p.survival = false,
-                _ => return None,
+                c => p.form = crate::treegen::Form::ALL.into_iter().find(|f| f.id() == c)?,
             }
         }
         s.id = format!("{}@{}", s.id, choices.trim().to_ascii_lowercase());
@@ -219,7 +227,7 @@ impl Species {
     /// Its colour in the lists and on the map.
     pub fn color(&self) -> [u8; 3] {
         match &self.recipe {
-            Recipe::Grown(p) => crate::objects::guess_color(&if p.leaf_density > 0.0 { format!("minecraft:{}_leaves", p.leaves) } else { format!("minecraft:{}_log", p.wood) }),
+            Recipe::Grown(p) => crate::objects::guess_color(&if p.leaf_density > 0.0 && p.form.is_alive() { format!("minecraft:{}_leaves", p.leaves) } else { format!("minecraft:{}_log", p.wood) }),
             Recipe::Pack(k) => k.color(),
         }
     }
@@ -421,7 +429,7 @@ mod tests {
     #[test]
     fn species_are_found_by_id_and_by_older_names() {
         let own: Vec<Species> = Vec::new();
-        assert_eq!(builtin().len(), 26);
+        assert_eq!(builtin().len(), 31);
         for key in ["spruce", "Spruce", "big_oaks", "Big oaks", "Dead tree", "dead", "giant_sequoia", "Giant sequoia", "Tall spruces"] {
             assert!(find(&own, key).is_some(), "{key}");
         }
@@ -430,7 +438,7 @@ mod tests {
         assert!(find(&own, "none").is_none() && find(&own, "").is_none() && find(&own, "baobab").is_none());
         // Every id is unique.
         let ids: std::collections::HashSet<String> = builtin().into_iter().map(|s| s.id).collect();
-        assert_eq!(ids.len(), 26);
+        assert_eq!(ids.len(), 31);
     }
 
     #[test]
@@ -458,7 +466,7 @@ mod tests {
         }
         // The map's spruce is the one every tool finds now, built-in no more.
         assert_eq!(find(&reg.species, "spruce").unwrap().recipe, Recipe::Grown(p));
-        assert_eq!(all(&reg.species).len(), 26);
+        assert_eq!(all(&reg.species).len(), 31);
         // Installed again: the same layer.
         assert_eq!(install(&find(&reg.species, "Spruce").unwrap(), &mut reg), alone);
     }
@@ -536,7 +544,7 @@ mod tests {
         let origin = |id: &str| Origin { species: id.into(), variant: 0, scale: 1.3, shrink: 1.0, seed: 7 };
         assert!(migrate(&mut old));
         assert!(!migrate(&mut old));
-        for p in TreePreset::ALL {
+        for p in TreePreset::BEFORE_1_5_2 {
             // As the generator grew them before 1.5.1, block for block.
             let s = find(&old.species, preset_id(p)).unwrap();
             let before = Species { id: preset_id(p).into(), name: p.name().into(), recipe: Recipe::Grown(p.params()) };
@@ -554,7 +562,7 @@ mod tests {
         let mut old: Registry = serde_json::from_value(json).unwrap();
         migrate(&mut old);
         assert_eq!(find(&old.species, "oak").unwrap().recipe, Recipe::Grown(edited));
-        assert_eq!(old.species.len(), TreePreset::ALL.len());
+        assert_eq!(old.species.len(), TreePreset::BEFORE_1_5_2.len());
     }
 
     #[test]
@@ -583,6 +591,8 @@ mod tests {
         assert_eq!(p.height, TreePreset::Oak.params().height);
         assert_eq!(find(&[], "Big oaks@grand").unwrap().recipe, Recipe::Pack(TreeKind::BigOak));
         assert!(find(&[], "oak@huge").is_none());
+        let fallen = find(&[], "birch@game+fallen").unwrap().recipe.grown().unwrap();
+        assert_eq!((fallen.form, fallen.scale), (crate::treegen::Form::Fallen, TreeScale::Game));
         // Saving the oak grows the script's grand oaks again too, grand.
         let mut reg = Registry::vanilla();
         let layer = install(&s, &mut reg);

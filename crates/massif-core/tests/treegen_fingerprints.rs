@@ -29,7 +29,7 @@ fn fingerprint(def: &ObjectDef) -> u64 {
 
 fn cases() -> Vec<(String, u64)> {
     let mut out = Vec::new();
-    for preset in TreePreset::ALL {
+    for preset in TreePreset::BEFORE_1_5_2 {
         for scale in TreeScale::ALL {
             for survival in [true, false] {
                 let seeds = if scale == TreeScale::Grand && matches!(preset, TreePreset::GiantSequoia | TreePreset::GreatOak) { 1 } else { 4 };

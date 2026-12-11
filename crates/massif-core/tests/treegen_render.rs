@@ -286,3 +286,61 @@ fn render_sides() {
     grand.extend(TreePreset::ALL.iter().filter(|p| !matches!(p, TreePreset::GiantSequoia | TreePreset::GreatOak)).map(|p| grow(&p.params(), p.name())));
     side_row(&grand, 3).save(format!("{dir}/sides-grand.png")).unwrap();
 }
+
+/// The families at the game's sizes, each alive, dead, fallen and a stump,
+/// then bent by the wind, in Detailed:
+/// `TREEGEN_RENDER_DIR=<dir> cargo test -p massif-core --test treegen_render families -- --nocapture`.
+#[test]
+fn render_families() {
+    use massif_core::treegen::{Form, TreeScale};
+    let Ok(dir) = std::env::var("TREEGEN_RENDER_DIR") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let sheet = |rows: Vec<image::RgbaImage>, file: &str| {
+        let w = rows.iter().map(|r| r.width()).max().unwrap();
+        let h: u32 = rows.iter().map(|r| r.height() + 10).sum();
+        let mut out = image::RgbaImage::from_pixel(w, h, image::Rgba([235, 235, 232, 255]));
+        let mut y = 0;
+        for r in &rows {
+            image::imageops::overlay(&mut out, r, 0, y as i64);
+            y += r.height() + 10;
+        }
+        out.save(format!("{dir}/{file}")).unwrap();
+    };
+    for scale in TreeScale::ALL {
+        let mut rows = Vec::new();
+        for preset in TreePreset::ALL {
+            if preset == TreePreset::GiantSequoia && scale == TreeScale::Grand {
+                continue;
+            }
+            let mut trees = Vec::new();
+            for seed in 1..3 {
+                for form in Form::ALL {
+                    let mut p = preset.params_at(scale);
+                    p.seed = seed;
+                    p.survival = false;
+                    p.form = form;
+                    p.moss = if form == Form::Alive { 0.0 } else { 0.7 };
+                    trees.push(grow(&p, preset.name()));
+                }
+            }
+            rows.push(row(&trees, 3));
+        }
+        sheet(rows, &format!("families-{}.png", scale.id()));
+    }
+    // The wind, from calm to strong, and thin rims.
+    let mut rows = Vec::new();
+    for preset in [TreePreset::Oak, TreePreset::Pine, TreePreset::Spruce, TreePreset::Birch, TreePreset::Beech] {
+        let trees: Vec<_> = [0.0, 0.3, 0.6, 1.0]
+            .iter()
+            .map(|&lean| {
+                let mut p = preset.params_at(TreeScale::Grand);
+                p.survival = false;
+                p.lean = lean;
+                p.edge = 0.6;
+                grow(&p, "t")
+            })
+            .collect();
+        rows.push(row(&trees, 2));
+    }
+    sheet(rows, "wind.png");
+}

@@ -29,7 +29,7 @@ pub const SPECIES: usize = 4;
 macro_rules! species {
     ($n:literal, $tree:literal, $t0:literal, $t1:literal, $w0:literal, $w1:literal) => {
         [
-            ParamSpec::text(concat!("species.", $n), concat!("Species ", $n), $tree, "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.").picked(Picker::Species).section(Section::Shape),
+            ParamSpec::text(concat!("species.", $n), concat!("Species ", $n), $tree, "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there, and `oak@dead`, `oak@fallen`, `oak@stump` its form.").picked(Picker::Species).section(Section::Shape),
             ParamSpec::float(concat!("share.", $n), concat!("Share ", $n), Unit::Ratio, 1.0, 0.0, 1.0, "How many of the trees where it may grow are of this species, against the others that may grow there.").section(Section::Shape),
             ParamSpec::float(concat!("size.", $n), concat!("Size ", $n), Unit::Ratio, 1.0, 0.2, 3.0, "Its height, times its kind's (an oak is 22 blocks).").section(Section::Shape),
             ParamSpec::float(concat!("cold.", $n), concat!("Coldest ", $n), Unit::Celsius, $t0, -30.0, 45.0, "The coldest it grows at, when a temperature is given.").section(Section::Detail),
