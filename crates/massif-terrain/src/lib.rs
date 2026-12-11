@@ -44,6 +44,7 @@ pub mod preview;
 pub mod registry;
 pub mod space;
 pub mod underground;
+pub mod update;
 pub mod util;
 pub mod world;
 

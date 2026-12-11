@@ -554,6 +554,7 @@ enum Act {
     Group,
     Ungroup(String),
     EditCopy(String),
+    Update(String),
     Duplicate,
     Remove,
     RemoveReconnecting,
@@ -1664,6 +1665,16 @@ fn draw_node(p: &TerrainPanel, ui: &mut Ui, painter: &Painter, n: &Placed, pal: 
             }
             right_room += 18.0 * z;
         }
+        if !column && !read_only && p.graph.nodes.get(&n.id).is_some_and(|node| massif_terrain::update::newer(&node.kind).is_some()) {
+            // A newer version of its type is out: a click takes it.
+            let at = Rect::from_center_size(pos2(header.right() - right_room - 4.0 * z, header.center().y + 1.5 * z), vec2(18.0, 18.0) * z);
+            let r = ui.interact(at, ui.scope_id().with(("update", &n.id)), Sense::click());
+            painter.text(at.center(), Align2::CENTER_CENTER, theme::glyph(Icon::CircleFadingArrowUp).to_string(), FontId::proportional(11.5 * z), if r.hovered() { pal.text } else { pal.accent });
+            if r.on_hover_text(t!("A newer version of this node is out: click to update it. Its settings are kept and the new ones take their defaults; the relief and the blocks it makes will change.")).clicked() {
+                acts.push(Act::Update(n.id.clone()));
+            }
+            right_room += 18.0 * z;
+        }
         let title_rect = Rect::from_min_max(pos2(title_left, header.top()), pos2(header.right() - right_room, header.bottom()));
         let ink = if bypassed || column { pal.weak } else { pal.text };
         painter.with_clip_rect(title_rect.intersect(painter.clip_rect())).text(title_rect.left_center() + vec2(0.0, 1.5 * z), Align2::LEFT_CENTER, title, FontId::proportional(12.5 * z), ink);
@@ -1932,6 +1943,12 @@ fn node_menu(p: &TerrainPanel, handle: &egui::Response, n: &Placed, is_output: b
         }
         if is_output && !is_active && ui.button(t!("Make active")).clicked() {
             acts.push(Act::SetActive(n.id.clone()));
+            ui.close();
+        }
+        if p.graph.nodes.get(&n.id).is_some_and(|node| massif_terrain::update::newer(&node.kind).is_some())
+            && ui.button(t!("Update to the latest version")).on_hover_text(t!("Its settings are kept and the new ones take their defaults; the relief and the blocks it makes will change. Undo puts it back.")).clicked()
+        {
+            acts.push(Act::Update(n.id.clone()));
             ui.close();
         }
         ui.separator();
@@ -2350,6 +2367,10 @@ fn apply(p: &mut TerrainPanel, ui: &Ui, acts: Vec<Act>, origin: Pos2, now: f64) 
                     p.say(e, now);
                 }
             }
+            Act::Update(id) => match p.op(massif_terrain::format::Op::Update { node: Some(id) }) {
+                Ok(_) => p.say(t!("Updated to the latest version: the relief and the blocks change. Undo puts it back."), now),
+                Err(e) => p.say(e, now),
+            },
             Act::EditCopy(id) => match p.edit_copy(&id) {
                 Ok(_) => p.say(t!("A copy of the composite is the document's own now."), now),
                 Err(e) => p.say(e, now),
@@ -2388,6 +2409,19 @@ fn header_commands(p: &mut TerrainPanel, ui: &mut Ui) {
         r.on_hover_text(tip).clicked()
     };
     let editable = !p.read_only();
+    let outdated = if editable { massif_terrain::update::outdated(&p.graph) } else { 0 };
+    // In the accent, as the mark on each node a newer version is out for.
+    if outdated > 0
+        && ui
+            .add(egui::Button::new(egui::RichText::new(theme::glyph(Icon::CircleFadingArrowUp).to_string()).size(13.0).color(Palette::of(ui).accent)).frame(false).min_size(vec2(24.0, 24.0)))
+            .on_hover_text(t!("Update all nodes: {n} have a newer version (inside the composites too). Their settings are kept and the new ones take their defaults; the relief and the blocks will change. Undo puts them back.", n = outdated))
+            .clicked()
+    {
+        match p.op(massif_terrain::format::Op::Update { node: None }) {
+            Ok(n) => p.say(t!("{n} nodes updated to the latest version: the relief and the blocks change. Undo puts them back.", n = n), 0.0),
+            Err(e) => p.say(e, 0.0),
+        }
+    }
     if icon_button(ui, Icon::FileCode, if p.script.open { t!("Hide the script") } else { t!("Show the graph as a script (MassifScript), to read, edit or ask an AI") }, true) {
         p.script.open = !p.script.open;
     }

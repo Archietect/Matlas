@@ -967,6 +967,14 @@ pub enum Op {
     /// `label`, the node now of that type, its settings kept. Gives the
     /// new type.
     Fork { node: String, label: String },
+    /// Brings a node up to the latest version of its type (every node when
+    /// `node` is left out, those inside the document's composites too): its
+    /// settings and inputs carried over by name, the new ones at their
+    /// defaults. Its result changes. Gives the node, or how many changed.
+    Update {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        node: Option<String>,
+    },
 }
 
 fn no_node(graph: &Graph, id: &str) -> String {
@@ -1240,6 +1248,14 @@ fn apply_in(graph: &mut Graph, op: &Op, inputs: &[String]) -> Result<String, Str
             }
             Ok(component.clone())
         }
+        Op::Update { node: Some(node) } => {
+            let Some(n) = graph.nodes.get_mut(node) else { return Err(no_node(graph, node)) };
+            if !crate::update::node(n) {
+                return Err(format!("“{node}” is of the latest version of its type already"));
+            }
+            Ok(node.clone())
+        }
+        Op::Update { node: None } => Ok(crate::update::all(graph).to_string()),
         Op::Fork { node, label } => {
             let Some(n) = graph.nodes.get(node) else { return Err(no_node(graph, node)) };
             if !n.kind.starts_with("massif:") {

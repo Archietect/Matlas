@@ -665,6 +665,21 @@ Height, Water, Albedo, Biome, Temperature and Humidity:
 
 All but the last make a map of 2048 blocks in a few seconds.
 
+### Node versions and updating
+
+When a node is made better in a way that changes what it makes (Erosion 4's
+sharper ridges, SatMap 3's blocks by the ground's shape), it gets a new
+version: nodes added from then on take it, and nodes already in a graph keep
+theirs, so that a map exports as it did. A node of an older version shows a
+mark at the right of its title: click it, or choose **Update to the latest
+version** in its menu (right click), to bring it up to date. Its settings
+and inputs are kept, those the new version no longer has dropped, and the
+new settings take their defaults; the relief and the blocks it makes change.
+While any node of the graph is older, the graph's header shows **Update all
+nodes**, which updates them all at once, the nodes inside the document's
+composites too (Massif's composites, Alpine Range and the like, take their
+latest version). Either is one step to undo.
+
 ### Graphs of earlier versions
 
 A map made with the classic graph, the generator of Massif before the

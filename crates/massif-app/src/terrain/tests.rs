@@ -4684,3 +4684,56 @@ fn forest_on_a_4k_map() {
     eprintln!("m5-climate alone at 4096²: {:.1} s; {:?}", plain_done.seconds, plain_done.timings);
     massif_format::save(&doc.world.snapshot(), &dir.join("forest-4k.massif")).unwrap();
 }
+
+/// A node of an older version shows a mark in its header and Update in its
+/// menu; Update all brings every node up to date as one step to undo, the
+/// settings kept. MASSIF_SNAPSHOT_DIR renders the mark, the menu and the
+/// graph once that node is updated.
+#[test]
+fn old_nodes_offer_their_latest_version() {
+    use egui_kittest::kittest::Queryable;
+    use massif_terrain::format::Op;
+    let latest = |id: &str| massif_terrain::registry::latest(id).unwrap().type_name();
+    let engine = Arc::new(Engine::new(Default::default()));
+    let graph = Graph::from_json(r#"{ "terrain": { "size": 1024 }, "nodes": { "m": { "type": "mountain.single" }, "e": { "type": "erosion.stream", "inputs": { "height": "m" } }, "sat": { "type": "color.satmap", "inputs": { "height": "e" }, "params": { "palette": "olive" } }, "out": { "type": "output.map", "inputs": { "height": "e", "albedo": "sat" } } }, "ui": { "m": { "pos": [0, 0] }, "e": { "pos": [300, 0] }, "sat": { "pos": [600, 0] }, "out": { "pos": [900, 0] } } }"#).unwrap();
+    let mut p = super::TerrainPanel::with_graph(engine.clone(), graph.clone());
+    assert!(massif_terrain::update::outdated(&p.graph) >= 2);
+    p.op(Op::Update { node: Some("sat".into()) }).unwrap();
+    p.end_edit();
+    assert_eq!(p.graph.nodes["sat"].kind, latest("color.satmap"));
+    assert_eq!(p.graph.nodes["sat"].params["palette"], "olive");
+    assert_eq!(p.graph.nodes["sat"].inputs["height"], "e");
+    p.op(Op::Update { node: None }).unwrap();
+    p.end_edit();
+    assert_eq!(massif_terrain::update::outdated(&p.graph), 0);
+    assert_eq!(p.graph.nodes["e"].kind, latest("erosion.stream"));
+    p.undo();
+    assert_eq!(p.graph.nodes["e"].kind, "erosion.stream", "one undo for all");
+    assert_eq!(p.graph.nodes["sat"].kind, latest("color.satmap"));
+    p.undo();
+    assert_eq!(p.graph.nodes["sat"].kind, "color.satmap");
+
+    let Some(dir) = snapshot_dir() else { return };
+    let mut panel = super::TerrainPanel::with_graph(engine, graph);
+    panel.split = 0.3;
+    panel.frame_all_pending = true;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).with_pixels_per_point(2.0).with_accessibility_check(false).wgpu().build_eframe(move |_| PanelApp { panel, theme: egui::Theme::Dark });
+    h.run_steps(8);
+    h.render().unwrap().save(dir.join("update-mark.png")).unwrap();
+    // A right click on SatMap's title.
+    let at = {
+        let p = &h.state().panel;
+        let q = p.pos("sat");
+        p.canvas_rect.min + p.view.offset + egui::vec2(q[0] + 60.0, q[1] + 14.0) * p.view.zoom
+    };
+    h.event(egui::Event::PointerMoved(at));
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: true, modifiers: Default::default() });
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: Default::default() });
+    h.run_steps(4);
+    h.render().unwrap().save(dir.join("update-menu.png")).unwrap();
+    h.get_by_label("Update to the latest version").click();
+    h.run_steps(6);
+    assert_eq!(h.state().panel.graph.nodes["sat"].kind, latest("color.satmap"));
+    h.render().unwrap().save(dir.join("update-done.png")).unwrap();
+}
