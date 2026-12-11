@@ -879,7 +879,8 @@ impl Engine {
         let geos = self.geos(c, n, cancel)?;
         // The columns under the brick, in samples of level 0 from the
         // terrain's corner.
-        let under = Rect::new(x - c.space.x0 - halo as i32, z - c.space.z0 - halo as i32, BRICK as u32 + 2 * halo, BRICK as u32 + 2 * halo).intersect(&c.space.whole(0));
+        let h = halo as i32;
+        let under = c.space.samples_under(x - h, z - h, x + BRICK + h, z + BRICK + h).intersect(&c.space.whole(0));
         let mut rasters: Vec<Option<Grid>> = Vec::with_capacity(node.inputs.len());
         let mut volumes: Vec<Option<Arc<Brick>>> = Vec::with_capacity(node.inputs.len());
         for i in &node.inputs {

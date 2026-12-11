@@ -227,7 +227,9 @@ fn draw(h: u32, k: u32, seed: u32) -> f32 {
 
 fn forest(ctx: &Ctx, rasters: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Result<Vec<Geo>, String> {
     let p = ctx.params;
-    let spacing = p.num("spacing").max(1.0);
+    // The spacing is the map's blocks: a terrain stretched over the map
+    // has its trees as close as at its own scale.
+    let spacing = p.num("spacing").max(1.0) / ctx.space.scale;
     let species = species_of(p, |k| ctx.env.species(k));
     let size = ctx.space.size as f64;
     // One candidate a square, the square's diagonal the spacing: at most
@@ -301,8 +303,9 @@ fn forest(ctx: &Ctx, rasters: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Syn
             // The slope over a sample of the relief each way, at least two
             // blocks.
             let d = (step as f32).max(2.0);
-            let sx = (at(Some(g), x + d, z).unwrap_or(y) - at(Some(g), x - d, z).unwrap_or(y)) / (2.0 * d);
-            let sz = (at(Some(g), x, z + d).unwrap_or(y) - at(Some(g), x, z - d).unwrap_or(y)) / (2.0 * d);
+            let run = 2.0 * d * ctx.space.scale as f32;
+            let sx = (at(Some(g), x + d, z).unwrap_or(y) - at(Some(g), x - d, z).unwrap_or(y)) / run;
+            let sz = (at(Some(g), x, z + d).unwrap_or(y) - at(Some(g), x, z - d).unwrap_or(y)) / run;
             if (sx * sx + sz * sz).sqrt() > max_slope {
                 continue;
             }
@@ -326,7 +329,8 @@ fn forest(ctx: &Ctx, rasters: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Syn
         };
         let scale = 1.0 + (draw(h, 8, seed) * 2.0 - 1.0) * variation;
         let id = (hash2(h, 10, seed) as u64) << 2 | s.slot as u64;
-        let pos = [ctx.space.x0 as f64 + x as f64, y as f64, ctx.space.z0 as f64 + z as f64];
+        let (wx, wz) = ctx.space.world(x as f64, z as f64);
+        let pos = [wx, y as f64, wz];
         // The climate where it stands, for its floor.
         let mut attrs = Attrs::new();
         if let Some(v) = at(rasters[4], x, z) {
@@ -361,7 +365,8 @@ fn coverage(ctx: &Ctx, own: &[Arc<Geo>], out: &mut [Vec<f32>]) {
         c
     };
     let widest = crowns.iter().copied().fold(0.0, f32::max) as f64 * 2.0;
-    let step = ctx.spacing();
+    // Trees stand in the map's blocks.
+    let step = ctx.spacing() * ctx.space.scale;
     let r = ctx.rect;
     let (x0, z0) = (ctx.space.x0 as f64 + r.x as f64 * step, ctx.space.z0 as f64 + r.z as f64 * step);
     let (x1, z1) = (x0 + r.w as f64 * step, z0 + r.h as f64 * step);

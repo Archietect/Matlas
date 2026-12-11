@@ -195,8 +195,10 @@ struct Wire {
     conversion: Conversion,
 }
 
-/// Checks and orders `graph` over `space` (whose size, seed and sea level
-/// the graph's own `terrain` settings override), simulations running at
+/// Checks and orders `graph` over `space` (whose seed and sea level the
+/// graph's own `terrain` settings override, and its size too when the graph
+/// has one other than the default, the space covering the same blocks of
+/// the map; see [`crate::world::space_of`]), simulations running at
 /// up to `sim_res` samples a side, with no map and no files.
 pub fn compile(graph: &Graph, space: Space, sim_res: u32) -> (Compiled, Vec<Diagnostic>) {
     compile_in(graph, space, sim_res, Arc::new(NoEnv))
@@ -221,8 +223,13 @@ pub fn compile_in(graph: &Graph, mut space: Space, sim_res: u32, env: Arc<dyn En
     if newer {
         diags.push(Diagnostic::error("version", format!("made with a newer Massif (format version {}); this one reads up to {}", graph.version, crate::model::VERSION)));
     }
-    if let Some(size) = graph.terrain.size {
-        space.size = size.clamp(16, 1 << 17);
+    // The graph's own size, over the blocks the caller's space covers (the
+    // app's space has it already); a graph at the default size takes the
+    // caller's, as a test's or a bench's.
+    let own = graph.terrain.size.clamp(16, 1 << 17);
+    if own != crate::model::Terrain::DEFAULT_SIZE && own != space.size {
+        space.scale *= space.size as f64 / own as f64;
+        space.size = own;
     }
     space.seed = graph.terrain.seed;
     if let Some(sea) = graph.terrain.sea_level {
@@ -518,6 +525,9 @@ impl Builder {
                 h.write_u64(self.env.map_revision());
                 h.write_i32(self.space.x0);
                 h.write_i32(self.space.z0);
+                if self.space.scale != 1.0 {
+                    h.write_u64(self.space.scale.to_bits());
+                }
             }
             Reads::Files => {
                 for (p, v) in spec.params.iter().zip(params.values()) {

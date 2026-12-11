@@ -684,7 +684,7 @@ fn sample(p: &ParamSpec) -> Option<Value> {
 /// what it needs fed by a noise, its result to the Map Output.
 pub fn example(spec: &'static NodeSpec) -> Graph {
     let mut g = Graph::default();
-    g.terrain.size = Some(4096);
+    g.terrain.size = 4096;
     let mut out = Node::new("output.map");
     if spec.is_output() {
         let relief = feeder(&mut g, PortKind::Height);
@@ -779,9 +779,12 @@ fn shape(v: &Value) -> Vec<Diagnostic> {
     if let Some(t) = top.get("terrain") {
         match t.as_object() {
             Some(o) => {
-                unknown_keys(o, "terrain", &["size", "seed", "sea_level"], "the terrain", &mut d);
+                unknown_keys(o, "terrain", &["size", "at_scale", "seed", "sea_level"], "the terrain", &mut d);
                 if o.get("size").is_some_and(|s| s.as_u64().is_none_or(|s| s == 0 || s > u32::MAX as u64)) {
                     d.push(error("terrain.size", "the size is a whole number of blocks, from 1"));
+                }
+                if o.get("at_scale").is_some_and(|s| !s.is_boolean()) {
+                    d.push(error("terrain.at_scale", "at_scale is true or false"));
                 }
                 if o.get("seed").is_some_and(|s| s.as_u64().is_none()) {
                     d.push(error("terrain.seed", "the seed is a whole number, from 0"));

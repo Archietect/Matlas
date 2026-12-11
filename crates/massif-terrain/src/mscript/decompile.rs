@@ -101,8 +101,11 @@ pub fn decompile(graph: &Graph, title: Option<&str>) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "project {} {{", string(title.unwrap_or("Terrain")));
     let _ = writeln!(out, "    seed = {};", graph.terrain.seed);
-    if let Some(s) = graph.terrain.size {
-        let _ = writeln!(out, "    size = {s};");
+    if graph.terrain.size != crate::model::Terrain::DEFAULT_SIZE {
+        let _ = writeln!(out, "    size = {};", graph.terrain.size);
+    }
+    if graph.terrain.at_scale {
+        let _ = writeln!(out, "    at_scale = true;");
     }
     if let Some(s) = graph.terrain.sea_level {
         let _ = writeln!(out, "    sea_level = {};", number(s as f64));

@@ -157,31 +157,8 @@ pub fn ui(p: &mut TerrainPanel, ui: &mut Ui) {
     }
     points_overlay(p, ui, pic, &pal);
     sun_badge(p, ui, &painter, pic);
-    fit_to_map(p, ui, pic);
     quick_bar(p, ui, pic, &pal);
     foot_bar(p, ui, pic, &pal, false);
-}
-
-/// A terrain given a size of its own smaller than the map covers only its
-/// middle when applied: says so, and fits it to the whole map in a click.
-/// An area's graph covers its area, as asked. Whether it said so.
-fn fit_to_map(p: &mut TerrainPanel, ui: &mut Ui, pic: Rect) -> bool {
-    let (Some(map), Some(size), None) = (p.map_side, p.graph.terrain.size, p.graph_area) else { return false };
-    if size >= map || pic.width() < 300.0 || pic.height() < 120.0 {
-        return false;
-    }
-    let text = t!("The terrain covers {size} of the map's {map} blocks · Fit to the map", size = crate::home::thousands(size as i32), map = crate::home::thousands(map as i32));
-    let y = if p.viewer.as_ref().is_some_and(|v| !v.1.sharp) { 74.0 } else { 46.0 };
-    let g = ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(11.0), Color32::WHITE);
-    let pad = ui.spacing().button_padding;
-    let rect = Align2::RIGHT_TOP.anchor_size(pic.right_top() + vec2(-10.0, y), g.size() + 2.0 * pad + vec2(2.0, 0.0));
-    let resp = ui.put(rect, egui::Button::new(egui::RichText::new(text).size(11.0).color(Color32::WHITE)).wrap_mode(egui::TextWrapMode::Extend).fill(Color32::from_black_alpha(190)).corner_radius(theme::PILL).stroke(Stroke::NONE));
-    if resp.on_hover_text(t!("The graph's Terrain size is smaller than the map: Apply writes only a square in its middle and leaves the rest of the map as it is. Fit to the map makes the terrain as large as the map; its mountains keep their size in blocks.")).clicked() {
-        p.edit().terrain.size = None;
-        p.end_edit();
-        p.space.size = map;
-    }
-    true
 }
 
 /// The view's settings, at hand on the picture's top right: relief, mask
@@ -839,6 +816,26 @@ fn map_options(p: &mut TerrainPanel, ui: &mut Ui) {
     ui.label(egui::RichText::new(t!("What Apply to map writes, and where.")).size(11.0).color(pal.weak));
     ui.add_space(6.0);
     super::areas::section(p, ui);
+    ui.add_space(8.0);
+    widgets::well(ui, |ui| {
+        let at_scale = p.graph.terrain.at_scale;
+        widgets::row(ui, t!("Terrain"), |ui| {
+            if let Some(k) = widgets::button_group(ui, "terrain apply placement", &[t!("Stretched"), t!("At its scale")], &[!at_scale, at_scale]) {
+                p.edit().terrain.at_scale = k == 1;
+                p.end_edit();
+            }
+        });
+        let size = crate::home::thousands(p.graph.terrain.size as i32);
+        let said = if p.graph.terrain.at_scale {
+            t!("At its own scale: a block of the terrain a block of the map, its {size} blocks around the middle of the map (or the area).", size = size)
+        } else if (p.space.scale - 1.0).abs() < 1e-9 {
+            t!("Stretched over the map (or the area), which is the terrain's own {size} blocks: a block of the terrain a block of the map.", size = size)
+        } else {
+            t!("Stretched ×{by} over the map (or the area): the terrain's {size} blocks cover its {side}, heights kept. The relief is the same on any map; only the detail a block changes.", by = format!("{:.2}", p.space.scale), size = size, side = crate::home::thousands(p.space.world_side().round() as i32))
+        };
+        ui.add(egui::Label::new(egui::RichText::new(said).size(11.0).color(pal.weak)).wrap());
+        ui.add_space(4.0);
+    });
     ui.add_space(8.0);
     widgets::well(ui, |ui| {
         widgets::row(ui, t!("Keep the map's ground"), |ui| {

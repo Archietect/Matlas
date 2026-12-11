@@ -194,8 +194,9 @@ const BORDER: &str = "area_border_";
 /// taken whole across the border band (the Map node's Border), fading to
 /// nothing at the outline and where the area is whole: the graph's own
 /// relief in the middle, valleys going on from it across the border. The
-/// graph unchanged when it makes no height.
-pub fn border_graph(graph: &massif_terrain::model::Graph) -> massif_terrain::model::Graph {
+/// graph unchanged when it makes no height. The valleys' widths are the
+/// map's blocks: `scale` is the map's blocks a block of the terrain.
+pub fn border_graph(graph: &massif_terrain::model::Graph, scale: f64) -> massif_terrain::model::Graph {
     use massif_terrain::model::Node;
     let mut g = graph.clone();
     let outs: Vec<String> = g.nodes.iter().filter(|(_, n)| n.kind == "output.map" && n.inputs.contains_key("height")).map(|(k, _)| k.clone()).collect();
@@ -213,11 +214,11 @@ pub fn border_graph(graph: &massif_terrain::model::Graph) -> massif_terrain::mod
         // The graph's relief set in the map's, by the area's falloff.
         g.nodes.insert(id("set"), node("combine.blend", &[("a", format!("{map}.height")), ("b", src.clone()), ("mask", format!("{map}.area"))], &[("mode", "replace".into())]));
         // Carved by rivers, down from the relief as it is (nothing rebuilt).
-        g.nodes.insert(id("carved"), node("erosion.stream", &[("height", id("set"))], &[("rebuild", 0.0.into()), ("strength", 6.0.into()), ("iterations", 400.into()), ("channel", 8.0.into()), ("talus", 40.0.into())]));
+        g.nodes.insert(id("carved"), node("erosion.stream", &[("height", id("set"))], &[("rebuild", 0.0.into()), ("strength", 6.0.into()), ("iterations", 400.into()), ("channel", (8.0 / scale).into()), ("talus", 40.0.into())]));
         // What the water cut, less the broad lowering around (its blur):
         // the valleys alone, never a rise.
         g.nodes.insert(id("cut"), node("combine.blend", &[("a", id("carved")), ("b", id("set"))], &[("mode", "subtract".into())]));
-        g.nodes.insert(id("broad"), node("adjust.blur", &[("in", id("cut"))], &[("radius", 24.0.into())]));
+        g.nodes.insert(id("broad"), node("adjust.blur", &[("in", id("cut"))], &[("radius", (24.0 / scale).into())]));
         g.nodes.insert(id("valleys"), node("combine.blend", &[("a", id("cut")), ("b", id("broad"))], &[("mode", "subtract".into())]));
         g.nodes.insert(id("zero"), node("pattern.constant", &[], &[("value", 0.0.into())]));
         g.nodes.insert(id("below"), node("combine.blend", &[("a", id("valleys")), ("b", id("zero"))], &[("mode", "min".into())]));
@@ -236,15 +237,15 @@ pub fn erodes(doc: &Document, area: Option<u32>) -> bool {
     area.and_then(|id| doc.dimension().areas.iter().find(|a| a.id == id)).is_some_and(|a| a.erode && a.border > 0)
 }
 
-/// The square of the world a graph covers: area `area`'s (see
-/// [`massif_core::areas::GraphArea::square`]) or, without one, the map's.
+/// Where a graph's terrain lies: over area `area`'s square (see
+/// [`massif_core::areas::GraphArea::square`]) or, without one, the map's,
+/// stretched over it or at its own scale (see
+/// [`massif_terrain::world::place`]). Its size is its own either way.
 pub fn space_for(doc: &Document, graph: &massif_terrain::model::Graph, area: Option<u32>) -> massif_terrain::space::Space {
     let mut space = massif_terrain::world::space_of(&doc.world, doc.dim, graph);
     if let Some(a) = area.and_then(|id| doc.dimension().areas.iter().find(|a| a.id == id)) {
-        let (x0, z0, size) = a.square();
-        space.x0 = x0;
-        space.z0 = z0;
-        space.size = size;
+        let (x0, z0, side) = a.square();
+        massif_terrain::world::place(&mut space, x0, z0, x0 + side as i32, z0 + side as i32, graph.terrain.at_scale);
     }
     space
 }
@@ -312,14 +313,14 @@ impl Applying {
     #[allow(clippy::too_many_arguments)]
     pub fn start(engine: Arc<Engine>, graph: &massif_terrain::model::Graph, doc: &mut Document, env: Arc<dyn massif_terrain::kernel::Env>, revision: u64, over: bool, area: Option<u32>) -> Result<Self, String> {
         let eroded = erodes(doc, area);
+        let space = space_for(doc, graph, area);
         let wrapped;
         let graph = if eroded {
-            wrapped = border_graph(graph);
+            wrapped = border_graph(graph, space.scale);
             &wrapped
         } else {
             graph
         };
-        let space = space_for(doc, graph, area);
         let sim = space.size.min(4096);
         let (c, diags) = massif_terrain::compile::compile_in(graph, space, sim, env);
         if let Some(d) = diags.iter().find(|d| d.severity == massif_terrain::compile::Severity::Error) {
@@ -342,24 +343,15 @@ impl Applying {
         let folder = doc.path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         let cancel = Arc::new(AtomicBool::new(false));
         let made = Arc::new(AtomicUsize::new(0));
-        // Windows aligned on the map's tiles, so that each tile is written
-        // whole by one window; a terrain off the tiles is one window.
-        let n = compiled.space.samples(0);
-        let aligned = compiled.space.x0.rem_euclid(TILE_SIZE) == 0 && compiled.space.z0.rem_euclid(TILE_SIZE) == 0;
-        let side = if aligned { WINDOW.min(n) } else { n };
-        let per_row = n.div_ceil(side);
-        // A graph the map's own size covers a square as wide as the map's
-        // longer side: on a map longer than wide, only the windows over the
-        // map are made and only its tiles written, so that the map keeps
-        // its shape. A graph given a size of its own fills its square.
-        let only = match (graph.terrain.size, doc.dimension().bounds()) {
-            (None, Some(_)) => Some(massif_terrain::world::map_rect(doc.dimension())),
+        // A terrain stretched over the map covers a square as wide as the
+        // map's longer side: on a map longer than wide, only the windows
+        // over the map are made and only its tiles written, so that the map
+        // keeps its shape. A terrain at its own scale fills its square.
+        let only = match (graph.terrain.at_scale, area, doc.dimension().bounds()) {
+            (false, None, Some(_)) => Some(massif_terrain::world::map_rect(doc.dimension())),
             _ => None,
         };
-        let cells: Vec<(u32, u32)> = (0..per_row)
-            .flat_map(|wz| (0..per_row).map(move |wx| (wx, wz)))
-            .filter(|&(wx, wz)| only.is_none_or(|m| !own_rect(&compiled.space, side, wx, wz).intersect(&m).is_empty()))
-            .collect();
+        let cells = windows_of(&compiled.space, only);
         let windows = cells.len();
         // Two windows waiting at most: memory stays at a few windows.
         let (tx, rx) = sync_channel::<Msg>(2);
@@ -371,7 +363,8 @@ impl Applying {
             let mut base = std::collections::HashMap::new();
             if id != 0 {
                 let space = compiled.space;
-                let square = BlockRect::new(space.x0, space.z0, space.x0 + space.size as i32, space.z0 + space.size as i32);
+                let (x1, z1) = space.world_end();
+                let square = BlockRect::new(space.x0, space.z0, x1, z1);
                 let reached = weights.tiles_in(square.tiles());
                 let dim = doc.dim;
                 let ground = doc.world.dims[dim].ground_mut();
@@ -402,7 +395,15 @@ impl Applying {
         let (e, c, stop, count, took, g) = (engine.clone(), compiled.clone(), cancel.clone(), made.clone(), making.clone(), gauge.clone());
         std::thread::Builder::new()
             .name("terrain apply".into())
-            .spawn(move || work(e, c, side, cells, only, tx, stop, count, took, g))
+            .spawn(move || {
+                // A node that breaks says so, rather than Apply stopping
+                // with no reason.
+                let said = tx.clone();
+                if let Err(why) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(e, c, cells, tx, stop, count, took, g))) {
+                    let why = why.downcast_ref::<String>().cloned().or_else(|| why.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                    let _ = said.send(Msg::Failed(format!("{}: {why}", t!("The terrain could not be made"))));
+                }
+            })
             .map_err(|e| e.to_string())?;
         Ok(Applying { rx, cancel, made, gauge, making, refined, shown: Default::default(), timings: Timings::default(), under_from: None, windows, written: 0, phase: Phase::Terrain, started: Instant::now(), engine, compiled, folder, revision, geometry: None, trees: None, notes: Vec::new(), heights, levels: None, over: over && heights, overlay: None, under: None, prepared: None, kept, clip, budget })
     }
@@ -956,42 +957,116 @@ fn apply_budget(had: usize) -> usize {
     had.max(ram / 2)
 }
 
-/// The thread: each window's terrain, then the geometry.
-#[allow(clippy::too_many_arguments)]
-/// The blocks window `(wx, wz)` of `side` samples writes: its own tiles.
-fn own_rect(space: &massif_terrain::space::Space, side: u32, wx: u32, wz: u32) -> BlockRect {
-    let n = space.samples(0);
-    BlockRect::new(space.x0 + (wx * side) as i32, space.z0 + (wz * side) as i32, space.x0 + ((wx + 1) * side).min(n) as i32, space.z0 + ((wz + 1) * side).min(n) as i32)
+/// A window Apply makes: its samples (a square, at `lod`) and the map's
+/// tiles it writes.
+pub(super) struct Cell {
+    pub lod: massif_terrain::space::Lod,
+    pub rect: Rect,
+    pub tiles: Vec<TilePos>,
 }
 
+/// The windows Apply makes, writing the map's tiles under the terrain (in
+/// `only` too, when given) each once.
+pub(super) fn windows_of(space: &massif_terrain::space::Space, only: Option<BlockRect>) -> Vec<Cell> {
+    let in_only = |t: &TilePos| {
+        let (bx, bz) = (t.x * TILE_SIZE, t.z * TILE_SIZE);
+        only.is_none_or(|m| bx >= m.x0 && bz >= m.z0 && bx < m.x1 && bz < m.z1)
+    };
+    if space.scale != 1.0 {
+        return stretched_windows(space, only, in_only);
+    }
+    // Windows aligned on the map's tiles, so that each tile is written
+    // whole by one window; a terrain off the tiles is one window.
+    let n = space.samples(0);
+    let aligned = space.x0.rem_euclid(TILE_SIZE) == 0 && space.z0.rem_euclid(TILE_SIZE) == 0;
+    let side = if aligned { WINDOW.min(n) } else { n };
+    let per_row = n.div_ceil(side);
+    let mut cells = Vec::new();
+    for wz in 0..per_row {
+        for wx in 0..per_row {
+            // The blocks the window writes: its own tiles.
+            let own = BlockRect::new(space.x0 + (wx * side) as i32, space.z0 + (wz * side) as i32, space.x0 + ((wx + 1) * side).min(n) as i32, space.z0 + ((wz + 1) * side).min(n) as i32);
+            if only.is_some_and(|m| own.intersect(&m).is_empty()) {
+                continue;
+            }
+            // The last windows are moved back inside the terrain (square
+            // windows, overlapping their neighbours rather than past the
+            // edge); each tile is written by the window it starts in.
+            let (x, z) = ((wx * side).min(n - side), (wz * side).min(n - side));
+            let tiles = own.tiles().filter(|t| {
+                let (bx, bz) = (t.x * TILE_SIZE, t.z * TILE_SIZE);
+                bx >= own.x0 && bz >= own.z0 && bx < own.x1 && bz < own.z1 && in_only(t)
+            });
+            cells.push(Cell { lod: 0, rect: Rect::new(x as i32, z as i32, side, side), tiles: tiles.collect() });
+        }
+    }
+    cells
+}
+
+/// The windows of a terrain stretched over the map: squares of the map's
+/// tiles, [`WINDOW`] blocks a side, each made at about a sample a block
+/// (see [`massif_terrain::space::Space::apply_lod`]) over the samples its
+/// blocks lie between.
+fn stretched_windows(space: &massif_terrain::space::Space, only: Option<BlockRect>, in_only: impl Fn(&TilePos) -> bool) -> Vec<Cell> {
+    let lod = space.apply_lod();
+    let step = massif_terrain::space::Space::spacing(lod);
+    let (x1, z1) = space.world_end();
+    let reach = BlockRect::new(space.x0, space.z0, x1, z1);
+    let reach = only.map_or(reach, |m| reach.intersect(&m));
+    let w = WINDOW as i32;
+    // From the first tile it covers, as the map's own windows are: a map
+    // of 1,024 × 3,072 blocks takes three windows wherever it lies.
+    let (ox, oz) = (reach.x0.div_euclid(TILE_SIZE) * TILE_SIZE, reach.z0.div_euclid(TILE_SIZE) * TILE_SIZE);
+    // The sample before the block's middle (bilinear: the next one too).
+    let sample = |x: i32, z: i32| {
+        let (u, v) = space.terrain(x as f64 + 0.5, z as f64 + 0.5);
+        ((u / step).floor() as i32, (v / step).floor() as i32)
+    };
+    let mut cells = Vec::new();
+    for wz in 0..=(reach.z1 - 1 - oz).div_euclid(w) {
+        for wx in 0..=(reach.x1 - 1 - ox).div_euclid(w) {
+            let own = BlockRect::new(ox + wx * w, oz + wz * w, ox + (wx + 1) * w, oz + (wz + 1) * w).intersect(&reach);
+            if own.is_empty() {
+                continue;
+            }
+            // Whole tiles: those starting under the terrain.
+            let tiles: Vec<TilePos> = own.tiles().filter(|t| {
+                let (bx, bz) = (t.x * TILE_SIZE, t.z * TILE_SIZE);
+                bx + TILE_SIZE > reach.x0 && bz + TILE_SIZE > reach.z0 && bx < reach.x1 && bz < reach.z1 && in_only(t)
+            }).collect();
+            if tiles.is_empty() {
+                continue;
+            }
+            let lo = tiles.iter().fold((i32::MAX, i32::MAX), |a, t| (a.0.min(t.x * TILE_SIZE), a.1.min(t.z * TILE_SIZE)));
+            let hi = tiles.iter().fold((i32::MIN, i32::MIN), |a, t| (a.0.max((t.x + 1) * TILE_SIZE), a.1.max((t.z + 1) * TILE_SIZE)));
+            let (a, b) = sample(lo.0, lo.1);
+            let (c, d) = sample(hi.0 - 1, hi.1 - 1);
+            // Square, as the nodes' kernels take their windows.
+            let n = ((c - a).max(d - b) + 2).max(1) as u32;
+            cells.push(Cell { lod, rect: Rect::new(a, b, n, n), tiles });
+        }
+    }
+    cells
+}
+
+/// The thread: each window's terrain, then the geometry.
 #[allow(clippy::too_many_arguments)]
-fn work(engine: Arc<Engine>, c: Arc<Compiled>, side: u32, cells: Vec<(u32, u32)>, only: Option<BlockRect>, tx: SyncSender<Msg>, stop: Arc<AtomicBool>, made: Arc<AtomicUsize>, took: Arc<std::sync::atomic::AtomicU64>, gauge: Arc<Gauge>) {
+fn work(engine: Arc<Engine>, c: Arc<Compiled>, cells: Vec<Cell>, tx: SyncSender<Msg>, stop: Arc<AtomicBool>, made: Arc<AtomicUsize>, took: Arc<std::sync::atomic::AtomicU64>, gauge: Arc<Gauge>) {
     let cancel = || stop.load(Ordering::Relaxed);
-    let n = c.space.samples(0);
-    for (k, (wx, wz)) in cells.into_iter().enumerate() {
+    for (k, cell) in cells.into_iter().enumerate() {
         if cancel() {
             return;
         }
-        // The last windows are moved back inside the terrain (square
-        // windows, overlapping their neighbours rather than past the
-        // edge); each tile is written by the window it starts in.
-        let x = (wx * side).min(n - side);
-        let z = (wz * side).min(n - side);
-        let rect = Rect::new(x as i32, z as i32, side, side);
         let t = Instant::now();
         gauge.meter.reset();
-        let out = match massif_terrain::world::outputs_in_metered(&engine, &c, 0, rect, &cancel, Some(&gauge.meter)) {
+        let out = match massif_terrain::world::outputs_in_metered(&engine, &c, cell.lod, cell.rect, &cancel, Some(&gauge.meter)) {
             Ok((extent, out)) => (extent, out),
             Err(e) => {
                 let _ = tx.send(Msg::Failed(e.to_string()));
                 return;
             }
         };
-        let own = own_rect(&c.space, side, wx, wz);
-        let tiles: Vec<TilePos> = own.tiles().filter(|t| {
-            let (bx, bz) = (t.x * TILE_SIZE, t.z * TILE_SIZE);
-            bx >= own.x0 && bz >= own.z0 && bx < own.x1 && bz < own.z1 && only.is_none_or(|m| bx >= m.x0 && bz >= m.z0 && bx < m.x1 && bz < m.z1)
-        }).collect();
+        let tiles = cell.tiles;
         took.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
         if k == 0 {
             gauge.first.0.store(gauge.meter.total.load(Ordering::Relaxed), Ordering::Relaxed);

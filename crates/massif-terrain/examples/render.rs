@@ -28,7 +28,7 @@ fn main() {
     let pixels: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1024);
     let text = std::fs::read_to_string(input).expect("the graph reads");
     let graph = Graph::from_json(&text).unwrap_or_else(|e| panic!("{input}: {e}"));
-    let size = graph.terrain.size.unwrap_or(8192);
+    let size = graph.terrain.size;
     // MASSIF_RENDER_SIM: the simulations' resolution (2048 by default).
     let sim: u32 = std::env::var("MASSIF_RENDER_SIM").ok().and_then(|v| v.parse().ok()).unwrap_or(2048);
     let (c, diags) = compile(&graph, Space::new(size), sim);

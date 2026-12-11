@@ -26,20 +26,31 @@ pub fn map_rect(dim: &Dimension) -> BlockRect {
     }
 }
 
-/// The square of the world `graph` covers over `world`'s dimension `dim`:
-/// the map, or a square of the graph's size around the map's middle, on the
-/// bounds of tiles.
+/// Where `graph`'s terrain lies over `world`'s dimension `dim`: stretched
+/// over the map (a square as wide as its longer side, around its middle),
+/// or, the graph asking for its own scale, a block of the map a block of
+/// the terrain around the map's middle, on the bounds of tiles. The
+/// terrain keeps its own size either way: the map only places it.
 pub fn space_of(world: &World, dim: usize, graph: &Graph) -> Space {
     let rect = map_rect(&world.dims[dim]);
-    let (x0, z0, size) = match graph.terrain.size {
-        None => (rect.x0, rect.z0, rect.width().max(rect.depth()).max(1) as u32),
-        Some(side) => {
-            let half = side as i32 / 2;
-            let corner = |mid: i32| (mid - half).div_euclid(TILE_SIZE) * TILE_SIZE;
-            (corner((rect.x0 + rect.x1) / 2), corner((rect.z0 + rect.z1) / 2), side)
-        }
-    };
-    Space { x0, z0, size, seed: world.meta.seed as u64, sea_level: world.meta.sea_level as f32 }
+    let mut space = Space { seed: world.meta.seed as u64, sea_level: world.meta.sea_level as f32, ..Space::new(graph.terrain.size) };
+    place(&mut space, rect.x0, rect.z0, rect.x1, rect.z1, graph.terrain.at_scale);
+    space
+}
+
+/// Puts `space` over blocks `[x0, x1) × [z0, z1)`: stretched over a square
+/// as wide as their longer side around their middle, or, `at_scale`, a
+/// block a block around their middle on the bounds of tiles.
+pub fn place(space: &mut Space, x0: i32, z0: i32, x1: i32, z1: i32, at_scale: bool) {
+    let side = (x1 - x0).max(z1 - z0).max(1);
+    if at_scale {
+        let half = space.size as i32 / 2;
+        let corner = |mid: i32| (mid - half).div_euclid(TILE_SIZE) * TILE_SIZE;
+        (space.x0, space.z0, space.scale) = (corner((x0 + x1) / 2), corner((z0 + z1) / 2), 1.0);
+    } else {
+        (space.x0, space.z0) = (x0 - (side - (x1 - x0)) / 2, z0 - (side - (z1 - z0)) / 2);
+        space.scale = side as f64 / space.size as f64;
+    }
 }
 
 /// The terrain graph `world` keeps, or its graph of 1.2 migrated, with
@@ -55,10 +66,18 @@ pub fn graph_of(world: &World) -> Option<(Graph, Vec<Diagnostic>)> {
         });
     }
     let old = world.meta.graph.as_ref()?;
-    let rect = map_rect(&world.dims[0]);
-    let side = old.size.unwrap_or(rect.width().max(rect.depth()).max(1) as u32);
+    // A classic graph is in the map's blocks: converted once at the map's
+    // side, which becomes the terrain's own size (laid a block a block).
+    let side = old.size.unwrap_or_else(|| classic_side(&world.dims[0]));
     let names = |id: u16| world.registry.terrain(TerrainId(id)).name.clone();
     Some(migrate::from_v1(old, &migrate::World { side, sea_level: world.meta.sea_level as f32, terrain_name: &names }))
+}
+
+/// The side a classic graph with no size of its own was made over: the
+/// map's longer side (its blocks were the map's).
+fn classic_side(dim: &Dimension) -> u32 {
+    let r = map_rect(dim);
+    r.width().max(r.depth()).max(1) as u32
 }
 
 /// The title of the frame that holds a classic graph's nodes added beside
@@ -162,8 +181,9 @@ pub fn absorb_classic(world: &mut World) -> Option<Absorbed> {
     let old = world.meta.graph.take()?;
     let nodes = old.nodes.len();
     let approximated = old.nodes.iter().filter(|n| !same_as_before(&n.kind)).map(|n| n.kind.label().to_owned()).collect();
-    let rect = map_rect(&world.dims[0]);
-    let side = old.size.unwrap_or(rect.width().max(rect.depth()).max(1) as u32);
+    // A classic graph is in the map's blocks: converted once at the map's
+    // side, which becomes the terrain's own size (laid a block a block).
+    let side = old.size.unwrap_or_else(|| classic_side(&world.dims[0]));
     let names = |id: u16| world.registry.terrain(TerrainId(id)).name.clone();
     let (converted, diags) = migrate::from_v1(&old, &migrate::World { side, sea_level: world.meta.sea_level as f32, terrain_name: &names });
     let notes = diags.iter().map(|d| d.message.clone()).collect();
@@ -331,7 +351,7 @@ impl Env for MapEnv {
         let Some(dim) = &self.dim else { return false };
         // A block a sample or coarser, every sample on a block; finer, each
         // sample reads the block it lies in.
-        let step = Space::spacing(lod);
+        let step = Space::spacing(lod) * space.scale;
         let at = |o: i32, i: i32| (o as i64 + (i as f64 * step).floor() as i64) as i32;
         let w = rect.w as usize;
         if layer == MapLayer::Area {
@@ -550,7 +570,9 @@ pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: i8, window: Rect, 
     let n = whole.w as usize;
     let step = Space::spacing(lod);
     // 1.2's samples lie at the middle of their cells; these at the corner.
-    let extent = Extent { x0: c.space.x0 as f64 + whole.x as f64 * step - step / 2.0, z0: c.space.z0 as f64 + whole.z as f64 * step - step / 2.0, size: step * n as f64, n };
+    // The terrain stretched over the map, its cells are as much wider.
+    let s = c.space.scale;
+    let extent = Extent { x0: c.space.x0 as f64 + (whole.x as f64 * step - step / 2.0) * s, z0: c.space.z0 as f64 + (whole.z as f64 * step - step / 2.0) * s, size: step * n as f64 * s, n };
     // Every output the Map Output has, planned together: what they share
     // upstream is made once.
     let names: Vec<String> = ["height", "water", "terrain", "albedo", "temperature", "humidity"]
@@ -580,7 +602,7 @@ pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: i8, window: Rect, 
         // (the nearest) takes its ground between samples i − 1 and i, j − 1
         // and j (see `Extent::grid`); on a steep bank that is blocks lower
         // than the sample's own.
-        let ground = heights.as_ref().map(|h| if lod == 0 { written_ground(&h.data, n) } else { h.data.clone() });
+        let ground = heights.as_ref().map(|h| if lod == 0 && c.space.scale == 1.0 { written_ground(&h.data, n) } else { h.data.clone() });
         let mut held = water.data.clone();
         if let Some(g) = &ground {
             // Water too thin for Apply to write (0.3 of a block over the

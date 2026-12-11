@@ -125,7 +125,7 @@ fn graph_ui(p: &mut TerrainPanel, ui: &mut Ui) {
     ui.add_space(2.0);
     ui.label(egui::RichText::new(t!("Select a node to edit its settings. These settings are the whole graph's.")).size(11.5).color(pal.weak));
     ui.add_space(10.0);
-    let mut size = p.space.size as f64;
+    let mut size = p.graph.terrain.size;
     let mut seed = p.graph.terrain.seed as f64;
     let mut sea = p.space.sea_level as f64;
     let mut sim = p.sim_res as f64;
@@ -135,9 +135,21 @@ fn graph_ui(p: &mut TerrainPanel, ui: &mut Ui) {
     widgets::well(ui, |ui| {
         let top = ui.cursor().top();
         widgets::row(ui, t!("Terrain size"), |ui| {
-            changed |= ui.add(widgets::Field::new(&mut size, 512.0..=most as f64).suffix(" b").logarithmic(true).width((ui.available_width() * 0.58).min(140.0))).changed();
+            // Powers of two: the viewer's 1K, 2K… are exact samples of it.
+            let mut sizes: Vec<u32> = (9..=most.ilog2()).map(|k| 1u32 << k).collect();
+            if !sizes.contains(&size) {
+                sizes.insert(0, size);
+            }
+            let label = |s: u32| format!("{} b", crate::home::thousands(s as i32));
+            let was = size;
+            widgets::combo("terrain graph size").width((ui.available_width() * 0.58).min(140.0)).selected_text(label(size)).show_ui(ui, |ui| {
+                for s in &sizes {
+                    ui.selectable_value(&mut size, *s, label(*s));
+                }
+            });
+            changed |= size != was;
         });
-        hover_help(p, ui, top, "Side of the square of the world the graph makes, in blocks. Mountains keep their size in blocks when it changes.");
+        hover_help(p, ui, top, "The terrain's own scale: the side of its square, in blocks, what every length in the graph is measured against. The map never changes it: Apply stretches the terrain over the map (or lays it at this scale, in Apply's menu), the same relief whatever the map's size, with more or less detail a block.");
         let top = ui.cursor().top();
         widgets::row(ui, t!("Seed"), |ui| {
             changed |= widgets::seed(ui, &mut seed, 999_999.0, (ui.available_width() * 0.45).min(100.0));
@@ -163,10 +175,9 @@ fn graph_ui(p: &mut TerrainPanel, ui: &mut Ui) {
         hover_help(p, ui, top, "How the nodes' thumbnails in the graph are drawn: in clay, or in the colours the graph gives the ground.");
     });
     if changed {
-        let size = (size.round() as u32).clamp(512, most);
         p.sim_res = (sim.round() as u32).clamp(256, 8192);
         let g = p.edit();
-        g.terrain.size = Some(size);
+        g.terrain.size = size;
         g.terrain.seed = seed.round() as u64;
         g.terrain.sea_level = Some(sea as f32);
         p.space.size = size;

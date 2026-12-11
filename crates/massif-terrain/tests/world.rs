@@ -21,7 +21,7 @@ fn a_graph_builds_into_a_world() {
     assert!(diags.iter().all(|d| d.severity != Severity::Error), "{diags:#?}");
     assert!(g.nodes.values().any(|n| n.kind == "output.map"));
     // A graph of its own wins over 1.2's.
-    let own = Graph::from_json(
+    let mut own = Graph::from_json(
         r#"{ "nodes": {
         "hills": { "type": "noise.fbm", "params": { "scale": 300, "height": 80, "base": 70 } },
         "steep": { "type": "mask.slope", "inputs": { "height": "hills" }, "params": { "from": 20, "to": 30 } },
@@ -29,12 +29,14 @@ fn a_graph_builds_into_a_world() {
         "out": { "type": "output.map", "inputs": { "height": "hills", "terrain": "lay" } } } }"#,
     )
     .unwrap();
+    // At the map's 1,024 blocks: a block of the terrain a block of the map.
+    own.terrain.size = 1024;
     world.meta.terrain_graph = Some(serde_json::to_value(&own).unwrap());
     let (g, _) = graph_of(&world).unwrap();
     assert_eq!(g, own);
     // Built over the map, one sample a block.
     let space = space_of(&world, 0, &g);
-    assert_eq!((space.x0, space.z0, space.size), (-512, -512, 1024));
+    assert_eq!((space.x0, space.z0, space.size, space.scale), (-512, -512, 1024, 1.0));
     let env = Arc::new(MapEnv::new(&world, 0, 1, "."));
     let (c, diags) = compile_in(&g, space, 512, env);
     assert!(diags.is_empty(), "{diags:#?}");

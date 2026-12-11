@@ -32,7 +32,7 @@ struct Land<'a> {
 
 impl<'a> Land<'a> {
     fn of(ctx: &Ctx, grid: Option<&'a Grid>) -> Self {
-        Land { grid, x0: ctx.space.x0 as f64, z0: ctx.space.z0 as f64, step: ctx.spacing(), sea: ctx.space.sea_level }
+        Land { grid, x0: ctx.space.x0 as f64, z0: ctx.space.z0 as f64, step: ctx.spacing() * ctx.space.scale, sea: ctx.space.sea_level }
     }
 
     fn height(&self, x: i32, z: i32) -> f32 {
@@ -71,9 +71,10 @@ impl Ground for Land<'_> {
 /// The area a village may take: where the mask is over a half (its
 /// bounds), or the whole terrain.
 fn area_of(ctx: &Ctx, mask: Option<&Grid>) -> Result<Area, String> {
-    let step = ctx.spacing();
+    // Villages stand in the map's blocks.
+    let step = ctx.spacing() * ctx.space.scale;
     let (x0, z0) = (ctx.space.x0, ctx.space.z0);
-    let size = ctx.space.size as i32;
+    let size = ctx.space.world_side().round() as i32;
     let rect = match mask {
         Some(m) => {
             let (mut lo, mut hi) = ([i32::MAX; 2], [i32::MIN; 2]);
@@ -541,7 +542,8 @@ pub static GROUND: NodeSpec = NodeSpec {
 };
 
 fn ground(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
-    let step = ctx.spacing();
+    // Villages stand in the map's blocks.
+    let step = ctx.spacing() * ctx.space.scale;
     let r = ctx.rect;
     let (x0, z0) = (ctx.space.x0 as f64 + r.x as f64 * step, ctx.space.z0 as f64 + r.z as f64 * step);
     let n = (r.w * r.h) as usize;

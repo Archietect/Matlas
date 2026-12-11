@@ -34,7 +34,6 @@ fn apply_cost() {
         None => RANGE.to_owned(),
     };
     let mut graph = Graph::from_json(&text).unwrap();
-    graph.terrain.size = None;
     let world_file = std::env::var_os("MASSIF_APPLY_WORLD");
     let sizes: Vec<u32> = std::env::var("MASSIF_APPLY_SIZES").ok().map(|v| v.split(',').filter_map(|s| s.trim().parse().ok()).collect()).unwrap_or(vec![2048, 4096]);
     let blocks = crate::blocks::BlockLibrary::default();

@@ -27,7 +27,7 @@ fn lit_previews_render() {
     let engine = Engine::with_gpu(gpu.clone(), Default::default());
     for name in ["m4-alpine-colors", "m4-climate", "m2-archipelago", "m2-mesas"] {
         let graph = example(name);
-        let size = graph.terrain.size.unwrap_or(4096);
+        let size = graph.terrain.size;
         let (c, _) = compile(&graph, Space::new(size), 1024);
         let lod = c.space.lod_for(512);
         let height = engine.whole(&c, c.output("height").unwrap(), lod, &never).unwrap();
@@ -462,7 +462,8 @@ fn the_document_keeps_the_graph() {
     let mut p = cpu_panel();
     p.sync(&mut doc);
     assert!(p.graph.nodes.contains_key("out"), "a world without a graph starts from a Map Output");
-    assert_eq!(p.space.size, 512, "the map's 4 × 2 tiles, as a square");
+    assert_eq!(p.space.size, 4096, "the terrain's own size, not the map's");
+    assert_eq!(p.space.scale, 512.0 / 4096.0, "stretched over the map's 4 × 2 tiles, as a square");
     p.commit(&mut doc);
     assert!(doc.world.meta.terrain_graph.is_none(), "nothing written before an edit");
     let id = p.add_node("noise.fbm", [0.0, 0.0]);
@@ -937,7 +938,7 @@ fn the_editor_renders() {
     // buildings and a hall cut under the sea on their nodes.
     let pack = test_pack("render");
     let mut g = village_and_caves(&pack);
-    g.terrain.size = Some(1024);
+    g.terrain.size = 1024;
     g.nodes.insert("hall".into(), massif_terrain::model::Node::new("volume.sphere").with("x", 0.5).with("z", 0.5).with("y", 40).with("radius", 120).with("squash", 0.5));
     g.nodes.insert("pts".into(), massif_terrain::model::Node::new("points.scatter").input("height", "land"));
     render_editor(&dir, "editor-geometry-dark", Dark, 1.0, engine.clone(), g, |p| {
@@ -1125,25 +1126,31 @@ fn apply_goes_window_by_window_without_seams() {
     };
     eprintln!("2048² in {} windows: {:.2} s", done.windows, done.seconds);
     assert_eq!(done.windows, 4);
-    // What the graph makes over the whole terrain at once, against what
-    // the windows wrote, along the line where they meet.
+    // What the graph makes over the whole terrain at once, at Apply's
+    // detail (the terrain's 4,096 blocks over the map's 2,048: a sample of
+    // two blocks of the terrain a block of the map), against what the
+    // windows wrote, along the line where they meet (the map's middle, x 0).
     let space = massif_terrain::world::space_of(&doc.world, 0, &graph);
-    let (c, _) = massif_terrain::compile::compile(&graph, space, space.size.min(4096));
-    let whole = engine.region(&c, c.output("height").unwrap(), 0, c.space.whole(0), &massif_terrain::engine::never).unwrap();
+    let (c, _) = massif_terrain::compile::compile(&graph, space, 1024);
+    let lod = c.space.apply_lod();
+    let step = massif_terrain::space::Space::spacing(lod);
+    let whole = engine.region(&c, c.output("height").unwrap(), lod, c.space.whole(lod), &massif_terrain::engine::never).unwrap();
+    let r = massif_terrain::world::map_rect(doc.dimension());
     let mut worst = 0.0f32;
-    for z in (0..2048).step_by(37) {
-        for x in [1022, 1023, 1024, 1025] {
-            let (bx, bz) = (c.space.x0 + x, c.space.z0 + z);
+    for bz in (r.z0..r.z1).step_by(37) {
+        for bx in [-2, -1, 0, 1] {
             let written = massif_core::ops::height_at(doc.dimension(), 0, bx, bz, massif_core::ops::Surface::Top).unwrap();
-            worst = worst.max((written - whole.at(x, z)).abs());
+            let (u, v) = c.space.terrain(bx as f64 + 0.5, bz as f64 + 0.5);
+            let at = whole.at((u / step - 0.5).round() as i32, (v / step - 0.5).round() as i32);
+            worst = worst.max((written - at).abs());
         }
     }
     assert!(worst <= 1.0, "the windows meet {worst} blocks apart from the whole");
 }
 
-/// On a map longer than wide, a graph at the map's own size makes only the
-/// windows over the map and writes only its tiles: the map keeps its shape.
-/// A graph given a size of its own fills its square.
+/// On a map longer than wide, a graph stretched over the map makes only
+/// the windows over the map and writes only its tiles: the map keeps its
+/// shape. A graph laid at its own scale fills its square.
 #[test]
 fn apply_keeps_a_long_map_long() {
     let blocks = crate::blocks::BlockLibrary::default();
@@ -1172,8 +1179,9 @@ fn apply_keeps_a_long_map_long() {
     assert_eq!(windows, 3);
     assert_eq!(tiles, 8 * 24, "only the map's tiles");
     assert_eq!(before, after, "the map keeps its shape");
-    // A size of its own: the whole square.
-    graph.terrain.size = Some(3072);
+    // At its own scale: the whole square.
+    graph.terrain.size = 3072;
+    graph.terrain.at_scale = true;
     let (windows, tiles, _, _) = tiles_of(&graph);
     assert_eq!(windows, 9);
     assert_eq!(tiles, 24 * 24);
@@ -1514,7 +1522,7 @@ fn a_folded_group_keeps_its_connected_inputs() {
         let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
         let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
         let mut g = village_and_caves(&pack);
-        g.terrain.size = Some(1024);
+        g.terrain.size = 1024;
         render_editor(&dir, "editor-folded-life-dark", egui::Theme::Dark, ppp, engine, g, |p| {
             let k = p.lkey("out.life");
             p.layout.folded.insert(k);
@@ -1914,7 +1922,7 @@ fn apply_speed() {
     for size in sizes {
         // The archipelago made the size of the map.
         let mut graph = original.clone();
-        graph.terrain.size = Some(size as _);
+        graph.terrain.size = size as _;
         let tiles = size / massif_core::TILE_SIZE;
         let mut best: Option<(f64, f64, super::apply::Timings)> = None;
         let mut kept: Option<Arc<Engine>> = None;
@@ -2552,7 +2560,7 @@ fn the_library_shows_its_examples() {
 fn every_example_builds() {
     for e in super::library::quick_starts() {
         let g = Graph::from_json(e.json).unwrap_or_else(|err| panic!("{}: {err}", e.id));
-        let (c, diags) = massif_terrain::compile::compile(&g, massif_terrain::space::Space::new(g.terrain.size.unwrap_or(2048)), 256);
+        let (c, diags) = massif_terrain::compile::compile(&g, massif_terrain::space::Space::new(g.terrain.size), 256);
         assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{}: {diags:?}", e.id);
         assert!(c.output("height").is_some() && c.output("albedo").is_some(), "{}: Height and Albedo", e.id);
         assert!(image::load_from_memory(e.thumb).is_ok(), "{}: its picture", e.id);
@@ -2890,9 +2898,12 @@ fn an_eroded_border_carries_valleys_into_the_map() {
         let mut doc = crate::doc::Document::new(world.clone(), None, 1);
         let area = GraphArea { border: 128, erode, ..GraphArea::new(1, "Mountain", shape.clone()) };
         let dim = doc.dim;
+        // The terrain at the area's own square: a block of it a block of the map.
+        let mut graph = mountain_on_the_map();
+        graph.terrain.size = area.square().2;
         doc.history.set_areas(&mut doc.world, dim, "add", vec![Arc::new(area)]);
         let t = std::time::Instant::now();
-        apply_to(&mut doc, &mountain_on_the_map(), Some(1));
+        apply_to(&mut doc, &graph, Some(1));
         eprintln!("{} border: {:.2} s", if erode { "eroded" } else { "smooth" }, t.elapsed().as_secs_f64());
         doc
     };
@@ -3510,7 +3521,7 @@ impl eframe::App for ComputingApp {
 fn frames_while_computing(name: &str, size: u32, resolution: u32, three_d: bool, setup: Setup) -> Option<(f64, f64, f64, f64)> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../massif-terrain/examples/graphs").join(format!("{name}.terrain.json"));
     let mut graph = massif_terrain::model::Graph::from_json(&std::fs::read_to_string(&path).expect("the example graph")).expect("it reads");
-    graph.terrain.size = Some(size);
+    graph.terrain.size = size;
     let look = super::eval::ViewerLook { three_d, resolution, ..Default::default() };
     crate::terrain_view::AS_BEFORE.store(setup == Setup::Before, std::sync::atomic::Ordering::Relaxed);
     let app = ComputingApp { panel: None, graph, setup, look, away: false };
@@ -3659,7 +3670,7 @@ fn slow_passes(gpu: &Gpu, iterations: u32, passes: usize) -> std::time::Duration
 /// long the node's work took.
 fn frames_during_slow_pass(setup: Setup) -> Option<(usize, f64, f64)> {
     let mut graph = example("m2-archipelago");
-    graph.terrain.size = Some(1024);
+    graph.terrain.size = 1024;
     let look = super::eval::ViewerLook { three_d: false, ..Default::default() };
     let app = ComputingApp { panel: None, graph, setup, look, away: false };
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_eframe(move |_| app);
@@ -3802,9 +3813,9 @@ fn a_level_finer_than_the_terrain_is_made_as_asked() {
 
 /// A graph applied to a map larger than its Terrain size covered only a
 /// square in the map's middle (an example's 2,048 blocks on a map of
-/// 4,096: the rest stayed as it was). An example opened over a map now
-/// takes the map's size, so that Apply changes the ground up to all four
-/// corners; a size of its own still covers only its square.
+/// 4,096: the rest stayed as it was). An example keeps its own size, and
+/// Apply stretches it over the map, up to all four corners; laid at its
+/// own scale it covers only its square.
 #[test]
 fn an_example_applied_to_a_larger_map_covers_all_of_it() {
     let blocks = crate::blocks::BlockLibrary::default();
@@ -3836,9 +3847,11 @@ fn an_example_applied_to_a_larger_map_covers_all_of_it() {
         "land": { "type": "noise.fbm", "params": { "scale": 300, "height": 60, "base": 90 } },
         "out": { "type": "output.map", "inputs": { "height": "land" } } } }"#).unwrap();
     super::library::load_example(&mut panel, example.clone());
-    assert_eq!(panel.graph.terrain.size, None, "the example takes the map's size");
-    assert_eq!(corners(&panel.graph), 4, "every corner changed");
-    assert_eq!(corners(&example), 0, "a size of its own covers its square only");
+    assert_eq!(panel.graph.terrain.size, 2048, "the example keeps its own size");
+    assert_eq!(corners(&panel.graph), 4, "stretched over the map: every corner changed");
+    let mut own = example.clone();
+    own.terrain.at_scale = true;
+    assert_eq!(corners(&own), 0, "at its own scale it covers its square only");
 }
 
 /// A node dropped onto a wire goes on it, as in Blender: what fed the
@@ -4727,4 +4740,153 @@ fn opened_graphs_take_the_latest_versions() {
     h.run_steps(4);
     assert_eq!(h.state().panel.graph.nodes["e"].kind, "erosion.stream");
     h.render().unwrap().save(dir.join("update-undone.png")).unwrap();
+}
+
+/// The heights Apply writes along the middle row of a map of `blocks`
+/// blocks (whole tiles), through Apply's own windows: the terrain placed
+/// over the map as Apply places it.
+fn middle_row(engine: &Engine, graph: &Graph, blocks: i32) -> Vec<f32> {
+    use massif_core::coords::TILE_SIZE;
+    let side = (blocks + TILE_SIZE - 1) / TILE_SIZE * TILE_SIZE;
+    let mut space = massif_terrain::space::Space::new(graph.terrain.size);
+    massif_terrain::world::place(&mut space, 0, 0, side, side, false);
+    let (c, diags) = massif_terrain::compile::compile(graph, space, 256);
+    assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{diags:?}");
+    assert_eq!(c.space.size, graph.terrain.size, "the map never sets the terrain's size");
+    let never = || false;
+    let z = side / 2;
+    let mut row = vec![f32::NAN; side as usize];
+    // Apply's windows over the row of tiles the middle row runs through.
+    let band = z / TILE_SIZE * TILE_SIZE;
+    for cell in super::apply::windows_of(&c.space, Some(massif_core::BlockRect::new(0, band, side, band + TILE_SIZE))) {
+        let tiles: Vec<_> = cell.tiles.iter().filter(|t| t.z * TILE_SIZE <= z && z < (t.z + 1) * TILE_SIZE).collect();
+        if tiles.is_empty() {
+            continue;
+        }
+        let (extent, out) = massif_terrain::world::outputs_in_metered(engine, &c, cell.lod, cell.rect, &never, None).unwrap();
+        let heights = out.heights.unwrap();
+        for t in tiles {
+            for x in t.x * TILE_SIZE..(t.x + 1) * TILE_SIZE {
+                let (u, v) = extent.grid(x as f64 + 0.5, z as f64 + 0.5);
+                row[x as usize] = heights.sample(u, v);
+            }
+        }
+    }
+    assert!(row.iter().all(|h| h.is_finite()), "every block of the row written");
+    row
+}
+
+/// The terrain is the graph's, never the map's: a caldera of Size 0.71
+/// applied to maps of 2,048, 6,400 and about 10,000 blocks (through
+/// Apply's own windows) spans the same share of each, the relief stretched
+/// over the map; and the viewer's 1K, 2K and 4K are 1,024, 2,048 and 4,096
+/// samples of the terrain.
+#[test]
+fn the_terrain_is_the_same_on_any_map() {
+    let graph = Graph::from_json(r#"{ "nodes": {
+        "v": { "type": "mountain.volcano", "params": { "kind": "caldera", "size": 0.71, "crater": 0.45, "crater_depth": 60, "gullies": 0, "cones": 0, "roughness": 0,
+            "volcanoes": [ { "x": 0.5, "z": 0.5, "height": 200, "radius": 2048 } ] } },
+        "out": { "type": "output.map", "inputs": { "height": "v" } } } }"#).unwrap();
+    assert_eq!(graph.terrain.size, 4096, "a graph has its own size");
+    let engine = Engine::new(Default::default());
+    let mut shares = Vec::new();
+    for blocks in [2048, 6400, 10_000] {
+        let row = middle_row(&engine, &graph, blocks);
+        let side = row.len() as i32;
+        // The rim: the highest block on each side of the middle.
+        let half = side as usize / 2;
+        let west = (0..half).max_by(|&a, &b| row[a].total_cmp(&row[b])).unwrap();
+        let east = (half..side as usize).max_by(|&a, &b| row[a].total_cmp(&row[b])).unwrap();
+        assert!(row[half] < row[west] - 20.0, "a crater in the middle");
+        let share = (east - west) as f64 / side as f64;
+        println!("{blocks} blocks: rim {west}..{east}, {share:.3} of the map");
+        shares.push(share);
+    }
+    for s in &shares {
+        assert!((s / shares[0] - 1.0).abs() < 0.03, "the crater spans the same share of every map: {shares:?}");
+    }
+    // The viewer's resolutions are the terrain's samples, exactly.
+    for (res, want) in [(1024, 1024), (2048, 2048), (4096, 4096)] {
+        assert_eq!(super::viewer::made_at(res, graph.terrain.size), want);
+    }
+}
+
+/// A drawn range covers the same share of a map of 2,048, 6,400 or about
+/// 10,000 blocks: the same relief at the same places of the terrain, the
+/// terrain stretched over the map.
+#[test]
+fn shapes_are_the_same_on_any_map() {
+    same_on_any_map(&["mountain.range"]);
+}
+
+/// Massif's composites, eroded, alike: slow (their erosion made at Apply's
+/// detail, about a sample a block, for each map), so run by hand before
+/// changing how Apply lays the terrain: `cargo test --release -p
+/// massif-app composites_are -- --ignored`.
+#[test]
+#[ignore]
+fn composites_are_the_same_on_any_map() {
+    same_on_any_map(&["massif:alpine-range", "massif:canyon-lands", "massif:eroded-massif"]);
+}
+
+/// Each of `kinds` alone over maps of 2,048, 6,400 and 10,000 blocks: its
+/// middle row at the same 256 places of the terrain, apart by under 5 % of
+/// its relief, and its footprint (the places over the middle of its
+/// relief) the same share of every map, within 3 %.
+fn same_on_any_map(kinds: &[&str]) {
+    let engine = Engine::new(Default::default());
+    let mut wrong = Vec::new();
+    for &kind in kinds {
+        let mut graph = Graph::from_json(&format!(r#"{{ "nodes": {{ "f": {{ "type": "{kind}" }}, "out": {{ "type": "output.map", "inputs": {{ "height": "f" }} }} }} }}"#)).unwrap();
+        massif_terrain::update::all(&mut graph);
+        // Each map's row at the same 256 places of the terrain.
+        let rows: Vec<Vec<f32>> = [2048, 6400, 10_000].iter().map(|&b| {
+            let row = middle_row(&engine, &graph, b);
+            (0..256).map(|i| row[((i as f64 + 0.5) / 256.0 * row.len() as f64) as usize]).collect()
+        }).collect();
+        let (lo, hi) = rows[0].iter().fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
+        // Its footprint: the places over the middle of its relief.
+        let mid = (lo + hi) / 2.0;
+        let shares: Vec<f64> = rows.iter().map(|r| r.iter().filter(|&&h| h > mid).count() as f64 / 256.0).collect();
+        let apart: Vec<f32> = rows[1..].iter().map(|r| r.iter().zip(&rows[0]).map(|(a, b)| (a - b).abs()).sum::<f32>() / 256.0 / (hi - lo).max(1.0)).collect();
+        println!("{kind}: {lo:.0}..{hi:.0}, over halfway {shares:.3?}, mean gap to 2048 {apart:.3?} of the relief");
+        for r in &rows {
+            println!("  {}", r.iter().step_by(8).map(|h| format!("{h:.0}")).collect::<Vec<_>>().join(" "));
+        }
+        if shares.iter().any(|s| (s - shares[0]).abs() > 0.03) || apart.iter().any(|&a| a > 0.05) {
+            wrong.push(kind);
+        }
+    }
+    assert!(wrong.is_empty(), "not the same on every map: {wrong:?}");
+}
+
+/// The user's case through Apply itself: a caldera with its crater lake,
+/// the terrain's 4,096 blocks stretched ×1.56 over a map of 6,400 around
+/// the origin (−3,200 to 3,200), written to the end with its rim standing.
+#[test]
+fn a_caldera_applies_stretched_over_a_larger_map() {
+    let blocks = crate::blocks::BlockLibrary::default();
+    let engine = Arc::new(Engine::new(Default::default()));
+    let graph = Graph::from_json(r#"{ "nodes": {
+        "v": { "type": "mountain.volcano", "params": { "kind": "caldera", "size": 0.71, "base": 66, "crater": 0.45, "crater_depth": 60, "lake": 30,
+            "volcanoes": [ { "x": 0.5, "z": 0.5, "height": 190, "radius": 2048 } ] } },
+        "out": { "type": "output.map", "inputs": { "height": "v", "water": "v.water" } } } }"#).unwrap();
+    let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 50, tiles_z: 50, landform: massif_core::generate::Landform::Flat, ..Default::default() });
+    let mut doc = crate::doc::Document::new(world, None, 1);
+    let r = massif_terrain::world::map_rect(doc.dimension());
+    println!("map {r:?}");
+    let env: Arc<dyn massif_terrain::kernel::Env> = Arc::new(massif_terrain::world::MapEnv::new(&doc.world, 0, 1, "."));
+    let mut a = super::apply::Applying::start(engine, &graph, &mut doc, env, 1, false, None).unwrap();
+    loop {
+        if let Some(r) = a.step(&mut doc, &blocks, None) {
+            r.unwrap();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let at = |x: i32, z: i32| massif_core::ops::height_at(doc.dimension(), 0, x, z, massif_core::ops::Surface::Top).unwrap_or(f32::NAN);
+    let (mx, mz) = ((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
+    let rim = (0..r.width() / 2).map(|d| at(mx + d, mz)).fold(f32::MIN, f32::max);
+    println!("middle {}, rim {rim}", at(mx, mz));
+    assert!(rim > at(mx, mz) + 20.0, "a crater with its rim");
 }

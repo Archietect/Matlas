@@ -133,7 +133,7 @@ fn a_graph_file_at_every_resolution() {
     let Some(path) = std::env::var_os("MASSIF_RES_GRAPH") else { return };
     let g = Graph::from_json(&std::fs::read_to_string(path).unwrap()).unwrap();
     let nums = |k: &str, d: &[u32]| -> Vec<u32> { std::env::var(k).ok().map(|v| v.split(',').map(|s| s.trim().parse().unwrap()).collect()).unwrap_or(d.to_vec()) };
-    let size = g.terrain.size.unwrap_or(4096);
+    let size = g.terrain.size;
     let a = nums("MASSIF_RES_AREA", &[size / 2 - 512, size / 2 - 1024, 1024]);
     let res = nums("MASSIF_RES_SIZES", &[size / 4, size / 2, size]);
     let (n, d) = agree(&g, size, (a[0] as i32, a[1] as i32, a[2]), &res);

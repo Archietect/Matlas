@@ -82,19 +82,46 @@ impl Default for Graph {
 }
 
 /// What the whole graph shares.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Terrain {
-    /// Side of the square of the world the terrain covers, in blocks
-    /// (left out: the map's own).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub size: Option<u32>,
+    /// The terrain's own scale: the side of its square, in blocks, what
+    /// every length the nodes take is measured against (left out: 4,096).
+    /// The map never sets it: Apply stretches the terrain over the map,
+    /// the same relief whatever the map's size, with more or less detail a
+    /// block (or lays it a block a block, see `at_scale`).
+    #[serde(default = "Terrain::default_size", skip_serializing_if = "Terrain::is_default_size")]
+    pub size: u32,
+    /// Apply lays the terrain at its own scale, a block of the map a block
+    /// of the terrain, around the map's middle, rather than stretched over
+    /// the map.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub at_scale: bool,
     /// The seed all the graph's randomness starts from.
     #[serde(default)]
     pub seed: u64,
     /// The sea level, in blocks (left out: the world's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sea_level: Option<f32>,
+}
+
+impl Default for Terrain {
+    fn default() -> Self {
+        Self { size: Self::DEFAULT_SIZE, at_scale: false, seed: 0, sea_level: None }
+    }
+}
+
+impl Terrain {
+    /// The terrain's own size a graph takes unless given another.
+    pub const DEFAULT_SIZE: u32 = 4096;
+
+    fn default_size() -> u32 {
+        Self::DEFAULT_SIZE
+    }
+
+    fn is_default_size(size: &u32) -> bool {
+        *size == Self::DEFAULT_SIZE
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

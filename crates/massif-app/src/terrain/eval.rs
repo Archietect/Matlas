@@ -916,7 +916,8 @@ fn relief_3d(heights: &Grid, colors: Option<&Grid>, overlay: Option<Overlay>, su
 /// every block, so that a thumbnail of a large terrain stays quick.
 fn volume_cut(engine: &Engine, c: &Compiled, src: (usize, u8), y: i32, lod: i8, rect: massif_terrain::space::Rect, cancel: &(dyn Fn() -> bool + Sync)) -> Result<Grid, massif_terrain::engine::EvalError> {
     use massif_terrain::kernel::BRICK;
-    let step = massif_terrain::space::Space::spacing(lod);
+    // Volumes lie in the map's blocks.
+    let step = massif_terrain::space::Space::spacing(lod) * c.space.scale;
     let at = |i: u32, k: u32| -> [i32; 2] { [c.space.x0 + ((rect.x as f64 + i as f64 + 0.5) * step) as i32, c.space.z0 + ((rect.z as f64 + k as f64 + 0.5) * step) as i32] };
     let by = y.div_euclid(BRICK) * BRICK;
     let mut origins: Vec<[i32; 3]> = Vec::new();
@@ -947,7 +948,8 @@ fn volume_cut(engine: &Engine, c: &Compiled, src: (usize, u8), y: i32, lod: i8, 
 fn draw_geometry(rgba: &mut [u8], size: [usize; 2], geo: &massif_terrain::kernel::Geo, c: &Compiled, window: [f32; 4], color: [u8; 4]) {
     use massif_terrain::kernel::Geo;
     let (w, h) = (size[0] as f64, size[1] as f64);
-    let side = c.space.size as f64;
+    // Geometry lies in the map's blocks.
+    let side = c.space.world_side();
     let (wx, wz) = ((window[2] - window[0]).max(1e-6) as f64, (window[3] - window[1]).max(1e-6) as f64);
     // The picture keeps the terrain's square in its middle.
     let fit = (w / wx).min(h / wz);

@@ -12,6 +12,13 @@
 //! of [`TILE`] × [`TILE`]. Tiles exist past the terrain's edges too (the
 //! neighbourhood of an edge sample reaches out of it), which procedural
 //! nodes simply compute and nodes over the whole terrain clamp.
+//!
+//! The terrain's blocks are its own: a graph is made at its own scale (its
+//! size, 4,096 blocks unless given another), never the map's. Apply lays it
+//! over the map stretched by [`Space::scale`] (the map's side over the
+//! terrain's), heights kept: the same relief over any map, with more or
+//! less detail a block. What lies in the map (map inputs, the geometry,
+//! volumes) goes through [`Space::world`] and [`Space::sample_at`].
 
 /// Samples a side of a tile.
 pub const TILE: u32 = 256;
@@ -36,11 +43,59 @@ pub struct Space {
     pub seed: u64,
     /// The world's sea level, in blocks.
     pub sea_level: f32,
+    /// Blocks of the map a block of the terrain spans: 1 at its own scale,
+    /// the map's side over the terrain's when Apply stretches it over the
+    /// map. Heights are kept.
+    pub scale: f64,
 }
 
 impl Space {
     pub fn new(size: u32) -> Self {
-        Self { x0: 0, z0: 0, size: size.max(1), seed: 0, sea_level: 62.0 }
+        Self { x0: 0, z0: 0, size: size.max(1), seed: 0, sea_level: 62.0, scale: 1.0 }
+    }
+
+    /// The block of the map at `(u, v)` blocks of the terrain from its
+    /// corner.
+    pub fn world(&self, u: f64, v: f64) -> (f64, f64) {
+        (self.x0 as f64 + u * self.scale, self.z0 as f64 + v * self.scale)
+    }
+
+    /// Where block `(x, z)` of the map lies in the terrain, in its blocks
+    /// from its corner.
+    pub fn terrain(&self, x: f64, z: f64) -> (f64, f64) {
+        ((x - self.x0 as f64) / self.scale, (z - self.z0 as f64) / self.scale)
+    }
+
+    /// The sample of level 0 block `(x, z)` of the map takes: the one its
+    /// middle lies on (`(x − x0, z − z0)` at the terrain's own scale).
+    pub fn sample_at(&self, x: i32, z: i32) -> (i32, i32) {
+        let (u, v) = self.terrain(x as f64 + 0.5, z as f64 + 0.5);
+        (u.floor() as i32, v.floor() as i32)
+    }
+
+    /// The samples of level 0 blocks `[x0, x1) × [z0, z1)` of the map take.
+    pub fn samples_under(&self, x0: i32, z0: i32, x1: i32, z1: i32) -> Rect {
+        let (a, b) = self.sample_at(x0, z0);
+        let (c, d) = self.sample_at(x1 - 1, z1 - 1);
+        Rect::new(a, b, (c - a + 1).max(0) as u32, (d - b + 1).max(0) as u32)
+    }
+
+    /// The terrain's side in blocks of the map.
+    pub fn world_side(&self) -> f64 {
+        self.size as f64 * self.scale
+    }
+
+    /// The far corner of the blocks of the map the terrain covers (`x0 +
+    /// size, z0 + size` at its own scale).
+    pub fn world_end(&self) -> (i32, i32) {
+        let side = self.world_side().round() as i32;
+        (self.x0 + side, self.z0 + side)
+    }
+
+    /// The level Apply makes the terrain at: about a sample a block of the
+    /// map (0 at the terrain's own scale).
+    pub fn apply_lod(&self) -> Lod {
+        ((-self.scale.log2()).round() as i32).clamp(MIN_LOD as i32, MAX_LOD as i32) as Lod
     }
 
     /// Samples a side at `lod`: enough to reach the far edge.

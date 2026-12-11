@@ -710,9 +710,7 @@ impl TerrainPanel {
 
     /// Opens another graph (not undoable: a new document).
     pub fn set_graph(&mut self, graph: Graph) {
-        if let Some(size) = graph.terrain.size {
-            self.space.size = size;
-        }
+        self.space.size = graph.terrain.size;
         self.space.seed = graph.terrain.seed;
         if let Some(sea) = graph.terrain.sea_level {
             self.space.sea_level = sea;
@@ -1283,7 +1281,7 @@ impl TerrainPanel {
     /// with the eroded border of the area worked on.
     pub fn evaluated(&self) -> Graph {
         let g = self.document();
-        if self.border_eroded { super::apply::border_graph(&g) } else { g }
+        if self.border_eroded { super::apply::border_graph(&g, self.space.scale) } else { g }
     }
 
     /// Whose graph the panel edits: the active area's own, when it has
@@ -2393,7 +2391,7 @@ impl TerrainPanel {
         // Live compiles the graph the map shows; previews of the same graph
         // evaluate that compiled graph, so that they find Live's tiles.
         let mut compiled = None;
-        let evaluated = self.border_eroded.then(|| super::apply::border_graph(doc));
+        let evaluated = self.border_eroded.then(|| super::apply::border_graph(doc, self.space.scale));
         let doc = evaluated.as_ref().unwrap_or(doc);
         if let Some(live) = self.live.as_ref().filter(|_| self.live_on) {
             if doc_changed {
@@ -2532,11 +2530,27 @@ impl TerrainPanel {
             None => t!("CPU").to_owned(),
         });
         parts.push(t!("cache {mb} MB", mb = format!("{:.0}", s.cache_mb)));
-        parts.push(t!("terrain {size} blocks", size = self.space.size));
+        parts.push(stretch_text(&self.space, self.graph_area.is_some()));
         let text = parts.join("  ·  ");
         let color = if s.error.is_some() { pal.danger } else { pal.weak };
         ui.painter().with_clip_rect(rect).text(rect.left_center(), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.5), color);
     }
+}
+
+/// The terrain's size and how Apply lays it: "terrain 4,096 b, stretched
+/// ×1.56 over the map".
+pub fn stretch_text(space: &massif_terrain::space::Space, area: bool) -> String {
+    let size = crate::home::thousands(space.size as i32);
+    if (space.scale - 1.0).abs() < 1e-9 {
+        return t!("terrain {size} b, at its own scale", size = size);
+    }
+    let by = format!("{:.2}", space.scale);
+    if area { t!("terrain {size} b, stretched ×{by} over the area", size = size, by = by) } else { t!("terrain {size} b, stretched ×{by} over the map", size = size, by = by) }
+}
+
+/// [`stretch_text`] as the World map shows it, at the map's corner.
+pub fn map_label(space: &massif_terrain::space::Space) -> String {
+    format!("{} · {}", t!("Terrain"), stretch_text(space, false))
 }
 
 /// The graph's heights over its whole terrain at `res` samples a side,

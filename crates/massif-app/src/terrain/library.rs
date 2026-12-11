@@ -361,21 +361,11 @@ pub fn sections(all: &[Entry]) -> Vec<(&'static str, Family, Vec<Entry>)> {
 
 /// Replaces the graph with an example, as one step that can be undone.
 pub fn load_example(p: &mut TerrainPanel, g: Graph) {
-    let keep_size = p.space.size;
     p.close_to(0);
     *p.edit() = g;
-    // Over a map, an example covers the whole of it: its size is the one
-    // it was drawn at, which would leave the rest of a larger map as it
-    // was. Its mountains keep their size in blocks.
-    if p.map_side.is_some() {
-        p.edit().terrain.size = None;
-    }
     p.end_edit();
-    if let Some(size) = p.graph.terrain.size {
-        p.space.size = size;
-    } else {
-        p.space.size = p.map_side.unwrap_or(keep_size);
-    }
+    // At the size it was drawn at: Apply stretches it over the map.
+    p.space.size = p.graph.terrain.size;
     p.space.seed = p.graph.terrain.seed;
     p.layout = Default::default();
     p.outer.clear();

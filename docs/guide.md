@@ -3071,7 +3071,8 @@ A world, or a part of one, from the relief of a real place on the Earth.
   (over 16,384 blocks a side) or that may not fit in the computer's
   memory. Size and relief are one step: undo puts the map back as it was,
   size and all. (In the Terrain Generator, the graph's **Terrain size**
-  in Node Properties sets how much of the world the terrain covers.)
+  is the terrain's own scale, not the map's: Apply stretches the terrain
+  over the map whatever its size.)
 - **Source.** **Terrain Tiles** are the heights of the whole Earth, about
   30 m apart (finer where better data exists), ocean floors included,
   downloaded as needed. **A file** reads one you downloaded: a GeoTIFF

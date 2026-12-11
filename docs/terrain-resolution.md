@@ -6,9 +6,12 @@ Status: built for 1.5 (branch `viewer-uncapped`).
 
 The Terrain side is a tool of its own: many make terrains only to look at
 them or to take them to Blender, Gaea or Houdini. A terrain's **Terrain
-size** is its extent in blocks, what Apply writes a column a block; its
-**Resolution** (the Generator Viewer's) is its detail, how many samples a
-side it is computed with. The two are apart:
+size** is its own scale in blocks (4,096 unless set, a power of two), what
+every length in the graph is measured against: the map never sets it, and
+Apply stretches the terrain over the map (or lays it at its own scale, in
+Apply's menu). Its **Resolution** (the Generator Viewer's) is its detail,
+how many samples a side it is computed with: 1K, 2K and 4K over 4,096
+blocks are 1,024, 2,048 and 4,096 samples exactly. The two are apart:
 
 - The Generator Viewer makes the resolution it is asked for, whatever the
   Terrain size: 16K over a terrain of 1,024 blocks is 16,384 samples a side,

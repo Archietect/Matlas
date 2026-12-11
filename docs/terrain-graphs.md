@@ -1034,19 +1034,29 @@ another side stops it too.
   needs, at most 1024 a side; or 1K, 2K, 4K or 8K, the last two heavy in
   memory and slow, as the options say; or 16K and 32K). The resolution is
   the terrain's own, apart from its **Terrain size** (the graph's setting,
-  in Node Properties with no node selected), which is its extent in blocks
-  for Apply: 16K over a terrain of 1,024 blocks is 16,384 samples a side,
-  16 a block, in the viewer and in the height maps saved (16-bit PNG,
-  OpenEXR) for Blender and other tools. Mountains, noise and erosion keep
-  their size in blocks, so a finer resolution is the same terrain with more
+  in Node Properties with no node selected; see below): 16K over a terrain
+  of 1,024 blocks is 16,384 samples a side, 16 a block, in the viewer and
+  in the height maps saved (16-bit PNG, OpenEXR) for Blender and other
+  tools; 1K, 2K and 4K over the default 4,096 blocks are 1,024, 2,048 and
+  4,096 samples exactly. Mountains, noise and erosion keep their size in
+  the terrain's blocks, so a finer resolution is the same terrain with more
   detail. The resolution reads what was asked; it reads **32K → 16K** only
   when less is made, past 32 samples a block or when this computer's memory
-  cannot give it for this graph, and its tooltip says why. A graph covers the whole map unless its Terrain
-  size says otherwise: an example opened over a map takes the map's
-  size, and a graph whose Terrain size is smaller than the map (Apply
-  would write only a square in its middle) says so on the viewer, where
-  **Fit to the map** makes it as large as the map in a click. To place a
-  graph in a part of the map, give it a graph area. A level whose
+  cannot give it for this graph, and its tooltip says why. **The terrain
+  is the graph's, not the map's.** Its **Terrain size** is its own scale,
+  4,096 blocks unless set (a power of two, from 512), what every length in
+  the graph is measured against; the map never changes it. **Apply**
+  stretches the terrain over the map, heights kept: the same graph over a
+  map of 2,048, 6,400 or 12,000 blocks gives the same relief, a volcano of
+  Size 0.71 spanning the same share of each, with more or less detail a
+  block (a terrain of 4,096 blocks over a map of 6,400 is stretched ×1.56,
+  made at a sample about every block). The map's **Apply** menu (the arrow
+  beside it) says how much, and its **Terrain** row lays it **At its
+  scale** instead: a block of the terrain a block of the map, its square
+  around the map's middle. Forests keep their spacing and villages their
+  size in the map's blocks either way. To place a graph in a part of the
+  map, give it a graph area: the terrain is stretched over the area the
+  same way. A level whose
   memory is more than this computer can give (three quarters of its
   memory) is greyed out, and a map that kept one is made at the finest
   level that fits. The memory grows with the samples and with the

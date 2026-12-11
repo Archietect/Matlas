@@ -16881,6 +16881,78 @@ mod tests {
         }
     }
 
+    /// The user's case: a caldera of Size 0.71 on a map of 6,400 blocks.
+    /// Before, the terrain took the map's 6,400 blocks (its volcano in
+    /// blocks, a fifth of the map, the viewer's 1K reading 1K → 800); now
+    /// its own 4,096 stretched ×1.56 over the map (a third, 1K exact).
+    /// MASSIF_SNAPSHOT_DIR renders the Generator Viewer and the World map
+    /// after Apply, both ways (before as the map's size used to be taken).
+    #[test]
+    fn terrain_scale_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) else { return };
+        let ppp = std::env::var("MASSIF_SNAPSHOT_PPP").unwrap_or_else(|_| "1".into());
+        // The caldera, and an Alpine Range of before (version 3, 2,600 blocks wide).
+        let caldera = r#"{ "nodes": {
+                "v": { "type": "mountain.volcano", "params": { "kind": "caldera", "size": 0.71, "base": 66, "crater": 0.45, "crater_depth": 60, "lake": 30,
+                    "volcanoes": [ { "x": 0.5, "z": 0.5, "height": 190, "radius": 2048 } ] } },
+                "out": { "type": "output.map", "inputs": { "height": "v", "water": "v.water" } } } }"#;
+        let alpine = r#"{ "nodes": { "r": { "type": "massif:alpine-range@3" }, "out": { "type": "output.map", "inputs": { "height": "r" } } } }"#;
+        for (case, json) in [("caldera", caldera), ("alpine", alpine)] {
+        for (name, size) in [("before", Some(6400u32)), ("after", None)] {
+            let mut h = harness(ThemeChoice::Dark);
+            h.run_steps(3);
+            let mut graph = massif_terrain::model::Graph::from_json(json).unwrap();
+            if let Some(s) = size {
+                graph.terrain.size = s;
+            }
+            {
+                let app = h.state_mut();
+                // 50 × 50 tiles of 128: 6,400 blocks a side.
+                let mut world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 50, tiles_z: 50, landform: massif_core::generate::Landform::Flat, ..Default::default() });
+                world.meta.terrain_graph = serde_json::to_value(&graph).ok();
+                app.doc = Document::new(world, None, 7);
+                app.layout.show_side(crate::layout::Side::Terrain);
+            }
+            h.run_steps(6);
+            {
+                let p = h.state_mut().terrain_panel.as_mut().expect("the terrain side's panel");
+                p.look.resolution = 1024;
+                p.apply_asked = true;
+            }
+            let mut frames = 0;
+            while h.state().terrain_panel.as_ref().is_some_and(|p| p.applying.is_some() || p.apply_asked) {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                frames += 1;
+                assert!(frames < 40000, "Apply never finished");
+            }
+            for _ in 0..60 {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            h.render().unwrap().save(dir.join(format!("terrain-scale-{case}-{name}-viewer-{ppp}x.png"))).unwrap();
+            h.state_mut().layout.show_side(crate::layout::Side::World);
+            h.run_steps(4);
+            let id = h.state().active_map.or_else(|| h.state().maps.keys().next().copied()).expect("a map view");
+            {
+                let view = h.state_mut().maps.get_mut(&id).unwrap();
+                view.center = [0.0, 0.0];
+                view.zoom = 0.13;
+            }
+            let mut frames = 0;
+            while frames < 8 || h.state().map_cache.busy() {
+                h.step();
+                frames += 1;
+                assert!(frames < 3000, "the map never finished");
+            }
+            h.run_steps(4);
+            h.render().unwrap().save(dir.join(format!("terrain-scale-{case}-{name}-world-{ppp}x.png"))).unwrap();
+            // The relief written: no Apply stopped on the way.
+            assert!(h.state().doc.dimension().bounds().is_some());
+        }
+        }
+    }
+
     /// The 3D view's Density overlay over a painted forest, with its legend,
     /// and the forest hidden by the Objects button.
     #[test]

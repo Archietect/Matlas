@@ -38,7 +38,10 @@ fn each(out: &mut Brick, mut f: impl FnMut(i32, i32, i32) -> f32) {
 /// (level 0, from the terrain's corner).
 #[inline]
 fn column(ctx: &Ctx, g: Option<&Grid>, x: i32, z: i32, or: f32) -> f32 {
-    g.map_or(or, |g| g.at(x - ctx.space.x0, z - ctx.space.z0))
+    g.map_or(or, |g| {
+        let (i, k) = ctx.space.sample_at(x, z);
+        g.at(i, k)
+    })
 }
 
 const fn pos(name: &'static str, label: &'static str, help: &'static str) -> ParamSpec {
@@ -73,7 +76,7 @@ fn from_height(ctx: &Ctx, origin: [i32; 3], rasters: &[Option<&Grid>], _: &[Opti
     for k in 0..BRICK {
         for i in 0..BRICK {
             // Sample (x, z) of level 0 is the block from the terrain's corner.
-            let h = rasters[0].map_or(ctx.space.sea_level, |g| g.at(x0 + i - ctx.space.x0, z0 + k - ctx.space.z0));
+            let h = column(ctx, rasters[0], x0 + i, z0 + k, ctx.space.sea_level);
             for j in 0..BRICK {
                 // The block's middle against the ground's height.
                 b.data[((j * BRICK + k) * BRICK + i) as usize] = (y0 + j) as f32 + 0.5 - h;
@@ -110,7 +113,7 @@ fn balls(ctx: &Ctx) -> Vec<([f32; 3], f32)> {
     match ctx.geo(0).and_then(Geo::points) {
         Some(points) => points.items.iter().map(|q| ([q.pos[0] as f32, q.pos[1] as f32 - p.f("depth"), q.pos[2] as f32], r * q.scale.max(0.01))).collect(),
         None => {
-            let s = ctx.space.size as f32;
+            let s = ctx.space.world_side() as f32;
             vec![([ctx.space.x0 as f32 + p.f("x") * s, p.f("y"), ctx.space.z0 as f32 + p.f("z") * s], r)]
         }
     }
@@ -169,7 +172,7 @@ pub static BOX: NodeSpec = NodeSpec {
 
 fn box_cpu(ctx: &Ctx, _: [i32; 3], _: &[Option<&Grid>], _: &[Option<&Brick>], out: &mut [Brick]) {
     let p = ctx.params;
-    let s = ctx.space.size as f32;
+    let s = ctx.space.world_side() as f32;
     let c = [ctx.space.x0 as f32 + p.f("x") * s, p.f("y"), ctx.space.z0 as f32 + p.f("z") * s];
     let r = p.f("rounding").max(0.0);
     let half = [p.f("width") / 2.0, p.f("height") / 2.0, p.f("length") / 2.0].map(|h| h.max(0.5));
@@ -232,7 +235,7 @@ fn segments(ctx: &Ctx) -> Vec<([f32; 3], [f32; 3], f32)> {
             }
         }
         None => {
-            let s = ctx.space.size as f32;
+            let s = ctx.space.world_side() as f32;
             let pts: Vec<[f32; 3]> = p.points("path").iter().map(|q| [ctx.space.x0 as f32 + q.x as f32 * s, p.f("y") - depth, ctx.space.z0 as f32 + q.z as f32 * s]).collect();
             add(&pts, false, p.f("radius").max(0.5));
         }

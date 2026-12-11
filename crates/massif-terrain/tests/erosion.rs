@@ -850,7 +850,7 @@ fn resolution_proof() {
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut g = graph(&std::fs::read_to_string(path).unwrap());
-    g.terrain.size = None;
+    g.terrain.size = 16384;
     let c = compiled(&g, 16384, 4096);
     for n in &c.nodes {
         if matches!(n.spec.kernel, massif_terrain::registry::Kernel::Global { .. }) {

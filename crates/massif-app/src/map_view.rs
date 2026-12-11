@@ -2421,6 +2421,7 @@ impl MapView {
             let mut areas = std::mem::take(&mut self.areas);
             areas.draw(ui, &painter, doc, self.zoom, &|x, z| self.to_screen(canvas, x, z));
             self.areas = areas;
+            crate::graph_areas::draw_terrain_scale(&painter, doc, &|x, z| self.to_screen(canvas, x, z));
         }
         // The measure, over the map.
         crate::measure::draw_map(ui, &painter, &|x, z| self.to_screen(canvas, x, z), doc, tools);

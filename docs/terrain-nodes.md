@@ -63,7 +63,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "map": { "type": "input.map" },
     "out": { "type": "output.map", "inputs": { "height": "map" } }
@@ -99,7 +98,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "heightmap": { "type": "input.heightmap", "params": { "file": "heightmap.png" } },
     "out": { "type": "output.map", "inputs": { "height": "heightmap" } }
@@ -136,7 +134,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "image": { "type": "input.image", "params": { "file": "heightmap.png" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "image" } },
@@ -162,7 +159,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "baked": { "type": "input.baked", "params": { "file": "file.mbake" } },
     "out": { "type": "output.map", "inputs": { "height": "baked" } }
@@ -193,7 +189,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "file_input": { "type": "legacy.file_input", "params": { "path": "heightmap.png" } },
     "out": { "type": "output.map", "inputs": { "height": "file_input" } }
@@ -217,7 +212,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "constant": { "type": "pattern.constant" },
     "out": { "type": "output.map", "inputs": { "height": "constant" } }
@@ -248,7 +242,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "fbm": { "type": "noise.fbm" },
     "out": { "type": "output.map", "inputs": { "height": "fbm" } }
@@ -275,7 +268,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "eroded": { "type": "noise.eroded" },
     "out": { "type": "output.map", "inputs": { "height": "eroded" } }
@@ -302,7 +294,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "cells": { "type": "noise.cells" },
     "out": { "type": "output.map", "inputs": { "height": "cells" } }
@@ -328,7 +319,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "gradient": { "type": "pattern.gradient", "params": { "ends": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.value": "gradient" } },
@@ -356,7 +346,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "shape" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -384,7 +373,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "rocks" } },
     "rocks": { "type": "legacy.rocks" }
@@ -414,7 +402,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "single" } },
     "single": { "type": "mountain.single" }
@@ -450,7 +437,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "alpine": { "type": "mountain.alpine" },
     "out": { "type": "output.map", "inputs": { "height": "alpine" } }
@@ -486,7 +472,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "rounded" } },
     "rounded": { "type": "mountain.rounded" }
@@ -514,7 +499,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "full_range": { "type": "mountain.full_range" },
     "out": { "type": "output.map", "inputs": { "height": "full_range" } }
@@ -552,7 +536,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "range" } },
     "range": { "type": "mountain.range@2", "params": { "spine": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } }
@@ -584,7 +567,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "peaks" } },
     "peaks": { "type": "mountain.peaks", "params": { "peaks": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } }
@@ -622,7 +604,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "volcano" } },
     "volcano": { "type": "mountain.volcano@2", "params": { "volcanoes": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } }
@@ -658,7 +639,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "mesa": { "type": "plateau.mesa" },
     "out": { "type": "output.map", "inputs": { "height": "mesa" } }
@@ -696,7 +676,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "canyon": { "type": "valley.canyon@2", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } },
     "out": { "type": "output.map", "inputs": { "height": "canyon" } }
@@ -731,7 +710,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "glacial": { "type": "valley.glacial", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } },
     "out": { "type": "output.map", "inputs": { "height": "glacial" } }
@@ -763,7 +741,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "scarp" } },
     "scarp": { "type": "fault.scarp", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } }
@@ -797,7 +774,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "dunes": { "type": "land.dunes" },
     "out": { "type": "output.map", "inputs": { "height": "dunes" } }
@@ -827,7 +803,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "karst": { "type": "land.karst" },
     "out": { "type": "output.map", "inputs": { "height": "karst" } }
@@ -862,7 +837,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "field": { "type": "crater.field", "params": { "craters": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } },
     "out": { "type": "output.map", "inputs": { "height": "field" } }
@@ -897,7 +871,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "island": { "type": "coast.island", "params": { "center": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } },
     "out": { "type": "output.map", "inputs": { "height": "island" } }
@@ -933,7 +906,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "archipelago": { "type": "coast.archipelago", "params": { "chain": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }], "islands": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } },
     "out": { "type": "output.map", "inputs": { "height": "archipelago" } }
@@ -973,7 +945,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "coastline": { "type": "coast.coastline", "params": { "outline": [{ "x": 0.5, "z": 0.25 }, { "x": 0.74, "z": 0.42 }, { "x": 0.65, "z": 0.7 }, { "x": 0.35, "z": 0.7 }, { "x": 0.26, "z": 0.42 }] } },
     "out": { "type": "output.map", "inputs": { "height": "coastline" } }
@@ -1004,7 +975,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "floating_islands": { "type": "legacy.floating_islands" },
     "out": { "type": "output.map", "inputs": { "height": "floating_islands" } }
@@ -1035,7 +1005,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "tectonic" } },
     "tectonic": { "type": "legacy.tectonic" }
@@ -1067,7 +1036,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "levels": { "type": "adjust.levels", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "levels" } },
@@ -1099,7 +1067,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "curve": { "type": "adjust.curve", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "curve" } },
@@ -1131,7 +1098,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "terrace" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1161,7 +1127,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "stratify" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1189,7 +1154,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "clamp": { "type": "adjust.clamp", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "clamp" } },
@@ -1217,7 +1181,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "fold": { "type": "adjust.fold", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "fold" } },
@@ -1240,7 +1203,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "invert": { "type": "adjust.invert", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "invert" } },
@@ -1268,7 +1230,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "normalize": { "type": "adjust.normalize", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "normalize" } },
@@ -1295,7 +1256,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "blur": { "type": "adjust.blur", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "blur" } },
@@ -1323,7 +1283,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "sharpen" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1353,7 +1312,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "warp" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1388,7 +1346,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "transform" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1420,7 +1377,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "swirl" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1454,7 +1410,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "overhang" } },
     "overhang": { "type": "legacy.overhang", "inputs": { "in": "relief" } },
@@ -1499,7 +1454,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "stream" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1538,7 +1492,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "micro": { "type": "erosion.micro@3", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "micro" } },
@@ -1577,7 +1530,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "rockslide" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1615,7 +1567,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "valleys" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1656,7 +1607,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "particle" } },
     "particle": { "type": "erosion.particle", "inputs": { "height": "relief" } },
@@ -1694,7 +1644,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "thermal" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1731,7 +1680,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "deposit": { "type": "sediment.deposit", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "deposit" } },
@@ -1769,7 +1717,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "glacier": { "type": "ice.glacier", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "glacier" } },
@@ -1808,7 +1755,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "erosion": { "type": "wind.erosion", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "erosion" } },
@@ -1839,7 +1785,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "flow": { "type": "water.flow", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.flow": "flow" } },
@@ -1878,7 +1823,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "rivers" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1910,7 +1854,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "lakes": { "type": "water.lakes", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "lakes" } },
@@ -1943,7 +1886,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "sea" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -1981,7 +1923,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "erosion": { "type": "legacy.erosion", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "erosion" } },
@@ -2018,7 +1959,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "rivers" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2050,7 +1990,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "lakes": { "type": "legacy.lakes", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "lakes" } },
@@ -2082,7 +2021,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "sea" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2111,7 +2049,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "flow": { "type": "legacy.flow", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "flow" } },
@@ -2155,7 +2092,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "temperature": "temperature" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2192,7 +2128,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2225,7 +2160,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.rain": "rainfall" } },
     "rainfall": { "type": "climate.rainfall", "inputs": { "height": "relief" } },
@@ -2265,7 +2199,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "humidity": { "type": "climate.humidity@2", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "humidity": "humidity" } },
@@ -2301,7 +2234,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "biomes": { "type": "climate.biomes@2", "inputs": { "humidity": "slopes", "temperature": "slopes" } },
     "out": { "type": "output.map", "inputs": { "biome": "biomes", "height": "relief" } },
@@ -2333,7 +2265,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "height": { "type": "mask.height", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "height" } },
@@ -2362,7 +2293,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "slope" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2391,7 +2321,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "curvature": { "type": "mask.curvature", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "curvature" } },
@@ -2420,7 +2349,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "facing": { "type": "mask.facing", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "facing" } },
@@ -2448,7 +2376,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "exposure": { "type": "mask.exposure", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "exposure" } },
@@ -2476,7 +2403,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "occlusion": { "type": "mask.occlusion", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "occlusion" } },
@@ -2511,7 +2437,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "snow" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2540,7 +2465,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "wetness" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2571,7 +2495,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "distance": { "type": "mask.distance", "inputs": { "mask": "slopes" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "distance" } },
@@ -2605,7 +2528,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "region" } },
     "region": { "type": "mask.region", "inputs": { "height": "relief" }, "params": { "seeds": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } },
@@ -2633,7 +2555,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "threshold" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2657,7 +2578,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "invert": { "type": "mask.invert", "inputs": { "mask": "slopes" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "invert" } },
@@ -2685,7 +2605,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "expand": { "type": "mask.expand", "inputs": { "mask": "slopes" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "expand" } },
@@ -2745,7 +2664,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "albedo": "satmap", "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2775,7 +2693,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "albedo": "ramp", "height": "relief" } },
     "ramp": { "type": "color.ramp", "inputs": { "height": "relief" } },
@@ -2809,7 +2726,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "gradient": { "type": "color.gradient", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "albedo": "gradient", "height": "relief" } },
@@ -2832,7 +2748,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "albedo": "solid", "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2858,7 +2773,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "colours": { "type": "color.gradient", "inputs": { "in": "relief" } },
     "mix": { "type": "color.mix@2", "inputs": { "in.1": "colours", "in.2": "colours", "mask.2": "slopes" } },
@@ -2890,7 +2804,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "adjust": { "type": "color.adjust", "inputs": { "color": "colours" } },
     "colours": { "type": "color.gradient", "inputs": { "in": "relief" } },
@@ -2922,7 +2835,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "layers": { "type": "terrain.layers@2", "inputs": { "layer.1": "slopes", "layer.2": "slopes" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "terrain": "layers" } },
@@ -2950,7 +2862,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "select" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -2983,7 +2894,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "auto_color": { "type": "legacy.auto_color", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "albedo": "auto_color", "height": "relief" } },
@@ -3011,7 +2921,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "layers": { "type": "combine.layers", "inputs": { "in.1": "relief", "in.2": "relief", "mask.2": "slopes" } },
     "out": { "type": "output.map", "inputs": { "height": "layers" } },
@@ -3038,7 +2947,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "blend": { "type": "combine.blend@2", "inputs": { "in.1": "relief", "in.2": "relief", "mask.2": "slopes" } },
     "out": { "type": "output.map", "inputs": { "height": "blend" } },
@@ -3073,7 +2981,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -3101,7 +3008,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "mask": { "type": "points.mask", "inputs": { "points": "places" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "mask" } },
@@ -3192,7 +3098,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "forest": { "type": "points.forest" },
     "out": { "type": "output.map", "inputs": { "height": "relief" } },
@@ -3226,7 +3131,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -3264,7 +3168,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "roads": "roads" } },
     "places": { "type": "points.scatter", "inputs": { "height": "relief" }, "params": { "spacing": 256 } },
@@ -3306,7 +3209,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief" } },
     "places": { "type": "points.scatter", "inputs": { "height": "relief" }, "params": { "spacing": 256 } },
@@ -3344,7 +3246,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief" } },
     "places": { "type": "points.scatter", "inputs": { "height": "relief" }, "params": { "spacing": 256 } },
@@ -3392,7 +3293,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "buildings": { "type": "village.buildings", "inputs": { "plots": "lots", "roads": "streets", "squares": "places" } },
     "lots": { "type": "village.plots", "inputs": { "roads": "streets", "squares": "places" } },
@@ -3436,7 +3336,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "houses": { "type": "village.buildings", "inputs": { "height": "relief", "plots": "lots", "roads": "streets", "squares": "places" } },
     "lots": { "type": "village.plots", "inputs": { "roads": "streets", "squares": "places" } },
@@ -3467,7 +3366,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "ground": { "type": "village.ground", "inputs": { "buildings": "houses" } },
     "houses": { "type": "village.buildings", "inputs": { "height": "relief", "plots": "lots", "roads": "streets", "squares": "places" } },
@@ -3496,7 +3394,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "from_height": { "type": "volume.from_height", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "volume.carve": "from_height" } },
@@ -3528,7 +3425,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "volume.carve": "sphere" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -3558,7 +3454,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "box": { "type": "volume.box" },
     "out": { "type": "output.map", "inputs": { "height": "relief", "volume.carve": "box" } },
@@ -3590,7 +3485,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "volume.carve": "tube" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
@@ -3616,7 +3510,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "noise": { "type": "volume.noise" },
     "out": { "type": "output.map", "inputs": { "height": "relief", "volume.carve": "noise" } },
@@ -3649,7 +3542,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "caves": { "type": "volume.caves" },
     "out": { "type": "output.map", "inputs": { "height": "relief", "volume.carve": "caves" } },
@@ -3674,7 +3566,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "combine": { "type": "volume.combine@2", "inputs": { "in.1": "ground", "in.2": "ground" } },
     "ground": { "type": "volume.from_height", "inputs": { "height": "relief" } },
@@ -3705,7 +3596,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "ground": { "type": "volume.from_height", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "volume.carve": "shape" } },
@@ -3739,7 +3629,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "ground": { "type": "volume.from_height", "inputs": { "height": "relief" } },
     "limit": { "type": "volume.limit", "inputs": { "volume": "ground" } },
@@ -3793,7 +3682,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "layer": { "type": "caves.layer" },
     "out": { "type": "output.map", "inputs": { "caves": "layer", "height": "relief" } },
@@ -3823,7 +3711,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "biome": { "type": "caves.biome" },
     "out": { "type": "output.map", "inputs": { "cave_biomes": "biome", "height": "relief" } },
@@ -3847,7 +3734,6 @@ Outputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "caves": { "type": "caves.layer" },
     "merge": { "type": "caves.merge@2", "inputs": { "in.1": "caves", "in.2": "caves" } },
@@ -3910,7 +3796,6 @@ Inputs:
 
 ```json
 {
-  "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "colours": { "type": "color.gradient", "inputs": { "in": "relief" } },
     "out": { "type": "output.map", "inputs": { "albedo": "colours", "height": "relief", "mask.rock": "slopes" } },
