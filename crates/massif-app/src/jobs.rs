@@ -182,6 +182,8 @@ pub enum Outcome {
         replace: Option<u32>,
         recipe: massif_structures::placed::Recipe,
     },
+    /// The land the game received is all in: Massif sees its request.
+    Received,
     Failed(String),
     Cancelled,
 }
@@ -197,6 +199,8 @@ pub enum JobKind {
     SavePoint,
     /// A structure being assembled: editing goes on meanwhile.
     Structure,
+    /// The land the linked game receives from its server, followed.
+    Receive,
 }
 
 impl JobKind {
@@ -410,6 +414,19 @@ impl Job {
         Job::spawn(JobKind::Export, label, Some(progress as Arc<dyn JobProgress>), ctx, move || match send.run(&p) {
             Ok(sent) => Outcome::Sent(Box::new(sent)),
             Err(e) => Outcome::Failed(e),
+        })
+    }
+
+    /// The land the linked game receives from its server, followed until
+    /// all is in, with a Cancel that asks the game to stop (see
+    /// `game_link::follow_receiving`); `following` cleared once over.
+    pub fn receive_from_game(ctx: &egui::Context, dir: PathBuf, following: Arc<std::sync::atomic::AtomicBool>) -> Job {
+        let progress = Arc::new(Progress::default());
+        let p = progress.clone();
+        Job::spawn(JobKind::Receive, tr!("Receiving the land from Minecraft").to_owned(), Some(progress as Arc<dyn JobProgress>), ctx, move || {
+            let cancelled = crate::game_link::follow_receiving(&dir, &p);
+            following.store(false, std::sync::atomic::Ordering::Relaxed);
+            if cancelled { Outcome::Cancelled } else { Outcome::Received }
         })
     }
 

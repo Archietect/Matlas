@@ -133,6 +133,42 @@ final class Link {
 		writeWhole(dir.resolve("events.json"), GSON.toJson(o));
 	}
 
+	private long progressAt;
+
+	/**
+	 * How much of the land asked for is in ({@code progress.json}: seq, sent, total), for Massif to show, four times a
+	 * second at most; removed once all is in. On the thread writing the land.
+	 */
+	void progress(long seq, int sent, int total, boolean done) throws IOException {
+		Path file = dir.resolve("progress.json");
+		if (done) {
+			Files.deleteIfExists(file);
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (now - progressAt < 250) return;
+		progressAt = now;
+		JsonObject o = new JsonObject();
+		o.addProperty("seq", seq);
+		o.addProperty("sent", sent);
+		o.addProperty("total", total);
+		writeWhole(file, GSON.toJson(o));
+	}
+
+	/** Whether Massif cancelled the land {@code seq} coming in ({@code cancel.json}), taken once and removed with the progress. */
+	boolean cancelled(long seq) {
+		Path file = dir.resolve("cancel.json");
+		if (!Files.exists(file)) return false;
+		try {
+			long asked = JsonParser.parseString(Files.readString(file)).getAsJsonObject().get("seq").getAsLong();
+			Files.delete(file);
+			if (asked == seq) Files.deleteIfExists(dir.resolve("progress.json"));
+			return asked == seq;
+		} catch (IOException | RuntimeException e) {
+			return false;
+		}
+	}
+
 	/** Writes a file at once: a reader sees the old or the new, never a part. */
 	static void writeWhole(Path file, String text) throws IOException {
 		Path tmp = file.resolveSibling(file.getFileName() + ".tmp");

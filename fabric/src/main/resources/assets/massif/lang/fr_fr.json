@@ -37,6 +37,7 @@
 	"massif.collab.tip": "Travailler à plusieurs Massif à la fois. Pas encore disponible : ce bouton ne fait rien.",
 	"massif.status.synced": "%s chunks changés dans le monde sont arrivés dans Massif.",
 	"massif.status.refreshed": "%s chunks nouveaux ou changés depuis envoyés à Massif, dans le terrain qu'il a déjà.",
+	"massif.status.cancelled": "Réception du terrain annulée depuis Massif.",
 	"massif.whole_world.tip": "Massif s'ouvre sur tous les chunks de cette dimension que le monde a enregistrés, les plus proches d'abord, jusqu'à %s chunks. Les changements loin de vous sont écrits quand même.",
 	"massif.status.most": "Massif s'ouvre sur les %1$s chunks les plus proches de vous, sur les %2$s que cette dimension a enregistrés.",
 	"massif.rejoin": "Rejoindre pour prendre la hauteur de Massif",

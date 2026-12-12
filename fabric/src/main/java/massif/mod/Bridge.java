@@ -236,7 +236,7 @@ public final class Bridge {
 		m.putBoolean("whole", whole);
 		m.putBoolean("sync", sync);
 		// The land Massif has already: the server sends into it only what is new or changed.
-		if (whole && request != null && Files.isDirectory(Path.of(request.world()))) m.putLong("keep", request.seq());
+		if (request != null && Files.isDirectory(Path.of(request.world()))) m.putLong("keep", request.seq());
 		toServer(m);
 	}
 
@@ -317,6 +317,7 @@ public final class Bridge {
 					for (int k = 0; k < chunks.size() && k < at.length; k++) storage.write(ChunkPos.unpack(at[k]), chunks.getCompoundOrEmpty(k));
 				}
 				if (done) levelDat(world, name, dim, minY, height);
+				link.progress(seq, sent, total, done);
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
 			}
@@ -453,6 +454,11 @@ public final class Bridge {
 	}
 
 	private void tick(Minecraft mc) {
+		// Cancelled in Massif: the server is asked for no more; what came is kept, and asked for again only if missing.
+		if (asking && receiving != 0 && link.cancelled(receiving)) {
+			asking = false;
+			say(mc, Component.translatable("massif.status.cancelled"));
+		}
 		if (request == null) return;
 		// The game keeps running beside Massif's window, so that its changes show as they are made.
 		if (pauseOnLostFocus == null) {

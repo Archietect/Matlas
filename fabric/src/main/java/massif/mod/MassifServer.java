@@ -134,6 +134,13 @@ public final class MassifServer implements ModInitializer {
 		boolean inside(int cx, int cz) {
 			return chunks.contains(ChunkPos.pack(cx, cz));
 		}
+
+		/** The chunks the player's game has of this land: all but those of this request not sent yet (cancelled, or still coming). */
+		Set<Long> had() {
+			Set<Long> had = new HashSet<>(chunks);
+			for (int i = sent; i < send.length; i++) had.remove(send[i]);
+			return had;
+		}
 	}
 
 	@Override
@@ -219,8 +226,9 @@ public final class MassifServer implements ModInitializer {
 	/**
 	 * The land around the player, or all the world's ({@code whole}: the chunks saved in the dimension and those
 	 * around the player, the nearest first, at most {@link #MOST}), for their Massif: sent in batches, the first at once.
-	 * A Whole world asked again while the player's game still has the land it was sent ({@code keep}, that request's
-	 * seq) sends only the chunks it lacks and those saved or changed since, into that land.
+	 * Asked again while the player's game still has the land it was sent ({@code keep}, that request's seq), only the
+	 * chunks it lacks and those saved or changed since are sent, into that land: always for Whole world, and for the
+	 * land around the player while at least half of it is had already and the land kept stays small (4 areas at most).
 	 */
 	private static void area(ServerPlayer p, boolean admin, boolean whole, boolean sync, long keep) {
 		if (!journal.allowed(p.getUUID(), admin)) {
@@ -234,21 +242,27 @@ public final class MassifServer implements ModInitializer {
 			for (int dx = -RADIUS; dx <= RADIUS; dx++) all.add(ChunkPos.pack(at.x() + dx, at.z() + dz));
 		}
 		Path root = p.level().getServer().getWorldPath(LevelResource.ROOT);
+		Path region = DimensionType.getStorageFolder(p.level().dimension(), root).resolve("region");
 		Map<Long, Integer> stamps = new HashMap<>();
-		if (whole) saved(DimensionType.getStorageFolder(p.level().dimension(), root).resolve("region"), stamps);
+		if (whole) saved(region, stamps, null);
 		all.addAll(stamps.keySet());
 		long[] order = all.stream().sorted(Comparator.comparingLong(c -> {
 			long dx = ChunkPos.getX(c) - at.x(), dz = ChunkPos.getZ(c) - at.z();
 			return dx * dx + dz * dz;
 		})).limit(MOST).mapToLong(Long::longValue).toArray();
 		Session before = session(p);
+		Set<Long> had = before == null ? Set.of() : before.had();
+		boolean kept = before != null && before.seq == keep && before.dimension.equals(p.level().dimension())
+			&& (whole || Arrays.stream(order).filter(had::contains).count() * 2 >= order.length && before.chunks.size() <= 4L * order.length);
 		Session s;
-		if (whole && before != null && before.seq == keep && before.dimension.equals(p.level().dimension())) {
+		if (kept) {
 			ServerLevel level = p.level();
+			// Only the region files under the area: Whole world read them all already.
+			if (!whole) saved(region, stamps, new int[] {at.x() - RADIUS, at.z() - RADIUS, at.x() + RADIUS, at.z() + RADIUS});
 			// The game saves a chunk's header time in seconds: a second's margin.
 			long since = before.since / 1000 - 1;
 			long[] send = Arrays.stream(order).filter(c -> {
-				if (!before.chunks.contains(c) || stamps.getOrDefault(c, 0) >= since) return true;
+				if (!had.contains(c) || stamps.getOrDefault(c, 0) >= since) return true;
 				LevelChunk loaded = level.getChunkSource().getChunkNow(ChunkPos.getX(c), ChunkPos.getZ(c));
 				return loaded != null && loaded.isUnsaved();
 			}).toArray();
@@ -264,14 +278,18 @@ public final class MassifServer implements ModInitializer {
 		more(p, s.seq);
 	}
 
-	/** Adds the chunks a dimension's region files hold, as their headers list them, with when each was saved (seconds). */
-	static void saved(Path region, Map<Long, Integer> out) {
+	/**
+	 * Adds the chunks a dimension's region files hold, as their headers list them, with when each was saved (seconds):
+	 * of all of them, or of those reaching the chunks {@code within}, {@code [x0, z0, x1, z1]} inclusive.
+	 */
+	static void saved(Path region, Map<Long, Integer> out, int[] within) {
 		if (!Files.isDirectory(region)) return;
 		try (Stream<Path> files = Files.list(region)) {
 			for (Path f : files.toList()) {
 				Matcher n = REGION.matcher(f.getFileName().toString());
 				if (!n.matches()) continue;
 				int rx = Integer.parseInt(n.group(1)), rz = Integer.parseInt(n.group(2));
+				if (within != null && (rx * 32 + 31 < within[0] || rx * 32 > within[2] || rz * 32 + 31 < within[1] || rz * 32 > within[3])) continue;
 				byte[] header;
 				try (InputStream in = Files.newInputStream(f)) {
 					header = in.readNBytes(8192);

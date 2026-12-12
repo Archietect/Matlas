@@ -49,3 +49,5 @@ In the 3D views, a cliff or the map's own side seen from far off used to speckle
 **The underground of a linked world comes in whole**
 
 Massif opened on the land around you from the game kept block for block only the parts of the underground that held a cave: elsewhere the ground came back as plain stone over deepslate, without its ores, granite or tuff, the deepslate's ragged top a straight line, until a change there brought the real blocks in. All of the underground now comes in as it is in the world (up to the map's 80,000 sculpted chunks, past which only the caves' are).
+
+G and **New area here** bring only the chunks new or changed since into the map already open, as Whole world does, while you stand mostly in the land Massif has: pressed again nearby, the land comes in in a moment instead of being imported anew. While the game receives land, Massif shows how far it is, with a Cancel button.

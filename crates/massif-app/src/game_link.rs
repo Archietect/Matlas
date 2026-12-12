@@ -209,6 +209,44 @@ pub struct Pov {
     pub limit: u32,
 }
 
+/// The land the game is receiving from its server for Massif, as it says
+/// in `progress.json` while it comes: the request's `seq`, the chunks in,
+/// of `total`. The game removes the file once all is in.
+#[derive(Deserialize)]
+struct Receiving {
+    seq: u64,
+    sent: usize,
+    total: usize,
+}
+
+/// The game says how far the land is four times a second: unsaid for
+/// longer, it is gone.
+const RECEIVING_ALIVE: Duration = Duration::from_secs(10);
+
+fn receiving(dir: &Path) -> Option<Receiving> {
+    let file = dir.join("progress.json");
+    let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?.elapsed().unwrap_or_default();
+    let r: Receiving = serde_json::from_slice(&std::fs::read(&file).ok()?).ok()?;
+    (age < RECEIVING_ALIVE && r.sent < r.total).then_some(r)
+}
+
+/// Follows the land the game receives until all is in, `progress` saying
+/// how far; cancelled (`progress.cancel`), asks the game to stop
+/// (`cancel.json`) and says so. Blocks: on a thread of its own.
+pub fn follow_receiving(dir: &Path, progress: &Progress) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    while let Some(r) = receiving(dir) {
+        progress.total.store(r.total, Relaxed);
+        progress.done.store(r.sent, Relaxed);
+        if progress.cancel.load(Relaxed) {
+            let _ = massif_core::atomic::write(&dir.join("cancel.json"), format!(r#"{{"seq": {}}}"#, r.seq).as_bytes(), false);
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    false
+}
+
 /// How often at most where Massif looks goes to the game, and how often it
 /// goes all the same: older, the game takes Massif for gone.
 const VIEW_EVERY: Duration = Duration::from_millis(100);
@@ -289,6 +327,10 @@ pub struct Link {
     /// The chunks taken from the game since the last send told (see
     /// [`Told::rebased`]).
     rebased: BTreeSet<(i32, i32)>,
+    /// A job follows the land the game receives (see [`Link::incoming`]),
+    /// and when that was last looked for.
+    following: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    incoming_checked: Instant,
 }
 
 /// The game's Undo and Redo, in `history.json`: how many steps back they
@@ -303,7 +345,7 @@ struct History {
 impl Link {
     pub fn new(file: PathBuf, request: Request) -> Link {
         let modified = std::fs::metadata(&file).and_then(|m| m.modified()).ok();
-        let mut link = Link { file, request, modified, checked: Instant::now(), sends: 0, sent: None, importing: false, sending: false, seen: None, shown: None, back: (0, None), imported: None, last: None, known: HashMap::new(), rebased: BTreeSet::new() };
+        let mut link = Link { file, request, modified, checked: Instant::now(), sends: 0, sent: None, importing: false, sending: false, seen: None, shown: None, back: (0, None), imported: None, last: None, known: HashMap::new(), rebased: BTreeSet::new(), following: Default::default(), incoming_checked: Instant::now() };
         // Asked of a Massif before, opened again on the same request: done
         // then, and its sends go on after those it made.
         link.history_steps();
@@ -374,6 +416,20 @@ impl Link {
         let steps = asked.back - self.back.0;
         self.back.0 = asked.back;
         steps
+    }
+
+    /// The game started receiving land for Massif, looked for once a
+    /// second while no job follows it: its folder, and the flag the job
+    /// clears once over.
+    pub fn incoming(&mut self) -> Option<(PathBuf, std::sync::Arc<std::sync::atomic::AtomicBool>)> {
+        use std::sync::atomic::Ordering::Relaxed;
+        if self.following.load(Relaxed) || self.incoming_checked.elapsed() < Duration::from_secs(1) {
+            return None;
+        }
+        self.incoming_checked = Instant::now();
+        receiving(self.dir())?;
+        self.following.store(true, Relaxed);
+        Some((self.dir().to_owned(), self.following.clone()))
     }
 
     fn dir(&self) -> &Path {
@@ -481,6 +537,35 @@ mod tests {
         assert_eq!(link.history_steps(), 0);
         history(1, 3);
         assert_eq!(Link::new(file.clone(), link.request.clone()).history_steps(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The land the game receives is seen once, followed, and cancelled
+    /// with `cancel.json` naming its request.
+    #[test]
+    fn the_land_coming_in_is_followed_and_cancelled() {
+        let dir = std::env::temp_dir().join(format!("massif-link-progress-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("request.massiflink");
+        std::fs::write(&file, r#"{"seq": 3, "world": "C:/saves/New World", "dimension": "overworld", "area": [0, 0, 31, 31], "version": "26.3"}"#).unwrap();
+        let mut link = Link::new(file.clone(), Request::read(&file).unwrap());
+        link.incoming_checked -= Duration::from_secs(2);
+        assert!(link.incoming().is_none(), "nothing coming");
+        std::fs::write(dir.join("progress.json"), r#"{"seq": 5, "sent": 64, "total": 1089}"#).unwrap();
+        link.incoming_checked -= Duration::from_secs(2);
+        let (at, following) = link.incoming().unwrap();
+        link.incoming_checked -= Duration::from_secs(2);
+        assert!(link.incoming().is_none(), "followed once");
+        let progress = Progress::default();
+        progress.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(follow_receiving(&at, &progress));
+        assert_eq!(progress.done.load(std::sync::atomic::Ordering::Relaxed), 64);
+        assert_eq!(std::fs::read_to_string(dir.join("cancel.json")).unwrap(), r#"{"seq": 5}"#);
+        following.store(false, std::sync::atomic::Ordering::Relaxed);
+        // All in: the game removed the file, nothing to follow.
+        std::fs::remove_file(dir.join("progress.json")).unwrap();
+        assert!(!follow_receiving(&at, &Progress::default()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

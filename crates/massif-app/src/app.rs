@@ -5029,6 +5029,7 @@ impl MassifApp {
                     crate::sounds::play(Cue::Warning);
                     self.say(ctx, tr!("Cancelled"), false, None);
                 }
+                Outcome::Received => {}
             }
         }
         if !self.jobs.is_empty() {
@@ -9132,6 +9133,10 @@ impl MassifApp {
         if let Some(link) = &mut self.game_link {
             // shortcut: wakes once a second while linked to see the request even with Massif in the background; a watcher thread if that ever costs.
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            // The game receiving land for Massif (G, New area here, Whole world): shown with a Cancel.
+            if let Some((dir, following)) = link.incoming() {
+                self.jobs.push(jobs::Job::receive_from_game(&ctx, dir, following));
+            }
             if !link.importing
                 && let Some((file, request)) = link.poll()
             {
