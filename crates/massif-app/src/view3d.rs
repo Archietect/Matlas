@@ -1331,8 +1331,15 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
             (i >= 0 && j >= 0 && (i as usize) < gw && (j as usize) < gd).then(|| j as usize * gw + i as usize)
         };
         // The first air over each column's ground (MIN: no map there), and
-        // the top block of its water (MIN: dry).
-        let ground: Vec<i32> = (0..gw * gd).map(|c| grid.spans(grid.x0 + (c % gw) as i32, grid.z0 + (c / gw) as i32).last().map_or(i32::MIN, |s| s.y1)).collect();
+        // the top block of its water (MIN: dry). A dry column of the world's
+        // bottom block alone is no map either (the chunks a tile was not
+        // given): the sea must not pour into it, down to the bedrock.
+        let ground: Vec<i32> = (0..gw * gd)
+            .map(|c| {
+                let top = grid.spans(grid.x0 + (c % gw) as i32, grid.z0 + (c / gw) as i32).last().map(|s| s.y1);
+                top.filter(|&y| y > min_y + 1 || grid.water[c] != i32::MIN).unwrap_or(i32::MIN)
+            })
+            .collect();
         let top: Vec<i32> = grid.water.iter().map(|&w| if w == i32::MIN { i32::MIN } else { w - 1 }).collect();
         let kind: Vec<u8> = (0..gw * gd).map(|c| if top[c] == i32::MIN { 0 } else { frozen(c) }).collect();
         // Each column's fluid: from its ground up to `hi` (MIN: none),
@@ -8331,6 +8338,32 @@ mod tests {
         // from 65 to its corners, on its east side.
         assert!(!water.iter().any(|f| (f.dir == EAST || f.dir == WEST) && f.x == 64 && f.z == 64), "a wall at the step");
         assert!(water.iter().any(|f| f.dir == EAST && f.x == 65 && f.z == 64 && f.y == 65 && f.h == 1 && f.mat == 0xa2a2));
+    }
+
+    /// The chunks a tile was not given are ground at the bottom of the world
+    /// without water: the sea beside them stops there, at its floor, where it
+    /// poured into them as a curtain of water down to the bedrock (the user's
+    /// report: walls of glass around an imported sea).
+    #[test]
+    fn the_sea_does_not_pour_into_the_void() {
+        use massif_core::coords::local_index;
+        use massif_core::world::{Dimension, DimensionKind, WorldMeta};
+        let mut w = World::new(WorldMeta::default());
+        let mut dim = Dimension::new(DimensionKind::Overworld, -64, 320);
+        let mut tile = massif_core::tile::Tile::ground(40.0, TerrainId::ROCK.0, 63);
+        for z in 0..128 {
+            for x in 64..128 {
+                tile.top.set(local_index(x, z), -64.0);
+                tile.fluid.set(local_index(x, z), massif_core::tile::NO_FLUID);
+            }
+        }
+        dim.ground_mut().insert(TilePos::new(0, 0), tile);
+        w.dims = vec![dim];
+        let b = build_tile(&w.dims[0], &w.registry, 63.0, w.meta.seed, TilePos::new(0, 0), STYLE);
+        let water = &b.faces.water;
+        assert!(!water.iter().any(|f| f.dir == UP && f.x + f.len > 64), "water over the void");
+        assert!(water.iter().all(|f| f.dir == UP || f.y >= 40), "water below the sea floor");
+        assert!(water.iter().any(|f| f.dir == EAST && f.x == 64), "the sea's side at the void");
     }
 
     /// Ground at the bottom of the world (the deep sea of a map whose ocean

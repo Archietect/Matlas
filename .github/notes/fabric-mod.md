@@ -37,3 +37,7 @@ Massif's eye in the game is bigger, hidden by what stands before it, and no long
 Settings ▸ Minecraft Sync can turn the update limit off (**No limit**).
 
 **Event sync** in the game's Massif menu has Massif's 3D views follow the world's time of day and weather. The menu's Apply, Discard, Undo and Redo sit on one row.
+
+**No wall of water around an imported sea**
+
+In the 3D views the sea beside chunks a map was not given (around the land the game sends) stops at them, where it poured down to the bedrock as a wall of glass, with pale lines over the deepslate.
