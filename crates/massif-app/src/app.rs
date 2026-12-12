@@ -123,6 +123,9 @@ struct Settings {
     /// choice of pictures there, `home_background` and `backdrops_seen`,
     /// read as ever: what is not a field any more is left out.)
     animate_backdrop: bool,
+    /// It goes on moving while another window is in front, at most 30
+    /// frames a second.
+    animate_in_background: bool,
     /// The background behind the home screen: its style, and each style's
     /// settings.
     backdrop: crate::backdrop::Background,
@@ -285,6 +288,7 @@ impl Default for Settings {
             loader: crate::loader::Pattern::Orbit,
             tool_icons: crate::icons::IconStyle::Line,
             animate_backdrop: true,
+            animate_in_background: true,
             backdrop: crate::backdrop::Background::default(),
             reticle: crate::reticle::Reticle::default(),
             developer: false,
@@ -1225,6 +1229,7 @@ impl MassifApp {
         let recent = self.settings.recent.clone();
         let mut action = None;
         let animate = self.settings.animate_backdrop;
+        let animate_unfocused = self.settings.animate_in_background;
         let background = self.settings.backdrop;
         let large_maps = self.settings.large_maps;
         let update = self.update_offer().map(|r| r.tag_name.trim_start_matches('v').to_owned());
@@ -1232,6 +1237,7 @@ impl MassifApp {
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
             if let Some(home) = &mut self.home {
                 home.animate = animate;
+                home.animate_unfocused = animate_unfocused;
                 home.background = background;
                 home.new_map.large_maps = large_maps;
                 if home.new_map.palettes != palettes {
@@ -1853,9 +1859,17 @@ impl MassifApp {
             }
             crate::widgets::row(ui, tr!("Animate the background"), |ui| {
                 let mut on = self.settings.animate_backdrop && !reduced;
-                let tip = if reduced { tr!("Still: Reduce motion is on (Accessibility)") } else { tr!("It moves slowly, and stops when the window is behind another") };
+                let tip = if reduced { tr!("Still: Reduce motion is on (Accessibility)") } else { tr!("It moves slowly, and stops when the window is minimised or hidden") };
                 if ui.add_enabled_ui(!reduced, |ui| crate::widgets::switch(ui, &mut on)).inner.on_hover_text(tip).changed() {
                     self.settings.animate_backdrop = on;
+                }
+            });
+            crate::widgets::row(ui, tr!("Animate in the background"), |ui| {
+                let live = self.settings.animate_backdrop && !reduced;
+                let mut on = self.settings.animate_in_background && live;
+                let tip = if live { tr!("It goes on moving while another window is in front, at 30 frames a second at most") } else { tr!("Animate the background is off") };
+                if ui.add_enabled_ui(live, |ui| crate::widgets::switch(ui, &mut on)).inner.on_hover_text(tip).changed() {
+                    self.settings.animate_in_background = on;
                 }
             });
         });
@@ -2787,6 +2801,7 @@ impl MassifApp {
             ("High contrast".to_owned(), format!("{} (now {})", follow(s.high_contrast), if s.high_contrast.on(self.access.system.contrast) { "on" } else { "off" })),
             ("Reduce motion".to_owned(), format!("{} (now {})", follow(s.reduce_motion), if s.reduce_motion.on(self.access.system.reduce_motion) { "on" } else { "off" })),
             ("Animated home background".to_owned(), if s.animate_backdrop { "on" } else { "off" }.to_owned()),
+            ("Home background behind other windows".to_owned(), if s.animate_in_background { "on" } else { "off" }.to_owned()),
             ("Home background".to_owned(), match s.backdrop.style {
                 crate::backdrop::Style::Solid => format!("Solid colour, {:?}", s.backdrop.solid),
                 style => format!("{style:?}"),

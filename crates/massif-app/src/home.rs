@@ -249,6 +249,8 @@ pub struct Home {
     pub in_frame: bool,
     /// Whether the ridges or the picture behind move (the settings).
     pub animate: bool,
+    /// It goes on moving while another window is in front (the settings).
+    pub animate_unfocused: bool,
     /// A newer version out, by its number: a line above Settings says so.
     pub update: Option<String>,
     logo: Option<TextureHandle>,
@@ -302,6 +304,7 @@ impl Home {
             ages_at: f64::NEG_INFINITY,
             in_frame: cfg!(test),
             animate: true,
+            animate_unfocused: true,
             update: None,
             logo: None,
             content_height: 0.0,
@@ -951,17 +954,20 @@ impl Home {
             return;
         }
         ui.painter().rect_filled(rect, 0, backdrop_fill(&pal));
-        let (now, focused) = ui.input(|i| (i.time, i.viewport().focused.unwrap_or(true)));
+        let (now, focused, hidden) = ui.input(|i| {
+            let v = i.viewport();
+            (i.time, v.focused.unwrap_or(true), v.minimized.unwrap_or(false) || v.occluded.unwrap_or(false))
+        });
         let fps = b.style.fps();
-        let moving = self.animate && !theme::reduce_motion(ui.ctx()) && self.wave_time.is_none();
-        let frame = match self.wave_time {
-            Some(t) => (t * fps) as i64,
-            // Where it stopped while the window was behind another.
-            None if moving && !focused => self.still_frame,
-            None if moving => (now * fps) as i64,
-            None => self.still_frame,
+        let window = Window { focused, hidden };
+        let rate = backdrop_rate(self.animate, self.animate_unfocused, theme::reduce_motion(ui.ctx()), self.wave_time.is_some(), window, fps);
+        let frame = match (self.wave_time, rate) {
+            (Some(t), _) => (t * fps) as i64,
+            (None, Some(_)) => (now * fps) as i64,
+            // Where it stopped.
+            (None, None) => self.still_frame,
         };
-        if moving && focused {
+        if rate.is_some() {
             self.still_frame = frame;
         }
         if b.style == backdrop::Style::Pond {
@@ -971,11 +977,11 @@ impl Home {
             self.pond = None;
             crate::river::paint(ui, rect, backdrop_fill(&pal), frame, self.river.get_or_insert_with(Default::default));
         }
-        // The next frame, only while it moves and the window is in front:
-        // coming back to it asks for a frame of its own.
-        if moving && focused {
-            let next = (frame + 1) as f64 / fps - now;
-            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(next.clamp(0.005, 1.0 / fps)));
+        // The next frame, only while it moves: coming back to the window
+        // asks for a frame of its own.
+        if let Some(rate) = rate {
+            let next = ((now * rate).floor() + 1.0) / rate - now;
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(next.clamp(0.005, 1.0 / rate)));
         }
     }
 
@@ -1823,9 +1829,61 @@ pub fn parse_seed(text: &str) -> i64 {
     t.encode_utf16().fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32)) as i64
 }
 
+/// What the window shows of the home screen this frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Window {
+    /// It is the window in front.
+    pub focused: bool,
+    /// Minimised, or wholly covered: nothing drawn would be seen.
+    pub hidden: bool,
+}
+
+/// How many frames a second the backdrop moves at, or `None` when it stands
+/// still: with Animate the background on and Reduce motion off, at its own
+/// `fps` while the window is in front and, with Animate in the background
+/// on, at most [`BACKGROUND_FPS`] while another window is; never while the
+/// window is minimised or covered, nor while a test sets the frame.
+pub fn backdrop_rate(animate: bool, unfocused: bool, reduced: bool, set_frame: bool, window: Window, fps: f64) -> Option<f64> {
+    if !animate || reduced || set_frame || window.hidden || fps <= 0.0 {
+        None
+    } else if window.focused {
+        Some(fps)
+    } else if unfocused {
+        Some(fps.min(BACKGROUND_FPS))
+    } else {
+        None
+    }
+}
+
+/// The most frames a second the backdrop draws while another window is in
+/// front.
+pub const BACKGROUND_FPS: f64 = 30.0;
+
 #[cfg(test)]
 mod backdrop_tests {
     use super::*;
+
+    #[test]
+    fn the_backdrop_moves_behind_another_window_only_when_asked() {
+        let front = Window { focused: true, hidden: false };
+        let behind = Window { focused: false, hidden: false };
+        let hidden = Window { focused: false, hidden: true };
+        // In front: its own frames a second, whether or not it may move behind.
+        assert_eq!(backdrop_rate(true, false, false, false, front, 30.0), Some(30.0));
+        assert_eq!(backdrop_rate(true, true, false, false, front, 12.0), Some(12.0));
+        // Behind another window: still unless Animate in the background is on, then at most 30.
+        assert_eq!(backdrop_rate(true, false, false, false, behind, 30.0), None);
+        assert_eq!(backdrop_rate(true, true, false, false, behind, 30.0), Some(30.0));
+        assert_eq!(backdrop_rate(true, true, false, false, behind, 60.0), Some(BACKGROUND_FPS));
+        assert_eq!(backdrop_rate(true, true, false, false, behind, 12.0), Some(12.0));
+        // Minimised or covered, Reduce motion, the setting off, a frame set by a test or a still style: still.
+        assert_eq!(backdrop_rate(true, true, false, false, hidden, 30.0), None);
+        assert_eq!(backdrop_rate(true, true, true, false, behind, 30.0), None);
+        assert_eq!(backdrop_rate(true, true, true, false, front, 30.0), None);
+        assert_eq!(backdrop_rate(false, true, false, false, behind, 30.0), None);
+        assert_eq!(backdrop_rate(true, true, false, true, behind, 30.0), None);
+        assert_eq!(backdrop_rate(true, true, false, false, front, 0.0), None);
+    }
 
     /// Every thread of rayon's global pool held until the guard is dropped
     /// (or, at the latest, after `most`), as a slow load in it would.

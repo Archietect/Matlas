@@ -209,6 +209,8 @@
  "An object layer.": "Eine Objektebene.",
  "Analyse the map…": "Karte analysieren…",
  "Animate the background": "Hintergrund animieren",
+ "Animate in the background": "Im Hintergrund animieren",
+ "Animate the background is off": "Hintergrund animieren ist aus",
  "Annotation": "Anmerkung",
  "Annotation: {name}": "Anmerkung: {name}",
  "Another layout": "Andere Anordnung",
@@ -470,7 +472,8 @@
   "other": "In {n} Regionsdateien:"
  },
  "It covers {w} × {d} blocks, from x {x}, z {z}; the map is {mw} × {md}.": "Es deckt {w} × {d} Blöcke ab, ab x {x}, z {z}; die Karte ist {mw} × {md} groß.",
- "It moves slowly, and stops when the window is behind another": "Er bewegt sich langsam und hält an, wenn das Fenster hinter einem anderen liegt",
+ "It goes on moving while another window is in front, at 30 frames a second at most": "Er bewegt sich weiter, wenn ein anderes Fenster vorne liegt, mit höchstens 30 Bildern pro Sekunde",
+ "It moves slowly, and stops when the window is minimised or hidden": "Er bewegt sich langsam und hält an, wenn das Fenster minimiert oder verdeckt ist",
  "Its block has no such piece, in the game or the mods read": "Sein Block hat dieses Teil nicht, im Spiel oder in den gelesenen Mods",
  "Join the Discord…": "Dem Discord beitreten…",
  "Lagoon": "Lagune",

@@ -213,6 +213,8 @@
  "An object layer.": "Слой объектов.",
  "Analyse the map…": "Анализ карты…",
  "Animate the background": "Анимировать фон",
+ "Animate in the background": "Анимировать в фоне",
+ "Animate the background is off": "Анимация фона выключена",
  "Annotation": "Пометка",
  "Annotation: {name}": "Пометка: {name}",
  "Another layout": "Другая раскладка",
@@ -475,7 +477,8 @@
   "other": "В {n} файла регионов:"
  },
  "It covers {w} × {d} blocks, from x {x}, z {z}; the map is {mw} × {md}.": "Она покрывает {w} × {d} блоков от x {x}, z {z}; карта — {mw} × {md}.",
- "It moves slowly, and stops when the window is behind another": "Движется медленно и останавливается, когда окно за другим",
+ "It goes on moving while another window is in front, at 30 frames a second at most": "Продолжает двигаться, когда впереди другое окно, не более 30 кадров в секунду",
+ "It moves slowly, and stops when the window is minimised or hidden": "Движется медленно и останавливается, когда окно свёрнуто или скрыто",
  "Its block has no such piece, in the game or the mods read": "У его блока нет такой детали ни в игре, ни в прочитанных модах",
  "Join the Discord…": "Присоединиться к Discord…",
  "Lagoon": "Лагуна",
