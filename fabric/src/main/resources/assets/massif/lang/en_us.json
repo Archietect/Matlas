@@ -1,4 +1,6 @@
 {
+	"massif.command.nothing": "Nothing to do there right now.",
+	"massif.command.color": "A colour is six hex digits, such as 4fa3ff.",
 	"key.category.massif.massif": "Massif",
 	"key.massif.god_view": "Link with Massif",
 	"key.massif.import_area": "Import the area",

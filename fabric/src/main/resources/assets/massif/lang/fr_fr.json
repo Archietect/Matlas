@@ -1,4 +1,6 @@
 {
+	"massif.command.nothing": "Rien à faire ici pour le moment.",
+	"massif.command.color": "Une couleur s’écrit avec six chiffres hexadécimaux, par exemple 4fa3ff.",
 	"key.category.massif.massif": "Massif",
 	"key.massif.god_view": "Lien avec Massif",
 	"key.massif.import_area": "Importer la zone",
