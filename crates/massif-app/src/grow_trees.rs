@@ -168,7 +168,7 @@ impl GrowForm {
                     ui.horizontal_top(|ui| {
                         ui.vertical(|ui| {
                             ui.set_width(COLUMN);
-                            self.settings(ui);
+                            self.settings(ui, conquest_loaded(catalogue));
                         });
                         ui.add_space(12.0);
                         ui.vertical(|ui| {
@@ -222,7 +222,7 @@ impl GrowForm {
         choice
     }
 
-    fn settings(&mut self, ui: &mut Ui) {
+    fn settings(&mut self, ui: &mut Ui, conquest_loaded: bool) {
         let pal = Palette::of(ui);
         let head = |ui: &mut Ui, name: &str| {
             ui.add_space(4.0);
@@ -252,7 +252,11 @@ impl GrowForm {
             });
             row(ui, tr!("Block set"), |ui| {
                 let conquest = p.block_set.is_some();
-                if let Some(k) = crate::widgets::button_group(ui, "grow set", &["Minecraft", "Conquest Reforged"], &[!conquest, conquest]) {
+                // (Conquest Reforged only with its blocks loaded; a species
+                // of them can always go back to the game's.)
+                let group = ui.add_enabled_ui(conquest_loaded || conquest, |ui| crate::widgets::button_group(ui, "grow set", &["Minecraft", "Conquest Reforged"], &[!conquest, conquest]));
+                group.response.on_disabled_hover_text(tr!("Load Conquest Reforged in File ▸ Game & mods… to grow its trees."));
+                if let Some(k) = group.inner {
                     p.block_set = (k == 1).then(|| Box::new(conquest_set().clone()));
                     // (The blocks shown follow.)
                     if self.shown != Shown::Procedural {
@@ -290,6 +294,9 @@ impl GrowForm {
                 }
             });
         });
+        if !conquest_loaded {
+            ui.label(RichText::new(tr!("Conquest Reforged's trees need the mod's blocks: load it in File ▸ Game & mods….")).size(11.0).color(pal.weak));
+        }
         if self.params.block_set.is_some() || self.params.engine == Engine::Growth {
             ui.horizontal_wrapped(|ui| {
                 crate::layers::experimental(ui);
@@ -446,10 +453,17 @@ impl GrowForm {
     fn preview(&mut self, ui: &mut Ui, height: f32, catalogue: Option<&massif_assets::Catalogue>) {
         let pal = Palette::of(ui);
         let width = ui.available_width().max(300.0);
+        // (Conquest's blocks shown only when they are loaded: otherwise
+        // they would be the game's.)
+        let conquest = conquest_loaded(catalogue);
+        if !conquest && self.shown == Shown::Conquest {
+            self.shown = Shown::Minecraft;
+        }
         ui.horizontal(|ui| {
             let names = [tr!("Procedural"), "Minecraft", "Conquest"];
             let all = [Shown::Procedural, Shown::Minecraft, Shown::Conquest];
-            if let Some(k) = crate::widgets::button_group(ui, "grow shown", &names, &all.map(|s| s == self.shown)) {
+            let n = if conquest { 3 } else { 2 };
+            if let Some(k) = crate::widgets::button_group(ui, "grow shown", &names[..n], &all.map(|s| s == self.shown)[..n]) {
                 self.shown = all[k];
             }
         });
@@ -486,7 +500,12 @@ impl GrowForm {
         let note = 22.0;
         let (rect, response) = ui.allocate_exact_size(vec2(width, (height - side * 1.2 - 10.0 - note - 34.0 - 40.0).max(240.0)), egui::Sense::click_and_drag());
         ui.painter().rect_filled(rect, theme::TILE_RADIUS, pal.header);
-        if response.dragged() {
+        // As the World 3D view: a drag turns it, a right or middle drag (or
+        // a drag with Shift) moves it.
+        let shift = ui.input(|i| i.modifiers.shift);
+        if response.dragged_by(egui::PointerButton::Secondary) || response.dragged_by(egui::PointerButton::Middle) || (shift && response.dragged_by(egui::PointerButton::Primary)) {
+            self.view = self.view.panned(response.drag_delta(), rect.height());
+        } else if response.dragged_by(egui::PointerButton::Primary) {
             self.view = self.view.dragged(response.drag_delta());
         }
         if response.hovered() {
@@ -534,11 +553,17 @@ impl GrowForm {
         }
         ui.add_space(4.0);
         let note = match self.shown {
-            Shown::Procedural => tr!("The tree as it grows, before it is laid in blocks. Drag to turn it, scroll to zoom."),
-            _ => tr!("Each block as a box of its textures: the Render side shows the mod's own models. Drag to turn it, scroll to zoom."),
+            Shown::Procedural => tr!("The tree as it grows, before it is laid in blocks. Drag to turn it, right-drag to move it, scroll to zoom."),
+            _ => tr!("Its blocks with their own models and textures. Drag to turn it, right-drag to move it, scroll to zoom."),
         };
         ui.label(RichText::new(note).size(11.0).color(pal.weak));
     }
+}
+
+/// Whether Conquest Reforged's blocks are loaded (File ▸ Game & mods…):
+/// its trees are offered only then.
+pub fn conquest_loaded(catalogue: Option<&massif_assets::Catalogue>) -> bool {
+    catalogue.is_some_and(|c| c.mods.iter().any(|m| m.namespaces.iter().any(|n| n == "conquest")))
 }
 
 /// The built-in oak's settings.

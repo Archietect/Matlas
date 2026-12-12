@@ -2194,3 +2194,89 @@ mod tests {
         assert_eq!(p.engine, Engine::Growth);
     }
 }
+
+#[cfg(test)]
+mod held_wood {
+    use super::*;
+
+    /// The wood of `def` no chain of wood joins to its foot through its
+    /// faces (a block touching another by an edge or a corner only floats).
+    pub(super) fn loose(def: &ObjectDef) -> usize {
+        let [w, h, l] = def.size.map(|s| s as i32);
+        let wood = |s: &str| {
+            let id = s.split('[').next().unwrap_or(s);
+            !id.ends_with("roots") && (id.ends_with("_log") || id.ends_with("_wood") || id.ends_with("_fence") || id.ends_with("_wall") || id.ends_with("_stairs") || id.ends_with("_slab") || id.contains("pillar") || id.contains("branch"))
+        };
+        let is = |x: i32, y: i32, z: i32| x >= 0 && y >= 0 && z >= 0 && x < w && y < h && z < l && wood(&def.palette[def.at(x as usize, y as usize, z as usize) as usize]);
+        let foot = def.anchor[1] as i32;
+        let mut seen = std::collections::HashSet::new();
+        let mut queue = std::collections::VecDeque::new();
+        for y in 0..=foot.min(h - 1) {
+            for z in 0..l {
+                for x in 0..w {
+                    if is(x, y, z) {
+                        seen.insert((x, y, z));
+                        queue.push_back((x, y, z));
+                    }
+                }
+            }
+        }
+        while let Some((x, y, z)) = queue.pop_front() {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    for dx in -1i32..=1 {
+                        let n = (x + dx, y + dy, z + dz);
+                        if dx.abs() + dy.abs() + dz.abs() <= 1 && is(n.0, n.1, n.2) && seen.insert(n) {
+                            queue.push_back(n);
+                        }
+                    }
+                }
+            }
+        }
+        let mut n = 0;
+        for y in 0..h {
+            for z in 0..l {
+                for x in 0..w {
+                    if is(x, y, z) && !seen.contains(&(x, y, z)) {
+                        n += 1;
+                    }
+                }
+            }
+        }
+        n
+    }
+
+    /// No wood of a tree of the game's blocks floats: every log, branch,
+    /// wall and fence holds to the trunk through wood, whatever the
+    /// species, engine, scale and blocks.
+    #[test]
+    fn no_wood_floats() {
+        // (A log on the ground holds; one touching it by an edge only, up
+        // in the air, floats.)
+        let mut blocks = vec![0u16; 27];
+        blocks[0] = 1;
+        blocks[1 + 9] = 1;
+        assert_eq!(loose(&ObjectDef::new("t", [3, 3, 3], vec!["minecraft:air".into(), "minecraft:oak_log[axis=y]".into()], blocks)), 1);
+        let mut wood = 0;
+        let mut bad = Vec::new();
+        for preset in TreePreset::ALL {
+            for engine in Engine::ALL {
+                for scale in TreeScale::ALL {
+                    for survival in [true, false] {
+                        for seed in 1..=3 {
+                            let p = TreeParams { engine, seed, survival, ..preset.params_at(scale) };
+                            let def = grow(&p, "t");
+                            wood += def.blocks.iter().filter(|&&b| def.palette[b as usize].contains("_log")).count();
+                            let n = loose(&def);
+                            if n > 0 {
+                                bad.push(format!("{preset:?} {engine:?} {scale:?} survival {survival} seed {seed}: {n}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wood > 1000, "the trees have logs");
+        assert!(bad.is_empty(), "{} trees with wood floating:\n{}", bad.len(), bad.join("\n"));
+    }
+}

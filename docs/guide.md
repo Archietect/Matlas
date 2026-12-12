@@ -1658,12 +1658,18 @@ Pine needles) lie in pads, clumps with rims and short twigs under them and
 needles standing up at their edges. A tree takes about the blocks a
 hand-built one of its height does: an oak 17 high about two hundred.
 
-The settings stand in two columns beside the tree of the **Seed** in 3D:
-a drag turns it, the wheel zooms, a double click brings it back. Above it,
+The settings stand in two columns beside the tree of the **Seed** in 3D,
+seen in perspective as in the World 3D view: a drag turns it, from above
+or from below, a right or middle drag (or a drag with Shift) moves it, the
+wheel brings it nearer, a double click brings it back. Above it,
 **Procedural** shows the tree as it grows before it is laid in blocks, its
-limbs as tapered tubes and its leaves as soft clumps; **Minecraft** and
-**Conquest** show its blocks of that set, each a box of its own textures,
-whatever the species' Block set (they follow it when it changes). What lies
+limbs as tapered tubes whose bark turns with them and its leaves as soft
+clumps; **Minecraft** and **Conquest** show its blocks of that set, each
+of its own model and textures as the game draws it (a whole block as a
+box, Conquest Reforged's branches, leaves and needles of their models,
+fences and walls joined), whatever the species' Block set (they follow it
+when it changes). Conquest Reforged, as a Block set and as a view, is
+offered only with the mod loaded in **File ▸ Game & mods…**. What lies
 under the foot shows as patches of the ground, as in the game. The next
 four seeds' trees are under it: a click takes one.
 

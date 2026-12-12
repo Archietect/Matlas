@@ -146,6 +146,20 @@ fn conquest_growth_and_forms_are_choices_of_the_species() {
     shot(&mut h, "procedural");
     h.get_by_label("Grand").click();
     h.run_steps(4);
+    if !crate::grow_trees::conquest_loaded(h.state().blocks.catalogue.as_deref()) {
+        // Without the mod's blocks, Conquest Reforged is offered neither as
+        // a set nor as a view of the tree; the rest is the same.
+        h.get_by_label("Conquest Reforged").click();
+        h.run_steps(4);
+        assert!(params(&h).block_set.is_none(), "Conquest Reforged is not offered without the mod's blocks");
+        assert!(h.query_by_label("Conquest").is_none(), "nor its blocks as a view");
+        h.get_by_label("Growth").click();
+        h.get_by_label("Dead").click();
+        h.run_steps(4);
+        let p = params(&h);
+        assert_eq!((p.engine, p.form), (Engine::Growth, Form::Dead));
+        return;
+    }
     h.get_by_label("Conquest Reforged").click();
     h.run_steps(4);
     h.get_by_label("Growth").click();
