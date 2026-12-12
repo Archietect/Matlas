@@ -7,16 +7,15 @@ import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Massif's eye in the game: a sphere where Massif looks from, named after the player, its two eyes turned to what
+ * Massif's eye in the game: a ball where Massif looks from, named after the player, its face turned to what
  * it looks at, an arrow to the block under Massif's pointer, and, for its 2D map, the outline of what the map shows
  * laid over the land, with the lines from the eye to its corners. Drawn each tick, gliding to where Massif says.
  */
 final class Eye {
-	private static final int SEGMENTS = 16;
+	private static final int SEGMENTS = 16, STACKS = 14, SLICES = 24;
 	private Vec3 eye, look;
 
 	void draw(Minecraft mc, Link.View view, String name, int color) {
@@ -32,47 +31,94 @@ final class Eye {
 		double r = Math.clamp(far * 0.025, 0.6, 16);
 		// In the player's colour, which outlines their changes for everyone.
 		int line = 0xE0000000 | color;
-		// The sphere: its circles of latitude, and eight half meridians.
-		GizmoStyle ring = GizmoStyle.stroke(line, 2);
-		for (int i = -3; i <= 3; i++) {
-			double lat = i * Math.PI / 8;
-			Gizmos.circle(eye.add(0, r * Math.sin(lat), 0), (float) (r * Math.cos(lat)), ring).setAlwaysOnTop();
-		}
-		for (int m = 0; m < 8; m++) {
-			double lon = m * Math.PI / 4;
-			Vec3 prev = null;
-			for (int k = 0; k <= SEGMENTS; k++) {
-				double lat = -Math.PI / 2 + k * Math.PI / SEGMENTS;
-				Vec3 q = eye.add(r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.sin(lon));
-				if (prev != null) Gizmos.line(prev, q, line, 1.5f).setAlwaysOnTop();
-				prev = q;
-			}
-		}
+		// Its face turns to what it looks at.
+		Vec3 ahead = look.subtract(eye);
+		ahead = ahead.lengthSqr() > 1e-6 ? ahead.normalize() : new Vec3(0, 0, 1);
+		Vec3 side = ahead.cross(new Vec3(0, 1, 0));
+		side = side.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : side.normalize();
+		Vec3 up = side.cross(ahead);
+		Vec3 cam = mc.gameRenderer.mainCamera().position();
+		ball(cam, r, color, side, up, ahead);
+		face(cam, r, side, up, ahead);
 		// A ring on the ground below it, with a line down to it, so its place in the world reads even from afar or through fog.
 		double gy = ground(mc.level, eye.x, eye.z, eye.y) + 0.05;
-		Gizmos.circle(new Vec3(eye.x, gy, eye.z), (float) r, ring).setAlwaysOnTop();
-		Gizmos.line(eye, new Vec3(eye.x, gy, eye.z), 0x80000000 | color, 1.5f).setAlwaysOnTop();
-		// Its eyes, on the side facing what it looks at.
-		Vec3 ahead = look.subtract(eye);
-		if (ahead.lengthSqr() > 1e-6) {
-			ahead = ahead.normalize();
-			Vec3 side = ahead.cross(new Vec3(0, 1, 0));
-			side = side.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : side.normalize();
-			Vec3 up = side.cross(ahead);
-			double s = r * 0.16;
-			for (int k = -1; k <= 1; k += 2) {
-				Vec3 c = eye.add(ahead.scale(r * 0.9)).add(side.scale(k * r * 0.38)).add(up.scale(r * 0.22));
-				Gizmos.cuboid(new AABB(c.subtract(s, s, s), c.add(s, s, s)), GizmoStyle.strokeAndFill(0xFF202020, 1, 0xF0FFFFFF)).setAlwaysOnTop();
-				Vec3 p = c.add(ahead.scale(s));
-				Gizmos.cuboid(new AABB(p.subtract(s / 2, s / 2, s / 2), p.add(s / 2, s / 2, s / 2)), GizmoStyle.fill(0xFF101010)).setAlwaysOnTop();
-			}
-			// Where it looks.
-			Gizmos.arrow(eye.add(ahead.scale(r)), look, line, 2).setAlwaysOnTop();
+		Gizmos.circle(new Vec3(eye.x, gy, eye.z), (float) r, GizmoStyle.stroke(line, 2)).setAlwaysOnTop();
+		Gizmos.line(eye.add(0, -r, 0), new Vec3(eye.x, gy, eye.z), 0x80000000 | color, 1.5f).setAlwaysOnTop();
+		// Where it looks.
+		if (look.distanceTo(eye) > r) {
+			Gizmos.arrow(eye.add(ahead.scale(r * 1.05)), look, line, 2).setAlwaysOnTop();
 			Gizmos.circle(look.add(0, 0.05, 0), 1.5f, GizmoStyle.strokeAndFill(line, 2, 0x40000000 | color)).setAlwaysOnTop();
 		}
 		float scale = (float) Math.max(1, far / 20) * TextGizmo.Style.DEFAULT_SCALE;
 		Gizmos.billboardText(name, eye.add(0, r + 0.4 + scale * 6, 0), TextGizmo.Style.forColorAndCentered(0xFFFFFFFF).withScale(scale)).setAlwaysOnTop();
 		if (view.area() != null && view.area().length == 4) area(mc.level, view.area(), 0x90000000 | color);
+	}
+
+	/** A solid ball, lit from above, its facets lined up with the face. */
+	private void ball(Vec3 cam, double r, int color, Vec3 side, Vec3 up, Vec3 ahead) {
+		Vec3 light = new Vec3(0.3, 0.9, 0.3).normalize();
+		Vec3[][] p = new Vec3[STACKS + 1][SLICES + 1];
+		for (int i = 0; i <= STACKS; i++) {
+			double lat = -Math.PI / 2 + i * Math.PI / STACKS;
+			for (int j = 0; j <= SLICES; j++) {
+				double lon = j * 2 * Math.PI / SLICES;
+				p[i][j] = side.scale(Math.cos(lat) * Math.cos(lon)).add(up.scale(Math.sin(lat))).add(ahead.scale(Math.cos(lat) * Math.sin(lon)));
+			}
+		}
+		for (int i = 0; i < STACKS; i++) {
+			for (int j = 0; j < SLICES; j++) {
+				Vec3 n = p[i][j].add(p[i + 1][j + 1]).normalize();
+				quad(cam, r, p[i][j], p[i][j + 1], p[i + 1][j + 1], p[i + 1][j], shade(color, 0.6 + 0.4 * Math.max(0, n.dot(light))));
+			}
+		}
+	}
+
+	/** Two eyes with their pupils and a glint, and a smile, lying on the side of the ball that looks ahead. */
+	private void face(Vec3 cam, double r, Vec3 side, Vec3 up, Vec3 ahead) {
+		for (int k = -1; k <= 1; k += 2) {
+			disc(cam, r * 1.01, side, up, ahead, k * 0.36, 0.18, 0.23, 0xFFFFFFFF);
+			disc(cam, r * 1.02, side, up, ahead, k * 0.33, 0.17, 0.12, 0xFF151515);
+			disc(cam, r * 1.03, side, up, ahead, k * 0.33 + 0.04, 0.22, 0.038, 0xFFFFFFFF);
+		}
+		Vec3 prev = null;
+		for (int k = -5; k <= 5; k++) {
+			double u = k * 0.05;
+			Vec3 dir = ahead.add(side.scale(u)).add(up.scale(u * u * 2.2 - 0.34)).normalize();
+			Vec3 q = eye.add(dir.scale(r * 1.02));
+			if (prev != null && dir.dot(cam.subtract(q)) > 0) Gizmos.line(prev, q, 0xFF151515, 3).setAlwaysOnTop();
+			prev = q;
+		}
+	}
+
+	/** A round patch on the ball, {@code (x, y)} off the middle of the face. */
+	private void disc(Vec3 cam, double r, Vec3 side, Vec3 up, Vec3 ahead, double x, double y, double size, int fill) {
+		Vec3 mid = ahead.add(side.scale(x)).add(up.scale(y)).normalize();
+		Vec3[] rim = new Vec3[SEGMENTS + 1];
+		for (int k = 0; k <= SEGMENTS; k++) {
+			double a = k * 2 * Math.PI / SEGMENTS;
+			rim[k] = ahead.add(side.scale(x + size * Math.cos(a))).add(up.scale(y + size * Math.sin(a))).normalize();
+		}
+		for (int k = 0; k < SEGMENTS; k += 2) quad(cam, r, mid, rim[k], rim[k + 1], rim[k + 2], fill);
+	}
+
+	/**
+	 * A facet of the ball, its corners as directions from the middle: drawn only when it faces the camera, so that on
+	 * top of everything the far side never shows through.
+	 */
+	private void quad(Vec3 cam, double r, Vec3 a, Vec3 b, Vec3 c, Vec3 d, int fill) {
+		Vec3 out = a.add(b).add(c).add(d).normalize();
+		if (out.dot(cam.subtract(eye.add(out.scale(r)))) <= 0) return;
+		// Counterclockwise seen from outside.
+		if (c.subtract(a).cross(d.subtract(b)).dot(out) < 0) {
+			Vec3 swap = b;
+			b = d;
+			d = swap;
+		}
+		Gizmos.rect(eye.add(a.scale(r)), eye.add(b.scale(r)), eye.add(c.scale(r)), eye.add(d.scale(r)), GizmoStyle.fill(fill)).setAlwaysOnTop();
+	}
+
+	private static int shade(int color, double by) {
+		return 0xFF000000 | (int) ((color >> 16 & 255) * by) << 16 | (int) ((color >> 8 & 255) * by) << 8 | (int) ((color & 255) * by);
 	}
 
 	/** What Massif's 2D map shows: its outline over the land, and the lines from the eye to its corners. */
