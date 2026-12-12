@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -102,6 +103,13 @@ public final class MassifServer implements ModInitializer {
 		int sent;
 		/** What changes in the world goes to the player's Massif (the G screen's Sync switch). */
 		boolean sync;
+		/** The changed chunks not sent back yet (see {@link #heartbeat}). */
+		final Set<Long> pending = new LinkedHashSet<>();
+		/** Massif's pace: ticks between two sends (0: every tick), and chunks sent back at most in {@link #WINDOW} ticks. */
+		int every, limit = 200;
+		/** The tick of the last send and of the window's start, and the chunks sent in it. */
+		long last, window;
+		int used;
 		/** The last of the player's Massif's sends written whole: what a chunk sent back to it then holds. */
 		long written;
 		final List<WorldBridge.Written> parts = new ArrayList<>();
@@ -170,6 +178,11 @@ public final class MassifServer implements ModInitializer {
 				if (admin) permit(server, p, m);
 			}
 			case "view" -> {
+				Session paced = session(p);
+				if (paced != null) {
+					paced.every = Math.max(0, m.getIntOr("every", paced.every * 50)) / 50;
+					paced.limit = Math.max(1, m.getIntOr("limit", paced.limit));
+				}
 				if (session(p) != null && journal.allowed(p.getUUID(), admin)) eye(p, m.getIntArray("view").orElse(new int[0]));
 			}
 			case "height" -> {
@@ -343,13 +356,13 @@ public final class MassifServer implements ModInitializer {
 		return SerializableChunkData.copyOf(level, chunk).write();
 	}
 
-	/** Ticks between two beats of the sync: what the world changed meanwhile goes to the Massifs kept in sync. */
-	private static final int BEAT = 40;
+	/** The ticks the limit of chunks sent back counts over: 5 s. */
+	private static final int WINDOW = 100;
 	/** Who a chunk was changed by: the game (a player building, an explosion, water flowing) or no one in particular. */
 	private static final UUID GAME = new UUID(0, 0);
 	/** The player whose Massif is being written into the world, on the server's thread; null otherwise. */
 	static UUID writer;
-	/** The chunks changed since the last beat, by dimension, and by whom (several: {@link #GAME}). */
+	/** The chunks changed since the last tick, by dimension, and by whom (several: {@link #GAME}). */
 	private static final Map<ResourceKey<Level>, Map<Long, UUID>> changes = new HashMap<>();
 	private static int ticks;
 	/** Some player's Massif is kept in sync: only then are the changes of the world noted, block by block. */
@@ -372,21 +385,36 @@ public final class MassifServer implements ModInitializer {
 	}
 
 	/**
-	 * Every {@link #BEAT} ticks: the chunks changed since, of the land each player's Massif has, sent to it when it is
-	 * kept in sync, as the world holds them now; but those only their own Massif changed, which it has already.
+	 * Each tick: the chunks changed, of the land each player's Massif has, sent to it at once when it is kept in sync, as
+	 * the world holds them now; but those only their own Massif changed, which it has already. At most its limit of
+	 * chunks every 5 s, and no sooner than its interval: the others wait, none is left out.
 	 */
 	private static void heartbeat(MinecraftServer server) {
 		// No tick runs now: a tick cut short by an error does not leave the world's changes ignored.
 		natural = 0;
-		if (++ticks % BEAT != 0 || changes.isEmpty()) return;
+		ticks++;
 		Map<ResourceKey<Level>, Map<Long, UUID>> changed = new HashMap<>(changes);
 		changes.clear();
 		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			Session s = session(p);
-			Map<Long, UUID> by = s == null || !s.sync ? null : changed.get(s.dimension);
-			ServerLevel level = by == null ? null : server.getLevel(s.dimension);
-			if (level == null) continue;
-			List<Long> chunks = by.entrySet().stream().filter(e -> !e.getValue().equals(p.getUUID()) && s.chunks.contains(e.getKey())).map(Map.Entry::getKey).toList();
+			if (s == null) continue;
+			if (!s.sync) {
+				s.pending.clear();
+				continue;
+			}
+			changed.getOrDefault(s.dimension, Map.of()).forEach((c, by) -> {
+				if (!by.equals(p.getUUID()) && s.chunks.contains(c)) s.pending.add(c);
+			});
+			if (ticks - s.window >= WINDOW) {
+				s.window = ticks;
+				s.used = 0;
+			}
+			ServerLevel level = server.getLevel(s.dimension);
+			if (level == null || s.pending.isEmpty() || s.used >= s.limit || ticks - s.last < s.every) continue;
+			List<Long> chunks = s.pending.stream().limit(s.limit - s.used).toList();
+			chunks.forEach(s.pending::remove);
+			s.used += chunks.size();
+			s.last = ticks;
 			for (int from = 0; from < chunks.size(); from += BATCH) {
 				ListTag list = new ListTag();
 				List<Long> at = new ArrayList<>();

@@ -1,6 +1,6 @@
 //! A map kept in sync with a Minecraft world: what changes in the world
 //! comes into the map as it is saved there, without importing it again by
-//! hand. Every two seconds Massif reads the table of times at the head of
+//! hand. As often as asked (Settings ▸ Minecraft Sync) Massif reads the table of times at the head of
 //! the world's region files (when each chunk was last written); the tiles
 //! of the chunks written since are imported again, with the map's own
 //! blocks and layers, and those chunks put in place of the map's, nothing
@@ -27,8 +27,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// How often the world's region files are read for chunks written.
-pub const EVERY: Duration = Duration::from_secs(2);
+/// The shortest time between two reads of the world's region files.
+pub const AT_ONCE: Duration = Duration::from_millis(100);
 
 /// The chunks of a tile, a side.
 const TILE_CHUNKS: i32 = massif_core::TILE_SIZE / 16;
@@ -118,10 +118,10 @@ impl WorldSync {
         (times, written)
     }
 
-    /// Every [`EVERY`], unless a sync is being imported: the tiles of the
+    /// Every `every` ([`AT_ONCE`] at least), unless a sync is being imported: the tiles of the
     /// chunks written in the world since the last time, to import again.
-    pub fn poll(&mut self) -> Option<Resync> {
-        if self.busy || self.checked.elapsed() < EVERY {
+    pub fn poll(&mut self, every: Duration) -> Option<Resync> {
+        if self.busy || self.checked.elapsed() < every.max(AT_ONCE) {
             return None;
         }
         self.checked = Instant::now();
@@ -315,8 +315,8 @@ mod tests {
         let opts = Options::new(&world, massif_core::world::DimensionKind::Overworld);
         let (mut imported, _) = massif_legacy::minecraft::import(&world, &opts, None).unwrap();
         let mut sync = WorldSync::new(world, opts.clone(), 1);
-        sync.checked -= EVERY;
-        assert!(sync.poll().is_none(), "nothing written since");
+        sync.checked -= AT_ONCE;
+        assert!(sync.poll(AT_ONCE).is_none(), "nothing written since");
 
         // One tile raised in the world: its chunks written again, the others as they were.
         let (raised, kept) = (positions[0], positions[3]);
@@ -339,8 +339,8 @@ mod tests {
         (0..massif_core::TILE_AREA).for_each(|i| map.dims[0].ground_mut().tile_mut(raised).unwrap().top.set(i, 90.0));
         massif_anvil::export(&map.snapshot(), &b, &ExportOptions::default(), &Progress::default()).unwrap();
         rewrite(Some(&b), &|c| tile_of(c) == raised, 10);
-        sync.checked -= EVERY;
-        let resync = sync.poll().expect("the tile written");
+        sync.checked -= AT_ONCE;
+        let resync = sync.poll(AT_ONCE).expect("the tile written");
         assert_eq!(resync.tiles, BTreeSet::from([raised]));
         let synced = resync.run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
         sync.done(Some(&synced));
@@ -351,13 +351,13 @@ mod tests {
         let now = height(&imported, raised).unwrap();
         assert!((89..=91).contains(&now), "the raised tile is at {now}");
         assert_eq!(height(&imported, kept), kept_before);
-        sync.checked -= EVERY;
-        assert!(sync.poll().is_none(), "taken in");
+        sync.checked -= AT_ONCE;
+        assert!(sync.poll(AT_ONCE).is_none(), "taken in");
 
         // The raised tile's chunks saved again as they are, as the game does with chunks it only loaded: read, and nothing changed.
         rewrite(None, &|c| tile_of(c) == raised, 20);
-        sync.checked -= EVERY;
-        let resync = sync.poll().expect("the tile saved again");
+        sync.checked -= AT_ONCE;
+        let resync = sync.poll(AT_ONCE).expect("the tile saved again");
         assert_eq!(resync.tiles, BTreeSet::from([raised]));
         let synced = resync.run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
         sync.done(Some(&synced));
@@ -373,8 +373,8 @@ mod tests {
         let c = tmp("c");
         massif_anvil::export(&map.snapshot(), &c, &ExportOptions::default(), &Progress::default()).unwrap();
         rewrite(Some(&c), &|at| at == built, 30);
-        sync.checked -= EVERY;
-        let synced = sync.poll().expect("the chunk written").run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
+        sync.checked -= AT_ONCE;
+        let synced = sync.poll(AT_ONCE).expect("the chunk written").run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
         sync.done(Some(&synced));
         assert_eq!(synced.apply(&mut imported, |_| 0), (1, vec![built]));
         let now = height_in(&imported, built).unwrap();
@@ -387,8 +387,8 @@ mod tests {
         set(imported.dims[0].ground_mut().tile_mut(kept).unwrap(), built, 50.0);
         rewrite(None, &|at| at == built, 40);
         for (said, taken) in [(2, 0), (3, 1)] {
-            sync.checked -= EVERY;
-            let mut synced = sync.poll().expect("the chunk written").run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
+            sync.checked -= AT_ONCE;
+            let mut synced = sync.poll(AT_ONCE).expect("the chunk written").run(imported.registry.clone(), 1).unwrap().expect("every chunk read");
             synced.tiles.iter_mut().flat_map(|t| t.3.iter_mut()).for_each(|w| w.1 = Some(said));
             sync.done(None);
             assert_eq!(synced.apply(&mut imported, |_| 3).0, taken, "written with send {said} in");
@@ -404,8 +404,8 @@ mod tests {
         let mut part = WorldSync::new(world, Options { area: Some(tile(raised)), ..opts.clone() }, 1);
         let all = positions.iter().map(|&p| tile(p)).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]).unwrap();
         part.grow(all);
-        part.checked -= EVERY;
-        let added = part.poll().expect("the chunks added");
+        part.checked -= AT_ONCE;
+        let added = part.poll(AT_ONCE).expect("the chunks added");
         assert_eq!(added.tiles, positions.iter().copied().filter(|&p| p != raised).collect());
         let _ = (std::fs::remove_dir_all(&a), std::fs::remove_dir_all(&b), std::fs::remove_dir_all(&c));
     }

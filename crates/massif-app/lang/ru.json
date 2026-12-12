@@ -4264,5 +4264,14 @@
  "Nether ruined portal": "Разрушенный портал Незера",
  "Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.": "Нет в Minecraft {version}, игре, выбранной в «Блоках»: появилось в {since}.",
  "Not in Minecraft {version}, the game chosen in Blocks.": "Нет в Minecraft {version}, игре, выбранной в «Блоках».",
- "Well rated": "С высокой оценкой"
+ "Well rated": "С высокой оценкой",
+ "Minecraft Sync": "Синхронизация с Minecraft",
+ "How changes pass between Massif and the game it is linked with. The update limit holds the chunks the game sends back to Massif; those past it wait for their turn, none is lost.": "Как изменения передаются между Massif и связанной игрой. Лимит относится к чанкам, которые игра отправляет обратно в Massif; лишние ждут своей очереди, ни один не теряется.",
+ "Update interval": "Интервал обновления",
+ "Immediate": "Сразу",
+ "0.25 s": "0,25 с",
+ "0.5 s": "0,5 с",
+ "1 s": "1 с",
+ "2 s": "2 с",
+ "Update limit (chunks per 5 s)": "Лимит (чанков за 5 с)"
 }

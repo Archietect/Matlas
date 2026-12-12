@@ -35,7 +35,12 @@ final class Link {
 	 * Where Massif looks, in blocks: its eye (above the middle of its 2D map, or a 3D view's camera), the point it
 	 * looks at (the block under its pointer), and what its 2D map shows, {@code [x0, z0, x1, z1]}, or null.
 	 */
-	record View(double[] eye, double[] target, double[] area) {}
+	record View(double[] eye, double[] target, double[] area, int every, Integer limit) {
+		/** A view without a pace: another player's eye. */
+		View(double[] eye, double[] target, double[] area) {
+			this(eye, target, area, 0, null);
+		}
+	}
 
 	/** Massif says where it looks at least every 2 s: older, it is gone. */
 	static final long VIEW_ALIVE = 5000;

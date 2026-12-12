@@ -199,6 +199,11 @@ pub struct Pov {
     pub target: [f64; 3],
     /// The blocks the 2D map shows, `[x0, z0, x1, z1]`.
     pub area: Option<[f64; 4]>,
+    /// How the game sends back what changes (Settings ▸ Minecraft Sync):
+    /// no sooner than this many milliseconds apart (0: at once), and this
+    /// many chunks at most every 5 s.
+    pub every: u32,
+    pub limit: u32,
 }
 
 /// How often at most where Massif looks goes to the game, and how often it
@@ -444,7 +449,7 @@ mod tests {
         assert_eq!(link.poll(), None);
         // Where Massif looks: written, then not again until it moves and a
         // tenth of a second has gone by.
-        let pov = Pov { eye: [-800.5, 300.0, -400.5], target: [-790.5, 70.0, -380.5], area: Some([-1000.0, -600.0, -600.0, -200.0]) };
+        let pov = Pov { eye: [-800.5, 300.0, -400.5], target: [-790.5, 70.0, -380.5], area: Some([-1000.0, -600.0, -600.0, -200.0]), every: 0, limit: 200 };
         assert_eq!(link.view_wait(), None);
         assert_eq!(link.show(pov), VIEW_ALIVE);
         let seen: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("view.json")).unwrap()).unwrap();

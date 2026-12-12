@@ -133,6 +133,11 @@ struct Settings {
     /// Developer mode: how many frames a second the window may draw, and
     /// whether it draws every frame, changed or not (to measure).
     frame_limit: crate::devtools::FrameLimit,
+    /// The sync with Minecraft (Settings ▸ Minecraft Sync): how long at
+    /// least between two updates, in milliseconds (0: at once), and how
+    /// many chunks the game sends back at most every 5 s.
+    sync_every_ms: u32,
+    sync_limit: u32,
     draw_always: bool,
     /// The typeface the interface is set in.
     typeface: theme::Typeface,
@@ -249,6 +254,7 @@ enum PrefsSection {
     Updates,
     Graphics,
     Export,
+    MinecraftSync,
     Extensions,
     Developer,
     Experimental,
@@ -282,6 +288,8 @@ impl Default for Settings {
             reticle: crate::reticle::Reticle::default(),
             developer: false,
             frame_limit: crate::devtools::FrameLimit::Vsync,
+            sync_every_ms: 0,
+            sync_limit: 200,
             draw_always: false,
             typeface: theme::Typeface::System,
             high_contrast: Follow::System,
@@ -2161,6 +2169,28 @@ impl MassifApp {
         });
     }
 
+    fn prefs_minecraft_sync(&mut self, ui: &mut Ui) {
+        Self::prefs_header(ui, tr!("Minecraft Sync"), tr!("How changes pass between Massif and the game it is linked with. The update limit holds the chunks the game sends back to Massif; those past it wait for their turn, none is lost."));
+        crate::widgets::well(ui, |ui| {
+            crate::widgets::row(ui, tr!("Update interval"), |ui| {
+                let choices = [0u32, 250, 500, 1000, 2000];
+                let on = choices.map(|c| c == self.settings.sync_every_ms);
+                if let Some(k) = crate::widgets::button_group(ui, "sync every", &[tr!("Immediate"), tr!("0.25 s"), tr!("0.5 s"), tr!("1 s"), tr!("2 s")], &on) {
+                    self.settings.sync_every_ms = choices[k];
+                }
+            });
+            crate::widgets::row(ui, tr!("Update limit (chunks per 5 s)"), |ui| {
+                let choices = [50u32, 100, 200, 500, 1000];
+                let labels = choices.map(|c| c.to_string());
+                let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                let on = choices.map(|c| c == self.settings.sync_limit);
+                if let Some(k) = crate::widgets::button_group(ui, "sync limit", &labels, &on) {
+                    self.settings.sync_limit = choices[k];
+                }
+            });
+        });
+    }
+
     fn prefs_experimental(&mut self, ui: &mut Ui) {
         let pal = Palette::of(ui);
         Self::prefs_header(ui, tr!("Experimental"), tr!("Features still finding their way: they work, but have not been made fast or tried on every computer yet."));
@@ -3986,15 +4016,16 @@ impl MassifApp {
             self.world_sync = None;
         }
         let Some(sync) = &mut self.world_sync else { return };
-        ctx.request_repaint_after(crate::game_sync::EVERY);
-        if let Some(resync) = sync.poll() {
+        let every = std::time::Duration::from_millis(self.settings.sync_every_ms.into()).max(crate::game_sync::AT_ONCE);
+        ctx.request_repaint_after(every);
+        if let Some(resync) = sync.poll(every) {
             sync.busy = true;
             self.jobs.push(Job::sync_world(ctx, resync, self.doc.world.registry.clone(), self.doc.generation));
         }
     }
 
     fn stream_to_game(&mut self, ctx: &egui::Context) {
-        const REST: std::time::Duration = std::time::Duration::from_millis(250);
+        let rest = std::time::Duration::from_millis(self.settings.sync_every_ms.max(50).into());
         if self.linked_game().is_none() || ctx.input(|i| i.pointer.any_down()) {
             return;
         }
@@ -4004,11 +4035,11 @@ impl MassifApp {
             return;
         }
         match link.seen {
-            Some((r, at)) if r == revision && at.elapsed() >= REST => {}
-            Some((r, _)) if r == revision => return ctx.request_repaint_after(REST),
+            Some((r, at)) if r == revision && at.elapsed() >= rest => {}
+            Some((r, _)) if r == revision => return ctx.request_repaint_after(rest),
             _ => {
                 link.seen = Some((revision, std::time::Instant::now()));
-                return ctx.request_repaint_after(REST);
+                return ctx.request_repaint_after(rest);
             }
         }
         let base = self.game_export_options();
@@ -4035,7 +4066,7 @@ impl MassifApp {
         // On water, its surface: the eye and what it points at stay above the sea, not on its floor.
         let ground = |x: f64, z: f64| crate::tools::probe(&self.doc, x.floor() as i32, z.floor() as i32).map(|p| if p.fluid != massif_core::tile::NO_FLUID { p.height.max(p.fluid as f32) } else { p.height } as f64);
         let pointed = |or: [f64; 3]| self.hover.and_then(|(x, z)| ground(x as f64 + 0.5, z as f64 + 0.5).map(|y| [x as f64 + 0.5, y, z as f64 + 0.5])).unwrap_or(or);
-        let camera = |v: &View3d| crate::game_link::Pov { eye: v.camera.eye(), target: pointed(v.camera.target), area: None };
+        let camera = |v: &View3d| crate::game_link::Pov { eye: v.camera.eye(), target: pointed(v.camera.target), area: None, every: self.settings.sync_every_ms, limit: self.settings.sync_limit };
         match self.pov_from? {
             PovFrom::Map(id) => {
                 let view = self.maps.get(&id)?;
@@ -4043,7 +4074,7 @@ impl MassifApp {
                 let [x, z] = view.center;
                 let y = ground(x, z).unwrap_or(self.doc.world.meta.sea_level as f64);
                 let eye = [x, y + ((x1 - x0).max(z1 - z0) * 0.6).clamp(16.0, 320.0), z];
-                Some(crate::game_link::Pov { eye, target: pointed([x, y, z]), area: Some([x0, z0, x1, z1]) })
+                Some(crate::game_link::Pov { eye, target: pointed([x, y, z]), area: Some([x0, z0, x1, z1]), every: self.settings.sync_every_ms, limit: self.settings.sync_limit })
             }
             PovFrom::View3d(id) => match self.slots3d.get(&id).copied().unwrap_or(0) {
                 0 => Some(camera(&self.view3d)),
@@ -7196,6 +7227,7 @@ impl MassifApp {
                                 (PrefsSection::Updates, Icon::CircleArrowUp, tr!("Updates")),
                                 (PrefsSection::Graphics, Icon::Gauge, tr!("Graphics")),
                                 (PrefsSection::Export, Icon::Package, tr!("Export")),
+                                (PrefsSection::MinecraftSync, Icon::RefreshCw, tr!("Minecraft Sync")),
                                 (PrefsSection::Extensions, Icon::Puzzle, tr!("Extensions")),
                                 (PrefsSection::Developer, Icon::Activity, tr!("Developer")),
                                 (PrefsSection::Experimental, Icon::FlaskConical, tr!("Experimental")),
@@ -7237,6 +7269,7 @@ impl MassifApp {
                                     PrefsSection::Updates => self.prefs_updates(ui),
                                     PrefsSection::Graphics => self.prefs_graphics(ui),
                                     PrefsSection::Export => self.prefs_export(ui),
+                                    PrefsSection::MinecraftSync => self.prefs_minecraft_sync(ui),
                                     PrefsSection::Extensions => self.prefs_extensions(ui),
                                     PrefsSection::Developer => self.prefs_developer(ui),
                                     PrefsSection::Experimental => self.prefs_experimental(ui),

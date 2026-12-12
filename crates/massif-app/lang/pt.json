@@ -4283,5 +4283,14 @@
  "Nether ruined portal": "Portal em ruínas do Nether",
  "Not in Minecraft {version}, the game chosen in Blocks: it came with {since}.": "Não existe no Minecraft {version}, o jogo escolhido em Blocos: veio com a {since}.",
  "Not in Minecraft {version}, the game chosen in Blocks.": "Não existe no Minecraft {version}, o jogo escolhido em Blocos.",
- "Well rated": "Bem avaliados"
+ "Well rated": "Bem avaliados",
+ "Minecraft Sync": "Sincronização com Minecraft",
+ "How changes pass between Massif and the game it is linked with. The update limit holds the chunks the game sends back to Massif; those past it wait for their turn, none is lost.": "Como as alterações passam entre o Massif e o jogo ligado. O limite aplica-se aos chunks que o jogo devolve ao Massif; os que o excedem esperam a sua vez, nenhum se perde.",
+ "Update interval": "Intervalo de atualização",
+ "Immediate": "Imediato",
+ "0.25 s": "0,25 s",
+ "0.5 s": "0,5 s",
+ "1 s": "1 s",
+ "2 s": "2 s",
+ "Update limit (chunks per 5 s)": "Limite (chunks a cada 5 s)"
 }

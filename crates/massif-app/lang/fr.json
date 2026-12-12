@@ -4375,5 +4375,14 @@
  "Sending to Minecraft": "Envoi vers Minecraft",
  "Could not read what Minecraft asks for: {e}": "Impossible de lire la demande de Minecraft : {e}",
  "Opened the land around the player in {display_name} in {secs:.1} s: the changes you make show in Minecraft as you make them": "Terrain autour du joueur de {display_name} ouvert en {secs:.1} s : vos changements apparaissent dans Minecraft au fur et à mesure",
- "Sent to Minecraft in {as_secs_f32:.1} s": "Envoyé vers Minecraft en {as_secs_f32:.1} s"
+ "Sent to Minecraft in {as_secs_f32:.1} s": "Envoyé vers Minecraft en {as_secs_f32:.1} s",
+ "Minecraft Sync": "Synchro Minecraft",
+ "How changes pass between Massif and the game it is linked with. The update limit holds the chunks the game sends back to Massif; those past it wait for their turn, none is lost.": "Comment les changements passent entre Massif et le jeu auquel il est relié. La limite porte sur les chunks que le jeu renvoie à Massif ; ceux qui la dépassent attendent leur tour, aucun n'est perdu.",
+ "Update interval": "Intervalle de mise à jour",
+ "Immediate": "Immédiat",
+ "0.25 s": "0,25 s",
+ "0.5 s": "0,5 s",
+ "1 s": "1 s",
+ "2 s": "2 s",
+ "Update limit (chunks per 5 s)": "Limite (chunks par 5 s)"
 }

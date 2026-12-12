@@ -142,7 +142,6 @@ public final class Bridge {
 	final Map<Long, BlockState> preview = new HashMap<>(), under = new HashMap<>();
 	private final Map<Long, Map<Integer, Tag>> previewBiomes = new HashMap<>();
 	private List<AABB> previewBoxes = List.of();
-	private int ticks;
 
 	private Bridge(String world, ResourceKey<Level> dimension, Path dir) {
 		this.world = world;
@@ -414,7 +413,7 @@ public final class Bridge {
 		Link.View view = link.view();
 		eye.draw(mc, view, mc.player.getName().getString(), color());
 		tell(view);
-		if (busy || ++ticks % 5 != 0 || !worldOf(mc).equals(world) || !mc.level.dimension().equals(dimension)) return;
+		if (busy || !worldOf(mc).equals(world) || !mc.level.dimension().equals(dimension)) return;
 		int[] now = {mc.level.getMinSectionY(), mc.level.getMaxSectionY()};
 		boolean taller = now[0] != limits[0] || now[1] != limits[1];
 		if (taller) {
@@ -442,6 +441,11 @@ public final class Bridge {
 		toldAt = now;
 		CompoundTag m = Net.op("view");
 		m.putIntArray("view", Seen.pack(view));
+		// Massif's pace for what comes back to it.
+		if (view != null && view.limit() != null) {
+			m.putInt("every", view.every());
+			m.putInt("limit", view.limit());
+		}
 		toServer(m);
 	}
 
