@@ -10,6 +10,7 @@
 mod coasts;
 mod landforms;
 mod mountains;
+pub(crate) use mountains::implicit_peaks;
 mod valleys;
 mod volcano;
 
@@ -19,12 +20,14 @@ use crate::registry::NodeSpec;
 
 /// The node types of this family, in the library's order.
 pub static NODES: &[&NodeSpec] = &[
+    &mountains::MOUNTAIN_2,
     &mountains::MOUNTAIN,
     &mountains::ALPINE,
     &mountains::ROUNDED,
     &mountains::FULL_RANGE,
     &mountains::RANGE_2,
     &mountains::RANGE,
+    &mountains::PEAKS_2,
     &mountains::PEAKS,
     &volcano::VOLCANO_2,
     &landforms::VOLCANO,
@@ -32,6 +35,7 @@ pub static NODES: &[&NodeSpec] = &[
     &valleys::CANYON_2,
     &valleys::CANYON,
     &valleys::GLACIAL,
+    &valleys::FAULT_2,
     &valleys::FAULT,
     &landforms::DUNES,
     &landforms::KARST,

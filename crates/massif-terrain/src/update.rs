@@ -3,10 +3,10 @@
 //! its author updates a node, or all of them: each then takes the latest
 //! version, its settings and inputs carried over by name (those the new
 //! version still has), the new ones at their defaults. Its result changes.
-//! A composite Massif ships keeps what it looked like where it can: a
-//! setting left at its default, which the new version gives another default
-//! but means the same by (the same help), keeps the old default, so that an
-//! update never narrows a range nor moves its snow line unasked.
+//! A node keeps what it looked like where it can: a setting left at its
+//! default, which the new version gives another default but means the same
+//! by (the same help), keeps the old default, so that an update never
+//! narrows a range, shrinks a mountain nor moves a snow line unasked.
 
 use crate::model::{Graph, Node, is_component_type};
 use crate::registry::{self, Family};
@@ -70,15 +70,28 @@ pub fn node(node: &mut Node) -> bool {
     true
 }
 
-/// The settings of Massif's composite `from` that `to` gives another
-/// default though it means them the same (their help unchanged), with
-/// their defaults in `from`: what a node left at them keeps.
+/// The settings of the node type or Massif's composite `from` that `to`
+/// gives another default though it means them the same (their help
+/// unchanged), with their defaults in `from`: what a node left at them
+/// keeps.
 fn kept_defaults(from: &str, to: &str) -> Vec<(String, serde_json::Value)> {
+    if let (Some(old), Some(new)) = (registry::spec(from), registry::spec(to)) {
+        return old
+            .params
+            .iter()
+            .filter_map(|e| {
+                let n = new.params.iter().find(|n| n.name == e.name)?;
+                let (was, is) = (default_of(old, e)?, default_of(new, n)?);
+                (n.help == e.help && was != is).then(|| (e.name.to_owned(), was))
+            })
+            .collect();
+    }
     let version = |k: &str| k.split_once('@').map_or(Some(1), |(_, v)| v.parse::<u16>().ok());
     let base = from.split('@').next().unwrap_or(from);
     let (Some(a), Some(b)) = (version(from), version(to)) else { return Vec::new() };
     let (Some(old), Some(new)) = (crate::components::builtin(base, a), crate::components::builtin(base, b)) else { return Vec::new() };
-    old.exposed
+    let mut kept: Vec<(String, serde_json::Value)> = old
+        .exposed
         .iter()
         .filter_map(|e| {
             let n = new.exposed.iter().find(|n| n.name == e.name)?;
@@ -87,7 +100,32 @@ fn kept_defaults(from: &str, to: &str) -> Vec<(String, serde_json::Value)> {
             }
             Some((e.name.clone(), e.default.clone()?))
         })
-        .collect()
+        .collect();
+    // A setting the new version exposes of what the old one fixed inside
+    // (a massif's size) starts at the old one's value.
+    for n in new.exposed.iter().filter(|n| !old.exposed.iter().any(|e| e.name == n.name)) {
+        let fixed = n.targets.first().and_then(|t| t.split_once('.')).and_then(|(node, param)| old.nodes.get(node)?.params.get(param));
+        if let Some(v) = fixed.filter(|v| Some(*v) != n.default.as_ref()) {
+            kept.push((n.name.clone(), v.clone()));
+        }
+    }
+    kept
+}
+
+/// A setting's default as a graph writes it, the summits a Peaks node
+/// stands when none are placed included; `None` for those with none (a
+/// seed, a curve).
+fn default_of(spec: &registry::NodeSpec, param: &registry::ParamSpec) -> Option<serde_json::Value> {
+    use registry::ParamKind::*;
+    Some(match param.kind {
+        Points { .. } if spec.id == "mountain.peaks" => crate::nodes::implicit_peaks(spec.version),
+        Float { default, .. } => serde_json::json!(default),
+        Int { default, .. } => serde_json::json!(default),
+        Bool { default } => serde_json::json!(default),
+        Choice { default, .. } | Color { default } => serde_json::json!(default),
+        Position { default } => serde_json::json!({ "x": default[0], "z": default[1] }),
+        _ => return None,
+    })
 }
 
 /// Brings every node of `graph` up to date, those inside the composites of
@@ -133,16 +171,49 @@ mod tests {
     /// against 2,600): a range updated keeps the width it had, and its snow
     /// line, but takes 4's Mountain height, which means another thing.
     #[test]
+    fn an_updated_mountain_keeps_its_size() {
+        let mut n = Node::new("mountain.single");
+        assert!(node(&mut n));
+        assert_eq!((n.kind.as_str(), n.params.get("scale")), ("mountain.single@2", Some(&serde_json::json!(1500.0))));
+        assert_eq!(n.params.len(), 1, "{:?}", n.params);
+        let mut set = Node::new("mountain.single");
+        set.params.insert("scale".into(), serde_json::json!(800.0));
+        assert!(node(&mut set));
+        assert_eq!(set.params.get("scale"), Some(&serde_json::json!(800.0)));
+    }
+
+    #[test]
+    fn updated_peaks_and_faults_keep_their_look() {
+        let mut p = Node::new("mountain.peaks");
+        assert!(node(&mut p));
+        assert_eq!(p.params.get("peaks").and_then(|v| v.as_array()).map(|a| a.len()), Some(1), "the one summit 1 stood: {:?}", p.params);
+        let mut f = Node::new("fault.scarp");
+        assert!(node(&mut f));
+        assert_eq!((f.params.get("throw"), f.params.get("width")), (Some(&serde_json::json!(30.0)), Some(&serde_json::json!(40.0))));
+    }
+
+    #[test]
+    fn an_updated_massif_keeps_its_size() {
+        let mut n = Node::new("massif:eroded-massif@2");
+        assert!(node(&mut n));
+        assert_eq!(n.params.get("size"), Some(&serde_json::json!(1800)), "{:?}", n.params);
+    }
+
+    #[test]
     fn an_updated_composite_keeps_its_footprint() {
         let mut n = Node::new("massif:alpine-range@3");
         assert!(node(&mut n));
-        assert_eq!(n.params.get("width").and_then(|v| v.as_f64()), Some(2600.0), "{:?}", n.params);
-        assert_eq!(n.params.get("snowline").and_then(|v| v.as_f64()), Some(210.0));
-        assert!(!n.params.contains_key("height"), "the height's meaning changed: 4's default");
+        // 3's width and snow line, which are also the latest's defaults (5
+        // is 3's chain again).
+        assert_eq!(n.params.get("width").map_or(Some(2600.0), |v| v.as_f64()), Some(2600.0), "{:?}", n.params);
+        assert_eq!(n.params.get("snowline").map_or(Some(210.0), |v| v.as_f64()), Some(210.0));
         let mut set = Node::new("massif:alpine-range@3");
         set.params.insert("width".into(), serde_json::json!(1500));
         assert!(node(&mut set));
         assert_eq!(set.params.get("width").and_then(|v| v.as_f64()), Some(1500.0), "a width set stays");
+        let mut four = Node::new("massif:alpine-range@4");
+        assert!(node(&mut four));
+        assert_eq!(four.params.get("width").and_then(|v| v.as_f64()), Some(900.0), "4 keeps its footprint");
     }
 
     #[test]

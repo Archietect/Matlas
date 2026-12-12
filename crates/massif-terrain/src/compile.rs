@@ -502,6 +502,11 @@ impl Builder {
         let seed = mix32(params.seed().unwrap_or(0) ^ self.terrain_seed);
         let mut h = Fnv::default();
         h.write(spec.id.as_bytes());
+        // Two versions of a type given the same settings make different
+        // results (Peaks 2 stands three summits where 1 stood one).
+        if spec.version != 1 {
+            h.write_u16(spec.version);
+        }
         params.hash_into(&mut h);
         h.write_u32(seed);
         let feeds: Vec<Option<(usize, u8)>> = inputs.iter().copied().chain(open.iter().map(|o| Some(o.1))).chain(driven.iter().copied()).collect();

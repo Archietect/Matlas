@@ -292,6 +292,21 @@ pub static FAULT: NodeSpec = NodeSpec {
     ..NodeSpec::BASE
 };
 
+/// Version 2: a throw of 60 blocks over a scarp 60 wide by default, rather
+/// than 30 over 40, clear on a terrain of 4,096 blocks.
+pub static FAULT_2: NodeSpec = NodeSpec {
+    version: 2,
+    params: &[
+        ParamSpec::curve("path", "Line", &[], false, "The fault's line, drawn on the viewer."),
+        ParamSpec::float("throw", "Throw", Unit::Blocks, 60.0, -1024.0, 1024.0, "How much higher the left side stands, in blocks (negative: the right side).").soft(-100.0, 100.0).drivable(),
+        ParamSpec::float("width", "Width", Unit::Blocks, 60.0, 1.0, 4000.0, "How wide the scarp is, in blocks.").soft(2.0, 300.0),
+        ParamSpec::float("ragged", "Ragged", Unit::Ratio, 0.5, 0.0, 1.0, "How broken the scarp's face and line are.").section(Section::Shape),
+        BASE,
+        ParamSpec::seed(),
+    ],
+    ..FAULT
+};
+
 fn fault_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     let p = ctx.params;
     let base = p.f("base");

@@ -382,7 +382,7 @@ Outputs:
 
 ## Shapes
 
-### Mountain — `mountain.single`
+### Mountain — `mountain.single@2`
 
 One mountain in the middle of the terrain, a summit with ridges running down its flanks: light, fast, and a base for erosion. Scale is how wide the mountain is at its foot, Height how high its summit rises; Style gives it its character and Bulk how massive it is. It stands in the middle of the terrain and rises from 0: move, turn and copy it with Transform, set several side by side with Combine (Max), and give it its valleys with erosion. Reduce details leaves out the finest relief, for a faster preview or for erosion to make it.
 
@@ -393,7 +393,7 @@ Outputs:
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `scale` | number | 1500 | 32 to 65536 blocks | How wide the mountain is at its foot, in blocks. Usually 128 to 8000. |
+| `scale` | number | 2600 | 32 to 65536 blocks | How wide the mountain is at its foot, in blocks. Usually 128 to 8000. |
 | `height` | number | 240 | 0 to 4096 blocks | How high its summit rises, in blocks. Usually 0 to 600. A field connected to the input `@height` drives it place by place. |
 | `style` | choice | `basic` | `basic`, `eroded`, `old`, `alpine`, `strata` | The mountain's character. `basic`: A summit with ridges running down from it. `eroded`: Gullies between the ridges, as water would wear them. `old`: Worn down: a rounded top and broad shoulders. `alpine`: Sharp crests and steep faces around a pointed summit. `strata`: Laid in beds of rock: ledges along its flanks. |
 | `bulk` | choice | `medium` | `low`, `medium`, `high` | How massive it is, from a slender peak to a broad massif. `low`: A slender peak: the flanks fall away from the summit. `medium`: Between the two. `high`: A massive mountain: high all the way to its edges. |
@@ -404,7 +404,7 @@ Outputs:
 {
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "single" } },
-    "single": { "type": "mountain.single" }
+    "single": { "type": "mountain.single@2" }
   }
 }
 ```
@@ -543,7 +543,7 @@ Outputs:
 }
 ```
 
-### Peaks — `mountain.peaks`
+### Peaks — `mountain.peaks@2`
 
 Summits placed by hand, each with its height and reach: horns with ridges (arêtes) running down from the top. Place the peaks on the viewer; each has its own height and radius. Arêtes is how many main ridges run down from each summit (3 or 4 for a horn like the Matterhorn), Arête strength how deep the faces between them are cut. Where peaks meet, the higher one wins, with a saddle between. Add them to a range or a massif for the mountain everyone must recognise.
 
@@ -569,7 +569,7 @@ Outputs:
 {
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "peaks" } },
-    "peaks": { "type": "mountain.peaks", "params": { "peaks": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } }
+    "peaks": { "type": "mountain.peaks@2", "params": { "peaks": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } }
   }
 }
 ```
@@ -717,7 +717,7 @@ Outputs:
 }
 ```
 
-### Fault — `fault.scarp`
+### Fault — `fault.scarp@2`
 
 A fault along a line drawn on the terrain: the ground on one side lifted, a scarp between the two. Draw the fault's line on the viewer. Throw is how much higher the left side (of the way the line runs) stands; a negative throw lifts the right side. Width is the scarp's width, Ragged how broken its face is. Feed it the relief to break through Height.
 
@@ -733,9 +733,9 @@ Outputs:
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
 | `path` | curve | none | each `x`, `z` | The fault's line, drawn on the viewer. |
-| `throw` | number | 30 | -1024 to 1024 blocks | How much higher the left side stands, in blocks (negative: the right side). Usually -100 to 100. A field connected to the input `@throw` drives it place by place. |
-| `width` | number | 40 | 1 to 4000 blocks | How wide the scarp is, in blocks. Usually 2 to 300. |
-| `ragged` | number | 0.4 | 0 to 1 | How broken the scarp's face and line are. |
+| `throw` | number | 60 | -1024 to 1024 blocks | How much higher the left side stands, in blocks (negative: the right side). Usually -100 to 100. A field connected to the input `@throw` drives it place by place. |
+| `width` | number | 60 | 1 to 4000 blocks | How wide the scarp is, in blocks. Usually 2 to 300. |
+| `ragged` | number | 0.5 | 0 to 1 | How broken the scarp's face and line are. |
 | `base` | number | 140 | -2048 to 4096 blocks | The height of the ground cut into when Height is unconnected, in blocks. Usually -64 to 320. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
@@ -743,7 +743,7 @@ Outputs:
 {
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "scarp" } },
-    "scarp": { "type": "fault.scarp", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } }
+    "scarp": { "type": "fault.scarp@2", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } }
   }
 }
 ```

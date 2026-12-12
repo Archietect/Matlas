@@ -20,6 +20,7 @@ mod output;
 mod primitives;
 pub mod satmap;
 mod shapes;
+pub(crate) use shapes::implicit_peaks;
 mod volume;
 mod structures;
 

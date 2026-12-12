@@ -10091,6 +10091,163 @@
       "title": "Fault",
       "type": "object"
     },
+    "fault.scarp@2": {
+      "additionalProperties": false,
+      "description": "A fault along a line drawn on the terrain: the ground on one side lifted, a scarp between the two. Draw the fault's line on the viewer. Throw is how much higher the left side (of the way the line runs) stands; a negative throw lifts the right side. Width is the scarp's width, Ragged how broken its face is. Feed it the relief to break through Height.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "@throw": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Throw”: each place takes the value it has there."
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief to cut into (a ground at Base when unconnected). (height)",
+              "title": "Height"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "default": 140.0,
+              "description": "The height of the ground cut into when Height is unconnected, in blocks. Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -2048.0,
+              "title": "Base",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "path": {
+              "default": [],
+              "description": "The fault's line, drawn on the viewer.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      "z": {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "z"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "title": "Line",
+              "type": "array",
+              "x-closed": false,
+              "x-section": "main"
+            },
+            "ragged": {
+              "default": 0.5,
+              "description": "How broken the scarp's face and line are.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Ragged",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "throw": {
+              "default": 60.0,
+              "description": "How much higher the left side stands, in blocks (negative: the right side). Usually -100 to 100. A field connected to the input `@throw` drives it place by place.",
+              "maximum": 1024.0,
+              "minimum": -1024.0,
+              "title": "Throw",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                -100.0,
+                100.0
+              ],
+              "x-unit": "blocks"
+            },
+            "width": {
+              "default": 60.0,
+              "description": "How wide the scarp is, in blocks. Usually 2 to 300.",
+              "maximum": 4000.0,
+              "minimum": 1.0,
+              "title": "Width",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                2.0,
+                300.0
+              ],
+              "x-unit": "blocks"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "fault.scarp@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Fault",
+      "type": "object"
+    },
     "frame": {
       "additionalProperties": false,
       "description": "A frame round nodes in the editor; never read to evaluate.",
@@ -14394,6 +14551,263 @@
       "title": "Peaks",
       "type": "object"
     },
+    "mountain.peaks@2": {
+      "additionalProperties": false,
+      "description": "Summits placed by hand, each with its height and reach: horns with ridges (arêtes) running down from the top. Place the peaks on the viewer; each has its own height and radius. Arêtes is how many main ridges run down from each summit (3 or 4 for a horn like the Matterhorn), Arête strength how deep the faces between them are cut. Where peaks meet, the higher one wins, with a saddle between. Add them to a range or a massif for the mountain everyone must recognise.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "arete_strength": {
+              "default": 0.7,
+              "description": "How deep the faces between the ridges are hollowed: 0 a round cone, 1 sharp ridges over deep cirques.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Arête strength",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "aretes": {
+              "default": 4,
+              "description": "How many main ridges run down from each summit.",
+              "maximum": 8,
+              "minimum": 2,
+              "title": "Arêtes",
+              "type": "integer",
+              "x-section": "shape"
+            },
+            "base": {
+              "default": 70.0,
+              "description": "The height of the ground at the mountains' feet, in blocks (0 to add them to another relief). Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -2048.0,
+              "title": "Base",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "detail": {
+              "default": 120.0,
+              "description": "The size of the largest relief on the slopes (ridges, gullies), in blocks. Usually 32 to 2000.",
+              "maximum": 8000.0,
+              "minimum": 16.0,
+              "title": "Detail size",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                32.0,
+                2000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "peaks": {
+              "default": [],
+              "description": "The summits, placed on the viewer, each with its height and radius.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "height": {
+                        "default": 240.0,
+                        "description": "The summit's height over Base, in blocks. In blocks.",
+                        "maximum": 4096.0,
+                        "minimum": 0.0,
+                        "title": "Height",
+                        "type": "number"
+                      },
+                      "radius": {
+                        "default": 1100.0,
+                        "description": "How far its flanks reach, in blocks. In blocks.",
+                        "maximum": 32000.0,
+                        "minimum": 32.0,
+                        "title": "Radius",
+                        "type": "number"
+                      },
+                      "x": {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      "z": {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "z"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 4,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "default": 240.0,
+                        "description": "The summit's height over Base, in blocks. In blocks.",
+                        "maximum": 4096.0,
+                        "minimum": 0.0,
+                        "title": "Height",
+                        "type": "number"
+                      },
+                      {
+                        "default": 1100.0,
+                        "description": "How far its flanks reach, in blocks. In blocks.",
+                        "maximum": 32000.0,
+                        "minimum": 32.0,
+                        "title": "Radius",
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "title": "Peaks",
+              "type": "array",
+              "x-section": "main"
+            },
+            "profile": {
+              "default": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.25,
+                  0.14
+                ],
+                [
+                  0.6,
+                  0.62
+                ],
+                [
+                  1.0,
+                  1.0
+                ]
+              ],
+              "description": "The shape of the flanks, from the foot (left) to the crest (right).",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "minItems": 2,
+              "title": "Profile",
+              "type": "array",
+              "x-section": "shape"
+            },
+            "roughness": {
+              "default": 0.5,
+              "description": "How much small relief the slopes carry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Roughness",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "sharpness": {
+              "default": 0.8,
+              "description": "0 gives rounded crests and smooth valleys, 1 knife-edge arêtes.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Sharpness",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "warp": {
+              "default": 0.35,
+              "description": "How far the mountains' lines wander from straight.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wander",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "mountain.peaks@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Peaks",
+      "type": "object"
+    },
     "mountain.range": {
       "additionalProperties": false,
       "description": "A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Edges can ease the relief down before the terrain's edges. Combine with a coastline or a plain with Max, or Add with Base 0.",
@@ -15478,6 +15892,160 @@
       "title": "Mountain",
       "type": "object"
     },
+    "mountain.single@2": {
+      "additionalProperties": false,
+      "description": "One mountain in the middle of the terrain, a summit with ridges running down its flanks: light, fast, and a base for erosion. Scale is how wide the mountain is at its foot, Height how high its summit rises; Style gives it its character and Bulk how massive it is. It stands in the middle of the terrain and rises from 0: move, turn and copy it with Transform, set several side by side with Combine (Max), and give it its valleys with erosion. Reduce details leaves out the finest relief, for a faster preview or for erosion to make it.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "@height": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Height”: each place takes the value it has there."
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "bulk": {
+              "default": "medium",
+              "description": "How massive it is, from a slender peak to a broad massif.",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "title": "Bulk",
+              "x-options": [
+                {
+                  "help": "A slender peak: the flanks fall away from the summit.",
+                  "label": "Low",
+                  "value": "low"
+                },
+                {
+                  "help": "Between the two.",
+                  "label": "Medium",
+                  "value": "medium"
+                },
+                {
+                  "help": "A massive mountain: high all the way to its edges.",
+                  "label": "High",
+                  "value": "high"
+                }
+              ],
+              "x-section": "main"
+            },
+            "height": {
+              "default": 240.0,
+              "description": "How high its summit rises, in blocks. Usually 0 to 600. A field connected to the input `@height` drives it place by place.",
+              "maximum": 4096.0,
+              "minimum": 0.0,
+              "title": "Height",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                600.0
+              ],
+              "x-unit": "blocks"
+            },
+            "reduce_details": {
+              "default": false,
+              "description": "Leaves out the finest relief: faster, and smoother for erosion to work on.",
+              "title": "Reduce details",
+              "type": "boolean",
+              "x-section": "main"
+            },
+            "scale": {
+              "default": 2600.0,
+              "description": "How wide the mountain is at its foot, in blocks. Usually 128 to 8000.",
+              "maximum": 65536.0,
+              "minimum": 32.0,
+              "title": "Scale",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                128.0,
+                8000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "style": {
+              "default": "basic",
+              "description": "The mountain's character.",
+              "enum": [
+                "basic",
+                "eroded",
+                "old",
+                "alpine",
+                "strata"
+              ],
+              "title": "Style",
+              "x-options": [
+                {
+                  "help": "A summit with ridges running down from it.",
+                  "label": "Basic",
+                  "value": "basic"
+                },
+                {
+                  "help": "Gullies between the ridges, as water would wear them.",
+                  "label": "Eroded",
+                  "value": "eroded"
+                },
+                {
+                  "help": "Worn down: a rounded top and broad shoulders.",
+                  "label": "Old",
+                  "value": "old"
+                },
+                {
+                  "help": "Sharp crests and steep faces around a pointed summit.",
+                  "label": "Alpine",
+                  "value": "alpine"
+                },
+                {
+                  "help": "Laid in beds of rock: ledges along its flanks.",
+                  "label": "Strata",
+                  "value": "strata"
+                }
+              ],
+              "x-section": "main"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "mountain.single@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Mountain",
+      "type": "object"
+    },
     "mountain.volcano": {
       "additionalProperties": false,
       "description": "Volcanoes placed by hand: steep stratovolcanoes, broad shields, calderas or cinder cones, with a crater, gullies down their flanks and smaller cones on them. Place each volcano on the viewer with its height and radius. The kind sets its profile; Crater is the crater's width as a share of the radius (a caldera's is wider), Crater depth how far below the rim its floor lies. Gullies are the channels old flows cut down the flanks; Cones adds smaller vents on them. On an island, take the Max with the sea floor.",
@@ -16235,6 +16803,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "mountain.single@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/mountain.single@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "mountain.single"
               }
             },
@@ -16319,6 +16902,21 @@
           },
           "then": {
             "$ref": "#/$defs/mountain.range"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mountain.peaks@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/mountain.peaks@2"
           }
         },
         {
@@ -16424,6 +17022,21 @@
           },
           "then": {
             "$ref": "#/$defs/valley.glacial"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "fault.scarp@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/fault.scarp@2"
           }
         },
         {
@@ -18168,12 +18781,14 @@
                 "noise.cells",
                 "pattern.gradient",
                 "pattern.shape",
+                "mountain.single@2",
                 "mountain.single",
                 "mountain.alpine",
                 "mountain.rounded",
                 "mountain.full_range",
                 "mountain.range@2",
                 "mountain.range",
+                "mountain.peaks@2",
                 "mountain.peaks",
                 "mountain.volcano@2",
                 "mountain.volcano",
@@ -18181,6 +18796,7 @@
                 "valley.canyon@2",
                 "valley.canyon",
                 "valley.glacial",
+                "fault.scarp@2",
                 "fault.scarp",
                 "land.dunes",
                 "land.karst",

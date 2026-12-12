@@ -674,9 +674,12 @@ area's) has its nodes brought up to their latest versions, those inside its
 composites too, and a Workshop composite added takes them as well: their
 settings and inputs are kept, those the new version no longer has dropped,
 and the new settings take their defaults. A composite Massif ships keeps
-its footprint: a setting left at its default that the new version gives
-another default, though it means the same, keeps the old one (an Alpine
-Range 3 updated stays 2,600 blocks wide, not 4's 900), and a node whose new
+its footprint, and so does a node: a setting left at its default that the
+new version gives another default, though it means the same, keeps the old
+one (an Alpine Range 4 updated stays 900 blocks wide, not 5's 2,600; a
+Mountain 1 keeps its foot of 1,500 blocks, and Peaks 1 its one summit), a
+setting the new version offers of what the old one fixed starts at the old
+value (an Eroded Massif 2 updated keeps its size of 1,800), and a node whose new
 version no longer has a setting it sets or an input it is given (renamed,
 or gone) keeps its version, which still works. The canvas then says how many
 nodes were updated, as the relief (and the blocks, and the export) may
