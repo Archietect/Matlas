@@ -6507,6 +6507,7 @@ impl MassifApp {
                 let shows_3d = self.layout.current().root.shows(EditorKind::View3d);
                 let view = self.maps.entry(id).or_default();
                 view.follow_tool(self.tools.tool, self.settings.map_follows_tool);
+                view.linked = self.game_link.is_some();
                 view.ui(
                     &mut cui,
                     MapInput {
@@ -6524,6 +6525,9 @@ impl MassifApp {
                         overlays: self.settings.overlays,
                     },
                 );
+                if let (Some((x, z)), Some(link)) = (view.teleport.take(), &self.game_link) {
+                    link.teleport(x, z);
+                }
                 if let Some(shown) = &self.players_shown {
                     crate::game_players::draw_heads(&cui.painter_at(view.canvas()), shown, |x, z| view.screen_of(x, z));
                 }

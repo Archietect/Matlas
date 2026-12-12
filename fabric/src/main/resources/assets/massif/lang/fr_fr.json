@@ -61,6 +61,7 @@
 	"massif.status.asked": "Massif passe au terrain autour de vous.",
 	"massif.status.no_massif": "Massif est introuvable : indiquez son chemin avec le bouton ▼.",
 	"massif.status.denied": "Un admin de ce serveur ne vous a pas autorisé à vous lier à Massif.",
+	"massif.status.no_teleport": "Massif ne peut vous téléporter qu'en créatif ou en spectateur, ou si vous êtes admin.",
 	"massif.status.expired": "Le serveur a redémarré depuis l'envoi du terrain : Zone ici pour vous lier à nouveau.",
 	"massif.status.written": "Massif : %s blocs changés.",
 	"massif.status.written_biomes": "Massif : %s blocs changés, et les biomes de %s chunks.",

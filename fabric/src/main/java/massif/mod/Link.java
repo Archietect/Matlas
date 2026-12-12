@@ -112,6 +112,18 @@ final class Link {
 		}
 	}
 
+	/** Where Massif asked to send the player ({@code teleport.json}: x, z), taken once and removed; null if it did not. */
+	int[] teleport() {
+		Path file = dir.resolve("teleport.json");
+		try {
+			JsonObject o = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+			Files.delete(file);
+			return new int[] {o.get("x").getAsInt(), o.get("z").getAsInt()};
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
 	/** The game's time of day and weather, for Massif's views to follow. */
 	void events(long time, float rain, float thunder) throws IOException {
 		JsonObject o = new JsonObject();

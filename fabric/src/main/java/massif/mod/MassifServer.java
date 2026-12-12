@@ -40,6 +40,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.server.players.NameAndId;
@@ -192,6 +193,7 @@ public final class MassifServer implements ModInitializer {
 					state(p, null);
 				}
 			}
+			case "teleport" -> teleport(p, admin, m.getIntOr("x", 0), m.getIntOr("z", 0));
 			case "height" -> {
 				if (admin) height(p, m);
 			}
@@ -673,6 +675,19 @@ public final class MassifServer implements ModInitializer {
 		m.putInt("color", journal.member(p.getUUID(), p.getPlainTextName()).color);
 		m.putIntArray("view", view);
 		for (ServerPlayer q : p.level().players()) if (q != p) Net.send(q, m);
+	}
+
+	/** Massif's map sent the player to a column, on its ground: for an admin, or a player in creative or spectator mode, as /tp is. */
+	private static void teleport(ServerPlayer p, boolean admin, int x, int z) {
+		ServerLevel level = p.level();
+		if (!journal.allowed(p.getUUID(), admin) || !(admin || p.isCreative() || p.isSpectator())) {
+			state(p, Component.translatable("massif.status.no_teleport"));
+			return;
+		}
+		if (!level.getWorldBorder().isWithinBounds(x, z)) return;
+		level.getChunk(x >> 4, z >> 4);
+		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+		p.teleportTo(level, x + 0.5, y, z + 0.5, Set.of(), p.getYRot(), p.getXRot(), true);
 	}
 
 	/**

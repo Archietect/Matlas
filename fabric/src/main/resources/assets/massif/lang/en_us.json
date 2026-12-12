@@ -61,6 +61,7 @@
 	"massif.status.asked": "Massif moves to the land around you.",
 	"massif.status.no_massif": "Massif was not found: set its path with the ▼ button.",
 	"massif.status.denied": "An admin of this server has not allowed you to link with Massif.",
+	"massif.status.no_teleport": "Massif can send you elsewhere only in creative or spectator mode, or as an admin.",
 	"massif.status.expired": "The server restarted since the land was sent: New area here to link again.",
 	"massif.status.written": "Massif: %s blocks changed.",
 	"massif.status.written_biomes": "Massif: %s blocks changed, and the biomes of %s chunks.",

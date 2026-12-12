@@ -387,6 +387,13 @@ impl Link {
         (since < VIEW_EVERY).then(|| VIEW_EVERY - since)
     }
 
+    /// Asks the game to send its player to the column at `x`, `z`
+    /// (`teleport.json`, which the game takes and removes).
+    pub fn teleport(&self, x: i32, z: i32) {
+        // shortcut: a failed write (the game's folder gone) is not said; the menu item would simply do nothing.
+        let _ = massif_core::atomic::write(&self.dir().join("teleport.json"), format!(r#"{{"x": {x}, "z": {z}}}"#).as_bytes(), false);
+    }
+
     /// Tells the game where Massif looks, in `view.json`, when it moved or
     /// to say Massif is still there; how long until it is to be told again.
     pub fn show(&mut self, pov: Pov) -> Duration {

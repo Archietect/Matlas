@@ -5482,6 +5482,8 @@ pub struct View3d {
     dragged_at: f64,
     /// The speed of flying with the keys, eased toward what they ask.
     fly: [f64; 3],
+    /// The camera goes through the ground (Noclip, N), seeing through it.
+    noclip: bool,
     /// Where the view glides to look (a double-click, the map view's place).
     look_goal: Option<[f64; 3]>,
     /// Until when the camera counts as moving, and the camera last drawn.
@@ -5701,6 +5703,7 @@ impl Default for View3d {
             drift: [0.0; 2],
             dragged_at: 0.0,
             fly: [0.0; 3],
+            noclip: false,
             look_goal: None,
             moving_until: 0.0,
             changed_at: 0.0,
@@ -7315,7 +7318,7 @@ impl View3d {
         // Turned, moved or wheeled under the land or the sea, the view
         // rises over them rather than going in; walking (a ghost) goes
         // through.
-        if !walking {
+        if !walking && !self.noclip {
             self.camera.out_of_ground(|x, z| ground_at(doc, x, z));
         }
 
@@ -7456,6 +7459,11 @@ impl View3d {
             ui.ctx().request_repaint();
         }
 
+        if !walking && response.hovered() && !ui.ctx().egui_wants_keyboard_input() && crate::keymap::take(ui.ctx(), crate::keymap::Action::Noclip).is_some() {
+            self.noclip = !self.noclip;
+            crate::sounds::play(crate::sounds::Cue::Toggle);
+            self.needs_render = true;
+        }
         // Fly with the keyboard while the pointer is over the view: W A S D
         // (or the arrows) move, Q and E go down and up, Shift goes faster.
         if !walking && response.hovered() && !ui.ctx().egui_wants_keyboard_input() {
@@ -7488,7 +7496,7 @@ impl View3d {
                 }
                 // Down to the land or into a hill: over it, still looking the same way.
                 let under = self.camera.under(|x, z| ground_at(doc, x, z));
-                if under > 0.0 {
+                if under > 0.0 && !self.noclip {
                     self.camera.target[1] += under;
                     self.fly[1] = self.fly[1].max(0.0);
                 }
@@ -7606,7 +7614,7 @@ impl View3d {
             // through, as in the game's spectator mode, up to the air
             // beyond (the tracer starts there; the meshes show only the
             // faces turned to the eyes, those of the caves beyond).
-            (blocks.fluid(x, (eye[1] + 0.12).floor() as i32, z), sculpt && blocks.solid(x, eye[1].floor() as i32, z))
+            (blocks.fluid(x, (eye[1] + 0.12).floor() as i32, z), (sculpt || self.noclip) && blocks.solid(x, eye[1].floor() as i32, z))
         };
         // The player's view looks like the game: its blocks, light, sky and
         // clouds, the brush marking the blocks it takes as Axiom does.
@@ -7783,6 +7791,10 @@ impl View3d {
         }
         if inside {
             vignette(&painter, rect);
+        }
+        if self.noclip && !walking {
+            let key = crate::keymap::get().label(crate::keymap::Action::Noclip).unwrap_or_default();
+            painter.text(rect.left_top() + vec2(10.0, 10.0), Align2::LEFT_TOP, tr!("Noclip ({key})", key), FontId::proportional(13.0), Color32::WHITE);
         }
         if let Some(err) = &self.error {
             painter.text(rect.center(), Align2::CENTER_CENTER, err, FontId::proportional(13.0), pal.danger);

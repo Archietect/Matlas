@@ -464,6 +464,13 @@ public final class Bridge {
 		eye.set(view, mc.player.getName().getString(), color());
 		tell(view);
 		tellEvents(mc);
+		int[] to = link.teleport();
+		if (to != null) {
+			CompoundTag tp = Net.op("teleport");
+			tp.putInt("x", to[0]);
+			tp.putInt("z", to[1]);
+			toServer(tp);
+		}
 		if (busy || !worldOf(mc).equals(world) || !mc.level.dimension().equals(dimension)) return;
 		int[] now = {mc.level.getMinSectionY(), mc.level.getMaxSectionY()};
 		boolean taller = now[0] != limits[0] || now[1] != limits[1];

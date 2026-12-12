@@ -321,6 +321,7 @@ pub enum Action {
     FlyDown,
     FlyUp,
     FlyFaster,
+    Noclip,
     WalkForward,
     WalkBack,
     WalkLeft,
@@ -353,7 +354,7 @@ impl Action {
         list.extend((1..=10).map(Intensity));
         list.extend([BrushSmaller, BrushLarger, TurnLeft, TurnRight, TurnReset, Turn30, Turn45, Turn90]);
         list.extend([Pan, MapZoomIn, MapZoomOut, MapZoomReset, MapFit, LayerUp, LayerDown, LightRight, LightLeft, ObjectTurn, ObjectTurnBack, SelectAll, Deselect, InvertSelection, SelectAdd, SelectSubtract]);
-        list.extend([FlyForward, FlyBack, FlyLeft, FlyRight, FlyUp, FlyDown, FlyFaster]);
+        list.extend([FlyForward, FlyBack, FlyLeft, FlyRight, FlyUp, FlyDown, FlyFaster, Noclip]);
         list.extend([WalkForward, WalkBack, WalkLeft, WalkRight, Jump, Sneak, Sprint, LookLeft, LookRight, LookUp, LookDown, ReleaseMouse, Ghost]);
         list
     }
@@ -412,6 +413,7 @@ impl Action {
             FlyDown => "fly.down",
             FlyUp => "fly.up",
             FlyFaster => "fly.faster",
+            Noclip => "fly.noclip",
             WalkForward => "player.forward",
             WalkBack => "player.back",
             WalkLeft => "player.left",
@@ -436,7 +438,7 @@ impl Action {
             Tool(_) => Area::Tools,
             Intensity(_) | BrushSmaller | BrushLarger | TurnLeft | TurnRight | TurnReset | Turn30 | Turn45 | Turn90 => Area::Brushes,
             LightRight | LightLeft | ObjectTurn | ObjectTurnBack | Pan | SelectAll | Deselect | InvertSelection | SelectAdd | SelectSubtract | MapZoomIn | MapZoomOut | MapZoomReset | MapFit | LayerUp | LayerDown => Area::Map,
-            FlyForward | FlyBack | FlyLeft | FlyRight | FlyDown | FlyUp | FlyFaster => Area::View3d,
+            FlyForward | FlyBack | FlyLeft | FlyRight | FlyDown | FlyUp | FlyFaster | Noclip => Area::View3d,
             WalkForward | WalkBack | WalkLeft | WalkRight | Jump | Sneak | Sprint | LookLeft | LookRight | LookUp | LookDown | ReleaseMouse | Ghost => Area::Player,
         }
     }
@@ -536,6 +538,7 @@ impl Action {
             LookDown => tr!("Look down"),
             ReleaseMouse => tr!("Give the mouse back"),
             Ghost => tr!("Ghost (noclip): through the ground"),
+            Noclip => tr!("Noclip: the camera through the ground"),
         };
         s.to_owned()
     }
@@ -637,6 +640,7 @@ impl Action {
             FlyDown => vec![k(Key::Q), k(Key::PageDown)],
             FlyUp => vec![k(Key::E), k(Key::PageUp)],
             FlyFaster => vec![Chord::mods(Mods::SHIFT)],
+            Noclip => vec![k(Key::N)],
             WalkForward => vec![k(Key::W)],
             WalkBack => vec![k(Key::S)],
             WalkLeft => vec![k(Key::A)],
