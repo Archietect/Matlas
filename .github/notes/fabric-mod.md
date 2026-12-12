@@ -41,3 +41,7 @@ Settings ▸ Minecraft Sync can turn the update limit off (**No limit**).
 **No wall of water around an imported sea**
 
 In the 3D views the sea beside chunks a map was not given (around the land the game sends) stops at them, where it poured down to the bedrock as a wall of glass, with pale lines over the deepslate.
+
+**A cliff's far side no longer flickers**
+
+In the 3D views, a cliff or the map's own side seen from far off used to speckle with pale pixels while the view moved, each one flipping to a neighbouring column's colour from one frame to the next; it now takes the mean of several columns there, as its top already did.

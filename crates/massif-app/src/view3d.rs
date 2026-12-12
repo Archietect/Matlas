@@ -2633,30 +2633,31 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
         }
     } else {
         // A square smaller than a pixel: the ground seen from afar, smooth.
-        // Its colour is the mean of the tops of four of its columns (mixed
-        // ground does not flicker), its light that of the hillside.
+        // Its colour is the mean of four of its columns, their tops or
+        // (into a cliff's side) the section through them: mixed ground does
+        // not flicker, nor a cliff riddled with a cave's scattered mouths
+        // as the view moves, its light that of the hillside.
         let size = f32(1 << u32(hit.level));
         let corner = vec2<f32>(hit.cell) * size;
         var sum = vec3<f32>(0.0);
         var count = 0.0;
+        let into_side = hit.normal.y < 0.5;
         for (var k = 0; k < 4; k++) {
             let q = corner + size * vec2<f32>(0.25 + 0.5 * f32(k & 1), 0.25 + 0.5 * f32(k >> 1u));
             let col = column(vec2<i32>(floor(q)));
             if ((col & 0xfffu) != 0u) {
-                sum += far_top(col);
+                // A real branch, not `select`: that would call both and
+                // keep one, doing a cliff's heavier texture sample on
+                // every far pixel of ordinary flat ground too.
+                if (into_side) {
+                    sum += far_side(col, p.y, hit.normal);
+                } else {
+                    sum += far_top(col);
+                }
                 count += 1.0;
             }
         }
         base = select(textureLoad(palette, vec2<i32>(0, 0), 0).rgb, sum / max(count, 1.0), count > 0.0);
-        if (hit.normal.y < 0.5) {
-            // Into its side (the map's sides, a cliff seen from afar): the
-            // section through the column there, not the colour of tops.
-            let inside = p.xz - vec2<f32>(hit.normal.x, hit.normal.z) * 0.5;
-            let col = column(vec2<i32>(floor(inside)));
-            if ((col & 0xfffu) != 0u) {
-                base = far_side(col, p.y, hit.normal);
-            }
-        }
         let mid = corner + vec2<f32>(size * 0.5);
         let hl = ground_height(mid - vec2<f32>(size, 0.0));
         let hr = ground_height(mid + vec2<f32>(size, 0.0));
@@ -9006,6 +9007,60 @@ mod tests {
         assert!(share > 0.3, "terrain covers only {:.0}% of the frame", share * 100.0);
         assert!(colours.len() > 200, "{} colours", colours.len());
         assert!(renderer.bytes() > 0);
+    }
+
+    /// A cliff's far side, seen at an angle where the ground is smoothed to
+    /// a square bigger than a pixel (the island's slope from 420 blocks
+    /// off, as `renders_headlessly` frames it): nudging the eyes by a
+    /// fraction of a block, as consecutive frames do while the view moves,
+    /// must not flip a cliff pixel between two neighbouring columns'
+    /// colours (the user's report: pale speckling over a cave-riddled
+    /// slope, there while the view moved and gone once it stopped). Needs a
+    /// GPU; skipped without one.
+    #[test]
+    fn a_cliffs_far_side_does_not_flicker_as_the_eyes_shift_a_little() {
+        let Some((device, queue)) = gpu() else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let w = world();
+        let mut renderer = Renderer3d::new(&device, &queue);
+        let tiles = load(&mut renderer, &w, STYLE);
+        renderer.ensure_target([640, 400]);
+        let origin = (20, 0);
+        let sky = [255u8, 0, 255];
+        let render = |renderer: &mut Renderer3d, nudge: f64| {
+            let camera = Camera { target: [20.0 + nudge, 80.0, nudge], distance: 420.0, ..Camera::default() };
+            let globals = camera.globals(origin, 1.6, 512.0, Sky::flat(sky), 400);
+            renderer.render(&globals, origin, &tiles, w.dims[0].min_y, substrate(&w), [8192, 8192]);
+            renderer.read_image().unwrap().2
+        };
+        let still = render(&mut renderer, 0.0);
+        let nudged = render(&mut renderer, 0.05);
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR") {
+            image::save_buffer(std::path::Path::new(&dir).join("cliff-still.png"), &still, 640, 400, image::ColorType::Rgba8).unwrap();
+            image::save_buffer(std::path::Path::new(&dir).join("cliff-nudged.png"), &nudged, 640, 400, image::ColorType::Rgba8).unwrap();
+        }
+        let mut worst = 0i32;
+        let mut at = (0usize, 0usize);
+        for (k, (a, b)) in still.as_chunks::<4>().0.iter().zip(nudged.as_chunks::<4>().0).enumerate() {
+            let on_ground = |p: &[u8; 4]| (0..3).map(|i| (p[i] as i32 - sky[i] as i32).abs()).sum::<i32>() > 30;
+            // Grass and sand, and the silhouette between them or against the
+            // sky, differ far more between two colours than a grey rock
+            // face does: keeping only the near-grey pixels (a small spread
+            // between their lowest and highest channel) keeps the dome's
+            // flank, where the bug lives, without the geometry's own edges.
+            let grey = |p: &[u8; 4]| p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]) <= 35;
+            if on_ground(a) && on_ground(b) && grey(a) && grey(b) {
+                let d = (0..3).map(|i| (a[i] as i32 - b[i] as i32).abs()).max().unwrap();
+                if d > worst {
+                    worst = d;
+                    at = (k % 640, k / 640);
+                }
+            }
+        }
+        eprintln!("worst at {at:?}: {:?} vs {:?}", still.as_chunks::<4>().0[at.1 * 640 + at.0], nudged.as_chunks::<4>().0[at.1 * 640 + at.0]);
+        assert!(worst < 60, "a fraction of a block moved a cliff pixel's colour by {worst}");
     }
 
     /// Under the cave, looking up, a ray a pixel (as while the view moves):
