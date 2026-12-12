@@ -4309,5 +4309,6 @@
   "A {size} map of {terrain} in {blocks}": "Карта {size}: {terrain} из {blocks}",
   "{height} high from {bottom}": "{height} в высоту от {bottom}",
   "sea off": "без моря",
-  "{game}{pack}  ·  about {size}": "{game}{pack}  ·  около {size}"
+  "{game}{pack}  ·  about {size}": "{game}{pack}  ·  около {size}",
+ "Give up connecting after": "Прекратить подключение через"
 }

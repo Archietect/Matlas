@@ -13,15 +13,23 @@ import net.minecraft.resources.Identifier;
 
 /** G opens the link with Massif; each tick takes what Massif sent and draws what changed; the server's answers go to the link; each frame the players go to Massif. */
 public class MassifClient implements ClientModInitializer {
-	public static final KeyMapping GOD_VIEW = new KeyMapping("key.massif.god_view", InputConstants.KEY_G, KeyMapping.Category.register(Identifier.fromNamespaceAndPath("massif", "massif")));
+	private static final KeyMapping.Category KEYS = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("massif", "massif"));
+	public static final KeyMapping GOD_VIEW = new KeyMapping("key.massif.god_view", InputConstants.KEY_G, KEYS);
+	/** Unbound until the player picks keys for them. */
+	static final KeyMapping IMPORT_AREA = new KeyMapping("key.massif.import_area", InputConstants.UNKNOWN.getValue(), KEYS);
+	static final KeyMapping IMPORT_WORLD = new KeyMapping("key.massif.import_world", InputConstants.UNKNOWN.getValue(), KEYS);
 
 	@Override
 	public void onInitializeClient() {
 		KeyMappingHelper.registerKeyMapping(GOD_VIEW);
+		KeyMappingHelper.registerKeyMapping(IMPORT_AREA);
+		KeyMappingHelper.registerKeyMapping(IMPORT_WORLD);
 		ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (m, ctx) -> Bridge.fromServer(ctx.client(), m.body()));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(Bridge::disconnected));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (GOD_VIEW.consumeClick()) Bridge.open(mc);
+			while (IMPORT_AREA.consumeClick()) Bridge.importKey(mc, false);
+			while (IMPORT_WORLD.consumeClick()) Bridge.importKey(mc, true);
 			Bridge.tickAll(mc);
 		});
 		LevelRenderEvents.END_MAIN.register(context -> Players.drawn(Minecraft.getInstance()));

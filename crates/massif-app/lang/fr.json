@@ -4461,5 +4461,6 @@
   "A {size} map of {terrain} in {blocks}": "Une carte de {size} avec {terrain} en {blocks}",
   "{height} high from {bottom}": "{height} de haut depuis {bottom}",
   "sea off": "pas de mer",
-  "{game}{pack}  ·  about {size}": "{game}{pack}  ·  environ {size}"
+  "{game}{pack}  ·  about {size}": "{game}{pack}  ·  environ {size}",
+ "Give up connecting after": "Abandonner la connexion après"
 }

@@ -142,12 +142,40 @@ final class Link {
 		String env = System.getenv("MASSIF_EXE");
 		if (env != null && !env.isBlank()) return Path.of(env);
 		try {
-			JsonObject o = JsonParser.parseString(Files.readString(config.resolve("massif.json"))).getAsJsonObject();
-			Path p = Path.of(o.get("massif").getAsString());
+			Path p = Path.of(config(config).get("massif").getAsString());
 			return Files.isRegularFile(p) ? p : null;
-		} catch (IOException | RuntimeException e) {
+		} catch (RuntimeException e) {
 			return null;
 		}
+	}
+
+	/** What {@code config/massif.json} holds; empty if there is none or it cannot be read. */
+	private static JsonObject config(Path config) {
+		try {
+			return JsonParser.parseString(Files.readString(config.resolve("massif.json"))).getAsJsonObject();
+		} catch (IOException | RuntimeException e) {
+			return new JsonObject();
+		}
+	}
+
+	private static void save(Path config, JsonObject o) throws IOException {
+		Files.createDirectories(config);
+		writeWhole(config.resolve("massif.json"), GSON.toJson(o));
+	}
+
+	/** An On/Off option of {@code config/massif.json}, {@code unset} while never set. */
+	static boolean option(Path config, String name, boolean unset) {
+		try {
+			return config(config).get(name).getAsBoolean();
+		} catch (RuntimeException e) {
+			return unset;
+		}
+	}
+
+	static void setOption(Path config, String name, boolean on) throws IOException {
+		JsonObject o = config(config);
+		o.addProperty(name, on);
+		save(config, o);
 	}
 
 	/** The system's own file picker (the game has none, and no AWT): Massif's executable picked, or null. Blocks. */
@@ -166,9 +194,8 @@ final class Link {
 	}
 
 	static void chooseMassif(Path config, Path exe) throws IOException {
-		JsonObject o = new JsonObject();
+		JsonObject o = config(config);
 		o.addProperty("massif", exe.toString());
-		Files.createDirectories(config);
-		writeWhole(config.resolve("massif.json"), GSON.toJson(o));
+		save(config, o);
 	}
 }

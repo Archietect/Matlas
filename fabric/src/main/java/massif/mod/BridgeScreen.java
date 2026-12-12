@@ -37,8 +37,11 @@ final class BridgeScreen extends Screen {
 		sync = addRenderableWidget(Button.builder(Component.empty(), e -> b.sync(!b.sync)).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.sync.tip"))).build());
 		addRenderableWidget(Button.builder(Component.translatable("massif.find"), e -> find()).bounds(x + half + 4, y, half, 20).build());
 		admin = Bridge.standing != null && Bridge.standing.admin();
-		if (admin) addRenderableWidget(Button.builder(Component.translatable("massif.admin.open"), e -> minecraft.gui.setScreen(new AdminScreen(this))).bounds(x, y + 24, half, 20).build());
-		addRenderableWidget(Button.builder(Component.translatable("massif.back"), e -> onClose()).bounds(admin ? x + half + 4 : x, y += 24, admin ? half : W, 20).build());
+		if (admin) addRenderableWidget(Button.builder(Component.translatable("massif.admin.open"), e -> minecraft.gui.setScreen(new AdminScreen(this))).bounds(x, y + 24, (W - 8) / 3, 20).build());
+		y += 24;
+		int w = admin ? (W - 8) / 3 : half, at = admin ? x + w + 4 : x;
+		addRenderableWidget(Button.builder(Component.translatable("massif.options"), e -> minecraft.gui.setScreen(new SettingsScreen(this))).bounds(at, y, w, 20).build());
+		addRenderableWidget(Button.builder(Component.translatable("massif.back"), e -> onClose()).bounds(at + w + 4, y, w, 20).build());
 		rejoin = addRenderableWidget(Button.builder(Component.translatable("massif.rejoin"), e -> b.rejoin(minecraft)).bounds(x, y += 24, W, 20).build());
 		refresh();
 	}

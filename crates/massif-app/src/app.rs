@@ -138,6 +138,9 @@ struct Settings {
     /// many chunks the game sends back at most every 5 s.
     sync_every_ms: u32,
     sync_limit: u32,
+    /// Minutes without a connection to the linked game after which it is no
+    /// longer tried.
+    link_give_up_min: u32,
     draw_always: bool,
     /// The typeface the interface is set in.
     typeface: theme::Typeface,
@@ -297,6 +300,7 @@ impl Default for Settings {
             frame_limit: crate::devtools::FrameLimit::Vsync,
             sync_every_ms: 0,
             sync_limit: 200,
+            link_give_up_min: 5,
             draw_always: false,
             typeface: theme::Typeface::System,
             high_contrast: Follow::System,
@@ -2146,6 +2150,15 @@ impl MassifApp {
                 let on = choices.map(|c| c == self.settings.sync_limit);
                 if let Some(k) = crate::widgets::button_group(ui, "sync limit", &labels, &on) {
                     self.settings.sync_limit = choices[k];
+                }
+            });
+            crate::widgets::row(ui, tr!("Give up connecting after"), |ui| {
+                let choices = [1u32, 2, 5, 10, 15];
+                let labels = choices.map(|m| tr!("{m} min", m));
+                let labels: Vec<&str> = labels.iter().map(AsRef::as_ref).collect();
+                let on = choices.map(|c| c == self.settings.link_give_up_min);
+                if let Some(k) = crate::widgets::button_group(ui, "link give up", &labels, &on) {
+                    self.settings.link_give_up_min = choices[k];
                 }
             });
         });
@@ -4301,7 +4314,7 @@ impl MassifApp {
         }
         self.players_shown = match (&mut self.game_players, link) {
             (Some(players), Some((_, dimension))) => {
-                players.poll(ctx);
+                players.poll(ctx, std::time::Duration::from_secs(u64::from(self.settings.link_give_up_min) * 60));
                 players.shown(ctx, &dimension)
             }
             _ => None,

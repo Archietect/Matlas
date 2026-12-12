@@ -17,3 +17,11 @@ Turned, moved, wheeled or flown down against the land, the 3D views' camera no l
 **Bedrock under the map in the 3D view**
 
 Seen from under the map, the 3D views show the bottom of the world as bedrock, as the export lays it, where they showed the grass and sand of the tops through the ground, and the caves through holes under the columns that hold some. While the view moves, the bottom and the sides no longer show the sky along the outlines of the caves, and in 3D Sculpt a ghost looking up from the ground no longer sees the grass's top from under it.
+
+**Options in the Massif menu of the game**
+
+The menu the game opens with G has an Options button. Massif can be left closed when the menu opens, to start only when the land is imported, and the land around you can be imported again on every opening. The keys for the menu, for importing the area and for importing the surroundings (the whole world) are picked there; the two import keys are unbound until then.
+
+**A closed game no longer holds up Massif**
+
+The connection to the linked game is made in the background: with the game closed, the interface no longer froze about once a second. It is given up after 5 minutes (Settings > Minecraft Sync > Give up connecting after), and tried again when the game is started again.
