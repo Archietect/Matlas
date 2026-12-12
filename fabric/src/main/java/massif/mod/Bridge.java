@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -423,6 +424,13 @@ public final class Bridge {
 		}
 	}
 
+	/** The eyes, each frame: the other players', and one's own while linked. */
+	static void eyes(Minecraft mc, LevelRenderContext context) {
+		if (mc.level == null) return;
+		seen.values().forEach(s -> s.eye.draw(mc, context));
+		if (current != null && current.request != null) current.eye.draw(mc, context);
+	}
+
 	static void tickAll(Minecraft mc) {
 		if (mc.level == null) {
 			// At the title screen: the player's own pause setting again.
@@ -435,7 +443,7 @@ public final class Bridge {
 		Players.ticked(mc);
 		long now = System.currentTimeMillis();
 		seen.values().removeIf(s -> now - s.time > Link.VIEW_ALIVE);
-		seen.values().forEach(s -> s.eye.draw(mc, s.view, s.name, s.color));
+		seen.values().forEach(s -> s.eye.set(s.view, s.name, s.color));
 		if (current != null) current.tick(mc);
 	}
 
@@ -448,7 +456,7 @@ public final class Bridge {
 		}
 		if (!previewBoxes.isEmpty()) draw(previewBoxes, color(), 1);
 		Link.View view = link.view();
-		eye.draw(mc, view, mc.player.getName().getString(), color());
+		eye.set(view, mc.player.getName().getString(), color());
 		tell(view);
 		if (busy || !worldOf(mc).equals(world) || !mc.level.dimension().equals(dimension)) return;
 		int[] now = {mc.level.getMinSectionY(), mc.level.getMaxSectionY()};

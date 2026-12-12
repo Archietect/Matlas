@@ -31,3 +31,5 @@ The connection to the linked game is made in the background: with the game close
 The eye in the game no longer grows as you move away. Past 512 blocks it shows as a dot in the player's colour under their name. From a 3D view, lines from the eye show what the view sees. Its ring lies on the ground under the leaves, and is left out where the ground is not loaded; the outline of the 2D map's view shows through terrain.
 
 The Massif menu in the game has a colour picker (the square beside its title), a Launch Massif button with a ▼ beside it to set where Massif is, and a shorter World sync button.
+
+Massif's eye in the game is bigger, hidden by what stands before it, and no longer trails a fast camera; its name is readable from afar.

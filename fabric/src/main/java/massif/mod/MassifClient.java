@@ -33,5 +33,7 @@ public class MassifClient implements ClientModInitializer {
 			Bridge.tickAll(mc);
 		});
 		LevelRenderEvents.END_MAIN.register(context -> Players.drawn(Minecraft.getInstance()));
+		// Within the game's own collection of the frame's shapes and models.
+		LevelRenderEvents.BEFORE_GIZMOS.register(context -> Bridge.eyes(Minecraft.getInstance(), context));
 	}
 }
