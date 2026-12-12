@@ -1032,9 +1032,21 @@ fn region_work(file: &RegionFile, ctx: &Ctx) -> RegionOut {
                 }
                 let mut cave_cubes: BTreeSet<i32> = BTreeSet::new();
                 if opts.caves {
+                    // The whole underground block for block, not only the
+                    // cubes holding caves: a cube of solid ground came back
+                    // as the terrain's plain stone and deepslate, without its
+                    // ores and granite, the deepslate's ragged top a straight
+                    // line. Past MAX_SCULPTED, the caves' cubes only.
+                    let whole = ctx.sculpted.load(Ordering::Relaxed) < MAX_SCULPTED;
                     for z in 0..16usize {
                         for x in 0..16usize {
                             let top = ground_top[z * 16 + x];
+                            if whole {
+                                if top - 1 > min_y {
+                                    cave_cubes.extend(min_y.div_euclid(16)..=(top - 2).div_euclid(16));
+                                }
+                                continue;
+                            }
                             for y in min_y..top - 1 {
                                 if matches!(class(access.at(x, y, z)), Class::Air | Class::Water | Class::Lava) {
                                     cave_cubes.insert(y.div_euclid(16));

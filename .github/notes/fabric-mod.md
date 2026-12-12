@@ -45,3 +45,7 @@ In the 3D views the sea beside chunks a map was not given (around the land the g
 **A cliff's far side no longer flickers**
 
 In the 3D views, a cliff or the map's own side seen from far off used to speckle with pale pixels while the view moved, each one flipping to a neighbouring column's colour from one frame to the next; it now takes the mean of several columns there, as its top already did.
+
+**The underground of a linked world comes in whole**
+
+Massif opened on the land around you from the game kept block for block only the parts of the underground that held a cave: elsewhere the ground came back as plain stone over deepslate, without its ores, granite or tuff, the deepslate's ragged top a straight line, until a change there brought the real blocks in. All of the underground now comes in as it is in the world (up to the map's 80,000 sculpted chunks, past which only the caves' are).
