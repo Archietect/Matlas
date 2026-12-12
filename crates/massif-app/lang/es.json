@@ -1809,6 +1809,7 @@
  "Spawn point at {x}, {y}, {z}": "Punto de aparición en {x}, {y}, {z}",
  "Move the spawn point": "Mover el punto de aparición",
  "Set spawn here": "Poner la aparición aquí",
+ "Go there in 3D": "Ir allí en 3D",
  "Now at x {x}, y {y}, z {z}. File ▸ World Information sets the numbers.": "Ahora en x {x}, y {y}, z {z}. Archivo ▸ Información del mundo ajusta los números.",
  "Sets where players appear in the world, as WorldPainter's Spawn tool: on the ground of the column clicked, over the water if there is some.": "Fija dónde aparecen los jugadores en el mundo, como la herramienta Spawn de WorldPainter: sobre el suelo de la columna pulsada, sobre el agua si la hay.",
  "Set the spawn point here": "Poner el punto de aparición aquí",

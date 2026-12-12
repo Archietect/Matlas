@@ -1810,6 +1810,7 @@
  "Spawn point at {x}, {y}, {z}": "Точка появления: {x}, {y}, {z}",
  "Move the spawn point": "Переместить точку появления",
  "Set spawn here": "Поставить появление сюда",
+ "Go there in 3D": "Перейти туда в 3D",
  "Now at x {x}, y {y}, z {z}. File ▸ World Information sets the numbers.": "Сейчас в x {x}, y {y}, z {z}. Файл ▸ Сведения о мире задают числа.",
  "Sets where players appear in the world, as WorldPainter's Spawn tool: on the ground of the column clicked, over the water if there is some.": "Задаёт, где игроки появляются в мире, как инструмент Spawn в WorldPainter: на земле выбранного столбца, на воде, если она есть.",
  "Set the spawn point here": "Поставить точку появления сюда",

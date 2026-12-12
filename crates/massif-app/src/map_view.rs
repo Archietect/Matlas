@@ -2112,6 +2112,7 @@ impl MapView {
             }
             let at = self.menu_at;
             let mut set = None;
+            let mut go = None;
             response.context_menu(|ui| {
                 if let Some((x, z)) = at {
                     let overworld = doc.dimension().kind == massif_core::world::DimensionKind::Overworld;
@@ -2119,9 +2120,17 @@ impl MapView {
                         set = Some((x, z));
                         ui.close();
                     }
+                    if ui.button(crate::theme::with_icon(Icon::Crosshair, tr!("Go there in 3D"))).clicked() {
+                        go = Some([x as f64 + 0.5, z as f64 + 0.5]);
+                        ui.close();
+                    }
                     ui.label(egui::RichText::new(format!("x {x}, z {z}")).small().color(Palette::of(ui).weak));
                 }
             });
+            if go.is_some() {
+                tools.view3d_goto = go;
+                response.ctx.request_repaint();
+            }
             if let Some((x, z)) = set {
                 *feedback = tools::set_spawn(doc, x, z).or(feedback.take());
             }

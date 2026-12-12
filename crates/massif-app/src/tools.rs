@@ -622,6 +622,9 @@ pub struct ToolState {
     /// The spawn point's pin shows, on the map and in 3D (View ▸ Show
     /// Spawn Point, the map's header); always with the Spawn tool in hand.
     pub show_spawn: bool,
+    /// A place picked on the 2D map for the 3D view to go to (x, z), taken
+    /// by the 3D view on its next frame.
+    pub view3d_goto: Option<[f64; 2]>,
     /// The 3D View's mark (the camera or the player) shows on the map
     /// (View ▸ Show Player, the map's header).
     pub show_player: bool,
@@ -1501,6 +1504,7 @@ impl Default for ToolState {
             annotation_curve: false,
             show_annotations: true,
             show_spawn: true,
+            view3d_goto: None,
             show_player: true,
             curve: Default::default(),
             curve_draft: None,

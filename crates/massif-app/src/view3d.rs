@@ -7307,8 +7307,12 @@ impl View3d {
                 ..framing(doc)
             };
         }
-        if std::mem::take(&mut self.goto_map)
-            && let Some(c) = map_center
+        let picked = tools.view3d_goto.take();
+        if picked.is_some() {
+            // Close enough to see the place, however far the view was.
+            self.camera.distance = self.camera.distance.min(160.0);
+        }
+        if let Some(c) = picked.or(if std::mem::take(&mut self.goto_map) { map_center } else { None })
         {
             let y = ground_at(doc, c[0], c[1]).unwrap_or(self.camera.target[1]);
             match &mut self.walk {
