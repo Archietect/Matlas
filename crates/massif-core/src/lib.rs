@@ -48,6 +48,7 @@ pub mod keep_away;
 pub mod landcover;
 pub mod history;
 pub mod level;
+pub mod live;
 pub mod mask;
 pub mod merge;
 pub mod materials;

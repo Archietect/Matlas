@@ -247,6 +247,72 @@ impl Tile {
         self.compact();
     }
 
+    /// Whether the cell of 4 × 4 columns `(cx, cz)` (0 to 32) holds the
+    /// same in both tiles, everything a column holds as
+    /// [`Tile::copy_columns`] takes it: the unit a live merge works by (see
+    /// [`crate::live`]). Every plane is named, so that one added later
+    /// cannot be left out.
+    pub fn cell_eq(&self, other: &Tile, cx: usize, cz: usize) -> bool {
+        let Tile {
+            top,
+            bottom,
+            terrain,
+            fluid,
+            biome,
+            cover,
+            objects,
+            annotations,
+            understory,
+            sizes,
+            pockets,
+            slabs,
+            caves,
+            cave_biomes,
+            stacked,
+            fluid_eighths,
+            streams,
+            stream_cut,
+            stream_was,
+            stream_marks,
+            unknown: _,
+        } = other;
+        let columns = || (cz * 4..cz * 4 + 4).flat_map(move |z| (cx * 4..cx * 4 + 4).map(move |x| z * TILE_SIZE as usize + x));
+        fn same<T: Copy + PartialEq>(a: &Plane<T>, b: &Plane<T>, mut at: impl Iterator<Item = usize>) -> bool {
+            (a.uniform_value().is_some() && a == b) || at.all(|i| a.get(i) == b.get(i))
+        }
+        let bottoms = match (&self.bottom, bottom) {
+            (Some(a), Some(b)) => same(a, b, columns()),
+            (a, b) => a.is_none() == b.is_none(),
+        };
+        let (mut ca, mut cb) = (Vec::new(), Vec::new());
+        self.cave_biomes.column(cx, cz, &mut ca);
+        cave_biomes.column(cx, cz, &mut cb);
+        bottoms
+            && same(&self.top, top, columns())
+            && same(&self.fluid, fluid, columns())
+            && [
+                (&self.terrain, terrain),
+                (&self.biome, biome),
+                (&self.cover, cover),
+                (&self.objects, objects),
+                (&self.annotations, annotations),
+                (&self.understory, understory),
+                (&self.sizes, sizes),
+                (&self.pockets, pockets),
+                (&self.slabs, slabs),
+                (&self.caves, caves),
+                (&self.fluid_eighths, fluid_eighths),
+                (&self.streams, streams),
+                (&self.stream_cut, stream_cut),
+                (&self.stream_was, stream_was),
+                (&self.stream_marks, stream_marks),
+            ]
+            .into_iter()
+            .all(|(a, b)| same(a, b, columns()))
+            && columns().all(|i| self.stacked.entries(i).eq(stacked.entries(i)))
+            && ca == cb
+    }
+
     /// An empty tile of a slab (solid or carve) level: no column exists yet.
     pub fn empty_slab() -> Self {
         Self {
