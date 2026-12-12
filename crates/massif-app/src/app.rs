@@ -2184,8 +2184,9 @@ impl MassifApp {
                 }
             });
             crate::widgets::row(ui, tr!("Update limit (chunks per 5 s)"), |ui| {
-                let choices = [50u32, 100, 200, 500, 1000];
-                let labels = choices.map(|c| c.to_string());
+                // The last is no limit: the most the game's int holds.
+                let choices = [50u32, 100, 200, 500, 1000, i32::MAX as u32];
+                let labels = choices.map(|c| if c == i32::MAX as u32 { tr!("No limit").to_string() } else { c.to_string() });
                 let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
                 let on = choices.map(|c| c == self.settings.sync_limit);
                 if let Some(k) = crate::widgets::button_group(ui, "sync limit", &labels, &on) {

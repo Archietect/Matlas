@@ -33,3 +33,5 @@ The eye in the game no longer grows as you move away. Past 512 blocks it shows a
 The Massif menu in the game has a colour picker (the square beside its title), a Launch Massif button with a ▼ beside it to set where Massif is, and a shorter World sync button.
 
 Massif's eye in the game is bigger, hidden by what stands before it, and no longer trails a fast camera; its name is readable from afar.
+
+Settings ▸ Minecraft Sync can turn the update limit off (**No limit**).
