@@ -29,8 +29,7 @@ final class BridgeScreen extends Screen {
 		undo = addRenderableWidget(Button.builder(Component.translatable("massif.undo"), e -> b.undo(minecraft)).bounds(x + 2 * (quarter + 4), y, quarter, 20).tooltip(Tooltip.create(Component.translatable("massif.undo.tip"))).build());
 		redo = addRenderableWidget(Button.builder(Component.translatable("massif.redo"), e -> b.redo(minecraft)).bounds(x + 3 * (quarter + 4), y, quarter, 20).build());
 		events = addRenderableWidget(Button.builder(Component.empty(), e -> b.events = !b.events).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.events.tip"))).build());
-		// A switch with nothing behind it yet.
-		collab = addRenderableWidget(Button.builder(Component.empty(), e -> b.collab = !b.collab).bounds(x + half + 4, y, half, 20).tooltip(Tooltip.create(Component.translatable("massif.collab.tip"))).build());
+		collab = addRenderableWidget(Button.builder(Component.empty(), e -> b.collab(!b.collab)).bounds(x + half + 4, y, half, 20).tooltip(Tooltip.create(Component.translatable("massif.collab.tip"))).build());
 		area = addRenderableWidget(Button.builder(Component.translatable("massif.new_area"), e -> b.request(minecraft)).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.new_area.tip"))).build());
 		whole = addRenderableWidget(Button.builder(Component.translatable("massif.whole_world"), e -> b.request(minecraft, true)).bounds(x + half + 4, y, half, 20).tooltip(Tooltip.create(Component.translatable("massif.whole_world.tip", MassifServer.MOST))).build());
 		sync = addRenderableWidget(Button.builder(Component.empty(), e -> b.sync(!b.sync)).bounds(x, y += 24, half, 20).tooltip(Tooltip.create(Component.translatable("massif.sync.tip"))).build());

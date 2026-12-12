@@ -36,7 +36,7 @@
 	"massif.events.tip": "Les vues 3D de Massif suivent l'heure et la météo du monde.",
 	"massif.collab.on": "Collab. : oui",
 	"massif.collab.off": "Collab. : non",
-	"massif.collab.tip": "Travailler à plusieurs Massif à la fois. Pas encore disponible : ce bouton ne fait rien.",
+	"massif.collab.tip": "Dessiner sur le même terrain depuis plusieurs Massif : chaque modification apparaît chez les autres, et Annuler dans Massif ne reprend que les vôtres. Chacun l’active.",
 	"massif.status.synced": "%s chunks changés dans le monde sont arrivés dans Massif.",
 	"massif.status.refreshed": "%s chunks nouveaux ou changés depuis envoyés à Massif, dans le terrain qu'il a déjà.",
 	"massif.status.cancelled": "Réception du terrain annulée depuis Massif.",

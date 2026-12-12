@@ -3,21 +3,22 @@
 //! commit did to each tile it touched ([`TileDelta`]), written as one
 //! message ([`encode`]), and put into another copy of the map ([`apply`]).
 //!
-//! A delta carries the fingerprint of the tile its author changed (its
-//! *base*). Where the receiving map still has that tile, the delta's tile
-//! is taken as it is. Where both changed it since, the two are joined cell
-//! by cell (4 × 4 columns, the cave biomes' cell): the cells only the delta
-//! changed are taken, those only the map changed are kept, and where both
-//! changed the same cell the delta, the last to come, wins, and the merge
-//! says so ([`Overlap`]). Live edits never block one another.
+//! A delta names the cells (4 × 4 columns, the cave biomes' cell) its
+//! author changed. A live change ([`Session`]) puts only those into the
+//! receiving map, so that two editors working on the same tile keep both
+//! their work; where both changed a cell, the later in the server's order
+//! wins. Live edits never block one another. Versions join two lines
+//! three ways ([`merge_tile`]) and say where both changed ([`Overlap`]).
 
 use crate::coords::TilePos;
 use crate::fingerprint::Print;
 use crate::level::{Blob, Level, LevelId, LevelKind};
+use crate::patch::Remap;
+use crate::registry::Registry;
 use crate::tile::Tile;
 use crate::world::World;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Cells of 4 × 4 columns along a tile's side.
 pub const CELLS: usize = 32;
@@ -37,6 +38,9 @@ pub struct TileDelta {
     /// The fingerprint of the tile the author changed; `None`: there was
     /// none.
     pub base: Option<Print>,
+    /// The cells (`z * CELLS + x`) changed, sorted; none: the whole tile
+    /// (made or removed).
+    pub cells: Vec<u16>,
     /// The tile now, a cold blob; `None`: removed.
     pub tile: Option<Blob>,
 }
@@ -82,7 +86,14 @@ pub fn diff(before: &World, after: &World) -> Option<Vec<TileDelta>> {
                 {
                     continue;
                 }
-                out.push(TileDelta { dim: d as u8, level: id, kind, pos, base: old.map(|b| Print::of(b)), tile: new.cloned() });
+                let cells = match (old, new) {
+                    (Some(x), Some(y)) => match (Tile::decode(x), Tile::decode(y)) {
+                        (Ok(x), Ok(y)) => changed_cells(&x, &y),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                out.push(TileDelta { dim: d as u8, level: id, kind, pos, base: old.map(|b| Print::of(b)), cells, tile: new.cloned() });
             }
         }
     }
@@ -131,48 +142,238 @@ pub fn merge_tile(base: Option<&Tile>, mine: &Tile, theirs: &Tile) -> (Tile, Vec
     (out, overlap)
 }
 
-/// Puts `delta` into `map`, joined with what the map changed of the tile
-/// since the delta's base; `base` gives a tile's blob by its fingerprint
-/// (a version store, or the tiles last seen), for the join. The tile is
-/// left hot. The overlap, if the delta won over the map's own change
-/// somewhere; nothing for a dimension the map lacks.
-pub fn apply(map: &mut World, delta: &TileDelta, base: impl Fn(Print) -> Option<Blob>) -> Option<Overlap> {
-    let dim = map.dims.get_mut(delta.dim as usize)?;
+/// The cells that differ between two tiles.
+fn changed_cells(a: &Tile, b: &Tile) -> Vec<u16> {
+    (0..CELLS * CELLS).filter(|&i| !a.cell_eq(b, i % CELLS, i / CELLS)).map(|i| i as u16).collect()
+}
+
+/// `from`'s cells `cells` put into `tile`, a run along a row at once
+/// (copy_columns compacts the tile each time).
+fn take_cells(tile: &mut Tile, from: &Tile, cells: &[u16]) {
+    let mut k = 0;
+    while k < cells.len() {
+        let first = cells[k] as usize;
+        let mut n = 1;
+        while k + n < cells.len() && cells[k + n] as usize == first + n && (first + n) / CELLS == first / CELLS {
+            n += 1;
+        }
+        let (cx, cz) = (first % CELLS, first / CELLS);
+        tile.copy_columns(from, (cx * 4, (cx + n) * 4), (cz * 4, cz * 4 + 4));
+        k += n;
+    }
+}
+
+/// A tile of a map: dimension, level, place.
+pub type Key = (u8, LevelId, TilePos);
+
+impl TileDelta {
+    pub fn key(&self) -> Key {
+        (self.dim, self.level, self.pos)
+    }
+}
+
+/// Puts a live change into `map`: only the cells it changed, but those of
+/// `keep` (the map's own, which the server orders after it). A tile the map
+/// does not have is left out unless the change made it: another player's
+/// area goes further than this one. Whether the map changed.
+pub fn put(map: &mut World, delta: &TileDelta, keep: &HashSet<u16>) -> bool {
+    let Some(dim) = map.dims.get_mut(delta.dim as usize) else { return false };
     let level = match dim.levels.iter().position(|l| l.id == delta.level) {
         Some(i) => &mut dim.levels[i],
-        None if delta.tile.is_none() => return None,
+        None if delta.base.is_some() || delta.tile.is_none() => return false,
         None => {
-            // shortcut: a level made here is named after its kind; send the level's name when live editing makes levels.
+            // shortcut: a level made here is named after its kind; send the level's name when it matters.
             dim.levels.push(Level::new(delta.level, delta.kind.label(), delta.kind));
             dim.levels.last_mut().expect("just pushed")
         }
     };
-    let mine = level.blob(delta.pos);
-    let mine_print = mine.as_ref().map(|b| Print::of(b));
-    if mine_print == delta.base || mine_print == delta.tile.as_ref().map(|b| Print::of(b)) {
-        // Not changed here since, or changed the same.
-        level.restore(delta.pos, delta.tile.clone());
-        return None;
-    }
-    let whole = Overlap { dim: delta.dim, level: delta.level, pos: delta.pos, cells: Vec::new() };
-    let joined = (|| {
-        let (mine, theirs) = (Tile::decode(mine.as_ref()?).ok()?, Tile::decode(delta.tile.as_ref()?).ok()?);
-        let base = match delta.base {
-            Some(p) => Some(Tile::decode(&base(p)?).ok()?),
-            None => None,
-        };
-        Some(merge_tile(base.as_ref(), &mine, &theirs))
-    })();
-    match joined {
-        Some((tile, cells)) => {
-            level.insert(delta.pos, tile);
-            (!cells.is_empty()).then_some(Overlap { cells, ..whole })
+    let Some(theirs) = &delta.tile else { return keep.is_empty() && level.remove(delta.pos) };
+    let Some(mine) = level.blob(delta.pos) else {
+        if delta.base.is_some() {
+            return false;
         }
-        None => {
-            level.restore(delta.pos, delta.tile.clone());
-            Some(whole)
-        }
+        level.insert_blob(delta.pos, theirs.clone());
+        return true;
+    };
+    let (Ok(mut tile), Ok(theirs)) = (Tile::decode(&mine), Tile::decode(theirs)) else { return false };
+    let all: Vec<u16>;
+    let cells = if delta.cells.is_empty() {
+        all = (0..(CELLS * CELLS) as u16).collect();
+        &all
+    } else {
+        &delta.cells
+    };
+    let cells: Vec<u16> = cells.iter().copied().filter(|c| !keep.contains(c)).collect();
+    if cells.is_empty() {
+        return false;
     }
+    take_cells(&mut tile, &theirs, &cells);
+    tile.compact();
+    level.insert_blob(delta.pos, tile.encode().into());
+    true
+}
+
+/// One of this editor's changes, to take back or make again: per tile, the
+/// cells it changed, as they were and as it left them.
+type Step = Vec<(Key, Vec<u16>, Option<Blob>, Option<Blob>)>;
+
+/// Deltas put in one message at most: a whole-map change goes in several.
+const BATCH: usize = 64;
+/// Changes of one's own that can be taken back.
+const UNDO_STEPS: usize = 100;
+
+/// One editor's side of a live session. The server puts every change in one
+/// order and sends it to all, its author too; a cell two changed holds what
+/// the later one made of it. So a change arriving from another is put in
+/// but for the cells of ours it does not know yet (not come back from the
+/// server, or not sent), which come after it: all end the same.
+pub struct Session {
+    /// The map as sent and received.
+    last: World,
+    seq: u64,
+    /// Sent, not come back: the cells of each tile.
+    pending: VecDeque<(u64, Vec<(Key, Vec<u16>)>)>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+}
+
+impl Session {
+    /// A session starting from `map`, as every editor has it.
+    pub fn new(map: &mut World) -> Session {
+        Session { last: map.snapshot(), seq: 0, pending: VecDeque::new(), undo: Vec::new(), redo: Vec::new() }
+    }
+
+    /// What `map` changed since the last call, as messages to send, each
+    /// with its number. A change of one's own, to take back.
+    pub fn send(&mut self, map: &mut World) -> Vec<(u64, Vec<u8>)> {
+        let (messages, step) = self.changes(map);
+        if !step.is_empty() {
+            self.redo.clear();
+            self.undo.push(step);
+            if self.undo.len() > UNDO_STEPS {
+                self.undo.remove(0);
+            }
+        }
+        messages
+    }
+
+    fn changes(&mut self, map: &mut World) -> (Vec<(u64, Vec<u8>)>, Step) {
+        let now = map.snapshot();
+        let Some(deltas) = diff(&self.last, &now) else { return (Vec::new(), Step::new()) };
+        let step = deltas.iter().map(|d| (d.key(), d.cells.clone(), blob_at(&self.last, d.key()), d.tile.clone())).collect();
+        let messages = deltas
+            .chunks(BATCH)
+            .map(|batch| {
+                self.seq += 1;
+                self.pending.push_back((self.seq, batch.iter().map(|d| (d.key(), d.cells.clone())).collect()));
+                (self.seq, encode(&now.registry, batch))
+            })
+            .collect();
+        self.last = now;
+        (messages, step)
+    }
+
+    /// Our message `seq` came back from the server: what comes after it in
+    /// the server's order goes over it.
+    pub fn confirmed(&mut self, seq: u64) {
+        self.pending.retain(|p| p.0 > seq);
+    }
+
+    /// The cells of a tile sent and not come back.
+    fn pending_cells(&self, key: Key) -> HashSet<u16> {
+        self.pending.iter().flat_map(|p| &p.1).filter(|t| t.0 == key).flat_map(|t| if t.1.is_empty() { (0..(CELLS * CELLS) as u16).collect() } else { t.1.clone() }).collect()
+    }
+
+    /// Puts another editor's message into `map`. Returns its changes, the
+    /// numbers read as this map's: for the link with the game to take in too.
+    pub fn receive(&mut self, map: &mut World, message: &[u8]) -> Result<Vec<TileDelta>, DeltaError> {
+        let (registry, mut deltas) = decode(message)?;
+        let remap = Remap::into(&registry, &mut map.registry);
+        self.last.registry = map.registry.clone();
+        for d in &mut deltas {
+            d.tile = d.tile.as_ref().map(|b| remap.tile(b));
+            let pending = self.pending_cells(d.key());
+            // Drawn here and not sent yet: it stays, and goes out after.
+            let mut keep = pending.clone();
+            if let (Some(a), Some(b)) = (blob_at(&self.last, d.key()), current(map, d.key()))
+                && let (Ok(a), Ok(b)) = (Tile::decode(&a), Tile::decode(&b))
+            {
+                keep.extend(changed_cells(&a, &b));
+            }
+            put(&mut self.last, d, &pending);
+            put(map, d, &keep);
+        }
+        Ok(deltas)
+    }
+
+    /// Takes back this editor's last change, where it still stands: the
+    /// cells others changed since keep theirs. Returns the messages to
+    /// send; `None` with nothing to take back.
+    pub fn undo(&mut self, map: &mut World) -> Option<Vec<(u64, Vec<u8>)>> {
+        let step = self.undo.pop()?;
+        self.redo.push(step.clone());
+        Some(self.turn(map, step, true))
+    }
+
+    /// Makes again the change last taken back.
+    pub fn redo(&mut self, map: &mut World) -> Option<Vec<(u64, Vec<u8>)>> {
+        let step = self.redo.pop()?;
+        self.undo.push(step.clone());
+        Some(self.turn(map, step, false))
+    }
+
+    fn turn(&mut self, map: &mut World, step: Step, back: bool) -> Vec<(u64, Vec<u8>)> {
+        // What is drawn and not sent is its own change first.
+        let mut messages = self.send_kept(map);
+        for (key, cells, before, after) in step {
+            let (from, to) = if back { (after, before) } else { (before, after) };
+            let now = current(map, key);
+            let Some(dim) = map.dims.get_mut(key.0 as usize) else { continue };
+            let Some(level) = dim.levels.iter_mut().find(|l| l.id == key.1) else { continue };
+            match (now, from, to) {
+                (Some(now), Some(from), Some(to)) => {
+                    let (Ok(mut tile), Ok(from), Ok(to)) = (Tile::decode(&now), Tile::decode(&from), Tile::decode(&to)) else { continue };
+                    let ours: Vec<u16> = cells.iter().copied().filter(|&c| tile.cell_eq(&from, c as usize % CELLS, c as usize / CELLS)).collect();
+                    take_cells(&mut tile, &to, &ours);
+                    tile.compact();
+                    level.insert_blob(key.2, tile.encode().into());
+                }
+                // A tile made or removed: only while it stands as we left it.
+                (None, None, Some(to)) => level.insert_blob(key.2, to),
+                (Some(now), Some(from), None) if crate::versions::same_blob(&now, &from) => {
+                    level.remove(key.2);
+                }
+                _ => {}
+            }
+        }
+        messages.extend(self.changes(map).0);
+        messages
+    }
+
+    /// Sends what is not sent, as a change of one's own, keeping what can
+    /// be made again.
+    fn send_kept(&mut self, map: &mut World) -> Vec<(u64, Vec<u8>)> {
+        let (messages, step) = self.changes(map);
+        if !step.is_empty() {
+            self.undo.insert(self.undo.len().saturating_sub(1), step);
+        }
+        messages
+    }
+}
+
+fn level_of(map: &World, key: Key) -> Option<&Level> {
+    map.dims.get(key.0 as usize)?.levels.iter().find(|l| l.id == key.1)
+}
+
+/// The blob of a tile of a cold map.
+fn blob_at(map: &World, key: Key) -> Option<Blob> {
+    level_of(map, key)?.cached_blob(key.2)
+}
+
+/// The blob of a tile of a map being edited, encoded if need be.
+fn current(map: &World, key: Key) -> Option<Blob> {
+    let level = level_of(map, key)?;
+    level.cached_blob(key.2).or_else(|| level.view(key.2).map(|t| t.encode().into()))
 }
 
 /// The tag a message of deltas starts with, and its version.
@@ -187,10 +388,22 @@ struct Entry {
     x: i32,
     z: i32,
     base: Option<Print>,
+    cells: Vec<u16>,
     /// The tile's fingerprint and length in the bytes after the manifest;
     /// none for a tile removed.
     tile: Option<(Print, u32)>,
 }
+
+#[derive(Serialize, Deserialize)]
+struct Manifest {
+    /// What the numbers in the tiles refer to: the author's.
+    registry: Registry,
+    tiles: Vec<Entry>,
+}
+
+/// The longest a manifest is read to, inflated: a message is another
+/// computer's.
+const MANIFEST_MAX: usize = 64 << 20;
 
 /// Why a message of deltas could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -203,25 +416,27 @@ pub enum DeltaError {
     Damaged(String),
 }
 
-/// Deltas as one message: `MDLT`, a version (u16), the length of the JSON
-/// manifest (u32) and the manifest, then the tiles' blobs one after the
-/// other. The blobs are compressed already, so the message is not again.
-pub fn encode(deltas: &[TileDelta]) -> Vec<u8> {
-    let manifest: Vec<Entry> = deltas.iter().map(|d| Entry { dim: d.dim, level: d.level, kind: d.kind, x: d.pos.x, z: d.pos.z, base: d.base, tile: d.tile.as_ref().map(|b| (Print::of(b), b.len() as u32)) }).collect();
-    let json = serde_json::to_vec(&manifest).expect("a manifest serializes");
-    let mut out = Vec::with_capacity(10 + json.len() + deltas.iter().filter_map(|d| d.tile.as_ref()).map(|b| b.len()).sum::<usize>());
+/// Deltas as one message: `MDLT`, a version (u16), the length of the
+/// manifest (u32) and the manifest (JSON, zstd), then the tiles' blobs one
+/// after the other, compressed already.
+pub fn encode(registry: &Registry, deltas: &[TileDelta]) -> Vec<u8> {
+    let tiles = deltas.iter().map(|d| Entry { dim: d.dim, level: d.level, kind: d.kind, x: d.pos.x, z: d.pos.z, base: d.base, cells: d.cells.clone(), tile: d.tile.as_ref().map(|b| (Print::of(b), b.len() as u32)) }).collect();
+    let json = serde_json::to_vec(&Manifest { registry: registry.clone(), tiles }).expect("a manifest serializes");
+    let packed = crate::codec::zstd_compress(&json);
+    let mut out = Vec::new();
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&VERSION.to_le_bytes());
-    out.extend_from_slice(&(json.len() as u32).to_le_bytes());
-    out.extend_from_slice(&json);
+    out.extend_from_slice(&(packed.len() as u32).to_le_bytes());
+    out.extend_from_slice(&packed);
     for blob in deltas.iter().filter_map(|d| d.tile.as_ref()) {
         out.extend_from_slice(blob);
     }
     out
 }
 
-/// The deltas [`encode`] wrote, each tile checked against its fingerprint.
-pub fn decode(bytes: &[u8]) -> Result<Vec<TileDelta>, DeltaError> {
+/// What [`encode`] wrote, each tile checked against its fingerprint.
+pub fn decode(bytes: &[u8]) -> Result<(Registry, Vec<TileDelta>), DeltaError> {
+    let damaged = |e: &str| DeltaError::Damaged(e.into());
     if bytes.len() < 10 || &bytes[..4] != MAGIC {
         return Err(DeltaError::NotDeltas);
     }
@@ -230,28 +445,32 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<TileDelta>, DeltaError> {
         return Err(DeltaError::Newer(version));
     }
     let len = u32::from_le_bytes(bytes[6..10].try_into().expect("4 bytes")) as usize;
-    let json = bytes.get(10..10 + len).ok_or_else(|| DeltaError::Damaged("cut short".into()))?;
-    let manifest: Vec<Entry> = serde_json::from_slice(json).map_err(|e| DeltaError::Damaged(e.to_string()))?;
+    let packed = bytes.get(10..10usize.saturating_add(len)).ok_or_else(|| damaged("cut short"))?;
+    let json = zstd::bulk::decompress(packed, MANIFEST_MAX).map_err(|e| damaged(&e.to_string()))?;
+    let manifest: Manifest = serde_json::from_slice(&json).map_err(|e| damaged(&e.to_string()))?;
     let mut at = 10 + len;
-    let mut out = Vec::with_capacity(manifest.len());
-    for e in manifest {
+    let mut out = Vec::with_capacity(manifest.tiles.len());
+    for e in manifest.tiles {
+        if e.cells.iter().any(|&c| c as usize >= CELLS * CELLS) {
+            return Err(damaged("a cell outside its tile"));
+        }
         let tile = match e.tile {
             Some((print, n)) => {
-                let blob = bytes.get(at..at + n as usize).ok_or_else(|| DeltaError::Damaged("cut short".into()))?;
+                let blob = bytes.get(at..at.saturating_add(n as usize)).ok_or_else(|| damaged("cut short"))?;
                 at += n as usize;
                 if Print::of(blob) != print {
-                    return Err(DeltaError::Damaged(format!("tile {}, {} differs from its fingerprint", e.x, e.z)));
+                    return Err(damaged("a tile differs from its fingerprint"));
                 }
                 Some(Blob::from(blob))
             }
             None => None,
         };
-        out.push(TileDelta { dim: e.dim, level: e.level, kind: e.kind, pos: TilePos::new(e.x, e.z), base: e.base, tile });
+        out.push(TileDelta { dim: e.dim, level: e.level, kind: e.kind, pos: TilePos::new(e.x, e.z), base: e.base, cells: e.cells, tile });
     }
     if at != bytes.len() {
-        return Err(DeltaError::Damaged("bytes left over".into()));
+        return Err(damaged("bytes left over"));
     }
-    Ok(out)
+    Ok((manifest.registry, out))
 }
 
 #[cfg(test)]
@@ -267,69 +486,103 @@ mod tests {
         w.snapshot()
     }
 
-    /// Raises the columns `x0..x1` × `z0..z1` of tile `pos` to `h`.
-    fn raise(w: &mut World, pos: TilePos, (x0, x1): (usize, usize), (z0, z1): (usize, usize), h: f32) {
+    /// Raises the columns `x0..x1` × `0..4` of tile `pos` to `h`.
+    fn raise(w: &mut World, pos: TilePos, (x0, x1): (usize, usize), h: f32) {
         let tile = w.dims[0].ground_mut().tile_mut(pos).unwrap();
-        for z in z0..z1 {
+        for z in 0..4 {
             for x in x0..x1 {
                 tile.top.set(z * 128 + x, h);
             }
         }
     }
 
-    fn top(w: &World, pos: TilePos, x: usize, z: usize) -> f32 {
-        w.dims[0].ground().view(pos).unwrap().top.get(z * 128 + x)
+    fn tops(w: &World) -> [f32; 3] {
+        let tile = w.dims[0].ground().view(TilePos::new(0, 0)).unwrap();
+        [tile.top.get(0), tile.top.get(5), tile.top.get(10)]
     }
 
-    /// Two copies edited apart, each one's change put into the other: both
-    /// end the same whichever comes first, the shared cell going to the
-    /// one put last and said.
+    /// Three editors changing at once, the server's order b, a, c: each
+    /// puts the others' changes as they arrive and all end the same, the
+    /// last in that order holding each cell, one's own unsent kept.
     #[test]
-    fn two_copies_join_by_cell_in_either_order() {
-        let base = map();
+    fn editors_end_the_same_in_the_servers_order() {
         let p = TilePos::new(0, 0);
-        let (mut a, mut b) = (base.clone(), base.clone());
-        raise(&mut a, p, (0, 8), (0, 4), 80.0);
-        raise(&mut b, p, (4, 12), (0, 4), 90.0);
-        raise(&mut b, TilePos::new(1, 0), (0, 4), (0, 4), 70.0);
-        let (a, b) = (a.snapshot(), b.snapshot());
-        let (da, db) = (diff(&base, &a).unwrap(), diff(&base, &b).unwrap());
-        assert_eq!((da.len(), db.len()), (1, 2));
-        let blobs: HashMap<Print, Blob> = base.dims[0].ground().blobs().unwrap().into_iter().map(|(_, b)| (Print::of(&b), b)).collect();
-        let lookup = |p: Print| blobs.get(&p).cloned();
-        // b's change put into a: b's 90 wins the cell both changed (columns 4..8).
-        let mut a_then_b = a.clone();
-        let overlaps: Vec<Overlap> = db.iter().filter_map(|d| apply(&mut a_then_b, d, lookup)).collect();
-        assert_eq!(overlaps, vec![Overlap { dim: 0, level: da[0].level, pos: p, cells: vec![1] }]);
-        assert_eq!((top(&a_then_b, p, 0, 0), top(&a_then_b, p, 5, 0), top(&a_then_b, p, 10, 0), top(&a_then_b, TilePos::new(1, 0), 1, 1)), (80.0, 90.0, 90.0, 70.0));
-        // a's put into b: a's 80 wins it.
-        let mut b_then_a = b.clone();
-        assert_eq!(da.iter().filter_map(|d| apply(&mut b_then_a, d, lookup)).count(), 1);
-        assert_eq!((top(&b_then_a, p, 0, 0), top(&b_then_a, p, 5, 0), top(&b_then_a, p, 10, 0)), (80.0, 80.0, 90.0));
-        // Put into the base, a change is taken whole, nothing said.
-        let mut fresh = base.clone();
-        assert!(da.iter().all(|d| apply(&mut fresh, d, lookup).is_none()));
-        assert_eq!(diff(&a, &fresh.snapshot()).unwrap(), vec![]);
+        let (mut a, mut b, mut c) = (map(), map(), map());
+        let (mut sa, mut sb, mut sc) = (Session::new(&mut a), Session::new(&mut b), Session::new(&mut c));
+        raise(&mut a, p, (0, 8), 80.0);
+        raise(&mut b, p, (4, 12), 90.0);
+        raise(&mut c, p, (8, 12), 70.0);
+        let (ma, mb, mc) = (sa.send(&mut a), sb.send(&mut b), sc.send(&mut c));
+        // a gets b (before its own in the order), its own back, then c.
+        sa.receive(&mut a, &mb[0].1).unwrap();
+        sa.confirmed(ma[0].0);
+        sa.receive(&mut a, &mc[0].1).unwrap();
+        // b gets its own back, then a, then c.
+        sb.confirmed(mb[0].0);
+        sb.receive(&mut b, &ma[0].1).unwrap();
+        sb.receive(&mut b, &mc[0].1).unwrap();
+        // c gets b and a before its own.
+        sc.receive(&mut c, &mb[0].1).unwrap();
+        sc.receive(&mut c, &ma[0].1).unwrap();
+        sc.confirmed(mc[0].0);
+        assert_eq!((tops(&a), tops(&b), tops(&c)), ([80.0, 80.0, 70.0], [80.0, 80.0, 70.0], [80.0, 80.0, 70.0]));
+        // Nothing received is sent back.
+        assert!(sa.send(&mut a).is_empty() && sb.send(&mut b).is_empty() && sc.send(&mut c).is_empty());
+        // Drawn and not sent, a change arriving over the same cell leaves it.
+        raise(&mut a, p, (0, 4), 100.0);
+        raise(&mut b, p, (0, 8), 60.0);
+        let mb = sb.send(&mut b);
+        sa.receive(&mut a, &mb[0].1).unwrap();
+        assert_eq!(tops(&a), [100.0, 60.0, 70.0]);
     }
 
-    /// A message reads back as written; a damaged one is refused.
+    /// Undo takes back one's own cells only, those others changed since
+    /// keeping theirs; redo makes them again.
+    #[test]
+    fn undo_takes_back_only_ones_own() {
+        let p = TilePos::new(0, 0);
+        let (mut a, mut b) = (map(), map());
+        let (mut sa, mut sb) = (Session::new(&mut a), Session::new(&mut b));
+        raise(&mut a, p, (0, 8), 80.0);
+        let ma = sa.send(&mut a);
+        sa.confirmed(ma[0].0);
+        sb.receive(&mut b, &ma[0].1).unwrap();
+        raise(&mut b, p, (4, 12), 90.0);
+        let mb = sb.send(&mut b);
+        sa.receive(&mut a, &mb[0].1).unwrap();
+        let back = sa.undo(&mut a).unwrap();
+        assert_eq!(tops(&a), [64.0, 90.0, 90.0], "b's work stays");
+        sa.confirmed(back[0].0);
+        sb.receive(&mut b, &back[0].1).unwrap();
+        assert_eq!(tops(&b), [64.0, 90.0, 90.0]);
+        assert!(sa.send(&mut a).is_empty(), "the undo is sent once");
+        sa.redo(&mut a).unwrap();
+        assert_eq!(tops(&a), [80.0, 90.0, 90.0]);
+        assert!(sa.redo(&mut a).is_none());
+    }
+
+    /// A message reads back as written; a damaged one is refused. A tile
+    /// the receiver does not have is left out.
     #[test]
     fn deltas_read_back_and_damage_is_refused() {
         let base = map();
         let mut now = base.clone();
-        raise(&mut now, TilePos::new(0, 0), (0, 128), (0, 128), 100.0);
+        raise(&mut now, TilePos::new(0, 0), (0, 128), 100.0);
         now.dims[0].ground_mut().remove(TilePos::new(1, 0));
         let deltas = diff(&base, &now.snapshot()).unwrap();
-        assert_eq!(deltas.iter().map(|d| d.tile.is_some()).collect::<Vec<_>>(), vec![true, false]);
-        let bytes = encode(&deltas);
-        assert_eq!(decode(&bytes).unwrap(), deltas);
+        assert_eq!(deltas.iter().map(|d| (d.cells.len(), d.tile.is_some())).collect::<Vec<_>>(), vec![(32, true), (0, false)]);
+        let bytes = encode(&base.registry, &deltas);
+        assert_eq!(decode(&bytes).unwrap().1, deltas);
         let mut bad = bytes.clone();
         *bad.last_mut().unwrap() ^= 1;
         assert!(matches!(decode(&bad), Err(DeltaError::Damaged(_))));
         assert!(matches!(decode(&bytes[..bytes.len() - 1]), Err(DeltaError::Damaged(_))));
-        assert_eq!(decode(b"PNG...."), Err(DeltaError::NotDeltas));
+        assert_eq!(decode(b"PNG......."), Err(DeltaError::NotDeltas));
         let mut newer = bytes;
         newer[4] = 9;
         assert_eq!(decode(&newer), Err(DeltaError::Newer(9)));
+        let mut elsewhere = World::new(WorldMeta::default());
+        assert!(!put(&mut elsewhere, &deltas[0], &HashSet::new()));
+        assert!(elsewhere.dims[0].ground().is_empty());
     }
 }

@@ -36,7 +36,7 @@
 	"massif.events.tip": "Massif's 3D views follow the world's time of day and weather.",
 	"massif.collab.on": "Live collab: On",
 	"massif.collab.off": "Live collab: Off",
-	"massif.collab.tip": "Working together from several Massifs at once. Not available yet: this switch does nothing.",
+	"massif.collab.tip": "Draw on the same land from several Massifs at once: each change shows in the others, and Undo in Massif takes back your own only. Everyone turns it on.",
 	"massif.status.synced": "%s chunks changed in the world came into Massif.",
 	"massif.status.refreshed": "%s chunks new or changed since sent to Massif, into the land it has.",
 	"massif.status.cancelled": "Receiving the land cancelled from Massif.",

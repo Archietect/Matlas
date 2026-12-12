@@ -133,8 +133,11 @@ public final class Bridge {
 	/** The game's time of day and weather go to Massif (the Event sync switch), and when they were last written. */
 	boolean events;
 	private long eventsAt;
-	/** The Live collab switch: nothing behind it yet. */
+	/** The Live collab switch: each change of Massif's map goes to the others' Massifs through the server. */
 	boolean collab;
+	private long collabAt;
+	/** Names what comes in, in order, after anything a game before left. */
+	private long liveIn = System.currentTimeMillis();
 	/** The last send taken, and the highest. */
 	private Link.Sent last;
 	long handled;
@@ -257,6 +260,9 @@ public final class Bridge {
 			case "synced" -> {
 				if (current != null) current.synced(mc, m);
 			}
+			case "live" -> {
+				if (current != null) current.liveCame(m);
+			}
 			case "eye" -> {
 				java.util.UUID who;
 				try {
@@ -355,6 +361,52 @@ public final class Bridge {
 			if (boot) launch(mc);
 			else status = Component.translatable(massif != null && massif.isAlive() ? "massif.status.asked" : "massif.status.imported");
 		}, mc);
+	}
+
+	/** The Live collab switch. World sync goes off with it: what the others draw comes as drawn, not back from the world. */
+	void collab(boolean on) {
+		if (on && sync) sync(false);
+		collab = on;
+		try {
+			if (on) link.liveClear();
+			else link.liveOff();
+		} catch (IOException e) {
+			fail(e);
+		}
+		CompoundTag m = Net.op("collab");
+		m.putBoolean("on", on);
+		toServer(m);
+	}
+
+	/** While Live collab is on: Massif told so, and its changes sent on in order. */
+	private void tellLive() {
+		if (!collab) return;
+		try {
+			long now = System.currentTimeMillis();
+			if (now - collabAt >= 1000) {
+				collabAt = now;
+				link.liveOn();
+			}
+			for (Link.Out out : link.liveOut()) {
+				CompoundTag m = Net.op("live");
+				m.putLong("seq", out.seq());
+				m.putByteArray("data", out.data());
+				toServer(m);
+			}
+		} catch (IOException e) {
+			fail(e);
+		}
+	}
+
+	/** A change from the server: another's for Massif to put in, or one's own come back, which it is told. */
+	private void liveCame(CompoundTag m) {
+		if (!collab) return;
+		try {
+			if (m.getBooleanOr("own", false)) link.liveIn(++liveIn, m.getLongOr("seq", 0), null);
+			else link.liveIn(++liveIn, 0, m.getByteArray("data").orElse(new byte[0]));
+		} catch (IOException e) {
+			fail(e);
+		}
 	}
 
 	/** The Sync switch: what changes in the world comes into Massif, or no longer. */
@@ -470,6 +522,7 @@ public final class Bridge {
 		eye.set(view, mc.player.getName().getString(), color());
 		tell(view);
 		tellEvents(mc);
+		tellLive();
 		int[] to = link.teleport();
 		if (to != null) {
 			CompoundTag tp = Net.op("teleport");

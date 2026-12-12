@@ -736,6 +736,9 @@ pub struct MassifApp {
     /// The Minecraft game that opened Massif on its land, which each change
     /// of the map is sent to (see `game_link`).
     game_link: Option<crate::game_link::Link>,
+    /// The live session with the other editors of the linked game's world,
+    /// while its Live collab is on, and the map it is of.
+    live: Option<(u64, massif_core::live::Session)>,
     /// The linked game's players, live, and those the views draw this frame
     /// (see `game_players`).
     game_players: Option<crate::game_players::Players>,
@@ -1465,6 +1468,7 @@ impl MassifApp {
             dialog: None,
             wp_import: None,
             game_link: None,
+            live: None,
             game_players: None,
             players_shown: None,
             game_events: None,
@@ -4044,6 +4048,61 @@ impl MassifApp {
         }
     }
 
+    /// The live session: what was drawn goes to the other editors, theirs
+    /// comes into the map (see `massif_core::live`).
+    fn follow_live(&mut self, ctx: &egui::Context) {
+        use crate::game_link::Incoming;
+        let generation = self.doc.generation;
+        let on = self.linked_game().is_some_and(|l| l.live_on());
+        if !on || self.live.as_ref().is_some_and(|(g, _)| *g != generation) {
+            if self.live.take().is_some() {
+                // The map's own steps hold tiles as they were before the
+                // others' changes: taking one back would undo theirs.
+                self.doc.history.clear();
+            }
+            if !on {
+                return;
+            }
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        // Between strokes only.
+        if self.doc.history.is_recording() || ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        let (_, session) = self.live.get_or_insert_with(|| (generation, massif_core::live::Session::new(&mut self.doc.world)));
+        let Some(link) = &mut self.game_link else { return };
+        let mut failed = None;
+        for (seq, message) in session.send(&mut self.doc.world) {
+            failed = link.live_send(seq, &message).err().or(failed);
+        }
+        // Not while a send is being exported: its map would not have them.
+        let incoming = if link.sending { Vec::new() } else { link.live_incoming() };
+        let told = link.sent == Some((generation, self.doc.revision));
+        let mut changed = false;
+        for one in incoming {
+            match one {
+                Incoming::Own(seq) => session.confirmed(seq),
+                Incoming::Other(message) => match session.receive(&mut self.doc.world, &message) {
+                    Ok(deltas) => {
+                        link.live_taken(&deltas);
+                        changed = true;
+                    }
+                    Err(e) => failed = Some(e.to_string()),
+                },
+            }
+        }
+        if changed {
+            self.doc.mark_changed();
+            // The game has them: not to be sent for these alone.
+            if told {
+                link.sent = Some((generation, self.doc.revision));
+            }
+        }
+        if let Some(e) = failed {
+            self.say(ctx, tr!("Live collab: {e}", e), true, None);
+        }
+    }
+
     fn stream_to_game(&mut self, ctx: &egui::Context) {
         let rest = std::time::Duration::from_millis(self.settings.sync_every_ms.max(50).into());
         if self.linked_game().is_none() || ctx.input(|i| i.pointer.any_down()) {
@@ -4495,6 +4554,23 @@ impl MassifApp {
     /// The map's own undo or redo, also asked by the game linked (its Undo
     /// and Redo): the change then goes to the game as any other.
     fn map_history(&mut self, ctx: &egui::Context, redo: bool) {
+        // In a live session, only one's own changes are taken back.
+        if let Some((_, session)) = &mut self.live {
+            let messages = if redo { session.redo(&mut self.doc.world) } else { session.undo(&mut self.doc.world) };
+            let Some(messages) = messages else { return };
+            if let Some(link) = &self.game_link {
+                for (seq, message) in messages {
+                    // shortcut: a failed write is not said; the change is here and not at the others'.
+                    let _ = link.live_send(seq, &message);
+                }
+            }
+            self.doc.mark_changed();
+            self.map_cache.invalidate_all();
+            self.view3d.invalidate_all();
+            self.sculpt3d.invalidate_all();
+            self.extra3d.iter_mut().for_each(View3d::invalidate_all);
+            return self.say(ctx, if redo { tr!("Redid your change") } else { tr!("Undid your change") }, false, None);
+        }
         let said = if redo { self.doc.redo().map(|label| tr!("Redid {label}", label)) } else { self.doc.undo().map(|label| tr!("Undid {label}", label)) };
         if let Some(said) = said {
             self.say(ctx, said, false, None);
@@ -9156,6 +9232,7 @@ impl MassifApp {
         if steps != 0 && self.linked_game().is_some() {
             (0..steps.unsigned_abs()).for_each(|_| self.map_history(&ctx, steps < 0));
         }
+        self.follow_live(&ctx);
         self.follow_world(&ctx);
         self.stream_to_game(&ctx);
         self.show_view_to_game(&ctx);

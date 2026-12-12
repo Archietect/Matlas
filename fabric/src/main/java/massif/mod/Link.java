@@ -9,7 +9,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.stream.Stream;
 
 /**
@@ -167,6 +169,51 @@ final class Link {
 		} catch (IOException | RuntimeException e) {
 			return false;
 		}
+	}
+
+	/** A change of Massif's map for the other editors ({ live-out/<seq>.mdlt}). */
+	record Out(long seq, byte[] data) {}
+
+	/** Live collab is on: unsaid for a few seconds, Massif takes it for off. */
+	void liveOn() throws IOException {
+		Files.createDirectories(dir);
+		writeWhole(dir.resolve("live.on"), "");
+	}
+
+	void liveOff() throws IOException {
+		Files.deleteIfExists(dir.resolve("live.on"));
+	}
+
+	/** What a session before left, gone. */
+	void liveClear() throws IOException {
+		delete(dir.resolve("live-out"));
+		delete(dir.resolve("live-in"));
+	}
+
+	/** Massif's changes waiting, in order, taken. */
+	List<Out> liveOut() throws IOException {
+		Path out = dir.resolve("live-out");
+		if (!Files.isDirectory(out)) return List.of();
+		List<Out> all = new ArrayList<>();
+		try (Stream<Path> files = Files.list(out)) {
+			for (Path p : files.filter(p -> p.getFileName().toString().matches("\\d+\\.mdlt")).toList()) {
+				String name = p.getFileName().toString();
+				all.add(new Out(Long.parseLong(name.substring(0, name.length() - 5)), Files.readAllBytes(p)));
+				Files.delete(p);
+			}
+		}
+		all.sort(Comparator.comparingLong(Out::seq));
+		return all;
+	}
+
+	/** For Massif, the { n}th thing from the server: another's change, or ({ data} null) that its own { seq} came back. */
+	void liveIn(long n, long seq, byte[] data) throws IOException {
+		Path in = dir.resolve("live-in");
+		Files.createDirectories(in);
+		Path file = in.resolve(data == null ? n + "-" + seq + ".ack" : n + ".mdlt");
+		Path tmp = in.resolve(n + ".tmp");
+		Files.write(tmp, data == null ? new byte[0] : data);
+		Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE);
 	}
 
 	/** Writes a file at once: a reader sees the old or the new, never a part. */

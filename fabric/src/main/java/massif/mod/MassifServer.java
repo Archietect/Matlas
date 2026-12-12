@@ -104,6 +104,8 @@ public final class MassifServer implements ModInitializer {
 		int sent;
 		/** What changes in the world goes to the player's Massif (the G screen's Sync switch). */
 		boolean sync;
+		/** Live collab (the G screen's switch): the player's changes go to the others on, and theirs to them. */
+		boolean collab;
 		/** The changed chunks not sent back yet (see {@link #heartbeat}). */
 		final Set<Long> pending = new LinkedHashSet<>();
 		/** Massif's pace: ticks between two sends (0: every tick), and chunks sent back at most in {@link #WINDOW} ticks. */
@@ -176,6 +178,11 @@ public final class MassifServer implements ModInitializer {
 				if (s != null) s.sync = m.getBooleanOr("on", false);
 				syncing();
 			}
+			case "collab" -> {
+				Session s = session(p);
+				if (s != null) s.collab = m.getBooleanOr("on", false) && journal.allowed(p.getUUID(), admin);
+			}
+			case "live" -> live(p, m, admin);
 			case "more" -> more(p, m.getLongOr("seq", 0));
 			case "write" -> write(p, m, admin);
 			case "undo", "redo" -> after(p, () -> undo(p, m.getIntOr("id", -1), op.equals("redo"), admin));
@@ -272,6 +279,7 @@ public final class MassifServer implements ModInitializer {
 			s = new Session(root, System.currentTimeMillis(), p.level().dimension(), order);
 		}
 		s.sync = sync;
+		s.collab = before != null && before.collab;
 		sessions.put(p.getUUID(), s);
 		syncing();
 		state(p, all.size() > MOST ? Component.translatable("massif.status.most", MOST, all.size()) : null);
@@ -401,7 +409,28 @@ public final class MassifServer implements ModInitializer {
 	 */
 	public static int natural;
 
-	private static void syncing() {
+/** A change of one editor's map, passed on as it is to all with Live collab on, its author too: the order they
+	 * leave in here is the order all apply them in. The server reads none of it. */
+	private static void live(ServerPlayer p, CompoundTag m, boolean admin) {
+		Session s = session(p);
+		byte[] data = m.getByteArray("data").orElse(null);
+		if (s == null || !s.collab || data == null || !journal.allowed(p.getUUID(), admin)) return;
+		MinecraftServer server = p.level().getServer();
+		for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+			Session o = session(other);
+			if (o == null || !o.collab || !o.dimension.equals(s.dimension) || !journal.allowed(other.getUUID(), admin(server, other.nameAndId()))) continue;
+			CompoundTag out = Net.op("live");
+			if (other == p) {
+				out.putBoolean("own", true);
+				out.putLong("seq", m.getLongOr("seq", 0));
+			} else {
+				out.putByteArray("data", data);
+			}
+			Net.send(other, out);
+		}
+	}
+
+		private static void syncing() {
 		syncing = sessions.values().stream().anyMatch(s -> s.sync);
 	}
 

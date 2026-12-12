@@ -25,6 +25,7 @@
 
 use massif_anvil::{ExportError, ExportOptions, ExportStats, Progress, Target};
 use massif_core::TilePos;
+use massif_core::live::TileDelta;
 use massif_core::versions::SavePoint;
 use massif_core::world::{DimensionKind, World};
 use massif_legacy::minecraft::{Above, McWorld, Options};
@@ -247,6 +248,18 @@ pub fn follow_receiving(dir: &Path, progress: &Progress) -> bool {
     false
 }
 
+/// Unsaid for longer than this, the game's Live collab is off.
+const LIVE_ALIVE: Duration = Duration::from_secs(5);
+
+/// What the game brings of a live session.
+#[derive(Debug, PartialEq)]
+pub enum Incoming {
+    /// Another editor's change (see `massif_core::live`).
+    Other(Vec<u8>),
+    /// Ours, by its number, come back from the server.
+    Own(u64),
+}
+
 /// How often at most where Massif looks goes to the game, and how often it
 /// goes all the same: older, the game takes Massif for gone.
 const VIEW_EVERY: Duration = Duration::from_millis(100);
@@ -443,6 +456,64 @@ impl Link {
         (since < VIEW_EVERY).then(|| VIEW_EVERY - since)
     }
 
+    /// Whether the game's Live collab is on (`live.on`, which it writes
+    /// every second).
+    pub fn live_on(&self) -> bool {
+        std::fs::metadata(self.dir().join("live.on")).and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().unwrap_or_default() < LIVE_ALIVE)
+    }
+
+    /// A change of the map for the other editors, for the game to send on
+    /// (`live-out/<seq>.mdlt`).
+    pub fn live_send(&self, seq: u64, message: &[u8]) -> Result<(), String> {
+        let dir = self.dir().join("live-out");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = dir.join(format!("{seq}.mdlt"));
+        massif_core::atomic::write(&file, message, false).map_err(|e| massif_core::atomic::describe(&e, &file))
+    }
+
+    /// What came from the server since last read, in its order, taken from
+    /// `live-in`.
+    pub fn live_incoming(&self) -> Vec<Incoming> {
+        let mut files: Vec<(u64, PathBuf)> = std::fs::read_dir(self.dir().join("live-in"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let path = e.path();
+                let n = path.file_stem()?.to_str()?.split('-').next()?.parse().ok()?;
+                matches!(path.extension()?.to_str()?, "mdlt" | "ack").then_some((n, path))
+            })
+            .collect();
+        files.sort_unstable();
+        files
+            .into_iter()
+            .filter_map(|(_, path)| {
+                let incoming = if path.extension()? == "ack" { Incoming::Own(path.file_stem()?.to_str()?.split_once('-')?.1.parse().ok()?) } else { Incoming::Other(std::fs::read(&path).ok()?) };
+                std::fs::remove_file(&path).ok()?;
+                Some(incoming)
+            })
+            .collect()
+    }
+
+    /// Another editor's changes put into the map: they are in the world
+    /// already, written by their author, so the game is not to be sent them.
+    /// The land they are compared with takes them too, and their chunks are
+    /// compared from then on with it, as those synced from the world.
+    pub fn live_taken(&mut self, deltas: &[TileDelta]) {
+        for d in deltas {
+            for map in [&mut self.last, &mut self.imported].into_iter().flatten() {
+                massif_core::live::put(map, d, &Default::default());
+            }
+            for z in 0..TILE_CHUNKS {
+                for x in 0..TILE_CHUNKS {
+                    let c = (d.pos.x * TILE_CHUNKS + x, d.pos.z * TILE_CHUNKS + z);
+                    self.known.remove(&c);
+                    self.rebased.insert(c);
+                }
+            }
+        }
+    }
+
     /// Asks the game to send its player to the column at `x`, `z`
     /// (`teleport.json`, which the game takes and removes).
     pub fn teleport(&self, x: i32, z: i32) {
@@ -566,6 +637,29 @@ mod tests {
         // All in: the game removed the file, nothing to follow.
         std::fs::remove_file(dir.join("progress.json")).unwrap();
         assert!(!follow_receiving(&at, &Progress::default()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The session's files: on while the game says so; what comes is read
+    /// once, in the server's order.
+    #[test]
+    fn live_files_go_and_come_in_order() {
+        let dir = std::env::temp_dir().join(format!("massif-link-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("live-in")).unwrap();
+        let file = dir.join("request.massiflink");
+        std::fs::write(&file, r#"{"seq": 3, "world": "C:/saves/New World", "dimension": "overworld", "area": [0, 0, 31, 31], "version": "26.3"}"#).unwrap();
+        let link = Link::new(file.clone(), Request::read(&file).unwrap());
+        assert!(!link.live_on());
+        std::fs::write(dir.join("live.on"), "").unwrap();
+        assert!(link.live_on());
+        link.live_send(4, b"change").unwrap();
+        assert_eq!(std::fs::read(dir.join("live-out/4.mdlt")).unwrap(), b"change");
+        std::fs::write(dir.join("live-in/10-4.ack"), "").unwrap();
+        std::fs::write(dir.join("live-in/9.mdlt"), "theirs").unwrap();
+        std::fs::write(dir.join("live-in/11.tmp"), "half").unwrap();
+        assert_eq!(link.live_incoming(), vec![Incoming::Other(b"theirs".to_vec()), Incoming::Own(4)]);
+        assert_eq!(link.live_incoming(), vec![]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
