@@ -6,7 +6,7 @@ Massif's mod for Fabric links a Minecraft world with Massif, in singleplayer or 
 
 1. Install the mod (`fabric/`, built with `gradlew build`; the jar is in `fabric/build/libs`) with Fabric API, for Minecraft 26.3: in your game, and on the server too to link on a server.
 2. Open a world and press **G** (Options ▸ Controls ▸ Key Binds ▸ Massif to change it).
-3. The first time, the game asks where Massif is: **Find Massif…** and pick `Massif.exe` (on a Mac, `Massif.app`). It is kept in `config/massif.json`; setting `MASSIF_EXE` does the same.
+3. The first time, tell the game where Massif is: the **▼** button beside **Launch Massif**, then type or paste the path or **Browse…** to `Massif.exe` (on a Mac, `Massif.app`), and **Save**. It is kept in `config/massif.json`; setting `MASSIF_EXE` does the same.
 
 Massif opens in its own window on the 33 × 33 chunks around you (528 × 528 blocks), or with **Whole world** on all of it (see below), read as **File ▸ Import Minecraft World…** reads them, with what stands on the ground and the underground kept block for block. Keep both windows side by side: the game keeps running while you work in Massif (its pause on lost focus is off while linked, and back as it was once you leave the world).
 
@@ -27,7 +27,7 @@ Massif opens in its own window on the 33 × 33 chunks around you (528 × 528 blo
 The mod works on a multiplayer server as in singleplayer, once it is installed on the server too (with Fabric API) and in each player's game. Each player runs Massif on their own computer:
 
 - **G** asks the server for the land around you. It comes in batches (the status says how many chunks are in), is written into a world of its own in your game's `massif-link` folder, and Massif opens on it.
-- What you change in Massif goes to the server, which writes it into the world. Everyone sees it outlined in **your colour**: each player gets one of their own the first time they link, and keeps it.
+- What you change in Massif goes to the server, which writes it into the world. Everyone sees it outlined in **your colour**: each player gets one of their own the first time they link, and can change it with the coloured square beside the menu's title.
 - **Preview** stays yours alone until you apply it, as in singleplayer.
 - **Undo** and **Redo**: while Massif is open, they step Massif's own history, and what comes of it is written as any change. Once Massif is closed, they take back your last change, or write again the last you took back, from the server's log.
 - **Massif's eye** is seen by everyone in the same dimension: each player's in their colour and with their name.

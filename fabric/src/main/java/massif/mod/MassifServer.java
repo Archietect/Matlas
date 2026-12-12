@@ -185,6 +185,13 @@ public final class MassifServer implements ModInitializer {
 				}
 				if (session(p) != null && journal.allowed(p.getUUID(), admin)) eye(p, m.getIntArray("view").orElse(new int[0]));
 			}
+			case "color" -> {
+				if (journal.allowed(p.getUUID(), admin)) {
+					journal.member(p.getUUID(), p.getPlainTextName()).color = m.getIntOr("color", 0xFFFFFF) & 0xFFFFFF;
+					journal.save();
+					state(p, null);
+				}
+			}
 			case "height" -> {
 				if (admin) height(p, m);
 			}
