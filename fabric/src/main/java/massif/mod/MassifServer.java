@@ -618,11 +618,12 @@ public final class MassifServer implements ModInitializer {
 		if (player.isEmpty()) {
 			journal.allowByDefault = allowed == 1;
 		} else {
+			// The admins' screen sends the player's id, the command their name.
 			Journal.Member member;
 			try {
 				member = journal.members.get(UUID.fromString(player));
 			} catch (IllegalArgumentException e) {
-				return;
+				member = journal.members.values().stream().filter(x -> x.name.equalsIgnoreCase(player)).findFirst().orElse(null);
 			}
 			if (member == null) return;
 			member.allowed = allowed < 0 ? null : allowed == 1;

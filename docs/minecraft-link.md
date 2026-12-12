@@ -25,6 +25,28 @@ Massif opens in its own window on the 33 × 33 chunks around you (528 × 528 blo
 - **Admin…**, for admins only: the build log and who may link (see Admins below).
 - G again, or **Back to game**, closes the screen; the link stays.
 
+## Commands
+
+The G screen can also be typed in the chat:
+
+| Command | Does |
+|---|---|
+| `/massif` | opens the screen |
+| `/massif mode live`, `preview` | how changes come into the world |
+| `/massif apply`, `discard` | the preview |
+| `/massif undo`, `redo` | your changes |
+| `/massif area`, `whole` | imports the land around you, or the whole world |
+| `/massif sync on`, `off` and `events on`, `off` | Sync from the world, Event sync |
+| `/massif launch`, `rejoin` | opens Massif; rejoins the world to take its height |
+| `/massif color 4fa3ff` | your colour |
+| `/massif option open on`, `off` and `option import on`, `off` | the Options |
+| `/massif path C:\...\massif.exe` | where Massif is |
+| `/massif admin` | the admins' screen |
+| `/massif admin allow`, `deny`, `default <player>` | who may link |
+| `/massif admin newcomers allow`, `deny` | the players not decided for |
+
+The `admin` commands are for admins, as the Admin… screen is: the server checks them.
+
 ## On a server
 
 The mod works on a multiplayer server as in singleplayer, once it is installed on the server too (with Fabric API) and in each player's game. Each player runs Massif on their own computer:

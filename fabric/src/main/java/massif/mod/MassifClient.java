@@ -24,6 +24,7 @@ public class MassifClient implements ClientModInitializer {
 		KeyMappingHelper.registerKeyMapping(GOD_VIEW);
 		KeyMappingHelper.registerKeyMapping(IMPORT_AREA);
 		KeyMappingHelper.registerKeyMapping(IMPORT_WORLD);
+		Commands.register();
 		ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (m, ctx) -> Bridge.fromServer(ctx.client(), m.body()));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(Bridge::disconnected));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
@@ -31,6 +32,9 @@ public class MassifClient implements ClientModInitializer {
 			while (IMPORT_AREA.consumeClick()) Bridge.importKey(mc, false);
 			while (IMPORT_WORLD.consumeClick()) Bridge.importKey(mc, true);
 			Bridge.tickAll(mc);
+			Runnable open = Commands.next;
+			Commands.next = null;
+			if (open != null) open.run();
 		});
 		LevelRenderEvents.END_MAIN.register(context -> Players.drawn(Minecraft.getInstance()));
 		// Within the game's own collection of the frame's shapes and models.

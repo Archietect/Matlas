@@ -189,7 +189,7 @@ public final class Bridge {
 	}
 
 	/** The link for the world and dimension played, made if need be; null where there can be none. */
-	private static Bridge here(Minecraft mc) {
+	static Bridge here(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		if (player == null) return null;
 		if (!ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
