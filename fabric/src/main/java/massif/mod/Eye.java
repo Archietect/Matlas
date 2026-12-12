@@ -76,9 +76,9 @@ final class Eye {
 	/** Two eyes with their pupils and a glint, and a smile, lying on the side of the ball that looks ahead. */
 	private void face(Vec3 cam, double r, Vec3 side, Vec3 up, Vec3 ahead) {
 		for (int k = -1; k <= 1; k += 2) {
-			disc(cam, r * 1.01, side, up, ahead, k * 0.36, 0.18, 0.23, 0xFFFFFFFF);
-			disc(cam, r * 1.02, side, up, ahead, k * 0.33, 0.17, 0.12, 0xFF151515);
-			disc(cam, r * 1.03, side, up, ahead, k * 0.33 + 0.04, 0.22, 0.038, 0xFFFFFFFF);
+			disc(cam, r * 1.02, side, up, ahead, k * 0.36, 0.18, 0.23, 0xFFFFFFFF);
+			disc(cam, r * 1.03, side, up, ahead, k * 0.33, 0.17, 0.12, 0xFF151515);
+			disc(cam, r * 1.04, side, up, ahead, k * 0.33 + 0.04, 0.22, 0.038, 0xFFFFFFFF);
 		}
 		Vec3 prev = null;
 		for (int k = -5; k <= 5; k++) {
@@ -90,15 +90,20 @@ final class Eye {
 		}
 	}
 
-	/** A round patch on the ball, {@code (x, y)} off the middle of the face. */
+	/**
+	 * A round patch on the ball, {@code (x, y)} off the middle of the face. A triangle fan, not facets: the game sorts
+	 * facets by distance and would paint parts of the ball over them, while fans are drawn after all facets.
+	 */
 	private void disc(Vec3 cam, double r, Vec3 side, Vec3 up, Vec3 ahead, double x, double y, double size, int fill) {
 		Vec3 mid = ahead.add(side.scale(x)).add(up.scale(y)).normalize();
-		Vec3[] rim = new Vec3[SEGMENTS + 1];
-		for (int k = 0; k <= SEGMENTS; k++) {
-			double a = k * 2 * Math.PI / SEGMENTS;
-			rim[k] = ahead.add(side.scale(x + size * Math.cos(a))).add(up.scale(y + size * Math.sin(a))).normalize();
+		if (mid.dot(cam.subtract(eye.add(mid.scale(r)))) <= 0) return;
+		Vec3[] fan = new Vec3[SLICES + 2];
+		fan[0] = eye.add(mid.scale(r));
+		for (int k = 0; k <= SLICES; k++) {
+			double a = k * 2 * Math.PI / SLICES;
+			fan[k + 1] = eye.add(ahead.add(side.scale(x + size * Math.cos(a))).add(up.scale(y + size * Math.sin(a))).normalize().scale(r));
 		}
-		for (int k = 0; k < SEGMENTS; k += 2) quad(cam, r, mid, rim[k], rim[k + 1], rim[k + 2], fill);
+		Gizmos.addGizmo((primitives, alpha) -> primitives.addTriangleFan(fan, fill)).setAlwaysOnTop();
 	}
 
 	/**
