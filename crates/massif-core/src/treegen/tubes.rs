@@ -121,6 +121,7 @@ pub(super) fn lay(sk: &Skeleton, p: &TreeParams, height: f32, set: &Resolved, t:
         hide(&mut put, &all, t, true);
         prune(&mut put, &all, 3);
         let needles = cover(&put, needles, &crown, p, kit);
+        let needles = trim(&mut put, needles, p, kit);
         return write(&put, &[], needles, p, set, name);
     }
     let leaves = leaves(&put, &twigs, &crown, p, 1.5, true);
@@ -785,6 +786,46 @@ fn cover(put: &HashMap<Key, Put>, needles: Vec<(Key, String)>, crown: &Crown, p:
     }
     let near = |k: &Key| (-2..=2).any(|a| (-2..=2).any(|b| (-2..=2).any(|c| put.contains_key(&(k.0 + a, k.1 + b, k.2 + c)))));
     let mut out: Vec<(Key, String)> = out.into_iter().filter(|(k, _)| near(k)).collect();
+    out.sort_unstable();
+    out
+}
+
+/// A pine's last word on its wood. Each limb, followed piece by piece from
+/// where the last one ends, loses its end while that end has fewer than
+/// three needles round it, so that no limb ends bare (the end and the
+/// piece before it with no needle within a block go first); the trunk and
+/// whatever else rises to the top needles stops under them, a clump on
+/// the trunk's top; and needles left more than two blocks from the wood go.
+fn trim(put: &mut HashMap<Key, Put>, needles: Vec<(Key, String)>, p: &TreeParams, kit: &Needles) -> Vec<(Key, String)> {
+    let mut out: HashMap<Key, String> = needles.into_iter().collect();
+    let at = |v: V| ((v[0] * 64.0).round() as i32, (v[1] * 64.0).round() as i32, (v[2] * 64.0).round() as i32);
+    let round = |k: Key| (-1..=1).flat_map(move |a| (-1..=1).flat_map(move |b| (-1..=1).map(move |c| (k.0 + a, k.1 + b, k.2 + c)))).filter(move |&n| n != k);
+    for _ in 0..24 {
+        // (Where each piece of a limb or spray starts: a limb piece that
+        // nothing starts from is the limb's end, as a spray always is.)
+        let starts: HashSet<(i32, i32, i32)> = put.values().filter(|w| w.kind != Kind::Trunk).map(|w| at(w.ends[0])).collect();
+        let bare: Vec<Key> = put.iter().filter(|(_, w)| w.kind == Kind::Tip || w.kind == Kind::Limb && !starts.contains(&at(w.ends[1]))).filter(|&(&k, _)| round(k).filter(|n| out.contains_key(n)).count() < 3).map(|(&k, _)| k).collect();
+        if bare.is_empty() {
+            break;
+        }
+        for k in bare {
+            put.remove(&k);
+        }
+    }
+    if let Some(top) = out.keys().map(|k| k.2).max() {
+        put.retain(|k, _| k.2 < top);
+    }
+    let near = |k: &Key| (-2..=2).any(|a| (-2..=2).any(|b| (-2..=2).any(|c| put.contains_key(&(k.0 + a, k.1 + b, k.2 + c)))));
+    out.retain(|k, _| near(k));
+    if let Some((&(x, y, z), _)) = put.iter().filter(|(_, w)| w.kind == Kind::Trunk).max_by_key(|(k, _)| k.2)
+        && !out.contains_key(&(x, y, z + 1))
+    {
+        let blocks = if kit.top.is_empty() { &kit.pad } else { &kit.top };
+        if !blocks.is_empty() {
+            out.insert((x, y, z + 1), blocks[(hash3(x, y, z + 1, p.seed ^ 0x70C) * blocks.len() as f32) as usize % blocks.len()].clone());
+        }
+    }
+    let mut out: Vec<(Key, String)> = out.into_iter().collect();
     out.sort_unstable();
     out
 }
