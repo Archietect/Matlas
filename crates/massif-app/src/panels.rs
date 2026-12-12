@@ -204,7 +204,7 @@ pub fn sculpt_toolbar(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLib
              the left button looks around, the right one uses the tool (Alt: its inverse), the middle one picks a block, \
              Ctrl turns about a point or moves the view, the wheel sets the flight speed. A click takes the mouse \
              as in the game (Esc gives it back): the right button builds, the left one breaks. W A S D walk, \
-             Space jumps (twice: flies), Shift sneaks or goes down, Ctrl sprints, G turns Ghost on and off: \
+             Space jumps (twice: flies), Shift sneaks or goes down, Ctrl sprints, N or G turns Ghost (noclip) on and off: \
              flying through the ground, into caves",
         );
         if player.clicked() {

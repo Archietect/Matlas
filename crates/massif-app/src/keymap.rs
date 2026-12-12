@@ -535,7 +535,7 @@ impl Action {
             LookUp => tr!("Look up"),
             LookDown => tr!("Look down"),
             ReleaseMouse => tr!("Give the mouse back"),
-            Ghost => tr!("Ghost: through the ground"),
+            Ghost => tr!("Ghost (noclip): through the ground"),
         };
         s.to_owned()
     }
@@ -649,7 +649,7 @@ impl Action {
             LookUp => vec![k(Key::ArrowUp)],
             LookDown => vec![k(Key::ArrowDown)],
             ReleaseMouse => vec![k(Key::Escape)],
-            Ghost => vec![k(Key::G), k(Key::N)],
+            Ghost => vec![k(Key::N), k(Key::G)],
         }
     }
 
