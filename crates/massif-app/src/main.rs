@@ -3,9 +3,11 @@
 
 #[macro_use]
 mod i18n;
+mod world_export;
 mod workshop;
 mod asset_sections;
 mod asset_library;
+mod settlements_ui;
 mod structure_pictures;
 mod workshop_cover;
 mod cover_render;
@@ -19,6 +21,8 @@ mod video;
 mod app;
 mod autosave;
 mod backdrop;
+mod pond;
+mod river;
 mod block_state;
 mod blocks;
 mod brushes;
@@ -68,6 +72,7 @@ mod picker;
 mod player;
 mod quit;
 mod real_terrain;
+mod map_size;
 mod region_export;
 mod schem_export;
 mod report;
@@ -79,6 +84,7 @@ mod diorama;
 mod reshape;
 mod snowfall_ui;
 mod populate_ui;
+mod species_ui;
 mod grow_trees;
 mod reticle;
 mod run_script;

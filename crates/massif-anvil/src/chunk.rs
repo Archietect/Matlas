@@ -52,6 +52,8 @@ pub fn object_reach(reg: &Registry) -> i32 {
 pub struct ExportContext<'a> {
     reg: &'a Registry,
     mat: Materializer<'a>,
+    /// Cover steep terrain (see [`massif_core::world::WorldMeta::cover_steep`]).
+    cover_steep: bool,
     pub min_y: i32,
     pub max_y: i32,
     sea_level: i32,
@@ -111,6 +113,10 @@ pub struct ExportContext<'a> {
     /// that many eighths high, on the layers under them): of each of their
     /// states, the same with `layers` 1 to 8.
     plant_layers: HashMap<u16, [u16; 8]>,
+    /// The states of the mods' plants with no `layers` property (Conquest
+    /// Reforged's reeds): on layers, they stand on them all the same, the
+    /// layers kept under them, as WorldPainter lays them.
+    perched: std::collections::HashSet<u16>,
     /// The blocks of layers of smooth covers (see
     /// [`massif_core::registry::CoverDef::smooth`]): of each of their
     /// states, the same with `layers` 1 to 8.
@@ -268,6 +274,7 @@ impl<'a> ExportContext<'a> {
         let mut frosted = Vec::new();
         let mut snowy = Vec::new();
         let mut plant_layers: HashMap<u16, [u16; 8]> = HashMap::new();
+        let mut perched = std::collections::HashSet::new();
         let mut cover_layers: HashMap<u16, [u16; 8]> = HashMap::new();
         let mut smooth_covers = std::collections::HashSet::new();
         for def in &reg.covers {
@@ -326,6 +333,8 @@ impl<'a> ExportContext<'a> {
                         });
                         plant_layers.insert(state, heights);
                     }
+                } else if !layer_block && !laid && !name.starts_with("minecraft:") {
+                    perched.extend([Some(lower), upper].into_iter().flatten());
                 }
                 // A block of layers of a smooth cover: each height, for the
                 // eighths of the ground's precise height (a slab's, bottom).
@@ -742,6 +751,7 @@ impl<'a> ExportContext<'a> {
             frosted,
             snowy,
             plant_layers,
+            perched,
             cover_layers,
             smooth_covers,
             lying,
@@ -762,6 +772,7 @@ impl<'a> ExportContext<'a> {
             pieces,
             terrain_shapes,
             structures,
+            cover_steep: world.meta.cover_steep,
         })
     }
 
@@ -970,8 +981,9 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
         return y;
     }
     // On a block of layers (a cover's, a terrain's): a plant that sits on
-    // layers as high as they are; one that cannot does not grow there
-    // (it would float). Blocks laid and snow lie on it as they are.
+    // layers as high as they are; a mod's that cannot stands on them, as
+    // WorldPainter lays it; the game's do not grow there (they would
+    // float). Blocks laid and snow lie on it as they are.
     let below = ctx.eighths.get(blocks[at(y - 1)] as usize).copied().unwrap_or(0);
     if below > 0 {
         match ctx.plant_layers.get(&plant.lower) {
@@ -979,7 +991,7 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
                 plant.lower = heights[below as usize - 1];
                 plant.upper = plant.upper.map(|u| ctx.plant_layers.get(&u).map_or(u, |h| h[below as usize - 1]));
             }
-            None if !def.is_laid() && !def.changes_water() && ctx.frosted.get((plant.lower - ctx.first_extra) as usize) != Some(&Frosted::Over) => return y,
+            None if !def.is_laid() && !def.changes_water() && !ctx.perched.contains(&plant.lower) && ctx.frosted.get((plant.lower - ctx.first_extra) as usize) != Some(&Frosted::Over) => return y,
             None => {}
         }
     }
@@ -1349,6 +1361,9 @@ fn stand_objects(ctx: &ExportContext, objects: &[Placement], x0: i32, z0: i32, b
         // A grown tree's roots and root ground, under its foot, go into the
         // ground only: never into the air where a slope falls away.
         let rooted = def.source == massif_core::treegen::SOURCE;
+        // Its fallen leaves and petals lie on the ground only: never in the
+        // air where a slope falls away.
+        let fallen: Vec<bool> = if rooted { def.palette.iter().map(|s| s.starts_with("minecraft:leaf_litter") || s.starts_with("minecraft:pink_petals")).collect() } else { Vec::new() };
         for bz in 0..l {
             for bx in 0..w {
                 let (x, _, z) = p.world(def, bx, 0, bz);
@@ -1401,6 +1416,12 @@ fn stand_objects(ctx: &ExportContext, objects: &[Placement], x0: i32, z0: i32, b
                     };
                     if !place {
                         continue;
+                    }
+                    if fallen.get(k as usize).copied().unwrap_or(false) {
+                        let below = if y > min_y { blocks[i - 256] } else { 0 };
+                        if below == 0 || below == ctx.water || (below >= ctx.first_extra && below < ctx.first_ore) {
+                            continue;
+                        }
                     }
                     // In still water, a block that can hold water does.
                     let manage = rules.is_none_or(|r| r.manage_waterlogged);
@@ -1522,7 +1543,8 @@ fn fill_chunk(
         column_spans.extend_from_slice(spans);
         laid = match spans.first() {
             Some(span) => {
-                let recipe = ctx.mat.recipe_depth(span.terrain, bx0 + lx as i32, bz0 + lz as i32);
+                let cover = if ctx.cover_steep { stack.steep_cover(cell_index(cx * 16 + lx, cz * 16 + lz), span) } else { 0 };
+                let recipe = ctx.mat.recipe_depth(span.terrain, bx0 + lx as i32, bz0 + lz as i32).max(cover);
                 recipes[column] = recipe;
                 let split = if recipe >= (span.y1 - span.y0) as u32 { span.y0 } else { span.y1 - recipe as i32 };
                 if span.y0 <= min_y { laid.min(split) } else { min_y }
@@ -1544,7 +1566,10 @@ fn fill_chunk(
             stack.fluids(cell, spans, fluids);
             for (k, span) in spans.iter().enumerate() {
                 let submerged = fluids.iter().any(|f| f.0 == span.y1);
-                let recipe = if k == 0 { recipes[column] } else { ctx.mat.recipe_depth(span.terrain, x, z) };
+                // Cover steep terrain: the terrain on down the column's
+                // sides, to the lowest column around.
+                let cover = if ctx.cover_steep { stack.steep_cover(cell, span) } else { 0 };
+                let recipe = if k == 0 { recipes[column] } else { ctx.mat.recipe_depth(span.terrain, x, z).max(cover) };
                 let split = if recipe >= (span.y1 - span.y0) as u32 {
                     span.y0
                 } else {
@@ -1554,7 +1579,7 @@ fn fill_chunk(
                 fill_substrate(ctx, x, z, (span.y0.max(min_y), split.min(max_y)), laid, blocks, column);
                 let (lo, hi) = (split.max(min_y), span.y1.min(max_y));
                 if lo < hi {
-                    ctx.mat.recipe_column(span, x, z, submerged, (lo, hi), |y, b| blocks[at(y)] = b.0);
+                    ctx.mat.recipe_column(span, x, z, submerged, (lo, hi), cover, |y, b| blocks[at(y)] = b.0);
                 }
                 top = top.max(span.y1);
             }
@@ -1767,15 +1792,17 @@ fn fill_chunk(
                 },
                 &pieces.family,
             );
-            // Plants on the top: its height only, under them; under a plant
-            // that cannot sit on layers (the game's), the top stays whole.
+            // Plants on the top: its height only, under them, the mods'
+            // plants with no `layers` standing on it as WorldPainter lays
+            // them (Jack); under the game's, which would float, the top
+            // stays whole.
             let on_top = blocks[at(c.y1)];
             if ctx.smooth_covers.contains(&on_top) {
                 continue;
             }
             let plants = grown(on_top);
             if plants {
-                let fixed = !ctx.plant_layers.contains_key(&on_top) && ctx.frosted.get((on_top - ctx.first_extra) as usize) != Some(&Frosted::Over);
+                let fixed = !ctx.plant_layers.contains_key(&on_top) && !ctx.perched.contains(&on_top) && ctx.frosted.get((on_top - ctx.first_extra) as usize) != Some(&Frosted::Over);
                 if fixed {
                     continue;
                 }

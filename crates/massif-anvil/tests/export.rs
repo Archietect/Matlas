@@ -57,6 +57,8 @@ fn build_world() -> World {
         ops::paint_terrain(&mut e, &hard(12.0), -40.0, -40.0, grass, 1);
         ops::set_height(&mut e, &hard(12.0), 40.0, 40.0, 50.0, Surface::Top);
         ops::paint_terrain(&mut e, &hard(12.0), 40.0, 40.0, sand, 2);
+        // Dug land stays dry: the basin filled as the user would, with Flood.
+        ops::flood_fill(&mut e, 40, 40, ops::Flood::Fill(63), usize::MAX).unwrap();
         ops::set_height(&mut e, &hard(12.0), 40.0, -40.0, 80.0, Surface::Top);
         ops::paint_terrain(&mut e, &hard(12.0), 40.0, -40.0, grass, 3);
         ops::set_height(&mut e, &hard(12.0), -40.0, 40.0, 70.0, Surface::Top);
@@ -740,6 +742,26 @@ fn covered_world() -> World {
     ops::paint_cover(&mut h.edit(&mut w, 1), &hard(6.0), -40.0, 40.0, cane, 5);
     h.commit();
     w
+}
+
+/// A mod's plant two blocks high (as the Blocks panel keeps it, its lower
+/// half) is written as both halves, its other properties on each, as the
+/// game's tall grass is.
+#[test]
+fn a_mods_tall_plant_grows_both_halves() {
+    let mut world = covered_world();
+    let reg = &mut world.registry;
+    let tall = reg.cover_by_name("Tall grass only").unwrap();
+    reg.covers[tall as usize - 1].plants = vec![("vinery:tall_reed[age=2,half=lower]".to_owned(), 1)];
+    let dir = temp_dir("mod-tall");
+    let options = ExportOptions { target: Target::release("1.21.1").unwrap(), ..ExportOptions::default() };
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    assert_eq!(r.block(-40, 99, -40), "minecraft:grass_block");
+    assert_eq!(r.state(-40, 100, -40), "vinery:tall_reed|age=2,half=lower");
+    assert_eq!(r.state(-40, 101, -40), "vinery:tall_reed|age=2,half=upper");
+    assert_eq!(r.block(-40, 102, -40), "minecraft:air");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Underground pockets lie in the rock under the ground's strata, between
@@ -2396,8 +2418,9 @@ fn a_send_writes_its_tiles_as_the_whole_export() {
 /// `limestone_slab` (the mod's name for stone), black terracotta with its
 /// `black_hardened_clay_slab`, the mod's brown moss (which has a slab by
 /// eighths and no layers) by its slab's eighths; Conquest's meadow grass
-/// keeps the layers under it and sits on them, the game's ferns (which
-/// cannot) keep a whole block under them.
+/// keeps the layers under it and sits on them, its giant reeds (which have
+/// no `layers`) keep them too and stand on them, as WorldPainter lays them
+/// (Jack), the game's ferns (which cannot) keep a whole block under them.
 #[test]
 fn smooth_terrain_uses_the_mods_block_families() {
     use massif_core::registry::{CoverDef, Mix, Stratum, TerrainDef, TerrainId};
@@ -2416,6 +2439,7 @@ fn smooth_terrain_uses_the_mods_block_families() {
     let moss = terrain(&mut world, "Brown moss", "conquest:brown_moss");
     let ferns = world.registry.add_cover(CoverDef::new("Ferns", [60, 120, 40], &[("minecraft:fern", 1)], 1.0));
     let meadow = world.registry.add_cover(CoverDef::new("Meadow grass", [60, 120, 40], &[("conquest:common_meadow_grass[layers=8]", 1)], 1.0));
+    let reeds = world.registry.add_cover(CoverDef::new("Reeds", [90, 120, 40], &[("conquest:giant_wild_reeds[height=1]", 1)], 1.0));
     let pos = world.dims[0].ground().positions().next().unwrap();
     let (ox, oz) = pos.origin();
     let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
@@ -2434,7 +2458,8 @@ fn smooth_terrain_uses_the_mods_block_families() {
         tile.cover.set(i, match z - oz {
             ..80 => 0,
             80..104 => ferns,
-            _ => meadow,
+            104..116 => meadow,
+            _ => reeds,
         });
         tile.objects.set(i, 0);
         let _ = x;
@@ -2447,6 +2472,7 @@ fn smooth_terrain_uses_the_mods_block_families() {
         ("conquest:brown_moss_slab", "layers,type,waterlogged"),
         ("conquest:grass_block_layer", "layers"),
         ("conquest:common_meadow_grass", "layers"),
+        ("conquest:giant_wild_reeds", "height"),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), if v.is_empty() { Vec::new() } else { props(v) }))
@@ -2475,6 +2501,10 @@ fn smooth_terrain_uses_the_mods_block_families() {
     // Conquest's plants sit as high as the layers under them.
     let s = r.state(x, 64, z + 110);
     assert!(has(&s, &["conquest:common_meadow_grass", "layers=5"]), "meadow grass on five eighths: {s}");
+    // Under the mod's reeds, which have no layers: the layers all the same.
+    let s = r.state(x, 63, z + 120);
+    assert!(has(&s, &["conquest:grass_block_layer", "layers=5"]), "the layers kept under the reeds: {s}");
+    assert_eq!(r.block(x, 64, z + 120), "conquest:giant_wild_reeds", "the reeds on the layers");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -2546,9 +2576,181 @@ fn flood_waterlogs_the_layers_under_its_waterline() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// A stream painted on flat land of Conquest's grass (its layers by
+/// eighths): the map's land stays as it is, and the export cuts its bed,
+/// fills it with water at the banks' height, lays its bed of layers
+/// waterlogged under the water, and wraps its banks in layers where a side
+/// of a whole block would show; rubbed out, the export writes the land as
+/// it was, without water.
+#[test]
+fn a_stream_is_cut_on_export_only() {
+    use massif_core::registry::{Mix, Stratum, TerrainDef, TerrainId};
+    use massif_core::streams::StreamDef;
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    let stone = {
+        let reg = &mut world.registry;
+        let b = reg.intern_block("minecraft:grass_block", [90, 140, 60]);
+        reg.terrains.push(TerrainDef { name: "Meadow".into(), group: "Test".into(), color: [128, 128, 128], strata: vec![Stratum { blocks: vec![(b, 1)], depth: (3, 5), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        TerrainId((reg.terrains.len() - 1) as u16)
+    };
+    world.registry.streams = vec![StreamDef { name: "Brook".into(), cut: 0.5, max_depth: 1.5, ..StreamDef::default() }];
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    let paint = |world: &mut massif_core::world::World, n: u16| {
+        let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            let (lx, lz) = ((i % 128) as i32, (i / 128) as i32);
+            if (10..110).contains(&lx) && (60..69).contains(&lz) {
+                tile.streams.set(i, n);
+            }
+        }
+    };
+    {
+        let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            tile.top.set(i, 64.0);
+            tile.fluid.set(i, massif_core::NO_FLUID);
+            tile.terrain.set(i, stone.0);
+            tile.cover.set(i, 0);
+            tile.objects.set(i, 0);
+        }
+    }
+    paint(&mut world, 1);
+    let mods: std::collections::HashMap<String, Vec<String>> = [("conquest:grass_block_layer".to_owned(), vec!["layers".to_owned(), "waterlogged".to_owned()])].into_iter().collect();
+    let families = massif_core::block_families::BlockFamilies::from_recipes([("minecraft:grass_block", "conquest:grass_block_layer")], &|_: &str| None);
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), mod_blocks: std::sync::Arc::new(mods), families: std::sync::Arc::new(families), ..ExportOptions::default() };
+    let dir = temp_dir("stream-export");
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let top = |world: &massif_core::world::World, x: i32, z: i32| world.dims[0].ground().view(pos).unwrap().top.get(massif_core::coords::local_index(x, z));
+    assert_eq!(top(&world, ox + 60, oz + 64), 64.0, "the map's land left as it is");
+    let mut r = Reader::new(&dir);
+    let (x, z) = (ox + 60, oz + 64);
+    // Nine wide: five blocks in at its middle, a block and a half deep, its
+    // bed at 62.5 (half a block of layers in block 62), its water to 64.
+    assert_eq!(r.block(x, 63, z), "minecraft:water");
+    assert!(r.state(x, 62, z).contains("layers=4"), "its bed of layers: {}", r.state(x, 62, z));
+    assert_eq!(r.block(x, 61, z), "minecraft:grass_block");
+    // Beside it, the land as it was.
+    assert_eq!(r.block(x, 63, oz + 72), "minecraft:grass_block");
+    assert_eq!(r.block(x, 64, oz + 72), "minecraft:air");
+    let states = palette_set(&dir);
+    assert!(states.iter().any(|s| s.starts_with("conquest:grass_block_layer") && s.contains("waterlogged=true")), "its bed waterlogged: {states:?}");
+    assert!(!states.iter().any(|s| s.starts_with("conquest:grass_block_layer") && s.contains("waterlogged=false") && !s.contains("layers=8")), "no dry piece under the water: {states:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+    // Its water a block lower: the bank's top block, whose side would show
+    // over the bed's half block beside it, wrapped in layers, as smoothed
+    // land is.
+    world.registry.streams[0].water_drop = 1.0;
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    // (The reader leaves out whether a block is waterlogged.)
+    assert!(r.state(x, 62, z).contains("layers=4"), "its bed under the water, a block lower: {}", r.state(x, 62, z));
+    assert_eq!(r.block(x, 63, z), "minecraft:air");
+    assert!(r.state(x, 63, oz + 59).contains("layers=8"), "the bank wrapped: {}", r.state(x, 63, oz + 59));
+    assert!(r.state(x, 63, oz + 60).contains("layers=4"), "the bed's edge, half a block over the water: {}", r.state(x, 63, oz + 60));
+    std::fs::remove_dir_all(&dir).unwrap();
+    world.registry.streams[0].water_drop = 0.0;
+    // Rubbed out: the land as it was, no water.
+    paint(&mut world, 0);
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    assert_eq!(r.block(x, 63, z), "minecraft:grass_block");
+    assert_eq!(r.block(x, 64, z), "minecraft:air");
+    assert!(!palette_set(&dir).iter().any(|s| s.contains("water")), "no water left");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Fenrir's case: Smoothing painted "A slab" (stone slab, with its stairs)
+/// over a stream, then the stream rubbed out. The export cuts the stream
+/// and the slabs follow its banks; rubbed out, the land is as it was, flat,
+/// and no slab or stair is left where the stream was. The same from a map
+/// of 1.5.0, whose stream was cut into its land when it was saved.
+#[test]
+fn smoothing_over_a_stream_rubbed_out_leaves_no_steps() {
+    use massif_core::registry::{Mix, Stratum, TerrainDef, TerrainId};
+    use massif_core::streams::StreamDef;
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    let (meadow, slab) = {
+        let reg = &mut world.registry;
+        let b = reg.intern_block("minecraft:grass_block", [90, 140, 60]);
+        reg.terrains.push(TerrainDef { name: "Meadow".into(), group: "Test".into(), color: [128, 128, 128], strata: vec![Stratum { blocks: vec![(b, 1)], depth: (3, 5), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        (TerrainId((reg.terrains.len() - 1) as u16), reg.intern_block("minecraft:stone_slab", [120, 120, 120]))
+    };
+    world.registry.streams = vec![StreamDef { name: "Brook".into(), cut: 0.5, max_depth: 1.5, ..StreamDef::default() }];
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    let smoothing = massif_core::shapes::value(Some(slab), true);
+    {
+        let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            let (lx, lz) = ((i % 128) as i32, (i / 128) as i32);
+            tile.top.set(i, 64.0);
+            tile.fluid.set(i, massif_core::NO_FLUID);
+            tile.terrain.set(i, meadow.0);
+            tile.cover.set(i, 0);
+            tile.objects.set(i, 0);
+            // Smoothing painted wide over the stream.
+            if (5..115).contains(&lx) && (50..79).contains(&lz) {
+                tile.slabs.set(i, smoothing);
+            }
+            if (10..110).contains(&lx) && (60..69).contains(&lz) {
+                tile.streams.set(i, 1);
+            }
+        }
+    }
+    let options = ExportOptions { target: Target::release("1.21.1").unwrap(), ..ExportOptions::default() };
+    let steps = |dir: &Path| palette_set(dir).into_iter().filter(|s| s.contains("_slab") || s.contains("_stairs")).collect::<Vec<_>>();
+    let dir = temp_dir("smooth-stream");
+    // With the stream, its banks are smoothed.
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    assert!(!steps(&dir).is_empty(), "the stream's banks smoothed");
+    std::fs::remove_dir_all(&dir).unwrap();
+    // Rubbed out: flat land, nothing to smooth.
+    let mut erased = world.clone();
+    {
+        let tile = erased.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            tile.streams.set(i, 0);
+        }
+    }
+    export(&erased.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    assert_eq!(steps(&dir), Vec::<String>::new(), "no slab or stair left");
+    let mut r = Reader::new(&dir);
+    for z in oz + 50..oz + 79 {
+        assert_eq!((r.block(ox + 60, 63, z).as_str(), r.block(ox + 60, 64, z).as_str()), ("minecraft:grass_block", "minecraft:air"), "the land as it was at z {z}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    // A map of 1.5.0: the stream cut into its land (1.5 blocks, in the
+    // 64ths it counted in), read again, then rubbed out.
+    let mut old = world.clone();
+    {
+        let tile = old.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            if tile.streams.get(i) != 0 {
+                tile.top.set(i, 62.5);
+                tile.stream_cut.set(i, 96);
+                tile.stream_was.set(i, meadow.0 + 1);
+            }
+        }
+    }
+    assert_eq!(massif_core::streams::migrate(&mut old.dims[0], &old.registry.streams), 1);
+    {
+        let tile = old.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            tile.streams.set(i, 0);
+        }
+    }
+    export(&old.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    assert_eq!(steps(&dir), Vec::<String>::new(), "no slab or stair left from 1.5.0");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Plants on a block of layers that is the terrain's own top (a cover of
 /// layers made the ground's, `ochre_soil_slab[layers=5]`): Conquest's
-/// meadow grass sits on its five eighths (`layers=5`), the game's ferns,
+/// meadow grass sits on its five eighths (`layers=5`), its reeds (no
+/// `layers`) stand on them as WorldPainter lays them, the game's ferns,
 /// which would float, do not grow there.
 #[test]
 fn plants_sit_on_the_layers_under_them() {
@@ -2568,6 +2770,7 @@ fn plants_sit_on_the_layers_under_them() {
     };
     let meadow = cover(&mut world, "Meadow grass", "conquest:common_meadow_grass[layers=8]");
     let ferns = cover(&mut world, "Ferns", "minecraft:fern");
+    let reeds = cover(&mut world, "Reeds", "conquest:giant_wild_reeds[height=1]");
     let pos = world.dims[0].ground().positions().next().unwrap();
     let (ox, oz) = pos.origin();
     let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
@@ -2575,7 +2778,11 @@ fn plants_sit_on_the_layers_under_them() {
         tile.top.set(i, 64.0);
         tile.fluid.set(i, massif_core::NO_FLUID);
         tile.terrain.set(i, soil.0);
-        tile.cover.set(i, if (i / 128) < 64 { meadow } else { ferns });
+        tile.cover.set(i, match i / 128 {
+            ..64 => meadow,
+            64..112 => ferns,
+            _ => reeds,
+        });
         tile.objects.set(i, 0);
     }
     let options = ExportOptions { target: Target::release("1.20.1").unwrap(), ..ExportOptions::default() };
@@ -2585,6 +2792,8 @@ fn plants_sit_on_the_layers_under_them() {
     let s = r.state(ox + 10, 64, oz + 10);
     assert!(s.contains("conquest:common_meadow_grass") && s.contains("layers=5"), "meadow grass on five eighths: {s} over {}", r.state(ox + 10, 63, oz + 10));
     assert_eq!(r.block(ox + 10, 64, oz + 100), "minecraft:air", "no fern floating over the layers");
+    assert!(r.state(ox + 10, 63, oz + 120).contains("conquest:ochre_soil_slab"), "the layers under the reeds");
+    assert_eq!(r.block(ox + 10, 64, oz + 120), "conquest:giant_wild_reeds", "the reeds on the layers");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -3191,4 +3400,45 @@ fn a_layered_bank_under_water_of_eighths_is_waterlogged() {
         assert_eq!(states.contains(&slab(n, true)), n < 6, "{n} eighths under the water's six: waterlogged; {states:?}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Cover steep terrain, as WorldPainter's: a cliff's columns are their
+/// terrain (its last layer, dirt under grass) down to the lowest column
+/// beside them, not the stone under the terrain's top layers; across the
+/// edge of a tile too. Off, the export is what it was.
+#[test]
+fn cover_steep_terrain_paints_the_cliffs() {
+    let mut w = World::new(massif_core::world::WorldMeta::default());
+    w.meta.ores.on = false;
+    let grass = w.registry.terrain_by_name("Grass").unwrap();
+    for z in 0..2 {
+        for x in 0..2 {
+            w.dims[0].ground_mut().insert(TilePos::new(x, z), massif_core::tile::Tile::ground(64.0, grass.0, massif_core::NO_FLUID));
+        }
+    }
+    // A plateau at 100 whose east cliff is the last column of the first
+    // tile, x = 127.
+    let mut h = History::default();
+    h.begin("plateau", 0);
+    ops::set_height(&mut h.edit(&mut w, 0), &hard(12.0), 116.0, 64.0, 100.0, Surface::Top);
+    h.commit();
+    let top = |w: &World, x: i32| ops::height_at(&w.dims[0], 0, x, 64, Surface::Top).unwrap();
+    let east = (100..140).filter(|&x| top(&w, x) > 99.0).max().unwrap();
+    let west = (100..140).filter(|&x| top(&w, x) > 99.0).min().unwrap();
+    assert_eq!((east, top(&w, east + 1)), (127, 64.0), "the cliff on the tile's edge");
+    let blocks = |w: &mut World, name: &str| {
+        let dir = temp_dir(name);
+        export(&w.snapshot(), &dir, &ExportOptions::default(), &Progress::default()).unwrap();
+        let mut r = Reader::new(&dir);
+        let got: Vec<String> = [(east, 70), (east, 64), (east, 63), (west, 80), (116, 70), (116, 99), (116, 98)].iter().map(|&(x, y)| r.block(x, y, 64)).collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        got
+    };
+    let off = blocks(&mut w, "steep-off");
+    assert_eq!(off, ["minecraft:stone", "minecraft:stone", "minecraft:stone", "minecraft:stone", "minecraft:stone", "minecraft:grass_block", "minecraft:dirt"]);
+    w.meta.cover_steep = true;
+    let on = blocks(&mut w, "steep-on");
+    // The cliffs' faces dirt down to the ground beside them (its top block
+    // at 63), the plateau's middle as before.
+    assert_eq!(on, ["minecraft:dirt", "minecraft:dirt", "minecraft:stone", "minecraft:dirt", "minecraft:stone", "minecraft:grass_block", "minecraft:dirt"]);
 }

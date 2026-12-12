@@ -61,8 +61,8 @@ impl SelectBy {
         match self.what {
             ByWhat::Terrain => f.only_on = Some(vec![Match::Terrain(terrain)]),
             ByWhat::Height => {
-                f.above = Some(self.from.min(self.to));
-                f.below = Some(self.from.max(self.to));
+                f.above = Some(self.from.min(self.to) as f32);
+                f.below = Some(self.from.max(self.to) as f32);
             }
             ByWhat::Slope => {
                 f.slope = self.slope;

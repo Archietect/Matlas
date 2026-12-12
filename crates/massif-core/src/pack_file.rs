@@ -750,6 +750,8 @@ impl Pack {
                         tree_size: 0,
                         rules: None,
                         canopy: 0.0,
+                        // A pack's trees are data: no species grows them again.
+                        origin: None,
                         measured: Default::default(),
                     });
                     let k = reg.objects.len() as u32 - 1;
@@ -1174,7 +1176,7 @@ mod tests {
                 assert!(pack.installed(k, i, &reg));
             }
         }
-        assert_eq!(reg.objects, src.objects.iter().map(|o| ObjectDef { source: format!("Northern woods ({EXTENSION})"), ..o.clone() }).collect::<Vec<_>>());
+        assert_eq!(reg.objects, src.objects.iter().map(|o| ObjectDef { source: format!("Northern woods ({EXTENSION})"), origin: None, ..o.clone() }).collect::<Vec<_>>());
         assert_eq!(reg.object_layers, src.object_layers);
         assert_eq!(reg.covers, src.covers);
         assert_eq!(reg.terrains, src.terrains);

@@ -375,7 +375,7 @@ impl Follow {
     /// Blocks under the ground around where a hollow counts in full.
     const DEPTH: f32 = 14.0;
 
-    fn radius(params: &Params, lod: u8) -> u32 {
+    fn radius(params: &Params, lod: i8) -> u32 {
         if params.f("follow") > 0.0 { ((Self::REACH / Space::spacing(lod)).round() as u32).clamp(2, 48) } else { 0 }
     }
 
@@ -408,11 +408,11 @@ impl Follow {
 }
 
 /// Samples a side the cavity is measured over at `lod`.
-fn cavity_radius(params: &Params, lod: u8) -> u32 {
+fn cavity_radius(params: &Params, lod: i8) -> u32 {
     ((params.f("cavity_size") as f64 / Space::spacing(lod)).round() as u32).clamp(1, 12)
 }
 
-fn satmap_footprint(params: &Params, lod: u8, input: usize) -> Footprint {
+fn satmap_footprint(params: &Params, lod: i8, input: usize) -> Footprint {
     // The erosion's masks come from a coarser simulation: read a little
     // around, to smooth its steps.
     // Blocks are chosen a sample around too, to drop lone ones.

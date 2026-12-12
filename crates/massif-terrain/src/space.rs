@@ -2,7 +2,11 @@
 //!
 //! A terrain is a square of the world `size` blocks a side. At level of
 //! detail `lod` there is a sample every `2^lod` blocks, sample `(i, j)` lying
-//! at `(i·2^lod, j·2^lod)` blocks from the terrain's north-west corner: the
+//! at `(i·2^lod, j·2^lod)` blocks from the terrain's north-west corner. Level
+//! 0 is a sample a block, what Apply lays; the levels under it, down to
+//! [`MIN_LOD`], are finer than a block, which the viewer and the height maps
+//! saved reach when asked for more samples than the terrain has blocks: the
+//! terrain keeps its size in blocks and gains detail. The
 //! samples of a coarser level are samples of the finer ones, so a preview
 //! that sharpens keeps the heights it showed. Samples are grouped in tiles
 //! of [`TILE`] × [`TILE`]. Tiles exist past the terrain's edges too (the
@@ -12,9 +16,13 @@
 /// Samples a side of a tile.
 pub const TILE: u32 = 256;
 
-/// The finest level of detail is one sample per block; the coarsest kept
-/// is one per 2^15 blocks.
-pub const MAX_LOD: u8 = 15;
+/// A level of detail: a sample every `2^lod` blocks.
+pub type Lod = i8;
+
+/// The finest level of detail, 2^5 = 32 samples a block (32K samples over
+/// a terrain of 1,024 blocks); the coarsest kept is one per 2^15 blocks.
+pub const MIN_LOD: Lod = -5;
+pub const MAX_LOD: Lod = 15;
 
 /// The square of the world a graph makes, and what all its nodes share.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,28 +44,39 @@ impl Space {
     }
 
     /// Samples a side at `lod`: enough to reach the far edge.
-    pub fn samples(&self, lod: u8) -> u32 {
+    pub fn samples(&self, lod: Lod) -> u32 {
+        if lod < 0 {
+            return ((self.size as u64) << -lod).min(u32::MAX as u64) as u32;
+        }
         let step = 1u64 << lod;
         (self.size as u64).div_ceil(step).max(1) as u32
     }
 
     /// Blocks between samples at `lod`.
-    pub fn spacing(lod: u8) -> f64 {
-        (1u64 << lod) as f64
+    pub fn spacing(lod: Lod) -> f64 {
+        2f64.powi(lod as i32)
     }
 
-    /// The finest level with at most `max` samples a side.
-    pub fn lod_for(&self, max: u32) -> u8 {
+    /// The finest level with at most `max` samples a side, never finer
+    /// than a sample a block: what Apply and the map's own views use.
+    pub fn lod_for(&self, max: u32) -> Lod {
         (0..=MAX_LOD).find(|&l| self.samples(l) <= max.max(1)).unwrap_or(MAX_LOD)
     }
 
+    /// The finest level with at most `max` samples a side, finer than a
+    /// block where `max` is more than the terrain has blocks (down to
+    /// [`MIN_LOD`]): what the viewer and the height maps saved use.
+    pub fn lod_for_fine(&self, max: u32) -> Lod {
+        (MIN_LOD..=MAX_LOD).find(|&l| self.samples(l) <= max.max(1)).unwrap_or(MAX_LOD)
+    }
+
     /// Tiles a side at `lod`.
-    pub fn tiles(&self, lod: u8) -> u32 {
+    pub fn tiles(&self, lod: Lod) -> u32 {
         self.samples(lod).div_ceil(TILE)
     }
 
     /// The whole terrain at `lod`, as a rectangle of samples.
-    pub fn whole(&self, lod: u8) -> Rect {
+    pub fn whole(&self, lod: Lod) -> Rect {
         let n = self.samples(lod);
         Rect::new(0, 0, n, n)
     }
@@ -134,16 +153,16 @@ impl Rect {
     /// with what interpolating between them needs: one more sample past the
     /// last when `to` is coarser, so that every position lies between two
     /// samples.
-    pub fn at_lod(&self, from: u8, to: u8) -> Rect {
+    pub fn at_lod(&self, from: Lod, to: Lod) -> Rect {
         if from == to {
             return *self;
         }
         if to < from {
             // Finer: each sample becomes 2^(from - to) of them.
-            let k = from - to;
+            let k = (from - to) as u32;
             return Rect::new(self.x << k, self.z << k, self.w << k, self.h << k);
         }
-        let k = to - from;
+        let k = (to - from) as u32;
         let d = 1i64 << k;
         let lo = |v: i32| (v as i64).div_euclid(d) as i32;
         let hi = |v: i32| (v as i64 + d - 1).div_euclid(d) as i32;
@@ -156,13 +175,13 @@ impl Rect {
 /// A tile of samples of one level of detail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TileKey {
-    pub lod: u8,
+    pub lod: Lod,
     pub x: i32,
     pub z: i32,
 }
 
 impl TileKey {
-    pub const fn new(lod: u8, x: i32, z: i32) -> Self {
+    pub const fn new(lod: Lod, x: i32, z: i32) -> Self {
         Self { lod, x, z }
     }
 
@@ -182,6 +201,12 @@ mod tests {
         assert_eq!(s.samples(6), 256);
         assert_eq!(s.tiles(0), 64);
         assert_eq!(s.lod_for(4096), 2);
+        assert_eq!(s.lod_for(32768), 0, "never finer than a block");
+        assert_eq!(Space::new(1024).lod_for_fine(16384), -4);
+        assert_eq!(Space::new(1024).samples(-4), 16384);
+        assert_eq!(Space::spacing(-3), 0.125);
+        assert_eq!(Space::new(1024).lod_for_fine(1 << 20), MIN_LOD);
+        assert_eq!(Rect::new(1, 2, 3, 4).at_lod(-1, -3), Rect::new(4, 8, 12, 16));
         let odd = Space::new(1000);
         assert_eq!(odd.samples(3), 125);
         assert_eq!(odd.tiles(0), 4);

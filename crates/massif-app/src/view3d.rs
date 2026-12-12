@@ -127,7 +127,43 @@ pub fn set_smooth(settings: &massif_core::shapes::SmoothSettings) -> bool {
 }
 
 fn smooth_settings() -> std::sync::Arc<massif_core::shapes::SmoothSettings> {
+    #[cfg(test)]
+    if let Some(s) = SMOOTH_HERE.with(|s| s.borrow().clone()) {
+        return s;
+    }
     SMOOTH.read().ok().and_then(|s| s.clone()).unwrap_or_default()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's own smoothing, on its thread, whatever the views of the
+    /// tests running beside it set.
+    static SMOOTH_HERE: std::cell::RefCell<Option<std::sync::Arc<massif_core::shapes::SmoothSettings>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Cover steep terrain (see [`massif_core::world::WorldMeta::cover_steep`]):
+/// the walls of a column the colour of its terrain down to the lowest
+/// column around, as the export lays its blocks, rather than soil over
+/// rock.
+static COVER_STEEP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Build the tiles with Cover steep terrain on or off; whether it changed.
+pub fn set_cover_steep(on: bool) -> bool {
+    COVER_STEEP.swap(on, std::sync::atomic::Ordering::Relaxed) != on
+}
+
+fn cover_steep() -> bool {
+    #[cfg(test)]
+    if let Some(on) = COVER_HERE.with(|c| c.get()) {
+        return on;
+    }
+    COVER_STEEP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's own Cover steep terrain, on its thread.
+    static COVER_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 /// One face, drawn as an instanced quad. Positions are in blocks from the
@@ -284,6 +320,9 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
         // A grown tree's roots and root ground, under its foot, go into the
         // ground only, as in the export: none where a slope falls away.
         let foot = if def.source == massif_core::treegen::SOURCE { def.anchor[1] as i32 } else { 0 };
+        // Its fallen leaves and petals, which the view would draw as whole
+        // blocks, are left to the game.
+        let fallen: Vec<bool> = if foot > 0 { def.palette.iter().map(|s| s.starts_with("minecraft:leaf_litter") || s.starts_with("minecraft:pink_petals")).collect() } else { Vec::new() };
         for bz in 0..bl {
             for bx in 0..bw {
                 let (x, y, z) = p.world(def, bx, 0, bz);
@@ -295,7 +334,7 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
                 let column = &mut blocks[j as usize * w + i as usize];
                 for by in 0..bh {
                     let k = def.at(bx as usize, by as usize, bz as usize);
-                    if k != 0 && (by >= foot || top.is_some_and(|t| y + by < t)) {
+                    if k != 0 && (by >= foot || top.is_some_and(|t| y + by < t)) && !fallen.get(k as usize).copied().unwrap_or(false) {
                         column.push((y + by, def.color(k), material(base + k as u32)));
                     }
                 }
@@ -418,11 +457,31 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
                 grid.water[cell] = grid.water[cell].max(c.water as i32);
             }
         }
-        let (color, mat) = (cover.map_or(reg.block(block).color, |d| d.color), material(block.0 as u32));
+        // The piece in its block's colour, its cover's plants over it where
+        // they grow, as the top of a whole block shows them; a cover hidden
+        // in the Layers panel leaves the block's colour.
+        let bare = reg.block(block).color;
+        let wet = c.water != massif_core::NO_FLUID && c.water as i32 >= c.y1;
+        let grows = |d: &&massif_core::registry::CoverDef| !d.hidden && d.underwater == wet && (!d.soil_only || massif_core::registry::is_soil(&reg.block(block).state));
+        let color = match cover.filter(grows).and_then(|d| d.growth(x, z, seed as u64).map(|g| (d, g))) {
+            Some((d, g)) => {
+                let plant = d.plants.get(g.plant).and_then(|p| massif_core::registry::plant_color(&p.0)).unwrap_or(d.color);
+                std::array::from_fn(|k| (bare[k] as f32 + (plant[k] as f32 - bare[k] as f32) * 0.75) as u8)
+            }
+            None => bare,
+        };
+        let mat = material(block.0 as u32);
         out.push((i, j, piece.y, piece.kind.eighths(), color, mat));
     }
     out
 }
+
+/// How much nearer the water's faces are drawn than they lie, in steps of
+/// the depth's precision (reversed depth: more is nearer); see
+/// `Renderer3d::new`. 4,096 steps are 0.05 % of the distance, under half a
+/// pixel: 128 left the layers flickering through a wide lake's water a
+/// hundred blocks off.
+const WATER_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState { constant: 4096, slope_scale: 0.0, clamp: 0.0 };
 
 /// Merged solid spans, surface water and top sample of every column of a
 /// rectangle.
@@ -1009,6 +1068,10 @@ pub fn build_tile(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: Ti
 /// each `every` × `every` square of the tile, without faces: what a coarse
 /// cell of the grid keeps of it (see [`build_coarse`]).
 fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: TilePos, style: Style, every: Option<usize>) -> TileBuild {
+    // The streams painted near it drawn as the export makes them: their bed
+    // cut, their water, on a copy of the tiles around.
+    let baked = crate::streams_ui::excerpt(dim, tile, &reg.streams);
+    let dim = baked.as_ref().unwrap_or(dim);
     let n = TILE_SIZE as usize;
     let wanted = |i: usize, j: usize| every.is_none_or(|e| i % e == e / 2 && j % e == e / 2);
     let (cx, cz) = (tile.x * TILE_SIZE, tile.z * TILE_SIZE);
@@ -1226,9 +1289,14 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
     let mut gaps = Vec::new();
     let mut pieces: Vec<Piece> = Vec::new();
     // The pieces of wall the column `(x, z)` shows toward `(nx, nz)`.
+    // Cover steep terrain: the land's top of a column, its terrain going
+    // on down to the lowest of the four around it.
+    let steep = cover_steep() && matches!(colors.mode, MapMode::Terrain | MapMode::TrueColour);
+    let land_top = |x: i32, z: i32| grid.spans(x, z).iter().rev().find(|s| s.color.is_none()).map_or(i32::MAX, |s| s.y1);
     let mut wall = |x: i32, z: i32, nx: i32, nz: i32, pieces: &mut Vec<Piece>| {
         pieces.clear();
         let (i, j) = ((x - cx) as usize, (z - cz) as usize);
+        let land = if steep { grid.spans(x, z).iter().rposition(|s| s.color.is_none()) } else { None };
         // The map's sides where the view colours its columns: a neutral
         // grey, not each edge column's colour down to the bottom.
         let edge = colors.whole_walls() && grid.spans(nx, nz).is_empty();
@@ -1243,7 +1311,11 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
                 continue;
             }
             let skin = tops[j * n + i][k];
-            let soil_floor = if colors.whole_walls() { s.y0 } else { (s.y1 - 3).max(s.y0) };
+            let mut soil_floor = if colors.whole_walls() { s.y0 } else { (s.y1 - 3).max(s.y0) };
+            if Some(k) == land {
+                let floor = land_top(x - 1, z).min(land_top(x + 1, z)).min(land_top(x, z - 1)).min(land_top(x, z + 1));
+                soil_floor = soil_floor.min(floor).max(s.y0);
+            }
             let top_floor = (s.y1 - 1).max(soil_floor);
             for &(a, b) in &gaps {
                 let soil = rgba(skin.soil, 255);
@@ -2509,7 +2581,7 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
     var out: TraceFrag;
     if (t1 <= t0 || terrain.origin.w <= terrain.origin.z) {
         out.color = vec4<f32>(background(view_d), 1.0);
-        out.depth = 1.0;
+        out.depth = 0.0;
         return out;
     }
     var axis = 2;
@@ -2566,7 +2638,7 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
         let out_at = come_out(o, d, t0, t1);
         if (out_at.x < 0.0) {
             out.color = vec4<f32>(background(view_d) * 0.25, 1.0);
-            out.depth = 1.0;
+            out.depth = 0.0;
             return out;
         }
         start = out_at.x;
@@ -2575,20 +2647,14 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
     let hit = trace(o, d, start, t1, axis, g.cam_k.z / stride);
     if (!hit.found) {
         out.color = vec4<f32>(background(view_d), 1.0);
-        out.depth = 1.0;
+        out.depth = 0.0;
         return out;
     }
     let p = o + d * hit.t;
-    // The map's sides (a wall with nothing beyond it): left out in the
-    // studio (g.cam_s.w 2), the sky behind; a neutral grey where the view
-    // colours the columns (1), not each edge column's colour down to the
-    // bottom of the world in stripes.
+    // The map's sides (a wall with nothing beyond it): a neutral grey where
+    // the view colours the columns (g.cam_s.w 1), not each edge column's
+    // colour down to the bottom of the world in stripes.
     let off_map = hit.normal.y < 0.5 && column(vec2<i32>(floor(p.xz + vec2<f32>(hit.normal.x, hit.normal.z) * 0.5))) == 0u;
-    if (off_map && g.cam_s.w > 1.5) {
-        out.color = vec4<f32>(background(view_d), 1.0);
-        out.depth = 1.0;
-        return out;
-    }
     if (off_map && g.cam_s.w > 0.5) {
         let world = vec3<f32>(p.x * stride + terrain.origin.x, p.y, p.z * stride + terrain.origin.y);
         haze_xz = world.xz;
@@ -2791,7 +2857,7 @@ fn contact_shadow(p: vec3<f32>, dist: f32, jitter: f32) -> f32 {
         }
         let qi = vec2<i32>(sc.xy);
         let z = depth_at(qi);
-        if (z >= 1.0) {
+        if (z <= 0.0) {
             continue;
         }
         let behind = ahead(q) - ahead(world_at(qi, z));
@@ -2824,7 +2890,7 @@ fn occlusion(p: vec3<f32>, n: vec3<f32>, dist: f32, jitter: f32) -> f32 {
         }
         let qi = vec2<i32>(sc.xy);
         let z = depth_at(qi);
-        if (z >= 1.0) {
+        if (z <= 0.0) {
             continue;
         }
         let behind = ahead(q) - ahead(world_at(qi, z));
@@ -2847,7 +2913,7 @@ fn fs_post(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let frame = textureLoad(scene, ip, 0);
     let c = frame.rgb;
     let z = depth_at(ip);
-    if (z >= 1.0) {
+    if (z <= 0.0) {
         return vec4<f32>(grade(c), 1.0);
     }
     let pc = world_at(ip, z);
@@ -3305,13 +3371,21 @@ impl Renderer3d {
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &attributes,
         })];
-        let depth = |write: bool, compare: wgpu::CompareFunction| {
+        // The water's faces are drawn a hair nearer than they lie: the top
+        // of water over layered ground under its waterline lies right on
+        // the layers' (both 14/16 of a block up), and their sides on the
+        // pieces' sides, which flickered as the view moved, whichever won
+        // the depth test (Jack's waterlogged shores). The bias is in steps
+        // of the depth's own precision (2^-23 of it), so it stays under
+        // half a pixel at every distance; the water wins, as the game draws
+        // it over the waterlogged layers.
+        let depth = |write: bool, compare: wgpu::CompareFunction, bias: wgpu::DepthBiasState| {
             Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: Some(write),
                 depth_compare: Some(compare),
                 stencil: Default::default(),
-                bias: Default::default(),
+                bias,
             })
         };
         let target = |blend: wgpu::BlendState| {
@@ -3341,7 +3415,7 @@ impl Renderer3d {
                     cull_mode: cull,
                     ..Default::default()
                 },
-                depth_stencil: depth(depth_write, compare),
+                depth_stencil: depth(depth_write, compare, if label == "massif 3d water" { WATER_BIAS } else { Default::default() }),
                 multisample,
                 fragment: Some(wgpu::FragmentState {
                     module: mesh_shader,
@@ -3353,15 +3427,15 @@ impl Renderer3d {
                 cache: None,
             })
         };
-        let opaque_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d opaque", wgpu::BlendState::REPLACE, true, wgpu::CompareFunction::Less, Some(wgpu::Face::Back), m));
-        let water_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Less, None, m));
+        let opaque_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d opaque", wgpu::BlendState::REPLACE, true, wgpu::CompareFunction::Greater, Some(wgpu::Face::Back), m));
+        let water_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Greater, None, m));
         // Under the Shaders the water takes the alpha of the frame away, which
         // the opaque draw left at 1: their pass tells it by that.
         let marked = wgpu::BlendState {
             color: wgpu::BlendState::ALPHA_BLENDING.color,
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
         };
-        let water_marked_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water, marked", marked, false, wgpu::CompareFunction::Less, None, m));
+        let water_marked_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water, marked", marked, false, wgpu::CompareFunction::Greater, None, m));
         let xray_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d x-ray", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Always, None, m));
         let trace = |trace_shader: &wgpu::ShaderModule, compare: wgpu::CompareFunction| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("massif 3d tracer"),
@@ -3394,8 +3468,8 @@ impl Renderer3d {
         });
         let trace_pipeline = trace_shaders.each_ref().map(|m| trace(m, wgpu::CompareFunction::Always));
         let trace_fine_pipeline = fine_shaders.as_ref().map(|f| f.each_ref().map(|m| trace(m, wgpu::CompareFunction::Always)));
-        let trace_near_pipeline = trace_shaders.each_ref().map(|m| trace(m, wgpu::CompareFunction::Less));
-        let trace_fine_near_pipeline = fine_shaders.as_ref().map(|f| f.each_ref().map(|m| trace(m, wgpu::CompareFunction::Less)));
+        let trace_near_pipeline = trace_shaders.each_ref().map(|m| trace(m, wgpu::CompareFunction::Greater));
+        let trace_fine_near_pipeline = fine_shaders.as_ref().map(|f| f.each_ref().map(|m| trace(m, wgpu::CompareFunction::Greater)));
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("massif 3d shaders"),
             entries: &[
@@ -4397,7 +4471,7 @@ impl Renderer3d {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &target.depth,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
+                        load: wgpu::LoadOp::Clear(0.0),
                         store: if post { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard },
                     }),
                     stencil_ops: None,
@@ -4743,15 +4817,20 @@ impl Camera {
     }
 }
 
-/// Right-handed perspective projection with a 0..1 depth range (wgpu).
+/// Right-handed perspective projection with a reversed 0..1 depth range
+/// (wgpu): 1 at `near`, 0 at `far`. With a float depth buffer, reversed,
+/// depth keeps its precision far off: a whole map seen from 30,000 blocks
+/// away still tells water from the ground a tenth of a block under it,
+/// where the usual range ran out at about ten blocks and the shores
+/// flickered between the two.
 fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
     let f = 1.0 / (fov_y * 0.5).tan();
-    let r = far / (near - far);
+    let r = near / (far - near);
     Mat4::from_cols(
         Vec4::new(f / aspect, 0.0, 0.0, 0.0),
         Vec4::new(0.0, f, 0.0, 0.0),
         Vec4::new(0.0, 0.0, r, -1.0),
-        Vec4::new(0.0, 0.0, r * near, 0.0),
+        Vec4::new(0.0, 0.0, far * r, 0.0),
     )
 }
 
@@ -4797,13 +4876,14 @@ fn map_rect(doc: &Document) -> Option<(f64, f64, f64, f64)> {
     Some((lo.x as f64 * t, lo.z as f64 * t, (hi.x + 1) as f64 * t, (hi.z + 1) as f64 * t))
 }
 
-/// Where the wheel takes the view: the land the ray `o + t d` meets, or the
-/// surface of the water over it (the rays go through water to its bed, and
-/// the view would have gone under the sea).
-fn zoom_point(dim: &Dimension, o: [f64; 3], d: [f64; 3], max: f64) -> Option<[f64; 3]> {
+/// Where the wheel takes the view: the land the ray `o + t d` meets, or,
+/// the `water` shown, the surface of the water over it (the rays go through
+/// water to its bed, and the view would have gone under the sea).
+fn zoom_point(dim: &Dimension, o: [f64; 3], d: [f64; 3], max: f64, water: bool) -> Option<[f64; 3]> {
     let hit = massif_core::voxel::raycast(dim, o, d, max)?;
     let (x, _, z) = hit.block;
-    if let Some(level) = massif_core::ops::water_at(dim, x, z)
+    if water
+        && let Some(level) = massif_core::ops::water_at(dim, x, z)
         && d[1] < 0.0
         && (level as f64) > hit.point[1]
     {
@@ -7122,7 +7202,9 @@ impl View3d {
             objects: self.objects_on(),
             density: self.density,
         };
-        let smooth_changed = set_smooth(&doc.world.meta.smooth);
+        // The far land's columns, read as the 2D map reads them: the water
+        // over the layers under its waterline on a smoothed map.
+        let smooth_changed = crate::map_render::set_layered_water(doc.world.meta.smooth.on) | set_smooth(&doc.world.meta.smooth) | set_cover_steep(doc.world.meta.cover_steep);
         if self.style != Some(style) || smooth_changed {
             self.style = Some(style);
             self.invalidate_all();
@@ -7275,7 +7357,7 @@ impl View3d {
                     && let Some(p) = response.hover_pos()
                 {
                     let (o, d) = self.ray(rect, p);
-                    if let Some(point) = zoom_point(doc.dimension(), o, d, (self.camera.distance as f64 + extent as f64) * 1.5) {
+                    if let Some(point) = zoom_point(doc.dimension(), o, d, (self.camera.distance as f64 + extent as f64) * 1.5, self.water) {
                         let k = 1.0 - factor as f64;
                         for (t, p) in self.camera.target.iter_mut().zip(point) {
                             *t += (p - *t) * k;
@@ -7604,9 +7686,12 @@ impl View3d {
         if (!graphics.fog || self.studio) && !under_water {
             globals.mist[3] = 0.0;
         }
-        // The map's sides: left out in the studio, a neutral grey where the
-        // view colours the columns.
-        globals.cam_s[3] = if self.studio { 2.0 } else if matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome) { 1.0 } else { 0.0 };
+        // The map's sides: a neutral grey where the view colours the
+        // columns. The studio draws them too: left out, the land was a
+        // hollow skin seen from beside or below it, with the walls of the
+        // columns the mesher draws (over caves, under overhangs) hanging
+        // from it as lone pillars.
+        globals.cam_s[3] = if matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome) { 1.0 } else { 0.0 };
         // Loading around the view: past the view distance the land fades a
         // little into the haze, over the coarser rings of detail beyond (see
         // `crate::lod`), seen through it out to the map's edge; not under
@@ -7702,7 +7787,9 @@ impl View3d {
                 })
                 .collect();
             let wk = doc.world.registry.well_known;
-            let whole = matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome);
+            // Cover steep terrain: what shows of a wall is above the
+            // column beside it, so the terrain's colour down all of it.
+            let whole = matches!(self.mode, MapMode::Height | MapMode::Slope | MapMode::Biome) || (cover_steep() && matches!(self.mode, MapMode::Terrain | MapMode::TrueColour));
             let substrate = if self.mode == MapMode::Relief {
                 Substrate {
                     stone: [176, 176, 180],
@@ -8056,6 +8143,25 @@ fn density_legend(painter: &egui::Painter, at: egui::Pos2) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Depth stays precise far off (Jack's shores, a whole map seen from
+    /// high up, flickered between the water and the shallow ground under
+    /// it): at 30,000 blocks, with the view's nearest near plane, a tenth of
+    /// a block apart still makes two depths in the float buffer; the near
+    /// plane is depth 1, the far one 0.
+    #[test]
+    fn depth_tells_water_from_ground_far_off() {
+        let (near, far) = (8.0f32, 80_000.0f32);
+        let proj = perspective(0.8, 1.6, near, far);
+        let depth = |d: f32| {
+            let c = proj * Vec4::new(0.0, 0.0, -d, 1.0);
+            c.z / c.w
+        };
+        assert!((depth(near) - 1.0).abs() < 1e-6 && depth(far).abs() < 1e-6, "{} {}", depth(near), depth(far));
+        for d in [3_000.0f32, 9_000.0, 30_000.0] {
+            assert!(depth(d) > depth(d + 0.1), "{d}: {} vs {}", depth(d), depth(d + 0.1));
+        }
+    }
     use massif_core::generate::{GenParams, Landform, generate};
     use massif_core::history::History;
     use massif_core::level::LevelKind;
@@ -8511,6 +8617,86 @@ mod tests {
         assert!(pieces.iter().any(|p| (p.0, p.1) == (10, 10)), "the ground under a crown is smooth");
         assert!(!pieces.iter().any(|p| (p.0, p.1) == (20, 20)), "the ground under a trunk stays whole");
         assert!(pieces.iter().any(|p| (p.0, p.1) == (30, 30)), "a trunk reaching down stands on the layers");
+    }
+
+    /// Jack (1.5.0): ground covers hidden in the Layers panel still showed
+    /// in 3D on smoothed ground, the pieces (layers, slabs) always in the
+    /// cover's colour. A shown cover tints the pieces where it grows, as
+    /// the tops of whole blocks; hidden, the pieces are their blocks'.
+    #[test]
+    fn hidden_covers_leave_the_pieces_their_blocks() {
+        let mut w = stepped_world();
+        // A cover of layer blocks, as WorldPainter's custom ground covers.
+        let mut def = massif_core::registry::CoverDef::new("Low Grasses", [200, 230, 40], &[("conquest:grass_layers[layers=2]", 1)], 1.0);
+        def.soil_only = false;
+        let low = w.registry.add_cover(def);
+        let tile = TilePos::new(-1, -1);
+        let t = w.dims[0].ground_mut().tile_mut(tile).unwrap();
+        for i in 0..massif_core::TILE_AREA {
+            t.cover.set(i, low);
+        }
+        let (ox, oz) = tile.origin();
+        let pieces = |w: &World| {
+            let mut grid = compose_area(&w.dims[0], ox - 1, oz - 1, 130, 130, MapMode::Terrain, false, massif_core::compose::Caves::Openings, None);
+            smooth_pieces(&w.dims[0], &w.registry, w.meta.seed, &massif_core::shapes::SmoothSettings::default(), tile, &mut grid)
+        };
+        let shown = pieces(&w);
+        assert!(shown.len() > 20, "the steps' slabs: {}", shown.len());
+        let green = |c: [u8; 3]| c[1] as i32 > c[2] as i32 + 60;
+        assert!(shown.iter().all(|p| green(p.4)), "the cover over every piece: {:?}", shown.first().map(|p| p.4));
+        w.registry.covers[low as usize - 1].hidden = true;
+        let hidden = pieces(&w);
+        assert_eq!(hidden.iter().map(|p| (p.0, p.1, p.2, p.3)).collect::<Vec<_>>(), shown.iter().map(|p| (p.0, p.1, p.2, p.3)).collect::<Vec<_>>(), "the same pieces");
+        let stone = w.registry.block(w.registry.well_known.stone).color;
+        assert!(hidden.iter().all(|p| p.4 == stone), "hidden, the stone's own colour: {:?}", hidden.first().map(|p| p.4));
+    }
+
+    /// Jack's two requests, rendered to MASSIF_SNAPSHOT_DIR: a cover of
+    /// layers over smoothed steps shown and hidden, and a pond with its
+    /// water shown and hidden (needs a GPU).
+    #[test]
+    fn hidden_covers_and_water_in_3d_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some((device, queue)) = gpu() else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let mut w = stepped_world();
+        // A cover of layer blocks, as WorldPainter's custom ground covers.
+        let mut def = massif_core::registry::CoverDef::new("Low Grasses", [200, 230, 40], &[("conquest:grass_layers[layers=2]", 1)], 1.0);
+        def.soil_only = false;
+        let low = w.registry.add_cover(def);
+        for pos in w.dims[0].ground().positions().collect::<Vec<_>>() {
+            let (ox, oz) = pos.origin();
+            let t = w.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..massif_core::TILE_AREA {
+                let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+                // The cover over the steps' south half; a pond west of them.
+                if z < -12 && x > -26 {
+                    t.cover.set(i, low);
+                }
+                if (-60..-32).contains(&x) && (-40..-12).contains(&z) {
+                    t.top.set(i, 60.0);
+                    t.fluid.set(i, 64);
+                }
+            }
+        }
+        let mut renderer = Renderer3d::new(&device, &queue);
+        renderer.ensure_target([900, 600]);
+        let camera = Camera { target: [-20.0, 66.0, -20.0], yaw: 0.9, pitch: 0.55, distance: 70.0 };
+        let mut shot = |w: &World, style: Style, name: &str| {
+            let tiles = load(&mut renderer, w, style);
+            let globals = camera.globals((-20, -20), 1.5, 256.0, Sky::flat([200, 210, 225]), 600);
+            renderer.render(&globals, (-20, -20), &tiles, w.dims[0].min_y, substrate(w), [8192, 8192]);
+            let (width, height, rgba) = renderer.read_image().unwrap();
+            image::save_buffer(dir.join(name), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+        };
+        shot(&w, STYLE, "3d-cover-shown.png");
+        shot(&w, Style { water: false, ..STYLE }, "3d-water-hidden.png");
+        w.registry.covers[low as usize - 1].hidden = true;
+        shot(&w, STYLE, "3d-cover-hidden.png");
     }
 
     /// Columns of plain ground go to the tracer at their exact height; the
@@ -9452,7 +9638,155 @@ mod gradient_shots {
     use massif_core::{Brush, BrushShape, Profile, World};
 
     /// The world drawn as the game's look draws it, from `camera`.
+    /// Jack (1.5.0): water over layered ground under its waterline
+    /// flickered against it as the view moved. Its top lies 14/16 of a
+    /// block up, right on layers of seven eighths, and the depth test drew
+    /// the one or the other pixel by pixel. A flooded plain of snow layers
+    /// seen at a low angle, near and far: with the water, no pixel of it
+    /// is left as the bare layers draw it.
+    #[test]
+    fn water_over_layers_does_not_flicker() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut w = World::new(massif_core::world::WorldMeta::default());
+        let snow = w.registry.terrain_by_name("Snow").unwrap();
+        for z in -2..2 {
+            for x in -2..2 {
+                w.dims[0].ground_mut().insert(TilePos::new(x, z), massif_core::tile::Tile::ground(64.875, snow.0, massif_core::NO_FLUID));
+            }
+        }
+        edit(&mut w, |e| {
+            ops::flood_fill(e, 0, 0, ops::Flood::Fill(65), usize::MAX).unwrap();
+        });
+        assert_eq!(ops::water_at(&w.dims[0], 0, 0), Some(65));
+        let settings = massif_core::shapes::SmoothSettings { on: true, terrains: [("Snow".to_owned(), massif_core::shapes::ShapeSet::of(&[massif_core::shapes::Shape::Layers]))].into() };
+        SMOOTH_HERE.with(|s| *s.borrow_mut() = Some(std::sync::Arc::new(settings.clone())));
+        let mut grid = compose_area(&w.dims[0], -1, -1, 130, 130, MapMode::Terrain, true, massif_core::compose::Caves::Openings, None);
+        let pieces = smooth_pieces(&w.dims[0], &w.registry, w.meta.seed, &settings, TilePos::new(0, 0), &mut grid);
+        assert!(pieces.iter().filter(|p| p.2 == 64 && p.3 == 7).count() > 10_000, "layers of seven eighths in block 64");
+        let size = [640u32, 400];
+        let shoot = |water: bool, camera: Camera| -> image::RgbaImage {
+            let mut renderer = Renderer3d::new(&device, &queue);
+            let style = Style { mode: MapMode::Terrain, water, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+            let dim = &w.dims[0];
+            let shape = GridShape::of(dim, PAGE_BUDGET).unwrap();
+            renderer.set_grid(shape.stride, shape.page0, shape.pages, &shape.present).unwrap();
+            let mut pairs = Pairs::default();
+            let tiles: Vec<TilePos> = dim.ground().positions().collect();
+            for &t in &tiles {
+                let b = build_tile(dim, &w.registry, w.meta.sea_level as f32, w.meta.seed, t, style);
+                renderer.upload_columns(t, &pairs.pack(&b));
+                renderer.upload(t, &b.faces);
+            }
+            renderer.flush();
+            renderer.set_palette(pairs.list());
+            renderer.ensure_target(size);
+            let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false, bedrock: [60; 3], bedrock_mat: 0 };
+            let origin = (camera.target[0].floor() as i32, camera.target[2].floor() as i32);
+            let globals = camera.globals(origin, size[0] as f32 / size[1] as f32, 512.0, Sky::flat([120, 160, 220]), size[1]);
+            renderer.render(&globals, origin, &tiles, dim.min_y, substrate, size);
+            renderer.wait();
+            let (iw, ih, rgba) = renderer.read_image().expect("the image");
+            image::RgbaImage::from_raw(iw, ih, rgba).unwrap()
+        };
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from);
+        for (name, camera) in [("near", Camera { target: [0.5, 65.0, 0.5], yaw: 0.4, pitch: 0.18, distance: 40.0 }), ("far", Camera { target: [0.5, 65.0, 0.5], yaw: 1.1, pitch: 0.12, distance: 160.0 })] {
+            let (bare, wet) = (shoot(false, camera), shoot(true, camera));
+            if let Some(dir) = &dir {
+                wet.save(dir.join(format!("3d-water-over-layers-{name}.png"))).unwrap();
+            }
+            // The lower half of the frame, all ground out to far off: the
+            // water tints every pixel of it.
+            let (mut ground, mut bare_left) = (0usize, 0usize);
+            for y in size[1] / 2..size[1] {
+                for x in 0..size[0] {
+                    let (a, b) = (bare.get_pixel(x, y).0, wet.get_pixel(x, y).0);
+                    ground += 1;
+                    if (0..3).all(|k| (a[k] as i32 - b[k] as i32).abs() <= 2) {
+                        bare_left += 1;
+                    }
+                }
+            }
+            assert!(bare_left * 1000 < ground, "{name}: {bare_left} of {ground} pixels drawn without the water over them");
+        }
+        SMOOTH_HERE.with(|s| *s.borrow_mut() = None);
+    }
+
+    /// Cover steep terrain in the 3D view, as the export lays it: a grass
+    /// plateau's cliffs are dirt down to the plain around (Jack: his steep
+    /// slopes read as grey stone in place of the blocks he painted), and
+    /// soil over stone without it.
+    #[test]
+    fn cover_steep_terrain_shows_on_the_cliffs() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut w = World::new(massif_core::world::WorldMeta::default());
+        let grass = w.registry.terrain_by_name("Grass").unwrap();
+        for z in -2..2 {
+            for x in -2..2 {
+                w.dims[0].ground_mut().insert(TilePos::new(x, z), massif_core::tile::Tile::ground(64.0, grass.0, massif_core::NO_FLUID));
+            }
+        }
+        edit(&mut w, |e| {
+            let hard = |radius: f32| Brush { shape: BrushShape::Circle, radius, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+            ops::set_height(e, &hard(24.0), 0.0, 0.0, 100.0, Surface::Top);
+        });
+        let size = [640u32, 400];
+        let shoot = |cover: bool| -> image::RgbaImage {
+            COVER_HERE.with(|c| c.set(Some(cover)));
+            let mut renderer = Renderer3d::new(&device, &queue);
+            let style = Style { mode: MapMode::Terrain, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+            let dim = &w.dims[0];
+            let shape = GridShape::of(dim, PAGE_BUDGET).unwrap();
+            renderer.set_grid(shape.stride, shape.page0, shape.pages, &shape.present).unwrap();
+            let mut pairs = Pairs::default();
+            let tiles: Vec<TilePos> = dim.ground().positions().collect();
+            for &t in &tiles {
+                let b = build_tile(dim, &w.registry, w.meta.sea_level as f32, w.meta.seed, t, style);
+                renderer.upload_columns(t, &pairs.pack(&b));
+                renderer.upload(t, &b.faces);
+            }
+            renderer.flush();
+            renderer.set_palette(pairs.list());
+            renderer.ensure_target(size);
+            let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: cover, bedrock: [60; 3], bedrock_mat: 0 };
+            let camera = Camera { target: [0.5, 80.0, 0.5], yaw: 0.5, pitch: 0.12, distance: 110.0 };
+            let origin = (camera.target[0].floor() as i32, camera.target[2].floor() as i32);
+            let globals = camera.globals(origin, size[0] as f32 / size[1] as f32, 512.0, Sky::flat([120, 160, 220]), size[1]);
+            renderer.render(&globals, origin, &tiles, dim.min_y, substrate, size);
+            renderer.wait();
+            let (iw, ih, rgba) = renderer.read_image().expect("the image");
+            COVER_HERE.with(|c| c.set(None));
+            image::RgbaImage::from_raw(iw, ih, rgba).unwrap()
+        };
+        let (off, on) = (shoot(false), shoot(true));
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
+            off.save(dir.join("3d-cover-steep-off.png")).unwrap();
+            on.save(dir.join("3d-cover-steep-on.png")).unwrap();
+        }
+        // The stone of the cliffs: grey pixels (the sky is blue, the grass
+        // green, the dirt brown).
+        let grey = |img: &image::RgbaImage| img.pixels().filter(|p| (p.0[0] as i32 - p.0[1] as i32).abs() < 8 && (p.0[1] as i32 - p.0[2] as i32).abs() < 8).count();
+        let (stone_off, stone_on) = (grey(&off), grey(&on));
+        assert!(stone_off > 5_000, "the cliffs are stone without it: {stone_off} grey pixels");
+        assert!(stone_on * 20 < stone_off, "dirt down the cliffs with it: {stone_on} grey pixels left of {stone_off}");
+    }
+
     fn game_look(device: &wgpu::Device, queue: &wgpu::Queue, world: &World, cat: &massif_assets::Catalogue, camera: Camera, size: [u32; 2]) -> image::RgbImage {
+        look_with(device, queue, world, cat, camera, size, &|_| {})
+    }
+
+    /// [`game_look`] with the globals changed by `tweak` (the studio's
+    /// sides, say).
+    fn look_with(device: &wgpu::Device, queue: &wgpu::Queue, world: &World, cat: &massif_assets::Catalogue, camera: Camera, size: [u32; 2], tweak: &dyn Fn(&mut Globals)) -> image::RgbImage {
         let mut renderer = Renderer3d::new(device, queue);
         let style = Style { mode: MapMode::Terrain, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
         let dim = &world.dims[0];
@@ -9478,6 +9812,7 @@ mod gradient_shots {
         globals.look = [1.0, 1.0, CLOUDS_Y, materials as f32];
         globals.fog = [192.0, 1536.0, globals.fog[2], globals.fog[3]];
         globals.rock = [world.registry.well_known.stone.0 as f32, world.registry.well_known.deepslate.0 as f32, fluids[0] as f32, fluids[1] as f32];
+        tweak(&mut globals);
         renderer.render(&globals, origin, &tiles, dim.min_y, substrate, size);
         renderer.wait();
         let (w, h, rgba) = renderer.read_image().expect("the image");
@@ -9489,6 +9824,50 @@ mod gradient_shots {
         h.begin("shot", 0);
         f(&mut h.edit(world, 0));
         h.commit();
+    }
+
+    /// Mountains laid by slope with the Alpine gradient, in the game's look
+    /// (MASSIF_SNAPSHOT_DIR; needs Minecraft): grass on the gentle ground
+    /// below y 150, coarse dirt and gravel on the steeper, stone and
+    /// andesite on the cliffs.
+    #[test]
+    fn alpine_slope_gradient_in_3d_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some((cat, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut world = generate(&GenParams { tiles_x: 6, tiles_z: 6, landform: Landform::Mountains, seed: 77, ..GenParams::default() });
+        massif_assets::apply_colors(&mut world.registry, &cat);
+        // Ground near y 140 near the middle, under the grass's highest line,
+        // with steep ground around it, to look at.
+        let (mut best, mut at) = (f32::MAX, (0, 0, 0.0));
+        for z in (-240..240).step_by(8) {
+            for x in (-240..240).step_by(8) {
+                if let Some(h) = ops::height_at(&world.dims[0], 0, x, z, Surface::Top)
+                    && (h - 140.0).abs() < best
+                {
+                    (best, at) = ((h - 140.0).abs(), (x, z, h));
+                }
+            }
+        }
+        let size = [1400, 860];
+        let camera = Camera { target: [at.0 as f64, at.2 as f64, at.1 as f64], yaw: 0.6, pitch: 0.38, distance: 170.0 };
+        game_look(&device, &queue, &world, &cat, camera, size).save(dir.join("slope-gradient-3d-before.png")).unwrap();
+        let g = massif_core::gradient::built_in().into_iter().find(|g| g.name == "Alpine").unwrap();
+        let sampler = g.sampler(&world.registry, world.meta.seed).unwrap();
+        edit(&mut world, |e| {
+            ops::fill_gradient_by_slope(e, &sampler);
+        });
+        game_look(&device, &queue, &world, &cat, camera, size).save(dir.join("slope-gradient-3d-after.png")).unwrap();
     }
 
     /// Smooth terrain on hills, off and on, in the game's look, at 1× and
@@ -9565,6 +9944,184 @@ mod gradient_shots {
                 game_look(&device, &queue, &world, &vanilla, camera, [1200, 760]).save(dir.join(format!("{stem}-{k}.png"))).unwrap();
             }
         }
+    }
+
+    /// Each kind of the tree generator, three of a kind on a flat meadow,
+    /// seen close in the game's look and from above the canopy, to
+    /// MASSIF_SNAPSHOT_DIR with MASSIF_SEE_TREES=1: `trees-<kind>-<view>.png`.
+    /// Needs Minecraft.
+    #[test]
+    fn grown_trees_seen_close_in_3d() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from).filter(|_| std::env::var_os("MASSIF_SEE_TREES").is_some()) else {
+            return;
+        };
+        let Some((vanilla, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        for preset in massif_core::treegen::TreePreset::ALL {
+            let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, seed: 3, ..GenParams::default() });
+            let reg = &mut world.registry;
+            let first = reg.objects.len() as u32;
+            for k in 0..3 {
+                let mut p = preset.params();
+                p.seed = k + 1;
+                reg.objects.push(massif_core::treegen::grow(&p, preset.name()));
+            }
+            let defs: Vec<u32> = (first..first + 3).collect();
+            let layer = massif_core::objects::ObjectLayerDef::new(preset.name(), &defs, reg);
+            let layer = reg.add_object_layer(layer);
+            let reach = defs.iter().map(|&o| reg.objects[o as usize].reach()).max().unwrap_or(4) as i32;
+            let tall = defs.iter().map(|&o| reg.objects[o as usize].size[1]).max().unwrap_or(10) as f32;
+            let gap = reach * 2 + 2;
+            world.dims[0].forest = std::sync::Arc::new(massif_core::forest::Forest::new((0..3).map(|k| massif_core::forest::Tree { x: (k - 1) * gap, z: 0, object: first + k as u32, layer, turn: 0, mirror: false })));
+            massif_assets::apply_colors(&mut world.registry, &vanilla);
+            let h = ops::height_at(&world.dims[0], 0, 0, 0, Surface::Top).unwrap_or(70.0) as f64;
+            let name = preset.name().to_lowercase().replace(' ', "-");
+            let near = (gap as f32 * 1.9).max(tall * 1.5);
+            for (k, (yaw, pitch, distance, lift)) in [(0.6, 0.12, near, tall as f64 * 0.45), (0.6, 0.55, near * 1.25, 0.0)].into_iter().enumerate() {
+                let camera = Camera { target: [0.0, h + lift, 0.0], yaw, pitch, distance };
+                game_look(&device, &queue, &world, &vanilla, camera, [1200, 760]).save(dir.join(format!("trees-{name}-{k}.png"))).unwrap();
+            }
+        }
+    }
+
+    /// A real map's edge from beside and below it, in the 3D View's own
+    /// looks: as the game, and in the studio (MASSIF_SNAPSHOT_DIR,
+    /// MASSIF_COLUMNS_WORLD a .massif, and Minecraft).
+    #[test]
+    fn map_sides_render() {
+        let (Some(dir), Some(path)) = (std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from), std::env::var_os("MASSIF_COLUMNS_WORLD")) else {
+            return;
+        };
+        let Some((vanilla, cr)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let cat = cr.unwrap_or(vanilla);
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut world = massif_format::read(&std::fs::read(path).unwrap()).unwrap();
+        massif_assets::apply_colors(&mut world.registry, &cat);
+        let dim = &world.dims[0];
+        let (x0, z0) = dim.ground().positions().map(|p| p.origin()).min().unwrap();
+        let z1 = dim.ground().positions().map(|p| p.origin().1).max().unwrap() + 128;
+        let z = (z0 + z1) / 2;
+        let h = ops::height_at(dim, 0, x0 + 1, z, Surface::Top).unwrap_or(100.0) as f64;
+        eprintln!("map from ({x0}, {z0}), {} tiles, min_y {}, ground {h} at the west edge", dim.ground().positions().count(), dim.min_y);
+        for (k, (pitch, lift, distance)) in [(0.1f32, -20.0, 140.0f32), (-0.3, -40.0, 160.0)].into_iter().enumerate() {
+            let camera = Camera { target: [x0 as f64 + 30.0, h + lift, z as f64], yaw: -std::f32::consts::FRAC_PI_2 - 0.5, pitch, distance };
+            // The studio: a plain dark sky, no mist; its sides drawn as the
+            // game's (they were left out, a hollow skin).
+            let studio = |g: &mut Globals| {
+                g.sky = [0.07, 0.075, 0.09, g.sky[3]];
+                g.horizon = [0.07, 0.075, 0.09, g.horizon[3]];
+                g.mist[3] = 0.0;
+            };
+            look_with(&device, &queue, &world, &cat, camera, [1200, 700], &|_| {}).save(dir.join(format!("sides-game-{k}.png"))).unwrap();
+            look_with(&device, &queue, &world, &cat, camera, [1200, 700], &studio).save(dir.join(format!("sides-studio-{k}.png"))).unwrap();
+        }
+    }
+
+    /// A forested map's edge seen from beside it and from under it
+    /// (MASSIF_SNAPSHOT_DIR, MASSIF_SEE_EDGE and Minecraft): where the
+    /// trunks stand against the ground, and the map's cut side.
+    #[test]
+    fn forest_edge_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from).filter(|_| std::env::var_os("MASSIF_SEE_EDGE").is_some()) else {
+            return;
+        };
+        let Some((vanilla, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Hills, seed: 5, ..GenParams::default() });
+        let reg = &mut world.registry;
+        let first = reg.objects.len() as u32;
+        for (k, key) in ["oak", "cherry", "spruce"].iter().enumerate() {
+            let sp = massif_core::species::find(&[], key).unwrap();
+            reg.objects.push(sp.grow(&massif_core::species::Origin { species: sp.id.clone(), variant: 0, scale: 1.0, shrink: 1.0, seed: k as u64 + 1 }));
+        }
+        let layer = massif_core::objects::ObjectLayerDef::new("Edge wood", &[first, first + 1, first + 2], reg);
+        let layer = reg.add_object_layer(layer);
+        let (ox, oz) = world.dims[0].ground().positions().map(|p| p.origin()).min().unwrap();
+        let trees = (0..28).flat_map(|j| (0..28).map(move |i| (i, j))).map(|(i, j)| massif_core::forest::Tree { x: ox + 1 + i * 9, z: oz + 1 + j * 9, object: first + ((i + j) % 3) as u32, layer, turn: (i % 4) as u8, mirror: false });
+        world.dims[0].forest = std::sync::Arc::new(massif_core::forest::Forest::new(trees.collect::<Vec<_>>()));
+        massif_assets::apply_colors(&mut world.registry, &vanilla);
+        let (x, z) = (ox as f64, oz as f64 + 128.0);
+        let h = ops::height_at(&world.dims[0], 0, ox + 2, oz + 128, Surface::Top).unwrap_or(70.0) as f64;
+        // Yaw −90°: the eye west of the map, looking east at its west edge.
+        for (k, (pitch, lift, distance)) in [(0.15f32, 0.0, 60.0f32), (-0.35, -12.0, 40.0), (-0.05, -4.0, 25.0)].into_iter().enumerate() {
+            let camera = Camera { target: [x + 4.0, h + lift, z], yaw: -std::f32::consts::FRAC_PI_2, pitch, distance };
+            game_look(&device, &queue, &world, &vanilla, camera, [1200, 700]).save(dir.join(format!("edge-{k}.png"))).unwrap();
+        }
+    }
+
+    /// Every species a Forest can grow (MASSIF_SNAPSHOT_DIR,
+    /// MASSIF_TREE_GALLERY and Minecraft), one picture each on flat grass:
+    /// the generator's at Game and at Grand scale, the tree pack's as the
+    /// pack has them, written `gallery-<id>-<scale>.png`, with
+    /// `gallery.txt` listing them in order with their names.
+    #[test]
+    fn tree_gallery_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from).filter(|_| std::env::var_os("MASSIF_TREE_GALLERY").is_some()) else {
+            return;
+        };
+        let Some((vanilla, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut list = String::new();
+        for s in massif_core::species::builtin() {
+            let scales: &[&str] = if s.is_grown() { &["game", "grand"] } else { &["pack"] };
+            for &scale in scales {
+                let key = if scale == "pack" { s.id.clone() } else { format!("{}@{scale}", s.id) };
+                let sp = massif_core::species::find(&[], &key).unwrap();
+                let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, seed: 3, ..GenParams::default() });
+                let reg = &mut world.registry;
+                let first = reg.objects.len() as u32;
+                let def = sp.grow(&massif_core::species::Origin { species: sp.id.clone(), variant: 0, scale: 1.0, shrink: 1.0, seed: 7 });
+                let (tall, reach) = (def.size[1] as f32, def.reach() as f32);
+                reg.objects.push(def);
+                let layer = massif_core::objects::ObjectLayerDef::new(&sp.name, &[first], reg);
+                let layer = reg.add_object_layer(layer);
+                world.dims[0].forest = std::sync::Arc::new(massif_core::forest::Forest::new([massif_core::forest::Tree { x: 0, z: 0, object: first, layer, turn: 0, mirror: false }]));
+                massif_assets::apply_colors(&mut world.registry, &vanilla);
+                let h = ops::height_at(&world.dims[0], 0, 0, 0, Surface::Top).unwrap_or(70.0) as f64;
+                let distance = (tall * 1.35).max(reach * 3.2).max(14.0);
+                let camera = Camera { target: [0.5, h + tall as f64 * 0.45, 0.5], yaw: 0.6, pitch: 0.18, distance };
+                let file = format!("gallery-{}-{scale}.png", sp.id);
+                game_look(&device, &queue, &world, &vanilla, camera, [480, 480]).save(dir.join(&file)).unwrap();
+                list.push_str(&format!("{file}\t{} ({scale}, {} blocks high)\n", sp.name, tall as i32));
+            }
+        }
+        std::fs::write(dir.join("gallery.txt"), list).unwrap();
     }
 
     /// Smooth terrain over Conquest Reforged's ground, on a slope
@@ -9661,16 +10218,15 @@ mod gradient_shots {
             ops::set_height(e, &plateau, 0.0, 0.0, top, Surface::Top);
         });
         world.registry.streams = vec![massif_core::streams::StreamDef { name: "Brook".into(), cut: 0.6, max_depth: 1.5, bed: gravel, ..Default::default() }];
-        let defs = world.registry.streams.clone();
         let nib = Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Circle, Profile::Constant, 2.5) };
         let pond = Brush { strength: 1.0, ..Brush::symmetric(BrushShape::Circle, Profile::Constant, 7.0) };
         edit(&mut world, |e| {
             for k in 0..=200 {
                 let t = k as f32 / 200.0;
                 let (x, z) = (-70.0 + 140.0 * t, 10.0 * (t * 9.0).sin());
-                massif_core::streams::paint(e, &nib, x, z, 1, k, &defs);
+                massif_core::streams::paint(e, &nib, x, z, 1, k);
             }
-            massif_core::streams::paint(e, &pond, 18.0, -20.0, 1, 999, &defs);
+            massif_core::streams::paint(e, &pond, 18.0, -20.0, 1, 999);
         });
         let camera = Camera { target: [6.0, top as f64, -6.0], yaw: 0.6, pitch: 0.55, distance: 52.0 };
         let wide = Camera { target: [0.0, top as f64, 0.0], yaw: 0.9, pitch: 0.6, distance: 110.0 };

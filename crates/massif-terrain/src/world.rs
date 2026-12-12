@@ -211,6 +211,9 @@ pub fn absorb_classic(world: &mut World) -> Option<Absorbed> {
     Some(Absorbed { nodes, approximated, notes, beside })
 }
 
+/// A terrain's top stratum, and the block of its top under water.
+type GroundTop = (Option<massif_core::registry::Stratum>, Option<u16>);
+
 /// A world's map as the graph reads it: its ground, water and terrains,
 /// and the files beside it.
 pub struct MapEnv {
@@ -228,6 +231,16 @@ pub struct MapEnv {
     painted: HashMap<String, u32>,
     /// The graph area applied: its weights.
     area: Option<Arc<massif_core::areas::Weights>>,
+    /// The map's own species of trees.
+    species: Vec<massif_core::species::Species>,
+    /// Each terrain's top stratum and its block under water, and the
+    /// blocks' states by id: the blocks at the top of the ground.
+    tops: Arc<(Vec<GroundTop>, Vec<String>)>,
+    /// The world's seed, which mixes of blocks are drawn from.
+    seed: u64,
+    /// The blocks at the top of the ground of the tiles asked, by block id
+    /// (`u32::MAX`: none).
+    ground_tops: std::sync::Mutex<HashMap<TilePos, Option<Arc<Vec<u32>>>>>,
 }
 
 /// The number [`MapLayer::Painted`] gives cover `n`, and object layer `n`.
@@ -239,7 +252,14 @@ impl MapEnv {
     /// it), files read from beside the world, in `folder`. Copies the
     /// dimension: an app keeping one open passes a snapshot to [`MapEnv::of`].
     pub fn new(world: &World, dim: usize, revision: u64, folder: impl Into<PathBuf>) -> Self {
-        Self::of(world.dims[dim].clone(), &world.registry, revision, folder)
+        Self::of(world.dims[dim].clone(), &world.registry, revision, folder).seeded(world.meta.seed)
+    }
+
+    /// The same in a world of seed `seed` (the blocks of the terrains'
+    /// mixes each column has).
+    pub fn seeded(mut self, seed: i64) -> Self {
+        self.seed = seed as u64;
+        self
     }
 
     /// The map of `dim` (a snapshot: `Dimension::snapshot`), its terrains
@@ -277,7 +297,9 @@ impl MapEnv {
         for (k, o) in registry.object_layers.iter().enumerate().filter(|(_, o)| !o.removed) {
             painted.insert(o.name.to_ascii_lowercase(), PAINTED_OBJECTS | (k as u32 + 1));
         }
-        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder), painted, area: None }
+        let tops = registry.terrains.iter().map(|t| (t.strata.first().filter(|s| !s.blocks.is_empty()).cloned(), t.submerged_top.map(|b| b.0))).collect();
+        let states = registry.blocks.iter().map(|b| b.state.clone()).collect();
+        Self { dim: None, revision: 0, own, terrains, blocks, colors, files: DiskEnv::new(folder), painted, area: None, species: registry.species.clone(), tops: Arc::new((tops, states)), seed: 0, ground_tops: Default::default() }
     }
 
     /// The map as a graph area reads it: under the area, the ground it
@@ -301,14 +323,20 @@ impl Env for MapEnv {
         self.revision
     }
 
-    fn read_map(&self, layer: MapLayer, space: &Space, lod: u8, rect: Rect, out: &mut [f32]) -> bool {
+    fn species(&self, key: &str) -> Option<massif_core::species::Species> {
+        massif_core::species::find(&self.species, key)
+    }
+
+    fn read_map(&self, layer: MapLayer, space: &Space, lod: i8, rect: Rect, out: &mut [f32]) -> bool {
         let Some(dim) = &self.dim else { return false };
-        let step = Space::spacing(lod) as i64;
+        // A block a sample or coarser, every sample on a block; finer, each
+        // sample reads the block it lies in.
+        let step = Space::spacing(lod);
+        let at = |o: i32, i: i32| (o as i64 + (i as f64 * step).floor() as i64) as i32;
         let w = rect.w as usize;
         if layer == MapLayer::Area {
             for (k, o) in out.iter_mut().enumerate().take(rect.area()) {
-                let x = (space.x0 as i64 + (rect.x as i64 + (k % w) as i64) * step) as i32;
-                let z = (space.z0 as i64 + (rect.z as i64 + (k / w) as i64) * step) as i32;
+                let (x, z) = (at(space.x0, rect.x + (k % w) as i32), at(space.z0, rect.z + (k / w) as i32));
                 *o = self.area.as_ref().map_or(1.0, |a| a.get(x, z));
             }
             return true;
@@ -318,8 +346,7 @@ impl Env for MapEnv {
         let (mut spans, mut fluids): (Vec<Span>, Vec<(i32, i32)>) = (Vec::new(), Vec::new());
         let ground = space.sea_level;
         for (k, o) in out.iter_mut().enumerate().take(rect.area()) {
-            let x = (space.x0 as i64 + (rect.x as i64 + (k % w) as i64) * step) as i32;
-            let z = (space.z0 as i64 + (rect.z as i64 + (k / w) as i64) * step) as i32;
+            let (x, z) = (at(space.x0, rect.x + (k % w) as i32), at(space.z0, rect.z + (k / w) as i32));
             let pos = TilePos::new(x.div_euclid(TILE_SIZE), z.div_euclid(TILE_SIZE));
             let stack = stacks.entry(pos).or_insert_with(|| TileStack::new_with(dim, pos, |_, level| v1::reads_level(level, &self.own)));
             let cell = massif_core::coords::cell_index(x.rem_euclid(TILE_SIZE) as usize, z.rem_euclid(TILE_SIZE) as usize);
@@ -373,6 +400,41 @@ impl Env for MapEnv {
 
     fn painted_id(&self, name: &str) -> Option<u32> {
         self.painted.get(&name.trim().to_ascii_lowercase()).copied()
+    }
+
+    fn ground_block(&self, x: i32, z: i32) -> Option<String> {
+        let dim = self.dim.as_ref()?;
+        let pos = TilePos::new(x.div_euclid(TILE_SIZE), z.div_euclid(TILE_SIZE));
+        let (tops, states) = &*self.tops;
+        // Each tile's top blocks worked out once, the first time asked.
+        let tile = {
+            let mut cache = self.ground_tops.lock().unwrap_or_else(|e| e.into_inner());
+            cache
+                .entry(pos)
+                .or_insert_with(|| {
+                    let stack = TileStack::new_with(dim, pos, |_, level| v1::reads_level(level, &self.own))?;
+                    let (ox, oz) = pos.origin();
+                    let (mut spans, mut fluids) = (Vec::new(), Vec::new());
+                    let n = TILE_SIZE as usize;
+                    Some(Arc::new(
+                        (0..n * n)
+                            .map(|cell| {
+                                let (x, z) = (ox + (cell % n) as i32, oz + (cell / n) as i32);
+                                stack.spans(massif_core::coords::local_index(x, z), &mut spans);
+                                let Some(top) = spans.last().copied() else { return u32::MAX };
+                                stack.fluids(massif_core::coords::local_index(x, z), &spans, &mut fluids);
+                                let Some((stratum, wet)) = tops.get(top.terrain.index()) else { return u32::MAX };
+                                match wet.filter(|_| fluids.iter().any(|f| f.0 == top.y1)) {
+                                    Some(b) => b as u32,
+                                    None => stratum.as_ref().map_or(u32::MAX, |s| massif_core::compose::stratum_block(s, x, top.y1 - 1, z, self.seed).0 as u32),
+                                }
+                            })
+                            .collect::<Vec<u32>>(),
+                    ))
+                })
+                .clone()?
+        };
+        states.get(tile[massif_core::coords::local_index(x, z)] as usize).cloned()
     }
 }
 
@@ -453,7 +515,7 @@ pub fn terrain_source(c: &Compiled) -> Option<((usize, u8), bool)> {
 /// writer of 1.2 takes it: the extent its samples cover, and the height,
 /// water, terrains (one mask each, later ones over earlier ones), colours
 /// with their blocks, layers of rock and climate of the active Map Output.
-pub fn outputs(engine: &Engine, c: &Compiled, lod: u8, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
+pub fn outputs(engine: &Engine, c: &Compiled, lod: i8, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
     outputs_in(engine, c, lod, c.space.whole(lod), cancel)
 }
 
@@ -479,12 +541,12 @@ fn written_ground(h: &[f32], n: usize) -> Vec<f32> {
 /// at `lod`, its side `w`): what a map too large to hold whole is written
 /// with, window after window, each holding only its own samples (and the
 /// engine's cache, under its budget).
-pub fn outputs_in(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
+pub fn outputs_in(engine: &Engine, c: &Compiled, lod: i8, window: Rect, cancel: Cancel) -> Result<(Extent, Outputs), EvalError> {
     outputs_in_metered(engine, c, lod, window, cancel, None)
 }
 
 /// [`outputs_in`], saying how far it is on `meter`.
-pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: u8, window: Rect, cancel: Cancel, meter: Option<&Arc<crate::engine::Meter>>) -> Result<(Extent, Outputs), EvalError> {
+pub fn outputs_in_metered(engine: &Engine, c: &Compiled, lod: i8, window: Rect, cancel: Cancel, meter: Option<&Arc<crate::engine::Meter>>) -> Result<(Extent, Outputs), EvalError> {
     let whole = window;
     debug_assert_eq!(whole.w, whole.h, "a square window");
     let n = whole.w as usize;

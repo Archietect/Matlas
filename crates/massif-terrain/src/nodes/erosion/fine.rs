@@ -706,11 +706,11 @@ fn valleys(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Syn
 
 /// Micro erosion over a window finer than the simulations': it is local,
 /// so it runs on the window's own input, the whole run's result left.
-pub(super) fn micro_refine(ctx: &Ctx, inputs: &[Option<&Grid>], _: &[Grid], _: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+pub(super) fn micro_refine(ctx: &Ctx, inputs: &[Option<&Grid>], _: &[Grid], _: i8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     micro_cpu(ctx, inputs, cancel)
 }
 
 /// Rock slide over a window finer than the simulations', likewise.
-pub(super) fn rockslide_refine(ctx: &Ctx, inputs: &[Option<&Grid>], _: &[Grid], _: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+pub(super) fn rockslide_refine(ctx: &Ctx, inputs: &[Option<&Grid>], _: &[Grid], _: i8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     rockslide_cpu(ctx, inputs, cancel)
 }

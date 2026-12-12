@@ -836,9 +836,10 @@ fn frame_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str) {
 /// The node's inputs: what feeds each, or what an empty one stands for.
 fn inputs_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str, shape: &NodeShape) {
     let pal = Palette::of(ui);
-    let mut names: Vec<(String, String, PortKind, String, String)> = shape.inputs.iter().map(|i| (i.name.clone(), i.label.clone(), i.kind, i.default.clone(), i.help.clone())).collect();
+    // An optional input left empty says so; only a required one is red.
+    let mut names: Vec<(String, String, PortKind, String, String, bool)> = shape.inputs.iter().map(|i| (i.name.clone(), i.label.clone(), i.kind, i.default.clone(), i.help.clone(), i.optional)).collect();
     if let Some(spec) = shape.spec() {
-        names.extend(spec.params.iter().filter(|q| q.drivable && p.graph.nodes[id].inputs.contains_key(&format!("@{}", q.name))).map(|q| (format!("@{}", q.name), super::text::name(q.label).to_string(), PortKind::Mask, String::new(), q.help.to_owned())));
+        names.extend(spec.params.iter().filter(|q| q.drivable && p.graph.nodes[id].inputs.contains_key(&format!("@{}", q.name))).map(|q| (format!("@{}", q.name), super::text::name(q.label).to_string(), PortKind::Mask, String::new(), q.help.to_owned(), true)));
     }
     if names.is_empty() {
         return;
@@ -849,7 +850,7 @@ fn inputs_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str, shape: &NodeShape) {
     let mut cut = None;
     let read_only = p.read_only();
     widgets::well(ui, |ui| {
-        for (name, label, kind, default, help) in &names {
+        for (name, label, kind, default, help, optional) in &names {
             let top = ui.cursor().top();
             let src = p.graph.nodes[id].inputs.get(name).cloned();
             widgets::row(ui, label, |ui| {
@@ -862,8 +863,9 @@ fn inputs_ui(p: &mut TerrainPanel, ui: &mut Ui, id: &str, shape: &NodeShape) {
                         ui.label(egui::RichText::new(p.display_name(from.node)).size(12.0));
                     }
                     None => {
-                        let text = if default.is_empty() { t!("required").to_owned() } else { super::text::name_owned(default) };
-                        weak_text(ui, &text, if default.is_empty() { pal.danger } else { pal.weak });
+                        let required = default.is_empty() && !optional;
+                        let text = if required { t!("required").to_owned() } else if default.is_empty() { t!("optional").to_owned() } else { super::text::name_owned(default) };
+                        weak_text(ui, &text, if required { pal.danger } else { pal.weak });
                     }
                 }
                 let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
@@ -1142,6 +1144,33 @@ fn param_row(p: &mut TerrainPanel, ui: &mut Ui, id: &str, q: &'static ParamSpec,
                     set(p, id, q, &Value::Color(rgb.map(|b| b as f32 / 255.0)));
                 }
                 ui.label(egui::RichText::new(color_hex(*c)).size(11.5).color(pal.weak).monospace());
+            }
+            (ParamKind::Text { .. }, Value::Text(s)) if q.picker == massif_terrain::registry::Picker::Species => {
+                if let Some(picked) = crate::species_ui::picker(ui, (id, q.name), s, width, true, false) {
+                    set(p, id, q, &Value::Text(picked));
+                }
+            }
+            (ParamKind::Text { .. }, Value::Text(s)) if q.picker == massif_terrain::registry::Picker::Plants => {
+                let mut picked = None;
+                let shown = if s.trim().is_empty() { tr!("None").to_string() } else { crate::i18n::tr_name(s).to_string() };
+                widgets::combo(format!("plants {id}.{}", q.name)).selected_text(shown).width(width).height(360.0).show_ui(ui, |ui| {
+                    if ui.selectable_label(s.trim().is_empty(), tr!("None")).clicked() {
+                        picked = Some(String::new());
+                    }
+                    for name in massif_core::populate::floor_plants() {
+                        if ui.selectable_label(s == name, crate::i18n::tr_name(name)).clicked() {
+                            picked = Some(name.to_owned());
+                        }
+                    }
+                });
+                if let Some(v) = picked.filter(|v| v != s) {
+                    set(p, id, q, &Value::Text(v));
+                }
+            }
+            (ParamKind::Text { .. }, Value::Text(s)) if q.picker == massif_terrain::registry::Picker::Blocks => {
+                if let Some(v) = blocks_list(ui, &format!("{id}.{}", q.name), s, width) {
+                    set(p, id, q, &Value::Text(v));
+                }
             }
             (ParamKind::Text { .. }, Value::Text(s)) => {
                 let mut s = s.clone();
@@ -1657,4 +1686,68 @@ fn palette_combo(ui: &mut Ui, id: &str, labels: &[&str], options: &[massif_terra
     let r = inner.response.rect;
     swatches(ui, current_colours, egui::pos2(r.left() + 8.0, r.center().y));
     picked
+}
+
+/// The grounds offered first in a list of blocks (a Forest's soil): every
+/// soil, then the game's usual grounds, then the mods' soils.
+fn ground_choices() -> Vec<String> {
+    const GAME: [&str; 24] = [
+        "grass_block", "dirt", "coarse_dirt", "rooted_dirt", "podzol", "mycelium", "moss_block", "pale_moss_block", "mud", "muddy_mangrove_roots", "dirt_path", "farmland", "sand", "red_sand", "gravel", "clay", "snow_block", "stone", "andesite", "tuff", "basalt", "smooth_basalt", "blackstone", "terracotta",
+    ];
+    let mut out = vec![massif_core::soil::SOIL.to_owned()];
+    out.extend(GAME.iter().map(|b| format!("minecraft:{b}")));
+    let mut mods: Vec<String> = crate::blocks::mod_blocks().keys().filter(|b| massif_core::registry::is_soil(b)).cloned().collect();
+    mods.sort();
+    out.extend(mods);
+    out
+}
+
+/// A list of blocks written with commas, as chips with a cross to take one
+/// out, and a menu to add one (searched, or typed as an id). The new list
+/// when changed.
+fn blocks_list(ui: &mut egui::Ui, key: &str, text: &str, width: f32) -> Option<String> {
+    let pal = Palette::of(ui);
+    let list = massif_core::soil::parse_list(text);
+    let mut out = None;
+    let name = |b: &str| if b == massif_core::soil::SOIL { tr!("Every soil").to_string() } else { b.strip_prefix("minecraft:").unwrap_or(b).replace('_', " ") };
+    ui.vertical(|ui| {
+        ui.set_max_width(width);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+            for (k, b) in list.iter().enumerate() {
+                let r = ui.add(egui::Button::new(egui::RichText::new(format!("{}  ×", name(b))).size(11.5)).corner_radius(crate::theme::PILL).fill(pal.header)).on_hover_text(b.as_str());
+                if r.clicked() {
+                    let mut l = list.clone();
+                    l.remove(k);
+                    out = Some(l.join(", "));
+                }
+            }
+            if list.is_empty() {
+                ui.label(egui::RichText::new(tr!("None")).size(11.5).color(pal.weak));
+            }
+        });
+        let search_id = ui.scope_id().with(("blocks search", key));
+        let mut find: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
+        widgets::combo(format!("blocks add {key}")).selected_text(tr!("Add a block…")).width(width).height(320.0).show_ui(ui, |ui| {
+            widgets::search(ui, &mut find, tr!("Search or type an id"), f32::INFINITY);
+            let f = find.trim().to_ascii_lowercase();
+            let typed = massif_core::soil::parse_list(&f);
+            if let Some(t) = typed.first().filter(|t| !list.contains(t) && !t.starts_with('#'))
+                && ui.selectable_label(false, format!("{} {t}", tr!("Add"))).clicked()
+            {
+                let mut l = list.clone();
+                l.push(t.clone());
+                out = Some(l.join(", "));
+            }
+            for b in ground_choices().into_iter().filter(|b| !list.contains(b) && (f.is_empty() || b.contains(&f) || name(b).to_lowercase().contains(&f))) {
+                if ui.selectable_label(false, name(&b)).on_hover_text(b.as_str()).clicked() {
+                    let mut l = list.clone();
+                    l.push(b);
+                    out = Some(l.join(", "));
+                }
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(search_id, find));
+    });
+    out
 }

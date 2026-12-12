@@ -120,6 +120,7 @@ pub fn quick_starts() -> Vec<Example> {
         example!("coastal-continent", tn!("Coastal continent"), tn!("Coasts and seas"), tn!("Coastline, a range added where Levels and Blur soften the land mask, then Erosion and Rivers.")),
         example!("volcanic-island", tn!("Volcanic island"), tn!("Coasts and seas"), tn!("An Island with a Volcano on it, its gullies deepened, ash above and green below.")),
         example!("tropical-archipelago", tn!("Tropical archipelago"), tn!("Coasts and seas"), tn!("Archipelago along a drawn arc, islands placed by hand, a warm climate for jungles and beaches.")),
+        example!("climate-forest", tn!("Climate and forest"), tn!("Climate"), tn!("A relief through one Climate node to a Forest: wind, temperature, humidity and biomes made inside, trees where they grow.")),
         example!("river-valley", tn!("River valley"), tn!("Rivers"), tn!("Hills tilted one way, worn by Erosion, then Rivers and lakes wired to the map's Water.")),
         example!("showcase-a-z", tn!("Showcase A–Z"), tn!("Journeys"), tn!("A map of 2048 × 12288 from sand to snow: every zone blended into the next through frayed seams.")),
     ]

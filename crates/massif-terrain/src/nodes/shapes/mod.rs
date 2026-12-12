@@ -23,6 +23,7 @@ pub static NODES: &[&NodeSpec] = &[
     &mountains::ALPINE,
     &mountains::ROUNDED,
     &mountains::FULL_RANGE,
+    &mountains::RANGE_2,
     &mountains::RANGE,
     &mountains::PEAKS,
     &volcano::VOLCANO_2,

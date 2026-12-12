@@ -522,7 +522,7 @@ Outputs:
 }
 ```
 
-### Drawn range — `mountain.range`
+### Drawn range — `mountain.range@2`
 
 A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Edges can ease the relief down before the terrain's edges. Combine with a coastline or a plain with Max, or Add with Base 0.
 
@@ -555,7 +555,7 @@ Outputs:
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "range" } },
-    "range": { "type": "mountain.range", "params": { "spine": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } }
+    "range": { "type": "mountain.range@2", "params": { "spine": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } }
   }
 }
 ```
@@ -2122,13 +2122,15 @@ Outputs:
 
 ## Climate
 
-### Temperature — `climate.temperature`
+### Temperature — `climate.temperature@2`
 
-How warm each place is: warmer toward one side of the terrain, colder with height, milder by the sea. Toward is the warm side (90 for the south, as in the northern hemisphere); the temperature goes from Cold on the far side to Warm on that one. Lapse takes degrees off for every 100 blocks over the sea, so that summits freeze; Sea moderation pulls the sea toward a mild 12 °C. Variation adds slow warmer and colder patches. Feed Biomes with it, and the Map Output's Temperature.
+How warm each place is: warmer toward one side of the terrain, 6.5 °C colder a kilometre up, warmer on slopes facing the sun and over hot ground. Toward is the warm side, the equator's (90 for the south, as in the northern hemisphere): the temperature goes from Cold on the far side to Warm on that one, at the sea's level, and the sun shines from that side. Lapse takes degrees off for every kilometre over the sea, and Block height says how many metres a block of height stands for (Minecraft's mountains are low: at 8, a summit 250 blocks up is 13 °C colder). Sun warms the slopes facing the sun and cools those facing away, by about that many degrees on a slope of 30°. Connect Heat for hot ground (volcanic land, geysers, hot springs): 1 is Ground heat degrees warmer. Connect Humidity for its one feedback: dry air is warmer by day, by up to Dry warmth. Sea moderation pulls the sea toward a mild 12 °C; Variation adds slow warmer and colder patches.
 
 Inputs:
 
-- `height` (height, optional) — The relief (flat at the sea level when unconnected).
+- `height` (height, optional) — The relief (flat at the sea level when unconnected). Left empty: flat.
+- `heat` (mask, optional) — Hot ground: volcanic land, geysers, hot springs (none when unconnected). Left empty: none.
+- `humidity` (mask, optional) — The humidity, as Humidity gives it: dry air is warmer. Left empty: none.
 
 Outputs:
 
@@ -2138,11 +2140,16 @@ Outputs:
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
 | `toward` | number | 90 | -360 to 360 degrees | The warm side, in degrees (0 east, 90 south). |
-| `warm` | number | 28 | -30 to 45 °C | The temperature at the warm edge, in °C. A field connected to the input `@warm` drives it place by place. |
-| `cold` | number | -8 | -30 to 45 °C | The temperature at the cold edge, in °C. A field connected to the input `@cold` drives it place by place. |
-| `lapse` | number | 5 | 0 to 30 °C | How many degrees colder for every 100 blocks over the sea. In °C. |
+| `warm` | number | 26 | -30 to 45 °C | The temperature at the warm edge, at the sea's level, in °C. A field connected to the input `@warm` drives it place by place. |
+| `cold` | number | 4 | -30 to 45 °C | The temperature at the cold edge, at the sea's level, in °C. A field connected to the input `@cold` drives it place by place. |
+| `lapse` | number | 6.5 | 0 to 15 °C | How many degrees colder for every kilometre over the sea (6.5 in the air we breathe). In °C. |
+| `block_height` | number | 8 | 1 to 50 | How many metres a block of height stands for. Usually 1 to 20. |
+| `sun` | number | 3 | 0 to 15 °C | How much warmer a slope of 30° facing the sun is, and colder one facing away, in °C. |
+| `ground_heat` | number | 20 | 0 to 80 °C | How much warmer hot ground (Heat at 1) is, in °C. |
+| `dry_warmth` | number | 2 | 0 to 10 °C | How much warmer bone-dry air is than soaked air, in °C, when Humidity is connected. |
+| `sun_height` | number | 40 | 5 to 90 degrees | How high the sun stands, in degrees: lower, sunny and shaded slopes differ more. |
 | `sea_moderation` | number | 0.3 | 0 to 1 | How much the sea pulls toward a mild 12 °C. |
-| `variation` | number | 2 | 0 to 20 °C | How much slow warmer and colder patches vary it, in °C. |
+| `variation` | number | 1.5 | 0 to 20 °C | How much slow warmer and colder patches vary it, in °C. |
 | `variation_scale` | number | 3000 | 32 to 65536 blocks | The size of those patches, in blocks. Usually 200 to 10000. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
@@ -2152,28 +2159,36 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "temperature": "temperature" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "temperature": { "type": "climate.temperature" }
+    "temperature": { "type": "climate.temperature@2" }
   }
 }
 ```
 
-### Wind — `climate.wind`
+### Wind — `climate.wind@2`
 
-The prevailing wind over the terrain, bent around high ground. Direction is where the wind blows to (0 east, 90 south): the westerlies of Europe blow to the east. Deflection is how much the relief turns it aside instead of letting it climb. The output is a direction and a strength at each place, for dunes, rain and wind erosion.
+The prevailing wind as the relief shapes it: round hills, fast along valleys that lie with it and over ridges, calm in their lee. Direction is where the wind blows to (0 east, 90 south): the westerlies of Europe blow to the east; Speed is how fast it blows over open flat land. Scale is the size of the relief that steers it, in blocks: hills smaller than a tenth of it hardly do. Deflection turns the wind round high ground rather than over it; Channelling lines it up with the valleys and speeds it along those that lie with it (slower in those across it); Ridges speeds it over crests; Lee calms it behind them, out to about twice Scale. It blows a fifth faster over the sea. The Wind output gives its way and speed (1 for Speed) for Rain, dunes and Wind erosion; Speed is from 0 to 1 for 150 km/h, km/h in km/h.
+
+A simulation: it works over the whole terrain at the simulations' resolution.
 
 Inputs:
 
-- `height` (height, optional) — The relief (flat at the sea level when unconnected).
+- `height` (height, optional) — The relief the wind crosses (flat when unconnected). Left empty: flat.
 
 Outputs:
 
-- `wind` (vector) — Where the wind blows, and how strongly.
+- `wind` (vector) — Where the wind blows, its length the speed (1 for the Speed setting).
+- `speed` (mask) — How fast it blows: 1 for 150 km/h.
+- `kmh` (height) — How fast it blows, in km/h.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
 | `direction` | number | 0 | -360 to 360 degrees | Where the wind blows to, in degrees (0 east, 90 south). |
-| `strength` | number | 1 | 0 to 10 | How strong it is. |
-| `deflection` | number | 0.5 | 0 to 1 | How much the relief turns it aside. |
+| `speed` | number | 30 | 0 to 300 km/h | How fast it blows over open flat land, in km/h. Usually 0 to 120. |
+| `scale` | number | 600 | 32 to 16384 blocks | The size of the relief that steers it, in blocks. Usually 100 to 4000. |
+| `deflection` | number | 0.6 | 0 to 1 | How much it goes round high ground rather than over it. |
+| `channelling` | number | 0.7 | 0 to 1 | How much the valleys line it up and speed it along them. |
+| `ridges` | number | 0.6 | 0 to 2 | How much faster it blows over crests. |
+| `lee` | number | 0.7 | 0 to 1 | How calm it is behind high ground. |
 
 ```json
 {
@@ -2181,7 +2196,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "wind": { "type": "climate.wind" }
+    "wind": { "type": "climate.wind@2" }
   }
 }
 ```
@@ -2219,55 +2234,62 @@ Outputs:
 }
 ```
 
-### Humidity — `climate.humidity`
+### Humidity — `climate.humidity@2`
 
-How humid each place is: damp by the sea, drying inland, wetter where rain falls. Inland is how far from the sea the air stays damp. Connect Rainfall for rain shadows and wet windward slopes; Rain weight is how much it counts against the sea's nearness. Variation adds slow patches; Irregularity lets the damp band by the coast widen and narrow along it, so that forests do not follow the shore at one width. Feed Biomes with it, and the Map Output's Humidity.
+How humid each place is: the wind brings moisture from the sea and the lakes, rains it out on the slopes it climbs, leaves the land behind mountains dry, and rivers keep their banks damp. Connect Wind for the way the air goes, bent by the relief (the Direction setting when unconnected). Moisture is how wet the air comes in from the terrain's edges; Inland how far over flat land it carries before it has rained out, in blocks. Orographic is how much rising air sheds: high, wet windward slopes and deep rain shadows behind ranges. Connect Water for lakes and rivers that give moisture back (the sea always does); Rivers is how much the banks of large rivers stay damp, from the water's flow over the relief (or the Flow input, as Erosion gives it). The result is from 0 (bone dry) to 1 (soaked): about 3,000 mm of rain a year for Biomes. Rain is where it falls, the most on slopes facing the wind.
 
 A simulation: it works over the whole terrain at the simulations' resolution.
 
 Inputs:
 
 - `height` (height) — The relief: where it is under the sea level is sea.
-- `rainfall` (mask, optional) — How much rain falls (the sea's nearness alone, when unconnected).
+- `wind` (vector, optional) — Where the wind blows, as Wind gives it (the Direction setting when unconnected). Left empty: Direction.
+- `water` (height, optional) — The water's surface, for lakes and rivers. Left empty: the sea only.
+- `flow` (mask, optional) — Where rivers run, as Erosion gives it (worked out from the relief when unconnected). Left empty: from the relief.
 
 Outputs:
 
-- `humidity` (mask) — From 0 (dry) to 1 (humid).
+- `humidity` (mask) — From 0 (dry) to 1 (soaked).
+- `rain` (mask) — Where rain falls, from 0 to 1.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
-| `inland` | number | 1500 | 1 to 65536 blocks | How far from the sea the air stays damp, in blocks. Usually 100 to 8000. |
-| `rain_weight` | number | 0.6 | 0 to 1 | How much rainfall counts against the sea's nearness. |
-| `variation` | number | 0.1 | 0 to 1 | How much slow patches vary it. |
-| `irregularity` | number | 0.5 | 0 to 1 | How much the damp coastal band widens and narrows along the coast instead of keeping one width. |
+| `direction` | number | 0 | -360 to 360 degrees | Where the wind blows to when Wind is unconnected, in degrees (0 east, 90 south). |
+| `moisture` | number | 0.8 | 0 to 1 | How wet the air comes in from the terrain's edges. |
+| `inland` | number | 3000 | 50 to 65536 blocks | How far over flat land the air carries its moisture, in blocks. Usually 300 to 12000. |
+| `orographic` | number | 1 | 0 to 10 | How much rising air sheds. Usually 0 to 4. |
+| `rivers` | number | 0.3 | 0 to 1 | How damp the banks of large rivers stay. |
+| `refill` | number | 400 | 10 to 65536 blocks | Over how many blocks of water the air takes its moisture back. Usually 50 to 4000. |
+| `variation` | number | 0.05 | 0 to 1 | How much slow patches vary it. |
 | `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
 
 ```json
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "humidity": { "type": "climate.humidity", "inputs": { "height": "relief" } },
+    "humidity": { "type": "climate.humidity@2", "inputs": { "height": "relief" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "humidity": "humidity" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
   }
 }
 ```
 
-### Biomes — `climate.biomes`
+### Biomes — `climate.biomes@2`
 
-The game's biomes from the climate: oceans by their warmth, beaches, rivers, peaks and meadows by height, and on land a table of temperature against humidity. Connect Temperature and Humidity (and Height, Water for oceans, beaches, rivers and peaks). Above Peaks blocks over the sea lie frozen, jagged or stony peaks, meadows and groves just under them; within Beach blocks of the sea level, beaches. On land: snowy plains and taiga in the cold, plains and forests in the mild, savanna and swamp in the warm, desert, badlands and jungle in the hot. The Biome output goes to the Map Output; the Colour output shows them as maps do.
+The game's biomes from the climate, on Whittaker's diagram of temperature against rain: tundra, taiga, steppe, forests, deserts, savanna and jungle, with oceans, beaches, rivers and peaks by height. Connect Temperature and Humidity (and Height, Water for oceans, beaches, rivers and peaks). Humidity is read as rain, up to 3,000 mm a year. On land, as on Whittaker's diagram: under −5 °C tundra (snowy plains); to 3 °C the boreal taiga, snowy where it freezes; to 18 °C the temperate lands, steppe where it is dry, forests where it rains, dark forests and swamps where it pours; above, deserts (badlands up high), savanna, sparse jungle and jungle. The dry limit rises with the warmth, as evaporation does. Above Peaks blocks over the sea lie frozen, jagged or stony peaks, meadows and groves just under them; within Beach blocks of the sea level, beaches. Trees is how densely trees grow, from 0 to 1, for a forest: none in deserts and tundra, the most in rainforests.
 
 Inputs:
 
 - `temperature` (mask) — The temperature, as a Temperature node gives it.
 - `humidity` (mask) — The humidity, from 0 to 1.
-- `height` (height, optional) — The relief, for oceans, beaches and peaks (land everywhere when unconnected).
-- `water` (height, optional) — The water's surface, for rivers and lakes.
+- `height` (height, optional) — The relief, for oceans, beaches and peaks (land everywhere when unconnected). Left empty: land everywhere.
+- `water` (height, optional) — The water's surface, for rivers and lakes. Left empty: the sea only.
 
 Outputs:
 
 - `biome` (biome) — The biome of each place.
 - `color` (color) — Each biome's colour, as maps show it.
+- `trees` (mask) — How densely trees grow, from 0 to 1.
 
 | Setting | Kind | Default | Range | What it does |
 |---|---|---|---|---|
@@ -2281,7 +2303,7 @@ Outputs:
 {
   "terrain": { "seed": 0, "size": 4096 },
   "nodes": {
-    "biomes": { "type": "climate.biomes", "inputs": { "humidity": "slopes", "temperature": "slopes" } },
+    "biomes": { "type": "climate.biomes@2", "inputs": { "humidity": "slopes", "temperature": "slopes" } },
     "out": { "type": "output.map", "inputs": { "biome": "biomes", "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
     "slopes": { "type": "mask.slope", "inputs": { "height": "relief" } }
@@ -2561,7 +2583,7 @@ Outputs:
 
 ### Region — `mask.region`
 
-The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside. Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it, so it follows the basin's real outline rather than a circle. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.
+The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside. Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it up to the rim's lowest saddle, then up the walls to the crest, so it follows the basin's real outline rather than a circle. Gullies and notches narrower than Rim width do not cut the rim. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.
 
 A simulation: it works over the whole terrain at the simulations' resolution.
 
@@ -3084,6 +3106,96 @@ Outputs:
     "mask": { "type": "points.mask", "inputs": { "points": "places" } },
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "mask" } },
     "places": { "type": "points.scatter", "inputs": { "height": "relief" }, "params": { "spacing": 256 } },
+    "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
+  }
+}
+```
+
+### Forest — `points.forest`
+
+Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Apply keeps a trunk only on the ground Grows on allows, read from the block at the top of the ground it writes (Only these blocks: Soil blocks, every soil at first; never on Never on), with Soil around that share of the ground within its crown's reach allowed too. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.
+
+It makes geometry over the whole terrain at once, reading reliefs and masks at the simulations' resolution.
+
+Inputs:
+
+- `density` (mask, optional) — How densely trees grow, from 0 to 1 (Biomes' Trees). Left empty: 1 everywhere.
+- `height` (height, optional) — The relief: the trees' heights, slopes, and the sea under the sea level. Left empty: the sea level.
+- `water` (height, optional) — The surface of rivers and lakes: no tree where it lies over the ground. Left empty: the sea only.
+- `temperature` (mask, optional) — The temperature, as Temperature gives it, for the species' ranges. Left empty: any species.
+- `humidity` (mask, optional) — The humidity, from 0 to 1, for the species' ranges. Left empty: any species.
+- `biome` (biome, optional) — The biomes, as Biomes gives them, for the species' biomes. Left empty: any species.
+- `exclude` (mask, optional) — Where no tree stands (a village's ground, a road): over a half. Left empty: nowhere.
+
+Outputs:
+
+- `trees` (points) — The trunks: each tree's species, size and turn.
+- `coverage` (mask) — 1 under the trees' crowns.
+
+| Setting | Kind | Default | Range | What it does |
+|---|---|---|---|---|
+| `spacing` | number | 8 | 2 to 512 blocks | The least distance between two trunks, in blocks: a dense forest at 6, open woodland at 16. Usually 3 to 48. |
+| `slope` | number | 38 | 0 to 90 degrees | No tree stands on ground steeper than this. In degrees. |
+| `low` | number | -64 | -64 to 2048 blocks | No tree stands lower than this height, in blocks. Usually -64 to 320. |
+| `high` | number | 320 | -64 to 2048 blocks | No tree stands higher than this height, in blocks: the tree line. Usually -64 to 320. |
+| `variation` | number | 0.25 | 0 to 0.9 | How much the trees' sizes differ, more or less than their species' size. |
+| `variants` | integer | 12 | 8 to 16 | How many trees Apply grows for each species, each turned and mirrored four ways as it stands. |
+| `seed` | seed | — | 0 to 4294967295 | Another seed gives another variation of the same settings. Left out, it comes from the node's name. |
+| `species.1` | text | `oak` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there. |
+| `share.1` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
+| `size.1` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
+| `cold.1` | number | 4 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
+| `warm.1` | number | 26 | -30 to 45 °C | The warmest it grows at, when a temperature is given. In °C. |
+| `dry.1` | number | 0.3 | 0 to 1 | The driest it grows at, when a humidity is given. |
+| `wet.1` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
+| `biomes.1` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+| `species.2` | text | `spruce` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there. |
+| `share.2` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
+| `size.2` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
+| `cold.2` | number | -25 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
+| `warm.2` | number | 12 | -30 to 45 °C | The warmest it grows at, when a temperature is given. In °C. |
+| `dry.2` | number | 0.2 | 0 to 1 | The driest it grows at, when a humidity is given. |
+| `wet.2` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
+| `biomes.2` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+| `species.3` | text | `birch` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there. |
+| `share.3` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
+| `size.3` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
+| `cold.3` | number | 0 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
+| `warm.3` | number | 18 | -30 to 45 °C | The warmest it grows at, when a temperature is given. In °C. |
+| `dry.3` | number | 0.35 | 0 to 1 | The driest it grows at, when a humidity is given. |
+| `wet.3` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
+| `biomes.3` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+| `species.4` | text | `` |  | The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there. |
+| `share.4` | number | 1 | 0 to 1 | How many of the trees where it may grow are of this species, against the others that may grow there. |
+| `size.4` | number | 1 | 0.2 to 3 | Its height, times its kind's (an oak is 22 blocks). |
+| `cold.4` | number | -30 | -30 to 45 °C | The coldest it grows at, when a temperature is given. In °C. |
+| `warm.4` | number | 45 | -30 to 45 °C | The warmest it grows at, when a temperature is given. In °C. |
+| `dry.4` | number | 0 | 0 to 1 | The driest it grows at, when a humidity is given. |
+| `wet.4` | number | 1 | 0 to 1 | The wettest it grows at, when a humidity is given. |
+| `biomes.4` | text | `` |  | The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any. |
+| `undergrowth` | number | 0.5 | 0 to 1 | How much of the floor of a dense wood grows small plants (tall grass, ferns, flowers), thinning out where the trees stand apart; 0 for a bare floor. Apply lays them as ground covers around the trees. |
+| `bushes` | number | 0.2 | 0 to 1 | How many bushes stand under the trees, as the Bushes species' sub-canopy layer. |
+| `floor.1` | text | `Tall grass` |  | A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none. |
+| `floor_share.1` | number | 1 | 0 to 1 | How much of the floor grows this plant, against the others. |
+| `floor_wet.1` | number | 0.5 | 0 to 1 | The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry. |
+| `floor.2` | text | `Ferns` |  | A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none. |
+| `floor_share.2` | number | 0.6 | 0 to 1 | How much of the floor grows this plant, against the others. |
+| `floor_wet.2` | number | 0.8 | 0 to 1 | The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry. |
+| `floor.3` | text | `Flowers` |  | A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none. |
+| `floor_share.3` | number | 0.3 | 0 to 1 | How much of the floor grows this plant, against the others. |
+| `floor_wet.3` | number | 0.35 | 0 to 1 | The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry. |
+| `grows_on` | choice | `soil` | `soil`, `any` | The ground trees stand on, read at Apply from the block at the top of the ground where each trunk stands: only the soil blocks listed, or any ground. Forests of graphs saved before it grow on any ground. `soil`: Trees grow only on the blocks listed in Soil blocks (grass, dirt, podzol, moss, mud… by default), never on rock or sand. `any`: Trees grow on any ground, rock included, but the blocks in Never on. |
+| `soil` | text | `#soil` |  | The blocks trees grow on with Only these blocks, by their ids (podzol, minecraft:moss_block, conquest:forest_floor), separated by commas; #soil stands for every soil: grass blocks (snowy too), dirt, coarse and rooted dirt, podzol, mycelium, moss, mud, and the mods' grounds by their names. |
+| `soil_exclude` | text | `` |  | Blocks no tree grows on, whatever Grows on says, by their ids, separated by commas. |
+| `soil_around` | number | 0.5 | 0 to 1 | How much of the ground around a trunk, within Soil radius, must be blocks it grows on: a lone patch of dirt in the rock grows no tree. 0: the trunk's block alone. |
+| `soil_radius` | number | 0 | 0 to 32 blocks | How far around the trunk Soil around looks, in blocks; 0: as far as the tree's crown reaches. |
+
+```json
+{
+  "terrain": { "seed": 0, "size": 4096 },
+  "nodes": {
+    "forest": { "type": "points.forest" },
+    "out": { "type": "output.map", "inputs": { "height": "relief" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } }
   }
 }
@@ -3780,6 +3892,7 @@ Inputs:
 - `cave_biomes` (layer, optional) — Cave biomes (lush, dripstone, deep dark) between their heights, from Cave Biome nodes: its first plane is the key of a Cave Biome node's settings (or of two merged with Both), its second how much of the area takes them. Left empty: the map's.
 - `annotations` (layer, optional) — The annotation colour of each column. Left empty: the map's.
 - `structures` (instances, optional) — Buildings, villages and the game's structures to place, each built on the generated ground; a re-Apply replaces those the graph placed, never those placed by hand. Left empty: none.
+- `forest` (points, optional) — Trees to stand, from a Forest node: Apply grows each species with the tree generator and stands them on the ground as written; a re-Apply replaces those the graph stood. Left empty: none.
 - `roads` (splines, optional) — Roads and paths laid along their lines, with their width and kind. Left empty: none.
 - `volume.carve` (density, optional) — A volume cut out of the ground: where its value (about the distance to its surface, in blocks) is negative, air, written into the map's sculpted blocks. Left empty: none.
 - `volume.add` (density, optional) — A volume of rock added: where its value (about the distance to its surface, in blocks) is negative, rock of the column's terrain (arches, overhangs, floating rock), written into the map's sculpted blocks. Left empty: none.

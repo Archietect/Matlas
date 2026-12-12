@@ -2145,6 +2145,133 @@
       "title": "Biomes",
       "type": "object"
     },
+    "climate.biomes@2": {
+      "additionalProperties": false,
+      "description": "The game's biomes from the climate, on Whittaker's diagram of temperature against rain: tundra, taiga, steppe, forests, deserts, savanna and jungle, with oceans, beaches, rivers and peaks by height. Connect Temperature and Humidity (and Height, Water for oceans, beaches, rivers and peaks). Humidity is read as rain, up to 3,000 mm a year. On land, as on Whittaker's diagram: under −5 °C tundra (snowy plains); to 3 °C the boreal taiga, snowy where it freezes; to 18 °C the temperate lands, steppe where it is dry, forests where it rains, dark forests and swamps where it pours; above, deserts (badlands up high), savanna, sparse jungle and jungle. The dry limit rises with the warmth, as evaporation does. Above Peaks blocks over the sea lie frozen, jagged or stony peaks, meadows and groves just under them; within Beach blocks of the sea level, beaches. Trees is how densely trees grow, from 0 to 1, for a forest: none in deserts and tundra, the most in rainforests.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief, for oceans, beaches and peaks (land everywhere when unconnected). (height) Left empty: land everywhere.",
+              "title": "Height"
+            },
+            "humidity": {
+              "$ref": "#/$defs/source",
+              "description": "The humidity, from 0 to 1. (mask)",
+              "title": "Humidity"
+            },
+            "temperature": {
+              "$ref": "#/$defs/source",
+              "description": "The temperature, as a Temperature node gives it. (mask)",
+              "title": "Temperature"
+            },
+            "water": {
+              "$ref": "#/$defs/source",
+              "description": "The water's surface, for rivers and lakes. (height) Left empty: the sea only.",
+              "title": "Water"
+            }
+          },
+          "required": [
+            "temperature",
+            "humidity"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "beach": {
+              "default": 3.0,
+              "description": "How high over the sea beaches reach, in blocks.",
+              "maximum": 64.0,
+              "minimum": 0.0,
+              "title": "Beach",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                64.0
+              ],
+              "x-unit": "blocks"
+            },
+            "peaks": {
+              "default": 170.0,
+              "description": "How high over the sea the peaks begin, in blocks. Usually 0 to 300.",
+              "maximum": 4096.0,
+              "minimum": 0.0,
+              "title": "Peaks",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                300.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "wiggle": {
+              "default": 0.5,
+              "description": "How much the borders between biomes wander instead of following the climate's smooth lines.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wiggle",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "wiggle_scale": {
+              "default": 300.0,
+              "description": "The size of the borders' wanderings, in blocks. Usually 50 to 2000.",
+              "maximum": 16000.0,
+              "minimum": 16.0,
+              "title": "Wiggle scale",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                50.0,
+                2000.0
+              ],
+              "x-unit": "blocks"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "climate.biomes@2"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "Biomes",
+      "type": "object"
+    },
     "climate.humidity": {
       "additionalProperties": false,
       "description": "How humid each place is: damp by the sea, drying inland, wetter where rain falls. Inland is how far from the sea the air stays damp. Connect Rainfall for rain shadows and wet windward slopes; Rain weight is how much it counts against the sea's nearness. Variation adds slow patches; Irregularity lets the damp band by the coast widen and narrow along it, so that forests do not follow the shore at one width. Feed Biomes with it, and the Map Output's Humidity.",
@@ -2252,6 +2379,174 @@
         },
         "type": {
           "const": "climate.humidity"
+        }
+      },
+      "required": [
+        "type",
+        "inputs"
+      ],
+      "title": "Humidity",
+      "type": "object"
+    },
+    "climate.humidity@2": {
+      "additionalProperties": false,
+      "description": "How humid each place is: the wind brings moisture from the sea and the lakes, rains it out on the slopes it climbs, leaves the land behind mountains dry, and rivers keep their banks damp. Connect Wind for the way the air goes, bent by the relief (the Direction setting when unconnected). Moisture is how wet the air comes in from the terrain's edges; Inland how far over flat land it carries before it has rained out, in blocks. Orographic is how much rising air sheds: high, wet windward slopes and deep rain shadows behind ranges. Connect Water for lakes and rivers that give moisture back (the sea always does); Rivers is how much the banks of large rivers stay damp, from the water's flow over the relief (or the Flow input, as Erosion gives it). The result is from 0 (bone dry) to 1 (soaked): about 3,000 mm of rain a year for Biomes. Rain is where it falls, the most on slopes facing the wind.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "flow": {
+              "$ref": "#/$defs/source",
+              "description": "Where rivers run, as Erosion gives it (worked out from the relief when unconnected). (mask) Left empty: from the relief.",
+              "title": "Flow"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief: where it is under the sea level is sea. (height)",
+              "title": "Height"
+            },
+            "water": {
+              "$ref": "#/$defs/source",
+              "description": "The water's surface, for lakes and rivers. (height) Left empty: the sea only.",
+              "title": "Water"
+            },
+            "wind": {
+              "$ref": "#/$defs/source",
+              "description": "Where the wind blows, as Wind gives it (the Direction setting when unconnected). (vector) Left empty: Direction.",
+              "title": "Wind"
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "direction": {
+              "default": 0.0,
+              "description": "Where the wind blows to when Wind is unconnected, in degrees (0 east, 90 south).",
+              "maximum": 360.0,
+              "minimum": -360.0,
+              "title": "Direction",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -360.0,
+                360.0
+              ],
+              "x-unit": "degrees"
+            },
+            "inland": {
+              "default": 3000.0,
+              "description": "How far over flat land the air carries its moisture, in blocks. Usually 300 to 12000.",
+              "maximum": 65536.0,
+              "minimum": 50.0,
+              "title": "Inland",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                300.0,
+                12000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "moisture": {
+              "default": 0.8,
+              "description": "How wet the air comes in from the terrain's edges.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Moisture",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "orographic": {
+              "default": 1.0,
+              "description": "How much rising air sheds. Usually 0 to 4.",
+              "maximum": 10.0,
+              "minimum": 0.0,
+              "title": "Orographic",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                4.0
+              ],
+              "x-unit": "ratio"
+            },
+            "refill": {
+              "default": 400.0,
+              "description": "Over how many blocks of water the air takes its moisture back. Usually 50 to 4000.",
+              "maximum": 65536.0,
+              "minimum": 10.0,
+              "title": "Refill",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                50.0,
+                4000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "rivers": {
+              "default": 0.3,
+              "description": "How damp the banks of large rivers stay.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Rivers",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "variation": {
+              "default": 0.05,
+              "description": "How much slow patches vary it.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Variation",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "climate.humidity@2"
         }
       },
       "required": [
@@ -2537,6 +2832,245 @@
       "title": "Temperature",
       "type": "object"
     },
+    "climate.temperature@2": {
+      "additionalProperties": false,
+      "description": "How warm each place is: warmer toward one side of the terrain, 6.5 °C colder a kilometre up, warmer on slopes facing the sun and over hot ground. Toward is the warm side, the equator's (90 for the south, as in the northern hemisphere): the temperature goes from Cold on the far side to Warm on that one, at the sea's level, and the sun shines from that side. Lapse takes degrees off for every kilometre over the sea, and Block height says how many metres a block of height stands for (Minecraft's mountains are low: at 8, a summit 250 blocks up is 13 °C colder). Sun warms the slopes facing the sun and cools those facing away, by about that many degrees on a slope of 30°. Connect Heat for hot ground (volcanic land, geysers, hot springs): 1 is Ground heat degrees warmer. Connect Humidity for its one feedback: dry air is warmer by day, by up to Dry warmth. Sea moderation pulls the sea toward a mild 12 °C; Variation adds slow warmer and colder patches.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "@cold": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Cold”: each place takes the value it has there."
+            },
+            "@warm": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Warm”: each place takes the value it has there."
+            },
+            "heat": {
+              "$ref": "#/$defs/source",
+              "description": "Hot ground: volcanic land, geysers, hot springs (none when unconnected). (mask) Left empty: none.",
+              "title": "Heat"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief (flat at the sea level when unconnected). (height) Left empty: flat.",
+              "title": "Height"
+            },
+            "humidity": {
+              "$ref": "#/$defs/source",
+              "description": "The humidity, as Humidity gives it: dry air is warmer. (mask) Left empty: none.",
+              "title": "Humidity"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "block_height": {
+              "default": 8.0,
+              "description": "How many metres a block of height stands for. Usually 1 to 20.",
+              "maximum": 50.0,
+              "minimum": 1.0,
+              "title": "Block height",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                1.0,
+                20.0
+              ],
+              "x-unit": "ratio"
+            },
+            "cold": {
+              "default": 4.0,
+              "description": "The temperature at the cold edge, at the sea's level, in °C. A field connected to the input `@cold` drives it place by place.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Cold",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "dry_warmth": {
+              "default": 2.0,
+              "description": "How much warmer bone-dry air is than soaked air, in °C, when Humidity is connected.",
+              "maximum": 10.0,
+              "minimum": 0.0,
+              "title": "Dry warmth",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                0.0,
+                10.0
+              ],
+              "x-unit": "celsius"
+            },
+            "ground_heat": {
+              "default": 20.0,
+              "description": "How much warmer hot ground (Heat at 1) is, in °C.",
+              "maximum": 80.0,
+              "minimum": 0.0,
+              "title": "Ground heat",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                80.0
+              ],
+              "x-unit": "celsius"
+            },
+            "lapse": {
+              "default": 6.5,
+              "description": "How many degrees colder for every kilometre over the sea (6.5 in the air we breathe). In °C.",
+              "maximum": 15.0,
+              "minimum": 0.0,
+              "title": "Lapse",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                15.0
+              ],
+              "x-unit": "celsius"
+            },
+            "sea_moderation": {
+              "default": 0.3,
+              "description": "How much the sea pulls toward a mild 12 °C.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Sea moderation",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "sun": {
+              "default": 3.0,
+              "description": "How much warmer a slope of 30° facing the sun is, and colder one facing away, in °C.",
+              "maximum": 15.0,
+              "minimum": 0.0,
+              "title": "Sun",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                15.0
+              ],
+              "x-unit": "celsius"
+            },
+            "sun_height": {
+              "default": 40.0,
+              "description": "How high the sun stands, in degrees: lower, sunny and shaded slopes differ more.",
+              "maximum": 90.0,
+              "minimum": 5.0,
+              "title": "Sun height",
+              "type": "number",
+              "x-section": "advanced",
+              "x-soft": [
+                5.0,
+                90.0
+              ],
+              "x-unit": "degrees"
+            },
+            "toward": {
+              "default": 90.0,
+              "description": "The warm side, in degrees (0 east, 90 south).",
+              "maximum": 360.0,
+              "minimum": -360.0,
+              "title": "Toward",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -360.0,
+                360.0
+              ],
+              "x-unit": "degrees"
+            },
+            "variation": {
+              "default": 1.5,
+              "description": "How much slow warmer and colder patches vary it, in °C.",
+              "maximum": 20.0,
+              "minimum": 0.0,
+              "title": "Variation",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                20.0
+              ],
+              "x-unit": "celsius"
+            },
+            "variation_scale": {
+              "default": 3000.0,
+              "description": "The size of those patches, in blocks. Usually 200 to 10000.",
+              "maximum": 65536.0,
+              "minimum": 32.0,
+              "title": "Variation scale",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                200.0,
+                10000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "warm": {
+              "default": 26.0,
+              "description": "The temperature at the warm edge, at the sea's level, in °C. A field connected to the input `@warm` drives it place by place.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warm",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "climate.temperature@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Temperature",
+      "type": "object"
+    },
     "climate.wind": {
       "additionalProperties": false,
       "description": "The prevailing wind over the terrain, bent around high ground. Direction is where the wind blows to (0 east, 90 south): the westerlies of Europe blow to the east. Deflection is how much the relief turns it aside instead of letting it climb. The output is a direction and a strength at each place, for dunes, rain and wind erosion.",
@@ -2614,6 +3148,147 @@
         },
         "type": {
           "const": "climate.wind"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Wind",
+      "type": "object"
+    },
+    "climate.wind@2": {
+      "additionalProperties": false,
+      "description": "The prevailing wind as the relief shapes it: round hills, fast along valleys that lie with it and over ridges, calm in their lee. Direction is where the wind blows to (0 east, 90 south): the westerlies of Europe blow to the east; Speed is how fast it blows over open flat land. Scale is the size of the relief that steers it, in blocks: hills smaller than a tenth of it hardly do. Deflection turns the wind round high ground rather than over it; Channelling lines it up with the valleys and speeds it along those that lie with it (slower in those across it); Ridges speeds it over crests; Lee calms it behind them, out to about twice Scale. It blows a fifth faster over the sea. The Wind output gives its way and speed (1 for Speed) for Rain, dunes and Wind erosion; Speed is from 0 to 1 for 150 km/h, km/h in km/h.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief the wind crosses (flat when unconnected). (height) Left empty: flat.",
+              "title": "Height"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "channelling": {
+              "default": 0.7,
+              "description": "How much the valleys line it up and speed it along them.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Channelling",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "deflection": {
+              "default": 0.6,
+              "description": "How much it goes round high ground rather than over it.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Deflection",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "direction": {
+              "default": 0.0,
+              "description": "Where the wind blows to, in degrees (0 east, 90 south).",
+              "maximum": 360.0,
+              "minimum": -360.0,
+              "title": "Direction",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -360.0,
+                360.0
+              ],
+              "x-unit": "degrees"
+            },
+            "lee": {
+              "default": 0.7,
+              "description": "How calm it is behind high ground.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Lee",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "ridges": {
+              "default": 0.6,
+              "description": "How much faster it blows over crests.",
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "title": "Ridges",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                2.0
+              ],
+              "x-unit": "ratio"
+            },
+            "scale": {
+              "default": 600.0,
+              "description": "The size of the relief that steers it, in blocks. Usually 100 to 4000.",
+              "maximum": 16384.0,
+              "minimum": 32.0,
+              "title": "Scale",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                100.0,
+                4000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "speed": {
+              "default": 30.0,
+              "description": "How fast it blows over open flat land, in km/h. Usually 0 to 120.",
+              "maximum": 300.0,
+              "minimum": 0.0,
+              "title": "Speed",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                120.0
+              ],
+              "x-unit": "kmh"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "climate.wind@2"
         }
       },
       "required": [
@@ -10501,7 +11176,7 @@
     },
     "mask.region": {
       "additionalProperties": false,
-      "description": "The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside. Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it, so it follows the basin's real outline rather than a circle. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.",
+      "description": "The basin around its seeds, grown up to the crest that rings it: its floor, its inside, its rim or what lies outside. Place a seed or more on the viewer, in a crater, a caldera, a valley or a hollow: the region grows from them up to the surrounding crest, as water rising from the seeds would fill it up to the rim's lowest saddle, then up the walls to the crest, so it follows the basin's real outline rather than a circle. Gullies and notches narrower than Rim width do not cut the rim. Keep says what the mask covers; Fade softens its edge (0 sharp). Worked over the whole terrain at the simulations' resolution.",
       "properties": {
         "bypass": {
           "description": "Left out of the graph: what it feeds takes its first input instead.",
@@ -12059,6 +12734,366 @@
       "title": "Drawn range",
       "type": "object"
     },
+    "mountain.range@2": {
+      "additionalProperties": false,
+      "description": "A range of mountains along a line drawn on the terrain: a crest of summits and saddles, with side ridges running down to its feet. Draw the Spine on the viewer: the crest follows it, summits about Peak spacing apart with saddles between (Saddles: how deep), and side ridges (Spurs) run down the flanks every Spur spacing, valleys between them. Width is the range's width from foot to foot; each point of the spine can make it higher or wider there. Asymmetry makes one side steeper (positive: the left of the way the spine runs). Edges can ease the relief down before the terrain's edges. Combine with a coastline or a plain with Max, or Add with Base 0.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "@height": {
+              "$ref": "#/$defs/source",
+              "description": "A field driving “Height”: each place takes the value it has there."
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "asymmetry": {
+              "default": 0.0,
+              "description": "Makes one flank wider and gentler, the other steeper: positive widens the left of the way the spine runs.",
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "title": "Asymmetry",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                -1.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "base": {
+              "default": 70.0,
+              "description": "The height of the ground at the mountains' feet, in blocks (0 to add them to another relief). Usually -64 to 320.",
+              "maximum": 4096.0,
+              "minimum": -2048.0,
+              "title": "Base",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "detail": {
+              "default": 150.0,
+              "description": "The size of the largest relief on the slopes (ridges, gullies), in blocks. Usually 32 to 2000.",
+              "maximum": 8000.0,
+              "minimum": 16.0,
+              "title": "Detail size",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                32.0,
+                2000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "edges": {
+              "default": "walls",
+              "description": "Whether the relief eases down before the terrain's edges or runs on to them.",
+              "enum": [
+                "falloff",
+                "walls"
+              ],
+              "title": "Edges",
+              "x-options": [
+                {
+                  "help": "The relief eases down before the terrain's edges, as a range seen whole.",
+                  "label": "Fall off",
+                  "value": "falloff"
+                },
+                {
+                  "help": "The relief runs on to the edges, cut there as by a wall: for a piece of a larger land.",
+                  "label": "Walls",
+                  "value": "walls"
+                }
+              ],
+              "x-section": "main"
+            },
+            "height": {
+              "default": 230.0,
+              "description": "How high the summits rise over Base, in blocks (a Minecraft world stops at 320 unless a data pack raises it). Usually 0 to 600. A field connected to the input `@height` drives it place by place.",
+              "maximum": 4096.0,
+              "minimum": 0.0,
+              "title": "Height",
+              "type": "number",
+              "x-drivable": true,
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                600.0
+              ],
+              "x-unit": "blocks"
+            },
+            "peak_spacing": {
+              "default": 450.0,
+              "description": "How far apart the summits stand along the crest, in blocks. Usually 100 to 4000.",
+              "maximum": 16000.0,
+              "minimum": 32.0,
+              "title": "Peak spacing",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                100.0,
+                4000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "profile": {
+              "default": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.25,
+                  0.14
+                ],
+                [
+                  0.6,
+                  0.62
+                ],
+                [
+                  1.0,
+                  1.0
+                ]
+              ],
+              "description": "The shape of the flanks, from the foot (left) to the crest (right).",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "minItems": 2,
+              "title": "Profile",
+              "type": "array",
+              "x-section": "shape"
+            },
+            "roughness": {
+              "default": 0.5,
+              "description": "How much small relief the slopes carry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Roughness",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "saddles": {
+              "default": 0.45,
+              "description": "How deep the crest dips between summits.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Saddles",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "sharpness": {
+              "default": 0.75,
+              "description": "0 gives rounded crests and smooth valleys, 1 knife-edge arêtes.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Sharpness",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "spine": {
+              "default": [],
+              "description": "The line the crest follows, drawn on the viewer; each point can make the range higher or wider there.",
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "height": {
+                        "default": 1.0,
+                        "description": "How high the range is at this point, as a share of Height.",
+                        "maximum": 3.0,
+                        "minimum": 0.0,
+                        "title": "Height",
+                        "type": "number"
+                      },
+                      "width": {
+                        "default": 1.0,
+                        "description": "How wide the range is at this point, as a share of Width.",
+                        "maximum": 3.0,
+                        "minimum": 0.1,
+                        "title": "Width",
+                        "type": "number"
+                      },
+                      "x": {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      "z": {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "z"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "maxItems": 4,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "description": "West to east, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "description": "North to south, as a fraction of the terrain's side (0 to 1).",
+                        "type": "number"
+                      },
+                      {
+                        "default": 1.0,
+                        "description": "How high the range is at this point, as a share of Height.",
+                        "maximum": 3.0,
+                        "minimum": 0.0,
+                        "title": "Height",
+                        "type": "number"
+                      },
+                      {
+                        "default": 1.0,
+                        "description": "How wide the range is at this point, as a share of Width.",
+                        "maximum": 3.0,
+                        "minimum": 0.1,
+                        "title": "Width",
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ]
+              },
+              "title": "Spine",
+              "type": "array",
+              "x-closed": false,
+              "x-section": "main"
+            },
+            "spur_spacing": {
+              "default": 260.0,
+              "description": "How far apart the side ridges are, in blocks. Usually 100 to 2000.",
+              "maximum": 8000.0,
+              "minimum": 32.0,
+              "title": "Spur spacing",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                100.0,
+                2000.0
+              ],
+              "x-unit": "blocks"
+            },
+            "spurs": {
+              "default": 0.6,
+              "description": "How strongly side ridges run down the flanks, valleys between them.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Spurs",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "warp": {
+              "default": 0.35,
+              "description": "How far the mountains' lines wander from straight.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wander",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "width": {
+              "default": 1800.0,
+              "description": "How wide the range is from foot to foot, in blocks. Usually 300 to 10000.",
+              "maximum": 32000.0,
+              "minimum": 64.0,
+              "title": "Width",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                300.0,
+                10000.0
+              ],
+              "x-unit": "blocks"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "mountain.range@2"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Drawn range",
+      "type": "object"
+    },
     "mountain.rounded": {
       "additionalProperties": false,
       "description": "Old, worn mountains: rounded summits, broad shoulders and gentle valleys, like the Appalachians or the Vosges. Mountains over an area: summits about Peak spacing apart joined by ridges, valleys between them, and the relief of Detail size on their slopes. Connect a mask to Area to say where they stand (a painted area, a coastline's land), or let Coverage spread them. Height is the summits' height over Base; the Profile shapes the massif from its edges to its heart. Run erosion after them for valleys carved by water.",
@@ -13240,6 +14275,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "mountain.range@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/mountain.range@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "mountain.range"
               }
             },
@@ -13945,6 +14995,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "climate.temperature@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/climate.temperature@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "climate.temperature"
               }
             },
@@ -13954,6 +15019,21 @@
           },
           "then": {
             "$ref": "#/$defs/climate.temperature"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "climate.wind@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/climate.wind@2"
           }
         },
         {
@@ -13990,6 +15070,21 @@
           "if": {
             "properties": {
               "type": {
+                "const": "climate.humidity@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/climate.humidity@2"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "climate.humidity"
               }
             },
@@ -13999,6 +15094,21 @@
           },
           "then": {
             "$ref": "#/$defs/climate.humidity"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "climate.biomes@2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/climate.biomes@2"
           }
         },
         {
@@ -14434,6 +15544,21 @@
           },
           "then": {
             "$ref": "#/$defs/points.mask"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "points.forest"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/points.forest"
           }
         },
         {
@@ -14952,6 +16077,7 @@
                 "mountain.alpine",
                 "mountain.rounded",
                 "mountain.full_range",
+                "mountain.range@2",
                 "mountain.range",
                 "mountain.peaks",
                 "mountain.volcano@2",
@@ -14999,10 +16125,14 @@
                 "water.rivers",
                 "water.lakes",
                 "water.sea",
+                "climate.temperature@2",
                 "climate.temperature",
+                "climate.wind@2",
                 "climate.wind",
                 "climate.rainfall",
+                "climate.humidity@2",
                 "climate.humidity",
+                "climate.biomes@2",
                 "climate.biomes",
                 "mask.height",
                 "mask.slope",
@@ -15032,6 +16162,7 @@
                 "combine.blend@2",
                 "points.scatter",
                 "points.mask",
+                "points.forest",
                 "village.site",
                 "village.roads",
                 "village.walls",
@@ -15588,6 +16719,11 @@
               "$ref": "#/$defs/source",
               "description": "The ground cover layer of each column (grass, flowers, moss…), by its number among the world's covers, and how strongly. (layer) Left empty: the map's.",
               "title": "Ground cover"
+            },
+            "forest": {
+              "$ref": "#/$defs/source",
+              "description": "Trees to stand, from a Forest node: Apply grows each species with the tree generator and stands them on the ground as written; a re-Apply replaces those the graph stood. (points) Left empty: none.",
+              "title": "Forest"
             },
             "height": {
               "$ref": "#/$defs/source",
@@ -16369,6 +17505,755 @@
         "type"
       ],
       "title": "Mesas and buttes",
+      "type": "object"
+    },
+    "points.forest": {
+      "additionalProperties": false,
+      "description": "Trees stood over the terrain: where a density mask asks, a species each by the climate, off the water and steep slopes; Apply grows them as blocks. Trunks are spread by Poisson disks, never closer than Spacing blocks, then kept where a random draw falls under the Density there (Biomes' Trees, a painted mask) and outside Exclude, on dry ground no steeper than Max slope between Lowest and Highest. Apply keeps a trunk only on the ground Grows on allows, read from the block at the top of the ground it writes (Only these blocks: Soil blocks, every soil at first; never on Never on), with Soil around that share of the ground within its crown's reach allowed too. Each takes one of up to four species, by their Shares among those whose temperature, humidity and biome ranges hold there. Trees gives the trunks (their species, size and turn) for the Map Output's Forest; Coverage is the ground under their crowns. Apply also lays the forest floor around the trees: Undergrowth of its floor plants (tall grass, ferns, flowers: ground covers, in patches, each where the humidity suits it) and Bushes under them, never in water nor on ground steeper than Max slope. Apply grows Variants trees of each species with the tree generator and stands them at their trunks on the ground as it is. The same seed gives the same forest at any resolution.",
+      "properties": {
+        "bypass": {
+          "description": "Left out of the graph: what it feeds takes its first input instead.",
+          "type": "boolean"
+        },
+        "inputs": {
+          "additionalProperties": false,
+          "properties": {
+            "biome": {
+              "$ref": "#/$defs/source",
+              "description": "The biomes, as Biomes gives them, for the species' biomes. (biome) Left empty: any species.",
+              "title": "Biome"
+            },
+            "density": {
+              "$ref": "#/$defs/source",
+              "description": "How densely trees grow, from 0 to 1 (Biomes' Trees). (mask) Left empty: 1 everywhere.",
+              "title": "Density"
+            },
+            "exclude": {
+              "$ref": "#/$defs/source",
+              "description": "Where no tree stands (a village's ground, a road): over a half. (mask) Left empty: nowhere.",
+              "title": "Exclude"
+            },
+            "height": {
+              "$ref": "#/$defs/source",
+              "description": "The relief: the trees' heights, slopes, and the sea under the sea level. (height) Left empty: the sea level.",
+              "title": "Height"
+            },
+            "humidity": {
+              "$ref": "#/$defs/source",
+              "description": "The humidity, from 0 to 1, for the species' ranges. (mask) Left empty: any species.",
+              "title": "Humidity"
+            },
+            "temperature": {
+              "$ref": "#/$defs/source",
+              "description": "The temperature, as Temperature gives it, for the species' ranges. (mask) Left empty: any species.",
+              "title": "Temperature"
+            },
+            "water": {
+              "$ref": "#/$defs/source",
+              "description": "The surface of rivers and lakes: no tree where it lies over the ground. (height) Left empty: the sea only.",
+              "title": "Water"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "What the editor calls the node (its type's label when left out); its id never changes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for whoever reads the graph.",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "biomes.1": {
+              "default": "",
+              "description": "The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any.",
+              "title": "Biomes 1",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "biomes.2": {
+              "default": "",
+              "description": "The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any.",
+              "title": "Biomes 2",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "biomes.3": {
+              "default": "",
+              "description": "The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any.",
+              "title": "Biomes 3",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "biomes.4": {
+              "default": "",
+              "description": "The biomes it grows in, by their names (forest, taiga…), when a biome is given; empty: any.",
+              "title": "Biomes 4",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "bushes": {
+              "default": 0.2,
+              "description": "How many bushes stand under the trees, as the Bushes species' sub-canopy layer.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Bushes",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "cold.1": {
+              "default": 4.0,
+              "description": "The coldest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Coldest 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "cold.2": {
+              "default": -25.0,
+              "description": "The coldest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Coldest 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "cold.3": {
+              "default": 0.0,
+              "description": "The coldest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Coldest 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "cold.4": {
+              "default": -30.0,
+              "description": "The coldest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Coldest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "dry.1": {
+              "default": 0.3,
+              "description": "The driest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Driest 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "dry.2": {
+              "default": 0.2,
+              "description": "The driest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Driest 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "dry.3": {
+              "default": 0.35,
+              "description": "The driest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Driest 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "dry.4": {
+              "default": 0.0,
+              "description": "The driest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Driest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor.1": {
+              "default": "Tall grass",
+              "description": "A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none.",
+              "title": "Plant 1",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "floor.2": {
+              "default": "Ferns",
+              "description": "A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none.",
+              "title": "Plant 2",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "floor.3": {
+              "default": "Flowers",
+              "description": "A plant of the forest floor: one of the ground covers Populate lays (Tall grass, Ferns, Flowers…) or a plant preset, by its name; empty: none.",
+              "title": "Plant 3",
+              "type": "string",
+              "x-section": "detail"
+            },
+            "floor_share.1": {
+              "default": 1.0,
+              "description": "How much of the floor grows this plant, against the others.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Amount 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_share.2": {
+              "default": 0.6,
+              "description": "How much of the floor grows this plant, against the others.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Amount 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_share.3": {
+              "default": 0.3,
+              "description": "How much of the floor grows this plant, against the others.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Amount 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_wet.1": {
+              "default": 0.5,
+              "description": "The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Humidity 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_wet.2": {
+              "default": 0.8,
+              "description": "The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Humidity 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "floor_wet.3": {
+              "default": 0.35,
+              "description": "The humidity it likes best, when a humidity is given: ferns where it is wet, flowers where it is dry.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Humidity 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "grows_on": {
+              "default": "soil",
+              "description": "The ground trees stand on, read at Apply from the block at the top of the ground where each trunk stands: only the soil blocks listed, or any ground. Forests of graphs saved before it grow on any ground.",
+              "enum": [
+                "soil",
+                "any"
+              ],
+              "title": "Grows on",
+              "x-options": [
+                {
+                  "help": "Trees grow only on the blocks listed in Soil blocks (grass, dirt, podzol, moss, mud… by default), never on rock or sand.",
+                  "label": "Only these blocks",
+                  "value": "soil"
+                },
+                {
+                  "help": "Trees grow on any ground, rock included, but the blocks in Never on.",
+                  "label": "Any ground",
+                  "value": "any"
+                }
+              ],
+              "x-section": "main"
+            },
+            "high": {
+              "default": 320.0,
+              "description": "No tree stands higher than this height, in blocks: the tree line. Usually -64 to 320.",
+              "maximum": 2048.0,
+              "minimum": -64.0,
+              "title": "Highest",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "low": {
+              "default": -64.0,
+              "description": "No tree stands lower than this height, in blocks. Usually -64 to 320.",
+              "maximum": 2048.0,
+              "minimum": -64.0,
+              "title": "Lowest",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -64.0,
+                320.0
+              ],
+              "x-unit": "blocks"
+            },
+            "seed": {
+              "description": "Another seed gives another variation of the same settings. Left out, it comes from the node's name.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "title": "Seed",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "share.1": {
+              "default": 1.0,
+              "description": "How many of the trees where it may grow are of this species, against the others that may grow there.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Share 1",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "share.2": {
+              "default": 1.0,
+              "description": "How many of the trees where it may grow are of this species, against the others that may grow there.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Share 2",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "share.3": {
+              "default": 1.0,
+              "description": "How many of the trees where it may grow are of this species, against the others that may grow there.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Share 3",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "share.4": {
+              "default": 1.0,
+              "description": "How many of the trees where it may grow are of this species, against the others that may grow there.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Share 4",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "size.1": {
+              "default": 1.0,
+              "description": "Its height, times its kind's (an oak is 22 blocks).",
+              "maximum": 3.0,
+              "minimum": 0.2,
+              "title": "Size 1",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.2,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "size.2": {
+              "default": 1.0,
+              "description": "Its height, times its kind's (an oak is 22 blocks).",
+              "maximum": 3.0,
+              "minimum": 0.2,
+              "title": "Size 2",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.2,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "size.3": {
+              "default": 1.0,
+              "description": "Its height, times its kind's (an oak is 22 blocks).",
+              "maximum": 3.0,
+              "minimum": 0.2,
+              "title": "Size 3",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.2,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "size.4": {
+              "default": 1.0,
+              "description": "Its height, times its kind's (an oak is 22 blocks).",
+              "maximum": 3.0,
+              "minimum": 0.2,
+              "title": "Size 4",
+              "type": "number",
+              "x-section": "shape",
+              "x-soft": [
+                0.2,
+                3.0
+              ],
+              "x-unit": "ratio"
+            },
+            "slope": {
+              "default": 38.0,
+              "description": "No tree stands on ground steeper than this. In degrees.",
+              "maximum": 90.0,
+              "minimum": 0.0,
+              "title": "Max slope",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                90.0
+              ],
+              "x-unit": "degrees"
+            },
+            "soil": {
+              "default": "#soil",
+              "description": "The blocks trees grow on with Only these blocks, by their ids (podzol, minecraft:moss_block, conquest:forest_floor), separated by commas; #soil stands for every soil: grass blocks (snowy too), dirt, coarse and rooted dirt, podzol, mycelium, moss, mud, and the mods' grounds by their names.",
+              "title": "Soil blocks",
+              "type": "string",
+              "x-section": "main"
+            },
+            "soil_around": {
+              "default": 0.5,
+              "description": "How much of the ground around a trunk, within Soil radius, must be blocks it grows on: a lone patch of dirt in the rock grows no tree. 0: the trunk's block alone.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Soil around",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "soil_exclude": {
+              "default": "",
+              "description": "Blocks no tree grows on, whatever Grows on says, by their ids, separated by commas.",
+              "title": "Never on",
+              "type": "string",
+              "x-section": "main"
+            },
+            "soil_radius": {
+              "default": 0.0,
+              "description": "How far around the trunk Soil around looks, in blocks; 0: as far as the tree's crown reaches.",
+              "maximum": 32.0,
+              "minimum": 0.0,
+              "title": "Soil radius",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                32.0
+              ],
+              "x-unit": "blocks"
+            },
+            "spacing": {
+              "default": 8.0,
+              "description": "The least distance between two trunks, in blocks: a dense forest at 6, open woodland at 16. Usually 3 to 48.",
+              "maximum": 512.0,
+              "minimum": 2.0,
+              "title": "Spacing",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                3.0,
+                48.0
+              ],
+              "x-unit": "blocks"
+            },
+            "species.1": {
+              "default": "oak",
+              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.",
+              "title": "Species 1",
+              "type": "string",
+              "x-section": "shape"
+            },
+            "species.2": {
+              "default": "spruce",
+              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.",
+              "title": "Species 2",
+              "type": "string",
+              "x-section": "shape"
+            },
+            "species.3": {
+              "default": "birch",
+              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.",
+              "title": "Species 3",
+              "type": "string",
+              "x-section": "shape"
+            },
+            "species.4": {
+              "default": "",
+              "description": "The species of tree, by its id (oak, spruce, tall_spruces, or one of the map's own made in Grow trees); empty: none. Its trees grow as the species says, wherever the map uses it; `oak@grand`, `oak@game+detailed` make its Scale and Blocks there.",
+              "title": "Species 4",
+              "type": "string",
+              "x-section": "shape"
+            },
+            "undergrowth": {
+              "default": 0.5,
+              "description": "How much of the floor of a dense wood grows small plants (tall grass, ferns, flowers), thinning out where the trees stand apart; 0 for a bare floor. Apply lays them as ground covers around the trees.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Plants",
+              "type": "number",
+              "x-section": "main",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "variants": {
+              "default": 12,
+              "description": "How many trees Apply grows for each species, each turned and mirrored four ways as it stands.",
+              "maximum": 16,
+              "minimum": 8,
+              "title": "Variants",
+              "type": "integer",
+              "x-section": "detail"
+            },
+            "variation": {
+              "default": 0.25,
+              "description": "How much the trees' sizes differ, more or less than their species' size.",
+              "maximum": 0.9,
+              "minimum": 0.0,
+              "title": "Size variation",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                0.9
+              ],
+              "x-unit": "ratio"
+            },
+            "warm.1": {
+              "default": 26.0,
+              "description": "The warmest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warmest 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "warm.2": {
+              "default": 12.0,
+              "description": "The warmest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warmest 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "warm.3": {
+              "default": 18.0,
+              "description": "The warmest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warmest 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "warm.4": {
+              "default": 45.0,
+              "description": "The warmest it grows at, when a temperature is given. In °C.",
+              "maximum": 45.0,
+              "minimum": -30.0,
+              "title": "Warmest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                -30.0,
+                45.0
+              ],
+              "x-unit": "celsius"
+            },
+            "wet.1": {
+              "default": 1.0,
+              "description": "The wettest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wettest 1",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "wet.2": {
+              "default": 1.0,
+              "description": "The wettest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wettest 2",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "wet.3": {
+              "default": 1.0,
+              "description": "The wettest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wettest 3",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            },
+            "wet.4": {
+              "default": 1.0,
+              "description": "The wettest it grows at, when a humidity is given.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Wettest 4",
+              "type": "number",
+              "x-section": "detail",
+              "x-soft": [
+                0.0,
+                1.0
+              ],
+              "x-unit": "ratio"
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "points.forest"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Forest",
       "type": "object"
     },
     "points.mask": {
@@ -20249,8 +22134,8 @@
       "type": "object"
     },
     "version": {
-      "description": "The version of the format: 3 (2 is read and upgraded).",
-      "maximum": 3,
+      "description": "The version of the format: 5 (2 to 4 are read and upgraded).",
+      "maximum": 5,
       "minimum": 2,
       "type": "integer"
     }

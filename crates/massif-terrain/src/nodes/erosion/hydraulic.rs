@@ -361,8 +361,21 @@ fn run_levels(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, rain:
     // never under [`FINEST_SIDE`] samples a side, so that rivers end two
     // or more samples wide rather than notches of one.
     let mut finest = 0;
-    while finest < 2 && finest + 1 < sizes.len() && sizes[finest + 1] >= FINEST_SIDE && sp0 * (2u32 << finest) as f32 <= p.width {
-        finest += 1;
+    if dt.is_some() {
+        // A refinement window (finer than the whole run): no level finer
+        // than the smallest valleys is simulated, however many that skips,
+        // and none at all when the whole run's grid is already that fine.
+        // On a level finer than the valleys' width each river is cut one
+        // sample wide, along the steepest of eight ways down the smooth
+        // enlarged relief: grooves of one block running straight across
+        // the slopes.
+        while finest < sizes.len() && sp0 * (2u32 << finest) as f32 <= p.width {
+            finest += 1;
+        }
+    } else {
+        while finest < 2 && finest + 1 < sizes.len() && sizes[finest + 1] >= FINEST_SIDE && sp0 * (2u32 << finest) as f32 <= p.width {
+            finest += 1;
+        }
     }
     if finest >= sizes.len() {
         let z = vec![0.0; n * n];
@@ -425,7 +438,7 @@ pub(super) fn erosion3_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn
 /// levels finer than the simulations', each step as long as the whole
 /// run's, so that valleys narrower than its samples are cut. The masks
 /// stay the whole run's, the same across windows.
-pub(super) fn erosion3_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], coarse_lod: u8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+pub(super) fn erosion3_refine(ctx: &Ctx, inputs: &[Option<&Grid>], coarse: &[Grid], coarse_lod: i8, cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     let p = P { warp: WARP, cap: true, ..P::of(ctx) };
     let n = ctx.rect.w as usize;
     let plane = |i: usize| inputs.get(i).copied().flatten().map(|g| g.plane(0));

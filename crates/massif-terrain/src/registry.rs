@@ -245,6 +245,8 @@ pub enum Unit {
     Count,
     Celsius,
     Percent,
+    /// Kilometres an hour.
+    Speed,
 }
 
 impl Unit {
@@ -258,6 +260,7 @@ impl Unit {
             Unit::Count => "count",
             Unit::Celsius => "celsius",
             Unit::Percent => "percent",
+            Unit::Speed => "kmh",
         }
     }
 
@@ -268,6 +271,7 @@ impl Unit {
             Unit::Degrees => "°",
             Unit::Celsius => " °C",
             Unit::Percent => " %",
+            Unit::Speed => " km/h",
             _ => "",
         }
     }
@@ -351,11 +355,34 @@ pub struct ParamSpec {
     /// and Global kernels; a local kernel gets the field at its own
     /// samples).
     pub drivable: bool,
+    /// What a Text setting is picked from, rather than typed.
+    pub picker: Picker,
+}
+
+/// The list a Text setting is picked from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Picker {
+    /// None: typed.
+    Typed,
+    /// The map's species of trees, by their ids (see
+    /// `massif_core::species`).
+    Species,
+    /// The ground covers Populate lays and the plant presets, by their
+    /// names.
+    Plants,
+    /// Blocks, by their ids, separated by commas.
+    Blocks,
 }
 
 impl ParamSpec {
     const fn of(name: &'static str, label: &'static str, kind: ParamKind, help: &'static str) -> Self {
-        Self { name, label, help, kind, section: Section::Main, drivable: false }
+        Self { name, label, help, kind, section: Section::Main, drivable: false, picker: Picker::Typed }
+    }
+
+    /// Picked from `picker` rather than typed.
+    pub const fn picked(mut self, picker: Picker) -> Self {
+        self.picker = picker;
+        self
     }
 
     pub const fn float(name: &'static str, label: &'static str, unit: Unit, default: f64, min: f64, max: f64, help: &'static str) -> Self {
@@ -506,6 +533,10 @@ pub struct NodeSpec {
     /// finer than the simulations' (see [`crate::kernel::RefineFn`]); the
     /// others bring their whole result there smoothly.
     pub refine: Option<crate::kernel::RefineFn>,
+    /// A geometry node's raster outputs (a Forest's coverage), made tile by
+    /// tile from its geometry (see [`crate::kernel::RasterizeFn`]); its
+    /// geometry outputs come first.
+    pub rasterize: Option<crate::kernel::RasterizeFn>,
 }
 
 impl NodeSpec {
@@ -528,6 +559,7 @@ impl NodeSpec {
         kernel: Kernel::Output,
         reads: Reads::Nothing,
         refine: None,
+        rasterize: None,
     };
 }
 

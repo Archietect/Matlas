@@ -74,6 +74,7 @@ fn unit_words(unit: Unit) -> &'static str {
         Unit::Count => "count",
         Unit::Celsius => "°C",
         Unit::Percent => "%",
+        Unit::Speed => "km/h",
     }
 }
 
@@ -213,7 +214,7 @@ pub fn schema() -> Value {
         "additionalProperties": false,
         "properties": {
             "format": { "const": FORMAT },
-            "version": { "type": "integer", "minimum": 2, "maximum": VERSION, "description": "The version of the format: 3 (2 is read and upgraded)." },
+            "version": { "type": "integer", "minimum": 2, "maximum": VERSION, "description": "The version of the format: 5 (2 to 4 are read and upgraded)." },
             "terrain": {
                 "type": "object",
                 "additionalProperties": false,
