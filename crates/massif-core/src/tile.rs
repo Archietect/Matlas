@@ -13,7 +13,7 @@
 //! breaking older readers.
 
 use crate::codec::{self, CodecError, Reader, Result};
-use crate::coords::TILE_AREA;
+use crate::coords::{TILE_AREA, TILE_SIZE};
 use crate::plane::Plane;
 
 /// Fluid plane value meaning "no fluid in this column".
@@ -169,6 +169,148 @@ impl Tile {
             stream_marks: Plane::Uniform(0),
             unknown: Vec::new(),
         }
+    }
+
+    /// Take the columns `x0..x1` × `z0..z1` of the tile (0 to 128) from
+    /// `from`, everything a column holds: heights, water, terrain, biome,
+    /// layers, caves and their biomes (by the cells of 4 × 4 the range
+    /// covers), streams. A version's chunks put back in the map. Every
+    /// plane is named, so that one added later cannot be left out.
+    pub fn copy_columns(&mut self, from: &Tile, (x0, x1): (usize, usize), (z0, z1): (usize, usize)) {
+        let Tile {
+            top,
+            bottom,
+            terrain,
+            fluid,
+            biome,
+            cover,
+            objects,
+            annotations,
+            understory,
+            sizes,
+            pockets,
+            slabs,
+            caves,
+            cave_biomes,
+            stacked,
+            fluid_eighths,
+            streams,
+            stream_cut,
+            stream_was,
+            stream_marks,
+            unknown: _,
+        } = from;
+        fn copy<T: Copy + PartialEq>(to: &mut Plane<T>, from: &Plane<T>, x: (usize, usize), z: (usize, usize)) {
+            if from.uniform_value().is_some() && *to == *from {
+                return;
+            }
+            let (src, dst) = (from.dense(), to.dense_mut());
+            for row in z.0..z.1 {
+                let (a, b) = (row * TILE_SIZE as usize + x.0, row * TILE_SIZE as usize + x.1);
+                dst[a..b].copy_from_slice(&src[a..b]);
+            }
+        }
+        copy(&mut self.top, top, (x0, x1), (z0, z1));
+        if let (Some(to), Some(from)) = (&mut self.bottom, bottom) {
+            copy(to, from, (x0, x1), (z0, z1));
+        }
+        for (to, from) in [
+            (&mut self.terrain, terrain),
+            (&mut self.biome, biome),
+            (&mut self.cover, cover),
+            (&mut self.objects, objects),
+            (&mut self.annotations, annotations),
+            (&mut self.understory, understory),
+            (&mut self.sizes, sizes),
+            (&mut self.pockets, pockets),
+            (&mut self.slabs, slabs),
+            (&mut self.caves, caves),
+            (&mut self.fluid_eighths, fluid_eighths),
+            (&mut self.streams, streams),
+            (&mut self.stream_cut, stream_cut),
+            (&mut self.stream_was, stream_was),
+            (&mut self.stream_marks, stream_marks),
+        ] {
+            copy(to, from, (x0, x1), (z0, z1));
+        }
+        copy(&mut self.fluid, fluid, (x0, x1), (z0, z1));
+        for row in z0..z1 {
+            for x in x0..x1 {
+                let i = row * TILE_SIZE as usize + x;
+                if self.stacked.has(i) || stacked.has(i) {
+                    let entries: Vec<_> = stacked.entries(i).collect();
+                    self.stacked.set(i, &entries);
+                }
+            }
+        }
+        self.cave_biomes.copy_cells(cave_biomes, (x0 / 4, x1.div_ceil(4)), (z0 / 4, z1.div_ceil(4)));
+        self.compact();
+    }
+
+    /// Whether the cell of 4 × 4 columns `(cx, cz)` (0 to 32) holds the
+    /// same in both tiles, everything a column holds as
+    /// [`Tile::copy_columns`] takes it: the unit a live merge works by (see
+    /// [`crate::live`]). Every plane is named, so that one added later
+    /// cannot be left out.
+    pub fn cell_eq(&self, other: &Tile, cx: usize, cz: usize) -> bool {
+        let Tile {
+            top,
+            bottom,
+            terrain,
+            fluid,
+            biome,
+            cover,
+            objects,
+            annotations,
+            understory,
+            sizes,
+            pockets,
+            slabs,
+            caves,
+            cave_biomes,
+            stacked,
+            fluid_eighths,
+            streams,
+            stream_cut,
+            stream_was,
+            stream_marks,
+            unknown: _,
+        } = other;
+        let columns = || (cz * 4..cz * 4 + 4).flat_map(move |z| (cx * 4..cx * 4 + 4).map(move |x| z * TILE_SIZE as usize + x));
+        fn same<T: Copy + PartialEq>(a: &Plane<T>, b: &Plane<T>, mut at: impl Iterator<Item = usize>) -> bool {
+            (a.uniform_value().is_some() && a == b) || at.all(|i| a.get(i) == b.get(i))
+        }
+        let bottoms = match (&self.bottom, bottom) {
+            (Some(a), Some(b)) => same(a, b, columns()),
+            (a, b) => a.is_none() == b.is_none(),
+        };
+        let (mut ca, mut cb) = (Vec::new(), Vec::new());
+        self.cave_biomes.column(cx, cz, &mut ca);
+        cave_biomes.column(cx, cz, &mut cb);
+        bottoms
+            && same(&self.top, top, columns())
+            && same(&self.fluid, fluid, columns())
+            && [
+                (&self.terrain, terrain),
+                (&self.biome, biome),
+                (&self.cover, cover),
+                (&self.objects, objects),
+                (&self.annotations, annotations),
+                (&self.understory, understory),
+                (&self.sizes, sizes),
+                (&self.pockets, pockets),
+                (&self.slabs, slabs),
+                (&self.caves, caves),
+                (&self.fluid_eighths, fluid_eighths),
+                (&self.streams, streams),
+                (&self.stream_cut, stream_cut),
+                (&self.stream_was, stream_was),
+                (&self.stream_marks, stream_marks),
+            ]
+            .into_iter()
+            .all(|(a, b)| same(a, b, columns()))
+            && columns().all(|i| self.stacked.entries(i).eq(stacked.entries(i)))
+            && ca == cb
     }
 
     /// An empty tile of a slab (solid or carve) level: no column exists yet.
