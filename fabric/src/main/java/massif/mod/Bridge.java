@@ -124,6 +124,8 @@ public final class Bridge {
 	private Diff diff;
 	private int[] limits;
 	Mode mode = Mode.LIVE;
+	/** Whether the land asked for starts Massif once it is in. */
+	private boolean boot;
 	/** What changes in the world comes into Massif (the Sync switch): the server sends the chunks changed, written into the land Massif follows. */
 	boolean sync;
 	/** The last send taken, and the highest. */
@@ -149,22 +151,50 @@ public final class Bridge {
 		this.link = new Link(dir);
 	}
 
-	/** G: the link's screen, asking the server for the land around the player the first time in a world. */
+	/** The options of the Options screen. */
+	static final String OPEN_MASSIF = "openMassif", IMPORT_ALWAYS = "importEveryTime";
+
+	/** An option as set; never set, Massif opens with the menu and the land is imported once. */
+	static boolean option(Minecraft mc, String name) {
+		return Link.option(mc.gameDirectory.toPath().resolve("config"), name, name.equals(OPEN_MASSIF));
+	}
+
+	/**
+	 * G: the link's screen. The server is asked for the land around the player the first time in a world, and Massif
+	 * started on it; the options turn that off, or ask for the land on every opening, unless a preview waits.
+	 */
 	static void open(Minecraft mc) {
+		Bridge b = here(mc);
+		if (b == null) return;
+		boolean start = option(mc, OPEN_MASSIF);
+		if (b.preview.isEmpty() && (option(mc, IMPORT_ALWAYS) || start && b.request == null)) b.request(mc, false, start);
+		Players.open(b.link.dir);
+		mc.gui.setScreen(new BridgeScreen(b));
+	}
+
+	/** The import keys: the land around the player, or all the world's, imported and Massif started on it. */
+	static void importKey(Minecraft mc, boolean whole) {
+		Bridge b = here(mc);
+		if (b == null || b.asking || b.busy) return;
+		Players.open(b.link.dir);
+		b.request(mc, whole);
+		mc.player.sendOverlayMessage(b.status);
+	}
+
+	/** The link for the world and dimension played, made if need be; null where there can be none. */
+	private static Bridge here(Minecraft mc) {
 		LocalPlayer player = mc.player;
-		if (player == null) return;
+		if (player == null) return null;
 		if (!ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
 			player.sendOverlayMessage(Component.translatable("massif.no_server"));
-			return;
+			return null;
 		}
 		String world = worldOf(mc);
 		ResourceKey<Level> dimension = player.level().dimension();
 		if (current == null || !current.world.equals(world) || !current.dimension.equals(dimension)) {
 			current = new Bridge(world, dimension, mc.gameDirectory.toPath().resolve("massif-link"));
-			current.request(mc);
 		}
-		Players.open(current.link.dir);
-		mc.gui.setScreen(new BridgeScreen(current));
+		return current;
 	}
 
 	/** The world played: the save folder in singleplayer, the server's address in multiplayer. */
@@ -185,7 +215,12 @@ public final class Bridge {
 
 	/** Asks the server for the land around the player, or ({@code whole}) all the world's, for Massif. */
 	void request(Minecraft mc, boolean whole) {
+		request(mc, whole, true);
+	}
+
+	private void request(Minecraft mc, boolean whole, boolean start) {
 		if (busy || asking || mc.player == null) return;
+		boot = start;
 		discardPreview(mc);
 		asking = true;
 		receiving = 0;
@@ -299,7 +334,7 @@ public final class Bridge {
 				request = r;
 				diff.area(area);
 				status = Component.translatable("massif.status.refreshed", total);
-				if (massif == null || !massif.isAlive()) launch(mc);
+				if (boot && (massif == null || !massif.isAlive())) launch(mc);
 				return;
 			}
 			request = r;
@@ -309,7 +344,8 @@ public final class Bridge {
 			handled = 0;
 			back = 0;
 			packKnown = false;
-			launch(mc);
+			if (boot) launch(mc);
+			else status = Component.translatable(massif != null && massif.isAlive() ? "massif.status.asked" : "massif.status.imported");
 		}, mc);
 	}
 
