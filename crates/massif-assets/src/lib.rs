@@ -412,6 +412,8 @@ pub struct Block {
     pub top: Option<String>,
     pub side: Option<String>,
     pub bottom: Option<String>,
+    /// The texture of the upper half of a two-block plant.
+    pub upper: Option<String>,
     /// Tints of the top and the sides.
     pub top_tint: Tint,
     pub side_tint: Tint,
@@ -1660,8 +1662,11 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
                 _ => (top, top_tint),
             };
             let mut chain = model.chain.clone();
+            let mut upper_texture = None;
             if let Some(upper) = upper {
-                chain.extend(models.resolve(upper).chain);
+                let upper = models.resolve(upper);
+                upper_texture = upper.face(&["north", "south", "east", "west"]).map(|f| f.0);
+                chain.extend(upper.chain);
             }
             let category = Category::of_block(id, &chain, [top.as_deref(), side.as_deref()], model.full_cube);
             let translucent = [&top, &side, &bottom].into_iter().flatten().any(|t| model.translucent.contains(t));
@@ -1673,6 +1678,7 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
                 top,
                 side,
                 bottom,
+                upper: upper_texture,
                 top_tint,
                 side_tint,
                 full_cube: model.full_cube,
@@ -1693,7 +1699,7 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
         .map(|(id, def)| {
             let c = def.map_color.unwrap_or([128, 128, 128]);
             let tall = def.property("half").is_some_and(|p| p.values.iter().any(|v| v == "lower") && p.values.iter().any(|v| v == "upper"));
-            Block { id: id.clone(), name: names_en.get(id).cloned().unwrap_or_else(|| display_name(id)), top: None, side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: def.plain_cube(), translucent: false, tall, color: c, side_color: c, category: Category::of(id), properties: def.properties.clone() }
+            Block { id: id.clone(), name: names_en.get(id).cloned().unwrap_or_else(|| display_name(id)), top: None, side: None, bottom: None, upper: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: def.plain_cube(), translucent: false, tall, color: c, side_color: c, category: Category::of(id), properties: def.properties.clone() }
         })
         .collect();
     blocks.extend(listed);
@@ -1703,7 +1709,7 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
     // The textures the blocks show (block textures, and the items a few
     // blocks are drawn with), with water, lava and the sky's, decoded in
     // parallel.
-    let mut needed: Vec<&str> = blocks.iter().flat_map(|b| [&b.top, &b.side, &b.bottom]).flatten().map(String::as_str).collect();
+    let mut needed: Vec<&str> = blocks.iter().flat_map(|b| [&b.top, &b.side, &b.bottom, &b.upper]).flatten().map(String::as_str).collect();
     needed.extend(["block/water_still", "block/lava_still", "environment/clouds", "environment/sun"]);
     needed.sort_unstable();
     needed.dedup();
@@ -2212,7 +2218,7 @@ mod tests {
     /// groups name the source then the category, the game's first.
     #[test]
     fn ground_blocks_are_told_from_the_rest() {
-        let block = |id: &str, full: bool, translucent: bool, category: Category| Block { id: id.into(), name: id.rsplit(':').next().unwrap().into(), top: Some("block/x".into()), side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: full, translucent, tall: false, color: [1, 2, 3], side_color: [1, 2, 3], category, properties: Vec::new() };
+        let block = |id: &str, full: bool, translucent: bool, category: Category| Block { id: id.into(), name: id.rsplit(':').next().unwrap().into(), top: Some("block/x".into()), side: None, bottom: None, upper: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: full, translucent, tall: false, color: [1, 2, 3], side_color: [1, 2, 3], category, properties: Vec::new() };
         let ground = ["conquest:limestone_cobble", "conquest:loamy_dirt", "minecraft:andesite", "conquest:oak_planks"];
         let not = [block("conquest:oak_table", true, false, Category::Wood), block("conquest:stained_glass", true, true, Category::Colored), block("conquest:fern", false, false, Category::Plants), block("conquest:limestone_slab", false, false, Category::Stone), block("conquest:iron_lamp", true, false, Category::Building), block("minecraft:oak_leaves", true, false, Category::Plants)];
         for id in ground {
@@ -2691,7 +2697,7 @@ mod tests {
     #[test]
     fn profiles_give_mod_terrains_their_biomes() {
         let mut reg = Registry::vanilla();
-        let block = |id: &str| Block { id: id.into(), name: display_name(id), top: None, side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: true, translucent: false, tall: false, color: [80, 60, 50], side_color: [80, 60, 50], category: Category::Natural, properties: Vec::new() };
+        let block = |id: &str| Block { id: id.into(), name: display_name(id), top: None, side: None, bottom: None, upper: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: true, translucent: false, tall: false, color: [80, 60, 50], side_color: [80, 60, 50], category: Category::Natural, properties: Vec::new() };
         let t = block_terrain(&mut reg, &block("regions_unexplored:peat_mud"));
         let b = reg.terrain(t).biome_hint.expect("a biome");
         assert_eq!((reg.biome(b).id.as_str(), reg.biome(b).name.as_str()), ("regions_unexplored:bayou", "Bayou"));

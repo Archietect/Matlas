@@ -254,6 +254,34 @@ pub fn object_bases(reg: &Registry) -> Vec<u32> {
         .collect()
 }
 
+/// The materials of the covers' plants: plant `k` of cover `c` (from 0) is
+/// material `bases[c] + k`, after the registry's blocks and the objects'
+/// (see `crate::textures`).
+fn plant_bases(reg: &Registry) -> Vec<u32> {
+    let mut next = reg.blocks.len() as u32 + reg.objects.iter().map(|o| o.palette.len() as u32).sum::<u32>();
+    reg.covers
+        .iter()
+        .map(|c| {
+            let base = next;
+            next += c.plants.len() as u32;
+            base
+        })
+        .collect()
+}
+
+/// A face's direction for a plant: a plane across a block's diagonal. The
+/// bits above say which of the four (two diagonals, each from both sides)
+/// and, with 4, the upper half of a two-block plant.
+const PLANT: u8 = 6;
+
+/// The faces of a plant standing at `(x, y, z)` of its chunk.
+fn plant_faces(out: &mut Vec<Face>, x: u8, z: u8, y: i16, upper: bool, color: [u8; 3], mat: u16) {
+    for quad in 0..4u8 {
+        let dir = part(PLANT, quad | if upper { 4 } else { 0 });
+        out.push(Face { x, z, dir, len: 1, y, h: 1, color: rgba(color, 255), mat, pad: 0 });
+    }
+}
+
 /// Whether a block's model reaches down into the block under it: a mod's
 /// `down=true`, as Conquest Reforged's trunks' feet (the game's `down` is
 /// a face, as a mushroom stem's).
@@ -287,7 +315,7 @@ type ObjectRun = (i32, i32, [u8; 3], u16);
 
 /// The blocks of the objects standing over the `w` × `d` rectangle at
 /// `(x0, z0)`, column by column: runs, low to high.
-fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usize) -> Vec<Vec<ObjectRun>> {
+fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usize, plants: &mut Vec<(usize, i32, [u8; 3], u16, bool)>) -> Vec<Vec<ObjectRun>> {
     use massif_core::objects::{max_reach, tile_placements};
     let mut runs: Vec<Vec<ObjectRun>> = vec![Vec::new(); w * d];
     let reg = s.reg;
@@ -335,7 +363,13 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
                 for by in 0..bh {
                     let k = def.at(bx as usize, by as usize, bz as usize);
                     if k != 0 && (by >= foot || top.is_some_and(|t| y + by < t)) && !fallen.get(k as usize).copied().unwrap_or(false) {
-                        column.push((y + by, def.color(k), material(base + k as u32)));
+                        let state = &def.palette[k as usize];
+                        if massif_core::registry::is_cross_plant(state) {
+                            let upper = state.contains("half=upper");
+                            plants.push((j as usize * w + i as usize, y + by, def.color(k), material(base + k as u32), upper));
+                        } else {
+                            column.push((y + by, def.color(k), material(base + k as u32)));
+                        }
                     }
                 }
             }
@@ -463,7 +497,7 @@ fn smooth_pieces(dim: &Dimension, reg: &Registry, seed: i64, settings: &massif_c
         let bare = reg.block(block).color;
         let wet = c.water != massif_core::NO_FLUID && c.water as i32 >= c.y1;
         let grows = |d: &&massif_core::registry::CoverDef| !d.hidden && d.underwater == wet && (!d.soil_only || massif_core::registry::is_soil(&reg.block(block).state));
-        let color = match cover.filter(grows).and_then(|d| d.growth(x, z, seed as u64).map(|g| (d, g))) {
+        let color = match cover.filter(grows).and_then(|d| d.growth(x, z, seed as u64).map(|g| (d, g))).filter(|(d, g)| !d.plants.get(g.plant).is_some_and(|p| massif_core::registry::is_cross_plant(&p.0))) {
             Some((d, g)) => {
                 let plant = d.plants.get(g.plant).and_then(|p| massif_core::registry::plant_color(&p.0)).unwrap_or(d.color);
                 std::array::from_fn(|k| (bare[k] as f32 + (plant[k] as f32 - bare[k] as f32) * 0.75) as u8)
@@ -496,6 +530,8 @@ struct Grid {
     top: Vec<Sample>,
     /// The cover painted on the top of each column; 0: none.
     cover: Vec<u16>,
+    /// The objects' plants: cell, height, colour, material, upper half.
+    plants: Vec<(usize, i32, [u8; 3], u16, bool)>,
 }
 
 impl Grid {
@@ -533,7 +569,8 @@ fn compose_area(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
 #[allow(clippy::too_many_arguments)]
 fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: MapMode, water: bool, caves: massif_core::compose::Caves, standing: Option<Standing>, keep: Option<(i32, i32, usize)>) -> Grid {
     let kept = |x: i32, z: i32| keep.is_none_or(|(kx, kz, e)| (x - kx).rem_euclid(e as i32) == e as i32 / 2 && (z - kz).rem_euclid(e as i32) == e as i32 / 2);
-    let runs = standing.map(|s| object_runs(dim, s, x0, z0, w, d));
+    let mut plants = Vec::new();
+    let runs = standing.map(|s| object_runs(dim, s, x0, z0, w, d, &mut plants));
     // The tiles the area lies on, each composed once; then its rows side by
     // side (a tile rebuilt alone, as while sculpting, uses every core).
     let (t0, t1) = (TilePos::containing(x0, z0), TilePos::containing(x0 + w as i32 - 1, z0 + d as i32 - 1));
@@ -650,6 +687,7 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
         water: Vec::with_capacity(w * d),
         top: Vec::with_capacity(w * d),
         cover: Vec::with_capacity(w * d),
+        plants,
     };
     grid.offsets.push(0);
     for row in rows {
@@ -871,6 +909,7 @@ impl Colors<'_> {
                     && !(wet && self.lava)
                     && (!def.soil_only || massif_core::registry::is_soil(&self.reg.block(block).state))
                     && let Some(g) = def.growth(x, z, self.seed)
+                    && !def.plants.get(g.plant).is_some_and(|p| massif_core::registry::is_cross_plant(&p.0))
                 {
                     let truth = |p: &str| self.truth.as_ref().zip(biome).and_then(|(t, b)| t.state(p, b, y1)).map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8));
                     let plant = def.plants.get(g.plant).and_then(|p| truth(&p.0).or_else(|| massif_core::registry::plant_color(&p.0))).unwrap_or(def.color);
@@ -1216,6 +1255,47 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
         pad: 0,
     };
     let mut out = ChunkFaces::default();
+    // The plants as themselves: the covers' on the top of the land where it
+    // is free, then the objects'.
+    let plant_mats = plant_bases(reg);
+    for j in 0..n {
+        for i in 0..n {
+            let (x, z) = (cx + i as i32, cz + j as i32);
+            let c = grid.cell(x, z);
+            let Some(def) = reg.cover(grid.cover[c]) else { continue };
+            let wet = grid.water[c] != i32::MIN;
+            if def.hidden || def.underwater != wet || (wet && style.lava) {
+                continue;
+            }
+            let spans = grid.spans(x, z);
+            let Some(land) = spans.iter().rev().find(|s| s.color.is_none()) else { continue };
+            let Some(g) = def.growth(x, z, seed as u64) else { continue };
+            let Some((state, _)) = def.plants.get(g.plant).filter(|p| massif_core::registry::is_cross_plant(&p.0)) else { continue };
+            if def.soil_only {
+                let span = Span { y0: land.y0, y1: land.y1, terrain: TerrainId(land.terrain), top: land.y1 as f32 };
+                if !massif_core::registry::is_soil(&reg.block(colors.mat.block(&span, x, land.y1 - 1, z, false)).state) {
+                    continue;
+                }
+            }
+            let color = massif_core::registry::plant_color(state).unwrap_or(def.color);
+            let mat = material(plant_mats[grid.cover[c] as usize - 1] + g.plant as u32);
+            let tall = massif_core::registry::is_tall_plant(state);
+            for k in 0..if tall { 2 } else { g.height.max(1) as i32 } {
+                let y = land.y1 + k;
+                if y >= max_y || spans.iter().any(|s| s.y0 <= y && y < s.y1) {
+                    break;
+                }
+                plant_faces(&mut out.solid, i as u8, j as u8, clamp16(y), tall && k == 1, color, mat);
+            }
+        }
+    }
+    for &(c, y, color, mat, upper) in &grid.plants {
+        let (i, j) = ((c % grid.w) as i32 - ring, (c / grid.w) as i32 - ring);
+        if (0..n as i32).contains(&i) && (0..n as i32).contains(&j) {
+            plant_faces(&mut out.solid, i as u8, j as u8, clamp16(y), upper, color, mat);
+        }
+    }
+
     // Tops of the highest spans of meshed columns, merged into rectangles;
     // other tops and the undersides one by one (overhangs, islands and caves
     // are small).
@@ -1837,6 +1917,8 @@ struct VertexOut {
     @location(2) world: vec3<f32>,
     @location(3) water: f32,
     @location(4) @interpolate(flat) mat: u32,
+    // On a plant's plane: across it, then down it.
+    @location(5) uv: vec2<f32>,
 };
 
 @vertex
@@ -1885,9 +1967,19 @@ fn vs_main(@builtin(vertex_index) vi: u32, f: FaceIn) -> VertexOut {
             p = vec3<f32>(x + u * len, y + v * h, z);
             n = vec3<f32>(0.0, 0.0, 1.0);
         }
-        default: {
+        case 5u: {
             p = vec3<f32>(x + v * len, y + u * h, z);
             n = vec3<f32>(0.0, 0.0, -1.0);
+        }
+        default: {
+            // A plant: a plane across a diagonal of its block, drawn from
+            // both sides (`eighths`: bit 0 the diagonal, bit 1 the side),
+            // lit as a top.
+            let a = select(u, 1.0 - u, (eighths & 2u) != 0u);
+            let t = 0.146 + 0.708 * a;
+            p = vec3<f32>(x + t, y + v, z + select(t, 1.0 - t, (eighths & 1u) != 0u));
+            n = vec3<f32>(0.0, 1.0, 0.0);
+            top = y + 1.0e9;
         }
     }
     // Water: the top of its blocks where the game puts it, each corner so
@@ -1930,6 +2022,12 @@ fn vs_main(@builtin(vertex_index) vi: u32, f: FaceIn) -> VertexOut {
     out.world = world;
     out.water = select(0.0, 1.0, WATER);
     out.mat = f.mat.x;
+    out.uv = vec2<f32>(0.0);
+    if (!WATER && dir == 6u) {
+        // `water` 2: a plant; 3: the upper half of a tall one.
+        out.water = select(2.0, 3.0, (eighths & 4u) != 0u);
+        out.uv = vec2<f32>(select(u, 1.0 - u, (eighths & 2u) != 0u), 1.0 - v);
+    }
     return out;
 }
 
@@ -2009,6 +2107,30 @@ fn ripples(q: vec2<f32>, w: vec3<f32>) -> vec2<f32> {
     return w.x * 0.022 * a + w.y * 0.016 * b + w.z * 0.011 * c;
 }
 
+/// A plant's plane: its texture, clear where the game's is; without the
+/// game's textures, a tuft of its colour. Lit as the top of the ground.
+fn plant_fragment(in: VertexOut, d: f32) -> vec4<f32> {
+    let up = vec3<f32>(0.0, 1.0, 0.0);
+    // The upper half of a tall plant: the material's "top".
+    let layer = face_layer(in.mat, select(vec3<f32>(0.0, 0.0, 1.0), up, in.water > 2.5), in.world.y);
+    var base = to_linear(in.color.rgb);
+    if (layer != 0u) {
+        let view = normalize(in.world - g.eye.xyz);
+        let tex = texel(layer, in.uv, tex_lod(d, max(abs(view.x), abs(view.z))));
+        if (tex.a < 0.35) {
+            discard;
+        }
+        base = tex.rgb;
+    } else if (abs(in.uv.x - 0.5) > 0.3 * (1.0 - in.uv.y) + 0.05 || in.uv.y < 0.3) {
+        discard;
+    }
+    if (GAME_LOOK) {
+        let cl = game_clouds(g.eye.xyz, normalize(in.world - g.eye.xyz), d);
+        return vec4<f32>(mix(game_light(base, up, 1.0, d), cl.rgb, cl.a), 1.0);
+    }
+    return vec4<f32>(shade_lit(base, up, d, 1.0), 1.0);
+}
+
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let n = normalize(in.normal);
@@ -2017,6 +2139,9 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     // Blocks across a pixel, here (before any branch: derivatives need
     // every pixel of the quad).
     let fw = max(length(dpdx(in.world.xz)), length(dpdy(in.world.xz)));
+    if (in.water > 1.5) {
+        return plant_fragment(in, d);
+    }
     if (GAME_LOOK) {
         return game_fragment(in, n, d);
     }
@@ -8149,6 +8274,32 @@ mod tests {
     /// it): at 30,000 blocks, with the view's nearest near plane, a tenth of
     /// a block apart still makes two depths in the float buffer; the near
     /// plane is depth 1, the far one 0.
+    /// A cover's flowers and grass stand on the land as crossed planes, a
+    /// tall one as two, and the ground keeps its own colour under them.
+    #[test]
+    fn a_covers_plants_stand_as_crossed_planes() {
+        use massif_core::world::{DimensionKind, WorldMeta};
+        let mut w = World::new(WorldMeta::default());
+        let grass = w.registry.terrain_by_name("Grass").unwrap();
+        let mut dim = Dimension::new(DimensionKind::Overworld, -64, 320);
+        let cover = massif_core::registry::CoverDef::new("Flowers", [200, 40, 40], &[("minecraft:tall_grass", 1)], 1.0);
+        w.registry.covers.push(cover);
+        let n = w.registry.covers.len() as u16;
+        let tile = TilePos::new(0, 0);
+        let mut ground = massif_core::tile::Tile::ground(70.0, grass.0, massif_core::tile::NO_FLUID);
+        for i in 0..(TILE_SIZE * TILE_SIZE) as usize {
+            ground.cover.set(i, n);
+        }
+        dim.ground_mut().insert(tile, ground);
+        let style = Style { mode: MapMode::Terrain, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+        let b = build_tile(&dim, &w.registry, 62.0, w.meta.seed, tile, style);
+        let planes: Vec<&Face> = b.faces.solid.iter().filter(|f| f.dir & 7 == PLANT && f.x == 5 && f.z == 9).collect();
+        let base = plant_bases(&w.registry)[n as usize - 1] as u16;
+        assert_eq!(planes.len(), 8, "four planes a half");
+        assert!(planes.iter().all(|f| f.mat == base));
+        assert_eq!(planes.iter().filter(|f| f.dir >> 5 == 1).map(|f| f.y).max(), planes.iter().map(|f| f.y).max(), "the upper half over the lower");
+    }
+
     #[test]
     fn depth_tells_water_from_ground_far_off() {
         let (near, far) = (8.0f32, 80_000.0f32);
@@ -8204,8 +8355,8 @@ mod tests {
         let at = |i: usize, j: usize| density[j * n + i];
         assert!(at(64, 64) > 1.0, "{} objects per 100 blocks² in the forest", at(64, 64));
         assert!(at(n - 4, n - 4) < 0.01, "none far from it");
-        let shown = object_runs(dim, Standing { reg, seed: w.meta.seed, lava: false, objects: true }, x0 + 24, z0 + 24, 80, 80);
-        let hidden = object_runs(dim, Standing { reg, seed: w.meta.seed, lava: false, objects: false }, x0 + 24, z0 + 24, 80, 80);
+        let shown = object_runs(dim, Standing { reg, seed: w.meta.seed, lava: false, objects: true }, x0 + 24, z0 + 24, 80, 80, &mut Vec::new());
+        let hidden = object_runs(dim, Standing { reg, seed: w.meta.seed, lava: false, objects: false }, x0 + 24, z0 + 24, 80, 80, &mut Vec::new());
         assert!(shown.iter().any(|c| !c.is_empty()), "the forest stands");
         assert!(hidden.iter().all(|c| c.is_empty()), "hidden with the button");
         assert_eq!(density_color(0.0), DENSITY_STOPS[0].1);
@@ -9817,6 +9968,42 @@ mod gradient_shots {
         renderer.wait();
         let (w, h, rgba) = renderer.read_image().expect("the image");
         image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(w, h, rgba).unwrap()).to_rgb8()
+    }
+
+    /// Flowers and grasses on flat land in the game's look
+    /// (MASSIF_SNAPSHOT_DIR; needs Minecraft).
+    #[test]
+    fn plants_in_3d_render() {
+        use massif_core::world::{DimensionKind, WorldMeta};
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let Some(Ok(cat)) = massif_assets::load_newest() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() })).unwrap();
+        let mut w = World::new(WorldMeta::default());
+        massif_assets::apply_colors(&mut w.registry, &cat);
+        let grass = w.registry.terrain_by_name("Grass").unwrap();
+        let plants = ["minecraft:short_grass", "minecraft:tall_grass", "minecraft:poppy", "minecraft:dandelion", "minecraft:fern", "minecraft:cornflower"];
+        let plants: Vec<(&str, u16)> = plants.iter().map(|&p| (p, 1)).collect();
+        w.registry.covers.push(massif_core::registry::CoverDef::new("Meadow", [120, 170, 70], &plants, 0.45));
+        let n = w.registry.covers.len() as u16;
+        let mut ground = massif_core::tile::Tile::ground(70.0, grass.0, massif_core::tile::NO_FLUID);
+        for i in 0..(TILE_SIZE * TILE_SIZE) as usize {
+            ground.cover.set(i, n);
+        }
+        let mut d = Dimension::new(DimensionKind::Overworld, -64, 320);
+        d.ground_mut().insert(TilePos::new(0, 0), ground);
+        w.dims[0] = d;
+        let camera = Camera { target: [64.5, 71.0, 64.5], yaw: 0.6, pitch: 0.45, distance: 14.0 };
+        game_look(&device, &queue, &w, &cat, camera, [1200, 800]).save(dir.join("plants.png")).unwrap();
     }
 
     fn edit(world: &mut World, f: impl FnOnce(&mut massif_core::Edit)) {

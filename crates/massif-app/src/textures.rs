@@ -59,10 +59,11 @@ impl Atlas {
 /// past them keeping their colour.
 pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
     let mut out = Atlas::plain();
-    let mut index: HashMap<(String, [u8; 3]), u16> = HashMap::new();
+    let mut index: HashMap<(String, [u8; 3], bool), u16> = HashMap::new();
     let mut layer = |out: &mut Atlas, key: &str, tint: Tint, kind: Kind| -> u16 {
         let tint = tint.color();
-        if let Some(&k) = index.get(&(key.to_owned(), tint)) {
+        let at = (key.to_owned(), tint, kind == Kind::Cutout);
+        if let Some(&k) = index.get(&at) {
             return k;
         }
         let k = match cat.texture(key) {
@@ -72,16 +73,26 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
             }
             _ => 0,
         };
-        index.insert((key.to_owned(), tint), k);
+        index.insert(at, k);
         k
     };
-    let states = reg.blocks.iter().map(|b| b.state.as_str()).chain(reg.objects.iter().flat_map(|o| o.palette.iter().map(String::as_str)));
+    // The blocks, the objects' palettes, then the covers' plants (see
+    // `view3d::plant_bases`).
+    let states = reg.blocks.iter().map(|b| b.state.as_str()).chain(reg.objects.iter().flat_map(|o| o.palette.iter().map(String::as_str))).chain(reg.covers.iter().flat_map(|c| c.plants.iter().map(|p| p.0.as_str())));
     out.colors = reg.blocks.iter().map(|b| b.color).chain(reg.objects.iter().flat_map(|o| (0..o.palette.len()).map(|k| o.color(k as u16)))).collect();
     let mut materials = Vec::with_capacity(reg.blocks.len());
     for state in states {
         let name = state.split('[').next().unwrap_or(state);
         let mut faces = [0u16; 4];
-        if let Some(block) = cat.block(name) {
+        if let Some(block) = cat.block(name)
+            && massif_core::registry::is_cross_plant(name)
+        {
+            // Drawn as two crossed planes, clear where the game's texture
+            // is: the upper half's picture, the lower's (or the only one).
+            let lower = block.side.as_ref().map_or(0, |k| layer(&mut out, k, block.side_tint, Kind::Cutout));
+            let upper = block.upper.as_ref().map_or(lower, |k| layer(&mut out, k, block.side_tint, Kind::Cutout));
+            faces = [upper, lower, lower, 0];
+        } else if let Some(block) = cat.block(name) {
             let kind = if name.contains("leaves") { Kind::Leaves } else { Kind::Solid };
             let water = name == "minecraft:water";
             let lava = name == "minecraft:lava";
@@ -132,6 +143,8 @@ enum Kind {
     Leaves,
     /// Water and lava keep their transparency.
     Fluid,
+    /// Plants: their clear pixels are left out.
+    Cutout,
 }
 
 /// A texture as a layer: 16 × 16 (others are resampled), tinted, its clear
@@ -162,14 +175,16 @@ fn make_layer(tex: &Texture, tint: [u8; 3], kind: Kind) -> Layer {
             let o = (y * SIDE + x) * 4;
             let a = p[3] as u32;
             for k in 0..3 {
-                let c = p[k] as u32 * tint[k] as u32 / 255;
+                // A plant's clear pixels in its mean colour, for its
+                // smaller levels not to darken toward them.
+                let c = if kind == Kind::Cutout && a < 16 { mean[k] } else { p[k] as u32 * tint[k] as u32 / 255 };
                 out[o + k] = match kind {
-                    Kind::Fluid => c,
+                    Kind::Fluid | Kind::Cutout => c,
                     // Over what shows through, as much as the pixel covers.
                     _ => ((c * a + under[k] * (255 - a)) / 255) as u8 as u32,
                 } as u8;
             }
-            out[o + 3] = if kind == Kind::Fluid { p[3] } else { 255 };
+            out[o + 3] = if matches!(kind, Kind::Fluid | Kind::Cutout) { p[3] } else { 255 };
         }
     }
     out
@@ -255,6 +270,9 @@ pub fn materials_key(reg: &Registry) -> u64 {
     }
     for o in &reg.objects {
         o.palette.hash(&mut h);
+    }
+    for c in &reg.covers {
+        c.plants.hash(&mut h);
     }
     h.finish()
 }

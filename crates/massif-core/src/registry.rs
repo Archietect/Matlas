@@ -390,6 +390,16 @@ pub fn is_tall_plant(state: &str) -> bool {
     TALL_PLANTS.contains(&name.strip_prefix("minecraft:").unwrap_or(name)) || state.split_once('[').is_some_and(|(_, props)| props.trim_end_matches(']').split(',').any(|kv| kv.trim() == "half=lower"))
 }
 
+/// Whether the game draws a block as two crossed planes: flowers, grasses,
+/// ferns, saplings, mushrooms, cane.
+pub fn is_cross_plant(state: &str) -> bool {
+    let name = state.split('[').next().unwrap_or(state);
+    let short = name.strip_prefix("minecraft:").unwrap_or(name);
+    // Flat on the ground, or a block of their own.
+    const NOT: [&str; 7] = ["pink_petals", "wildflowers", "snow", "moss_carpet", "cactus", "leaf_litter", "kelp_plant"];
+    name.starts_with("minecraft:") && !NOT.contains(&short) && (plant_color(state).is_some() || short.ends_with("_sapling"))
+}
+
 /// Soil that plants grow on (by block, with or without properties).
 pub fn is_soil(state: &str) -> bool {
     let name = state.split('[').next().unwrap_or(state);
