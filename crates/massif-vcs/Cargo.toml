@@ -1,0 +1,14 @@
+[package]
+name = "massif-vcs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Versions of a map as Git keeps code: commits of tile changes, branches, merges by cell, kept in SQLite with the tiles as files"
+
+[dependencies]
+massif-core.workspace = true
+thiserror.workspace = true
+log.workspace = true
+# SQLite built in: nothing to install beside Massif.
+rusqlite = { version = "0.44", features = ["bundled"] }

@@ -19,6 +19,7 @@ massif-structures = { path = "crates/massif-structures" }
 massif-thumbnails = { path = "crates/massif-thumbnails" }
 massif-render = { path = "crates/massif-render" }
 massif-script = { path = "crates/massif-script" }
+massif-vcs = { path = "crates/massif-vcs" }
 
 rayon = "1.12"
 zstd = "0.14"
