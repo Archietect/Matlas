@@ -52,7 +52,35 @@ pub fn update_of(node: &Node) -> Option<String> {
             return None;
         }
     }
+    // A choice the new version no longer offers (a Volcano's Caldera)
+    // would not read either.
+    if registry::spec(&kind).is_some_and(|spec| !accepts(spec, node)) {
+        return None;
+    }
     Some(kind)
+}
+
+/// Whether every choice `node` sets is one `spec` offers.
+fn accepts(spec: &registry::NodeSpec, node: &Node) -> bool {
+    spec.params.iter().all(|p| match (p.kind, node.params.get(p.name).and_then(|v| v.as_str())) {
+        (registry::ParamKind::Choice { options, .. }, Some(v)) => options.iter().any(|o| o.value == v),
+        _ => true,
+    })
+}
+
+/// Puts back to the latest older version that reads it a node set to a
+/// version that offers no longer a choice it makes (a graph saved after an
+/// update that took a Volcano's Caldera to a version without one). Whether
+/// it changed.
+pub fn repair(node: &mut Node) -> bool {
+    let Some(spec) = registry::spec(&node.kind) else { return false };
+    if accepts(spec, node) {
+        return false;
+    }
+    let reads = |s: &registry::NodeSpec| accepts(s, node) && node.params.keys().all(|k| s.param(k).is_some());
+    let Some(older) = registry::all().iter().filter(|s| s.id == spec.id && s.version < spec.version && reads(s)).max_by_key(|s| s.version) else { return false };
+    node.kind = older.type_name();
+    true
 }
 
 /// Brings `node` up to date, if [`update_of`] has a type for it: its
@@ -133,7 +161,7 @@ fn default_of(spec: &registry::NodeSpec, param: &registry::ParamSpec) -> Option<
 pub fn all(graph: &mut Graph) -> usize {
     let mut changed = 0;
     for n in graph.nodes.values_mut().chain(graph.components.values_mut().flat_map(|c| c.nodes.values_mut())) {
-        changed += node(n) as usize;
+        changed += (repair(n) | node(n)) as usize;
     }
     changed
 }
@@ -180,6 +208,27 @@ mod tests {
         set.params.insert("scale".into(), serde_json::json!(800.0));
         assert!(node(&mut set));
         assert_eq!(set.params.get("scale"), Some(&serde_json::json!(800.0)));
+    }
+
+    /// The user's project: a composite of its own holding a Volcano 1 set
+    /// to Caldera, a choice Volcano 2 no longer has.
+    #[test]
+    fn a_choice_the_new_version_lacks_keeps_the_old_one() {
+        let json = r#"{ "nodes": { "crater": { "type": "project:caldera" }, "out": { "type": "output.map", "inputs": { "height": "crater" } } },
+            "components": { "project:caldera": { "label": "Caldera", "outputs": [{ "name": "height", "from": "cone" }], "nodes": { "cone": { "type": "mountain.volcano", "params": { "kind": "caldera" } } } } } }"#;
+        let mut g = Graph::from_json(json).unwrap();
+        all(&mut g);
+        assert_eq!(g.components["project:caldera"].nodes["cone"].kind, "mountain.volcano");
+        let (_, diags) = crate::compile::compile(&g, crate::space::Space::new(4096), 256);
+        assert!(diags.iter().all(|d| d.severity != crate::compile::Severity::Error), "{diags:?}");
+        // Saved after the update of before: put back to 1.
+        let mut saved = Graph::from_json(&json.replace("\"mountain.volcano\"", "\"mountain.volcano@2\"")).unwrap();
+        assert_eq!(all(&mut saved), 1);
+        assert_eq!(saved.components["project:caldera"].nodes["cone"].kind, "mountain.volcano");
+        // Another choice updates as before.
+        let mut strato = Node::new("mountain.volcano");
+        strato.params.insert("kind".into(), serde_json::json!("strato"));
+        assert!(node(&mut strato));
     }
 
     #[test]
