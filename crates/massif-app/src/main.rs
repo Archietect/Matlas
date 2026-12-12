@@ -31,6 +31,7 @@ mod gradient_ui;
 mod zones_ui;
 mod graphics;
 mod finder;
+mod game_events;
 mod game_link;
 mod game_players;
 mod game_sync;

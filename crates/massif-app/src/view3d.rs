@@ -5380,6 +5380,9 @@ pub struct View3d {
     /// The linked game's players, drawn over the land (set every frame, see
     /// `game_players`).
     pub players: Option<std::sync::Arc<crate::game_players::Shown>>,
+    /// The linked game's time and weather, which the view follows (set every
+    /// frame, see `game_events`).
+    pub events: Option<crate::game_events::Events>,
     pub camera: Camera,
     renderer: Option<Renderer3d>,
     texture: Option<egui::TextureId>,
@@ -5636,6 +5639,7 @@ impl Default for View3d {
             water: true,
             annotations: true,
             players: None,
+            events: None,
             camera: Camera::default(),
             renderer: None,
             texture: None,
@@ -7596,7 +7600,13 @@ impl View3d {
         } else {
             Sky::of(&pal)
         };
+        let events = self.events.filter(|_| !self.studio && !under_water);
+        let sky = events.map_or(sky, |e| e.sky(sky));
         let mut globals = self.camera.globals(origin, rect.width() / rect.height().max(1.0), extent, sky, region[1].max(1));
+        if let Some(e) = events {
+            let [x, y, z] = e.sun();
+            globals.sun = [x, y, z, 1.0];
+        }
         globals.cam_f[3] = inside as u8 as f32;
         // No fog (Settings ▸ Graphics): nothing veiled far off. Under water
         // the water's own murk stays.
@@ -7737,6 +7747,11 @@ impl View3d {
         if let Some(id) = self.texture {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(region[0] as f32 / px[0].max(1) as f32, region[1] as f32 / px[1].max(1) as f32));
             painter.image(id, rect, uv, Color32::WHITE);
+        }
+        if let Some(e) = self.events.filter(|_| !self.studio) {
+            for veil in e.veils() {
+                painter.rect_filled(rect, 0.0, veil);
+            }
         }
         if let Some(shown) = &self.players {
             let m = Mat4::from_cols_array_2d(&globals.view_proj);

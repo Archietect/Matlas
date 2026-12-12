@@ -112,6 +112,16 @@ final class Link {
 		}
 	}
 
+	/** The game's time of day and weather, for Massif's views to follow. */
+	void events(long time, float rain, float thunder) throws IOException {
+		JsonObject o = new JsonObject();
+		o.addProperty("time", time);
+		o.addProperty("rain", rain);
+		o.addProperty("thunder", thunder);
+		writeWhole(dir.resolve("events.json"), GSON.toJson(o));
+	}
+
+	/** Writes a file at once: a reader sees the old or the new, never a part. */
 	static void writeWhole(Path file, String text) throws IOException {
 		Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
 		Files.writeString(tmp, text);

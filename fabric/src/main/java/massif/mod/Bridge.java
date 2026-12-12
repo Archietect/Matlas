@@ -130,6 +130,11 @@ public final class Bridge {
 	private boolean boot;
 	/** What changes in the world comes into Massif (the Sync switch): the server sends the chunks changed, written into the land Massif follows. */
 	boolean sync;
+	/** The game's time of day and weather go to Massif (the Event sync switch), and when they were last written. */
+	boolean events;
+	private long eventsAt;
+	/** The Live collab switch: nothing behind it yet. */
+	boolean collab;
 	/** The last send taken, and the highest. */
 	private Link.Sent last;
 	long handled;
@@ -458,6 +463,7 @@ public final class Bridge {
 		Link.View view = link.view();
 		eye.set(view, mc.player.getName().getString(), color());
 		tell(view);
+		tellEvents(mc);
 		if (busy || !worldOf(mc).equals(world) || !mc.level.dimension().equals(dimension)) return;
 		int[] now = {mc.level.getMinSectionY(), mc.level.getMaxSectionY()};
 		boolean taller = now[0] != limits[0] || now[1] != limits[1];
@@ -475,6 +481,18 @@ public final class Bridge {
 			// Each send in turn: a send holds only what changed since the one before.
 			Link.Sent next = sent.n() == handled + 1 ? sent : link.sent(request.seq(), handled + 1);
 			receive(mc, next != null ? next : sent);
+		}
+	}
+
+	/** The time and weather, written for Massif once a second while Event sync is on: unwritten, they lapse. */
+	private void tellEvents(Minecraft mc) {
+		long now = System.currentTimeMillis();
+		if (!events || now - eventsAt < 1000) return;
+		eventsAt = now;
+		try {
+			link.events(mc.level.getDefaultClockTime() % 24000, mc.level.getRainLevel(1), mc.level.getThunderLevel(1));
+		} catch (IOException e) {
+			fail(e);
 		}
 	}
 

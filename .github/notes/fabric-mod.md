@@ -35,3 +35,5 @@ The Massif menu in the game has a colour picker (the square beside its title), a
 Massif's eye in the game is bigger, hidden by what stands before it, and no longer trails a fast camera; its name is readable from afar.
 
 Settings ▸ Minecraft Sync can turn the update limit off (**No limit**).
+
+**Event sync** in the game's Massif menu has Massif's 3D views follow the world's time of day and weather. The menu's Apply, Discard, Undo and Redo sit on one row.

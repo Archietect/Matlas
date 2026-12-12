@@ -740,6 +740,10 @@ pub struct MassifApp {
     /// (see `game_players`).
     game_players: Option<crate::game_players::Players>,
     players_shown: Option<std::sync::Arc<crate::game_players::Shown>>,
+    /// The linked game's time and weather (see `game_events`), and when they
+    /// were last read.
+    game_events: Option<crate::game_events::Events>,
+    game_events_read: Option<std::time::Instant>,
     /// The Minecraft world the map follows: the linked game's land, or a
     /// world imported to be kept in sync (see `game_sync`).
     world_sync: Option<crate::game_sync::WorldSync>,
@@ -1463,6 +1467,8 @@ impl MassifApp {
             game_link: None,
             game_players: None,
             players_shown: None,
+            game_events: None,
+            game_events_read: None,
             world_sync: None,
             sync_next: None,
             pov_from: None,
@@ -4118,6 +4124,16 @@ impl MassifApp {
         if self.game_players.as_ref().map(|p| p.dir()) != link.as_ref().map(|(dir, _)| dir.as_path()) {
             self.game_players = link.as_ref().map(|(dir, _)| crate::game_players::Players::new(dir.clone()));
         }
+        match &link {
+            Some((dir, _)) => {
+                if self.game_events_read.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(500)) {
+                    self.game_events_read = Some(std::time::Instant::now());
+                    self.game_events = crate::game_events::Events::read(dir);
+                }
+                ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            }
+            None => self.game_events = None,
+        }
         self.players_shown = match (&mut self.game_players, link) {
             (Some(players), Some((_, dimension))) => {
                 players.poll(ctx, std::time::Duration::from_secs(u64::from(self.settings.link_give_up_min) * 60));
@@ -6532,6 +6548,7 @@ impl MassifApp {
                 }
                 view.annotations = self.tools.show_annotations;
                 view.players = self.players_shown.clone();
+                view.events = self.game_events;
                 view.ui(&mut cui, frame, &mut self.doc, &mut self.tools, self.map_center, false);
                 if let Some(at) = view.pointed {
                     self.hover = Some(at);
@@ -6556,6 +6573,7 @@ impl MassifApp {
                 }
                 self.sculpt3d.annotations = self.tools.show_annotations;
                 self.sculpt3d.players = self.players_shown.clone();
+                self.sculpt3d.events = self.game_events;
                 self.sculpt3d.ui(&mut cui, frame, &mut self.doc, &mut self.tools, self.map_center, true);
                 if let Some(at) = self.sculpt3d.pointed {
                     self.hover = Some(at);
