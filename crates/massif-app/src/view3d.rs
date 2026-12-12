@@ -1464,7 +1464,10 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
             }
         }
         // The sides, wherever the water stands over what is beside it: air
-        // over lower water or ground, or the end of the map.
+        // over lower water or ground. None where the map ends (or at the
+        // chunks a tile was not given): seen from outside, the sea there is
+        // its surface, not a wall of glass down to its floor, which stood
+        // over the land beyond, paler where two such walls crossed.
         for j in 0..n {
             for i in 0..n {
                 let Some((hi, k, d)) = tops[j * n + i] else { continue };
@@ -1472,9 +1475,8 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
                 let Some(g) = cell(x, z) else { continue };
                 let lo = ground[g];
                 for (dir, (dx, dz)) in [(EAST, (1, 0)), (WEST, (-1, 0)), (SOUTH, (0, 1)), (NORTH, (0, -1))] {
-                    let Some(m) = cell(x + dx, z + dz) else { continue };
+                    let Some(m) = cell(x + dx, z + dz).filter(|&m| ground[m] != i32::MIN) else { continue };
                     let free = match fluid[m] {
-                        _ if ground[m] == i32::MIN => lo,
                         (h, _) if h != i32::MIN => h + 1,
                         _ => ground[m],
                     };
@@ -8367,9 +8369,10 @@ mod tests {
     }
 
     /// The chunks a tile was not given are ground at the bottom of the world
-    /// without water: the sea beside them stops there, at its floor, where it
-    /// poured into them as a curtain of water down to the bedrock (the user's
-    /// report: walls of glass around an imported sea).
+    /// without water: the sea beside them stops there, its surface, where it
+    /// poured into them as a curtain of water down to the bedrock, then stood
+    /// walled down to its floor (the user's reports: walls of glass around an
+    /// imported sea).
     #[test]
     fn the_sea_does_not_pour_into_the_void() {
         use massif_core::coords::local_index;
@@ -8389,7 +8392,7 @@ mod tests {
         let water = &b.faces.water;
         assert!(!water.iter().any(|f| f.dir == UP && f.x + f.len > 64), "water over the void");
         assert!(water.iter().all(|f| f.dir == UP || f.y >= 40), "water below the sea floor");
-        assert!(water.iter().any(|f| f.dir == EAST && f.x == 64), "the sea's side at the void");
+        assert!(water.iter().all(|f| f.dir == UP), "a wall of water at the void");
     }
 
     /// Ground at the bottom of the world (the deep sea of a map whose ocean
@@ -8415,9 +8418,8 @@ mod tests {
         w.dims = vec![dim];
         let b = build_tile(&w.dims[0], &w.registry, 63.0, w.meta.seed, TilePos::new(0, 0), STYLE);
         let water = &b.faces.water;
-        // The sea is level: no wall of water but at the end of the map.
-        let at_the_end = |f: &Face| (f.dir == EAST && f.x == 128) || (f.dir == WEST && f.x == 0) || (f.dir == SOUTH && f.z == 128) || (f.dir == NORTH && f.z == 0);
-        let wall = water.iter().find(|f| f.dir != UP && !at_the_end(f));
+        // The sea is level: no wall of water, the end of the map's either.
+        let wall = water.iter().find(|f| f.dir != UP);
         assert!(wall.is_none(), "a wall of water in the sea: {wall:?}");
         // Its top over every column, the deep ones too.
         let top_at = |i: u8, j: u8| water.iter().find(|f| f.dir == UP && (f.x..f.x + f.len).contains(&i) && (f.z as i16..f.z as i16 + f.h).contains(&(j as i16))).map(|f| f.y);
