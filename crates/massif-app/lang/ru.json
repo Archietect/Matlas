@@ -4273,5 +4273,6 @@
  "0.5 s": "0,5 с",
  "1 s": "1 с",
  "2 s": "2 с",
- "Update limit (chunks per 5 s)": "Лимит (чанков за 5 с)"
+ "Update limit (chunks per 5 s)": "Лимит (чанков за 5 с)",
+ "Give up connecting after": "Прекратить подключение через"
 }

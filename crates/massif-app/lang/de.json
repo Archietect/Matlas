@@ -4295,5 +4295,6 @@
  "0.5 s": "0,5 s",
  "1 s": "1 s",
  "2 s": "2 s",
- "Update limit (chunks per 5 s)": "Limit (Chunks pro 5 s)"
+ "Update limit (chunks per 5 s)": "Limit (Chunks pro 5 s)",
+ "Give up connecting after": "Verbindungsversuch aufgeben nach"
 }

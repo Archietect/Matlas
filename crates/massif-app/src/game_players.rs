@@ -49,42 +49,77 @@ impl Shown {
     }
 }
 
+/// The connection's socket, to shut down with the [`Players`]; `closed` once
+/// they are gone, for a connection still being made to be let go.
+#[derive(Default)]
+struct Socket {
+    stream: Option<TcpStream>,
+    closed: bool,
+}
+
 /// The socket to the game, connected while the game listens.
 pub struct Players {
     dir: PathBuf,
     /// The last frame read, `None` while not connected.
     frame: Arc<Mutex<Option<Arc<Frame>>>>,
-    stream: Option<TcpStream>,
+    socket: Arc<Mutex<Socket>>,
+    /// Connects, then reads the frames, off the interface's thread: a closed
+    /// port takes seconds to refuse on Windows.
+    thread: Option<std::thread::JoinHandle<()>>,
     tried: Option<Instant>,
+    /// Since when no connection could be made.
+    lost: Option<Instant>,
+    /// When the game wrote its port: written again, it is tried anew.
+    written: Option<std::time::SystemTime>,
     skins: HashMap<String, Option<TextureHandle>>,
 }
 
 impl Players {
     pub fn new(dir: PathBuf) -> Players {
-        Players { dir, frame: Arc::default(), stream: None, tried: None, skins: HashMap::new() }
+        Players { dir, frame: Arc::default(), socket: Arc::default(), thread: None, tried: None, lost: None, written: None, skins: HashMap::new() }
     }
 
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
-    /// Connects to the game, once a second while not connected.
-    pub fn poll(&mut self, ctx: &egui::Context) {
-        let connected = self.stream.is_some() && self.frame.lock().is_ok_and(|f| f.is_some());
-        if connected || self.tried.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+    /// Connects to the game, once a second while not connected, and gives up
+    /// after `give_up` without a connection, until the game writes its port
+    /// again (started again).
+    pub fn poll(&mut self, ctx: &egui::Context, give_up: Duration) {
+        if self.frame.lock().is_ok_and(|f| f.is_some()) {
+            self.lost = None;
+            return;
+        }
+        if self.thread.as_ref().is_some_and(|t| !t.is_finished()) || self.tried.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
             return;
         }
         self.tried = Some(Instant::now());
-        let Some(port) = std::fs::read_to_string(self.dir.join("players.port")).ok().and_then(|p| p.trim().parse::<u16>().ok()) else { return };
-        let Ok(stream) = TcpStream::connect_timeout(&(std::net::Ipv4Addr::LOCALHOST, port).into(), Duration::from_millis(200)) else { return };
-        let Ok(read) = stream.try_clone() else { return };
-        let _ = stream.set_nodelay(true);
-        let (frame, ctx) = (self.frame.clone(), ctx.clone());
-        *frame.lock().unwrap() = Some(Arc::new(Frame { dimension: String::new(), players: Vec::new() }));
-        // shortcut: a thread per connection, ended by the game closing the socket or `Drop`; fine for one game at a time.
-        std::thread::Builder::new()
+        let file = self.dir.join("players.port");
+        let written = std::fs::metadata(&file).and_then(|m| m.modified()).ok();
+        if written != self.written {
+            (self.written, self.lost) = (written, None);
+        }
+        if self.lost.get_or_insert_with(Instant::now).elapsed() >= give_up {
+            return;
+        }
+        let Some(port) = std::fs::read_to_string(file).ok().and_then(|p| p.trim().parse::<u16>().ok()) else { return };
+        let (frame, socket, ctx) = (self.frame.clone(), self.socket.clone(), ctx.clone());
+        // shortcut: a thread per attempt and connection, ended by the game closing the socket or `Drop`; fine for one game at a time.
+        self.thread = std::thread::Builder::new()
             .name("game players".into())
             .spawn(move || {
+                let Ok(stream) = TcpStream::connect_timeout(&(std::net::Ipv4Addr::LOCALHOST, port).into(), Duration::from_millis(200)) else { return };
+                let Ok(read) = stream.try_clone() else { return };
+                let _ = stream.set_nodelay(true);
+                {
+                    let Ok(mut socket) = socket.lock() else { return };
+                    if socket.closed {
+                        return;
+                    }
+                    socket.stream = Some(stream);
+                }
+                *frame.lock().unwrap() = Some(Arc::new(Frame { dimension: String::new(), players: Vec::new() }));
                 for line in BufReader::new(read).lines() {
                     let Ok(line) = line else { break };
                     if let Ok(f) = serde_json::from_str::<Frame>(&line) {
@@ -96,7 +131,6 @@ impl Players {
                 ctx.request_repaint();
             })
             .ok();
-        self.stream = Some(stream);
     }
 
     /// The players in `dimension` (the game's name of it, `overworld`, …),
@@ -120,8 +154,11 @@ impl Players {
 
 impl Drop for Players {
     fn drop(&mut self) {
-        if let Some(s) = &self.stream {
-            let _ = s.shutdown(Shutdown::Both);
+        if let Ok(mut socket) = self.socket.lock() {
+            socket.closed = true;
+            if let Some(s) = &socket.stream {
+                let _ = s.shutdown(Shutdown::Both);
+            }
         }
     }
 }
@@ -283,7 +320,13 @@ mod tests {
         std::fs::write(dir.join("players.port"), game.local_addr().unwrap().port().to_string()).unwrap();
         let ctx = egui::Context::default();
         let mut players = Players::new(dir.clone());
-        players.poll(&ctx);
+        // Given up: no connection is tried.
+        game.set_nonblocking(true).unwrap();
+        players.poll(&ctx, Duration::ZERO);
+        assert!(players.thread.is_none() && game.accept().is_err());
+        game.set_nonblocking(false).unwrap();
+        players.tried = None;
+        players.poll(&ctx, Duration::from_secs(60));
         let (mut socket, _) = game.accept().unwrap();
         // A face of a block at the player's feet, its corners counterclockwise seen from above.
         let up = "0,1,0,0,0, 0,1,1,0,1, 1,1,1,1,1, 1,1,0,1,0";

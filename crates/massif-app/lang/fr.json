@@ -4384,5 +4384,6 @@
  "0.5 s": "0,5 s",
  "1 s": "1 s",
  "2 s": "2 s",
- "Update limit (chunks per 5 s)": "Limite (chunks par 5 s)"
+ "Update limit (chunks per 5 s)": "Limite (chunks par 5 s)",
+ "Give up connecting after": "Abandonner la connexion après"
 }
