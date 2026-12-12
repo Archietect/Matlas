@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -88,17 +89,17 @@ public final class Bridge {
 		int color;
 		long time;
 
-		/** A view in sixteenths of a block: the eye, the point looked at, and the 2D map's area if any; none for Massif closed. */
+		/** A view in sixteenths of a block: the eye, the point looked at, and the 2D map's area (10 numbers) or a 3D view's middle (9); none for Massif closed. */
 		static int[] pack(Link.View v) {
 			if (v == null) return new int[0];
-			double[] all = v.area() != null && v.area().length == 4 ? new double[] {v.eye()[0], v.eye()[1], v.eye()[2], v.target()[0], v.target()[1], v.target()[2], v.area()[0], v.area()[1], v.area()[2], v.area()[3]} : new double[] {v.eye()[0], v.eye()[1], v.eye()[2], v.target()[0], v.target()[1], v.target()[2]};
-			return Arrays.stream(all).mapToInt(d -> (int) Math.round(Math.clamp(d, -1e8, 1e8) * 16)).toArray();
+			double[] more = v.area() != null && v.area().length == 4 ? v.area() : v.center() != null ? v.center() : new double[0];
+			return Stream.of(v.eye(), v.target(), more).flatMapToDouble(Arrays::stream).mapToInt(d -> (int) Math.round(Math.clamp(d, -1e8, 1e8) * 16)).toArray();
 		}
 
 		static Link.View unpack(int[] p) {
-			if (p.length != 6 && p.length != 10) return null;
+			if (p.length != 6 && p.length != 9 && p.length != 10) return null;
 			double[] d = Arrays.stream(p).mapToDouble(i -> i / 16.0).toArray();
-			return new Link.View(Arrays.copyOfRange(d, 0, 3), Arrays.copyOfRange(d, 3, 6), d.length == 10 ? Arrays.copyOfRange(d, 6, 10) : null);
+			return new Link.View(Arrays.copyOfRange(d, 0, 3), Arrays.copyOfRange(d, 3, 6), d.length == 10 ? Arrays.copyOfRange(d, 6, 10) : null, 0, null, d.length == 9 ? Arrays.copyOfRange(d, 6, 9) : null);
 		}
 	}
 

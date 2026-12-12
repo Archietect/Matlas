@@ -4079,7 +4079,7 @@ impl MassifApp {
         // On water, its surface: the eye and what it points at stay above the sea, not on its floor.
         let ground = |x: f64, z: f64| crate::tools::probe(&self.doc, x.floor() as i32, z.floor() as i32).map(|p| if p.fluid != massif_core::tile::NO_FLUID { p.height.max(p.fluid as f32) } else { p.height } as f64);
         let pointed = |or: [f64; 3]| self.hover.and_then(|(x, z)| ground(x as f64 + 0.5, z as f64 + 0.5).map(|y| [x as f64 + 0.5, y, z as f64 + 0.5])).unwrap_or(or);
-        let camera = |v: &View3d| crate::game_link::Pov { eye: v.camera.eye(), target: pointed(v.camera.target), area: None, every: self.settings.sync_every_ms, limit: self.settings.sync_limit };
+        let camera = |v: &View3d| crate::game_link::Pov { eye: v.camera.eye(), target: pointed(v.camera.target), area: None, center: Some(v.camera.target), every: self.settings.sync_every_ms, limit: self.settings.sync_limit };
         match self.pov_from? {
             PovFrom::Map(id) => {
                 let view = self.maps.get(&id)?;
@@ -4087,7 +4087,7 @@ impl MassifApp {
                 let [x, z] = view.center;
                 let y = ground(x, z).unwrap_or(self.doc.world.meta.sea_level as f64);
                 let eye = [x, y + ((x1 - x0).max(z1 - z0) * 0.6).clamp(16.0, 320.0), z];
-                Some(crate::game_link::Pov { eye, target: pointed([x, y, z]), area: Some([x0, z0, x1, z1]), every: self.settings.sync_every_ms, limit: self.settings.sync_limit })
+                Some(crate::game_link::Pov { eye, target: pointed([x, y, z]), area: Some([x0, z0, x1, z1]), center: None, every: self.settings.sync_every_ms, limit: self.settings.sync_limit })
             }
             PovFrom::View3d(id) => match self.slots3d.get(&id).copied().unwrap_or(0) {
                 0 => Some(camera(&self.view3d)),

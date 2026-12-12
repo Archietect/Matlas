@@ -77,6 +77,9 @@ class LinkTest {
 		assertEquals(1.0, v.target()[0]);
 		assertEquals(-200.0, v.area()[3]);
 		assertNull(Bridge.Seen.unpack(Bridge.Seen.pack(new Link.View(new double[] {0, 0, 0}, new double[] {0, 0, 0}, null))).area());
+		Link.View three = Bridge.Seen.unpack(Bridge.Seen.pack(new Link.View(new double[] {0, 0, 0}, new double[] {1, 2, 3}, null, 0, null, new double[] {4, 5, 6})));
+		assertEquals(6.0, three.center()[2]);
+		assertNull(three.area());
 		// Massif closed, or something else sent: no eye.
 		assertNull(Bridge.Seen.unpack(Bridge.Seen.pack(null)));
 		assertNull(Bridge.Seen.unpack(new int[7]));

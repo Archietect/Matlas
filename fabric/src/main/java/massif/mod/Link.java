@@ -35,10 +35,10 @@ final class Link {
 	 * Where Massif looks, in blocks: its eye (above the middle of its 2D map, or a 3D view's camera), the point it
 	 * looks at (the block under its pointer), and what its 2D map shows, {@code [x0, z0, x1, z1]}, or null.
 	 */
-	record View(double[] eye, double[] target, double[] area, int every, Integer limit) {
+	record View(double[] eye, double[] target, double[] area, int every, Integer limit, double[] center) {
 		/** A view without a pace: another player's eye. */
 		View(double[] eye, double[] target, double[] area) {
-			this(eye, target, area, 0, null);
+			this(eye, target, area, 0, null, null);
 		}
 	}
 
@@ -103,7 +103,7 @@ final class Link {
 			if (System.currentTimeMillis() - time > VIEW_ALIVE) return null;
 			if (time != viewTime) {
 				View v = GSON.fromJson(Files.readString(dir.resolve("view.json")), View.class);
-				view = v != null && v.eye() != null && v.eye().length == 3 && v.target() != null && v.target().length == 3 ? v : null;
+				view = v != null && v.eye() != null && v.eye().length == 3 && v.target() != null && v.target().length == 3 && (v.center() == null || v.center().length == 3) ? v : null;
 				viewTime = time;
 			}
 			return view;

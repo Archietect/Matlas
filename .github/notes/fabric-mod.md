@@ -28,4 +28,4 @@ The connection to the linked game is made in the background: with the game close
 
 **Massif's eye keeps its size**
 
-The eye in the game no longer grows as you move away. Past 64 blocks it shows as a dot in the player's colour under their name. Its ring lies on the ground under the leaves, and is left out where the ground is not loaded; the outline of the 2D map's view shows through terrain.
+The eye in the game no longer grows as you move away. Past 512 blocks it shows as a dot in the player's colour under their name. From a 3D view, lines from the eye show what the view sees. Its ring lies on the ground under the leaves, and is left out where the ground is not loaded; the outline of the 2D map's view shows through terrain.
