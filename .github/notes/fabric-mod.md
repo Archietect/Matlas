@@ -25,3 +25,7 @@ The menu the game opens with G has an Options button. Massif can be left closed 
 **A closed game no longer holds up Massif**
 
 The connection to the linked game is made in the background: with the game closed, the interface no longer froze about once a second. It is given up after 5 minutes (Settings > Minecraft Sync > Give up connecting after), and tried again when the game is started again.
+
+**Massif's eye keeps its size**
+
+The eye in the game no longer grows as you move away. Past 64 blocks it shows as a dot in the player's colour under their name. Its ring lies on the ground under the leaves, and is left out where the ground is not loaded; the outline of the 2D map's view shows through terrain.

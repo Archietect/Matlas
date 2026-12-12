@@ -16,6 +16,8 @@ import net.minecraft.world.phys.Vec3;
  */
 final class Eye {
 	private static final int SEGMENTS = 16, STACKS = 14, SLICES = 24;
+	/** The ball's radius, and the distance past which it shows as a dot instead. */
+	private static final double R = 0.8, FAR = 64;
 	private Vec3 eye, look;
 
 	void draw(Minecraft mc, Link.View view, String name, int color) {
@@ -26,9 +28,9 @@ final class Eye {
 		Vec3 e = at(view.eye()), t = at(view.target());
 		eye = eye == null ? e : eye.lerp(e, 0.5);
 		look = look == null ? t : look.lerp(t, 0.5);
-		double far = mc.player.getEyePosition().distanceTo(eye);
-		// Seen from afar it keeps a size on the screen.
-		double r = Math.clamp(far * 0.025, 0.6, 16);
+		Vec3 cam = mc.gameRenderer.mainCamera().position();
+		boolean afar = cam.distanceTo(eye) > FAR;
+		double r = R;
 		// In the player's colour, which outlines their changes for everyone.
 		int line = 0xE0000000 | color;
 		// Its face turns to what it looks at.
@@ -37,20 +39,26 @@ final class Eye {
 		Vec3 side = ahead.cross(new Vec3(0, 1, 0));
 		side = side.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : side.normalize();
 		Vec3 up = side.cross(ahead);
-		Vec3 cam = mc.gameRenderer.mainCamera().position();
-		ball(cam, r, color, side, up, ahead);
-		face(cam, r, side, up, ahead);
+		// Far off, a dot and the name, drawn as if at FAR towards it: one size on the screen, never past what the game draws.
+		Vec3 shown = afar ? cam.add(eye.subtract(cam).normalize().scale(FAR)) : eye;
+		if (afar) Gizmos.point(shown, 0xFF000000 | color, 12).setAlwaysOnTop();
+		else {
+			ball(cam, r, color, side, up, ahead);
+			face(cam, r, side, up, ahead);
+		}
 		// A ring on the ground below it, with a line down to it, so its place in the world reads even from afar or through fog.
-		double gy = ground(mc.level, eye.x, eye.z, eye.y) + 0.05;
-		Gizmos.circle(new Vec3(eye.x, gy, eye.z), (float) r, GizmoStyle.stroke(line, 2)).setAlwaysOnTop();
-		Gizmos.line(eye.add(0, -r, 0), new Vec3(eye.x, gy, eye.z), 0x80000000 | color, 1.5f).setAlwaysOnTop();
+		double gy = ground(mc.level, eye.x, eye.z, Double.NaN) + 0.05;
+		if (!Double.isNaN(gy)) {
+			Gizmos.circle(new Vec3(eye.x, gy, eye.z), (float) r, GizmoStyle.stroke(line, 2)).setAlwaysOnTop();
+			Gizmos.line(eye.add(0, -r, 0), new Vec3(eye.x, gy, eye.z), 0x80000000 | color, 1.5f).setAlwaysOnTop();
+		}
 		// Where it looks.
 		if (look.distanceTo(eye) > r) {
 			Gizmos.arrow(eye.add(ahead.scale(r * 1.05)), look, line, 2).setAlwaysOnTop();
 			Gizmos.circle(look.add(0, 0.05, 0), 1.5f, GizmoStyle.strokeAndFill(line, 2, 0x40000000 | color)).setAlwaysOnTop();
 		}
-		float scale = (float) Math.max(1, far / 20) * TextGizmo.Style.DEFAULT_SCALE;
-		Gizmos.billboardText(name, eye.add(0, r + 0.4 + scale * 6, 0), TextGizmo.Style.forColorAndCentered(0xFFFFFFFF).withScale(scale)).setAlwaysOnTop();
+		float scale = 3 * TextGizmo.Style.DEFAULT_SCALE;
+		Gizmos.billboardText(name, shown.add(0, r + 0.4 + scale * 6, 0), TextGizmo.Style.forColorAndCentered(0xFFFFFFFF).withScale(scale)).setAlwaysOnTop();
 		if (view.area() != null && view.area().length == 4) area(mc.level, view.area(), 0x90000000 | color);
 	}
 
@@ -137,8 +145,8 @@ final class Eye {
 				double x = from[0] + (to[0] - from[0]) * k / SEGMENTS, z = from[1] + (to[1] - from[1]) * k / SEGMENTS;
 				y = ground(level, x, z, y);
 				Vec3 q = new Vec3(x, y + 0.1, z);
-				if (prev != null) Gizmos.line(prev, q, color, 2);
-				else Gizmos.line(eye, q, 0x50000000 | (color & 0xFFFFFF), 1);
+				if (prev != null) Gizmos.line(prev, q, color, 2).setAlwaysOnTop();
+				else Gizmos.line(eye, q, 0x50000000 | (color & 0xFFFFFF), 1).setAlwaysOnTop();
 				prev = q;
 			}
 		}
@@ -148,7 +156,7 @@ final class Eye {
 	private static double ground(ClientLevel level, double x, double z, double or) {
 		int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
 		if (!level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) return or;
-		return level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+		return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
 	}
 
 	private static Vec3 at(double[] p) {
