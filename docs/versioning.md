@@ -242,3 +242,12 @@ The figures above come from
 - Running the terrain graph again changes every tile: a contribution should
   carry changes made by hand.
 - Contributors need this version of Massif or a later one.
+
+## Under the hood: live changes and the version store (in progress)
+
+Two parts below the interface, not yet reachable from it, prepare live editing by several Massifs and Git-like versions kept on a server as on each computer.
+
+- **Tile changes** (`massif_core::live`): what a stroke or a commit did, as one `TileDelta` per tile (its dimension, level, place, the fingerprint of the tile it changed, and the tile now). Put into another copy of the map, a change is taken whole where that copy still has the tile it changed; where both changed it, the two are joined by cell of 4 × 4 columns: the cells only one side changed are that side's, and where both changed the same cell the change put last wins, and the merge says which cells (`Overlap`). As a message: `MDLT`, a version (u16), a JSON manifest (its length first, u32), then the tiles' blobs, already compressed; each tile is checked against its fingerprint when read, so a damaged message is refused.
+- **The version store** (`massif-vcs`): a commit names the tiles it changed by fingerprint, before and after, and its parents (two for a merge); its id is derived from all of it, so the same commit has the same id wherever it is made. A branch names its last commit and moves only from the commit it stood on (a commit made on an old head is refused until the new commits are taken). `checkout` puts a version's tiles into a map, `merge` joins two lines from their nearest common version, cell by cell as above. On this computer the records are in SQLite (`vcs.sqlite`, its schema in `crates/massif-vcs/migrations/sqlite/`), the tiles in files of their own, `blobs/<2 digits>/<fingerprint>`, each written once, under another name then moved into place, and checked when read. `Writer` keeps commits from a thread of its own, in order, so that recording a version never holds up editing.
+
+Still to come: the live session over the game's server, the undo that takes back only one's own cells, the server's store (PostgreSQL) with push and pull, and the interface. Tiles only so far: sculpted chunks, caves, structures, graph areas and the map's settings are not in tile changes yet.
