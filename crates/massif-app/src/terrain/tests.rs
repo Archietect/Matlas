@@ -2876,6 +2876,30 @@ fn units_and_volcano_4_seen() {
     render_3d(&dir, "volcano-4-high", &engine, one("mountain.volcano@4", r#""height": 900"#), |p| p.view3d.camera = crate::terrain_view::OrbitCamera { yaw: 0.6, pitch: 0.3, distance: 1.1, target: [0.0, 0.0, 0.0] });
 }
 
+/// Every composite Massif ships reads its lengths and heights in the
+/// graph's unit, as plain nodes do, never in % nor in blocks (but villages'
+/// and caves', which stay in the world's blocks), and an exposed setting
+/// keeps the unit of the setting it stands for.
+#[test]
+fn composites_read_in_the_graph_unit() {
+    use massif_terrain::registry::{ParamKind, Unit};
+    let mut seen = 0;
+    for (kind, version, comp) in massif_terrain::components::all() {
+        for e in &comp.exposed {
+            let Some((_, base)) = super::shape::exposed_base(&Graph::default(), comp, e) else { continue };
+            let q = super::shape::exposed_spec(base, e);
+            let (ParamKind::Float { unit, .. }, ParamKind::Float { unit: inner, .. }) = (q.kind, base.kind) else { continue };
+            assert!(unit != Unit::Percent, "{kind}@{version} {} reads in %", e.name);
+            assert!(unit == inner || inner != Unit::Blocks, "{kind}@{version} {} stands for blocks but reads as {unit:?}", e.name);
+            if unit == Unit::Blocks && !kind.contains("village") && !kind.contains("cave") {
+                assert!(super::props::share(&format!("{kind}@{version}"), q.name, unit, 4096.0).is_some(), "{kind}@{version} {} reads in blocks", e.name);
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 20, "{seen}");
+}
+
 /// An Alpine Range left uneroded, under the Erosion node at its defaults:
 /// version 4 and version 5 (MASSIF_SNAPSHOT_DIR).
 #[test]

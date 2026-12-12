@@ -2189,7 +2189,7 @@ impl MapView {
                     self.select.update(at, self.zoom, &tools.brush);
                 }
                 ui.ctx().request_repaint();
-            } else if let Some(note) = self.select.finish(doc, tools.select_feather) {
+            } else if let Some(note) = self.select.finish(doc, tools.select_feather, &tools.filter) {
                 *feedback = Some(note);
             }
         }
