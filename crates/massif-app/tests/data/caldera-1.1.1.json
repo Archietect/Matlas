@@ -77,14 +77,14 @@
     {
       "name": "size",
       "label": "Size",
-      "help": "How large the caldera is drawn, as a share of the terrain: at 1 its rim spans the whole terrain; 0.18 leaves ridges all around.",
+      "help": "How large the caldera is drawn, as a share of the terrain: at 1 its rim's crest stands on the terrain's edges, its outer slopes beyond; 0.15 leaves ridges all around.",
       "targets": [
         "cone_s.scale",
         "hole_s.scale",
         "lake_s.scale",
         "bed_s.scale"
       ],
-      "default": 0.18,
+      "default": 0.15,
       "min": 0,
       "max": 1,
       "soft": [
@@ -177,7 +177,7 @@
             "x": 0.5,
             "z": 0.5,
             "height": 320,
-            "radius": 3372
+            "radius": 4110
           }
         ],
         "kind": "caldera",
@@ -222,8 +222,8 @@
             "z": 0.5
           }
         ],
-        "radius": 1748,
-        "softness": 649
+        "radius": 2130,
+        "softness": 791
       }
     },
     "hole_s": {
@@ -351,8 +351,8 @@
             "z": 0.5
           }
         ],
-        "radius": 1499,
-        "softness": 749
+        "radius": 1827,
+        "softness": 913
       }
     },
     "bed_s": {
@@ -385,7 +385,7 @@
             "z": 0.5
           }
         ],
-        "radius": 2048,
+        "radius": 2496,
         "softness": 20
       }
     },
@@ -416,5 +416,5 @@
       }
     }
   },
-  "version": 2
+  "version": 3
 }

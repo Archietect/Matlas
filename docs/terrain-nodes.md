@@ -647,9 +647,9 @@ Outputs:
 }
 ```
 
-### Canyon — `valley.canyon@3`
+### Canyon — `valley.canyon@4`
 
-A canyon cut into the relief: along a line drawn on the terrain, or a network of them winding across it, with a flat floor and stepped walls. Draw the Path on the viewer for one canyon (each point can make it deeper or wider there). Left empty, Layout makes a network of canyons, Scale apart, winding across the terrain with side canyons (Branches), or one canyon whose course the seed sets. Width is the canyon's width at the rim, Floor the share of it that is flat bottom, Steps how many ledges the rock beds make in its walls. Feed it a plateau (a Mesas node, a Constant) through Height.
+A canyon cut into the relief: along a line drawn on the terrain, or a network of them winding across it, with a flat floor and stepped walls. Draw the Path on the viewer for one canyon (each point can make it deeper or wider there). Left empty, Layout makes a network of canyons, Scale apart, winding across the terrain with side canyons (Branches), or one canyon whose course the seed sets. Width is the canyon's width at the rim, Floor the share of it that is flat bottom, Steps how many ledges the rock beds make in its walls, Top relief how much the tops between the canyons roll. Feed it a plateau (a Mesas node, a Constant) through Height.
 
 Inputs:
 
@@ -668,6 +668,7 @@ Outputs:
 | `width` | number | 260 | 4 to 16000 blocks | How wide the canyon is at its rim, in blocks. Usually 10 to 2000. |
 | `floor` | number | 0.22 | 0 to 0.95 | The share of the width that is flat floor. |
 | `steps` | integer | 3 | 0 to 16 | How many ledges the walls make. |
+| `relief` | number | 0.1 | 0 to 1 | How much the tops between the canyons roll, in low swells and lumps, as a share of Depth: 0 leaves them as Height gives them. |
 | `meander` | number | 0.4 | 0 to 1 | How much the canyon winds. |
 | `scale` | number | 1600 | 64 to 32000 blocks | How far apart the canyons of a network are, in blocks. Usually 200 to 8000. |
 | `branches` | number | 0.4 | 0 to 1 | How many side canyons a network has. |
@@ -678,7 +679,7 @@ Outputs:
 ```json
 {
   "nodes": {
-    "canyon": { "type": "valley.canyon@3", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } },
+    "canyon": { "type": "valley.canyon@4", "params": { "path": [{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }] } },
     "out": { "type": "output.map", "inputs": { "height": "canyon" } }
   }
 }
@@ -749,7 +750,7 @@ Outputs:
 }
 ```
 
-### Dunes — `land.dunes@2`
+### Dunes — `land.dunes@3`
 
 Sand shaped by the wind: transverse crests, linear ridges, crescent barchans or star dunes, with ripples over them. Direction is where the wind blows to (0 east, 90 south); Wavelength how far apart the crests are; Height how tall they stand. Irregularity breaks and bends the crests. Connect a mask to Sand to say where there is sand (the dunes fade where there is less). Ripples add the wind's small waves where the samples are fine enough to hold them.
 
@@ -766,8 +767,8 @@ Outputs:
 |---|---|---|---|---|
 | `kind` | choice | `transverse` | `transverse`, `linear`, `barchan`, `star` | The kind of dunes. `transverse`: Long crests across the wind, a gentle slope up and a steep one down: sand seas. `linear`: Long ridges along the wind (seifs), sharp crests between corridors. `barchan`: Crescents scattered on hard ground, their horns pointing downwind. `star`: Pyramids of sand with arms in three directions, where the wind turns. |
 | `direction` | number | 20 | -180 to 180 degrees | Where the wind blows to, in degrees from east (90: south). |
-| `wavelength` | number | 140 | 8 to 8000 blocks | How far apart the crests are, in blocks. Usually 20 to 800. |
-| `height` | number | 14 | 0 to 512 blocks | How tall the dunes stand, in blocks. Usually 0 to 60. A field connected to the input `@height` drives it place by place. |
+| `wavelength` | number | 64 | 8 to 8000 blocks | How far apart the crests are, in blocks. Usually 12 to 400. |
+| `height` | number | 8 | 0 to 512 blocks | How tall the dunes stand, in blocks. Usually 0 to 30. A field connected to the input `@height` drives it place by place. |
 | `base` | number | 70 | -2048 to 4096 blocks | The height of the ground around it, in blocks (0 to add it to another relief). Usually -64 to 320. |
 | `irregularity` | number | 0.5 | 0 to 1 | How much the crests bend, break and vary. |
 | `ripples` | number | 0.3 | 0 to 1 | How strong the wind's small waves are. |
@@ -776,7 +777,7 @@ Outputs:
 ```json
 {
   "nodes": {
-    "dunes": { "type": "land.dunes@2" },
+    "dunes": { "type": "land.dunes@3" },
     "out": { "type": "output.map", "inputs": { "height": "dunes" } }
   }
 }
@@ -1421,7 +1422,7 @@ Outputs:
 
 ## Simulate
 
-### Erosion — `erosion.stream@5`
+### Erosion — `erosion.stream@6`
 
 Rivers cut valleys that branch up into every slope, leaving sharp ridges between them; the slopes creep and slide, and what the water carries settles on valley floors and in fans at their feet. The erosion that makes mountains look like mountains, worked out coarse to fine over the whole terrain, the large valleys winding as rivers do: water gathers into rivers that cut their beds by stream power (the more water and the steeper, the deeper), carry what they cut and lay it down where they slow, while the slopes between them creep and slide back to the talus angle. Use it after shapes and noise: Duration is how long the land has eroded, Downcutting how much the rivers cut down rather than wear the land broad, Erosion scale the size of the smallest valleys, Sediment removal how much of what is cut leaves the terrain rather than filling the valleys, Rock softness how easily the rock gives. Hardness keeps some rock standing; Rainfall gives more water where it falls. The Flow, Wear and Deposition masks colour rivers, gullies and alluvium.
 
@@ -1448,6 +1449,7 @@ Outputs:
 | `scale` | number | 32 | 4 to 4096 blocks | How wide the smallest valleys and rivers are: under it the ground only creeps and slides. Wider also works coarser, and quicker. In blocks. Usually 4 to 512. |
 | `removal` | number | 0.9 | 0 to 1 | How much of what the rivers cut leaves the terrain: 0 fills the valley floors and spreads fans; 1 carries it all out. |
 | `softness` | number | 0.75 | 0 to 1 | How easily the rock gives to the water and creeps. |
+| `caprock` | number | 0.5 | 0 to 1 | How hard flat ground standing over the land around it is: the tops of mesas, buttes and plateaus stay flat while their rims are cut back into gullies and spurs. 0: as soft as the rest. |
 | `base` | number | -64 | -64 to 512 blocks | The height under which the water has left: nothing is cut below it (the sea, when higher). In blocks. |
 | `talus` | number | 35 | 10 to 80 degrees | The steepest the slopes stand: lower, wider valleys and rounder ridges. In degrees. |
 | `steps` | integer | 24 | 4 to 400 | Steps at each level of the simulation: more, a finer result, slower. |
@@ -1458,7 +1460,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "stream" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "stream": { "type": "erosion.stream@5", "inputs": { "height": "relief" } }
+    "stream": { "type": "erosion.stream@6", "inputs": { "height": "relief" } }
   }
 }
 ```

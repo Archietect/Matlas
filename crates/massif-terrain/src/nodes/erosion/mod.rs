@@ -21,7 +21,7 @@ use crate::registry::{Family, Kernel, NodeSpec, ParamSpec, PortKind, PortSpec, S
 use rayon::prelude::*;
 
 /// The node types of this family, in the library's order.
-pub static NODES: &[&NodeSpec] = &[&STREAM_5, &STREAM_4, &STREAM_3, &STREAM_2, &MICRO_3, &MICRO_2, &MICRO, &ROCKSLIDE_3, &ROCKSLIDE_2, &ROCKSLIDE, &VALLEYS_2, &VALLEYS, &STREAM, &PARTICLE, &THERMAL, &DEPOSIT, &GLACIER, &WIND, &FLOW, &RIVERS, &LAKES, &SEA];
+pub static NODES: &[&NodeSpec] = &[&STREAM_6, &STREAM_5, &STREAM_4, &STREAM_3, &STREAM_2, &MICRO_3, &MICRO_2, &MICRO, &ROCKSLIDE_3, &ROCKSLIDE_2, &ROCKSLIDE, &VALLEYS_2, &VALLEYS, &STREAM, &PARTICLE, &THERMAL, &DEPOSIT, &GLACIER, &WIND, &FLOW, &RIVERS, &LAKES, &SEA];
 
 /// The masks every erosion node gives beside its height, named as the Map
 /// Output's inputs are.
@@ -32,6 +32,29 @@ const SEDIMENT_OUT: PortSpec = PortSpec::new("sediment", "Load", PortKind::Mask,
 
 const HARDNESS_IN: PortSpec = PortSpec::new("hardness", "Hardness", PortKind::Mask, "Rock that resists: 1 wears twenty times slower than 0.").or("soft rock everywhere");
 const RAIN_IN: PortSpec = PortSpec::new("rainfall", "Rainfall", PortKind::Mask, "How much rain falls where: a rainfall map, a rain shadow.").or("the same rain everywhere");
+
+/// Version 6: plateaus keep their flat tops and are cut back at their rims:
+/// water on flat ground gathers into rills, as on real ground, and Cap
+/// rock hardens flat ground standing over the land around, so that
+/// Duration cuts gullies and spurs into the walls of mesas, buttes and
+/// tablelands where version 5 wore them down whole, as hills.
+pub static STREAM_6: NodeSpec = NodeSpec {
+    version: 6,
+    params: &[
+        ParamSpec::float("duration", "Duration", Unit::Ratio, 3.0, 0.0, 20.0, "How long the land has eroded: longer, valleys cut deeper and reaching further up into the land.").soft(0.0, 8.0),
+        ParamSpec::float("downcutting", "Downcutting", Unit::Ratio, 0.35, 0.0, 1.0, "How much the large rivers cut down rather than the slopes wear back: high, deep narrow valleys and sharp ridges; low, broad valleys and rounded hills."),
+        ParamSpec::float("scale", "Erosion scale", Unit::Blocks, 32.0, 4.0, 4096.0, "How wide the smallest valleys and rivers are: under it the ground only creeps and slides. Wider also works coarser, and quicker.").soft(4.0, 512.0),
+        ParamSpec::float("removal", "Sediment removal", Unit::Ratio, 0.9, 0.0, 1.0, "How much of what the rivers cut leaves the terrain: 0 fills the valley floors and spreads fans; 1 carries it all out."),
+        ParamSpec::float("softness", "Rock softness", Unit::Ratio, 0.75, 0.0, 1.0, "How easily the rock gives to the water and creeps."),
+        ParamSpec::float("caprock", "Cap rock", Unit::Ratio, 0.5, 0.0, 1.0, "How hard flat ground standing over the land around it is: the tops of mesas, buttes and plateaus stay flat while their rims are cut back into gullies and spurs. 0: as soft as the rest."),
+        ParamSpec::float("base", "Base level", Unit::Blocks, -64.0, -64.0, 512.0, "The height under which the water has left: nothing is cut below it (the sea, when higher)."),
+        ParamSpec::float("talus", "Talus angle", Unit::Degrees, 35.0, 10.0, 80.0, "The steepest the slopes stand: lower, wider valleys and rounder ridges.").section(Section::Detail),
+        ParamSpec::int("steps", "Steps", 24, 4, 400, "Steps at each level of the simulation: more, a finer result, slower.").section(Section::Advanced),
+        ParamSpec::seed(),
+    ],
+    kernel: Kernel::Global { cpu: hydraulic::erosion6_cpu, gpu: None, carry: &[Some(0), None, None, None, None] },
+    ..STREAM_5
+};
 
 /// Version 5: Duration shows plainly over its range, as the Alpine Range's
 /// Erosion does: by default softer rock, the sediment carried out, wider

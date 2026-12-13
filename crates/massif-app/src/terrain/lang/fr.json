@@ -435,6 +435,8 @@
   "Bypassed": "Contourné",
   "Cancel": "Annuler",
   "Composite": "Composite",
+  "Workshop": "Workshop",
+  "This graph": "Ce graphe",
   "Composites": "Composites",
   "Connect a node to the Map Output's Height to see the terrain.": "Reliez un node à la Hauteur de la sortie de carte pour voir le terrain.",
   "Copy (⌘C)": "Copier (⌘C)",

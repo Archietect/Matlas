@@ -177,6 +177,25 @@ beside a valley. It takes the same time (7.3 s instead of 6.9 s for a
 4096² view of a 2048-block range). Graphs made before keep version 3
 (`Erosion@3`).
 
+Erosion's version 6 cuts plateaus back at their rims instead of wearing
+them down. Version 5 worked its coarse levels over the whole relief, and
+on a level 128 to 512 blocks a sample a mesa is a bump of a sample or
+two, eroded as a hill: at Duration 3 the tops of Mesas and buttes were
+lowered 23 blocks on average, only 4 % of them kept within 2 blocks,
+while its finest simulated level, 16 blocks a sample at the default
+Erosion scale, was too coarse to cut gullies into walls 30 blocks across.
+Version 6 makes flat ground standing over the land around it (under 10°,
+half the Erosion scale over the mean of eight scales around) as hard as
+**Cap rock** says (0.5 by default), each coarse level as hard as the
+hardest sample it covers, so that a mesa is not worn whole; it simulates
+the finest valleys four times finer (8 blocks a sample at the default
+scale); and it lays a gentle relief of a tenth of the Erosion scale under
+the run, taken off its result, so that water on a flat top gathers into
+rills instead of spreading. Branching gullies then notch every rim and
+reach further into the tops as Duration grows, the tops flat between
+them. It takes about 0.6 s instead of 0.2 s for the whole of a 1024²
+simulation. Graphs made before keep version 5 (`Erosion@5`).
+
 ### Fine erosion: Micro erosion, Rock slide, Glacial valleys
 
 Three nodes of the Simulate family finish a relief Erosion has shaped,

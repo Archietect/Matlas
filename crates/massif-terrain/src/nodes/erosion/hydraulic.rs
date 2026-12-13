@@ -23,7 +23,7 @@
 //! in a hollow. Everything is in sequence or in deterministic parallel
 //! passes: the same input gives the same output, on any machine.
 
-use super::common::{DIST, NONE, coarser, down_avg, rand01, up_add, wnoise};
+use super::common::{DIST, NONE, coarser, down_avg, down_max, rand01, up_add, wnoise};
 use super::flow::{self, receivers};
 use super::stream::{refs, sediment_of, soft_mask};
 use super::{Strata, thermal_pass};
@@ -71,6 +71,14 @@ pub(super) struct P {
     /// the talus angle once enlarged (version 4): the coarse change brought
     /// there can leave a needle standing in a valley cut deep beside it.
     pub settle_fine: bool,
+    /// Whether a coarse level takes the hardness of the hardest of the fine
+    /// samples it covers (version 6): a mesa whose cap is hard is hard
+    /// whole where it is a sample or two, rather than worn down as a hill.
+    pub hard_max: bool,
+    /// The finest level simulated is as fine as the smallest valleys'
+    /// width times this: 1 before version 6, a quarter in it, so that
+    /// gullies are cut into walls a few samples wide.
+    pub fineness: f32,
 }
 
 impl P {
@@ -94,7 +102,15 @@ impl P {
             warp: 0.0,
             cap: false,
             settle_fine: false,
+            hard_max: false,
+            fineness: 1.0,
         }
+    }
+
+    /// Version 6: version 4's, its coarse levels as hard as their hardest
+    /// sample and its finest simulated level four times finer.
+    pub fn of6(ctx: &Ctx) -> Self {
+        Self { hard_max: true, fineness: 0.25, ..Self::of4(ctx) }
     }
 
     /// Version 4: creep rounds only what is well under the erosion scale,
@@ -370,7 +386,7 @@ fn run_levels(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, rain:
     for l in 1..sizes.len() {
         let m = sizes[l - 1];
         hin.push(down_avg(&hin[l - 1], m));
-        hards.push(hards[l - 1].as_ref().map(|v| down_avg(v, m)));
+        hards.push(hards[l - 1].as_ref().map(|v| if p.hard_max { down_max(v, m) } else { down_avg(v, m) }));
         rains.push(rains[l - 1].as_ref().map(|v| down_avg(v, m)));
     }
     // The finest level simulated: as fine as the smallest valleys are
@@ -390,7 +406,7 @@ fn run_levels(p: &P, h0: &[f32], n: usize, sp0: f32, hard: Option<&[f32]>, rain:
             finest += 1;
         }
     } else {
-        while finest < 2 && finest + 1 < sizes.len() && sizes[finest + 1] >= FINEST_SIDE && sp0 * (2u32 << finest) as f32 <= p.width {
+        while finest < 2 && finest + 1 < sizes.len() && sizes[finest + 1] >= FINEST_SIDE && sp0 * (2u32 << finest) as f32 <= p.width * p.fineness {
             finest += 1;
         }
     }
@@ -472,6 +488,90 @@ pub(super) fn erosion3_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn
 /// let slide ([`P::of4`]).
 pub(super) fn erosion4_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
     erode(ctx, inputs, cancel, P::of4(ctx))
+}
+
+/// Version 6: as version 4, the water drawn together on flat ground. A
+/// gentle relief of the terrain's own (a tenth of the erosion scale high,
+/// six scales across, by place) is laid under the run and taken off its
+/// result: water on a plateau's flat top gathers into rills as on real
+/// ground, where it spread and wandered, and they cut gullies back into
+/// its rim. Cap rock hardens flat ground standing over the land around
+/// ([`caps`]), so that a mesa's top stays flat and its walls are cut back,
+/// where version 5 wore the whole mesa down as a hill. Its refinement is
+/// version 4's: the whole run's result has the relief taken off already.
+pub(super) fn erosion6_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], cancel: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Vec<f32>>> {
+    let src = inputs[0].expect("erosion has its input");
+    let scale = ctx.params.f("scale").max(1.0) as f64;
+    let rolls = crate::noise::Fbm::down_to(scale * 6.0, scale, 0.5, ctx.seed ^ 0x1a7e_5eed);
+    let amp = (0.1 * scale) as f32;
+    let w = src.rect.w as usize;
+    let lay: Vec<f32> = (0..src.rect.area())
+        .into_par_iter()
+        .map(|k| {
+            let (x, z) = ctx.world(src.rect.x + (k % w) as i32, src.rect.z + (k / w) as i32);
+            amp * rolls.at(x, z)
+        })
+        .collect();
+    let mut laid = src.clone();
+    for (v, l) in laid.data.iter_mut().zip(&lay) {
+        *v += l;
+    }
+    let mut given = inputs.to_vec();
+    given[0] = Some(&laid);
+    // The cap rock, with the hardness given where it is harder.
+    let caprock = ctx.params.f("caprock").clamp(0.0, 1.0);
+    let hard = (caprock > 0.0).then(|| {
+        let mut caps = caps(src.plane(0), w, ctx.spacing() as f32, scale as f32, caprock);
+        if let Some(g) = inputs.get(1).copied().flatten() {
+            for (c, &h) in caps.iter_mut().zip(g.plane(0)) {
+                *c = c.max(h);
+            }
+        }
+        Grid { lod: src.lod, rect: src.rect, planes: 1, data: caps }
+    });
+    if let Some(h) = &hard {
+        given[1] = Some(h);
+    }
+    let mut out = erode(ctx, &given, cancel, P::of6(ctx))?;
+    for (v, l) in out[0].iter_mut().zip(&lay) {
+        *v -= l;
+    }
+    Some(out)
+}
+
+/// How much each sample of `h` (`n` a side, `sp` blocks apart) stands as
+/// a cap rock, from 0 to `k`: flat ground (under 4°, none past 10°)
+/// standing over the land around it (half the erosion `scale` over the
+/// mean of eight scales around): the tops of mesas, buttes and plateaus,
+/// not plains nor the rounded tops of hills.
+fn caps(h: &[f32], n: usize, sp: f32, scale: f32, k: f32) -> Vec<f32> {
+    let mut sat = vec![0.0f64; (n + 1) * (n + 1)];
+    for z in 0..n {
+        let mut row = 0.0;
+        for x in 0..n {
+            row += h[z * n + x] as f64;
+            sat[(z + 1) * (n + 1) + x + 1] = sat[z * (n + 1) + x + 1] + row;
+        }
+    }
+    let r = ((8.0 * scale / sp) as usize).clamp(2, n / 2);
+    let smooth = |t: f32| {
+        let t = t.clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    (0..n * n)
+        .into_par_iter()
+        .map(|i| {
+            let (x, z) = (i % n, i / n);
+            let at = |x: usize, z: usize| h[z.min(n - 1) * n + x.min(n - 1)];
+            let dx = (at(x + 1, z) - at(x.saturating_sub(1), z)) / (2.0 * sp);
+            let dz = (at(x, z + 1) - at(x, z.saturating_sub(1))) / (2.0 * sp);
+            let slope = dx.hypot(dz).atan().to_degrees();
+            let (x0, x1, z0, z1) = (x.saturating_sub(r), (x + r + 1).min(n), z.saturating_sub(r), (z + r + 1).min(n));
+            let sum = sat[z1 * (n + 1) + x1] - sat[z0 * (n + 1) + x1] - sat[z1 * (n + 1) + x0] + sat[z0 * (n + 1) + x0];
+            let mean = (sum / ((x1 - x0) * (z1 - z0)) as f64) as f32;
+            k * smooth((10.0 - slope) / 6.0) * smooth((h[i] - mean) / (0.5 * scale))
+        })
+        .collect()
 }
 
 /// Version 4 refined over a window, as [`erosion3_refine`].

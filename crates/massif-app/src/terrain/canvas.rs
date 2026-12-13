@@ -2836,7 +2836,17 @@ fn search_ui(p: &mut TerrainPanel, ui: &mut Ui, pal: &Palette) {
                         ui.painter().circle_filled(rect.left_center() + vec2(10.0, 0.0), 4.0, sockets::family(e.family));
                     }
                     ui.painter().text(rect.left_center() + vec2(22.0, 0.0), Align2::LEFT_CENTER, &e.label, FontId::proportional(12.5), pal.text);
-                    let tag = if e.is_composite() { t!("Composite").to_owned() } else { super::text::name(e.family.label()).to_owned() };
+                    // Where a composite comes from, so that a Workshop's and
+                    // the graph's own of the same name tell apart.
+                    let tag = if e.id.starts_with("workshop:") {
+                        t!("Workshop").to_owned()
+                    } else if e.custom && !e.id.starts_with(crate::workshop::PALETTE_ENTRY) {
+                        t!("This graph").to_owned()
+                    } else if e.is_composite() {
+                        t!("Composite").to_owned()
+                    } else {
+                        super::text::name(e.family.label()).to_owned()
+                    };
                     ui.painter().with_clip_rect(rect).text(rect.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, tag, FontId::proportional(10.5), pal.weak);
                     if hot && down | up {
                         r.scroll_to_me(Some(egui::Align::Center));

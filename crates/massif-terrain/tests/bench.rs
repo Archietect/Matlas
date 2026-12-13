@@ -309,3 +309,110 @@ fn feet_and_seams() {
         eprintln!("Canyon {v}: steepest step on the floors {worst:.1} blocks, {steps} steps over 5 blocks");
     }
 }
+
+/// Where a Caldera composite's rim crest falls at a Size
+/// (MASSIF_CALDERA_SIZE, default 1): the median radius, over rays toward
+/// the terrain's corners (long enough to hold a rim on its edges), of the
+/// highest ground, as a share of half the terrain's side. The composite is
+/// MASSIF_CALDERA_FILE's.
+#[test]
+#[ignore]
+fn caldera_rim() {
+    let Ok(file) = std::env::var("MASSIF_CALDERA_FILE") else { return };
+    let size: f64 = std::env::var("MASSIF_CALDERA_SIZE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
+    let e = Engine::new(Settings::default());
+    let mut g = Graph::from_json(&format!(r#"{{ "terrain": {{ "sea": false }}, "nodes": {{ "c": {{ "type": "project:caldera", "params": {{ "size": {size} }} }}, "out": {{ "type": "output.map", "inputs": {{ "height": "c.height" }} }} }} }}"#)).unwrap();
+    // As a copy picked from the Workshop: version 1 in the graph.
+    let mut comp: massif_terrain::model::Component = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    comp.version = 1;
+    // MASSIF_CALDERA_PART: what to measure instead of its height (the
+    // cone's, "cone_s.out", its crest the rim's).
+    if let Ok(part) = std::env::var("MASSIF_CALDERA_PART") {
+        comp.outputs.iter_mut().find(|o| o.name == "height").unwrap().from = part;
+    }
+    g.components.insert("project:caldera".into(), comp);
+    let (c, diags) = compile(&g, Space::new(4096), 512);
+    let grid = e.whole(&c, c.output("height").unwrap_or_else(|| panic!("{diags:?}")), 2, &never).unwrap();
+    let n = grid.rect.w as usize;
+    let half = n as f64 / 2.0;
+    let mut radii = Vec::new();
+    // At a Size under 0.7, the whole rim is in: every way round.
+    let all = size < 0.7;
+    for k in 0..4 {
+        for d in -12..=12 {
+            let a = if all { (90.0 * k as f64 + (d + 12) as f64 * 3.6).to_radians() } else { (45.0 + 90.0 * k as f64 + d as f64 * 2.0).to_radians() };
+            let (dx, dz) = (a.cos(), a.sin());
+            let end = (half / dx.abs().max(dz.abs())).min(half * 1.41) - 1.0;
+            let mut best = (f32::MIN, 0.0);
+            let mut r = 0.3 * half;
+            while r < end {
+                let (x, z) = ((half + dx * r) as usize, (half + dz * r) as usize);
+                let h = grid.data[z * n + x];
+                if h > best.0 {
+                    best = (h, r);
+                }
+                r += 0.5;
+            }
+            radii.push(best.1 / half);
+        }
+    }
+    // MASSIF_CALDERA_PROFILE: the ground along the axes and the diagonals.
+    if std::env::var("MASSIF_CALDERA_PROFILE").is_ok() {
+        for (name, dx, dz) in [("east", 1.0, 0.0), ("north", 0.0, -1.0), ("diagonal", std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2)] {
+            let line: Vec<String> = (0..=28).map(|i| i as f64 * 0.05).filter(|r| r * half * f64::max(dx, f64::abs(dz)) < half - 1.0).map(|r| format!("{:.0}", grid.data[((half + dz * r * half) as usize) * n + (half + dx * r * half) as usize])).collect();
+            eprintln!("{name}, every 0.05 of the half side: {}", line.join(" "));
+        }
+    }
+    radii.sort_by(|a, b| a.total_cmp(b));
+    eprintln!("Size {size}: rim at {:.3} of the half side (quartiles {:.3} – {:.3})", radii[radii.len() / 2], radii[radii.len() / 4], radii[3 * radii.len() / 4]);
+}
+
+/// What Erosion does to Mesas' tops at a Duration of 3 and 8, as the
+/// user's graph had it (Mesas at their defaults, simulations of 1,024
+/// samples): the share of the tops (Duration 0's ground within 4 blocks of
+/// the highest) cut deeper than 10 blocks (gullies into their rims) and
+/// left within 2 blocks (kept flat). MASSIF_EROSION_TYPE: the Erosion's
+/// type (erosion.stream@6).
+#[test]
+#[ignore]
+fn mesa_rims() {
+    let e = Engine::new(Settings::default());
+    let kind = std::env::var("MASSIF_EROSION_TYPE").unwrap_or_else(|_| "erosion.stream@6".into());
+    let mut first: Option<Vec<f32>> = None;
+    for duration in [0.0, 3.0, 8.0] {
+        let sea = std::env::var("MASSIF_MESA_SEA").is_ok();
+        let more = std::env::var("MASSIF_EROSION_PARAMS").map(|p| format!(", {p}")).unwrap_or_default();
+        let g = Graph::from_json(&format!(r#"{{ "terrain": {{ "sea": {sea} }}, "nodes": {{ "a": {{ "type": "plateau.mesa@2" }}, "e": {{ "type": "{kind}", "inputs": {{ "height": "a.height" }}, "params": {{ "duration": {duration}{more} }} }}, "out": {{ "type": "output.map", "inputs": {{ "height": "e.height" }} }} }} }}"#)).unwrap();
+        let (c, _) = compile(&g, Space::new(4096), 1024);
+        let t = Instant::now();
+        let grid = e.whole(&c, c.output("height").unwrap(), 2, &never).unwrap();
+        let data = grid.data[..grid.rect.area()].to_vec();
+        let Some(f) = &first else {
+            first = Some(data);
+            continue;
+        };
+        let top = f.iter().cloned().fold(f32::MIN, f32::max);
+        let caps: Vec<usize> = (0..f.len()).filter(|&k| f[k] >= top - 4.0).collect();
+        let cut = |d: f32| caps.iter().filter(|&&k| f[k] - data[k] > d).count() as f64 / caps.len() as f64 * 100.0;
+        // MASSIF_MESA_CUT: a folder for maps of the cut (white 40 blocks)
+        // and of the ground, as PGM.
+        if let Ok(dir) = std::env::var("MASSIF_MESA_CUT") {
+            let n = grid.rect.w as usize;
+            let (lo, hi) = (f.iter().cloned().fold(f32::MAX, f32::min), top);
+            let pgm = |name: &str, v: &dyn Fn(usize) -> f32| {
+                let mut bytes = format!("P5 {n} {n} 255\n").into_bytes();
+                bytes.extend((0..n * n).map(|k| (v(k).clamp(0.0, 1.0) * 255.0) as u8));
+                std::fs::write(format!("{dir}/{name}-{duration}.pgm"), bytes).unwrap();
+            };
+            pgm("cut", &|k| (f[k] - data[k]) / 40.0);
+            pgm("ground", &|k| (data[k] - lo) / (hi - lo));
+            let at = c.output("height").unwrap();
+            let flow = e.whole(&c, (at.0, 1), 2, &never).unwrap();
+            let fw = flow.rect.w as usize;
+            pgm("flow", &|k| flow.data[((k / n) * flow.rect.h as usize / n) * fw + (k % n) * fw / n]);
+        }
+        let mean_cut = caps.iter().map(|&k| f[k] - data[k]).sum::<f32>() / caps.len() as f32;
+        eprintln!("tops' mean cut {mean_cut:.1} blocks");
+        eprintln!("{kind}, Duration {duration}: tops cut over 10 blocks {:.1} %, kept within 2 blocks {:.1} % ({} top samples), {:.1} s", cut(10.0), 100.0 - cut(2.0), caps.len(), t.elapsed().as_secs_f64());
+    }
+}

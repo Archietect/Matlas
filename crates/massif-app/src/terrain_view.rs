@@ -751,10 +751,10 @@ fn surface(base: vec3<f32>, wide: vec3<f32>, world: vec3<f32>, smooth_n: vec3<f3
     // The graph's own colour, a little greyed: a SatMap's brown or red
     // rock stays brown or red.
     let stone = mix(vec3<f32>(dot(wide, lum)), wide, 0.85) * 0.9;
-    // The beds only in the light (their relief, above): never painted in
-    // dark bands that would read as the shadows of ledges that are not
-    // there.
-    let rock_albedo = stone * (0.62 + 0.66 * big.x) * mix(1.0, 0.84 + 0.32 * grain.x, fine);
+    // The beds and lumps only in the light (their relief, above): never
+    // painted in dark bands or blotches that would read as the shadows of
+    // ledges and hollows that are not there. A slight mottle is left.
+    let rock_albedo = stone * (0.9 + 0.2 * big.x) * mix(1.0, 0.95 + 0.1 * grain.x, fine);
 
     // Ground: the graph's colours, mottled; a forest where they are dark
     // green, its crowns standing out.

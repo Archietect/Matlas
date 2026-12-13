@@ -403,6 +403,26 @@ fn stoss_lee(f: f32) -> f32 {
 /// 1's met their neighbours' in a wall.
 pub static DUNES_2: NodeSpec = NodeSpec { version: 2, kernel: Kernel::Point { cpu: dunes2_cpu, gpu: None }, ..DUNES };
 
+/// Version 3: smaller dunes by default (crests 40 blocks of the terrain
+/// apart, 6 tall, where 2's were 140 and 14), so that they read as dunes
+/// on a terrain stretched over a large map (where Keep proportions
+/// stretches their spacing, not their height) as on a small one, their lee
+/// faces about at sand's angle of repose there.
+pub static DUNES_3: NodeSpec = NodeSpec {
+    version: 3,
+    params: &[
+        ParamSpec::choice("kind", "Kind", DUNE_KINDS, "transverse", "The kind of dunes."),
+        ParamSpec::float("direction", "Direction", Unit::Degrees, 20.0, -180.0, 180.0, "Where the wind blows to, in degrees from east (90: south)."),
+        ParamSpec::float("wavelength", "Wavelength", Unit::Blocks, 64.0, 8.0, 8000.0, "How far apart the crests are, in blocks.").soft(12.0, 400.0),
+        ParamSpec::float("height", "Height", Unit::Blocks, 8.0, 0.0, 512.0, "How tall the dunes stand, in blocks.").soft(0.0, 30.0).drivable(),
+        BASE,
+        ParamSpec::float("irregularity", "Irregularity", Unit::Ratio, 0.5, 0.0, 1.0, "How much the crests bend, break and vary.").section(Section::Shape),
+        ParamSpec::float("ripples", "Ripples", Unit::Ratio, 0.3, 0.0, 1.0, "How strong the wind's small waves are.").section(Section::Detail),
+        ParamSpec::seed(),
+    ],
+    ..DUNES_2
+};
+
 fn dunes2_cpu(ctx: &Ctx, inputs: &[Option<&[f32]>], out: &mut [Vec<f32>]) {
     dunes_of(ctx, inputs, out, true)
 }

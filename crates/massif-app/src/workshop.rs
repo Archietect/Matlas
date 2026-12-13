@@ -66,12 +66,22 @@ pub struct InstalledComposite {
 }
 
 impl InstalledComposite {
-    /// Whether the document's composite `d` is a copy of this one: the
-    /// whole of it, settings and ports with the nodes, so that a copy of an
-    /// older version of the package is not taken for this one.
+    /// Whether the document's composite `d` is a copy of this one, whole,
+    /// settings and ports with the nodes, so that a copy of an older version
+    /// of the package is not taken for this one: whatever its own version
+    /// and the source it names, its nodes either as the package has them
+    /// or brought to their latest versions, as a pick or an update brings
+    /// them.
     pub fn is_copied_as(&self, d: &massif_terrain::model::Component) -> bool {
         let mut c = self.component.clone();
         c.version = d.version;
+        c.source.clone_from(&d.source);
+        if c == *d {
+            return true;
+        }
+        for n in c.nodes.values_mut() {
+            massif_terrain::update::node(n);
+        }
         c == *d
     }
 }

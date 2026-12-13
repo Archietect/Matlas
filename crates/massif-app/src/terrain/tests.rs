@@ -2749,38 +2749,63 @@ fn users_caldera() -> Graph {
     graph
 }
 
-/// Caldera 1.1.0 as the Workshop installs it.
+/// Caldera 1.1.1 as the Workshop installs it.
 fn caldera_installed() -> crate::workshop::InstalledComposite {
-    let component = serde_json::from_str(include_str!("../../tests/data/caldera-1.1.0.json")).unwrap();
+    let component = serde_json::from_str(include_str!("../../tests/data/caldera-1.1.1.json")).unwrap();
     crate::workshop::InstalledComposite { key: "workshop:massif.caldera/caldera".into(), package: "Caldera".into(), package_id: "massif.caldera".into(), component, picture: None }
 }
 
-/// The share of the terrain's middle row the caldera's floor and walls
-/// span: between the highest ground left and right of the middle.
-fn rim_span(graph: &Graph) -> f64 {
-    let row = middle_row(&Engine::new(Default::default()), graph, 1024);
-    let half = row.len() / 2;
-    let top = |r: std::ops::Range<usize>| r.max_by(|&a, &b| row[a].total_cmp(&row[b])).unwrap();
-    let (left, right) = (top(0..half), top(half..row.len()));
-    (right - left) as f64 / row.len() as f64
+/// Where the rim's crest of the graph's Caldera (its composite `kind`)
+/// stands, as a share of half the terrain's side: the median radius of its
+/// cone's crest on rays toward the corners, long enough to hold a rim on
+/// the edges (the ridges around it, higher here and there, left out).
+fn rim_radius(graph: &Graph, kind: &str) -> f64 {
+    let mut g = graph.clone();
+    let comp = g.components.get_mut(kind).unwrap();
+    comp.outputs.iter_mut().find(|o| o.name == "height").unwrap().from = "cone_s.out".into();
+    let (c, diags) = massif_terrain::compile::compile(&g, massif_terrain::space::Space::new(g.terrain.size), 256);
+    assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{diags:?}");
+    let grid = Engine::new(Default::default()).whole(&c, c.output("height").unwrap(), 3, &|| false).unwrap();
+    let n = grid.rect.w as usize;
+    let half = n as f64 / 2.0;
+    let mut radii = Vec::new();
+    for k in 0..4 {
+        for d in -12..=12 {
+            let a = (45.0 + 90.0 * k as f64 + d as f64 * 2.0).to_radians();
+            let (dx, dz) = (a.cos(), a.sin());
+            let end = half / dx.abs().max(dz.abs()) - 1.0;
+            let (mut best, mut r) = ((f32::MIN, 0.0), 0.3 * half);
+            while r < end {
+                let h = grid.data[((half + dz * r) as usize) * n + (half + dx * r) as usize];
+                if h > best.0 {
+                    best = (h, r);
+                }
+                r += 0.5;
+            }
+            radii.push(best.1 / half);
+        }
+    }
+    radii.sort_by(|a, b| a.total_cmp(b));
+    radii[radii.len() / 2]
 }
 
-/// The user's Caldera at Size 1 spans the whole terrain once their copy
-/// follows the package's Caldera 1.1.0, as a graph opened does (with
+/// The user's Caldera at Size 1 has its rim's crest on the terrain's
+/// edges once their copy follows the package's Caldera 1.1.1 (1.1.0 left
+/// it at 0.82 of the half side), as a graph opened does (with
 /// Undo, as its nodes are); a copy already there is left alone. Applied with nothing on
 /// Albedo, Terrain or Biome, the map keeps its own blocks and biomes: only
 /// its ground moves.
 #[test]
 fn the_users_caldera_spans_the_terrain() {
     let mut graph = users_caldera();
-    let before = rim_span(&graph);
+    let before = rim_radius(&graph, "project:caldera");
     assert_eq!(crate::workshop::follow_packages(&mut graph, &[caldera_installed()]), 1);
     let comp = &graph.components["project:caldera"];
-    assert_eq!((comp.source.as_str(), comp.version), ("workshop:massif.caldera/caldera@2", 1));
+    assert_eq!((comp.source.as_str(), comp.version), ("workshop:massif.caldera/caldera@3", 1));
     assert_eq!(crate::workshop::follow_packages(&mut graph, &[caldera_installed()]), 0, "once");
-    let after = rim_span(&graph);
-    eprintln!("the rim spans {:.0} % of the terrain at Size 1, {:.0} % before", after * 100.0, before * 100.0);
-    assert!(before < 0.5 && after > 0.8, "{before} then {after}");
+    let after = rim_radius(&graph, "project:caldera");
+    eprintln!("the rim's crest at Size 1 at {after:.3} of the half side, {before:.3} before");
+    assert!(before < 0.5 && (after - 1.0).abs() <= 0.02, "{before} then {after}");
 
     // Applied: the blocks and biomes of the map as they were.
     let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Hills, ..Default::default() });
@@ -2813,15 +2838,43 @@ fn a_package_updated_while_open_is_followed() {
     assert!(p.graph.components["project:caldera"].source.is_empty());
     crate::workshop::set_composites(vec![caldera_installed()]);
     p.follow_workshop();
-    assert_eq!(p.graph.components["project:caldera"].source, "workshop:massif.caldera/caldera@2");
+    assert_eq!(p.graph.components["project:caldera"].source, "workshop:massif.caldera/caldera@3");
     assert_eq!(p.updated.as_ref().map(|u| u.0), Some(1));
     p.updated = None;
     p.follow_workshop();
     assert!(p.updated.is_none(), "once");
-    assert!(rim_span(&p.graph) > 0.8);
+    assert!((rim_radius(&p.graph, "project:caldera") - 1.0).abs() <= 0.02);
 }
 
-/// The user's world, opened fresh with Caldera 1.1.0 installed
+/// A Workshop composite shows once in the node search: as the Workshop's
+/// before it is in the graph, as the graph's copy once picked or followed.
+#[test]
+fn a_workshop_composite_shows_once_in_search() {
+    crate::workshop::set_composites(vec![caldera_installed()]);
+    let calderas = |g: &Graph| super::canvas::find_in(g, "caldera", None).into_iter().filter(|e| e.label == "Caldera").map(|e| e.id).collect::<Vec<_>>();
+    assert_eq!(calderas(&Graph::default()), ["workshop:massif.caldera/caldera"]);
+    let mut p = super::TerrainPanel::with_graph(Arc::new(Engine::new(Default::default())), Graph::default());
+    p.add_installed("workshop:massif.caldera/caldera", [0.0, 0.0]).unwrap();
+    assert_eq!(calderas(&p.graph), ["project:caldera"], "picked");
+    let mut graph = users_caldera();
+    crate::workshop::follow_packages(&mut graph, &[caldera_installed()]);
+    assert_eq!(calderas(&graph), ["project:caldera"], "followed");
+}
+
+/// The Caldera package's own graph opens and computes: its composite at
+/// version 1 in it, as the graph's, following the package (1.1.0 gave it
+/// the package's version, and no composite answered its node).
+#[test]
+fn the_caldera_package_graph_computes() {
+    let graph = Graph::from_json(include_str!("../../tests/data/caldera-1.1.1.terrain.json")).unwrap();
+    let (_, diags) = massif_terrain::compile::compile(&graph, massif_terrain::space::Space::new(graph.terrain.size), 256);
+    assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{diags:?}");
+    assert_eq!(graph.components["project:caldera"].source, "workshop:massif.caldera/caldera@3");
+    let mut graph = graph;
+    assert_eq!(crate::workshop::follow_packages(&mut graph, &[caldera_installed()]), 0, "already the package's");
+}
+
+/// The user's world, opened fresh with Caldera 1.1.1 installed
 /// (MASSIF_CALDERA_WORLD names a copy of it): their project copy of the
 /// Caldera follows it, and a Caldera at their settings (Size 1, Seed 11,
 /// Depth 200, Erosion 2.5, Rills 1.8) spans the terrain; in 3D with
@@ -2839,7 +2892,7 @@ fn the_users_world_follows_caldera() {
     let mut p = super::TerrainPanel::with_graph(engine.clone(), Graph::default());
     p.sync(&mut doc);
     let comp = &p.graph.components["project:caldera"];
-    assert_eq!((comp.source.as_str(), comp.version), ("workshop:massif.caldera/caldera@2", 1));
+    assert_eq!((comp.source.as_str(), comp.version), ("workshop:massif.caldera/caldera@3", 1));
     let mut graph = p.graph.clone();
     graph.nodes.clear();
     graph.ui.clear();
@@ -2849,9 +2902,9 @@ fn the_users_world_follows_caldera() {
       "ui": { "caldera": { "pos": [0, 40] }, "out": { "pos": [300, 40] } } }"#).unwrap();
     graph.nodes = theirs.nodes;
     graph.ui = theirs.ui;
-    let span = rim_span(&graph);
-    eprintln!("their Caldera at Size 1 spans {:.0} % of the terrain", span * 100.0);
-    assert!(span > 0.8, "{span}");
+    let rim = rim_radius(&graph, "project:caldera");
+    eprintln!("their Caldera's rim at Size 1 at {rim:.3} of the half side");
+    assert!((rim - 1.0).abs() <= 0.02, "{rim}");
     if let Some(dir) = snapshot_dir() {
         render_3d(&dir, "caldera-their-world", &engine, graph, |_| {});
     }
@@ -2912,6 +2965,121 @@ fn erosion_5_seen() {
             "e": {{ "type": "{kind}", "inputs": {{ "height": "a.height" }} }},
             "out": {{ "type": "output.map", "inputs": {{ "height": "e.height" }} }} }} }}"#)).unwrap();
         render_3d(&dir, &format!("erosion-{}", kind.rsplit('@').next().unwrap_or("")), &engine, g, |p| p.view3d.camera = crate::terrain_view::OrbitCamera { yaw: 0.6, pitch: 0.42, distance: 0.7, target: [0.0, 0.0, 0.0] });
+    }
+}
+
+/// Erosion over Mesas as the user had it (MASSIF_SNAPSHOT_DIR): Mesas,
+/// an Erosion at Duration 0, 3.11 and 8, a Custom SatMap, at 2K, the same
+/// camera; MASSIF_MESA_TYPES names other versions ("plateau.mesa@2
+/// erosion.stream@6"), MASSIF_FIX_TAG the pictures.
+#[test]
+fn mesa_erosion_seen() {
+    let (Some(dir), Some(gpu)) = (snapshot_dir(), Gpu::headless()) else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let tag = std::env::var("MASSIF_FIX_TAG").unwrap_or_default();
+    let types = std::env::var("MASSIF_MESA_TYPES").unwrap_or_else(|_| "plateau.mesa@2 erosion.stream@6".into());
+    let (mesa, erosion) = types.split_once(' ').unwrap();
+    for duration in [0.0, 3.11, 8.0] {
+        let g = Graph::from_json(&format!(r#"{{ "terrain": {{ "sea": false }}, "nodes": {{
+            "m": {{ "type": "{}" }},
+            "e": {{ "type": "{}", "params": {{ "duration": {duration} }}, "inputs": {{ "height": "m.height" }} }},
+            "sat": {{ "type": "color.satmap", "params": {{ "palette": "custom" }}, "inputs": {{ "height": "e.height" }} }},
+            "out": {{ "type": "output.map", "inputs": {{ "height": "e.height", "albedo": "sat" }} }} }},
+          "ui": {{ "m": {{ "pos": [0, 40] }}, "e": {{ "pos": [220, 40] }}, "sat": {{ "pos": [440, 40] }}, "out": {{ "pos": [660, 40] }} }} }}"#, mesa, erosion)).unwrap();
+        // Wide, and low against a wall as the user looked.
+        for (view, pitch, distance) in [("wide", 0.42, 0.62), ("low", 0.1, 0.16)] {
+            render_3d(&dir, &format!("mesa-erosion-{view}-{duration}{tag}"), &engine, g.clone(), |p| {
+                p.look.resolution = 2048;
+                p.view3d.camera = crate::terrain_view::OrbitCamera { yaw: 0.6, pitch, distance, target: [0.0, 0.0, 0.0] };
+            });
+        }
+    }
+}
+
+/// The user's Mesas in their world (MASSIF_CALDERA_WORLD names a copy):
+/// Mesas and buttes, Erosion at Duration 0, 3.11 and 8, a Custom SatMap,
+/// low against the walls (MASSIF_SNAPSHOT_DIR); MASSIF_MESA_TYPES and
+/// MASSIF_FIX_TAG as for [`mesa_erosion_seen`].
+#[test]
+fn mesa_erosion_in_their_world() {
+    let (Ok(path), Some(dir), Some(gpu)) = (std::env::var("MASSIF_CALDERA_WORLD"), snapshot_dir(), Gpu::headless()) else { return };
+    let world = massif_format::load(std::path::Path::new(&path)).unwrap();
+    let mut doc = crate::doc::Document::new(world, None, 1);
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let mut p = super::TerrainPanel::with_graph(engine.clone(), Graph::default());
+    p.sync(&mut doc);
+    let tag = std::env::var("MASSIF_FIX_TAG").unwrap_or_default();
+    let types = std::env::var("MASSIF_MESA_TYPES").unwrap_or_else(|_| "plateau.mesa@2 erosion.stream@6".into());
+    let (mesa, erosion) = types.split_once(' ').unwrap();
+    for duration in [0.0, 3.11, 8.0] {
+        let mut graph = p.graph.clone();
+        let theirs = Graph::from_json(&format!(r#"{{ "nodes": {{
+            "m": {{ "type": "{mesa}" }},
+            "e": {{ "type": "{erosion}", "params": {{ "duration": {duration} }}, "inputs": {{ "height": "m.height" }} }},
+            "sat": {{ "type": "color.satmap", "params": {{ "palette": "custom" }}, "inputs": {{ "height": "e.height" }} }},
+            "out": {{ "type": "output.map", "inputs": {{ "height": "e.height", "albedo": "sat" }} }} }},
+          "ui": {{ "m": {{ "pos": [0, 40] }}, "e": {{ "pos": [220, 40] }}, "sat": {{ "pos": [440, 40] }}, "out": {{ "pos": [660, 40] }} }} }}"#)).unwrap();
+        graph.nodes = theirs.nodes;
+        graph.ui = theirs.ui;
+        for (view, yaw, pitch, distance) in [("low", 0.6, 0.1, 0.16), ("wide", 0.6, 0.42, 0.62)] {
+            render_3d(&dir, &format!("mesa-world-{view}-{duration}{tag}"), &engine, graph.clone(), |p| {
+                p.look.resolution = 2048;
+                p.view3d.camera = crate::terrain_view::OrbitCamera { yaw, pitch, distance, target: [0.0, 0.0, 0.0] };
+            });
+        }
+    }
+}
+
+/// A canyon's walls and tops under a Custom SatMap, close
+/// (MASSIF_SNAPSHOT_DIR), and Dunes at their defaults:
+/// MASSIF_CANYON_TYPES names the versions ("valley.canyon@4 color.satmap@3
+/// land.dunes@3"), MASSIF_FIX_TAG the pictures.
+#[test]
+fn canyon_walls_and_dunes_seen() {
+    let (Some(dir), Some(gpu)) = (snapshot_dir(), Gpu::headless()) else { return };
+    let engine = Arc::new(Engine::with_gpu(gpu, Default::default()));
+    let tag = std::env::var("MASSIF_FIX_TAG").unwrap_or_default();
+    let types = std::env::var("MASSIF_CANYON_TYPES").unwrap_or_else(|_| "valley.canyon@4 color.satmap@3 land.dunes@3".into());
+    let t: Vec<&str> = types.split(' ').collect();
+    // As the user's: a Canyon Network straight into a SatMap
+    // (MASSIF_CANYON_PALETTE, Custom by default).
+    let palette = std::env::var("MASSIF_CANYON_PALETTE").unwrap_or_else(|_| "custom".into());
+    let canyon = Graph::from_json(&format!(r#"{{ "terrain": {{ "sea": false }}, "nodes": {{
+        "c": {{ "type": "{}" }},
+        "sat": {{ "type": "{}", "params": {{ "palette": "{palette}" }}, "inputs": {{ "height": "c.height" }} }},
+        "out": {{ "type": "output.map", "inputs": {{ "height": "c.height", "albedo": "sat" }} }} }},
+      "ui": {{ "c": {{ "pos": [0, 40] }}, "sat": {{ "pos": [220, 40] }}, "out": {{ "pos": [440, 40] }} }} }}"#, t[0], t[1])).unwrap();
+    render_3d(&dir, &format!("canyon-walls{tag}"), &engine, canyon.clone(), |p| {
+        p.look.resolution = 2048;
+        p.view3d.camera = crate::terrain_view::OrbitCamera { yaw: 0.5, pitch: 0.05, distance: 0.06, target: [0.0, 95.0, 0.0] };
+    });
+    // Close to the walls, as the user looked, from four sides.
+    for (k, yaw) in [0.5f32, 2.1, 3.7, 5.3].into_iter().enumerate() {
+        render_3d(&dir, &format!("canyon-close-{k}{tag}"), &engine, canyon.clone(), |p| {
+            p.look.resolution = 2048;
+            p.view3d.camera = crate::terrain_view::OrbitCamera { yaw, pitch: 0.1, distance: 0.035, target: [0.0, 75.0, 0.0] };
+        });
+    }
+    render_3d(&dir, &format!("canyon-wide{tag}"), &engine, canyon, |p| {
+        p.look.resolution = 2048;
+        p.view3d.camera = crate::terrain_view::OrbitCamera { yaw: 0.5, pitch: 0.35, distance: 0.45, target: [0.0, 0.0, 0.0] };
+    });
+    // At the terrain's scale, and as stretched 5.22 times over a big map
+    // (lengths stretched, heights kept): MASSIF_DUNES_WL is the version's
+    // default wavelength (64).
+    let wl: f64 = std::env::var("MASSIF_DUNES_WL").ok().and_then(|v| v.parse().ok()).unwrap_or(64.0);
+    for (stretch, label) in [(1.0, "x1"), (5.22, "x5")] {
+        let dunes = Graph::from_json(&format!(r#"{{ "terrain": {{ "sea": false }}, "nodes": {{
+            "d": {{ "type": "{}", "params": {{ "wavelength": {} }} }},
+            "sat": {{ "type": "color.satmap", "params": {{ "palette": "desert" }}, "inputs": {{ "height": "d.height" }} }},
+            "out": {{ "type": "output.map", "inputs": {{ "height": "d.height", "albedo": "sat" }} }} }},
+          "ui": {{ "d": {{ "pos": [0, 40] }}, "sat": {{ "pos": [220, 40] }}, "out": {{ "pos": [440, 40] }} }} }}"#, t[2], wl * stretch)).unwrap();
+        for (name, distance) in [("near", 0.12), ("far", 0.6)] {
+            render_3d(&dir, &format!("dunes-{label}-{name}{tag}"), &engine, dunes.clone(), |p| {
+                p.look.resolution = 2048;
+                p.view3d.camera = crate::terrain_view::OrbitCamera { yaw: 0.5, pitch: 0.35, distance, target: [0.0, 0.0, 0.0] };
+            });
+        }
     }
 }
 
