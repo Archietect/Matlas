@@ -153,11 +153,12 @@ fn conquest_growth_and_forms_are_choices_of_the_species() {
         h.run_steps(4);
         assert!(params(&h).block_set.is_none(), "Conquest Reforged is not offered without the mod's blocks");
         assert!(h.query_by_label("Conquest").is_none(), "nor its blocks as a view");
-        h.get_by_label("Growth").click();
+        // (Growth grows in the mod's blocks only, for now.)
+        assert!(h.query_by_label("Growth").is_none(), "Growth is not offered in the game's blocks");
         h.get_by_label("Dead").click();
         h.run_steps(4);
         let p = params(&h);
-        assert_eq!((p.engine, p.form), (Engine::Growth, Form::Dead));
+        assert_eq!((p.engine, p.form), (Engine::Rules, Form::Dead));
         return;
     }
     h.get_by_label("Conquest Reforged").click();
@@ -193,4 +194,5 @@ fn conquest_growth_and_forms_are_choices_of_the_species() {
     assert_eq!(shown(&h), crate::grow_trees::Shown::Minecraft);
     let p = params(&h);
     assert!(p.block_set.is_none() && p.leaves == "oak", "back to the game's blocks and leaves");
+    assert_eq!(p.engine, Engine::Rules, "the game's blocks grow by Rules");
 }

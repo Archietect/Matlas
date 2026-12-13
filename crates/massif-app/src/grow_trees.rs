@@ -279,11 +279,17 @@ impl GrowForm {
                     }
                 });
             }
+            // (Growth grows in Conquest Reforged's blocks for now: the
+            // game's blocks keep to Rules.)
+            if p.block_set.is_none() {
+                p.engine = Engine::Rules;
+            }
+            let engines: &[Engine] = if p.block_set.is_some() { &Engine::ALL } else { &[Engine::Rules] };
             row(ui, tr!("Engine"), |ui| {
-                let names: Vec<&str> = Engine::ALL.iter().map(|e| tr(e.name())).collect();
-                let on: Vec<bool> = Engine::ALL.iter().map(|&e| e == p.engine).collect();
+                let names: Vec<&str> = engines.iter().map(|e| tr(e.name())).collect();
+                let on: Vec<bool> = engines.iter().map(|&e| e == p.engine).collect();
                 if let Some(k) = crate::widgets::button_group(ui, "grow engine", &names, &on) {
-                    p.engine = Engine::ALL[k];
+                    p.engine = engines[k];
                 }
             });
             row(ui, tr!("Form"), |ui| {
@@ -296,6 +302,9 @@ impl GrowForm {
         });
         if !conquest_loaded {
             ui.label(RichText::new(tr!("Conquest Reforged's trees need the mod's blocks: load it in File ▸ Game & mods….")).size(11.0).color(pal.weak));
+        }
+        if self.params.block_set.is_none() {
+            ui.label(RichText::new(tr!("Growth grows trees in Conquest Reforged's blocks for now; in the game's blocks, trees grow by Rules.")).size(11.0).color(pal.weak));
         }
         if self.params.block_set.is_some() || self.params.engine == Engine::Growth {
             ui.horizontal_wrapped(|ui| {
