@@ -475,7 +475,10 @@ impl GrowForm {
                 Shown::Procedural => crate::tree_view::plant(&ctx, &massif_core::treegen::plant(q), q.foliage, q.snow),
                 _ => crate::tree_view::blocks(&ctx, &grow(q, "preview"), catalogue),
             };
-            let main = std::sync::Arc::new(model(&self.shown_params(self.params.seed)));
+            let shown = self.shown_params(self.params.seed);
+            let mut main = model(&shown);
+            main.lay_floor(&ctx, catalogue, crate::tree_view::ground_for(&shown.leaves));
+            let main = std::sync::Arc::new(main);
             let next = (1..1 + NEXT)
                 .map(|k| {
                     let q = self.shown_params(self.params.seed.wrapping_add(k as u64));
@@ -495,11 +498,11 @@ impl GrowForm {
             self.previews = Some(Previews { key, main, next });
         }
         let Some(previews) = &self.previews else { return };
-        let ground = pal.border;
         let side = (width - 4.0 * (NEXT as f32 - 1.0)) / NEXT as f32;
         let note = 22.0;
         let (rect, response) = ui.allocate_exact_size(vec2(width, (height - side * 1.2 - 10.0 - note - 34.0 - 40.0).max(240.0)), egui::Sense::click_and_drag());
-        ui.painter().rect_filled(rect, theme::TILE_RADIUS, pal.header);
+        // (On the backdrop of the 3D views, as the theme has it.)
+        ui.painter().rect_filled(rect, theme::TILE_RADIUS, pal.canvas);
         // As the World 3D view: a drag turns it, a right or middle drag (or
         // a drag with Shift) moves it.
         let shift = ui.input(|i| i.modifiers.shift);
@@ -518,7 +521,7 @@ impl GrowForm {
         if response.double_clicked() {
             self.view = crate::tree_view::View::default();
         }
-        previews.main.paint(&ui.painter().with_clip_rect(rect.shrink(1.0)), rect.shrink(10.0), self.view, ground);
+        previews.main.paint(&ui.painter().with_clip_rect(rect.shrink(1.0)), rect.shrink(10.0), self.view, true);
         ui.add_space(8.0);
         ui.label(RichText::new(tr!("Other seeds: click one to take it")).size(11.5).color(pal.weak).medium());
         ui.add_space(4.0);
@@ -536,7 +539,7 @@ impl GrowForm {
                 ui.painter().text(rect.left_bottom() + vec2(8.0, -6.0), egui::Align2::LEFT_BOTTOM, tr!("Seed {seed}", seed), egui::FontId::proportional(11.0), if response.hovered() { pal.text } else { pal.weak });
                 let rect = egui::Rect::from_min_max(rect.min, rect.max - vec2(0.0, 16.0));
                 match next {
-                    Next::Model(m) => m.paint(&ui.painter().with_clip_rect(rect), rect.shrink(6.0), crate::tree_view::View::default(), egui::Color32::TRANSPARENT),
+                    Next::Model(m) => m.paint(&ui.painter().with_clip_rect(rect), rect.shrink(6.0), crate::tree_view::View::default(), false),
                     Next::Picture((texture, [w, h])) => {
                         let fit = ((rect.width() - 12.0) / *w as f32).min((rect.height() - 12.0) / *h as f32);
                         let at = egui::Rect::from_center_size(rect.center(), vec2(*w as f32, *h as f32) * fit);

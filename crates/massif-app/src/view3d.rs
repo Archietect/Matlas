@@ -10278,6 +10278,48 @@ mod gradient_shots {
         std::fs::write(dir.join("gallery.txt"), list).unwrap();
     }
 
+    /// The oak and the Scots pine Grow trees lays in the game's blocks (17
+    /// high, seed 1, the Growth engine) in the World 3D view
+    /// (MASSIF_SNAPSHOT_DIR, MASSIF_TREE_VANILLA and Minecraft), from in
+    /// front and from below, as its preview's renders see them:
+    /// `vanilla-<oak|pine>-<front|below>.png`.
+    #[test]
+    fn grown_trees_in_game_blocks_renders() {
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from).filter(|_| std::env::var_os("MASSIF_TREE_VANILLA").is_some()) else {
+            return;
+        };
+        let Some((vanilla, _)) = shots::catalogues() else {
+            eprintln!("needs Minecraft: skipping");
+            return;
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        use massif_core::treegen::{Engine, TreeParams, TreePreset, TreeScale};
+        for (name, preset) in [("oak", TreePreset::Oak), ("pine", TreePreset::Pine)] {
+            let p = TreeParams { engine: Engine::Growth, height: 17.0, seed: 1, ..preset.params_at(TreeScale::Grand) };
+            let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, seed: 3, ..GenParams::default() });
+            let reg = &mut world.registry;
+            let first = reg.objects.len() as u32;
+            let def = massif_core::treegen::grow(&p, name);
+            let tall = def.size[1] as f64;
+            reg.objects.push(def);
+            let layer = massif_core::objects::ObjectLayerDef::new(name, &[first], reg);
+            let layer = reg.add_object_layer(layer);
+            world.dims[0].forest = std::sync::Arc::new(massif_core::forest::Forest::new([massif_core::forest::Tree { x: 0, z: 0, object: first, layer, turn: 0, mirror: false }]));
+            massif_assets::apply_colors(&mut world.registry, &vanilla);
+            let h = ops::height_at(&world.dims[0], 0, 0, 0, Surface::Top).unwrap_or(70.0) as f64;
+            for (view, yaw, pitch, up) in [("front", 0.0, -0.06, 0.5), ("below", 2.2, -0.28, 0.58)] {
+                let camera = Camera { target: [0.5, h + tall * up, 0.5], yaw, pitch, distance: (tall as f32 * 1.35).max(14.0) };
+                game_look(&device, &queue, &world, &vanilla, camera, [400, 500]).save(dir.join(format!("vanilla-{name}-{view}.png"))).unwrap();
+            }
+        }
+    }
+
     /// Smooth terrain over Conquest Reforged's ground, on a slope
     /// (MASSIF_SNAPSHOT_DIR, Minecraft and MASSIF_CONQUEST_JAR): the game's
     /// grass with meadow grass growing on half of it, the game's stone

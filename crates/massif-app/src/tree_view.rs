@@ -89,6 +89,12 @@ pub struct Model {
     card: f32,
     /// The shadow it casts on the ground, over the ground's square.
     shadow: Option<egui::TextureHandle>,
+    /// The ground under its foot (`lay_floor`), and its square: its
+    /// north-west corner and its side, in blocks.
+    floor: Option<egui::TextureHandle>,
+    floor_at: [f32; 3],
+    /// Whether it is of blocks (the foot's block from 0 to 1), not grown.
+    blocky: bool,
     /// The last mesh made and what for.
     last: Mutex<Option<(Rect, View, Arc<Mesh>)>>,
 }
@@ -183,9 +189,103 @@ impl Model {
         self.ground = ground.max(self.radius * 0.8);
     }
 
-    /// Paints it into `rect` as `view` shows it, its ground under it in
-    /// `ground` (none for transparent).
-    pub fn paint(&self, painter: &egui::Painter, rect: Rect, view: View, ground: Color32) {
+    /// Lays the ground under its foot: a square of `ground`'s blocks a few
+    /// wide (their textures in `cat`, else their colours), coarse dirt
+    /// among them round the foot where the roots break it, fading out to
+    /// its edges; a tree of blocks darkens it under its crown and at its
+    /// foot (a grown one casts its own shadow over it).
+    pub fn lay_floor(&mut self, ctx: &egui::Context, cat: Option<&massif_assets::Catalogue>, ground: &str) {
+        const P: usize = 16;
+        const S: usize = 4;
+        let n = (self.radius * 0.9).round().clamp(3.0, 8.0) as i32;
+        let cells = (2 * n + 1) as usize;
+        let x0 = -(n as f32) - if self.blocky { 0.0 } else { 0.5 };
+        let mid = x0 + cells as f32 * 0.5;
+        // Each block's top: its texture, else its colour a little uneven.
+        let top = |id: &str, colour: [u8; 3]| -> Vec<[u8; 4]> {
+            let t = cat.and_then(|c| c.block(id).and_then(|b| b.top.as_deref().and_then(|k| c.texture(k)).map(|t| t.tinted(b.top_tint))));
+            match t.filter(|t| t.width > 0 && t.height > 0) {
+                Some(t) => {
+                    let (w, h) = (t.width as usize, (t.height as usize).min(t.width as usize));
+                    (0..P * P)
+                        .map(|i| {
+                            let (sx, sy) = ((i % P) * w / P, (i / P) * h / P);
+                            let k = (sy * w + sx) * 4;
+                            [t.rgba[k], t.rgba[k + 1], t.rgba[k + 2], 255]
+                        })
+                        .collect()
+                }
+                None => (0..P * P)
+                    .map(|i| {
+                        let k = 0.88 + 0.24 * hash(i as u32, colour[0] as u32 * 7 + colour[2] as u32);
+                        let f = |c: u8| (c as f32 * k).min(255.0) as u8;
+                        [f(colour[0]), f(colour[1]), f(colour[2]), 255]
+                    })
+                    .collect(),
+            }
+        };
+        let fallback = if ground.ends_with("podzol") { [106, 78, 46] } else if ground.ends_with("dirt") { [121, 86, 58] } else { [104, 142, 68] };
+        let (grass, coarse, rooted) = (top(ground, fallback), top("minecraft:coarse_dirt", [119, 85, 59]), top("minecraft:rooted_dirt", [128, 94, 68]));
+        // (A tree of blocks: its crown's shadow under a sun high in the
+        // south-west, and its foot's.)
+        let mut dark = vec![0.0f32; cells * S * cells * S];
+        if self.shadow.is_none() {
+            let texel = 1.0 / S as f32;
+            let side = cells * S;
+            for (q, _) in &self.quads {
+                let p = mul(q.iter().fold([0.0; 3], |a, &i| add(a, self.pos[i as usize])), 0.25);
+                if p[1] < 0.2 {
+                    continue;
+                }
+                let g = sub(p, mul(SUN, p[1] / SUN[1]));
+                let sigma = (0.45 + 0.03 * p[1]) / texel;
+                let (cx, cy) = ((g[0] - x0) / texel, (g[2] - x0) / texel);
+                let reach = (sigma * 2.5).ceil() as i32;
+                let w = 0.3 / (sigma * sigma * std::f32::consts::TAU) / (texel * texel);
+                for y in (cy as i32 - reach).max(0)..(cy as i32 + reach + 1).min(side as i32) {
+                    for x in (cx as i32 - reach).max(0)..(cx as i32 + reach + 1).min(side as i32) {
+                        let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                        dark[y as usize * side + x as usize] += w * (-(dx * dx + dy * dy) / (2.0 * sigma * sigma)).exp();
+                    }
+                }
+            }
+        }
+        let side = cells * P;
+        let mut img = egui::ColorImage::new([side, side], vec![Color32::TRANSPARENT; side * side]);
+        for j in 0..cells {
+            for i in 0..cells {
+                let (cx, cz) = (x0 + i as f32 + 0.5 - mid, x0 + j as f32 + 0.5 - mid);
+                let d = cx.hypot(cz);
+                let h = hash(i as u32 * 31 + 7, j as u32 * 17 + 3);
+                let tile = if d < 1.2 { &rooted } else if d < 2.8 && h < 0.45 || h < 0.05 { &coarse } else { &grass };
+                for y in 0..P {
+                    for x in 0..P {
+                        let (px, py) = (i * P + x, j * P + y);
+                        let (wx, wz) = ((px as f32 + 0.5) / P as f32 - cells as f32 * 0.5, (py as f32 + 0.5) / P as f32 - cells as f32 * 0.5);
+                        let r = cells as f32 * 0.5;
+                        let e = ((wx.abs() / r).powi(4) + (wz.abs() / r).powi(4)).powf(0.25);
+                        let fade = 1.0 - ((e - 0.55) / 0.43).clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * ((e - 0.55) / 0.43).clamp(0.0, 1.0));
+                        let shade = if self.shadow.is_none() {
+                            let k = dark[(py * S / P) * cells * S + px * S / P];
+                            let foot = 0.32 * (-(wx.hypot(wz) / 1.5).powi(2)).exp();
+                            1.0 - (0.42 * (1.0 - (-0.6 * k).exp()) + foot).min(0.55)
+                        } else {
+                            1.0
+                        };
+                        let c = tile[y * P + x];
+                        let k = 0.95 * shade;
+                        img.pixels[py * side + px] = Color32::from_rgba_unmultiplied((c[0] as f32 * k) as u8, (c[1] as f32 * k) as u8, (c[2] as f32 * k) as u8, (fade * 255.0) as u8);
+                    }
+                }
+            }
+        }
+        self.floor = Some(ctx.load_texture("tree floor", img, egui::TextureOptions::NEAREST));
+        self.floor_at = [x0, x0, cells as f32];
+    }
+
+    /// Paints it into `rect` as `view` shows it, with the ground under it
+    /// (`lay_floor`) and its shadow if `ground`.
+    pub fn paint(&self, painter: &egui::Painter, rect: Rect, view: View, ground: bool) {
         let (sy, cy) = view.yaw.sin_cos();
         let (sp, cp) = view.pitch.sin_cos();
         let c = self.centre;
@@ -217,15 +317,28 @@ impl Model {
         let near_z = distance - near;
         // (The ground hides the tree from under it: not drawn.)
         let eye_y = c[1] + pan[1] * cp + distance * sp;
-        if ground != Color32::TRANSPARENT && eye_y > 0.05 {
-            let n = 48;
-            let ring: Vec<Pos2> = (0..n)
-                .map(|k| {
-                    let a = k as f32 / n as f32 * std::f32::consts::TAU;
-                    to_screen(turn([a.cos() * self.ground, 0.0, a.sin() * self.ground]))
-                })
-                .collect();
-            painter.add(Shape::convex_polygon(ring, ground, egui::Stroke::NONE));
+        if ground && eye_y > 0.05 {
+            // Its ground, block by block (none come nearer than the near
+            // plane), then its shadow.
+            if let Some(floor) = &self.floor {
+                let [x0, z0, side] = self.floor_at;
+                let n = side.round().max(1.0) as usize;
+                let mut m = Mesh::with_texture(floor.id());
+                for j in 0..n {
+                    for i in 0..n {
+                        let corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].map(|(a, b)| turn([x0 + side * a as f32 / n as f32, 0.0, z0 + side * b as f32 / n as f32]));
+                        if corners.iter().any(|v| v[2] > near_z) {
+                            continue;
+                        }
+                        let base = m.vertices.len() as u32;
+                        for (k, (a, b)) in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].into_iter().enumerate() {
+                            m.vertices.push(Vertex { pos: to_screen(corners[k]), uv: pos2(a as f32 / n as f32, b as f32 / n as f32), color: Color32::WHITE });
+                        }
+                        m.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+                    }
+                }
+                painter.add(Shape::Mesh(m.into()));
+            }
             if let Some(shadow) = &self.shadow {
                 let g = self.ground;
                 let mut m = Mesh::with_texture(shadow.id());
@@ -536,6 +649,12 @@ fn tile_uv(k: usize, cols: usize, rows: usize, lo: [f32; 2], hi: [f32; 2]) -> [P
     [pos2(u(lo[0]), v(lo[1])), pos2(u(lo[0]), v(hi[1])), pos2(u(hi[0]), v(hi[1])), pos2(u(hi[0]), v(lo[1]))]
 }
 
+/// The ground a tree of `leaves` stands on: podzol under a conifer's
+/// needles, grass under the rest.
+pub fn ground_for(leaves: &str) -> &'static str {
+    if ["needles", "spruce", "pine", "fir"].iter().any(|w| leaves.contains(w)) { "minecraft:podzol" } else { "minecraft:grass_block" }
+}
+
 /// A tree's blocks, each of its model and textures (`cat`; a whole cube
 /// as a box, without the faces between two), or a box of its colour where
 /// there are none. What lies under the foot is in the ground: only the top
@@ -659,7 +778,7 @@ pub fn blocks(ctx: &egui::Context, def: &ObjectDef, cat: Option<&massif_assets::
     let (image, cols) = atlas.image();
     let rows = atlas.tiles.len().div_ceil(cols);
     let options = egui::TextureOptions { magnification: egui::TextureFilter::Nearest, minification: egui::TextureFilter::Linear, ..Default::default() };
-    let mut m = Model { texture: Some(ctx.load_texture("grown tree blocks", image, options)), ..Default::default() };
+    let mut m = Model { texture: Some(ctx.load_texture("grown tree blocks", image, options)), blocky: true, ..Default::default() };
     let look = |x: i64, y: i64, z: i64| -> Look {
         if x < 0 || y < 0 || z < 0 || x >= w as i64 || y >= h as i64 || z >= l as i64 {
             return Look::Air;
@@ -973,12 +1092,16 @@ mod tests {
                 let model = std::cell::OnceCell::new();
                 let views = [View::default(), View { yaw: 2.6, pitch: 0.18, ..View::default() }, View { zoom: 2.6, pitch: 0.3, ..View::default() }];
                 let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1500.0, 560.0)).with_pixels_per_point(2.0).wgpu().build_ui(move |ui| {
-                    let m = model.get_or_init(|| plant(ui.ctx(), &pl, 0.0, 0.0));
+                    let m = model.get_or_init(|| {
+                        let mut m = plant(ui.ctx(), &pl, 0.0, 0.0);
+                        m.lay_floor(ui.ctx(), None, "minecraft:grass_block");
+                        m
+                    });
                     let full = ui.max_rect();
-                    ui.painter().rect_filled(full, 0.0, Color32::from_rgb(190, 206, 220));
+                    ui.painter().rect_filled(full, 0.0, crate::theme::Palette::of(ui).canvas);
                     for (k, v) in views.iter().enumerate() {
                         let r = Rect::from_min_size(pos2(full.min.x + k as f32 * 500.0, full.min.y), egui::vec2(500.0, full.height()));
-                        m.paint(&ui.painter().with_clip_rect(r), r.shrink(8.0), *v, Color32::from_rgb(118, 128, 98));
+                        m.paint(&ui.painter().with_clip_rect(r), r.shrink(8.0), *v, true);
                     }
                 });
                 h.run();
@@ -1006,6 +1129,10 @@ mod tests {
         let vanilla = std::sync::Arc::new(vanilla);
         let modded = modded.map(std::sync::Arc::new);
         let mut trees: Vec<(&str, TreeParams, Option<std::sync::Arc<massif_assets::Catalogue>>, bool)> = vec![("minecraft-oak", TreePreset::Oak.params_at(TreeScale::Game), Some(vanilla.clone()), false), ("minecraft-oak-growth", TreeParams { engine: Engine::Growth, ..TreePreset::Oak.params_at(TreeScale::Grand) }, Some(vanilla.clone()), false), ("procedural-oak", TreeParams { engine: Engine::Growth, ..TreePreset::Oak.params_at(TreeScale::Grand) }, None, true)];
+        // (The oak and pine of the boards, in the game's blocks.)
+        for (name, preset) in [("vanilla-oak", TreePreset::Oak), ("vanilla-pine", TreePreset::Pine)] {
+            trees.push((name, TreeParams { engine: Engine::Growth, height: 17.0, seed: 1, ..preset.params_at(TreeScale::Grand) }, Some(vanilla.clone()), false));
+        }
         if let Some(m) = &modded {
             trees.push(("conquest-oak", conquest(TreePreset::Oak, "oak", "oak", 17.0, 1), Some(m.clone()), false));
             trees.push(("conquest-pine", conquest(TreePreset::Pine, "orange_pine", "conquest:pine_needles", 17.0, 1), Some(m.clone()), false));
@@ -1015,29 +1142,48 @@ mod tests {
             let views = [View::default(), View { pitch: -0.45, yaw: 2.2, ..View::default() }, View { zoom: 3.0, pitch: 0.15, pan: [0.0, -0.2], ..View::default() }];
             let model = std::cell::OnceCell::new();
             let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1500.0, 560.0)).with_pixels_per_point(2.0).wgpu().build_ui(move |ui| {
-                let m = model.get_or_init(|| if grows { plant(ui.ctx(), &massif_core::treegen::plant(&p), 0.0, 0.0) } else { blocks(ui.ctx(), &massif_core::treegen::grow(&p, "t"), cat.as_deref()) });
+                let m = model.get_or_init(|| grown(ui.ctx(), &p, cat.as_deref(), grows));
                 let full = ui.max_rect();
-                ui.painter().rect_filled(full, 0.0, Color32::from_rgb(190, 206, 220));
+                ui.painter().rect_filled(full, 0.0, crate::theme::Palette::of(ui).canvas);
                 for (k, v) in views.iter().enumerate() {
                     let r = Rect::from_min_size(pos2(full.min.x + k as f32 * 500.0, full.min.y), egui::vec2(500.0, full.height()));
-                    m.paint(&ui.painter().with_clip_rect(r), r.shrink(8.0), *v, Color32::from_rgb(118, 128, 98));
+                    m.paint(&ui.painter().with_clip_rect(r), r.shrink(8.0), *v, true);
                 }
             });
             h.run();
             h.render().expect("rendered").save(dir.join(format!("{name}.png"))).unwrap();
-            // And from in front, a little below its middle, as the boards'
-            // renders of the World 3D view see it.
-            let model = std::cell::OnceCell::new();
-            let (p, cat) = (p2, cat2);
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(400.0, 500.0)).with_pixels_per_point(2.0).wgpu().build_ui(move |ui| {
-                let m = model.get_or_init(|| if grows { plant(ui.ctx(), &massif_core::treegen::plant(&p), 0.0, 0.0) } else { blocks(ui.ctx(), &massif_core::treegen::grow(&p, "t"), cat.as_deref()) });
-                let r = ui.max_rect();
-                ui.painter().rect_filled(r, 0.0, Color32::from_rgb(190, 206, 220));
-                m.paint(ui.painter(), r.shrink(8.0), View { yaw: 0.0, pitch: -0.06, ..View::default() }, Color32::from_rgb(118, 128, 98));
-            });
-            h.run();
-            h.render().expect("rendered").save(dir.join(format!("{name}-front.png"))).unwrap();
+            // And from in front, a little below its middle, and from below,
+            // as the boards' renders of the World 3D view see it, in each
+            // theme.
+            // (The 3D view's yaw turns the other way.)
+            for (view, yaw, pitch) in [("front", 0.0, -0.06), ("below", -2.2, -0.28), ("default", 0.6, 0.3)] {
+                for (theme, dark, high) in [("dark", true, false), ("light", false, false), ("high", true, true)] {
+                    let model = std::cell::OnceCell::new();
+                    let (p, cat) = (p2.clone(), cat2.clone());
+                    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(400.0, 500.0)).with_pixels_per_point(2.0).wgpu().build_ui(move |ui| {
+                        let m = model.get_or_init(|| {
+                            crate::theme::install(ui.ctx());
+                            crate::theme::set_access(ui.ctx(), high, false);
+                            ui.ctx().set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+                            grown(ui.ctx(), &p, cat.as_deref(), grows)
+                        });
+                        let r = ui.max_rect();
+                        ui.painter().rect_filled(r, 0.0, crate::theme::Palette::of(ui).canvas);
+                        m.paint(ui.painter(), r.shrink(8.0), View { yaw, pitch, ..View::default() }, true);
+                    });
+                    h.run();
+                    h.render().expect("rendered").save(dir.join(format!("{name}-{view}-{theme}.png"))).unwrap();
+                }
+            }
         }
+    }
+
+    /// The tree of `p` as the dialog shows it, on its ground: grown, or in
+    /// blocks of `cat`.
+    fn grown(ctx: &egui::Context, p: &massif_core::treegen::TreeParams, cat: Option<&massif_assets::Catalogue>, grows: bool) -> Model {
+        let mut m = if grows { plant(ctx, &massif_core::treegen::plant(p), 0.0, 0.0) } else { blocks(ctx, &massif_core::treegen::grow(p, "t"), cat) };
+        m.lay_floor(ctx, cat, ground_for(&p.leaves));
+        m
     }
 
     #[test]

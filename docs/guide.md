@@ -1659,7 +1659,8 @@ needles standing up at their edges. A tree takes about the blocks a
 hand-built one of its height does: an oak 17 high about two hundred.
 
 The settings stand in two columns beside the tree of the **Seed** in 3D,
-seen in perspective as in the World 3D view: a drag turns it, from above
+on a patch of its ground (grass, or podzol under a conifer, its shadow
+on it), seen in perspective as in the World 3D view: a drag turns it, from above
 or from below, a right or middle drag (or a drag with Shift) moves it, the
 wheel brings it nearer, a double click brings it back. Above it,
 **Procedural** shows the tree as it grows before it is laid in blocks, its

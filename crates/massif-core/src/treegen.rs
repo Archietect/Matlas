@@ -994,8 +994,12 @@ pub fn grow(p: &TreeParams, name: &str) -> ObjectDef {
             return tubes::lay(&sk, p, height, &set, t, name);
         }
     }
-    let (sk, height, top, growth) = skeleton(p);
+    let (mut sk, height, top, growth) = skeleton(p);
     let fallen = p.form == Form::Fallen;
+    // (A grown conifer's trunk stands plumb, as a pine's or a fir's does.)
+    if growth && matches!(p.crown, Crown::Umbrella | Crown::Cone) && !fallen {
+        plumb(&mut sk);
+    }
     let mut v = Voxels { m: HashMap::new(), over: HashMap::new(), edge: HashSet::new(), mossy: HashSet::new(), face: HashMap::new() };
 
     // A pad of needles' blocks, with the middle of its pad.
@@ -1786,6 +1790,52 @@ fn build(v: &Voxels, dist: &HashMap<(i32, i32, i32), u8>, p: &TreeParams, name: 
 /// The skeleton `p` grows (bare already when not alive), withered to its
 /// form: it, its height, where a dead tree is broken and whether the Growth
 /// engine grew it.
+/// A conifer's trunk stood plumb: what is at each height moved across by
+/// how far the trunk's axis there stands from over its foot, so that the
+/// trunk rises as one straight column and its limbs keep to it.
+fn plumb(sk: &mut Skeleton) {
+    let Some(&(foot, _)) = sk.trunk.first() else { return };
+    // (The standing part of the trunk.)
+    let mut stand: Vec<V> = vec![foot];
+    for w in sk.trunk.windows(2) {
+        let d = sub(w[1].0, w[0].0);
+        let l = dot(d, d).sqrt();
+        if l > 1e-4 && d[2] / l < 0.6 {
+            break;
+        }
+        stand.push(w[1].0);
+    }
+    if stand.len() < 2 {
+        return;
+    }
+    let (lo, hi) = (stand[0][2], stand[stand.len() - 1][2]);
+    let shift = |v: V| -> V {
+        let z = v[2].clamp(lo, hi);
+        let at = stand.windows(2).find(|w| w[0][2] <= z && z <= w[1][2]).map_or(stand[stand.len() - 1], |w| {
+            let t = if (w[1][2] - w[0][2]).abs() < 1e-4 { 0.0 } else { (z - w[0][2]) / (w[1][2] - w[0][2]) };
+            add(w[0], mul(sub(w[1], w[0]), t))
+        });
+        [v[0] - (at[0] - foot[0]), v[1] - (at[1] - foot[1]), v[2]]
+    };
+    for s in &mut sk.wood {
+        (s.a, s.b) = (shift(s.a), shift(s.b));
+    }
+    for c in &mut sk.clumps {
+        c.0 = shift(c.0);
+    }
+    for f in &mut sk.fronds {
+        for v in f.iter_mut() {
+            *v = shift(*v);
+        }
+    }
+    for t in &mut sk.trunk {
+        t.0 = shift(t.0);
+    }
+    for t in &mut sk.tufts {
+        t.c = shift(t.c);
+    }
+}
+
 fn skeleton(p: &TreeParams) -> (Skeleton, f32, Option<f32>, bool) {
     let mut rng = Rng(p.seed.wrapping_mul(0x2545_F491_4F6C_DD1D) ^ 0x5EED);
     let height = (p.height * (0.88 + rng.f() * 0.24)).max(4.0);
@@ -2244,6 +2294,34 @@ mod held_wood {
             }
         }
         n
+    }
+
+    /// A grown pine or fir of the game's blocks stands on one column of
+    /// logs: from its foot up, the logs standing over its foot block.
+    #[test]
+    fn a_grown_conifers_trunk_is_one_column() {
+        for preset in [TreePreset::Pine, TreePreset::Fir, TreePreset::Spruce] {
+            for scale in TreeScale::ALL {
+                for seed in 1..=3 {
+                    let p = TreeParams { engine: Engine::Growth, seed, ..preset.params_at(scale) };
+                    if !matches!(p.crown, Crown::Umbrella | Crown::Cone) {
+                        continue;
+                    }
+                    let def = grow(&p, "t");
+                    let h = def.size[1] as usize;
+                    let log = |x: usize, y: usize, z: usize| def.palette[def.at(x, y, z) as usize].contains("_log[axis=y");
+                    let foot = def.anchor[1] as usize;
+                    let (ax, az) = (def.anchor[0] as usize, def.anchor[2] as usize);
+                    let mut top = foot;
+                    while top + 1 < h && log(ax, top + 1, az) {
+                        top += 1;
+                    }
+                    // (Over the foot, no standing log a block aside of the
+                    // column while it rises: the column goes on.)
+                    assert!(top >= foot + (h - foot) / 2, "{preset:?} {scale:?} {seed}: a column {} high of {}", top - foot, h - foot);
+                }
+            }
+        }
     }
 
     /// No wood of a tree of the game's blocks floats: every log, branch,

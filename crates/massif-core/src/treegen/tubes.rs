@@ -107,7 +107,7 @@ pub(super) fn lay(sk: &Skeleton, p: &TreeParams, height: f32, set: &Resolved, t:
     let mut twigs: HashMap<Key, f32> = HashMap::new();
     if let Some(first) = lines.first() {
         let samples = sampled(first);
-        let stop = trunk(&samples, thick, height, p, t, &mut put);
+        let stop = trunk(&samples, thick, height, kit.is_some(), p, t, &mut put);
         limb(&samples[stop.min(samples.len())..], &crown, p, t, &mut put, &mut twigs);
     }
     for line in lines.iter().skip(1) {
@@ -154,10 +154,11 @@ fn straight(lines: Vec<Vec<(V, f32)>>, seed: u64, broadleaf: bool) -> Vec<Vec<(V
     let vz = stand.iter().map(|v| (v[2] - mz).powi(2)).sum::<f32>().max(1e-4);
     let (bx, by) = (stand.iter().map(|v| (v[2] - mz) * (v[0] - mx)).sum::<f32>() / vz, stand.iter().map(|v| (v[2] - mz) * (v[1] - my)).sum::<f32>() / vz);
     // (And a broadleaf a slight lean of its own: no oak stands as a post.
-    // A pine's trunk stands straight.)
+    // A pine's trunk stands plumb, all the way onto its line: one column,
+    // never a block aside.)
     let (az, lean) = (hash3(0, 0, 0, seed ^ 0x1EA2) * std::f32::consts::TAU, if broadleaf { 0.05 + 0.05 * hash3(0, 0, 1, seed ^ 0x1EA2) } else { 0.0 });
-    let pull = if broadleaf { 0.7 } else { 0.95 };
-    let (bx, by) = (bx + lean * az.cos(), by + lean * az.sin());
+    let pull = if broadleaf { 0.7 } else { 1.0 };
+    let (bx, by) = if broadleaf { (bx + lean * az.cos(), by + lean * az.sin()) } else { (0.0, 0.0) };
     // How far to move what is at height z.
     let (lo, hi) = (stand[0][2], stand[stand.len() - 1][2]);
     let shift = |z: f32| -> V {
@@ -192,9 +193,12 @@ fn sampled(line: &[(V, f32)]) -> Vec<(V, f32)> {
 /// The trunk, from its foot up while it stands: a block of it at each
 /// height, thinning up the tree, on one block as a builder of the mod
 /// stands one, its lean taken by which corner of the block its quarter log
-/// fills, and only now and then a block aside. Where it stops standing
-/// (the sample its line goes on from as a limb).
-fn trunk(samples: &[(V, f32)], thick: f32, height: f32, p: &TreeParams, t: &Tubes, put: &mut HashMap<Key, Put>) -> usize {
+/// fills, and only now and then a block aside; `upright` (a pine's), one
+/// column of pillars round the middle of its block, or of quarter logs
+/// round one corner, all the way up. Where it stops standing (the sample
+/// its line goes on from as a limb).
+#[allow(clippy::too_many_arguments)]
+fn trunk(samples: &[(V, f32)], thick: f32, height: f32, upright: bool, p: &TreeParams, t: &Tubes, put: &mut HashMap<Key, Put>) -> usize {
     if t.pillars.is_empty() || samples.is_empty() {
         return 0;
     }
@@ -246,7 +250,7 @@ fn trunk(samples: &[(V, f32)], thick: f32, height: f32, p: &TreeParams, t: &Tube
         // A trunk thicker than one block (above its flare): four quarter
         // logs round a corner, and on up round it as it thins, to half a
         // block, with no step aside where it would show, under the crown.
-        if !t.quarters.is_empty() && thick >= 0.42 && r >= 0.2 && (vertex.is_some() || tile.is_none()) {
+        if !t.quarters.is_empty() && thick >= 0.42 && (r >= 0.2 || upright && vertex.is_some()) && (vertex.is_some() || tile.is_none()) {
             let (mut vx, mut vy) = vertex.unwrap_or((c[0].round() as i32, c[1].round() as i32));
             for (v, at) in [(c[0], &mut vx), (c[1], &mut vy)] {
                 if (v - *at as f32).abs() > 0.65 {
@@ -268,7 +272,7 @@ fn trunk(samples: &[(V, f32)], thick: f32, height: f32, p: &TreeParams, t: &Tube
             }
         }
         tile = Some((tx, ty));
-        (corner, half) = column(c, (tx, ty), z, r, (corner, half), p, t, put);
+        (corner, half) = column(c, (tx, ty), z, r, (corner, half), upright, p, t, put);
     }
     // (From the top of the last block it stands in.)
     samples.iter().position(|(v, _)| v[2] >= (level + 1) as f32).map_or(stop, |i| i.min(stop).max(1) - 1)
@@ -300,9 +304,9 @@ fn quarters(v: (i32, i32), z: i32, r: f32, below: Option<f32>, p: &TreeParams, t
 /// block `tile`: the corner its quarter log fills, if one does, and its
 /// half width (`was`, the block below's). It keeps the width and corner of
 /// the block below unless the trunk leans or thins well away from them,
-/// and never widens going up.
+/// and never widens going up; `upright`, always a pillar round the middle.
 #[allow(clippy::too_many_arguments)]
-fn column(c: V, tile: (i32, i32), z: i32, r: f32, was: (Option<[i8; 2]>, Option<f32>), p: &TreeParams, t: &Tubes, put: &mut HashMap<Key, Put>) -> (Option<[i8; 2]>, Option<f32>) {
+fn column(c: V, tile: (i32, i32), z: i32, r: f32, was: (Option<[i8; 2]>, Option<f32>), upright: bool, p: &TreeParams, t: &Tubes, put: &mut HashMap<Key, Put>) -> (Option<[i8; 2]>, Option<f32>) {
     let (was, below) = was;
     // (Over the foot's flare, its own width is no guide.)
     let below = if z == 1 { None } else { below };
@@ -326,7 +330,7 @@ fn column(c: V, tile: (i32, i32), z: i32, r: f32, was: (Option<[i8; 2]>, Option<
             best = Some((cost, &col.block, &col.mossy, [0.0, 0.0], col.half, None));
         }
     }
-    if z > 0 {
+    if z > 0 && !upright {
         for q in &t.quarters {
             let off = [q.corner[0] as f32 * (0.5 - q.half / 2.0), q.corner[1] as f32 * (0.5 - q.half / 2.0)];
             let cost = (o[0] - off[0]).hypot(o[1] - off[1]) + 2.0 * (q.half / 2.0 - r).abs() + width(q.half / 2.0) + if was == Some(q.corner) { 0.0 } else { 0.12 };
@@ -815,6 +819,30 @@ fn trim(put: &mut HashMap<Key, Put>, needles: Vec<(Key, String)>, p: &TreeParams
     if let Some(top) = out.keys().map(|k| k.2).max() {
         put.retain(|k, _| k.2 < top);
     }
+    // (And the block past each limb's end in needles, so that its cut end
+    // never shows: a limb ends in its needles.)
+    let starts: HashSet<(i32, i32, i32)> = put.values().filter(|w| w.kind != Kind::Trunk).map(|w| at(w.ends[0])).collect();
+    let mut caps: Vec<Key> = Vec::new();
+    for (&k, w) in put.iter() {
+        if w.kind != Kind::Limb || starts.contains(&at(w.ends[1])) {
+            continue;
+        }
+        let d = sub(w.ends[1], w.ends[0]);
+        if len(d) < 1e-4 {
+            continue;
+        }
+        let d = norm(d);
+        let past = [0.35, 0.7, 1.05].into_iter().map(|s| cell(add(w.ends[1], mul(d, s)))).find(|&c| c != k);
+        if let Some(c) = past.filter(|c| !put.contains_key(c) && !out.contains_key(c)) {
+            caps.push(c);
+        }
+    }
+    caps.sort_unstable();
+    for c in caps {
+        if !kit.pad.is_empty() {
+            out.insert(c, kit.pad[(hash3(c.0, c.1, c.2, p.seed ^ 0x712) * kit.pad.len() as f32) as usize % kit.pad.len()].clone());
+        }
+    }
     let near = |k: &Key| (-2..=2).any(|a| (-2..=2).any(|b| (-2..=2).any(|c| put.contains_key(&(k.0 + a, k.1 + b, k.2 + c)))));
     out.retain(|k, _| near(k));
     if let Some((&(x, y, z), _)) = put.iter().filter(|(_, w)| w.kind == Kind::Trunk).max_by_key(|(k, _)| k.2)
@@ -985,6 +1013,25 @@ mod tests {
                 }
             }
             assert_eq!(seen.len(), wood.len(), "{} {}: {} of {} pieces float", p.wood, p.seed, wood.len() - seen.len(), wood.len());
+        }
+    }
+
+    /// A Conquest pine's trunk stands as one column: from its foot up, its
+    /// pillars on the one block over its stump, none a block aside nor in a
+    /// corner of its block.
+    #[test]
+    fn a_conquest_pines_trunk_is_one_column() {
+        for (p, _) in compared().into_iter().filter(|(p, _)| p.wood == "orange_pine") {
+            let def = grow(&p, "tree");
+            let cells = cells(&def);
+            let foot = cells.iter().find(|(k, b)| k.2 == 0 && b.contains("_log_stump")).map(|(k, _)| (k.0, k.1)).expect("a stump");
+            let trunk: Vec<&((i32, i32, i32), &str)> = cells.iter().filter(|(k, b)| k.2 > 0 && (b.contains("_log_pillar") || b.contains("_log_vertical_quarter")) && (k.0 - foot.0).abs() <= 1 && (k.1 - foot.1).abs() <= 1).collect();
+            let top = trunk.iter().filter(|(k, _)| (k.0, k.1) == foot).map(|(k, _)| k.2).max().unwrap_or(0);
+            assert!(top >= 8, "{} {}: a trunk {top} high", p.wood, p.seed);
+            for z in 1..=top {
+                let here: Vec<&&((i32, i32, i32), &str)> = trunk.iter().filter(|(k, _)| k.2 == z).collect();
+                assert!(here.len() == 1 && (here[0].0.0, here[0].0.1) == foot && here[0].1.contains("_log_pillar"), "{} {}: at {z}, {here:?}", p.wood, p.seed);
+            }
         }
     }
 
