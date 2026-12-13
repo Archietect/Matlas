@@ -1,3 +1,0 @@
-**An axolotl on the home screen**
-
-Settings ▸ Appearance ▸ Home background has a fourth style, Axolotl: a cute pink axolotl floats on its back in the middle of a pond drawn in the same blocks as the Pond, breathing slowly, its frilly gills swaying, rings spreading from it as it drifts. Light gathers in rounded cells on the bed, tiny fish and bubble trails pass, and corals, seaweed and lily pads line the sides, leaving the middle clear for the words. It is pastel in the light theme and a deep blue night with glowing motes in the dark one; it turns to greys in high contrast and stands still with Reduce motion on.

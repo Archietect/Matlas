@@ -2,6 +2,204 @@ Massif is a map editor for Minecraft Java worlds in the spirit of WorldPainter, 
 
 ## New in 1.5.2
 
+**Ground covers that float on the water**
+
+A ground cover's settings have a **Where** choice: **Ground** (as before), **Under water** (seagrass, coral) or **On water**. A cover on water grows in the air just over the top of still water, as lily pads or Conquest Reforged's duckweed do in the game: on the map, in the 3D views and in the export alike, never on the flowing water at the edge of a step or a fall, nor on dry ground, so it can be painted over a whole lake and its shores. A **Lily pads** preset joins the water plants in Packs, and a block of lily pads or duckweed picked in the Blocks panel makes a cover on water by itself. Maps saved before open unchanged.
+
+
+**The Generator's nodes speak one language**
+An output and an input of the same name now mean the same thing on every node, so masks connect by name: Flow, Wear, Deposition, Scree and Rock. Micro erosion's Gullies and Debris, Rock slide's Chutes, Glaciers' Moraines and Sediment's Source are now Wear and Deposition; Thermal erosion's Talus is Scree (graphs that named it still load, and are saved with the new name); SatMap's Cliffs input is Rock; and Erosion's Sediment, which is what the water still carries rather than where it settled, is now Load so that it is not mistaken for Deposition. SatMap's empty inputs say what stands in for them, and in a SatMap added from now on (version 2; those already in a graph keep their colours) the gentle floors of valleys take the sediment's colour by themselves when Deposition is left empty. When SatMap colours the Map Output's Albedo and its Terrain is left empty, Apply lays SatMap's blocks, zone by zone; a Custom palette, Workshop palettes included, now picks for each zone the block nearest to its colour instead of leaving the Map Output to match each column against its own list (which could paint a whole map grass). Combine's Difference says what it does, |A − B|, low where both reliefs are high, and points to Max to set a caldera into a range.
+
+
+**Plants on land and in shallow water**
+
+A ground cover's **Where** choice has **Ground & water**: the cover grows on dry ground and in water no deeper than its plants are high, rising out of it, so one cover of reeds or cattails paints a river's bank and its shallows alike, instead of a land cover and a water one. In the water its plants are waterlogged where their block can be, and the map and the 3D views show them where the export puts them. **Under water** still grows only in water, at any depth, and covers of older maps keep their place. A reed or cattail block of a mod picked in the Blocks panel makes such a cover by itself.
+
+
+**Erosion keeps sharp ridges and cuts valleys up every slope**
+A new Erosion node (version 6) no longer wears mountains into smooth domes: its ridges and summits stay sharp, valleys branch from the valley floors up to the crests, the look of Gaea's erosion, and it cuts plainly at its default settings. The needles of rock that could stand beside a deep valley are gone, and it takes about the same time as before. Erosion nodes already in a graph keep their version and their result, so maps already made export as they did.
+
+**Mods' OBJ models in the Render**
+
+The Render side draws the OBJ models mods load (Conquest Reforged's pine and spruce needles, leaf plates, branches and many of its props), which it drew as plain cubes or left out before, turned as their block states say. A model that reaches past its block, as Conquest Reforged's needles spread over the blocks around them, is drawn there too instead of being cut at its block's edge, and the larger textures of models keep up to 64 pixels instead of being shrunk to the game's 16, so needles and leaves stay sharp up close instead of turning into a haze.
+
+
+**Micro erosion and Rock slide look the same at every resolution, and 8K views take seconds**
+A Micro erosion or Rock slide node added from now on (version 3) gives the same relief whether the Generator Viewer shows the terrain at 1K, 2K, 4K or 8K, and in the map once applied. Before, seen finer than 2 blocks a sample, steep faces grew thousands of thin needles up to some 40 blocks high (the walls of the Caldera package's crater at 4K), because both nodes stepped from sample to sample; they now work at 2 blocks a sample or more and bring their change back over the finer relief. Nodes already in a graph keep version 2 and their result, so maps already made export as they did. The Generator Viewer at a resolution finer than the terrain's blocks (8K of a 4096-block terrain) no longer makes every simulation again window by window, which with a composite such as Caldera took more than six minutes and grew the node's figures past 30 GB: Caldera at 8K now takes about 40 s with its present nodes, 30 s with the new ones, and about 6 GB of memory.
+
+
+**Cover steep terrain shows every terrain's blocks in the 3D view**
+
+With the game's textures on in the 3D view (Settings ▸ Graphics), World Information ▸ Cover steep terrain now shows a cliff's own terrain all the way down its exposed sides, as the export lays it, whatever terrain is painted: a block terrain such as Blue Schist, a custom terrain or a palette's. The view textured the sides of most columns with stone under their top three blocks whether the option was on or off, so the cliffs looked the same either way; the export was already right.
+
+
+**SatMap lays its blocks by the ground's shape**
+A SatMap node added from now on (version 3) chooses each place's block by the shape of the ground more than by its height: on a mountain's faces the rock's lighter blocks run down the crests and spurs and its darker ones fill the gullies, broken rock gathers in steep hollows, and grass and soil climb the crests and come down the hollows. Where zones meet by height they mingle over many blocks rather than along one level line round the mountain (the hard band across the ridges), and no lone blocks are left dotted about. SatMap nodes already in a graph keep version 2, so maps already made export as they did.
+
+
+**Nodes take their latest version when a graph is opened**
+Nodes keep improving between versions of Massif (Erosion 4, SatMap 3…), and until now a graph kept the versions it was made with, so taking a better one meant replacing the node by hand. Opening a map's graph now brings every node up to its latest version, inside its composites too, with its settings and links kept and the new settings at their defaults; a composite keeps its footprint, an Alpine Range left at its default width staying as wide as it was (version 4's default is narrower), and a node whose new version renamed a setting it uses keeps its own; a notice over the graph says how many nodes were updated, as the relief, the blocks and the export may differ. Undo in that notice puts the old versions back and keeps them for that graph; Update to the latest version, in a node's menu, still updates one.
+
+
+**Trees grown limb by limb, and Conquest Reforged's blocks (Experimental)**
+
+Grow trees has three new choices. **Block set** lays Conquest Reforged's own blocks instead of the game's: its logs, branches of every thickness, bark, leaves and needle plates, each where it belongs on the tree, with the mod's woods and leaves to pick from. **Engine** ▸ **Growth** (with Conquest Reforged's blocks in this version) grows a tree limb by limb towards the light, as a real one fills its crown: pines and spruces carry their needles in pads and drooping sprays, oaks and beeches their leaves in clumps at the ends of the twigs with sky between them, willows hang in veils. **Form** makes any species stand dead, lie fallen or be cut to a stump. All three are kept in a saved species, so the Forest node, Populate and the Packs panel grow them too. Both are Experimental: the trees grown before stay block for block the same, and some species are still being refined.
+
+
+**Grow trees, wider and textured**
+
+The Grow trees window now uses the width of the screen: its settings stand in two columns and the picture of the tree fills the rest, as tall as the settings. The picture shows the tree with its blocks' own textures, the game's or Conquest Reforged's, instead of a few pixels of colour.
+
+
+**Smooth terrain without plates or steps standing on Conquest Reforged's slopes.** A mountain of Conquest Reforged's rock, smoothed, showed thin vertical plates standing out of its steep slopes at regular intervals, and a checker of small steps on its large slopes. A stair, a vertical slab or a corner piece now goes only where it carries the slope on, against land a block higher; a slope that climbs half a block a column keeps its slabs by eighths, and the foot of a cliff stays whole blocks. Conquest's vertical slabs are laid half a block thick and against the step, where they used to stand a quarter of a block thick on the far side of their block. The height each column is smoothed to is evened with its neighbours', so that large slopes no longer show bands of steps.
+
+
+**The terrain keeps its own scale, whatever the map's size**
+A terrain graph used to take the map's size: on a map of 6,400 blocks a Caldera meant to fill most of the map came out about 1,000 blocks wide, since the graph's mountains, noise and erosion are measured in blocks. The terrain now has a size of its own, 4,096 blocks unless you set another (a power of two, in the graph's settings), and Apply stretches it over the map, heights kept: the same graph gives the same relief on a map of 2,048, 6,400 or 12,000 blocks, with more or less detail a block. The arrow beside Apply says how much the terrain is stretched and can lay it at its own scale instead, a block of the terrain a block of the map around the map's middle; forests keep their spacing and villages their size in the map's blocks. The viewer's 1K, 2K and 4K are now exactly 1,024, 2,048 and 4,096 samples of the terrain, and Fit to the map is gone. Graphs saved without a size of their own open at 4,096 blocks, stretched over their map.
+
+
+**The home screen's background keeps moving behind other windows**
+
+The pond or the forest river behind the home screen no longer freezes when you switch to another window: with **Animate in the background** on (Settings ▸ Appearance, under Animate the background, on by default) it goes on moving at 30 frames a second at most, so a home screen left on a second screen stays alive. It still stops while the window is minimised or hidden, and under Reduce motion; turned off, the background stops behind other windows as before.
+
+
+**Shapes nodes fill a terrain of 4,096 blocks fresh**
+
+A Shapes node added fresh now shows a clear subject on the terrain's own scale of 4,096 blocks, with no setting touched. The Mountain stands 2,600 blocks wide at its foot rather than 1,500. Peaks stands three summits around the middle, rather than one of 1,400 blocks, their feet easing into the ground and blending where they meet, without the rings and creases of before. A Fault lifts its side by 60 blocks over a scarp 60 wide, rather than 30 over 40. The Alpine Range is again the chain of Alpine Range 3: one continuous crest with snow along it and valleys spreading off both sides, about two thirds of the terrain wide. The Eroded Massif is again a massif filling about half the terrain with a snowy core, its rivers kept, and gains a Size. A graph made before keeps its nodes' look when they are brought up to date: a setting left at its old default keeps that default, and a setting newly offered (the massif's Size) starts at what the old version had.
+
+
+**No water a graph did not ask for**
+
+A new terrain graph no longer floods its low ground with the world's sea. Its settings (with no node selected) have a **Sea** switch, off for a new graph: Apply then lays no water but what the Map Output's Water carries, and takes the map's old sea away where it lays its ground; the Generator Viewer and the nodes' thumbnails draw no sea, and the graph's nodes treat no ground as under water, so that trees grow down to the lowest ground. Turn **Sea** on, at its level, for an ocean, an island or a coast. Graphs saved before keep their sea and apply as they did.
+
+
+**Removing or moving a layer no longer freezes Massif**
+
+Removing a layer from the Layers panel, or dragging one to another place in the list, froze Massif for several seconds on a big map (Fenrir, 1.5.1). Moving a layer now only changes the list, and removing one draws again only the parts of the map it was painted on; both are undone and redone at once.
+
+
+**An axolotl on the home screen**
+
+Settings ▸ Appearance ▸ Home background has a fourth style, Axolotl: a cute pink axolotl floats on its back in the middle of a pond drawn in the same blocks as the Pond, breathing slowly, its frilly gills swaying, rings spreading from it as it drifts. Light gathers in rounded cells on the bed, tiny fish and bubble trails pass, and corals, seaweed and lily pads line the sides, leaving the middle clear for the words. It is pastel in the light theme and a deep blue night with glowing motes in the dark one; it turns to greys in high contrast and stands still with Reduce motion on.
+
+
+**A graph keeps its proportions on any map**
+
+A terrain graph no longer turns into needles on a small map. The graph's lengths and heights now read in the graph's own unit (the terrain is 10 wide, see below), never blocks, and height sliders go past the top of the range. The Map Output's new Heights setting says where they stand in the world: Keep proportions, a new graph's, shrinks the heights about the sea level as much as the terrain when Apply lays it over a smaller map, so that slopes stay as steep and land stays land (a quarter as high over the sea on a map of 1,024 blocks for a terrain of 4,096); World range lays the terrain's height range between Ground from Y and Ground to Y whatever the map's size. A Volcano added fresh (Volcano 3) has plain flanks cut by its ravines and gullies, its Size a share of the terrain (at 1 its foot spans the whole terrain); lava flows, smaller cones and a breached rim are there when asked, at 0 by default. The Map Output's thumbnail shows the map's colours even with the thumbnails in clay. Graphs made before keep their heights in blocks and apply as they did.
+
+**Nothing wired, nothing laid: no colours of the viewer's own**
+
+With nothing on the Map Output's Albedo, the Generator Viewer, the 3D view and the thumbnails show the terrain in clay, as Apply lays no blocks of its own then and the map keeps its terrains and biomes; they no longer tint it green, grey and white by height. Graphs made before apply as they did.
+
+**Workshop composites follow their package**
+
+A composite added from the Workshop now follows its package: when the package brings a new version of it, a graph opened has its copy brought up to that version with its nodes, its settings kept, said on the canvas with Undo. The Caldera's copies become Caldera 1.1.0, whose Size is a share of the terrain: at 1 its rim spans the whole terrain.
+
+
+**Steep faces without stripes in the 3D views**
+
+The lee faces of dunes and a Fault's scarp no longer show dark streaks running down them in the Generator Viewer's 3D view: the rock's lumps, grain and beds are now laid where the face is drawn, where they were laid in blocks and so stretched from top to bottom when the relief is drawn steeper than it is. The relief and the export are unchanged.
+
+**Barchans whole**
+
+Barchan dunes (Dunes 2) each fade out before the edge of their patch, where they were cut by a straight wall where two patches met. Graphs made before keep Dunes 1 until updated.
+
+**The Seed field in line**
+
+In Node Properties, the Seed field and its dice now stand where the other rows' sliders do, as wide, instead of reaching to the panel's edge.
+
+
+**A Workshop composite follows its update at once**
+
+A composite copied from a Workshop package, such as the Caldera, now follows the package as soon as it is updated in the Workshop, while the graph is open: before, it only followed on the next opening of the graph, so that a Caldera at Size 1 kept its old, smaller size after updating to Caldera 1.1.0. The update is counted with the nodes updated and undone with them.
+
+**The Workshop tells of updates sooner**
+
+The dot on the Workshop button, which says an installed package has an update, now shows within the hour of the update's release: Massif checks the Workshop when it starts if it has not for an hour (it waited a day) and every six hours while it stays open.
+
+**Volcano 4: as tall as asked**
+
+New Volcano nodes have a Height, how high the summit rises over the plain around it, up to well over the terrain's height range, so that a stratovolcano can stand as tall as wanted. Base is now called Ground level and says what it does, raise or lower the whole volcano; Size alone sets how wide its foot is. The collapsed caldera is gone from new Volcanos, the Caldera composite making calderas; graphs set to one keep their Volcano.
+
+**The graph in its own unit, never blocks**
+
+In Node Properties, on the nodes' pictures and in the viewer's legend, the graph's lengths and heights now read in one unit on every axis: the terrain is 10 wide, and a height of 1 is a tenth of its side. Dunes 140 blocks apart on a terrain of 4,096 read 0.34, and points placed on the terrain read from 0 to 10 across. What is stored does not change, and true ratios, such as a Caldera's Size or a crater's share of its volcano, stay ratios.
+
+
+**Mesas whose feet ease into the ground**
+
+Mesas and buttes (version 2) no longer leave a lip along the foot of their cliffs, where the scree rose, dropped back to the ground and rose again into the wall: the scree now climbs to the wall and eases down into the plain. Their Height slider stops at a height mesas have, where it reached twice the terrain's height range; any height can still be typed. Height sliders in general reach past the top of the range only where the node's own heights reach it.
+
+**Cliffs without painted strata or ticks**
+
+The 3D views no longer paint dark bands across rock faces, which read as the shadows of ledges that were not there: the rock's beds now show only in the light their relief catches. At 4K and finer, the lips of cliffs and ledges no longer show rows of light and dark ticks, where a flat sample was lit on a face the view draws steep.
+
+**Canyons whose walls are whole**
+
+In a network of canyons (Canyon, version 3), a side canyon now meets the main one without a thin straight step through their walls, where one canyon's depth gave way to the other's along the line they met.
+
+**Erosion that shows**
+
+The Alpine Range (version 6) erodes plainly: at its default Erosion its rivers cut about 9 blocks deep on average and 34 in the deepest valleys of a terrain of 4,096 blocks, where version 5 cut 1 and 6, so that Erosion 0 and 2 look clearly apart. Its softer rock gives way faster and the sediment leaves its valleys.
+
+
+**Trees in 3D, leaf colour and snow**
+
+The tree in Grow trees can now be turned with a drag and zoomed with the wheel. Above it, Procedural shows the tree as it grows before it is laid in blocks, and Minecraft and Conquest show its blocks with their textures, whatever block set the species has. Roots and root earth under the foot now show as patches of the ground, as in the game, instead of a floating mound. Two new settings come with it: Leaf colour lays part of the leaves in a yellower or a darker kind, in patches, and Snow lays layers of snow on the tops of the leaves and limbs. Both are kept in the species, so the Forest node and Populate grow them too.
+
+**Conquest trees laid as by hand (Experimental)**
+
+With the Growth engine and Conquest Reforged's blocks, an oak or a Scots pine (Orange pine wood, Pine needles) is now laid as the mod's builders lay their trees: a trunk on one block in the mod's pillars and quarter logs, limbs in diagonal branches that follow them block by block and end in sprays of twigs, no piece floating, leaves in notched clumps against the wood with the main limbs showing, and a pine's needles in pads with their rims and twigs. A tree takes about the blocks a hand-built one of its height does. Beech, birch and acacia are laid the same way but are not tuned yet.
+
+
+**A selection painted with a filter keeps to it**
+
+The Selection brush now keeps to the brush's filter, as every other brush does: painted with Only on dry land, a terrain or heights, it selects only the columns the filter lets through, weighed as the filter weighs them, where it selected the whole stroke, water included. A graph area made from that selection, and Apply, keep to the same columns (reported by Akgdmu).
+
+
+**Grow trees shows its tree as the game draws it**
+
+The tree beside Grow trees' settings is now seen in perspective, as in the World 3D view: drag to turn it, from above or from below, right-drag (or Shift-drag) to move it, scroll to come nearer. In Minecraft and Conquest its blocks have their own models and textures, as the game draws them: Conquest Reforged's diagonal branches, bushy leaves and needle pads, and fences and walls joined to their neighbours, where every block that was not a whole cube showed as a small floating box. In Procedural, the bark turns with the limbs instead of staying put on the screen. Conquest Reforged is offered, as a block set and as a view, only once the mod is loaded in File ▸ Game & mods….
+
+
+**Pines stand straight, and Grow trees shows the tree on its ground**
+
+A pine or a fir grown with the Growth engine stands on one straight column of logs, in the game's blocks as in Conquest Reforged's, where its trunk stepped aside or moved from corner to corner of its blocks every few heights; a Conquest pine's limbs end in needles, not in a cut end. Grow trees shows its tree on the backdrop of the 3D views, which follows the theme, standing on a patch of its ground's blocks (grass, or podzol under a conifer) that fades out at its edges, with its shadow, instead of a flat disc on a blue sky.
+
+
+**Growth grows Conquest Reforged's trees for now**
+
+In Grow trees, the Growth engine is offered with Conquest Reforged's blocks only in this version: with the game's blocks, trees grow by Rules, as the window says. Growth in the game's blocks is being reworked for a later version.
+
+
+**The Caldera's rim reaches the terrain's edges at Size 1**
+
+Caldera 1.1.1 (Workshop) puts its rim's crest on the terrain's edges at Size 1, where it stood about four fifths of the way out; its outer slopes go on beyond them. Its default Size goes from 0.18 to 0.15, which keeps its look. Copies already in a graph follow it when the world is opened. The package's own graph computes again: its Caldera asked for a version no composite had.
+
+**One Caldera in node search**
+
+A composite added from the Workshop shows once in node search, tagged Workshop, where the world's copy showed beside it as a second "Caldera · Composite". The world's own composites are tagged This graph.
+
+**Dunes that read as dunes**
+
+New Dunes nodes (version 3) lay ridges 64 blocks apart and 8 tall by default, where version 2 laid 160 and 24: on a terrain stretched over a big map, version 2's ridges rose as hills. Dunes already in a graph keep theirs.
+
+**Erosion cuts mesas back at their rims**
+
+New Erosion nodes (version 6) keep the flat tops of mesas, buttes and plateaus and cut gullies back into their rims, deeper as Duration grows: at the default Duration of 3 branching gullies notch every rim of Mesas and buttes, and at 8 they reach far into the tops, where version 5 wore whole mesas down as hills. A new Cap rock setting (0.5) is how hard those flat tops are. Erosion nodes already in a graph keep version 5.
+
+**Cliffs without painted blotches**
+
+The Generator Viewer's 3D view no longer paints dark blotches over cliffs: steep rock took the graph's colour darkened and lightened by lumps about 12 blocks across, from 0.62 to 1.28 times, which read as shading where there was none. Its lumps and beds now show only in the light, the colour varying by a tenth. New Canyon nodes (version 4) give the tops a low relief (Top relief, 0.1 of the depth) instead of a flat plain.
+
+
+**Paint terrain in 3D as wide as on the map.** In the 3D Sculpt view, Paint terrain no longer stops at 64 blocks of radius: it paints with the brush at the size it has on the map, the matter sculpted under it included, and costs about what it does there. Raise, Lower and smoothing still shape 64 blocks around at most, as their work grows with the cube of the brush. Thanks to Deveris for asking.
+
+
+**Caves no longer flood structures placed on the map**
+
+A structure placed in a painted cave layer, such as an Ancient City, keeps the caves' water and lava a block beyond its edges: rock stays where an aquifer would have run into its halls, and no dripstone, lichen or other cave decoration grows inside it. Moving or removing the structure updates the caves around it.
+
 ## New in 1.5.1
 
 **Streams change the land only on export**

@@ -1,3 +1,0 @@
-**Grow trees shows its tree as the game draws it**
-
-The tree beside Grow trees' settings is now seen in perspective, as in the World 3D view: drag to turn it, from above or from below, right-drag (or Shift-drag) to move it, scroll to come nearer. In Minecraft and Conquest its blocks have their own models and textures, as the game draws them: Conquest Reforged's diagonal branches, bushy leaves and needle pads, and fences and walls joined to their neighbours, where every block that was not a whole cube showed as a small floating box. In Procedural, the bark turns with the limbs instead of staying put on the screen. Conquest Reforged is offered, as a block set and as a view, only once the mod is loaded in File ▸ Game & mods….

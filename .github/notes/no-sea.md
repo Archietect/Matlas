@@ -1,3 +1,0 @@
-**No water a graph did not ask for**
-
-A new terrain graph no longer floods its low ground with the world's sea. Its settings (with no node selected) have a **Sea** switch, off for a new graph: Apply then lays no water but what the Map Output's Water carries, and takes the map's old sea away where it lays its ground; the Generator Viewer and the nodes' thumbnails draw no sea, and the graph's nodes treat no ground as under water, so that trees grow down to the lowest ground. Turn **Sea** on, at its level, for an ocean, an island or a coast. Graphs saved before keep their sea and apply as they did.

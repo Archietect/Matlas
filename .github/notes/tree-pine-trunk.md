@@ -1,3 +1,0 @@
-**Pines stand straight, and Grow trees shows the tree on its ground**
-
-A pine or a fir grown with the Growth engine stands on one straight column of logs, in the game's blocks as in Conquest Reforged's, where its trunk stepped aside or moved from corner to corner of its blocks every few heights; a Conquest pine's limbs end in needles, not in a cut end. Grow trees shows its tree on the backdrop of the 3D views, which follows the theme, standing on a patch of its ground's blocks (grass, or podzol under a conifer) that fades out at its edges, with its shadow, instead of a flat disc on a blue sky.
