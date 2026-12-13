@@ -220,7 +220,7 @@ pub fn sculpt_toolbar(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLib
         // the map, said in a word; a click shows the Brushes panel.
         let b = tools.brush_3d();
         let most = massif_core::voxel::MAX_SCULPT_RADIUS;
-        let capped = matches!(use3d, Use3d::Sculpt | Use3d::Smooth | Use3d::Paint) && tools.brush.radius > most;
+        let capped = matches!(use3d, Use3d::Sculpt | Use3d::Smooth) && tools.brush.radius > most;
         let texture = library.thumbnail(ui.ctx(), &tools.brush_source, ui.visuals().dark_mode);
         let brush_name = library.name(&tools.brush_source);
         let tag = brush_tag(ui, texture, &brush_name, &format!("{:.0}", b.radius), capped, &format!("{:.0}%", b.strength * 100.0));
@@ -1142,10 +1142,11 @@ pub fn brush_settings(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLib
     slider_row(ui, tr!("Size"), |ui| {
         ui.add(crate::widgets::Field::new(&mut b.radius, 1.0..=crate::tools::max_radius(ui.ctx())).logarithmic(true).suffix(tr!(" radius")).max_decimals(0))
     });
-    // In 3D Sculpt, the tools that shape and paint matter take no more than
-    // their reach: said by the size, in the accent when it is passed.
+    // In 3D Sculpt, the tools that shape matter take no more than their
+    // reach: said by the size, in the accent when it is passed. Paint takes
+    // whole columns, as on the map, at any size.
     let most = massif_core::voxel::MAX_SCULPT_RADIUS;
-    if sculpt_3d && matches!(tools.tool.in_3d(), crate::tools::Use3d::Sculpt | crate::tools::Use3d::Smooth | crate::tools::Use3d::Paint) {
+    if sculpt_3d && matches!(tools.tool.in_3d(), crate::tools::Use3d::Sculpt | crate::tools::Use3d::Smooth) {
         let over = tools.brush.radius > most;
         ui.horizontal(|ui| {
             ui.add_space(label_width(ui) + ui.spacing().item_spacing.x);

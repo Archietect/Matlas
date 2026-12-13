@@ -1664,10 +1664,14 @@ impl ToolState {
     }
 
     /// The brush as the 3D Sculpt editor shows it: the sculpting brush for
-    /// the tools that shape or paint in 3D, the map's for the others.
+    /// the tools that shape matter in 3D, the map's for the others. Paint
+    /// takes whole columns and the matter sculpted in them, which costs
+    /// about what it does on the map (48 ms a dab at 2000 blocks of
+    /// radius), so it goes as wide as there; shaping grows with the cube
+    /// of the brush.
     pub fn brush_3d(&self) -> Brush {
         match self.tool.in_3d() {
-            Use3d::Sculpt | Use3d::Smooth | Use3d::Paint => self.sculpt_brush(),
+            Use3d::Sculpt | Use3d::Smooth => self.sculpt_brush(),
             _ => Brush {
                 filter: None,
                 ..self.brush.clone()
@@ -2578,7 +2582,7 @@ pub fn sculpt_dab(doc: &mut Document, tools: &ToolState, stroke: &mut SculptStro
     if matches!(stroke.what, Stroke3d::Sculpt(..) | Stroke3d::Paint { .. }) {
         keep_step(doc, &mut stroke.step, &stroke.label);
     }
-    let brush = tools.sculpt_brush();
+    let brush = tools.brush_3d();
     stroke.salt = stroke.salt.wrapping_add(0x632b_e59b);
     // The map's brushes count their time themselves (see
     // [`continue_stroke`]).

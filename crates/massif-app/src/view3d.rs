@@ -6325,7 +6325,7 @@ impl View3d {
         if free && ctrl && response.dragged_by(PointerButton::Middle) {
             // The brush's size, sideways (as wide as the tool goes in 3D).
             use crate::tools::Use3d;
-            let in_3d = matches!(tools.tool.in_3d(), Use3d::Sculpt | Use3d::Smooth | Use3d::Paint);
+            let in_3d = matches!(tools.tool.in_3d(), Use3d::Sculpt | Use3d::Smooth);
             let most = if in_3d { massif_core::voxel::MAX_SCULPT_RADIUS } else { crate::tools::max_radius(ui.ctx()) };
             let r = &mut tools.brush.radius;
             *r = (r.min(most) * (response.drag_delta().x * 0.01).exp()).clamp(1.0, most);
@@ -7121,9 +7121,9 @@ impl View3d {
         let use3d = tools.tool.in_3d();
         // The filters' eyedropper takes the click rather than the tool.
         let sculpting = sculpt && use3d != Use3d::MapOnly && tools.filter_pick.is_none();
-        // The tools that shape or paint in 3D sculpt this far at most; the
-        // map's brushes go as wide as on the map.
-        let in_3d = matches!(use3d, Use3d::Sculpt | Use3d::Smooth | Use3d::Paint);
+        // The tools that shape matter in 3D sculpt this far at most; Paint
+        // and the map's brushes go as wide as on the map.
+        let in_3d = matches!(use3d, Use3d::Sculpt | Use3d::Smooth);
         // Laid along the slope: the tools that shape matter. Paint, as the
         // map's brushes, takes whole columns, its footprint straight down.
         let along_slope = matches!(use3d, Use3d::Sculpt | Use3d::Smooth);

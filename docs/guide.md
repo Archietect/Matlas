@@ -2554,10 +2554,12 @@ to the shared one.)
   sculpts 64 blocks around at most: the work of a dab grows with the cube
   of its size — a dab of Raise / Lower takes about 18 ms at 64, 50 ms at
   96 and 145 ms at 128, smoothing sculpted matter 32, 200 and 310 ms —, so
-  a larger brush works as 64 for the tools that shape or paint matter
-  (Raise / Lower, Paint terrain), the top of the view showing its size in
-  the accent and Brush Settings saying so under **Size**; the map's
-  brushes go as wide as on the map.
+  a larger brush works as 64 for the tools that shape matter
+  (Raise / Lower, smoothing), the top of the view showing its size in
+  the accent and Brush Settings saying so under **Size**. **Paint
+  terrain** and the map's brushes go as wide as on the map: Paint takes
+  whole columns and the matter sculpted in them, about 4 ms a dab at 256
+  and 48 ms at 2000.
 - **Player** walks in the view as in Minecraft with Axiom, to see and
   sculpt the land at a player's height: it comes down where the middle of
   the view looks, with Minecraft's body (0.6 × 1.8 blocks, its eyes at

@@ -19132,6 +19132,11 @@ mod tests {
         h.run_steps(3);
         assert_eq!(h.state().tools.brush_3d().radius, 100.0);
         assert_eq!(h.query_all_by_label(&note).count(), 0);
+        // Paint terrain too: it takes whole columns, as on the map.
+        h.state_mut().tools.tool = Tool::PaintTerrain;
+        h.run_steps(3);
+        assert_eq!(h.state().tools.brush_3d().radius, 100.0);
+        assert_eq!(h.query_all_by_label(&note).count(), 0);
         if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
             h.state_mut().tools.tool = Tool::Raise;
             h.state_mut().brushes_called = None;
