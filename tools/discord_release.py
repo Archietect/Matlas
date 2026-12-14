@@ -84,11 +84,16 @@ def changelog_messages(r):
     return split(head + "\n\n" + body)
 
 
+AVATAR = "https://raw.githubusercontent.com/M-U-C-K-A/Massif/main/crates/massif-app/assets/icon.png"
+
+
 def post(hook, content):
     if os.environ.get("DRY_RUN"):
         print(f"--- {len(content)} chars\n{content}\n")
         return
-    data = json.dumps({"content": content, "allowed_mentions": {"parse": []}, "flags": 4}).encode()
+    # Post as Massif, with its icon, whatever the webhook was named in Discord.
+    data = json.dumps({"content": content, "username": "Massif", "avatar_url": AVATAR,
+                       "allowed_mentions": {"parse": []}, "flags": 4}).encode()
     req = urllib.request.Request(hook + "?wait=true", data=data, headers={"Content-Type": "application/json", "User-Agent": "Massif release bot"})
     for attempt in range(5):
         try:
