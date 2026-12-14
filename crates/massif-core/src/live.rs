@@ -222,6 +222,9 @@ const BATCH: usize = 64;
 /// Changes of one's own that can be taken back.
 const UNDO_STEPS: usize = 100;
 
+/// Tiles and the cells changed in each.
+type Cells = Vec<(Key, Vec<u16>)>;
+
 /// One editor's side of a live session. The server puts every change in one
 /// order and sends it to all, its author too; a cell two changed holds what
 /// the later one made of it. So a change arriving from another is put in
@@ -232,7 +235,7 @@ pub struct Session {
     last: World,
     seq: u64,
     /// Sent, not come back: the cells of each tile.
-    pending: VecDeque<(u64, Vec<(Key, Vec<u16>)>)>,
+    pending: VecDeque<(u64, Cells)>,
     undo: Vec<Step>,
     redo: Vec<Step>,
 }

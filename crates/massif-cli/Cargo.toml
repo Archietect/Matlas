@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 massif-core.workspace = true
 massif-format.workspace = true
+massif-vcs = { workspace = true, features = ["postgres"] }
 massif-anvil.workspace = true
 massif-legacy.workspace = true
 massif-script.workspace = true

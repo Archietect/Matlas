@@ -8,7 +8,16 @@ description = "Versions of a map as Git keeps code: commits of tile changes, bra
 
 [dependencies]
 massif-core.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 log.workspace = true
 # SQLite built in: nothing to install beside Massif.
 rusqlite = { version = "0.44", features = ["bundled"] }
+# A server store on PostgreSQL, over TLS where the server offers it.
+postgres = { version = "0.19", optional = true }
+tokio-postgres-rustls = { version = "0.13", default-features = false, optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+webpki-roots = { version = "1.0", optional = true }
+
+[features]
+postgres = ["dep:postgres", "dep:tokio-postgres-rustls", "dep:rustls", "dep:webpki-roots"]

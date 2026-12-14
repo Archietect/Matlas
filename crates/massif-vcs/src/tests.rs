@@ -66,7 +66,7 @@ fn commits_keep_and_check_out() {
     assert_eq!(store.branches().unwrap(), vec![Branch { name: "main".into(), head: c2 }]);
     let c = store.commit(c2).unwrap().unwrap();
     assert_eq!((c.parents.clone(), c.tiles.len()), (vec![c1], 1));
-    assert_eq!(c, Commit::new(vec![c1], "ana", "edit", "main", 2, c.tiles.clone()), "the id follows from the content");
+    assert_eq!(c, Commit::new(vec![c1], "ana", "edit", "main", 2, c.registry, c.tiles.clone()), "the id follows from the content");
     assert_eq!(log(&store, c2).unwrap().iter().map(|c| c.id).collect::<Vec<_>>(), vec![c2, c1]);
     let mut out = World::new(WorldMeta::default());
     checkout(&store, c2, &mut out).unwrap();
@@ -131,4 +131,50 @@ fn the_writer_keeps_in_the_background_and_damage_is_seen() {
     std::fs::write(&file, bytes).unwrap();
     assert!(matches!(store.blob(print), Err(VcsError::Damaged(_))));
     assert!(matches!(checkout(&store, id2, &mut World::new(WorldMeta::default())), Err(VcsError::Damaged(_))));
+}
+
+/// Two copies of a map through a server store: the second gets the first's
+/// versions, both go on apart, the one pushing second is told to pull, and
+/// the pull merges by cell; a terrain each added under the same number
+/// stays itself.
+#[test]
+fn push_and_pull_through_a_server() {
+    let (ds, da, db) = (Temp::new("server"), Temp::new("ana"), Temp::new("bo"));
+    let (server, ana, bo) = (SqliteStore::open(&ds.0).unwrap(), SqliteStore::open(&da.0).unwrap(), SqliteStore::open(&db.0).unwrap());
+    let base = map();
+    let p = TilePos::new(0, 0);
+    persist(&ana, &commit_map(&ana, "main", &base, "ana", "first", 1).unwrap().unwrap()).unwrap();
+    assert!(commit_map(&ana, "main", &base, "ana", "again", 2).unwrap().is_none());
+    assert_eq!(push(&ana, &server, "main").unwrap(), 1);
+    assert_eq!(push(&ana, &server, "main").unwrap(), 0);
+    pull(&bo, &server, "main", "bo", 3).unwrap().unwrap();
+    assert!(pull(&bo, &server, "main", "bo", 3).unwrap().is_none());
+    // Each adds a terrain of its own, under the same number, and paints with it.
+    let painted = |name: &str, x0: usize| {
+        let mut w = base.clone();
+        let mut terrain = w.registry.terrains[1].clone();
+        terrain.name = name.into();
+        w.registry.terrains.push(terrain);
+        let n = (w.registry.terrains.len() - 1) as u16;
+        let tile = w.dims[0].ground_mut().tile_mut(p).unwrap();
+        for z in 0..4 {
+            for x in x0..x0 + 8 {
+                tile.terrain.set(z * 128 + x, n);
+            }
+        }
+        (w.snapshot(), n)
+    };
+    let ((a, n), (b, _)) = (painted("Ash", 0), painted("Basalt", 64));
+    persist(&ana, &commit_map(&ana, "main", &a, "ana", "ash", 4).unwrap().unwrap()).unwrap();
+    persist(&bo, &commit_map(&bo, "main", &b, "bo", "basalt", 5).unwrap().unwrap()).unwrap();
+    push(&ana, &server, "main").unwrap();
+    assert!(matches!(push(&bo, &server, "main"), Err(VcsError::Moved(_))));
+    let pulled = pull(&bo, &server, "main", "bo", 6).unwrap().unwrap();
+    assert!(pulled.overlaps.is_empty());
+    assert_eq!(push(&bo, &server, "main").unwrap(), 2);
+    assert_eq!(pull(&ana, &server, "main", "ana", 7).unwrap().unwrap().head, pulled.head);
+    let mut out = a.clone();
+    checkout(&ana, pulled.head, &mut out).unwrap();
+    let name = |x: usize| out.registry.terrains[out.dims[0].ground().view(p).unwrap().terrain.get(x) as usize].name.clone();
+    assert_eq!((name(0), name(64), n as usize), ("Ash".to_string(), "Basalt".to_string(), base.registry.terrains.len()));
 }

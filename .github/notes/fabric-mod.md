@@ -55,3 +55,5 @@ Massif opened on the land around you from the game kept block for block only the
 In the 3D views the sea no longer stands as a wall of glass down the map's sides, over the land seen beyond it and paler where two such walls crossed: where the map ends, the sea shows its surface only.
 
 G and **New area here** bring only the chunks new or changed since into the map already open, as Whole world does, while you stand mostly in the land Massif has: pressed again nearby, the land comes in in a moment instead of being imported anew. While the game receives land, Massif shows how far it is, with a Cancel button.
+
+**Live collab** in the game's Massif menu lets several players draw on the same land from their own Massifs at once: each change shows in the others within a moment, and Undo takes back your own changes only. `massif-cli vcs` keeps a map's versions as Git does, to commit, push to a PostgreSQL server or a shared folder, and pull, merging by 4 × 4 columns where two went on apart.

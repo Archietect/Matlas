@@ -10,6 +10,7 @@ use std::time::Instant;
 mod mscript;
 mod package;
 mod terrain;
+mod vcs;
 
 const USAGE: &str = "\
 massif-cli — Massif worlds from the command line
@@ -51,6 +52,8 @@ USAGE
   massif-cli village-test-pack <dir>      write a Plains pack of boxes at the sizes of the Plains list
   massif-cli check-package <folder>…      check a Workshop package as the community repository does
   massif-cli package list|available [words]|install <id> [--version V]|updates|remove <id>|verify <id> --store <packages folder> [--index URL|FILE]
+  massif-cli vcs commit|log <world.massif> [--branch NAME] [--author NAME] [--message TEXT]
+  massif-cli vcs push|pull <world.massif> --server <postgres://…|folder> [--branch NAME] [--overwrite]
   massif-cli village-check <pack>         what Massif reads of a village pack, and what is wrong in it
   massif-cli village-pack-from-game <theme|all> <dir> [--jar PATH]   a pack of the game's own village buildings (never share it)
   massif-cli village-pack-from-world <world> <dir> [--name NAME]     a pack cut from a world where builds stand side by side
@@ -89,6 +92,11 @@ USAGE
 
   analyse prints the survival check of Edit ▸ Analyse the map as Markdown: every
   block counted as the export writes it, what breaks survival, what is missing.
+
+  vcs keeps the map's versions in <world>.vcs beside it: commit records what
+  changed, push sends the branch to a server (a PostgreSQL database or a shared
+  folder, also MASSIF_VCS_SERVER), pull brings the server's versions into the
+  map, merging by 4 x 4 columns where both went on.
 
   caves paints a cave layer as the game's over the whole map (Edit ▸ Whole map ▸
   Caves); with --biomes, lush caves, dripstone caves and the deep dark in thirds
@@ -1477,6 +1485,7 @@ fn main() -> ExitCode {
         "mscript" => mscript::cmd(args),
         "check-package" => package::cmd_check(args),
         "package" => package::cmd(args),
+        "vcs" => vcs::cmd(args),
         other => Err(format!("unknown command \"{other}\"\n\n{USAGE}")),
     };
     match result {

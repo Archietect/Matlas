@@ -18,19 +18,19 @@ pub struct SqliteStore {
     dir: PathBuf,
 }
 
-fn err(e: impl std::fmt::Display) -> VcsError {
+pub(crate) fn err(e: impl std::fmt::Display) -> VcsError {
     VcsError::Store(e.to_string())
 }
 
-fn id(bytes: Vec<u8>) -> Result<Id> {
+pub(crate) fn id(bytes: Vec<u8>) -> Result<Id> {
     Ok(Id(bytes.try_into().map_err(|_| err("an identifier is not 16 bytes"))?))
 }
 
-fn print(bytes: Option<Vec<u8>>) -> Result<Option<Print>> {
+pub(crate) fn print(bytes: Option<Vec<u8>>) -> Result<Option<Print>> {
     bytes.map(|b| id(b).map(|i| Print(i.0))).transpose()
 }
 
-fn kind_name(k: LevelKind) -> &'static str {
+pub(crate) fn kind_name(k: LevelKind) -> &'static str {
     match k {
         LevelKind::Ground => "ground",
         LevelKind::Solid => "solid",
@@ -38,7 +38,7 @@ fn kind_name(k: LevelKind) -> &'static str {
     }
 }
 
-fn kind_of(s: &str) -> Result<LevelKind> {
+pub(crate) fn kind_of(s: &str) -> Result<LevelKind> {
     match s {
         "ground" => Ok(LevelKind::Ground),
         "solid" => Ok(LevelKind::Solid),
@@ -93,7 +93,7 @@ impl VcsStore for SqliteStore {
     fn put_commit(&self, c: &Commit) -> Result<()> {
         let tx = self.db.unchecked_transaction().map_err(err)?;
         // The same id is the same commit: kept once.
-        if tx.execute("INSERT OR IGNORE INTO commits (id, author, message, branch, created) VALUES (?1, ?2, ?3, ?4, ?5)", params![&c.id.0[..], c.author, c.message, c.branch, c.created as i64]).map_err(err)? == 0 {
+        if tx.execute("INSERT OR IGNORE INTO commits (id, author, message, branch, created, registry) VALUES (?1, ?2, ?3, ?4, ?5, ?6)", params![&c.id.0[..], c.author, c.message, c.branch, c.created as i64, &c.registry.0[..]]).map_err(err)? == 0 {
             return Ok(());
         }
         for (ord, p) in c.parents.iter().enumerate() {
@@ -108,9 +108,9 @@ impl VcsStore for SqliteStore {
     }
 
     fn commit(&self, cid: Id) -> Result<Option<Commit>> {
-        let Some((author, message, branch, created)) = self
+        let Some((author, message, branch, created, registry)) = self
             .db
-            .query_row("SELECT author, message, branch, created FROM commits WHERE id = ?1", [&cid.0[..]], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?)))
+            .query_row("SELECT author, message, branch, created, registry FROM commits WHERE id = ?1", [&cid.0[..]], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, Vec<u8>>(4)?)))
             .optional()
             .map_err(err)?
         else {
@@ -125,7 +125,7 @@ impl VcsStore for SqliteStore {
             let (dim, level, kind, x, z, before, after) = row.map_err(err)?;
             tiles.push(CommitTile { dim, level: LevelId(level), kind: kind_of(&kind)?, pos: TilePos::new(x, z), before: print(before)?, after: print(after)? });
         }
-        Ok(Some(Commit { id: cid, parents, author, message, branch, created: created as u64, tiles }))
+        Ok(Some(Commit { id: cid, parents, author, message, branch, created: created as u64, registry: Print(id(registry)?.0), tiles }))
     }
 
     fn branches(&self) -> Result<Vec<Branch>> {

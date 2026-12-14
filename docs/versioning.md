@@ -220,11 +220,27 @@ The figures above come from
   carry changes made by hand.
 - Contributors need this version of Massif or a later one.
 
-## Under the hood: live changes and the version store (in progress)
+## Versions from the command line, with a server
 
-Two parts below the interface, not yet reachable from it, prepare live editing by several Massifs and Git-like versions kept on a server as on each computer.
+`massif-cli vcs` keeps a map's versions as Git keeps code, apart from the versions the map holds itself:
 
-- **Tile changes** (`massif_core::live`): what a stroke or a commit did, as one `TileDelta` per tile (its dimension, level, place, the fingerprint of the tile it changed, and the tile now). Put into another copy of the map, a change is taken whole where that copy still has the tile it changed; where both changed it, the two are joined by cell of 4 × 4 columns: the cells only one side changed are that side's, and where both changed the same cell the change put last wins, and the merge says which cells (`Overlap`). As a message: `MDLT`, a version (u16), a JSON manifest (its length first, u32), then the tiles' blobs, already compressed; each tile is checked against its fingerprint when read, so a damaged message is refused.
-- **The version store** (`massif-vcs`): a commit names the tiles it changed by fingerprint, before and after, and its parents (two for a merge); its id is derived from all of it, so the same commit has the same id wherever it is made. A branch names its last commit and moves only from the commit it stood on (a commit made on an old head is refused until the new commits are taken). `checkout` puts a version's tiles into a map, `merge` joins two lines from their nearest common version, cell by cell as above. On this computer the records are in SQLite (`vcs.sqlite`, its schema in `crates/massif-vcs/migrations/sqlite/`), the tiles in files of their own, `blobs/<2 digits>/<fingerprint>`, each written once, under another name then moved into place, and checked when read. `Writer` keeps commits from a thread of its own, in order, so that recording a version never holds up editing.
+```
+massif-cli vcs commit map.massif --message "the river"
+massif-cli vcs log map.massif
+massif-cli vcs push map.massif --server postgres://ana:password@host/massif?sslmode=require
+massif-cli vcs pull map.massif --server postgres://…
+```
 
-Still to come: the live session over the game's server, the undo that takes back only one's own cells, the server's store (PostgreSQL) with push and pull, and the interface. Tiles only so far: sculpted chunks, caves, structures, graph areas and the map's settings are not in tile changes yet.
+- The versions are kept beside the map, in `map.vcs/`: the records in SQLite, each tile once in a file named by its fingerprint.
+- The **server** is a PostgreSQL database (one schema a map, `massif_<map id>`, laid on first use), or a shared folder. `MASSIF_VCS_SERVER` can name it instead of `--server`, which keeps the password out of the shell's history. The connection is encrypted where the server offers it; add `sslmode=require` to refuse one in the clear. Who may read and write is the database's own rights.
+- **push** sends the versions the server lacks, and is refused when the server holds versions this copy does not: **pull** first.
+- **pull** brings them and writes them into the map. When both went on apart they are merged by cell of 4 × 4 columns, the server's winning the cells both changed, which are listed. A map with changes not committed is left alone: commit them first.
+- Everyone works from a copy of the same `.massif` (its identifier names it on the server).
+
+Only the tiles of the land are kept: not the sculpted chunks, the caves, the structures, the graph areas or the map's settings.
+
+## Under the hood
+
+- **Tile changes** (`massif_core::live`): one `TileDelta` per tile changed (dimension, level, place, the fingerprint of the tile before, the cells of 4 × 4 columns changed, the tile now). As a message: `MDLT`, a version (u16), a zstd JSON manifest holding the author's registry (its length first, u32), then the tiles' blobs, already compressed, each checked against its fingerprint.
+- **Live editing** (`massif_core::live::Session`): only the cells a change names are put into the other copies. The server puts every change in one order and sends it to all, its author included; a change arriving leaves alone the cells of one's own that come after it in that order, so all copies end the same. Undo takes back one's own cells where nobody changed them since.
+- **The version store** (`massif-vcs`): a commit names the tiles it changed by fingerprint, before and after, the registry their numbers refer to, and its parents; its id is derived from all of it. `VcsStore` is where versions are kept, `SqliteStore` or `PgStore` (their schemas in `crates/massif-vcs/migrations/`); `push`, `pull`, `checkout` and `merge` work over any.

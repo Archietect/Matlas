@@ -5,7 +5,8 @@ CREATE TABLE commits (
     author TEXT NOT NULL,
     message TEXT NOT NULL,
     branch TEXT NOT NULL,
-    created INTEGER NOT NULL
+    created INTEGER NOT NULL,
+    registry BLOB NOT NULL
 );
 CREATE TABLE commit_parents (
     commit_id BLOB NOT NULL REFERENCES commits (id),

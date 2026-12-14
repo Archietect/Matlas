@@ -13,15 +13,23 @@ use massif_core::TilePos;
 use massif_core::fingerprint::Print;
 use massif_core::level::{Blob, LevelId, LevelKind};
 use massif_core::live::{self, Overlap, TileDelta};
+use massif_core::patch::Remap;
+use massif_core::registry::Registry;
 use massif_core::tile::Tile;
 use massif_core::versions::Id;
 use massif_core::world::World;
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
+#[cfg(feature = "postgres")]
+mod pg;
 mod sqlite;
+mod sync;
 mod writer;
 
+#[cfg(feature = "postgres")]
+pub use pg::PgStore;
 pub use sqlite::SqliteStore;
+pub use sync::{Pulled, commit_map, pull, push};
 pub use writer::Writer;
 
 /// A tile a commit changed, by fingerprints.
@@ -52,20 +60,23 @@ pub struct Commit {
     pub branch: String,
     /// Seconds since 1970 (UTC).
     pub created: u64,
+    /// What the numbers in the tiles refer to: the map's registry, kept
+    /// with the tiles under its fingerprint.
+    pub registry: Print,
     /// Sorted by dimension, level, row, column.
     pub tiles: Vec<CommitTile>,
 }
 
 impl Commit {
     /// A commit of these changes, its id derived from them.
-    pub fn new(parents: Vec<Id>, author: &str, message: &str, branch: &str, created: u64, mut tiles: Vec<CommitTile>) -> Commit {
+    pub fn new(parents: Vec<Id>, author: &str, message: &str, branch: &str, created: u64, registry: Print, mut tiles: Vec<CommitTile>) -> Commit {
         tiles.sort_unstable_by_key(|t| (t.dim, t.level, t.pos.z, t.pos.x));
         let mut parts: Vec<Vec<u8>> = parents.iter().map(|p| p.0.to_vec()).collect();
-        parts.extend([author.as_bytes().to_vec(), message.as_bytes().to_vec(), branch.as_bytes().to_vec(), created.to_le_bytes().to_vec()]);
+        parts.extend([author.as_bytes().to_vec(), message.as_bytes().to_vec(), branch.as_bytes().to_vec(), created.to_le_bytes().to_vec(), registry.0.to_vec()]);
         let print = |p: Option<Print>| p.map_or([0; 16], |p| p.0);
         parts.extend(tiles.iter().map(|t| [&[t.dim][..], &t.level.0.to_le_bytes(), &[t.kind as u8], &t.pos.x.to_le_bytes(), &t.pos.z.to_le_bytes(), &print(t.before), &print(t.after)].concat()));
         let refs: Vec<&[u8]> = parts.iter().map(Vec::as_slice).collect();
-        Commit { id: Id::derived(&refs), parents, author: author.into(), message: message.into(), branch: branch.into(), created, tiles }
+        Commit { id: Id::derived(&refs), parents, author: author.into(), message: message.into(), branch: branch.into(), created, registry, tiles }
     }
 }
 
@@ -130,10 +141,10 @@ pub fn prepare(parent: Option<Id>, before: &World, after: &World, author: &str, 
     if deltas.is_empty() {
         return Ok(None);
     }
-    Ok(Some(of_deltas(parent.into_iter().collect(), &deltas, author, message, branch, created)))
+    Ok(Some(of_deltas(parent.into_iter().collect(), &deltas, &after.registry, author, message, branch, created)))
 }
 
-fn of_deltas(parents: Vec<Id>, deltas: &[TileDelta], author: &str, message: &str, branch: &str, created: u64) -> Prepared {
+fn of_deltas(parents: Vec<Id>, deltas: &[TileDelta], registry: &Registry, author: &str, message: &str, branch: &str, created: u64) -> Prepared {
     let mut blobs = Vec::new();
     let tiles = deltas
         .iter()
@@ -146,7 +157,20 @@ fn of_deltas(parents: Vec<Id>, deltas: &[TileDelta], author: &str, message: &str
             CommitTile { dim: d.dim, level: d.level, kind: d.kind, pos: d.pos, before: d.base, after }
         })
         .collect();
-    Prepared { commit: Commit::new(parents, author, message, branch, created, tiles), blobs }
+    prepared(parents, author, message, branch, created, registry, tiles, blobs)
+}
+
+/// The record of a commit, its registry kept with its tiles.
+#[allow(clippy::too_many_arguments)]
+fn prepared(parents: Vec<Id>, author: &str, message: &str, branch: &str, created: u64, registry: &Registry, tiles: Vec<CommitTile>, mut blobs: Vec<(Print, Blob)>) -> Prepared {
+    let json = Blob::from(serde_json::to_vec(registry).expect("a registry serializes"));
+    let print = Print::of(&json);
+    blobs.push((print, json));
+    Prepared { commit: Commit::new(parents, author, message, branch, created, print, tiles), blobs }
+}
+
+fn registry(store: &dyn VcsStore, print: Print) -> Result<Registry> {
+    serde_json::from_slice(&blob(store, print)?).map_err(|_| VcsError::Damaged(print))
 }
 
 /// Keeps a commit: its tiles the store lacks, then its record, then moves
@@ -221,6 +245,7 @@ pub fn merge_base(store: &dyn VcsStore, a: Id, b: Id) -> Result<Option<Id>> {
 /// data stay as they are.
 pub fn checkout(store: &dyn VcsStore, id: Id, map: &mut World) -> Result<()> {
     let state = state(store, id)?;
+    let remap = Remap::into(&registry(store, get(store, id)?.registry)?, &mut map.registry);
     for (d, dim) in map.dims.iter_mut().enumerate() {
         for level in &mut dim.levels {
             let gone: Vec<TilePos> = level.positions().filter(|p| !state.contains_key(&(d as u8, level.id, p.z, p.x))).collect();
@@ -239,8 +264,16 @@ pub fn checkout(store: &dyn VcsStore, id: Id, map: &mut World) -> Result<()> {
             }
         };
         let pos = TilePos::new(x, z);
-        if level.blob(pos).is_none_or(|b| Print::of(&b) != print) {
-            level.insert_blob(pos, blob(store, print)?);
+        let have = level.blob(pos).map(|b| Print::of(&b));
+        if remap.identity {
+            if have != Some(print) {
+                level.insert_blob(pos, blob(store, print)?);
+            }
+        } else {
+            let tile = remap.tile(&blob(store, print)?);
+            if have != Some(Print::of(&tile)) {
+                level.insert_blob(pos, tile);
+            }
         }
     }
     Ok(())
@@ -251,8 +284,23 @@ pub fn checkout(store: &dyn VcsStore, id: Id, map: &mut World) -> Result<()> {
 /// (theirs won there). Tiles only one side changed are that side's.
 pub fn merge(store: &dyn VcsStore, ours: Id, theirs: Id, author: &str, message: &str, created: u64) -> Result<(Prepared, Vec<Overlap>)> {
     let base = merge_base(store, ours, theirs)?.ok_or(VcsError::Unrelated)?;
-    let (b, o, t) = (state(store, base)?, state(store, ours)?, state(store, theirs)?);
-    let branch = get(store, ours)?.branch;
+    let (b, o, mut t) = (state(store, base)?, state(store, ours)?, state(store, theirs)?);
+    let ours_commit = get(store, ours)?;
+    let branch = ours_commit.branch;
+    // Theirs, their numbers read as ours: a terrain each added apart stays itself.
+    let mut joined_registry = registry(store, ours_commit.registry)?;
+    let remap = Remap::into(&registry(store, get(store, theirs)?.registry)?, &mut joined_registry);
+    let mut renumbered = HashMap::new();
+    if !remap.identity {
+        for (key, v) in &mut t {
+            if b.get(key).map(|v| v.1) != Some(v.1) {
+                let tile = remap.tile(&blob(store, v.1)?);
+                v.1 = Print::of(&tile);
+                renumbered.insert(v.1, tile);
+            }
+        }
+    }
+    let theirs_blob = |p: Print| renumbered.get(&p).cloned().map_or_else(|| blob(store, p), Ok);
     let print = |s: &State, k: &(u8, LevelId, i32, i32)| s.get(k).map(|v| v.1);
     let mut keys: Vec<_> = b.keys().chain(o.keys()).chain(t.keys()).copied().collect();
     keys.sort_unstable();
@@ -272,12 +320,12 @@ pub fn merge(store: &dyn VcsStore, ours: Id, theirs: Id, author: &str, message: 
                 if po != pb {
                     overlaps.push(Overlap { dim, level, pos, cells: Vec::new() });
                 }
-                pt.map(|p| blob(store, p)).transpose()?
+                pt.map(theirs_blob).transpose()?
             }
             (false, base, Some(po), Some(pt)) => {
-                let decode = |p| -> Result<Tile> { Tile::decode(&blob(store, p)?).map_err(|_| VcsError::Damaged(p)) };
-                let base = base.map(decode).transpose()?;
-                let (joined, cells) = live::merge_tile(base.as_ref(), &decode(po)?, &decode(pt)?);
+                let decode = |p: Print, bytes: Result<Blob>| -> Result<Tile> { Tile::decode(&bytes?).map_err(|_| VcsError::Damaged(p)) };
+                let base = base.map(|p| decode(p, blob(store, p))).transpose()?;
+                let (joined, cells) = live::merge_tile(base.as_ref(), &decode(po, blob(store, po))?, &decode(pt, theirs_blob(pt))?);
                 if !cells.is_empty() {
                     overlaps.push(Overlap { dim, level, pos, cells });
                 }
@@ -286,9 +334,9 @@ pub fn merge(store: &dyn VcsStore, ours: Id, theirs: Id, author: &str, message: 
                 Some(Blob::from(joined.encode()))
             }
         };
-        deltas.push(TileDelta { dim, level, kind, pos, base: po, tile });
+        deltas.push(TileDelta { dim, level, kind, pos, base: po, cells: Vec::new(), tile });
     }
-    Ok((of_deltas(vec![ours, theirs], &deltas, author, message, &branch, created), overlaps))
+    Ok((of_deltas(vec![ours, theirs], &deltas, &joined_registry, author, message, &branch, created), overlaps))
 }
 
 #[cfg(test)]
