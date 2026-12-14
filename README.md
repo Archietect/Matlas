@@ -1,300 +1,159 @@
-<div align="center">
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/massif-dark.svg">
+    <img src="docs/assets/massif-light.svg" alt="Massif" width="300">
+  </picture>
+</h1>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <img alt="Massif — the map editor for Minecraft, written in Rust" src="docs/assets/hero-light.svg" width="100%">
-</picture>
+<p align="center">
+  <strong>An open-source world editor for Minecraft Java Edition</strong>
+</p>
 
-**The successor to WorldPainter, made for maps tens of thousands of blocks wide.**
+<p align="center">
+  <a href="https://m-u-c-k-a.github.io/Massif/download/"><strong>Download Massif</strong></a> ·
+  <a href="https://m-u-c-k-a.github.io/Massif/guide/">User guide</a> ·
+  <a href="docs/coming-from-worldpainter.md">Coming from WorldPainter</a> ·
+  <a href="https://github.com/M-U-C-K-A/Massif/releases">Release notes</a> ·
+  <a href="https://discord.gg/2dP7xJb655">Discord</a>
+</p>
 
-[**Download**](https://github.com/M-U-C-K-A/Massif/releases) · [Guide](docs/guide.md) · [Coming from WorldPainter](docs/coming-from-worldpainter.md) · [Terrain graphs](docs/terrain-graphs.md) · [How it works](docs/internals.md) · [Roadmap](#roadmap) · [Discord](https://discord.gg/2dP7xJb655)
+Start with a blank map, an existing Minecraft save or a WorldPainter `.world`
+file. Shape the land with brushes and terrain graphs, walk through it at
+player height, then export a playable world.
 
-</div>
+<p align="center">
+  <a href="docs/assets/workspaces/map-editor.webp"><img src="docs/assets/workspaces/map-editor.webp" width="32%" alt="World — a village and river on the map beside a live 3D view"></a>
+  <a href="docs/assets/workspaces/terrain-generator.webp"><img src="docs/assets/workspaces/terrain-generator.webp" width="32%" alt="Terrain — a landscape preview above the nodes that generate it"></a>
+  <a href="docs/assets/workspaces/render.webp"><img src="docs/assets/workspaces/render.webp" width="32%" alt="Render — a sunlit village with camera and lighting controls"></a>
+</p>
 
-<br>
-
-Shape and paint a map from above with WorldPainter's brushes and controls.
-Build what a height map cannot hold: overhangs, arches, floating islands,
-caves. Grow terrain from a node graph in the manner of Gaea, see every block of
-the map in 3D, and export a world that Minecraft opens, from 1.7.10 to 26.3.
-
-No garbage-collector pauses, a few hundred megabytes for a 16k × 16k map, and
-every CPU core at work.
-
-> [!NOTE]
-> Massif is in early development. Worlds, tools and the file format work end to
-> end and are covered by tests; some of WorldPainter's features, layers in
-> particular, are still on the way.
-
-## Highlights
-
-<table>
-<tr>
-<td width="50%">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brush-dark.svg">
-  <img alt="A brush raises a ridge across a massif of columns, then the stroke is undone" src="docs/assets/brush-light.svg" width="400">
-</picture>
-</td>
-<td width="50%">
-
-### Paint from above
-
-WorldPainter's way of working, kept: its twelve brushes and their profiles,
-22 terrain stamps (peaks, ranges, volcanoes, mesas…), your own greyscale
-images, a radius up to 4,096 blocks, and its mouse and keyboard. Your
-WorldPainter brushes folder is read as it is.
-
-Options limit where a brush acts: a band of heights, only on or except on a
-terrain or a biome, steep or gentle slopes, the side a slope faces, hollows
-or bumps.
-
-</td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td width="50%">
-
-### Rock over the void
-
-A map is a stack of levels: the ground, solid levels that add rock
-(overhangs, arches, floating islands) and carve levels that take it away
-(caves, tunnels, pits), all painted with the same brushes.
-
-Where that is not enough, **3D Sculpt** pushes, smooths and paints the
-matter itself, in sparse 16³ voxel chunks, and walks the land as a player
-would.
-
-</td>
-<td width="50%">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/islands-dark.svg">
-  <img alt="Two islands of rock float over a field of columns" src="docs/assets/islands-light.svg" width="400">
-</picture>
-</td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td width="50%">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/graph-dark.svg">
-  <img alt="A terrain graph: pulses run from two sources through a combine and an erosion to the output, whose terrain rises" src="docs/assets/graph-light.svg" width="400">
-</picture>
-</td>
-<td width="50%">
-
-### A terrain graph
-
-The Terrain side is a node-based generator in the manner of Gaea: about sixty
-nodes (tectonic plates, mountains, volcanoes, canyons, dunes, erosion, snow,
-rivers, climate, biomes, colour), landscapes to start from, and a viewport
-with a sun, clouds, haze and a sea.
-
-Graphs build at up to 16,384 × 16,384 and turn into voxels: colours become
-the closest real blocks, floating rock becomes levels of the map. A graph can
-start from the map you painted.
-
-</td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td width="50%">
-
-### Rivers that follow the land
-
-Click a source and the water finds its own way down, filling the hollows it
-meets, to the sea. Click where it should end, drag its course to bend it,
-and it is dug with banks that ease into the land, from a brook to hundreds
-of blocks wide.
-
-Or let a graph trace whole river systems in the valleys of a map, lakes in
-its hollows, keeping the water already painted in WorldPainter.
-
-</td>
-<td width="50%">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rivers-dark.svg">
-  <img alt="A river runs from its source down a valley of columns to the sea" src="docs/assets/rivers-light.svg" width="400">
-</picture>
-</td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td width="50%">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/blocks-dark.svg">
-  <img alt="Six blocks of the game on a slab, picked one after another" src="docs/assets/blocks-light.svg" width="400">
-</picture>
-</td>
-<td width="50%">
-
-### The game's own blocks
-
-Every block of the Minecraft version you have installed (1,288 in 26.3) is
-read from the game itself, with its textures and colours. Terrains show the
-real blocks, any whole block can be painted, and plants become ground covers
-that grow over the land.
-
-Trees, rocks and ruins come in from WorldEdit, MCEdit, Axiom, Litematica and
-structure files, painted as layers.
-
-</td>
-</tr>
-</table>
-
-### And also
-
-- **WorldPainter import.** `.world` files are read directly, without Java: a
-  100 MB world in about a second.
-- **WorldPainter scripts.** Your JavaScript scripts run as they are and give
-  WorldPainter's map: 600 masks in 8 seconds instead of 6 minutes
-  ([Scripts](docs/scripting.md)).
-- **Blocks from mods.** Any mod's blocks (Conquest Reforged's 17,000, Chipped,
-  Macaw's…), in its own creative tabs, read from its instance in one click
-  and exported for the version it plays, every block state the game's.
-- **Export for the version you play.** From 1.7.10 to 26.3 and whatever is
-  installed, each version in the chunk format it reads, worlds up to 2,032
-  blocks high.
-- **The whole map in 3D.** A GPU ray tracer draws every block of the map, at
-  any distance.
-- **Huge maps.** 60,000 × 50,000 blocks, generated in a minute and edited at
-  once.
-- **Automatic biomes and paint.** Biomes read from the shape of the land,
-  ground painted from its biome, by rules you can change.
-- **A file format that keeps.** `.massif` stores every 128 × 128 tile as an
-  independent, checksummed zstd frame; the Finder and Explorer show the map as
-  the file's icon.
-
-## Made with Massif
-
-<table>
-<tr>
-<td><img alt="A winding canyon in a red plateau at sunset" src="docs/assets/renders/canyon.jpg" width="264"></td>
-<td><img alt="Mountains of rock floating over stone towers" src="docs/assets/renders/floating-mountains.jpg" width="264"></td>
-<td><img alt="A snowy peak under the stars" src="docs/assets/renders/alps-night.jpg" width="264"></td>
-</tr>
-</table>
-
-Made and rendered in Massif.
+- **[World](docs/guide.md#the-map-view)** — Paint biomes on maps up to [65,536 blocks wide](docs/guide.md#the-home-screen). Pick a spring and let a [river](docs/guide.md#rivers) find its way downhill. Carve caves and arches in [3D Sculpt](docs/guide.md#3d-sculpt).
+- **[Terrain](docs/terrain-graphs.md)** (experimental) — Connect nodes to build mountain ranges and erode valleys. Preview each step, then choose **Apply to map** to edit the result by hand.
+- **[Render](docs/guide.md#render)** (beta) — Frame a still or animate a camera path. The GPU path tracer simulates sunlight, reflections on water and light from glowing blocks.
 
 ## Getting started
 
-### Download
+Choose your platform on the [download page](https://m-u-c-k-a.github.io/Massif/download/) or get the [latest stable release on GitHub](https://github.com/M-U-C-K-A/Massif/releases/latest).
 
-Builds for Windows, macOS (Apple silicon and Intel) and Linux are on the
-[releases page](https://github.com/M-U-C-K-A/Massif/releases). They are not
-signed: on macOS, right-click Massif.app and choose **Open** the first time
-(or run `xattr -dr com.apple.quarantine Massif.app`); on Windows, choose
-**More info ▸ Run anyway** if SmartScreen asks.
+| Platform | Installation |
+| --- | --- |
+| Windows x64 | Extract the Windows ZIP and run `Massif.exe` from the extracted folder. |
+| macOS | Open the DMG and drag `Massif.app` to Applications. The same build runs on Apple silicon and Intel. |
+| Linux x86-64 | Extract the Linux `.tar.gz` archive and run `./massif` inside the folder. |
 
-Massif opens on its home screen: make a new map, open one, or import a
-WorldPainter world. **F1** opens the help.
+You can start editing without Minecraft installed. For block textures and
+structures, Massif reads your local Java Edition installation. Use
+**File → Game & mods…** to select a different installation, a modpack or
+a resource pack.
 
-### Build from source
+### Your first world
 
-Massif needs a Rust toolchain; the exact version is pinned in
-`rust-toolchain.toml` and `rustup` installs it.
+1. Choose **New map** on the home screen. Select **Hills**, then **Create map**.
+2. Select **Raise / Lower**. Hold the left mouse button to raise a ridge or the right button to cut a pass. Scroll to resize the brush.
+3. Inspect the pass in **3D View**. Use **File → Save** to keep the editable project as a `.massif` file.
+4. Choose **File → Export to Minecraft…**, select your game version and export to a new folder in Minecraft’s `saves` directory. Open **Singleplayer** in Java Edition to play the world.
 
-```bash
-cargo run --release -p massif-app
-```
+> [!TIP]
+> Use **Test export…** to try a single valley in Minecraft before exporting the whole map.
+> Massif offers [Java Edition export targets from 1.7.10 to 26.3](docs/guide.md#versions-of-the-game).
+> For versions before 1.18, the export keeps only blocks between Y 0 and 255.
 
-Open a map directly (a WorldPainter `.world` is imported the same way):
+### Start from existing work
 
-```bash
-cargo run --release -p massif-app -- path/to/world.massif
-```
+- **[WorldPainter](docs/coming-from-worldpainter.md)** — Choose the WorldPainter layout and shortcuts on first launch. Open your `.world` file, then check **File → Import Report…** for missing layers or overlays.
+- **[Minecraft Java save](docs/import-minecraft.md)** — Select **Import a Minecraft world…** and choose the folder containing `level.dat`. Pick a dimension and area. You can keep buildings and trees, turn trees into layers or bring in just the terrain.
+- **[Height map](docs/guide.md#height-maps)** — Set how many blocks each pixel covers and which elevations black and white represent.
+- **[Real place](docs/guide.md#real-places)** — Find a location by name and choose the scale. You can also apply the elevation data to a selection in an existing map.
 
-On a Mac, `tools/install-macos.sh` builds Massif and installs **Massif.app**
-in Applications; run it again after pulling changes.
-
-### Command line
-
-`massif-cli` creates, inspects, verifies, imports and exports worlds without
-opening the editor:
-
-```bash
-cargo run --release -p massif-cli -- new world.massif --size 125x125 --landform mountains
-cargo run --release -p massif-cli -- info world.massif
-cargo run --release -p massif-cli -- verify world.massif
-cargo run --release -p massif-cli -- import old.world world.massif
-cargo run --release -p massif-cli -- export world.massif ~/Library/Application\ Support/minecraft/saves/MyWorld --version 1.21.11
-```
+Importing leaves the original world untouched. Save your edits as a separate `.massif` project.
 
 ## Documentation
 
-- **[Using Massif](docs/guide.md)**: the whole app, a page an area: getting
-  started, the window, every tool of the map, layers, water, caves, villages,
-  the 3D views, mods, importing, exporting, versions, scripting, the command
-  line and the settings.
-- **[Terrain graphs](docs/terrain-graphs.md)**: the Terrain Generator's four
-  panels, composites, the Map Output, Live and Apply, MassifScript, and how
-  the classic graph of older maps is converted.
-- **[Scripting](docs/scripting.md)** and **[MassifScript](docs/massifscript.md)**:
-  WorldPainter's JavaScript scripts, Massif's Lua API, and the terrain graph
-  written as text.
-- **[How it works](docs/internals.md)**: the world model, sculpted volumes,
-  the `.massif` format, WorldPainter import, Minecraft export, the 3D view,
-  very large maps.
-- **[Development](docs/development.md)**: building, the tests, and checking
-  an export in the game itself.
+Press **F1** for searchable help in the editor, or read the guide in
+[English](docs/guide.md), [Deutsch](site/src/manual/de/guide.md),
+[Español](site/src/manual/es/guide.md), [Français](site/src/manual/fr/guide.md)
+or [Русский](site/src/manual/ru/guide.md).
 
-## Project layout
+| Task | Resources |
+| --- | --- |
+| Shape and populate a map | [Brushes](docs/guide.md#brushes) · [Layers](docs/layers.md) · [Water](docs/guide.md#water) · [Structures](docs/structures.md) |
+| Design terrain graphs | [Graph editor](docs/terrain-graphs.md) · [Node reference](docs/terrain-nodes.md) · [MassifScript](docs/massifscript.md) |
+| Use custom assets | [Mods and resource packs](docs/guide.md#mods-and-resource-packs) · [Custom objects](docs/guide.md#custom-objects) · [Workshop packages](docs/packages.md) |
+| Work with other builders | [Save points](docs/guide.md#save-points) · [Review and merge contributions](docs/versioning.md) |
+| Automate map edits | [Lua API](docs/scripting.md) · [WorldPainter JavaScript compatibility](docs/coming-from-worldpainter-scripts.md) · [CLI](docs/guide.md#command-line) |
 
-Massif is a Cargo workspace of nine crates:
+## Command line
 
-- [`massif-core`](crates/massif-core): the world model (coordinates, RLE
-  planes, tiles, levels, column composition, voxel chunks), brushes, stamps
-  and filters, editing operations, undo, terrain generation and terrain
-  graphs. No graphics dependency.
-- [`massif-format`](crates/massif-format): reading and writing `.massif`
-  files.
-- [`massif-anvil`](crates/massif-anvil): Minecraft Java export: NBT, region
-  files, `level.dat`.
-- [`massif-legacy`](crates/massif-legacy): WorldPainter `.world` import, with
-  a Java serialization reader written in Rust.
-- [`massif-objects`](crates/massif-objects): custom objects, read from
-  Sponge, MCEdit, Axiom, Litematica and structure files.
-- [`massif-assets`](crates/massif-assets): the game's real blocks: finds the
-  installed client jars, reads their block states, models and textures.
-- [`massif-thumbnails`](crates/massif-thumbnails): the map as a `.massif`
-  file's thumbnail in Windows Explorer (a COM thumbnail handler).
-- [`massif-app`](crates/massif-app): the editor (egui and wgpu): areas, map,
-  3D view, panels.
-- [`massif-cli`](crates/massif-cli): the command-line tool.
+`massif-cli` ships in the Windows and Linux archives. On macOS, download the
+separate CLI archive from the [same release](https://github.com/M-U-C-K-A/Massif/releases/latest).
 
-## Roadmap
+With `massif-cli` on your `PATH`, run this example in an empty directory.
+It creates a mountain map, checks every tile and exports a Java Edition world
+to `Ridge/`. The `--size` option counts tiles of 128 × 128 blocks, so `4x4` produces
+a map 512 blocks on each side.
 
-- WorldPainter layers (trees, ores, frost, roads…) and their import from
-  `.world` files; layers as brush filters and graph outputs; block entities
-  of custom objects.
-- Terrain graphs: GPU evaluation, groups and portals, graphs applied to a
-  part of the map, tiled builds beyond 16,384 samples, more simulations
-  (glaciers, sediment layers), the render drawn from the full-resolution
-  build, carved layers (caves and arches) and water on floating rock (lakes,
-  falls), river courses drawn in the graph, the direction of rivers' flow for
-  fluid mods.
-- The real blocks' textures in the 3D view, and custom terrains mixing real
-  blocks in layers.
-- Trees and plants as a sign of forests for the automatic biomes; covers from
-  the graph and the automatic paint.
-- Selections, copy and paste.
-- Nether and End editing from the editor, customisable key bindings.
+```sh
+massif-cli new ridge.massif --size 4x4 --landform mountains --seed 42
+massif-cli info ridge.massif
+massif-cli verify ridge.massif
+massif-cli export ridge.massif Ridge --version 1.21.11
+```
 
-## Supporters
+Run `massif-cli --help` for more commands, including Minecraft and
+WorldPainter imports, terrain graph builds and scripts.
 
-A special thank you to **Chonky cow cat**, whose donation helps keep Massif
-growing. Your support means a lot. Thank you for believing in the project!
+## Build from source
+
+Massif is written in Rust. Install [rustup](https://rustup.rs/) to use the
+[toolchain pinned by the project](rust-toolchain.toml).
+On Linux, install the [native build dependencies](.github/workflows/release.yml#L65-L73) first.
+
+```sh
+git clone https://github.com/M-U-C-K-A/Massif.git
+cd Massif
+cargo run --release -p massif-app
+```
+
+To build the CLI, run `cargo build --release -p massif-cli`. Cargo places
+the executable in `target/release/`.
+
+### Project layout
+
+<details>
+<summary>Explore the Rust workspace</summary>
+
+| Area | Crates |
+| --- | --- |
+| Desktop editor and CLI | [massif-app](crates/massif-app) · [massif-cli](crates/massif-cli) · [massif-thumbnails](crates/massif-thumbnails) |
+| World model and project files | [massif-core](crates/massif-core) · [massif-format](crates/massif-format) |
+| Terrain generation and rendering | [massif-terrain](crates/massif-terrain) · [massif-render](crates/massif-render) |
+| Minecraft worlds, game assets and WorldPainter import | [massif-anvil](crates/massif-anvil) · [massif-assets](crates/massif-assets) · [massif-legacy](crates/massif-legacy) |
+| Objects and structures | [massif-objects](crates/massif-objects) · [massif-structures](crates/massif-structures) |
+| Scripting and packages | [massif-script](crates/massif-script) · [massif-packages](crates/massif-packages) |
+
+Read [How Massif works](docs/internals.md) for the world model, file format
+and export pipeline. The [website](site/README.md) builds the online guide
+from the Markdown files in [docs](docs).
+
+</details>
+
+## Contributing and support
+
+For help with a map or feedback on a build, join [Discord](https://discord.gg/2dP7xJb655).
+To [report a bug](https://github.com/M-U-C-K-A/Massif/issues), include your
+Massif version, operating system and steps to reproduce it. **Help → Report
+a Problem…** creates a diagnostic ZIP you can review before sharing.
+
+For code changes, see the [development guide](docs/development.md).
+Before opening a pull request, run the tests and Clippy from the repository root.
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets
+```
+
+Thank you to **Chonky cow cat** for supporting Massif’s development.
 
 ## License
 
-Massif is licensed under the GPL-3.0-or-later (declared in `Cargo.toml`), like
-WorldPainter.
+Massif is licensed under the [GNU General Public License v3.0 or later](https://www.gnu.org/licenses/gpl-3.0.html), as declared in [Cargo.toml](Cargo.toml).

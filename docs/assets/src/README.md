@@ -1,15 +1,18 @@
 # The README's figures
 
-## The banner
+## README artwork
 
-`hero-dark.svg` and `hero-light.svg`, at the top of the README, are a card of
-the home screen's five night scenes, one after another, dithered as Massif's
-home screen dithers them — at night for GitHub's dark theme, at dawn for the
-light one (each scene's `_relief` layer lifted into daylight under a sky drawn
-for it) —, the dither moving in four phases; stars twinkle in the night skies.
-Massif's mark of blocks rises over it, and its name falls into place in
-blocks, a letter after another. CSS animations only, so they play inside an
-`<img>`; the pictures are PNGs inside the SVG.
+The README uses `massif-light.svg` and `massif-dark.svg` in `docs/assets/`.
+Both contain the orange menhir and outlined lettering on a transparent
+background. Keep their view boxes identical so the page layout stays the
+same when the theme changes. The three workspace screenshots link to the
+full-size images in `docs/assets/workspaces/`.
+
+## Previous banner
+
+The older `hero-dark.svg` and `hero-light.svg` banners cycle through five
+landscapes at night or dawn. The following commands regenerate those
+banners without changing the current README artwork.
 
 ```bash
 python3 docs/assets/src/hero.py            # both themes, into docs/assets
@@ -20,13 +23,12 @@ It needs Pillow, and reads the scenes from `backdrops/` here (the home screen
 showed them before its waves),
 their `_relief` layers (the land cut out, for the dawn) from `scenes/` here.
 
-## The other figures
+## Animated figures
 
-The animated figures of the README, drawn as isometric line drawings in the
-manner of [Hairline](https://lucasmarkes.com/lab/hairline): rounded solids, a
-silhouette and one crease each, one bright stroke. Every figure comes in two
-files, `<name>-light.svg` and `<name>-dark.svg`; the README picks one with
-`<picture>` and `prefers-color-scheme`, as GitHub does for its own themes.
+The isometric line drawings follow the style of
+[Hairline](https://lucasmarkes.com/lab/hairline). Each figure comes in two
+files, `<name>-light.svg` and `<name>-dark.svg`. Use `<picture>` and
+`prefers-color-scheme` to select the matching theme.
 
 Their background is transparent: the solids are filled with the colour of
 GitHub's page (white, or `#0d1117`) so that what is behind them stays hidden.
