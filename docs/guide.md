@@ -4116,7 +4116,11 @@ the home screen's sidebar) has ten sections, in a window of
 their own:
 
 - **Appearance**: the theme (**Follow the system**, the default, **Light**
-  or **Dark**; also in the **View** menu), the accent colour (the colour of what is
+  or **Dark**; also in the **View** menu), the **App icon** (**Match theme**,
+  the default, shows the anthracite menhir in the dark theme and the crème one
+  in the light, switching as the theme does; **Anthracite** or **Crème** keep
+  one; it is the Dock icon on macOS and the window and taskbar icon on Windows
+  and Linux, and while Massif is closed it shows the anthracite one), the accent colour (the colour of what is
   chosen, of the main buttons and of the home screen's art: eight colours, or
   any other), the **Loader** shown while Massif works (eight grids of dots
   lighting in patterns — Orbit, Ripple, Scan, Rain, Bars, Spiral, Sweep,

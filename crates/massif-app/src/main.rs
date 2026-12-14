@@ -124,21 +124,9 @@ mod view3d;
 mod screens;
 mod view_image;
 mod widgets;
+mod app_icon;
 
 use std::path::PathBuf;
-
-/// The window icon: Massif's logo.
-pub(crate) fn icon() -> egui::IconData {
-    let image = image::load_from_memory(include_bytes!("../assets/icon.png"))
-        .expect("the icon is a PNG")
-        .into_rgba8();
-    let (width, height) = image.dimensions();
-    egui::IconData {
-        rgba: image.into_raw(),
-        width,
-        height,
-    }
-}
 
 fn main() -> eframe::Result {
     // Every step of the start written down, panics too (see `startup`).
@@ -166,7 +154,7 @@ fn main() -> eframe::Result {
         .with_app_id("massif")
         .with_inner_size([1600.0, 1000.0])
         .with_min_inner_size([960.0, 640.0])
-        .with_icon(icon());
+        .with_icon(app_icon::startup());
     if cfg!(target_os = "macos") {
         // The traffic lights sit in Massif's own top bar, like in native apps.
         viewport = viewport

@@ -80,6 +80,8 @@ struct Settings {
     /// The Soft tone: greys rather than black or white (Settings ▸
     /// Appearance ▸ Tone).
     soft_tone: bool,
+    /// The icon the running app shows (Settings ▸ Appearance ▸ App icon).
+    app_icon: crate::app_icon::AppIcon,
     /// New maps may be wider than 65,536 blocks (Settings ▸ Experimental).
     large_maps: bool,
     /// Brushes larger than 4,096 blocks in radius, Raise / Lower faster
@@ -269,6 +271,7 @@ impl Default for Settings {
         Self {
             theme: ThemeChoice::System,
             soft_tone: false,
+            app_icon: Default::default(),
             large_maps: false,
             large_brushes: false,
             large_graphs: false,
@@ -856,6 +859,8 @@ pub struct MassifApp {
     allow_close: bool,
     title: String,
     applied_theme: Option<ThemeChoice>,
+    /// The icon the running app shows now (`app_icon`).
+    shown_icon: Option<crate::app_icon::IconArt>,
     /// The accessibility settings, as applied.
     access: AccessState,
     /// The interface's size set by its keys and when: shown at the
@@ -1517,6 +1522,7 @@ impl MassifApp {
             allow_close: false,
             title: String::new(),
             applied_theme: None,
+            shown_icon: None,
             access: AccessState::default(),
             ui_size_shown: None,
             unified_titlebar: false,
@@ -1710,6 +1716,14 @@ impl MassifApp {
                 if let Some(k) = crate::widgets::button_group(ui, "tone", &[tr!("Deep"), tr!("Soft")], &[!soft, soft]) {
                     self.settings.soft_tone = k == 1;
                     theme::set_soft(ui.ctx(), self.settings.soft_tone);
+                }
+            });
+            // Match theme: anthracite in the dark, crème in the light.
+            crate::widgets::row(ui, tr!("App icon"), |ui| {
+                use crate::app_icon::AppIcon;
+                let on = AppIcon::ALL.map(|c| c == self.settings.app_icon);
+                if let Some(k) = crate::widgets::button_group(ui, "app icon", &[tr!("Match theme"), tr!("Anthracite"), tr!("Crème")], &on) {
+                    self.settings.app_icon = AppIcon::ALL[k];
                 }
             });
             crate::widgets::row(ui, tr!("Accent"), |ui| {
@@ -6111,7 +6125,7 @@ impl MassifApp {
         let builder = egui::ViewportBuilder::default()
             .with_title(format!("{} — Massif", crate::i18n::tr_name(editor.label())))
             .with_app_id("massif")
-            .with_icon(window_icon())
+            .with_icon(window_icon(ctx, self.settings.app_icon))
             .with_position(at.min)
             .with_inner_size(at.size())
             .with_min_inner_size(FLOAT_MIN);
@@ -9015,6 +9029,11 @@ impl MassifApp {
             self.applied_theme = Some(self.settings.theme);
         }
         self.apply_access(&ctx);
+        let art = self.settings.app_icon.art(ctx.theme() == egui::Theme::Dark);
+        if self.shown_icon != Some(art) {
+            crate::app_icon::show(&ctx, art);
+            self.shown_icon = Some(art);
+        }
         crate::sounds::configure(self.settings.sounds, self.settings.volume);
         step("the work done in the background (opening, saving, exporting)");
         self.poll_autosave_opening();
@@ -9458,9 +9477,8 @@ fn float_viewport(id: AreaId) -> egui::ViewportId {
 }
 
 /// Massif's logo, for the windows of floating panels (decoded once).
-fn window_icon() -> std::sync::Arc<egui::IconData> {
-    static ICON: std::sync::OnceLock<std::sync::Arc<egui::IconData>> = std::sync::OnceLock::new();
-    ICON.get_or_init(|| std::sync::Arc::new(crate::icon())).clone()
+fn window_icon(ctx: &egui::Context, choice: crate::app_icon::AppIcon) -> std::sync::Arc<egui::IconData> {
+    crate::app_icon::window(choice.art(ctx.theme() == egui::Theme::Dark))
 }
 
 /// A command of the bar at the top: an icon in a square, all of them the
@@ -12607,6 +12625,30 @@ mod tests {
                 h.render().unwrap().save(dir.join(format!("soft-tone-{tag}.png"))).unwrap();
             }
             theme::set_soft(&ctx, false);
+        }
+    }
+
+    /// Settings ▸ Appearance ▸ App icon: three choices, Match theme first;
+    /// a click changes the setting and the icon shown. Renders the page,
+    /// dark and light, with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn the_app_icon_row_renders() {
+        use crate::app_icon::{AppIcon, IconArt};
+        use egui_kittest::kittest::Queryable;
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        for (choice, tag) in [(ThemeChoice::Dark, "dark"), (ThemeChoice::Light, "light")] {
+            let mut h = harness(choice);
+            h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Appearance));
+            h.run_steps(4);
+            let dark = tag == "dark";
+            assert_eq!(h.state().settings.app_icon, AppIcon::MatchTheme);
+            assert_eq!(h.state().shown_icon, Some(if dark { IconArt::Anthracite } else { IconArt::Creme }));
+            if let Some(dir) = &dir {
+                h.render().unwrap().save(dir.join(format!("app-icon-{tag}.png"))).unwrap();
+            }
+            h.get_by_label(if dark { "Crème" } else { "Anthracite" }).click();
+            h.run_steps(3);
+            assert_eq!(h.state().shown_icon, Some(if dark { IconArt::Creme } else { IconArt::Anthracite }));
         }
     }
 

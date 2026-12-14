@@ -64,10 +64,10 @@ arboard = { version = "3.7", default-features = false }
 objc2 = "0.6"
 # The system's Quit read and answered (`quit`): its Apple Event, and the
 # answer given from the run loop.
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSURL", "NSString", "NSAppleEventDescriptor", "NSAppleEventManager", "NSRunLoop", "NSDate", "NSObjCRuntime", "NSLocale", "NSDictionary", "NSValue", "NSError"] }
-# The menus in the system's menu bar (`menubar`), and the screens a
-# floating panel's window opens on (`screens`).
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSCell", "NSScreen"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSURL", "NSString", "NSAppleEventDescriptor", "NSAppleEventManager", "NSRunLoop", "NSDate", "NSObjCRuntime", "NSLocale", "NSDictionary", "NSValue", "NSError", "NSGeometry"] }
+# The menus in the system's menu bar (`menubar`), the screens a
+# floating panel's window opens on (`screens`), and the Dock icon (`app_icon`).
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSCell", "NSScreen", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphics"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot", "eframe"] }
