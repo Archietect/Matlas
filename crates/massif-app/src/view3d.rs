@@ -497,6 +497,11 @@ struct Grid {
     /// The top of the water over each column's land, shown or not (MIN:
     /// dry): what keeps the plants of land and water to the shallows.
     fluid: Vec<i32>,
+    /// The water lower in each column, shown (`[lo, hi)`): under an
+    /// overhang, in a sea cave, a cave's lake; `pool_ends` says where each
+    /// column's end, as `offsets` does for the spans.
+    pools: Vec<(i32, i32)>,
+    pool_ends: Vec<u32>,
     top: Vec<Sample>,
     /// The cover painted on the top of each column; 0: none.
     cover: Vec<u16>,
@@ -519,6 +524,11 @@ impl Grid {
 
     fn cell(&self, x: i32, z: i32) -> usize {
         (z - self.z0) as usize * self.w + (x - self.x0) as usize
+    }
+
+    /// The water lower in the column of cell `c` (see [`Grid::pools`]).
+    fn pools(&self, c: usize) -> &[(i32, i32)] {
+        &self.pools[self.pool_ends[c] as usize..self.pool_ends[c + 1] as usize]
     }
 }
 
@@ -552,6 +562,8 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                 ends: Vec::with_capacity(w),
                 water: Vec::with_capacity(w),
                 fluid: Vec::with_capacity(w),
+                pools: Vec::new(),
+                pool_ends: Vec::with_capacity(w),
                 top: Vec::with_capacity(w),
                 cover: Vec::with_capacity(w),
             };
@@ -569,6 +581,7 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                     row.ends.push(row.spans.len() as u32);
                     row.water.push(wet);
                     row.fluid.push(fluid);
+                    row.pool_ends.push(row.pools.len() as u32);
                     row.top.push(top);
                     row.cover.push(cover);
                     continue;
@@ -586,6 +599,14 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                         if water {
                             wet = f1;
                         }
+                    }
+                    // The water lower down, where the export lays it too:
+                    // under an overhang, in a cave.
+                    #[cfg(test)]
+                    let water = water && !NO_POOLS.load(std::sync::atomic::Ordering::Relaxed);
+                    if water {
+                        let on_top = fluid != i32::MIN;
+                        row.pools.extend(fl.iter().take(fl.len() - usize::from(on_top)).copied());
                     }
                     // Ground at the bottom of the world leaves its column no
                     // block; a block of its terrain stands for that bottom
@@ -644,6 +665,7 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                 row.ends.push(row.spans.len() as u32);
                 row.water.push(wet);
                 row.fluid.push(fluid);
+                row.pool_ends.push(row.pools.len() as u32);
                 row.top.push(top);
                 row.cover.push(cover);
             }
@@ -659,16 +681,22 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
         spans: Vec::with_capacity(rows.iter().map(|r| r.spans.len()).sum()),
         water: Vec::with_capacity(w * d),
         fluid: Vec::with_capacity(w * d),
+        pools: Vec::new(),
+        pool_ends: Vec::with_capacity(w * d + 1),
         top: Vec::with_capacity(w * d),
         cover: Vec::with_capacity(w * d),
     };
     grid.offsets.push(0);
+    grid.pool_ends.push(0);
     for row in rows {
         let base = grid.spans.len() as u32;
         grid.spans.extend(row.spans);
         grid.offsets.extend(row.ends.iter().map(|e| base + e));
         grid.water.extend(row.water);
         grid.fluid.extend(row.fluid);
+        let base = grid.pools.len() as u32;
+        grid.pools.extend(row.pools);
+        grid.pool_ends.extend(row.pool_ends.iter().map(|e| base + e));
         grid.top.extend(row.top);
         grid.cover.extend(row.cover);
     }
@@ -682,6 +710,8 @@ struct GridRow {
     ends: Vec<u32>,
     water: Vec<i32>,
     fluid: Vec<i32>,
+    pools: Vec<(i32, i32)>,
+    pool_ends: Vec<u32>,
     top: Vec<Sample>,
     cover: Vec<u16>,
 }
@@ -1590,6 +1620,66 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
                     }
                     let (px, pz) = (i as i32 + dx.max(0), j as i32 + dz.max(0));
                     out.water.push(water_face(px as u8, pz as u8, dir, 1, bottom, hi + 1 - bottom, colour(k), d));
+                }
+            }
+        }
+        // The water lower in the columns (under an overhang, in a sea cave,
+        // a cave's lake): still, its top a source's wherever air is over
+        // it, merged into rectangles for the first pool of each column;
+        // its sides wherever what is beside it at those heights is air.
+        let still = colour(if style.lava { 2 } else { 0 });
+        let source_drops = 0x2222;
+        let open_top = |c: usize, hi: i32| -> bool {
+            let x = grid.x0 + (c % gw) as i32;
+            let z = grid.z0 + (c / gw) as i32;
+            !grid.spans(x, z).iter().any(|s| s.y0 <= hi && hi < s.y1) && !grid.pools(c).iter().any(|&(a, b)| a <= hi && hi < b)
+        };
+        let first: Vec<Option<i32>> = (0..n * n)
+            .map(|c| {
+                let g = cell(cx + (c % n) as i32, cz + (c / n) as i32)?;
+                let &(_, hi) = grid.pools(g).first()?;
+                open_top(g, hi).then_some(hi)
+            })
+            .collect();
+        greedy(n, |i, j| first[j * n + i], |i, j, w, h, hi| out.water.push(water_face(i as u8, j as u8, UP, w as u8, hi, h as i32, still, source_drops)));
+        let mut open: Vec<(i32, i32)> = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                let (x, z) = (cx + i as i32, cz + j as i32);
+                let Some(g) = cell(x, z) else { continue };
+                for (p, &(lo, hi)) in grid.pools(g).iter().enumerate() {
+                    if p > 0 && open_top(g, hi) {
+                        out.water.push(water_face(i as u8, j as u8, UP, 1, hi, 1, still, source_drops));
+                    }
+                    for (dir, (dx, dz)) in [(EAST, (1, 0)), (WEST, (-1, 0)), (SOUTH, (0, 1)), (NORTH, (0, -1))] {
+                        let Some(m) = cell(x + dx, z + dz) else { continue };
+                        // What of [lo, hi) is neither solid nor water beside.
+                        open.clear();
+                        open.push((lo, hi));
+                        let beside_top = (fluid[m].0 != i32::MIN).then(|| (ground[m], fluid[m].0 + 1));
+                        let full = grid.spans(x + dx, z + dz).iter().map(|s| (s.y0, s.y1)).chain(beside_top).chain(grid.pools(m).iter().copied());
+                        for (a, b) in full {
+                            let mut k = 0;
+                            while k < open.len() {
+                                let (o0, o1) = open[k];
+                                if b <= o0 || a >= o1 {
+                                    k += 1;
+                                    continue;
+                                }
+                                open.swap_remove(k);
+                                if o0 < a {
+                                    open.push((o0, a));
+                                }
+                                if b < o1 {
+                                    open.push((b, o1));
+                                }
+                            }
+                        }
+                        let (px, pz) = (i as i32 + dx.max(0), j as i32 + dz.max(0));
+                        for &(a, b) in &open {
+                            out.water.push(water_face(px as u8, pz as u8, dir, 1, a, b - a, still, source_drops));
+                        }
+                    }
                 }
             }
         }
@@ -4602,6 +4692,11 @@ impl Sky {
         }
     }
 }
+
+/// The tiles are built without the water lower in the columns, as before
+/// it was drawn (for the tests' pictures).
+#[cfg(test)]
+static NO_POOLS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(test)]
 thread_local! {
@@ -8251,6 +8346,58 @@ mod tests {
     /// Water down a step is drawn as the game draws it: flowing water over
     /// the lower water, its top sloping from the upper water's down toward
     /// the far side, no wall of water at the step; the upper water flat.
+    /// Water under an overhang is drawn as the export writes it: a sea
+    /// cave's water, under a slab, has its top in the cave (Icon's sea
+    /// caves showed only the water under the open sky).
+    #[test]
+    fn water_lies_under_an_overhang() {
+        use massif_core::coords::local_index;
+        use massif_core::level::LevelKind;
+        use massif_core::world::{Dimension, DimensionKind, WorldMeta};
+        let mut w = World::new(WorldMeta::default());
+        let grass = w.registry.terrain_by_name("Grass").unwrap();
+        let mut dim = Dimension::new(DimensionKind::Overworld, -64, 320);
+        // Ground at 60, water to 63; over 40..80 a slab from 66 to 70.
+        dim.ground_mut().insert(TilePos::new(0, 0), massif_core::tile::Tile::ground(60.0, grass.0, 63));
+        let slab = dim.add_level("Cliff", LevelKind::Solid);
+        let t = dim.levels[slab].tile_mut_or_insert(TilePos::new(0, 0), massif_core::tile::Tile::empty_slab);
+        for z in 40..80 {
+            for x in 40..80 {
+                t.top.set(local_index(x, z), 70.0);
+                t.bottom.as_mut().unwrap().set(local_index(x, z), 66.0);
+                t.terrain.set(local_index(x, z), grass.0);
+            }
+        }
+        w.dims = vec![dim];
+        let b = build_tile(&w.dims[0], &w.registry, 63.0, w.meta.seed, TilePos::new(0, 0), STYLE);
+        let water = &b.faces.water;
+        let tops_at = |i: u8, j: u8| water.iter().filter(|f| f.dir == UP && (f.x..f.x + f.len).contains(&i) && (f.z as i16..f.z as i16 + f.h).contains(&(j as i16))).map(|f| f.y).collect::<Vec<_>>();
+        // The open water and the cave's: the same top, at 63.
+        assert_eq!(tops_at(20, 20), vec![63]);
+        assert_eq!(tops_at(60, 60), vec![63], "the water under the slab");
+        // The cave's water meets the sea's with no wall between them.
+        let walls: Vec<_> = water.iter().filter(|f| f.dir != UP && f.y < 63 && ((f.x == 40 && (40..60).contains(&f.z)) || (f.z == 40 && (40..60).contains(&f.x)))).collect();
+        assert!(walls.is_empty(), "a wall where the cave opens on the sea: {walls:?}");
+        // Seen from the sea, into the cave, without the water lower in the
+        // columns (as before) and with it (MASSIF_SNAPSHOT_DIR, a GPU).
+        let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) else { return };
+        let Some((device, queue)) = gpu() else { return };
+        let mut renderer = Renderer3d::new(&device, &queue);
+        renderer.ensure_target([900, 600]);
+        for (yaw, k) in [(0.0, 0), (std::f32::consts::PI, 1)] {
+            let camera = Camera { target: [60.0, 64.0, 46.0], yaw, pitch: 0.12, distance: 40.0 };
+            for (pools, name) in [(false, "before"), (true, "after")] {
+                NO_POOLS.store(!pools, std::sync::atomic::Ordering::Relaxed);
+                let tiles = load(&mut renderer, &w, STYLE);
+                NO_POOLS.store(false, std::sync::atomic::Ordering::Relaxed);
+                let globals = camera.globals((0, 0), 1.5, 256.0, Sky::flat([200, 210, 225]), 600);
+                renderer.render(&globals, (0, 0), &tiles, w.dims[0].min_y, substrate(&w), [8192, 8192]);
+                let (width, height, rgba) = renderer.read_image().unwrap();
+                image::save_buffer(dir.join(format!("3d-sea-cave-{k}-{name}.png")), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+            }
+        }
+    }
+
     #[test]
     fn water_flows_down_a_step() {
         use massif_core::coords::local_index;
