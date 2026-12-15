@@ -12996,6 +12996,51 @@ mod tests {
         assert!(changed * 5 > 480 * 270, "the still saved in the style: {changed} pixels changed");
     }
 
+    /// A still being drawn fills the view as its samples come, even when the
+    /// view's own denoised image was shown and held: a 4K still once showed
+    /// black until it was done (MASSIF_SNAPSHOT_DIR: the view a few samples
+    /// in).
+    #[test]
+    fn a_still_being_drawn_shows_as_it_comes() {
+        use crate::layout::Side;
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness_sized(ThemeChoice::Light, 1.0, 4);
+        h.run_steps(4);
+        h.get_by_label_contains(&theme::with_icon(Icon::Aperture, "Render")).click();
+        h.run_steps(2);
+        assert_eq!(h.state().layout.side(), Side::Render);
+        let started = std::time::Instant::now();
+        while h.state().render_side.building() && started.elapsed().as_secs() < 120 {
+            h.step();
+        }
+        settle_render(&mut h);
+        h.state_mut().render_side.hold_view();
+        let path = std::env::temp_dir().join("massif-still-shows.png");
+        h.state_mut().render_side.save_still(path.clone(), [1920, 1080], 4096);
+        let started = std::time::Instant::now();
+        // The view's own samples count until the still's image takes its place.
+        let mut image = None;
+        while started.elapsed().as_secs() < 120 {
+            h.step();
+            if h.state().render_side.samples() >= 3 {
+                let shown = h.state().render_side.image().unwrap();
+                if (shown.0, shown.1) == (1920, 1080) {
+                    image = Some(shown);
+                    break;
+                }
+            }
+        }
+        assert!(h.state().render_side.saving(), "the still is still being drawn");
+        let (w, hgt, rgba) = image.expect("the still's image, a few samples in");
+        assert_eq!((w, hgt), (1920, 1080));
+        let mean = rgba.chunks(4).map(|p| (p[0] as f64 + p[1] as f64 + p[2] as f64) / 3.0).sum::<f64>() / (w * hgt) as f64;
+        eprintln!("a still a few samples in: mean {mean:.1}");
+        assert!(mean > 20.0, "the still shows as it is drawn, not black: mean {mean:.1}");
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            h.render().unwrap().save(dir.join("render-still-drawing.png")).unwrap();
+        }
+    }
+
     /// Edited on the World side while the Render side waits, the map comes
     /// back drawn as it is now: the image after the edit is the one a scene
     /// built afresh from the edited map draws (MASSIF_SNAPSHOT_DIR: before,

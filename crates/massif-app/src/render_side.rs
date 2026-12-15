@@ -667,6 +667,15 @@ impl RenderSide {
         self.scene.as_ref()?.renderer.read_image()
     }
 
+    /// Hold the view's image, as the view's own denoised image does once
+    /// shown (tests).
+    #[cfg(test)]
+    pub fn hold_view(&mut self) {
+        if let Some(scene) = &mut self.scene {
+            scene.renderer.hold = true;
+        }
+    }
+
     /// The view's image in its style, as shown (tests).
     #[cfg(test)]
     pub fn styled_image(&self) -> Option<(u32, u32, Vec<u8>)> {
@@ -1308,15 +1317,26 @@ impl RenderSide {
             }
             scene.renderer.cap = 0;
             // Drawn band by band, each sample written as it comes; denoised
-            // once done, if asked.
+            // once done, if asked. Nothing holds the image shown: the view's
+            // own denoised one (`hold`) would keep the still's new image
+            // black until it is done.
             scene.renderer.denoise = false;
-            if let Some(cmd) = scene.renderer.render_rows(&still.camera, &still.light, still.row, (still.row + rows).min(h)) {
-                queue.submit([cmd]);
-            }
-            still.row += rows;
-            if still.row >= h {
-                still.row = 0;
-                scene.renderer.sample_done();
+            scene.renderer.hold = false;
+            self.intel = None;
+            self.intel_shown = false;
+            self.soft_hold = false;
+            // A band once the last is done, so that the graphics card never
+            // runs frames behind the interface (a 4K band can take longer
+            // than a frame).
+            if !scene.renderer.busy() {
+                if let Some(cmd) = scene.renderer.render_rows(&still.camera, &still.light, still.row, (still.row + rows).min(h)) {
+                    scene.renderer.submit(cmd);
+                }
+                still.row += rows;
+                if still.row >= h {
+                    still.row = 0;
+                    scene.renderer.sample_done();
+                }
             }
             ui.ctx().request_repaint();
             if scene.renderer.samples >= still.samples {
@@ -1586,7 +1606,11 @@ impl RenderSide {
             _ if self.still.is_some() => {
                 let s = self.still.as_ref().expect("checked");
                 let done = (scene.renderer.samples as f32 + s.row as f32 / s.size[1].max(1) as f32) / s.samples.max(1) as f32;
-                tr!("Drawing the image: {percent} %", percent = (done * 100.0).floor() as u32)
+                let drawing = tr!("Drawing the image: {percent} %", percent = (done * 100.0).floor() as u32);
+                // The time left, from the time taken so far, once a little
+                // is done.
+                let took = s.started.elapsed().as_secs_f64();
+                if done >= 0.02 && took >= 3.0 { format!("{drawing} · {}", crate::loader::time_left(took * (1.0 - done as f64) / done as f64)) } else { drawing }
             }
             (_, true) => tr!("The map is larger than the graphics card holds: part of it is missing").to_owned(),
             (Some(b), _) => {
