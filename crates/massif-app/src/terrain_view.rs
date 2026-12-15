@@ -1764,14 +1764,18 @@ impl TerrainRenderer {
         );
         let depth = texture("massif graph depth", DEPTH_FORMAT, self.samples, wgpu::TextureUsages::RENDER_ATTACHMENT, &[]);
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
-        Target {
+        let target = Target {
             size,
             msaa: msaa.as_ref().map(view),
             resolve_view: view(&resolve),
             shown: crate::view_image::Shown::of(&self.device, self.copier.as_ref(), &resolve),
             resolve,
             depth: view(&depth),
-        }
+        };
+        let mut images = vec![&target.resolve_view, &target.shown.view];
+        images.extend(target.msaa.as_ref());
+        crate::view_image::clear_new(&self.device, &self.queue, &images);
+        target
     }
 
     pub fn image_view(&self, small: bool) -> Option<&wgpu::TextureView> {

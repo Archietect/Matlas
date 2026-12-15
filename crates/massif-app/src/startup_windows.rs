@@ -47,11 +47,12 @@ pub fn catch_crashes() {
         if let Some(record) = unsafe { info.as_ref() }.and_then(|i| unsafe { i.ExceptionRecord.as_ref() }) {
             let code = record.ExceptionCode as u32;
             let at = record.ExceptionAddress;
-            let crash = format!("exception {code:#010x}{} at {at:?}{}", what(code), module_of(at as usize).map(|m| format!(" in {m}")).unwrap_or_default());
+            let module = module_of(at as usize);
+            let crash = format!("exception {code:#010x}{} at {at:?}{}", what(code), module.as_ref().map(|m| format!(" in {m}")).unwrap_or_default());
             super::write_now(&format!("crash: {crash}"));
             // A stack overflow leaves no stack to show a message box on.
             if code != 0xC000_00FD {
-                super::crashed_before_window(&crash);
+                super::crashed_before_window(&crash, code, module.as_deref());
             }
         }
         let previous = PREVIOUS.load(Ordering::Relaxed);

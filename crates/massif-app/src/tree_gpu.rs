@@ -664,6 +664,7 @@ impl Gpu {
             let color = make("tree preview colour", COLOR, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT | copied);
             let depth = make("tree preview depth", DEPTH, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT | copied);
             let resolve = make("tree preview", COLOR, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING).create_view(&Default::default());
+            crate::view_image::clear_new(device, &self.rs.queue, &[&resolve]);
             let mut renderer = self.rs.renderer.write();
             let id = match self.target.take() {
                 Some(t) => {

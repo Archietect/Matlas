@@ -4375,7 +4375,7 @@ impl Renderer3d {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth_view) },
             ],
         });
-        self.target = Some(Target {
+        let target = Target {
             size,
             msaa: msaa.as_ref().map(view),
             resolve_view: view(&resolve),
@@ -4384,7 +4384,11 @@ impl Renderer3d {
             depth: depth_view,
             scene,
             post_group,
-        });
+        };
+        let mut images = vec![&target.resolve_view, &target.shown.view, &target.scene];
+        images.extend(target.msaa.as_ref());
+        crate::view_image::clear_new(&self.device, &self.queue, &images);
+        self.target = Some(target);
         true
     }
 

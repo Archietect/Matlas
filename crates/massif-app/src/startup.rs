@@ -34,7 +34,8 @@
 //! window never shown is what some drivers handle worst. A failure to start
 //! or a panic is said in a message box, since a Windows build has no
 //! console to print it to; a crash on Windows is written down with its
-//! exception and the module it came from.
+//! exception and the module it came from, and one in a graphics driver
+//! before the first frame sets the API that driver serves aside at once.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -571,13 +572,69 @@ pub fn failed(error: &dyn std::fmt::Display) {
 
 /// A crash before the first frame was shown: the window never appeared, so
 /// it is said in a message box of the system, with where the log is. Once.
+/// A crash in a graphics driver (`code` in `module`) sets the graphics API
+/// it points at aside, as a stuck start does, and the message says which
+/// API the next start draws with.
 #[cfg(windows)]
-fn crashed_before_window(crash: &str) {
+fn crashed_before_window(crash: &str, code: u32, module: Option<&str>) {
     static TOLD: AtomicBool = AtomicBool::new(false);
     if SHOWN.load(Ordering::SeqCst) || TOLD.swap(true, Ordering::SeqCst) {
         return;
     }
+    if let Some(next) = module.and_then(|module| driver_crashed(code, module)) {
+        windows::message_box(&tr!("Massif stopped on a crash in the graphics card's driver before its window appeared:\n\n{crash}\n\nMassif will start with {next} next time. Updating the graphics card's driver often helps.{where_logged}", crash, next, where_logged = where_logged()));
+        return;
+    }
     windows::message_box(&tr!("Massif stopped on a crash before its window appeared:\n\n{crash}\n\nUpdating the graphics card's driver often helps.{where_logged}", crash, where_logged = where_logged()));
+}
+
+/// A start crashed with `code` in `module`: when that is a graphics driver,
+/// the API it points at is set aside on this computer and the one the next
+/// start draws with is returned.
+#[cfg(windows)]
+fn driver_crashed(code: u32, module: &str) -> Option<&'static str> {
+    let graphics = GRAPHICS.get();
+    let api = crashed_api(code, module, graphics.map(|g| g.api))?;
+    let file = module.rsplit(['\\', '/']).next().unwrap_or(module);
+    let card = graphics.map(|g| g.card.as_str()).unwrap_or("before a card was chosen");
+    set_aside(api, &format!("{card}: a start crashed in the graphics driver ({file})"));
+    let next = next_api();
+    write_now(&format!("the crash is in the graphics driver ({file}): {} set aside, the next start draws with {next}", api_name(api)));
+    Some(next)
+}
+
+/// The graphics API a crash points at: `code` an access violation (or an
+/// illegal instruction) in `module`, the file of a graphics driver. A
+/// driver of one API alone names it (Intel's `igvk64.dll`, Vulkan); one
+/// that serves several (NVIDIA's `nvoglv64.dll`, Vulkan and OpenGL), or a
+/// library of the card maker's in Windows' driver store, points at the API
+/// drawn with (`in_use`), if wgpu chose one before the crash. Any other
+/// crash points at none.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn crashed_api(code: u32, module: &str, in_use: Option<wgpu::Backend>) -> Option<wgpu::Backend> {
+    use wgpu::Backend::{Dx12, Gl, Vulkan};
+    if !matches!(code, 0xC000_0005 | 0xC000_001D) {
+        return None;
+    }
+    let path = module.to_ascii_lowercase().replace('/', "\\");
+    let file = path.rsplit('\\').next().unwrap_or(&path);
+    let stem = file.strip_suffix(".dll").unwrap_or(file);
+    let starts = |prefixes: &[&str]| prefixes.iter().any(|p| stem.starts_with(p));
+    // Vulkan: Intel, AMD (and its open driver), NVIDIA, the loader.
+    if starts(&["igvk", "amdvlk", "nvvk", "vulkan-1"]) {
+        return Some(Vulkan);
+    }
+    // Direct3D 12: Intel, AMD, NVIDIA (its Direct3D 11 and 12 driver), Windows' own.
+    if starts(&["igd12", "amdxc", "nvwgf2um", "d3d12"]) {
+        return Some(Dx12);
+    }
+    // OpenGL: Intel (ig9icd64, igxelpicd64…), AMD.
+    if (stem.starts_with("ig") && stem.contains("icd")) || starts(&["atio6axx", "atig6pxx", "opengl32"]) {
+        return Some(Gl);
+    }
+    // Another library of a card maker's driver.
+    let driver = starts(&["igd", "igc", "igx", "nvogl", "nvgpucomp", "nvd3dum", "nvapi", "amdx", "amdvk", "amdih", "ati", "dxgi"]) || path.contains("\\driverstore\\filerepository\\");
+    if driver { in_use } else { None }
 }
 
 /// A message box of the system, waited on.
@@ -1366,6 +1423,54 @@ mod tests {
 
     /// Only a step of the graphics card's sets its API aside: a start long
     /// in its own work (laying out the interface) is only written down.
+    /// A crash in a graphics driver points at the API that driver serves
+    /// (the tester's Intel Vulkan driver, before a card was chosen), or at
+    /// the one drawn with when the driver serves several; a crash elsewhere,
+    /// or other than an access violation, at none.
+    #[test]
+    fn a_crash_in_a_graphics_driver_sets_its_api_aside() {
+        use wgpu::Backend::{Dx12, Gl, Vulkan};
+        const AV: u32 = 0xC000_0005;
+        let intel = r"C:\WINDOWS\System32\DriverStore\FileRepository\iigd_dch.inf_amd64_0123456789abcdef\igvk64.dll";
+        assert_eq!(crashed_api(AV, intel, None), Some(Vulkan));
+        assert_eq!(crashed_api(AV, intel, Some(Dx12)), Some(Vulkan));
+        assert_eq!(crashed_api(0xC000_001D, intel, None), Some(Vulkan));
+        assert_eq!(crashed_api(AV, r"C:\Windows\System32\amdvlk64.dll", None), Some(Vulkan));
+        assert_eq!(crashed_api(AV, r"C:\Windows\System32\DriverStore\FileRepository\iigd_dch.inf_amd64_x\igd12umd64.dll", None), Some(Dx12));
+        assert_eq!(crashed_api(AV, r"C:\Windows\System32\DriverStore\FileRepository\u0123.inf_amd64_x\B0123\amdxc64.dll", Some(Vulkan)), Some(Dx12));
+        assert_eq!(crashed_api(AV, r"C:\Windows\System32\DriverStore\FileRepository\iigd_dch.inf_amd64_x\ig9icd64.dll", None), Some(Gl));
+        assert_eq!(crashed_api(AV, r"C:\Windows\System32\atio6axx.dll", None), Some(Gl));
+        // NVIDIA's driver serves Vulkan and OpenGL: the API drawn with.
+        let nvidia = r"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_x\nvoglv64.dll";
+        assert_eq!(crashed_api(AV, nvidia, Some(Vulkan)), Some(Vulkan));
+        assert_eq!(crashed_api(AV, nvidia, Some(Gl)), Some(Gl));
+        assert_eq!(crashed_api(AV, nvidia, None), None);
+        assert_eq!(crashed_api(AV, r"C:\Windows\System32\DriverStore\FileRepository\iigd_dch.inf_amd64_x\igc64.dll", Some(Vulkan)), Some(Vulkan));
+        // Not a driver, or not a crash a driver makes.
+        assert_eq!(crashed_api(AV, r"C:\Program Files\Massif\Massif.exe", Some(Vulkan)), None);
+        assert_eq!(crashed_api(AV, r"C:\Windows\System32\ntdll.dll", Some(Vulkan)), None);
+        assert_eq!(crashed_api(0xC000_00FD, intel, Some(Vulkan)), None);
+        assert_eq!(crashed_api(0xC000_0374, intel, None), None);
+    }
+
+    /// A crash sets its API aside as a stuck start does: the next start draws
+    /// with the next API (DirectX 12 after Vulkan on Windows).
+    #[test]
+    fn a_driver_crash_leaves_the_next_api() {
+        let dir = std::env::temp_dir().join(format!("massif-driver-crash-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("graphics.txt");
+        let _ = std::fs::remove_file(&path);
+        let api = crashed_api(0xC000_0005, r"C:\x\igvk64.dll", None).unwrap();
+        set_aside_in(&path, api, "Intel(R) UHD Graphics: a start crashed in the graphics driver (igvk64.dll)");
+        let aside = parse_set_aside(&std::fs::read_to_string(&path).unwrap());
+        assert_eq!(aside, if apis().contains(&wgpu::Backend::Vulkan) { vec![wgpu::Backend::Vulkan] } else { vec![] });
+        if cfg!(windows) {
+            assert_eq!(apis().iter().find(|a| !aside.contains(a)), Some(&wgpu::Backend::Dx12));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn only_a_stuck_driver_sets_an_api_aside() {
         let long = STUCK_AFTER + Duration::from_secs(1);

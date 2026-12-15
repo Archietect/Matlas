@@ -455,3 +455,56 @@ fn the_render_from_high_over_a_real_world() {
         }
     }
 }
+
+/// The share of pixels unlike each of their four neighbours, in colour: the
+/// noise an image read before it was written shows (multicoloured squares).
+fn noise(image: &image::RgbaImage) -> f32 {
+    let (w, h) = image.dimensions();
+    let far = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| a.0.iter().zip(b.0).take(3).map(|(x, y)| x.abs_diff(y) as u32).sum::<u32>() > 90;
+    let mut n = 0;
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            let p = image.get_pixel(x, y);
+            if [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].iter().all(|&(i, j)| far(p, image.get_pixel(i, j))) {
+                n += 1;
+            }
+        }
+    }
+    n as f32 / ((w - 2) * (h - 2)) as f32
+}
+
+/// A map still loading, with its 3D view beside it: its first frames show
+/// the map's pictures as they come and the 3D view's image as drawn (clear
+/// before its first frame), never an image read before it was written,
+/// which would show as noise the map, once built, has not. With
+/// MASSIF_SNAPSHOT_DIR, the frames in `loading-map/`.
+#[test]
+fn a_map_still_loading_shows_no_unwritten_image() {
+    let mut h = harness(generate(&GenParams { tiles_x: 48, tiles_z: 48, ..GenParams::default() }));
+    let (both, _) = workspaces(&h);
+    h.state_mut().layout.active = both;
+    let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("loading-map"));
+    if let Some(dir) = &dir {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let mut early = Vec::new();
+    for frame in 0..4 {
+        h.step();
+        let image = h.render().expect("a render");
+        if let Some(dir) = &dir {
+            image.save(dir.join(format!("frame-{frame}.png"))).unwrap();
+        }
+        early.push(noise(&image));
+    }
+    until(&mut h, 120.0, &|app| app.view3d.pending() == 0 && !app.view3d.building());
+    h.run_steps(30);
+    let built = h.render().expect("a render");
+    if let Some(dir) = &dir {
+        built.save(dir.join("built.png")).unwrap();
+    }
+    let settled = noise(&built);
+    eprintln!("noise: first frames {early:?}, built {settled}");
+    for (frame, n) in early.iter().enumerate() {
+        assert!(*n <= settled * 1.5 + 0.002, "frame {frame}: {:.4} of its pixels are noise, {settled:.4} once built", n);
+    }
+}
