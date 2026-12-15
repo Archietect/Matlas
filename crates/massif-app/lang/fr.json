@@ -4490,5 +4490,9 @@
   "{name} is locked": "{name} est verrouillé",
   "{w} × {d} blocks, from its village's pack": "{w} × {d} blocs, du pack de son village",
   "Draw a village on the map, then its districts, and build it from its pack. Its districts and buildings are listed in Tool Settings, each to select and move.": "Dessinez un village sur la carte, puis ses quartiers, et construisez-le d'après son pack. Ses quartiers et ses bâtiments sont listés dans Tool Settings, chacun à sélectionner et déplacer.",
-  "A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.": "Un aperçu de la 1.6 : les villages sont construits d'après leur pack ; les blocs des bâtiments posés un à un sont provisoires en attendant les Architecture Packs."
+  "A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.": "Un aperçu de la 1.6 : les villages sont construits d'après leur pack ; les blocs des bâtiments posés un à un sont provisoires en attendant les Architecture Packs.",
+  "The village's": "Celui du village",
+  "District Pack": "Pack du quartier",
+  "A district with a pack of its own is built with it, apart from the rest of its village.": "Un quartier qui a son propre pack est construit avec lui, à part du reste de son village.",
+  "{name} is too small to be built with a pack of its own: 24 × 24 blocks at least": "{name} est trop petit pour être construit avec son propre pack : 24 × 24 blocs au moins"
 }

@@ -4369,5 +4369,9 @@
   "{name} is locked": "{name} ist gesperrt",
   "{w} × {d} blocks, from its village's pack": "{w} × {d} Blöcke, aus dem Paket seines Dorfs",
   "Draw a village on the map, then its districts, and build it from its pack. Its districts and buildings are listed in Tool Settings, each to select and move.": "Zeichne ein Dorf auf die Karte, dann seine Viertel, und baue es aus seinem Paket. Seine Viertel und Gebäude stehen in den Tool Settings, jedes zum Auswählen und Verschieben.",
-  "A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.": "Eine Vorschau auf 1.6: Dörfer werden aus ihrem Paket gebaut; die Blöcke einzeln gesetzter Gebäude sind Platzhalter, bis die Architecture Packs kommen."
+  "A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.": "Eine Vorschau auf 1.6: Dörfer werden aus ihrem Paket gebaut; die Blöcke einzeln gesetzter Gebäude sind Platzhalter, bis die Architecture Packs kommen.",
+  "The village's": "Das des Dorfs",
+  "District Pack": "Paket des Viertels",
+  "A district with a pack of its own is built with it, apart from the rest of its village.": "Ein Viertel mit eigenem Paket wird damit gebaut, getrennt vom Rest seines Dorfs.",
+  "{name} is too small to be built with a pack of its own: 24 × 24 blocks at least": "{name} ist zu klein, um mit eigenem Paket gebaut zu werden: mindestens 24 × 24 Blöcke"
 }

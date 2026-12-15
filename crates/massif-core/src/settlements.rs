@@ -62,6 +62,10 @@ pub struct Village {
     /// the map draws its streets along.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub streets: Vec<[i32; 2]>,
+    /// What runs round what it built (an enclosure of its Village Pack:
+    /// "wooden-fence", "ramparts"…), if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<String>,
 }
 
 /// What block state `state` of a village is to its map: 1 a street (a
@@ -174,6 +178,22 @@ pub struct District {
     pub id: Id,
     pub name: String,
     pub outline: Vec<[i32; 2]>,
+    /// A Village Pack of its own, built in it apart from the rest of its
+    /// village (as its village's `pack`); none: its village's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack: Option<String>,
+    /// How built up it is, 0.2 (airy) to 1 (tight); none: as the village.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub density: Option<f32>,
+    /// The middle lines of the streets built with its own pack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streets: Vec<[i32; 2]>,
+}
+
+impl District {
+    pub fn new(id: Id, name: String, outline: Vec<[i32; 2]>) -> District {
+        District { id, name, outline, pack: None, density: None, streets: Vec::new() }
+    }
 }
 
 /// What a building is made from.
@@ -266,6 +286,10 @@ pub struct Building {
     /// building of a village built from its pack).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<Box<Model>>,
+    /// Moved or turned by hand since its village built it: kept, where it
+    /// is, when the village is built again (as a locked one).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moved: bool,
 }
 
 /// The blocks of a building made of a schematic: its box's size, and each
@@ -443,7 +467,7 @@ impl Village {
 impl Building {
     /// A building of `source` of one room at `origin`.
     pub fn new(id: Id, origin: [i32; 3], source: BuildingSource) -> Self {
-        Building { id, name: String::new(), village: None, district: None, origin, turns: 0, source, cell: default_cell(), cells: vec![Cell { at: [0, 0, 0], kind: CellKind::Room }], params: BTreeMap::new(), seed: id as u64, locked: false, model: None }
+        Building { id, name: String::new(), village: None, district: None, origin, turns: 0, source, cell: default_cell(), cells: vec![Cell { at: [0, 0, 0], kind: CellKind::Room }], params: BTreeMap::new(), seed: id as u64, locked: false, model: None, moved: false }
     }
 
     /// The box of its cells in the grid of cells: lowest and highest.
@@ -1083,6 +1107,7 @@ pub fn rebuild(structures: &mut Vec<std::sync::Arc<Structure>>, settlements: &Se
     structures.retain(|s| match s.owner {
         None => true,
         Some(Item::Village(v)) => settlements.village(v).is_some(),
+        Some(Item::District(d)) => settlements.district(d).is_some(),
         Some(_) => false,
     });
     let first = structures.iter().map(|s| s.id + 1).max().unwrap_or(1).max(1);
@@ -1097,7 +1122,7 @@ mod tests {
         let mut s = Settlements::default();
         let vid = s.take_id();
         let did = s.take_id();
-        s.villages.push(Village { id: vid, name: "Northbrook".into(), outline: vec![[0, 0], [100, 0], [100, 100], [0, 100]], districts: vec![District { id: did, name: "Market".into(), outline: vec![[0, 0], [50, 0], [50, 50], [0, 50]] }], pack: None, seed: 1, locked: false, built: false, streets: Vec::new() });
+        s.villages.push(Village { id: vid, name: "Northbrook".into(), outline: vec![[0, 0], [100, 0], [100, 100], [0, 100]], districts: vec![District::new(did, "Market".into(), vec![[0, 0], [50, 0], [50, 50], [0, 50]])], pack: None, seed: 1, locked: false, built: false, streets: Vec::new(), walls: None });
         let bid = s.take_id();
         s.buildings.push(Building::new(bid, [10, 64, 10], BuildingSource::Architecture { pack: "preview".into(), style: "House".into() }));
         s.settle(bid);

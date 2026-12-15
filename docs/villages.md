@@ -42,7 +42,14 @@ selected.
   given back. A built village keeps its whole area when a terrain is
   applied, as a locked one does. The 2D map draws its streets as ribbons
   three blocks wide in one pale track colour with a darker edge, bridges
-  included, rather than the dirt and grass of the game's street pieces. Each building it lays is one of the
+  included, rather than the dirt and grass of the game's street pieces.
+- A village's **Walls** setting (None, a fence, a hedge, a low wall…, ramparts)
+  runs that enclosure round what it builds. A district's **Pack** gives it a
+  Village Pack of its own (and **Density** how built up it is): built with the
+  village, in the same step, it is laid apart from the rest of the village,
+  with its own square and roads. A building the village built that you move
+  or turn by hand stays where you put it when the village is built again, as a
+  locked one does, and nothing is built on it. Each building it lays is one of the
   map's, outlined on the 2D map: Selection picks it with a click, moves,
   turns, locks or deletes it like any other (its blocks are its pack's, so
   it has no Wealth, Seed or Building Designer). Built again, the village

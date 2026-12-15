@@ -222,6 +222,16 @@ pub fn commit(doc: &mut Document, label: &str, s: Settlements) -> bool {
     if *doc.dimension().settlements == s {
         return false;
     }
+    // A building its village built, moved or turned by hand (not with its
+    // village), is kept where it is when the village is built again.
+    let mut s = s;
+    let before = &doc.dimension().settlements;
+    let still: Vec<Id> = s.villages.iter().filter(|v| before.village(v.id).is_some_and(|b| b.outline == v.outline)).map(|v| v.id).collect();
+    for b in s.buildings.iter_mut().filter(|b| b.model.is_some() && !b.moved && b.village.is_some_and(|v| still.contains(&v))) {
+        if before.building(b.id).is_some_and(|o| o.origin != b.origin || o.turns != b.turns) {
+            b.moved = true;
+        }
+    }
     let dim = doc.dim;
     doc.history.begin(label.to_owned(), dim);
     {
@@ -517,7 +527,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             let id = s.take_id();
             let n = s.villages.len() + 1;
             let name = format!("{} {n}", tr!("Village"));
-            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()), seed: id as u64, locked: false, built: false, streets: Vec::new() });
+            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()), seed: id as u64, locked: false, built: false, streets: Vec::new(), walls: None });
             // Buildings already there join it.
             let ids: Vec<Id> = s.buildings.iter().map(|b| b.id).collect();
             for b in ids {
@@ -540,7 +550,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             let id = s.take_id();
             let v = s.village_mut(vid)?;
             let name = format!("{} {}", tr!("District"), v.districts.len() + 1);
-            v.districts.push(District { id, name: name.clone(), outline });
+            v.districts.push(District::new(id, name.clone(), outline));
             let ids: Vec<Id> = s.buildings.iter().map(|b| b.id).collect();
             for b in ids {
                 s.settle(b);
@@ -611,14 +621,55 @@ pub fn build_village(doc: &Document, tools: &mut ToolState, vid: Id) -> Feedback
     if v.locked {
         return Some(tr!("{name} is locked", name = v.name));
     }
-    let pack = v.pack.clone().unwrap_or_else(|| GAME_VILLAGES[0].to_owned());
-    let Some((pack_dir, theme)) = theme_of(tools, &pack) else {
-        return Some(tr!("The village's pack is not installed: pick another in Pack").to_owned());
-    };
     let f = bounds(&v.outline)?;
     if f.max[0] - f.min[0] < 31 || f.max[1] - f.min[1] < 31 {
         return Some(tr!("Draw a larger village to build it: 32 × 32 blocks at least").to_owned());
     }
+    // Nothing is built on the buildings it keeps (placed by hand, locked or
+    // moved by hand), a little round them.
+    let kept: Vec<Footprint> = s.buildings.iter().filter(|b| b.village == Some(vid) && !rebuilt(b)).map(|b| b.footprint()).collect();
+    // The districts of a pack of their own are built apart, the rest of
+    // the village with its own.
+    let own: Vec<&District> = v.districts.iter().filter(|d| d.pack.is_some()).collect();
+    let holes: Vec<Vec<[i32; 2]>> = own.iter().map(|d| d.outline.clone()).collect();
+    let owned = |item: Item| doc.dimension().structures.iter().find(|st| st.owner == Some(item)).map(|st| st.id);
+    let main = match part(tools, &v, v.pack.as_deref().unwrap_or(GAME_VILLAGES[0]), &v.outline, None, &holes, &kept, v.walls.as_deref()) {
+        Ok(p) => p,
+        Err(e) => return Some(e),
+    };
+    let mut parts = Vec::new();
+    for d in &own {
+        let df = bounds(&d.outline)?;
+        if df.max[0] - df.min[0] < 23 || df.max[1] - df.min[1] < 23 {
+            return Some(tr!("{name} is too small to be built with a pack of its own: 24 × 24 blocks at least", name = d.name.clone()));
+        }
+        match part(tools, &v, d.pack.as_deref().unwrap_or_default(), &d.outline, d.density, &[], &kept, None) {
+            Ok((recipe, mask)) => parts.push(crate::structure_tool::VillagePart { district: d.id, recipe, mask: Some(std::sync::Arc::new(mask)), replace: owned(Item::District(d.id)) }),
+            Err(e) => return Some(e),
+        }
+    }
+    // What its districts built with a pack they no longer have goes.
+    let remove: Vec<u32> = v.districts.iter().filter(|d| d.pack.is_none()).filter_map(|d| owned(Item::District(d.id))).collect();
+    tools.structure.selected = None;
+    tools.village.rt.ask(crate::structure_tool::VillageJob { recipe: main.0, mask: Some(std::sync::Arc::new(main.1)), replace: owned(Item::Village(vid)), village: Some(vid), parts, remove });
+    Some(tr!("Building {name}…", name = v.name))
+}
+
+/// Whether building `b` of a village is laid again when its village is
+/// built again: one it built, neither locked nor moved by hand.
+fn rebuilt(b: &Building) -> bool {
+    b.model.is_some() && !b.locked && !b.moved
+}
+
+/// The recipe and the mask of a part of village `v` built with `pack`:
+/// inside `outline`, outside `holes` and a little off the buildings
+/// `kept`; `density` and `walls` (an enclosure) as given.
+#[allow(clippy::too_many_arguments)]
+fn part(tools: &mut ToolState, v: &Village, pack: &str, outline: &[[i32; 2]], density: Option<f32>, holes: &[Vec<[i32; 2]>], kept: &[Footprint], walls: Option<&str>) -> Result<(massif_structures::placed::Recipe, massif_core::selection::Selection), String> {
+    let Some((pack_dir, theme)) = theme_of(tools, pack) else {
+        return Err(tr!("The village's pack is not installed: pick another in Pack").to_owned());
+    };
+    let f = bounds(outline).ok_or_else(String::new)?;
     let rect = massif_core::BlockRect::new(f.min[0], f.min[1], f.max[0] + 1, f.max[1] + 1);
     let mut recipe = tools.village.recipe(rect);
     if let massif_structures::placed::Recipe::Village { pack: p, theme: t, centre, size, params, seed } = &mut recipe {
@@ -626,24 +677,32 @@ pub fn build_village(doc: &Document, tools: &mut ToolState, vid: Id) -> Feedback
         *t = theme;
         *centre = [(rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2];
         *size = [rect.x1 - rect.x0 + 2, rect.z1 - rect.z0 + 2];
+        if let Some(d) = density {
+            params.density = d;
+        }
         // As many houses as the outline holds, not its bounds.
         if !params.houses_by_hand {
-            params.houses = Some(((area_of(&v.outline) * params.density.clamp(0.2, 1.0) as f64 / 1800.0).round() as u32).clamp(3, 120));
+            let area = area_of(outline) - holes.iter().map(|h| area_of(h)).sum::<f64>();
+            params.houses = Some(((area.max(0.0) * params.density.clamp(0.2, 1.0) as f64 / 1800.0).round() as u32).clamp(3, 120));
+        }
+        let enclosure = walls.and_then(massif_structures::village::walls::Enclosure::parse);
+        params.walls = enclosure.is_some();
+        if let Some(e) = enclosure {
+            params.enclosure = e;
         }
         *seed = v.seed;
     }
-    let outline = v.outline.clone();
+    let (outline, holes, kept) = (outline.to_vec(), holes.to_vec(), kept.to_vec());
     let mask = massif_core::selection::Selection::rasterize(rect, move |z, x0, row| {
         for (i, w) in row.iter_mut().enumerate() {
-            if inside(&outline, (x0 + i as i32) as f64 + 0.5, z as f64 + 0.5) {
+            let x = x0 + i as i32;
+            let (cx, cz) = (x as f64 + 0.5, z as f64 + 0.5);
+            if inside(&outline, cx, cz) && !holes.iter().any(|h| inside(h, cx, cz)) && !kept.iter().any(|k| x >= k.min[0] - 2 && x <= k.max[0] + 2 && z >= k.min[1] - 2 && z <= k.max[1] + 2) {
                 *w = 255;
             }
         }
     });
-    let replace = doc.dimension().structures.iter().find(|st| st.owner == Some(Item::Village(vid))).map(|st| st.id);
-    tools.structure.selected = None;
-    tools.village.rt.ask(crate::structure_tool::VillageJob { recipe, mask: Some(std::sync::Arc::new(mask)), replace, village: Some(vid) });
-    Some(tr!("Building {name}…", name = v.name))
+    Ok((recipe, mask))
 }
 
 /// Whether piece `template` of a village built is a building (rather than
@@ -699,8 +758,13 @@ pub fn streets_of(st: &massif_core::structures::Structure) -> Vec<[i32; 2]> {
 /// Make `pieces` buildings of village `vid` in `s` (each in its district),
 /// in place of those it had built before but for those locked; the village
 /// marked built, its streets' lines `streets`.
-pub fn settle_built(s: &mut Settlements, vid: Id, pieces: Vec<Piece>, streets: Vec<[i32; 2]>) {
-    s.buildings.retain(|b| b.village != Some(vid) || b.model.is_none() || b.locked);
+pub fn settle_built(s: &mut Settlements, vid: Id, district: Option<Id>, pieces: Vec<Piece>, streets: Vec<[i32; 2]>) {
+    let own: Vec<Id> = s.village(vid).map(|v| v.districts.iter().filter(|d| d.pack.is_some()).map(|d| d.id).collect()).unwrap_or_default();
+    let of_part = |b: &Building| match district {
+        Some(d) => b.district == Some(d),
+        None => b.district.is_none_or(|d| !own.contains(&d)),
+    };
+    s.buildings.retain(|b| b.village != Some(vid) || !rebuilt(b) || !of_part(b));
     for p in pieces {
         let id = s.take_id();
         let mut b = Building::new(id, p.min, BuildingSource::Structure { asset: p.template.clone() });
@@ -714,10 +778,18 @@ pub fn settle_built(s: &mut Settlements, vid: Id, pieces: Vec<Piece>, streets: V
         {
             (b.village, b.district) = (Some(vid), None);
         }
+        if let Some(d) = district
+            && let Some(b) = s.building_mut(id)
+        {
+            b.district = Some(d);
+        }
     }
     if let Some(v) = s.village_mut(vid) {
         v.built = true;
-        v.streets = streets;
+        match district.and_then(|d| v.districts.iter_mut().find(|x| x.id == d)) {
+            Some(d) => d.streets = streets,
+            None => v.streets = streets,
+        }
     }
 }
 
@@ -878,12 +950,17 @@ pub fn delete(doc: &mut Document, tools: &mut ToolState) -> Feedback {
         // What the villages deleted had built goes with them, the land it
         // levelled given back.
         let gone: Vec<Id> = doc.dimension().settlements.villages.iter().filter(|v| s.village(v.id).is_none()).map(|v| v.id).collect();
+        let gone_d: Vec<Id> = doc.dimension().settlements.villages.iter().flat_map(|v| &v.districts).filter(|d| s.district(d.id).is_none()).map(|d| d.id).collect();
         if *doc.dimension().settlements != s {
             let dim = doc.dim;
             doc.history.begin(tr!("Delete").to_owned(), dim);
             {
                 let mut edit = doc.history.edit(&mut doc.world, 0);
-                while let Some(k) = edit.dim().structures.iter().position(|st| matches!(st.owner, Some(Item::Village(v)) if gone.contains(&v))) {
+                while let Some(k) = edit.dim().structures.iter().position(|st| match st.owner {
+                    Some(Item::Village(v)) => gone.contains(&v),
+                    Some(Item::District(d)) => gone_d.contains(&d),
+                    _ => false,
+                }) {
                     let ground = edit.dim().structures[k].ground.clone();
                     massif_core::structures::restore_ground(&mut edit, &ground);
                     edit.structures_mut().remove(k);
@@ -914,7 +991,7 @@ pub fn draw(ui: &Ui, painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2,
     let cell = |c: &[i32; 2], r: f64| egui::Rect::from_two_pos(screen(c[0] as f64 - r, c[1] as f64 - r), screen(c[0] as f64 + 1.0 + r, c[1] as f64 + 1.0 + r));
     for (r, col) in [(1.6, egui::Color32::from_rgb(132, 110, 78)), (1.0, egui::Color32::from_rgb(238, 226, 194))] {
         for v in &s.villages {
-            for c in &v.streets {
+            for c in v.streets.iter().chain(v.districts.iter().flat_map(|d| &d.streets)) {
                 painter.rect_filled(cell(c, r), 0.0, col);
             }
         }
@@ -1478,15 +1555,57 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                                 label = Some(tr!("Village Pack"));
                             }
                         });
+                        widgets::row(ui, tr!("Walls"), |ui| {
+                            use massif_structures::village::walls::Enclosure;
+                            let mut walls = v.walls.clone();
+                            let shown = walls.as_deref().and_then(Enclosure::parse).map_or(tr!("None"), |e| crate::i18n::tr(e.name()));
+                            widgets::combo("selected village walls").selected_text(shown).width(160.0).show_ui(ui, |ui| {
+                                ui.selectable_value(&mut walls, None, tr!("None"));
+                                for e in Enclosure::ALL {
+                                    ui.selectable_value(&mut walls, Some(e.key()), crate::i18n::tr(e.name()));
+                                }
+                            });
+                            if walls != v.walls {
+                                v.walls = walls;
+                                label = Some(tr!("Walls"));
+                            }
+                        });
                         widgets::row(ui, tr!("Locked"), |ui| {
                             if widgets::switch(ui, &mut v.locked).changed() {
                                 label = Some(tr!("Lock"));
                             }
                         });
+                    } else if let Some(d) = v.districts.iter_mut().find(|d| d.id == id) {
+                        widgets::row(ui, tr!("Pack"), |ui| {
+                            let packs = village_packs();
+                            let mut pack = d.pack.clone();
+                            let shown = pack.as_ref().map_or_else(|| tr!("The village's").to_owned(), |p| pack_label(&packs, p));
+                            widgets::combo("selected district pack").selected_text(shown).width(160.0).show_ui(ui, |ui| {
+                                ui.selectable_value(&mut pack, None, tr!("The village's"));
+                                for (pid, name) in &packs {
+                                    ui.selectable_value(&mut pack, Some(pid.clone()), name);
+                                }
+                            });
+                            if pack != d.pack {
+                                d.pack = pack;
+                                label = Some(tr!("District Pack"));
+                            }
+                        });
+                        if d.pack.is_some() {
+                            widgets::row(ui, tr!("Density"), |ui| {
+                                let mut density = (d.density.unwrap_or(0.7) * 100.0).round() as i32;
+                                if ui.add(Field::new(&mut density, 20..=100).suffix(" %")).changed() {
+                                    d.density = Some(density as f32 / 100.0);
+                                    label = Some(tr!("Density"));
+                                }
+                            });
+                        }
                     }
                 });
                 if is_village {
                     hint(ui, tr!("A locked village keeps its whole area when a terrain is applied, the land between its houses too."));
+                } else {
+                    hint(ui, tr!("A district with a pack of its own is built with it, apart from the rest of its village."));
                 }
                 ui.horizontal(|ui| {
                     if button(ui, theme::with_icon(Icon::House, tr!("Build the village"))).clicked() {

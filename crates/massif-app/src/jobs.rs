@@ -189,6 +189,11 @@ pub enum Outcome {
         recipe: massif_structures::placed::Recipe,
         /// The village of the Village tool that owns it, if any.
         village: Option<u32>,
+        /// Its districts of a pack of their own: each district, what was
+        /// built in it, its recipe and what it replaces.
+        parts: Vec<(u32, massif_structures::vanilla::Built, massif_structures::placed::Recipe, Option<u32>)>,
+        /// Structures to take away.
+        remove: Vec<u32>,
     },
     Failed(String),
     Cancelled,
@@ -966,19 +971,32 @@ impl Job {
     /// themes).
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
-    pub fn village(ctx: &egui::Context, snapshot: World, dim: usize, lib: Option<Arc<massif_structures::Library>>, theme: massif_structures::village::Theme, job: crate::structure_tool::VillageJob, old_ground: Vec<(i32, i32, f32)>, id: u32) -> Job {
+    pub fn village(ctx: &egui::Context, snapshot: World, dim: usize, lib: Option<Arc<massif_structures::Library>>, themes: Vec<massif_structures::village::Theme>, job: crate::structure_tool::VillageJob, old_ground: Vec<(i32, i32, f32)>, id: u32) -> Job {
         Job::spawn(JobKind::Structure, tr!("Building the village").to_owned(), None, ctx, move || {
-            let massif_structures::placed::Recipe::Village { params, seed, .. } = job.recipe.clone() else { return Outcome::Failed("not a village".into()) };
-            let Some(rect) = job.recipe.area() else { return Outcome::Failed("not a village".into()) };
-            let mask = job.mask.clone();
-            let inside = move |x: i32, z: i32| mask.as_ref().is_none_or(|m| m.get(x, z) >= 128);
             let map = massif_structures::ground::MapGround::new(&snapshot, dim);
             let ground = massif_structures::vanilla::Adapted { inner: &map, heights: old_ground.iter().map(|&(x, z, h)| ((x, z), h.round() as i32)).collect() };
-            let req = massif_structures::village::Request { theme: &theme, rect, inside: &inside, seed, params, id };
-            match massif_structures::village::build(lib.as_deref(), &ground, &req) {
-                Ok(built) => Outcome::Village { built: Box::new(built), dim, replace: job.replace, recipe: job.recipe, village: job.village },
-                Err(e) => Outcome::Failed(tr!("The village could not be built: {e}", e)),
+            // The village, then each district of a pack of its own, on the
+            // same land (their masks apart).
+            let one = |theme: &massif_structures::village::Theme, recipe: &massif_structures::placed::Recipe, mask: &Option<Arc<massif_core::selection::Selection>>, id: u32| {
+                let massif_structures::placed::Recipe::Village { params, seed, .. } = recipe.clone() else { return Err("not a village".to_owned()) };
+                let Some(rect) = recipe.area() else { return Err("not a village".to_owned()) };
+                let mask = mask.clone();
+                let inside = move |x: i32, z: i32| mask.as_ref().is_none_or(|m| m.get(x, z) >= 128);
+                let req = massif_structures::village::Request { theme, rect, inside: &inside, seed, params, id };
+                massif_structures::village::build(lib.as_deref(), &ground, &req)
+            };
+            let built = match one(&themes[0], &job.recipe, &job.mask, id) {
+                Ok(b) => b,
+                Err(e) => return Outcome::Failed(tr!("The village could not be built: {e}", e)),
+            };
+            let mut parts = Vec::new();
+            for (k, p) in job.parts.iter().enumerate() {
+                match one(&themes[k + 1], &p.recipe, &p.mask, id + 1 + k as u32) {
+                    Ok(b) => parts.push((p.district, b, p.recipe.clone(), p.replace)),
+                    Err(e) => return Outcome::Failed(tr!("The village could not be built: {e}", e)),
+                }
             }
+            Outcome::Village { built: Box::new(built), dim, replace: job.replace, recipe: job.recipe, village: job.village, parts, remove: job.remove }
         })
     }
 

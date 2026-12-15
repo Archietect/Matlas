@@ -467,7 +467,7 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
         let app = h.state_mut();
         let mut s = (*app.doc.dimension().settlements).clone();
         let id = s.take_id();
-        s.villages.push(massif_core::settlements::Village { id, name: "Ell".into(), outline: l.clone(), districts: Vec::new(), pack: Some(format!("folder:{}", dir.display())), seed: 5, locked: false, built: false, streets: Vec::new() });
+        s.villages.push(massif_core::settlements::Village { id, name: "Ell".into(), outline: l.clone(), districts: Vec::new(), pack: Some(format!("folder:{}", dir.display())), seed: 5, locked: false, built: false, streets: Vec::new(), walls: None });
         crate::settlements_ui::commit(&mut app.doc, "L", s);
         crate::settlements_ui::build_village(&app.doc, &mut app.tools, id);
         id
@@ -532,4 +532,146 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     save(&mut h, "village-built-3d");
+}
+
+/// A district of a pack of its own is built with its village, in the same
+/// step, as a structure of its own, and taken away when it no longer has
+/// one; walls run round what the village built; a building moved by hand
+/// stays where it is when its village is built again, and nothing is
+/// built on it. With the game installed, a Plains village with a Desert
+/// district in a wooden fence is rendered (MASSIF_SNAPSHOT_DIR).
+#[test]
+fn a_village_builds_its_districts_and_walls_and_keeps_what_was_moved() {
+    let dir = std::env::temp_dir().join(format!("massif-village-districts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    massif_structures::village::testpack::write_pack(&dir).unwrap();
+    let pack = format!("folder:{}", dir.display());
+    let mut h = app(Tool::VillagePlan);
+    h.state_mut().tools.settle.village_pack = pack.clone();
+    drag(&mut h, (120.0, 120.0), (280.0, 280.0));
+    let vid = settlements(&h).villages[0].id;
+    let west = vec![[120, 120], [200, 120], [200, 280], [120, 280]];
+    let east = vec![[200, 120], [280, 120], [280, 280], [200, 280]];
+    let district = |h: &mut Harness<'_, MassifApp>, pack: Option<String>, walls: Option<&str>| {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        let v = s.village_mut(vid).unwrap();
+        v.walls = walls.map(str::to_owned);
+        if let Some(d) = v.districts.first_mut() {
+            d.pack = pack;
+        } else {
+            let mut d = massif_core::settlements::District::new(9000, "East".into(), east.clone());
+            (d.pack, d.density) = (pack, Some(0.9));
+            v.districts.push(d);
+        }
+        crate::settlements_ui::commit(&mut app.doc, "district", s);
+    };
+    district(&mut h, Some(pack.clone()), Some("wooden-fence"));
+    let did = settlements(&h).villages[0].districts[0].id;
+    let owned = |h: &Harness<'_, MassifApp>, item: Item| -> Vec<massif_core::structures::Structure> { h.state().doc.dimension().structures.iter().filter(|st| st.owner == Some(item)).map(|st| (**st).clone()).collect() };
+    let steps = h.state().doc.history.undo_count();
+    {
+        let app = h.state_mut();
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
+    }
+    settle_jobs(&mut h, 120);
+    assert_eq!(h.state().doc.history.undo_count(), steps + 1, "one step: {:?}", h.state().tools.village.rt.notes());
+    let main = owned(&h, Item::Village(vid));
+    let part = owned(&h, Item::District(did));
+    assert_eq!((main.len(), part.len()), (1, 1), "the village and its district, apart");
+    let (in_west, in_east) = (share_inside(&main[0], &west), share_inside(&part[0], &east));
+    eprintln!("village {in_west:.4} in the west, district {in_east:.4} in the east");
+    assert!(in_west > 0.97 && in_east > 0.995, "each in its own part");
+    let fences = |st: &massif_core::structures::Structure| -> usize { st.sections.iter().map(|sec| sec.blocks.iter().filter(|b| st.palette[b.1 as usize].starts_with("minecraft:oak_fence")).count()).sum() };
+    let walled = fences(&main[0]);
+    let s = settlements(&h);
+    assert!(s.buildings.iter().any(|b| b.district == Some(did) && b.model.is_some()), "the district's buildings are its own");
+    assert!(!s.villages[0].districts[0].streets.is_empty() || part[0].pieces.is_empty(), "its streets kept for the map");
+    // A building moved by hand is kept where it is, built again.
+    let one = s.buildings.iter().find(|b| b.village == Some(vid) && b.model.is_some() && b.district != Some(did)).cloned().unwrap();
+    {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        s.translate(&[Item::Building(one.id)], 2, 0);
+        crate::settlements_ui::commit(&mut app.doc, "move", s);
+    }
+    let moved = settlements(&h).building(one.id).cloned().unwrap();
+    assert!(moved.moved, "marked moved");
+    {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        s.village_mut(vid).unwrap().seed = 41;
+        crate::settlements_ui::commit(&mut app.doc, "seed", s);
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
+    }
+    settle_jobs(&mut h, 120);
+    let s = settlements(&h);
+    let kept = s.building(one.id).expect("kept");
+    assert_eq!(kept.origin, moved.origin, "where it was moved");
+    let f = kept.footprint();
+    assert!(s.buildings.iter().filter(|b| b.id != one.id && b.village == Some(vid)).all(|b| !b.footprint().overlaps(&f)), "nothing built on it");
+    // The district without a pack of its own: what it built goes.
+    district(&mut h, None, None);
+    {
+        let app = h.state_mut();
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
+    }
+    settle_jobs(&mut h, 120);
+    assert!(owned(&h, Item::District(did)).is_empty(), "the district's own part taken away");
+    let bare = fences(&owned(&h, Item::Village(vid))[0]);
+    eprintln!("fence blocks: {walled} with walls, {bare} without");
+    assert!(walled > bare + 60, "a wooden fence ran round the village, none now");
+    let _ = std::fs::remove_dir_all(&dir);
+    // The game's Plains village with a Desert district, in a wooden fence.
+    if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_none() || massif_assets::find_jars().is_empty() {
+        return;
+    }
+    let mut h = app(Tool::VillagePlan);
+    h.state_mut().tools.settle.village_pack = "Plains".into();
+    drag(&mut h, (120.0, 120.0), (280.0, 280.0));
+    let vid = settlements(&h).villages[0].id;
+    {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        let id = s.take_id();
+        let v = s.village_mut(vid).unwrap();
+        v.walls = Some("wooden-fence".into());
+        let mut d = massif_core::settlements::District::new(id, "Desert quarter".into(), vec![[205, 125], [278, 125], [278, 210], [205, 210]]);
+        d.pack = Some("Desert".into());
+        v.districts.push(d);
+        crate::settlements_ui::commit(&mut app.doc, "district", s);
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
+    }
+    settle_jobs(&mut h, 300);
+    let s = settlements(&h);
+    let did = s.villages[0].districts[0].id;
+    eprintln!("Plains with a Desert quarter: {} buildings, {} in the quarter; {:?}", s.buildings.iter().filter(|b| b.model.is_some()).count(), s.buildings.iter().filter(|b| b.district == Some(did)).count(), h.state().tools.village.rt.notes());
+    assert_eq!(owned(&h, Item::District(did)).len(), 1, "the quarter built");
+    zoom(&mut h, 4.0, [200.0, 200.0]);
+    h.state_mut().tools.settle.selected = vec![Item::District(did)];
+    h.run_steps(4);
+    save(&mut h, "village-district-panel");
+    h.state_mut().tools.settle.selected.clear();
+    h.run_steps(4);
+    save(&mut h, "village-district-map");
+    {
+        let app = h.state_mut();
+        let id = *app.maps.keys().next().expect("a map area");
+        app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+    }
+    h.run_steps(5);
+    {
+        let app = h.state_mut();
+        let doc = &app.doc;
+        for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+            v.go_to(doc, 210.0, 190.0, false);
+            v.camera.distance = 110.0;
+            v.camera.pitch = 0.55;
+        }
+    }
+    for _ in 0..200 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    save(&mut h, "village-district-3d");
 }

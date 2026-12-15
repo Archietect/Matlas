@@ -4366,5 +4366,9 @@
   "{name} is locked": "{name} está bloqueado",
   "{w} × {d} blocks, from its village's pack": "{w} × {d} blocos, do pack da sua aldeia",
   "Draw a village on the map, then its districts, and build it from its pack. Its districts and buildings are listed in Tool Settings, each to select and move.": "Desenhe uma aldeia no mapa, depois os seus bairros, e construa-a segundo o seu pack. Os seus bairros e edifícios estão listados em Tool Settings, cada um para selecionar e mover.",
-  "A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.": "Uma prévia da 1.6: as aldeias são construídas segundo o seu pack; os blocos dos edifícios colocados um a um são provisórios até chegarem os Architecture Packs."
+  "A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.": "Uma prévia da 1.6: as aldeias são construídas segundo o seu pack; os blocos dos edifícios colocados um a um são provisórios até chegarem os Architecture Packs.",
+  "The village's": "O da aldeia",
+  "District Pack": "Pacote do bairro",
+  "A district with a pack of its own is built with it, apart from the rest of its village.": "Um bairro com o seu próprio pacote é construído com ele, à parte do resto da aldeia.",
+  "{name} is too small to be built with a pack of its own: 24 × 24 blocks at least": "{name} é pequeno demais para ser construído com o seu próprio pacote: 24 × 24 blocos no mínimo"
 }

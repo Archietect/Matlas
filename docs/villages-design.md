@@ -613,6 +613,13 @@ lands on its own, so that main has something solid every day.
    160 × 160), to compare with a village in the game.
 3. **17 Dec — Districts with a style of their own.** A district's Pack
    and density; walls and gates from the pack round what was built.
+   *Landed (15 Dec):* `District::pack`, `density`, `streets` and
+   `Village::walls` (an enclosure); a village is built in parts in one
+   job and one step (`settlements_ui::part`, `VillagePart`), each district
+   of a pack of its own a structure it owns; `Building::moved` keeps a
+   building moved by hand when built again, and nothing is built on the
+   buildings kept. *Left:* main roads joining the parts, walls hugging a
+   game village's buildings (they follow its square's reach).
 4. **18 Dec — Architecture Packs, first version.** The Luau generator
    API and `architecture.json` with one reference pack (roofs, windows,
    floors and materials by Wealth) in place of the placeholder blocks of

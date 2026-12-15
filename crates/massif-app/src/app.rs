@@ -4940,7 +4940,7 @@ impl MassifApp {
                         self.say(ctx, msg, false, None);
                     }
                 }
-                Outcome::Village { built, dim, replace, recipe, village } => {
+                Outcome::Village { built, dim, replace, recipe, village, parts, remove } => {
                     // The village of the Village tool it was built for (or that
                     // owned the one it replaces), deleted meanwhile: nothing to do.
                     let owner = village.or_else(|| replace.and_then(|r| self.doc.world.dims[dim].structures.iter().find(|s| s.id == r)).and_then(|s| match s.owner {
@@ -4959,6 +4959,7 @@ impl MassifApp {
                         built.structure.recipe = Some(recipe.to_json());
                         let id = built.structure.id;
                         built.structure.owner = owner.map(massif_core::settlements::Item::Village);
+                        let catalogue = self.blocks.catalogue.clone();
                         if let Some(v) = owner {
                             built.structure.name = self.doc.world.dims[dim].settlements.village(v).map(|v| v.name.clone()).unwrap_or_else(|| built.structure.name.clone());
                         }
@@ -4969,10 +4970,33 @@ impl MassifApp {
                         self.doc.history.begin(if replace.is_some() { tr!("Build the village again") } else { tr!("Build a village") }, dim);
                         {
                             let mut edit = self.doc.history.edit(&mut self.doc.world, 0);
+                            for r in &remove {
+                                if let Some(k) = edit.dim().structures.iter().position(|s| s.id == *r) {
+                                    let ground = edit.dim().structures[k].ground.clone();
+                                    massif_core::structures::restore_ground(&mut edit, &ground);
+                                    edit.structures_mut().remove(k);
+                                }
+                            }
                             crate::structure_tool::apply_placed(&mut edit, &mut built, replace);
                             if let Some(v) = owner {
                                 let mut s = (*edit.dim().settlements).clone();
-                                crate::settlements_ui::settle_built(&mut s, v, pieces, streets);
+                                crate::settlements_ui::settle_built(&mut s, v, None, pieces, streets);
+                                // Its districts of a pack of their own, each
+                                // a structure the district owns.
+                                for (d, mut part, recipe, replace) in parts {
+                                    if s.district(d).is_none() {
+                                        continue;
+                                    }
+                                    crate::structure_tool::colors_of(&mut part.structure, catalogue.as_deref());
+                                    part.structure.id = massif_core::structures::next_id(&edit.dim().structures);
+                                    part.structure.recipe = Some(recipe.to_json());
+                                    part.structure.owner = Some(massif_core::settlements::Item::District(d));
+                                    part.structure.name = s.district(d).map(|(_, d)| d.name.clone()).unwrap_or_default();
+                                    let pieces = crate::settlements_ui::take_buildings(&mut part);
+                                    let streets = crate::settlements_ui::streets_of(&part.structure);
+                                    crate::structure_tool::apply_placed(&mut edit, &mut part, replace);
+                                    crate::settlements_ui::settle_built(&mut s, v, Some(d), pieces, streets);
+                                }
                                 edit.set_settlements(s);
                             }
                         }
@@ -6928,15 +6952,24 @@ impl MassifApp {
             let lib = self.tools.structure.rt.library();
             let lib_failed = self.tools.structure.rt.error();
             if let Some(job) = self.tools.village.rt.peek_pending() {
-                let massif_structures::placed::Recipe::Village { pack, theme, .. } = &job.recipe else { unreachable!("villages only") };
-                let found = self.tools.village.theme_named(pack, theme);
+                // The village's theme, then each of its districts' of a pack of
+                // their own: all found, or none.
+                let named = |r: &massif_structures::placed::Recipe| match r {
+                    massif_structures::placed::Recipe::Village { pack, theme, .. } => self.tools.village.theme_named(pack, theme),
+                    _ => None,
+                };
+                let parts: Option<Vec<massif_structures::village::Theme>> = job.parts.iter().map(|p| named(&p.recipe)).collect();
+                let found = named(&job.recipe).zip(parts).map(|(t, mut rest)| {
+                    rest.insert(0, t);
+                    rest
+                });
                 match found {
                     None => {
                         let why = tr!("The village's theme is no longer offered: add its pack again").to_owned();
                         self.tools.village.rt.drop_pending(Some(why.clone()));
                         self.say(ctx, why, true, None);
                     }
-                    Some(t) if t.vanilla.is_some() && lib.is_none() => {
+                    Some(t) if t.iter().any(|t| t.vanilla.is_some()) && lib.is_none() => {
                         if let Some(e) = lib_failed {
                             self.tools.village.rt.drop_pending(Some(e.clone()));
                             self.say(ctx, e, true, None);
@@ -6946,7 +6979,8 @@ impl MassifApp {
                         if let Some(job) = self.tools.village.rt.take_pending() {
                             let snapshot = self.doc.world.snapshot();
                             let id = massif_core::structures::next_id(&self.doc.dimension().structures);
-                            let old = job.replace.and_then(|r| self.doc.dimension().structures.iter().find(|s| s.id == r)).map(|s| s.ground.clone()).unwrap_or_default();
+                            let replaced: Vec<u32> = job.replace.into_iter().chain(job.parts.iter().filter_map(|p| p.replace)).collect();
+                            let old: Vec<(i32, i32, f32)> = self.doc.dimension().structures.iter().filter(|s| replaced.contains(&s.id)).flat_map(|s| s.ground.iter().copied()).collect();
                             self.jobs.push(Job::village(ctx, snapshot, self.doc.dim, lib, t, job, old, id).on(self.doc.generation));
                         }
                     }
