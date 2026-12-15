@@ -3901,7 +3901,27 @@ area draws the viewport at a time; a second one says where it is.
   kept up close), and leaves and glass far off add up to how much of them
   is solid, so that woods seen from afar settle smooth instead of
   flickering in a pattern of pixels.
-- **Grass** (first in Render Output): as the game's **Blocks**, or as
+- **Style** (first in Render Output): **Natural** (the light as traced),
+  **Dramatic** or **Hand-painted**. Dramatic grades the image: a steeper
+  curve (deeper shadows, brighter lights), warm light and cool deep shade,
+  a little more colour and a light vignette. Hand-painted paints it:
+  patches of flat colour laid along the image's own flow by an anisotropic
+  Kuwahara filter (after Kyprianidis, Kang and Döllner, worked out in the
+  image made some 540 rows high, its edges then taken back to the image's
+  own), the light in a few soft bands, warm where it is lit and cool in
+  the shade, the deepest shadows lifted to a coloured dark; then brush
+  strokes cover it, one to a cell of a grid fixed to the screen, each laid
+  along the flow in the colour of the paint where it starts, with
+  bristles and ragged ends, and kept off what is of another colour, so
+  that the shapes stay sharp; dark outlines are painted here and there, on
+  a canvas's grain. The strokes are fixed to the screen and made from the
+  image alone: a still view never flickers, and an animation's frames keep
+  their strokes where nothing moves. It takes some 25 ms at 1920 × 1080.
+  The view is painted again as its samples come (at most four times a
+  second while they add up); the stills and the animations saved are in
+  the style too, the patches and the strokes as large against the image's
+  height as in the view. An OpenEXR keeps the light as traced.
+- **Grass** (after Style in Render Output): as the game's **Blocks**, or as
   **Blades** of grass: over every grass block (not snowy), in the place of
   the short grass and the ferns, a meadow of thin blades made up as the
   image is drawn. The field is combed, as by the wind, the way a broad
@@ -3954,7 +3974,7 @@ area draws the viewport at a time; a second one says where it is.
   the values there, and the video draws them. Their keys show on the
   Timeline as small diamonds under the camera's.
 - The Render panels are in Blender's sections, each folded away by a
-  click on its title: **Sampling** (the **Viewport samples** the view
+  click on its title: **Style**, **Sampling** (the **Viewport samples** the view
   stops at, **Denoise**, **Clamp indirect**), **Light Paths** (bounces,
   glow), **Color Management**, **Grass**, **Output: image** and **Output:
   animation**.

@@ -1,0 +1,3 @@
+**Render styles: Natural, Dramatic and Hand-painted**
+
+Render Output has a new Style setting. Natural is the image as traced, as before. Dramatic gives it deeper shadows, warmer light and a light vignette. Hand-painted turns it into a painting: flat patches of colour that follow the shapes, light in a few soft bands, warm in the sun and cool in the shade, brush strokes laid along the shapes with their bristles, outlines here and there and a canvas's grain. The strokes stay put on a still view and from one frame of an animation to the next. The view shows the style as it renders, and the images and animations you save come out in it too. OpenEXR images keep the light as traced.

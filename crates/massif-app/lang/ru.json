@@ -4306,5 +4306,9 @@
   " · on the water": " · на воде",
   "Ground & water": "Земля и вода",
   " · on land and in shallow water": " · на суше и на мелководье",
-  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "На земле на воздухе; на земле и на мелководье, поднимаясь над водой (тростник); в воде (морская трава, кораллы); или на поверхности стоячей воды (кувшинки, ряска)"
+  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "На земле на воздухе; на земле и на мелководье, поднимаясь над водой (тростник); в воде (морская трава, кораллы); или на поверхности стоячей воды (кувшинки, ряска)",
+  "Natural": "Естественный",
+  "Dramatic": "Драматичный",
+  "Hand-painted": "Рисованный",
+  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Естественный: свет как он рассчитан. Драматичный: более глубокие тени, тёплый свет, виньетка. Рисованный: плоские пятна краски, мягкие полосы света, мазки кисти и контуры. Изображения и анимации сохраняются в этом стиле, кроме изображений EXR."
 }

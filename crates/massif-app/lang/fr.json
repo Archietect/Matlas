@@ -4476,5 +4476,9 @@
   "Some of the leaves of a yellower or a darker kind, in patches: the game's birch or dark oak leaves, the mod's autumn or dark ones": "Une partie des feuilles d'une sorte plus jaune ou plus sombre, par taches : feuilles de bouleau ou de chêne noir du jeu, feuilles d'automne ou sombres du mod",
   "Layers of snow on the tops of the leaves and limbs": "Des couches de neige sur le dessus des feuilles et des branches",
   "Other seeds: click one to take it": "Autres graines : cliquez pour en prendre une",
-  "Seed {seed}": "Graine {seed}"
+  "Seed {seed}": "Graine {seed}",
+  "Natural": "Naturel",
+  "Dramatic": "Dramatique",
+  "Hand-painted": "Peint à la main",
+  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Naturel : la lumière telle que tracée. Dramatique : des ombres plus profondes, une lumière plus chaude, un vignettage. Peint à la main : des aplats de peinture, des bandes de lumière douces, des coups de pinceau et des contours. Les images fixes et les animations sont enregistrées dans ce style, sauf les images EXR."
 }

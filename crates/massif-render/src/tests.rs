@@ -1025,6 +1025,82 @@ fn the_views_of_color_management() {
     }
 }
 
+/// The render styles on the sample village, path-traced at 1920 × 1080 and
+/// denoised once (MASSIF_STYLE_SOURCE names a PNG to start from, of any
+/// size, the village kept there when it is missing): Natural as traced,
+/// Dramatic graded, Hand-painted painted (MASSIF_SNAPSHOT_DIR:
+/// style-<name>.png; MASSIF_STYLE_WGSL, another style.wgsl to try). Each
+/// style is the same image from one run to the next: nothing in it
+/// flickers.
+#[test]
+fn the_render_styles() {
+    let Some((device, queue)) = device() else { return };
+    let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+    let cached = std::env::var_os("MASSIF_STYLE_SOURCE").map(PathBuf::from);
+    let (w, h, rgba) = match cached.as_ref().and_then(|p| image::open(p).ok()) {
+        Some(img) => {
+            let img = img.to_rgba8();
+            (img.width(), img.height(), img.into_raw())
+        }
+        None => {
+            let cat = massif_assets::load_newest().and_then(Result::ok).map(Arc::new);
+            let world = diorama::sample::village();
+            let sea = world.meta.sea_level as f64;
+            let target = map_source::target_for(cat.as_ref().map(|c| c.version.as_str()));
+            let extent = Extent::of_map(&world, 0, &target).unwrap();
+            let (vx, vz) = diorama::sample::VILLAGE;
+            let materials = Arc::new(Materials::new(cat.clone(), device.limits().max_texture_array_layers as usize));
+            let tiles = map_source::tiles_by_distance(&world, 0, vx as f64, vz as f64);
+            let mut builder = MapBuilder::start(world, 0, target, materials.clone(), tiles);
+            let built = builder.wait_all();
+            let mut r = Renderer::new(&device, &queue, extent);
+            r.sea_level = sea;
+            r.sync_materials(&materials);
+            for b in built {
+                assert!(r.put(b.chunks));
+            }
+            let mut light = Light { haze: 1.2, ..Light::default() };
+            light.set_time(16.5, 172.0, 45.0, 0.0);
+            r.resize(1920, 1080);
+            let ground = r.surface(vx as f64, vz as f64).unwrap_or(sea);
+            let camera = Camera::orbit([vx as f64 + 10.0, ground, vz as f64], 2.2, -0.45, 70.0, 50f32.to_radians());
+            while r.samples < 256 {
+                let cmd = r.render(&camera, &light, false).unwrap();
+                queue.submit([cmd]);
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            }
+            let mut s = r.read_samples().unwrap();
+            if oidn::available() {
+                oidn::denoise(&mut s.color, Some(&s.albedo), Some(&s.normal), s.width as usize, s.height as usize).unwrap();
+            }
+            let rgba = s.tone.map(&s.color);
+            if let Some(p) = &cached {
+                image::save_buffer(p, &rgba, s.width, s.height, image::ColorType::Rgba8).unwrap();
+            }
+            (s.width, s.height, rgba)
+        }
+    };
+    // MASSIF_STYLE_WGSL: another version of the passes, read as it is.
+    let stylizer = match std::env::var_os("MASSIF_STYLE_WGSL") {
+        Some(p) => crate::style::Stylizer::with_source(&device, &queue, &std::fs::read_to_string(p).unwrap()),
+        None => crate::style::Stylizer::new(&device, &queue),
+    };
+    for (k, name) in crate::style::STYLES.iter().enumerate() {
+        let t0 = std::time::Instant::now();
+        let out = stylizer.apply(&rgba, w, h, k as u32);
+        let took = t0.elapsed();
+        assert_eq!(out.len(), rgba.len());
+        assert_eq!(stylizer.apply(&rgba, w, h, k as u32), out, "{name}: the same image every time");
+        if k as u32 != crate::style::NATURAL {
+            assert_ne!(out, rgba, "{name} changes the image");
+        }
+        eprintln!("style {name}: {w} × {h} in {:.1} ms", took.as_secs_f64() * 1000.0);
+        if let Some(dir) = &dir {
+            image::save_buffer(dir.join(format!("style-{}.png", name.to_lowercase())), &out, w, h, image::ColorType::Rgba8).unwrap();
+        }
+    }
+}
+
 /// A render saved as an EXR keeps the light as traced: looking toward the
 /// sun, the sky around it is far brighter than white, which a PNG clips.
 #[test]

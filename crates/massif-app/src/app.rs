@@ -12881,6 +12881,60 @@ mod tests {
         assert!(shots.iter().skip(1).all(|g| *g < reference * 1.6 + 1.0), "from a second on, the view about as clean as settled: {shots:?} against {reference:.2}");
     }
 
+    /// The Render side in each style: the view shows the renderer's image
+    /// made again in it, and a still is saved in it (MASSIF_SNAPSHOT_DIR
+    /// keeps the window in each style and the stills).
+    #[test]
+    fn the_render_side_shows_and_saves_its_styles() {
+        use crate::layout::Side;
+        use egui_kittest::kittest::Queryable;
+        use massif_render::style::{NATURAL, PAINTED, STYLES};
+        let mut h = harness_sized(ThemeChoice::Light, 1.0, 4);
+        h.run_steps(4);
+        h.get_by_label_contains(&theme::with_icon(Icon::Aperture, "Render")).click();
+        h.run_steps(2);
+        assert_eq!(h.state().layout.side(), Side::Render);
+        let started = std::time::Instant::now();
+        while h.state().render_side.building() && started.elapsed().as_secs() < 120 {
+            h.step();
+        }
+        settle_render(&mut h);
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        let image = h.state().render_side.image().unwrap();
+        for (k, name) in STYLES.iter().enumerate() {
+            h.state_mut().render_side.set_style(k as u32);
+            h.run_steps(3);
+            if k as u32 != NATURAL {
+                let styled = h.state().render_side.styled_image().unwrap();
+                assert_eq!((styled.0, styled.1), (image.0, image.1), "{name}: the view's size");
+                let changed = styled.2.chunks(4).zip(image.2.chunks(4)).filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 8)).count();
+                eprintln!("render style {name}: {:.0} % of the view's pixels changed", changed as f64 * 100.0 / (image.0 * image.1) as f64);
+                assert!(changed * 5 > (image.0 * image.1) as usize, "{name} shows the image in its style");
+            }
+            if let Some(dir) = &dir {
+                h.render().unwrap().save(dir.join(format!("render-style-{}.png", name.to_lowercase()))).unwrap();
+            }
+        }
+        // A still in the style shown, and one as traced.
+        let out = dir.clone().unwrap_or_else(std::env::temp_dir);
+        let mut stills = Vec::new();
+        for style in [PAINTED, NATURAL] {
+            h.state_mut().render_side.set_style(style);
+            let path = out.join(format!("render-style-still-{style}.png"));
+            let _ = std::fs::remove_file(&path);
+            h.state_mut().render_side.save_still(path.clone(), [480, 270], 16);
+            let started = std::time::Instant::now();
+            while h.state().render_side.saving() && started.elapsed().as_secs() < 120 {
+                h.step();
+            }
+            assert!(matches!(h.state().render_side.saved(), Some(Ok(_))), "{:?}", h.state().render_side.saved());
+            stills.push(image::open(&path).unwrap().to_rgba8());
+        }
+        assert_eq!(stills[0].dimensions(), (480, 270));
+        let changed = stills[0].pixels().zip(stills[1].pixels()).filter(|(a, b)| a.0.iter().zip(b.0.iter()).any(|(x, y)| x.abs_diff(*y) > 8)).count();
+        assert!(changed * 5 > 480 * 270, "the still saved in the style: {changed} pixels changed");
+    }
+
     /// Edited on the World side while the Render side waits, the map comes
     /// back drawn as it is now: the image after the edit is the one a scene
     /// built afresh from the edited map draws (MASSIF_SNAPSHOT_DIR: before,

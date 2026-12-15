@@ -4352,5 +4352,9 @@
   " · on the water": " · sobre a água",
   "Ground & water": "Solo e água",
   " · on land and in shallow water": " · em terra e em água rasa",
-  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "No chão ao ar livre; no chão e em água rasa, saindo dela (juncos); na água (ervas marinhas, coral); ou flutuando sobre água parada (vitórias-régias, lentilhas-d'água)"
+  "On the ground in the air; on the ground and in shallow water, rising out of it (reeds); in the water (seagrass, coral); or floating on still water (lily pads, duckweed)": "No chão ao ar livre; no chão e em água rasa, saindo dela (juncos); na água (ervas marinhas, coral); ou flutuando sobre água parada (vitórias-régias, lentilhas-d'água)",
+  "Natural": "Natural",
+  "Dramatic": "Dramático",
+  "Hand-painted": "Pintado à mão",
+  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Natural: a luz tal como é calculada. Dramático: sombras mais profundas, luz mais quente, uma vinheta. Pintado à mão: manchas planas de tinta, faixas suaves de luz, pinceladas e contornos. As imagens fixas e as animações também são salvas assim, exceto as imagens EXR."
 }

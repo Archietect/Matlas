@@ -227,6 +227,33 @@ fn f16_to_f32(h: u16) -> f32 {
     }
 }
 
+/// The pixels of `texture`, RGBA8, read back: waits for the graphics
+/// card.
+pub fn read_texture(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Option<(u32, u32, Vec<u8>)> {
+    let (w, h) = (texture.width(), texture.height());
+    let row = (w * 4).div_ceil(256) * 256;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor { label: Some("massif render readback"), size: row as u64 * h as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("massif render readback") });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(h) } },
+        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+    );
+    queue.submit([encoder.finish()]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    buffer.map_async(wgpu::MapMode::Read, .., move |r| {
+        let _ = tx.send(r);
+    });
+    device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+    rx.recv().ok()?.ok()?;
+    let data = buffer.get_mapped_range(..).ok()?;
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h as usize {
+        out.extend_from_slice(&data[y * row as usize..y * row as usize + w as usize * 4]);
+    }
+    Some((w, h, out))
+}
+
 /// The denoiser's passes at most: prepare, five of the filter, write the
 /// image.
 const DENOISE_PASSES: u32 = 7;
@@ -326,6 +353,15 @@ pub struct Renderer {
     /// The image shown denoised: drawn by [`Self::denoise`] (see
     /// [`Self::denoise_due`]), not by each sample.
     pub denoise: bool,
+    /// Counts the times the image shown was drawn into (by a sample, the
+    /// denoiser or [`Self::show_linear`]): what is made from it, its style,
+    /// is made again when this changes.
+    pub drawn: u64,
+    /// Not 0: the samples are a running mean of the last `cap` (while the
+    /// map is being built: the chunks put on the card come in without the
+    /// image starting over, what was drawn before fading out); 0: the mean
+    /// of all of them.
+    pub cap: u32,
     frame: u32,
     max_binding: u64,
 }
@@ -353,15 +389,6 @@ impl Renderer {
             visibility: wgpu::ShaderStages::COMPUTE,
             ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only }, has_dynamic_offset: false, min_binding_size: None },
             count: None,
-    /// Counts the times the image shown was drawn into (by a sample, the
-    /// denoiser or [`Self::show_linear`]): what is made from it, its style,
-    /// is made again when this changes.
-    pub drawn: u64,
-    /// Not 0: the samples are a running mean of the last `cap` (while the
-    /// map is being built: the chunks put on the card come in without the
-    /// image starting over, what was drawn before fading out); 0: the mean
-    /// of all of them.
-    pub cap: u32,
         };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("massif render"),
@@ -491,6 +518,8 @@ impl Renderer {
             coarse: false,
             in_flight: Default::default(),
             hold: false,
+            drawn: 0,
+            cap: 0,
             round: 0,
             frame: 0,
             max_binding,
@@ -518,8 +547,6 @@ impl Renderer {
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::COMPUTE,
-            drawn: 0,
-            cap: 0,
                     ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: NonZeroU64::new(size_of::<Params>() as u64) },
                     count: None,
                 },
@@ -941,6 +968,17 @@ impl Renderer {
         self.start_over();
     }
 
+    /// The graphics card the renderer draws on, and its queue.
+    pub fn gpu(&self) -> (&wgpu::Device, &wgpu::Queue) {
+        (&self.device, &self.queue)
+    }
+
+    /// The style passes (see [`crate::style`]) on the renderer's graphics
+    /// card.
+    pub fn stylizer(&self) -> crate::style::Stylizer {
+        crate::style::Stylizer::new(&self.device, &self.queue)
+    }
+
     /// The image's size in pixels, once there is one.
     pub fn size(&self) -> Option<[u32; 2]> {
         self.image.as_ref().map(|i| i.size)
@@ -1093,10 +1131,14 @@ impl Renderer {
             info: [self.stride(), self.pyramid.levels.len() as u32, light.bounces, coarse as u32],
             flags: [(self.denoising() || self.hold) as u32, light.grass_blades, light.grass_height.clamp(0.1, 1.0).to_bits(), light.view],
             tone: light.tone().params(),
+            history: [self.cap, 0, 0, 0],
             level_off,
             level_w,
         };
         self.queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&params));
+        if params.flags[0] == 0 {
+            self.drawn += 1;
+        }
         self.tone = light.tone();
         self.coarse = coarse;
         {
@@ -1137,14 +1179,10 @@ impl Renderer {
     pub fn denoise_due(&self) -> bool {
         let n = self.counted();
         self.denoise && denoise_schedule(n.max(1)).1 > 0.0 && (n <= 16 || n.is_multiple_of(8))
-            history: [self.cap, 0, 0, 0],
     }
 
     pub fn denoise(&mut self, strength: f32) -> Option<wgpu::CommandBuffer> {
         let image = self.image.as_ref()?;
-        if params.flags[0] == 0 {
-            self.drawn += 1;
-        }
         let [w, h] = image.size;
         // While the view moves, a sample stands for 2 × 2 pixels: the
         // filter's taps start that far apart, all its passes, at full share.
@@ -1182,6 +1220,7 @@ impl Renderer {
                 pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
             }
         }
+        self.drawn += 1;
         Some(encoder.finish())
     }
 
@@ -1220,7 +1259,6 @@ impl Renderer {
             albedo.extend_from_slice(&[rg[0].clamp(0.0, 1.0), rg[1].clamp(0.0, 1.0), bd[0].clamp(0.0, 1.0)]);
             depth.push(bd[1]);
             // The normal, octahedral; none (the sky) as zero.
-        self.drawn += 1;
             let e = snorm(a[7]);
             let sky = bd[1] >= 15000.0;
             let mut nv = [e[0], e[1], 1.0 - e[0].abs() - e[1].abs()];
@@ -1252,33 +1290,12 @@ impl Renderer {
             wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
+        self.drawn += 1;
     }
 
     /// The image last drawn, RGBA in sRGB, for tests and stills.
     pub fn read_image(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let image = self.image.as_ref()?;
-        let [w, h] = image.size;
-        let row = (w * 4).div_ceil(256) * 256;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("massif render readback"), size: row as u64 * h as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("massif render readback") });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture: &image.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(h) } },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        );
-        self.queue.submit([encoder.finish()]);
-        let (tx, rx) = std::sync::mpsc::channel();
-        buffer.map_async(wgpu::MapMode::Read, .., move |r| {
-            let _ = tx.send(r);
-        });
-        self.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
-        rx.recv().ok()?.ok()?;
-        let data = buffer.get_mapped_range(..).ok()?;
-        let mut out = Vec::with_capacity((w * h * 4) as usize);
-        for y in 0..h as usize {
-            out.extend_from_slice(&data[y * row as usize..y * row as usize + w as usize * 4]);
-        }
-        Some((w, h, out))
+        read_texture(&self.device, &self.queue, &self.image.as_ref()?.texture)
     }
 
     /// The floor of the valleys, in the world's blocks: the tops of the
@@ -1290,7 +1307,6 @@ impl Renderer {
         let mut tops: Vec<u32> = self.pyramid.data[..cells.min(self.pyramid.data.len())].iter().copied().filter(|&t| t > 0).collect();
         if tops.is_empty() {
             return None;
-        self.drawn += 1;
         }
         let k = tops.len() / 5;
         let (_, top, _) = tops.select_nth_unstable(k);

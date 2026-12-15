@@ -21,6 +21,7 @@ pub mod models;
 pub mod oidn;
 pub mod scene;
 pub mod sky;
+pub mod style;
 
 pub use camera::{Camera, Light};
 pub use gpu::{Memory, Renderer};
