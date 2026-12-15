@@ -108,6 +108,9 @@ pub struct SettleState {
     /// A building to open in the Building Designer.
     #[serde(skip)]
     pub open_designer: Option<Id>,
+    /// The layout step of the selected village's pack in hand, by its id.
+    #[serde(skip)]
+    pub step: Option<String>,
     /// The draw of the next random type.
     #[serde(skip)]
     pub draw: u64,
@@ -118,7 +121,7 @@ impl Default for SettleState {
         Self {
             area: AreaMode::Rectangle,
             draws: Draws::Village,
-            village_pack: GAME_VILLAGES[0].into(),
+            village_pack: String::new(),
             places: Places::Building,
             arch_pack: PREVIEW_PACK.into(),
             style: STYLES[0].into(),
@@ -136,6 +139,7 @@ impl Default for SettleState {
             points: Vec::new(),
             clipboard: Default::default(),
             open_designer: None,
+            step: None,
             draw: 0,
         }
     }
@@ -527,7 +531,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             let id = s.take_id();
             let n = s.villages.len() + 1;
             let name = format!("{} {n}", tr!("Village"));
-            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()), seed: id as u64, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() });
+            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()).filter(|p| !p.is_empty()).or_else(|| village_packs(tools).first().map(|p| p.0.clone())), seed: id as u64, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() });
             // Buildings already there join it.
             let ids: Vec<Id> = s.buildings.iter().map(|b| b.id).collect();
             for b in ids {
@@ -535,7 +539,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             }
             commit(doc, &tr!("Add {name}", name = name.clone()), s.clone());
             tools.settle.selected = vec![Item::Village(id)];
-            Some(tr!("{name} drawn: draw its districts, or build it", name))
+            Some(tr!("{name} drawn: lay it out by its pack's steps in Tool Settings, then build it", name))
         }
         Draws::District => {
             let mid = bounds(&outline).map(|f| f.centre()).unwrap_or_default();
@@ -592,10 +596,7 @@ fn theme_of(tools: &mut ToolState, pack: &str) -> Option<(String, String)> {
     if GAME_VILLAGES.contains(&pack) {
         return Some((String::new(), pack.to_owned()));
     }
-    let dir = match pack.strip_prefix("folder:") {
-        Some(path) => std::path::PathBuf::from(path),
-        None => crate::workshop::installed(massif_core::package::Kind::VillagePack).into_iter().find(|i| i.id.to_string() == pack)?.dir,
-    };
+    let dir = pack_dir(pack)?;
     if !tools.village.packs.contains(&dir) {
         tools.village.packs.push(dir.clone());
     }
@@ -1021,6 +1022,16 @@ pub fn draw(ui: &Ui, painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2,
             painter.galley(r.min + vec2(6.0, 2.0), galley, pal.text);
         }
     }
+    // What was drawn for the steps of the villages' layouts, while the
+    // Village tool is in hand.
+    if tools.tool == Tool::VillagePlan {
+        let hot = village_of(doc, &tools.settle.selected);
+        for v in s.villages.iter().filter(|v| !v.marks.is_empty()) {
+            if let Some(layout) = v.pack.as_deref().and_then(|p| layout_in(tools, p)) {
+                crate::layout_ui::draw_marks(painter, screen, v, &layout, tools.settle.step.as_deref().filter(|_| hot == Some(v.id)));
+            }
+        }
+    }
     // Buildings and walls as the gesture would leave them.
     let moved = transformed(doc, tools);
     let shown: &Settlements = moved.as_ref().unwrap_or(s);
@@ -1139,15 +1150,44 @@ fn arch_packs() -> Vec<(String, String)> {
     out
 }
 
-/// The Village Packs: the game's own, then those installed.
-fn village_packs() -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = GAME_VILLAGES.iter().map(|n| (n.to_string(), format!("{n} ({})", tr!("game")))).collect();
-    out.extend(crate::workshop::installed(massif_core::package::Kind::VillagePack).into_iter().map(|i| (i.id.to_string(), i.name)));
+/// The custom Village Packs, `(id, name)`: those installed from the
+/// Workshop, then the folders added. The game's villages are not among
+/// them: they are structures of the Structure tool.
+pub fn village_packs(tools: &ToolState) -> Vec<(String, String)> {
+    let installed = crate::workshop::installed(massif_core::package::Kind::VillagePack);
+    let mut out: Vec<(String, String)> = installed.iter().map(|i| (i.id.to_string(), i.name.clone())).collect();
+    let themes = tools.village.rt.themes(&tools.village.packs);
+    for d in tools.village.packs.iter().filter(|d| !installed.iter().any(|i| i.dir == **d)) {
+        let name = themes.iter().find(|t| t.dir.starts_with(d) && !t.pack.is_empty()).map_or_else(|| d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), |t| t.pack.clone());
+        out.push((format!("folder:{}", d.display()), name));
+    }
     out
 }
 
 fn pack_label(list: &[(String, String)], id: &str) -> String {
+    if id.is_empty() {
+        return tr!("None").to_owned();
+    }
+    if GAME_VILLAGES.contains(&id) {
+        return format!("{id} ({})", tr!("game"));
+    }
     list.iter().find(|p| p.0 == id).map_or_else(|| id.to_owned(), |p| p.1.clone())
+}
+
+/// The folder of Village Pack `pack` (an installed package's id, or
+/// `folder:<path>`).
+fn pack_dir(pack: &str) -> Option<std::path::PathBuf> {
+    match pack.strip_prefix("folder:") {
+        Some(path) => Some(std::path::PathBuf::from(path)),
+        None => crate::workshop::installed(massif_core::package::Kind::VillagePack).into_iter().find(|i| i.id.to_string() == pack).map(|i| i.dir),
+    }
+}
+
+/// The layout steps of Village Pack `pack`, if it declares them and is
+/// read already (see [`theme_of`], which reads it).
+pub fn layout_in(tools: &ToolState, pack: &str) -> Option<massif_structures::village::layout::Layout> {
+    let dir = pack_dir(pack)?;
+    tools.village.rt.themes(&tools.village.packs).into_iter().find(|t| t.dir.starts_with(&dir)).and_then(|t| t.layout)
 }
 
 /// Tool Settings of the Village, Building and Selection tools.
@@ -1176,7 +1216,7 @@ fn village_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) -> F
             }
         });
         widgets::row(ui, tr!("Pack"), |ui| {
-            let packs = village_packs();
+            let packs = village_packs(tools);
             widgets::combo("village pack").selected_text(pack_label(&packs, &tools.settle.village_pack)).width((ui.available_width() - ui.spacing().item_spacing.x).clamp(60.0, 170.0)).truncate().show_ui(ui, |ui| {
                 for (id, name) in &packs {
                     ui.selectable_value(&mut tools.settle.village_pack, id.clone(), name);
@@ -1185,16 +1225,36 @@ fn village_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) -> F
         });
     });
     hint(ui, match (tools.settle.draws, tools.settle.area) {
-        (Draws::Village, AreaMode::Rectangle) => tr!("Drag on the map to draw a village. Click one to list its districts and buildings."),
+        (Draws::Village, AreaMode::Rectangle) => tr!("Drag on the map to draw a village's outline, then lay it out by its pack's steps below."),
         (Draws::Village, AreaMode::Lasso) => tr!("Draw the village's outline, holding the button."),
         (Draws::District, _) => tr!("Draw a district inside the village selected."),
     });
     let vid = village_of(doc, &tools.settle.selected);
     if let Some(vid) = vid {
+        // The steps of its pack's layout, if it declares them.
+        let v = doc.dimension().settlements.village(vid).cloned();
+        let layout = v.as_ref().and_then(|v| v.pack.clone()).and_then(|p| {
+            theme_of(tools, &p)?;
+            layout_in(tools, &p)
+        });
+        let mut ready = true;
+        match (&v, &layout) {
+            (Some(v), Some(layout)) => {
+                if tools.settle.step.as_ref().is_some_and(|s| layout.step(s).is_none()) {
+                    tools.settle.step = None;
+                }
+                let dim = doc.dimension();
+                let checks = crate::layout_ui::checklist(ui, &mut tools.settle.step, v, layout, &|x, z| massif_core::ops::water_at(dim, x, z).is_some());
+                ready = massif_structures::village::layout::buildable(&checks);
+            }
+            _ => tools.settle.step = None,
+        }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             let busy = tools.village.rt.is_busy();
-            if ui.add_enabled(!busy, egui::Button::new(theme::with_icon(Icon::House, tr!("Build the village"))).truncate()).on_hover_text(tr!("Lays its roads, buildings and props from its pack, inside its outline, the land under them levelled")).clicked() {
+            let build = ui.add_enabled(!busy && ready, egui::Button::new(theme::with_icon(Icon::House, tr!("Build the village"))).truncate());
+            let build = if ready { build.on_hover_text(tr!("Lays its roads, buildings and props from its pack, inside its outline, the land under them levelled")) } else { build.on_disabled_hover_text(tr!("Draw the steps in red first")) };
+            if build.clicked() {
                 note = build_village(doc, tools, vid);
             }
             if button(ui, theme::with_icon(Icon::Trash2, tr!("Delete"))).clicked() {
@@ -1543,7 +1603,7 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                     });
                     if is_village {
                         widgets::row(ui, tr!("Pack"), |ui| {
-                            let packs = village_packs();
+                            let packs = village_packs(tools);
                             let mut pack = v.pack.clone().unwrap_or_default();
                             widgets::combo("selected village pack").selected_text(pack_label(&packs, &pack)).width(160.0).show_ui(ui, |ui| {
                                 for (pid, name) in &packs {
@@ -1577,7 +1637,7 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                         });
                     } else if let Some(d) = v.districts.iter_mut().find(|d| d.id == id) {
                         widgets::row(ui, tr!("Pack"), |ui| {
-                            let packs = village_packs();
+                            let packs = village_packs(tools);
                             let mut pack = d.pack.clone();
                             let shown = pack.as_ref().map_or_else(|| tr!("The village's").to_owned(), |p| pack_label(&packs, p));
                             widgets::combo("selected district pack").selected_text(shown).width(160.0).show_ui(ui, |ui| {

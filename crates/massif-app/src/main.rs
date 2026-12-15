@@ -8,6 +8,7 @@ mod workshop;
 mod asset_sections;
 mod asset_library;
 mod settlements_ui;
+mod layout_ui;
 mod structure_pictures;
 mod workshop_cover;
 mod cover_render;

@@ -24,9 +24,23 @@ selected.
   **Area: Lasso** draws its outline freehand instead, the button held.
 - **Draw: District** and drag inside a village: a district of it (of the
   village selected, or of the one it is drawn in).
-- **Pack** is the Village Pack it is made with: the game's villages
-  (Plains, Desert, Savanna, Taiga, Snowy) and the Village Packs installed
-  from the Workshop.
+- **Pack** is the Village Pack it is made with: the Village Packs
+  installed from the Workshop and the folders added with **Add a pack…**.
+  The game's villages (Plains, Desert, Savanna, Taiga, Snowy) are not
+  packs: they are structures of the **Structures** tool, placed as one
+  like a temple. The Structures tool lists the Village Packs on top; a
+  click on one takes the Village tool with it.
+- A pack that declares the steps of its layout (see
+  [Village packs](village-packs.md)) lists them under **Layout** when its
+  village is selected, as a checklist: red, a required step not drawn
+  yet (**Build the village** waits for it); yellow, drawn but off the
+  pack's ideal values (main roads too close, a district too large, a road
+  across water), which still builds; green, done, or made by Massif when
+  left empty; blue, an optional step you may add (inner walls, gates, a
+  poor district). A click on a step takes it in hand and says what to
+  draw; what is drawn for each step shows on the map in the step's
+  colour: roads as lines (main ones wider), walls as dashed closed lines,
+  zones painted, a square or a gate as a ring.
 - Click a village to select it. Tool Settings lists the map's villages as
   a tree — village, its districts, their buildings, the buildings and
   walls of the village in no district, then those on their own — and a

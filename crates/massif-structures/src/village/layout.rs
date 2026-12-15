@@ -299,6 +299,9 @@ pub enum Note {
     Outside,
     /// An enclosure's line of fewer than three points closes nothing.
     Unclosed,
+    /// A road or a wall crossing water for `blocks` blocks, which is
+    /// filled until bridges come.
+    OverWater { blocks: u32 },
 }
 
 impl Note {
@@ -320,6 +323,7 @@ impl Note {
             Note::Share { have, lo, hi } => format!("{:.0} % of the village, the pack asks for {:.0} to {:.0} %", have * 100.0, lo * 100.0, hi.min(1.0) * 100.0),
             Note::Outside => "some of it is out of the village, and is not built".into(),
             Note::Unclosed => "a line of fewer than three points closes nothing".into(),
+            Note::OverWater { blocks } => format!("crosses {blocks} blocks of water"),
         }
     }
 }
@@ -413,9 +417,27 @@ fn covered(shape: &Shape) -> f64 {
     }
 }
 
+/// The block columns along a line, one for each block of its length.
+fn columns(line: &[[i32; 2]]) -> impl Iterator<Item = [i32; 2]> + '_ {
+    line.windows(2).flat_map(|w| {
+        let (a, b) = (w[0], w[1]);
+        let n = (b[0] - a[0]).abs().max((b[1] - a[1]).abs()).clamp(1, 1 << 16);
+        (0..n).map(move |k| {
+            let t = k as f64 / n as f64;
+            [(a[0] as f64 + (b[0] - a[0]) as f64 * t).round() as i32, (a[1] as f64 + (b[1] - a[1]) as f64 * t).round() as i32]
+        })
+    })
+}
+
 /// Check what was drawn (`marks`) for each step of `layout` in a village of
 /// outline `outline`: one [`Check`] for each step, in order. Never fails.
 pub fn check(layout: &Layout, marks: &[Mark], outline: &[[i32; 2]]) -> Vec<Check> {
+    check_on(layout, marks, outline, &|_, _| false)
+}
+
+/// [`check`] on land where `water(x, z)` tells the columns under water:
+/// roads and walls across it are said.
+pub fn check_on(layout: &Layout, marks: &[Mark], outline: &[[i32; 2]], water: &dyn Fn(i32, i32) -> bool) -> Vec<Check> {
     let village_area = (area2(outline).abs() / 2.0).max(1.0);
     let mains = layout.steps.iter().filter(|s| s.kind == Kind::Road && s.role == "main").map(|s| marks.iter().filter(|m| m.step == s.id).count()).sum::<usize>();
     layout.steps.iter().map(|step| {
@@ -478,6 +500,18 @@ pub fn check(layout: &Layout, marks: &[Mark], outline: &[[i32; 2]]) -> Vec<Check
             let have = (mine.iter().map(|s| covered(s)).sum::<f64>() / village_area) as f32;
             if have < lo || have > hi {
                 notes.push(Note::Share { have, lo, hi });
+            }
+        }
+        if matches!(step.kind, Kind::Road | Kind::Enclosure) {
+            let wet = lines.iter().map(|l| {
+                let mut l = l.to_vec();
+                if step.kind == Kind::Enclosure && l.len() >= 3 {
+                    l.push(l[0]);
+                }
+                columns(&l).filter(|c| water(c[0], c[1])).count() as u32
+            }).sum::<u32>();
+            if wet > 0 {
+                notes.push(Note::OverWater { blocks: wet });
             }
         }
         if outline.len() >= 3 && mine.iter().flat_map(|s| samples(s)).any(|p| !inside(outline, p)) {
@@ -569,6 +603,8 @@ mod tests {
         assert!(matches!(c[3].notes[..], [Note::Share { .. }, Note::Outside]), "{:?}", c[3].notes);
         // Nothing drawn can make it fail.
         let odd = vec![line("main", &[]), line("main", &[[5, 5]]), line("walls", &[[0, 0], [1, 1]]), Mark { step: "square".into(), shape: Shape::Point([i32::MAX, i32::MIN]) }, line("nothing", &[[0, 0]])];
+        let wet = check_on(&l, &[line("main", &[[10, 50], [190, 50]])], &OUTLINE, &|x, _| (100..120).contains(&x));
+        assert_eq!(wet[0].notes, [Note::OverWater { blocks: 20 }]);
         let c = check(&l, &odd, &[]);
         assert_eq!(c[2].notes, [Note::Unclosed]);
         let _ = check(&l, &odd, &[[0, 0], [0, 0]]);

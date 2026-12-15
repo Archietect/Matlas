@@ -1077,48 +1077,34 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogu
         }
     }
 
-    let themes = tools.village.rt.themes(&tools.village.packs);
-    // The village selected on the map, whose theme the list shows and a
-    // click in it changes: it is built again of the theme picked.
-    let picked = tools.structure.selected.and_then(|id| doc.dimension().structures.iter().find(|s| s.id == id).and_then(|s| Some((id, recipe_of(s)?)))).filter(|(_, r)| matches!(r, Recipe::Village { .. }));
-    // What a click places: the list.
+    // The custom Village Packs, on top: a click takes the Village tool
+    // with the pack, to lay a village out by its steps. The game's villages
+    // are structures of the list below, placed as one.
     let village_now = tools.structure.village;
-    section(ui, Icon::House, tr!("Villages"));
-    well(ui, |ui| {
-        for t in &themes {
-            let name = if t.pack.is_empty() { crate::i18n::tr_name(&t.name).to_owned() } else { format!("{} · {}", t.pack, t.name) };
-            let on = match &picked {
-                Some((_, Recipe::Village { pack, theme, .. })) => *pack == t.pack && *theme == t.name,
-                _ => tools.structure.village && tools.village.theme == (t.pack.clone(), t.name.clone()),
-            };
-            if ui.add(egui::Button::selectable(on, name).frame_when_inactive(false).truncate()).clicked() {
-                tools.structure.village = true;
-                tools.village.theme = (t.pack.clone(), t.name.clone());
-                if !t.pack.is_empty() && tools.village.road == massif_structures::village::RoadType::Dirt {
-                    tools.village.road = massif_structures::village::RoadType::Theme;
-                }
-                if let Some((id, Recipe::Village { pack, theme, centre, size, params, seed })) = &picked
-                    && (*pack != t.pack || *theme != t.name)
-                {
-                    use massif_structures::village::RoadType;
-                    // A pack's roads where it has its own; the game's
-                    // themes have none.
-                    let road = match (t.pack.is_empty(), params.road) {
-                        (true, RoadType::Theme) => RoadType::Dirt,
-                        (false, RoadType::Dirt) => RoadType::Theme,
-                        (_, r) => r,
-                    };
-                    let params = massif_structures::village::Params { road, counts: Vec::new(), ..params.clone() };
-                    tools.structure.rt.regenerate(*id, Recipe::Village { pack: t.pack.clone(), theme: t.name.clone(), centre: *centre, size: *size, params, seed: *seed });
+    section(ui, Icon::Castle, tr!("Village Packs"));
+    let packs = crate::settlements_ui::village_packs(tools);
+    if packs.is_empty() {
+        hint(ui, tr!("No Village Pack yet: install one from the Workshop, or add a folder of your own."));
+    } else {
+        well(ui, |ui| {
+            for (id, name) in &packs {
+                let on = tools.settle.village_pack == *id && tools.tool == crate::tools::Tool::VillagePlan;
+                if ui.add(egui::Button::selectable(on, theme::with_icon(Icon::Castle, name)).frame_when_inactive(false).truncate()).on_hover_text(tr!("Lay out a village of this pack with the Village tool")).clicked() {
+                    tools.settle.village_pack = id.clone();
+                    tools.structure.village = false;
+                    tools.select(crate::tools::Tool::VillagePlan);
                 }
             }
-        }
-    });
-    if button(ui, theme::with_icon(Icon::FolderPlus, tr!("Add a pack…"))).on_hover_text(tr!("A folder of schematics by theme and type: see Village packs in the guide")).clicked()
+        });
+    }
+    if button(ui, theme::with_icon(Icon::FolderPlus, tr!("Add a pack…"))).on_hover_text(tr!("A folder of schematics by type, with its village.json: see Village packs in the guide")).clicked()
         && let Some(dir) = rfd::FileDialog::new().set_title(tr!("A village pack")).pick_folder()
-        && !tools.village.packs.contains(&dir)
     {
-        tools.village.packs.push(dir);
+        if !tools.village.packs.contains(&dir) {
+            tools.village.packs.push(dir.clone());
+        }
+        tools.settle.village_pack = format!("folder:{}", dir.display());
+        tools.select(crate::tools::Tool::VillagePlan);
     }
     // The other list folded away while a village is picked, so that its
     // settings come close under the list.
@@ -1500,7 +1486,9 @@ fn card_grid(ui: &mut Ui, cards: &[PickCard]) -> Option<Pick> {
                     galley
                 };
                 ui.painter().galley(egui::pos2(name.center().x - text.size().x / 2.0, name.center().y - text.size().y / 2.0), text, ink);
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, c.on, &c.name));
+                // A picture to pick among others: an option of a list, not a
+                // button of words.
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, enabled, c.on, &c.name));
                 let resp = match &c.why {
                     Some(why) => resp.on_hover_text(why),
                     None if galley_cut(&c.name, w - 2.0 * PAD, ui) => resp.on_hover_text(&c.name),

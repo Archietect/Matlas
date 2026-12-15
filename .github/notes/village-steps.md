@@ -1,0 +1,3 @@
+**A village's layout as a checklist**
+
+A village of a Village Pack that declares the steps of its layout now lists them under Layout in the Village tool, as a checklist: red for a required step not drawn yet (Build the village waits for it), yellow for one off the pack's ideal values (main roads too close, a district too large, a road across water), green for one done or left to Massif, and blue for an optional one you may add. What is drawn for each step shows on the map in its colour. The Structures tool lists the Village Packs on top, a click on one taking the Village tool with it; the game's villages are among the structures, placed as one.

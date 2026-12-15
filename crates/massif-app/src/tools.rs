@@ -341,7 +341,7 @@ impl Tool {
             Tool::CaveBiome => tr!("Paint a biome at some heights only: between two heights, or above the ground, following it (a forest in the tree tops over a desert). Right button: rub it out."),
             Tool::Layer => tr!("Edit the map layer by layer: the map shows the blocks cut at a height (PageUp, PageDown), and the brush digs, fills with a block, pours water or lava, or paints a cave biome on that layer, or on the layers around it. Right button: fill back with the column's rock."),
             Tool::Combined => tr!("Paint several layers at once: a terrain, a biome, a ground cover, trees, pockets, each over its share. Right button: rub out what it paints."),
-            Tool::Structure => tr!("Villages, the game's structures and schematics: pick one in Tool Settings, click on the map to place it or drag a rectangle for a village. Click one placed to select it: drag it to move it, its corners to resize it. Right button: take it away."),
+            Tool::Structure => tr!("Village Packs, to lay a village out with the Village tool; the game's structures, its villages among them; your schematics. Pick one in Tool Settings and click on the map to place it. Click one placed to select it, drag it to move it. Right button: take it away."),
             Tool::Building => tr!("One building of a village placed from a pack: click it to select it, drag it to move it (a path leads to its door), R turns it, Delete takes it away; Tool Settings swaps it for another of the pack or draws it again. Kept when the village is built again."),
             Tool::Village => tr!("Click in the selection: fill it with a village of a theme — the game's own, or a builder's pack. Its size follows the selection's."),
             Tool::AutoBiome => {
@@ -378,7 +378,7 @@ impl Tool {
             Tool::Measure => tr!("Measure distances, heights and slopes along a line, or the area, volume and cover of a part of the map."),
             Tool::Spawn => tr!("Click where players appear in the world: the spawn point goes there, on the ground. Drag it to move it."),
             Tool::Pan => tr!("Move the map (also: middle button, Space)."),
-            Tool::VillagePlan => tr!("Draw a village on the map, then its districts, and build it from its pack. Its districts and buildings are listed in Tool Settings, each to select and move."),
+            Tool::VillagePlan => tr!("Draw a village's outline on the map, then lay it out by the steps of its pack (roads, zones, walls, a square), checked as you draw, and build it."),
             Tool::BuildingPlace => tr!("Place a building with a click (R turns it), of a type or a random type of a list, or draw a wall along a line."),
             Tool::Selection => tr!("Select buildings, walls and villages: one, Shift for more, a box. Move, turn and spread them with the box; copy, paste, delete."),
         }
@@ -1610,6 +1610,11 @@ impl ToolState {
             self.structure.village = true;
             Tool::Structure
         } else {
+            // Picked as such, it opens on its lists: the Village Packs
+            // and the structures.
+            if tool == Tool::Structure {
+                self.structure.village = false;
+            }
             tool
         };
         if tool == Tool::Eyedropper && self.tool != Tool::Eyedropper {

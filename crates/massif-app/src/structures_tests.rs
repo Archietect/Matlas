@@ -107,9 +107,11 @@ fn the_structures_tool_as_a_user_drives_it() {
     h.get_by_label("Structures").click();
     h.run_steps(3);
     assert_eq!(h.state().tools.tool, Tool::Structure);
-    h.get_by_label("Plains").click();
+    // The village brush (the Village brush tool's, the game's Plains), as
+    // the Structures tool lists the game's villages as structures.
+    h.state_mut().tools.structure.village = true;
+    h.state_mut().tools.village.theme = (String::new(), "Plains".into());
     h.run_steps(3);
-    assert!(h.state().tools.structure.village);
     save(&mut h, "panel");
     // A click: a village of the size chosen, round the click.
     let p = map(&h).screen_of(spot.0 as f64, spot.1 as f64);
@@ -173,33 +175,6 @@ fn the_structures_tool_as_a_user_drives_it() {
     h.run_steps(2);
     let massif_structures::placed::Recipe::Village { params, .. } = crate::structure_tool::recipe_of(&h.state().doc.dimension().structures[0]).unwrap() else { panic!("a village") };
     assert_eq!(params.road, massif_structures::village::RoadType::Dirt);
-    // Another theme picked in the list while it is selected (a pack's,
-    // which needs no game files): built again of that theme, without
-    // drawing it again.
-    let packs = std::env::temp_dir().join(format!("massif-drive-pack-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&packs);
-    let pack = massif_structures::village::testpack::write_pack(&packs).unwrap();
-    h.state_mut().tools.village.packs = vec![pack];
-    let id = h.state().doc.dimension().structures[0].id;
-    h.state_mut().tools.structure.selected = Some(id);
-    h.run_steps(5);
-    h.get_by_label("Plains (test boxes) · Plains").scroll_to_me();
-    h.run_steps(3);
-    h.get_by_label("Plains (test boxes) · Plains").click();
-    h.run_steps(2);
-    settle(&mut h, 120);
-    let s = h.state().doc.dimension().structures.clone();
-    let massif_structures::placed::Recipe::Village { theme, .. } = crate::structure_tool::recipe_of(&s[0]).unwrap() else { panic!("a village") };
-    let massif_structures::placed::Recipe::Village { pack, .. } = crate::structure_tool::recipe_of(&s[0]).unwrap() else { panic!("a village") };
-    assert_eq!((pack.as_str(), theme.as_str()), ("Plains (test boxes)", "Plains"));
-    assert_ne!(s[0].id, id, "built again");
-    h.run_steps(5);
-    save(&mut h, "other-theme");
-    h.state_mut().doc.undo();
-    h.state_mut().tools.village.packs.clear();
-    h.state_mut().tools.village.theme = (String::new(), "Plains".into());
-    let _ = std::fs::remove_dir_all(&packs);
-    h.run_steps(2);
     // A rectangle dragged on free land: a second village over it.
     let a = map(&h).screen_of(spot.0 as f64 - 260.0, spot.1 as f64 - 80.0);
     let b = map(&h).screen_of(spot.0 as f64 - 120.0, spot.1 as f64 + 40.0);

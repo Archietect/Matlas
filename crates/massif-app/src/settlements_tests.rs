@@ -675,3 +675,95 @@ fn a_village_builds_its_districts_and_walls_and_keeps_what_was_moved() {
     }
     save(&mut h, "village-district-3d");
 }
+
+/// A village of the example pack, which declares the steps of its layout:
+/// the Village tool's panel lists them as a checklist (red while the main
+/// roads, required, are not drawn; Build waits), the marks drawn for them
+/// show on the map in the steps' colours, and the Structure tool lists the
+/// pack on top. Rendered with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn a_pack_with_layout_steps_lists_them_as_a_checklist() {
+    use massif_core::settlements::{Mark, Shape};
+    use massif_structures::village::layout::{Note, State, buildable, check, check_on};
+    let dir = std::env::temp_dir().join(format!("massif-village-steps-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = massif_structures::village::testpack::write_example_pack(&dir).unwrap();
+    let pack = format!("folder:{}", root.display());
+    let mut h = app(Tool::VillagePlan);
+    // Tall enough for the whole checklist in Tool Settings.
+    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.run_steps(2);
+    h.state_mut().tools.village.packs = vec![root.clone()];
+    h.state_mut().tools.settle.village_pack = pack.clone();
+    drag(&mut h, (110.0, 110.0), (330.0, 300.0));
+    let v = settlements(&h).villages[0].clone();
+    assert_eq!(v.pack.as_deref(), Some(pack.as_str()));
+    h.state_mut().tools.settle.selected = vec![Item::Village(v.id)];
+    zoom(&mut h, 2.6, [220.0, 205.0]);
+    h.run_steps(3);
+    let layout = crate::settlements_ui::layout_in(&h.state().tools, &pack).expect("the pack's layout read");
+    let checks = check(&layout, &v.marks, &v.outline);
+    assert_eq!(checks[0].state, State::Missing, "main roads required");
+    assert!(!buildable(&checks));
+    save(&mut h, "village-steps-empty");
+    // Main roads (two of them too close), lanes, a rich district, a
+    // harbour, walls and a square.
+    let line = |step: &str, ps: &[[i32; 2]]| Mark { step: step.into(), shape: Shape::Line(ps.to_vec()) };
+    // A zone painted with a brush 22 blocks across along a stroke, in cells
+    // of four blocks.
+    let cells = |stroke: &[[f64; 2]]| -> Vec<[i32; 2]> {
+        let mut out = std::collections::BTreeSet::new();
+        for w in stroke.windows(2) {
+            for k in 0..=20 {
+                let t = k as f64 / 20.0;
+                let c = [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t];
+                for x in ((c[0] - 11.0) / 4.0).floor() as i32..=((c[0] + 11.0) / 4.0) as i32 {
+                    for z in ((c[1] - 11.0) / 4.0).floor() as i32..=((c[1] + 11.0) / 4.0) as i32 {
+                        if ((x as f64 * 4.0 + 2.0 - c[0]).powi(2) + (z as f64 * 4.0 + 2.0 - c[1]).powi(2)).sqrt() <= 11.0 {
+                            out.insert([x, z]);
+                        }
+                    }
+                }
+            }
+        }
+        out.into_iter().collect()
+    };
+    let marks = vec![
+        line("main_roads", &[[118, 200], [170, 196], [220, 205], [322, 198]]),
+        line("main_roads", &[[220, 118], [214, 160], [220, 205], [230, 292]]),
+        line("main_roads", &[[150, 222], [205, 226]]),
+        line("secondary_roads", &[[170, 196], [168, 140], [200, 128]]),
+        line("secondary_roads", &[[270, 201], [276, 250], [300, 270]]),
+        line("secondary_roads", &[[230, 250], [180, 262]]),
+        Mark { step: "rich".into(), shape: Shape::Cells { size: 4, cells: cells(&[[238.0, 140.0], [262.0, 146.0], [258.0, 168.0], [236.0, 172.0], [246.0, 156.0]]) } },
+        Mark { step: "harbour".into(), shape: Shape::Cells { size: 4, cells: cells(&[[124.0, 286.0], [150.0, 262.0], [176.0, 276.0], [200.0, 286.0]]) } },
+        line("walls", &[[116, 116], [326, 116], [326, 296], [116, 296]]),
+        Mark { step: "square".into(), shape: Shape::Point([220, 205]) },
+    ];
+    {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        s.village_mut(v.id).unwrap().marks = marks;
+        crate::settlements_ui::commit(&mut app.doc, "layout", s);
+        app.tools.settle.step = Some("rich".into());
+    }
+    h.run_steps(3);
+    let v = settlements(&h).villages[0].clone();
+    let dim = h.state().doc.dimension();
+    let checks = check_on(&layout, &v.marks, &v.outline, &|x, z| massif_core::ops::water_at(dim, x, z).is_some());
+    let states: Vec<(&str, State)> = layout.steps.iter().zip(&checks).map(|(s, c)| (s.id.as_str(), c.state)).collect();
+    eprintln!("{states:?}");
+    assert!(buildable(&checks));
+    assert_eq!(checks[0].state, State::Off, "two main roads too close: {:?}", checks[0].notes);
+    assert!(checks[0].notes.iter().any(|n| matches!(n, Note::OverWater { .. })), "the road across the lake said: {:?}", checks[0].notes);
+    for k in [1, 2, 4, 6, 8] {
+        assert!(matches!(checks[k].state, State::Done | State::Off), "{} drawn: {:?}", layout.steps[k].id, checks[k]);
+    }
+    assert_eq!((checks[3].state, checks[9].state), (State::Optional, State::Optional), "inner walls and gates not added");
+    save(&mut h, "village-steps-drawn");
+    // The Structure tool: the pack on top, the game's structures below.
+    h.state_mut().tools.select(Tool::Structure);
+    h.run_steps(4);
+    save(&mut h, "structures-village-packs");
+    let _ = std::fs::remove_dir_all(&dir);
+}
