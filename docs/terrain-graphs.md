@@ -772,6 +772,9 @@ probably meant; `terrain patch` applies edits a step at a time (add, set,
 link, unlink, remove, rename) or a JSON Patch; `terrain render` draws a
 graph; `terrain migrate` prints a world's graph, migrated; `terrain build`
 builds a graph into a world.
+`terrain catalog --index` lists every type in a line each, `--node <type>`
+gives one alone, and `terrain schema --page <n>` gives the schema in pages:
+see [Massif for AI agents](ai-tools.md).
 
 ## The generator graph
 
@@ -1278,7 +1281,7 @@ Apply to an area is one step to undo, the area's kept ground with it.
 
 ## MassifScript
 
-A graph can be written as text, and text made into a graph: the **script** button at the top right of the Generator Graph (a page with `<>`) shows the **Script** pane. **Apply** builds the graph from the script (one step to undo), **From graph** writes the graph open as a script, and **Copy for AI** copies a guide to paste into any AI chat (ChatGPT, Claude, Mistral…): the language, every node, examples and the graph open now. Paste the script it answers into the pane, and Apply. See [MassifScript](massifscript.md) and [its reference](massifscript-reference.md). An MCP server, so that an AI assistant could work on the graph in Massif directly, is planned, not shipped.
+A graph can be written as text, and text made into a graph: the **script** button at the top right of the Generator Graph (a page with `<>`) shows the **Script** pane. **Apply** builds the graph from the script (one step to undo), **From graph** writes the graph open as a script, and **Copy for AI** copies a guide to paste into any AI chat (ChatGPT, Claude, Mistral…): the language, every node, examples and the graph open now. Paste the script it answers into the pane, and Apply. See [MassifScript](massifscript.md) and [its reference](massifscript-reference.md). An AI assistant can also build graphs and worlds itself through the MCP server, `massif-cli mcp`, on files: see [Massif for AI agents](ai-tools.md).
 
 ![The Script pane beside the Generator Graph, the Copy for AI button among its commands](images/generator-script.png)
 

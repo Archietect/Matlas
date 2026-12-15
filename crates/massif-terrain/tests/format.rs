@@ -24,6 +24,8 @@ fn every_example_builds() {
         let g = format::example(spec);
         let (c, diags) = compile(&g, Space::new(4096), 512);
         assert!(errors(&diags).is_empty(), "{}: {diags:#?}\n{}", spec.id, format::compact_json(&g));
+        // A model copies the example as it is: its settings must check clean.
+        assert!(!diags.iter().any(|d| d.path.contains(".params.")), "{}: {diags:#?}", spec.id);
         let e = Engine::new(Default::default());
         let h = e.whole(&c, c.output("height").expect("the example feeds the Map Output's height"), 5, &never).unwrap();
         assert!(h.data.iter().all(|v| v.is_finite()), "{}", spec.id);
@@ -57,6 +59,46 @@ fn the_schema_names_every_node() {
     let listed: usize = cat["families"].as_array().unwrap().iter().map(|f| f["nodes"].as_array().unwrap().len()).sum();
     assert_eq!(listed, format::current().count());
     assert!(cat["families"][0]["nodes"][0]["example"]["nodes"].is_object());
+}
+
+#[test]
+fn the_catalogue_comes_in_small_pieces() {
+    // The index names every node, the Forest and the shipped composites included.
+    let index = format::catalog_index();
+    let types: Vec<&str> = index["nodes"].as_array().unwrap().iter().map(|n| n["type"].as_str().unwrap()).collect();
+    for spec in format::current() {
+        assert!(types.contains(&spec.type_name().as_str()), "{}", spec.type_name());
+    }
+    assert!(types.contains(&"points.forest") && types.contains(&"massif:alpine-range"));
+    assert!(index.to_string().len() < 64 * 1024, "the index stays small: {} bytes", index.to_string().len());
+    // One node: by its type, its label, or its id alone.
+    let island = format::catalog_node("coast.island").unwrap();
+    assert_eq!(island["type"], "coast.island");
+    assert!(island["settings"].as_array().unwrap().len() > 1);
+    assert!(island.to_string().len() < 32 * 1024);
+    assert_eq!(format::catalog_node("Forest").unwrap()["type"], "points.forest");
+    assert_eq!(format::catalog_node("massif:alpine-range").unwrap()["family"], "Composite");
+    assert!(format::catalog_node("coast.iland").unwrap_err().contains("coast.island"));
+    for spec in format::current() {
+        let one = format::schema_node(&spec.type_name()).unwrap();
+        assert_eq!(one["properties"]["type"]["const"], spec.type_name());
+        assert!(one["$defs"]["source"].is_object());
+    }
+    // The pages put back together are the schema whole.
+    let pages = format::schema_pages(60 * 1024);
+    assert!(pages.len() > 2);
+    let mut whole = pages[0].clone();
+    for p in &pages {
+        assert!(p.to_string().len() < 120 * 1024, "a page stays small");
+        assert_eq!(p["x-page"]["pages"], pages.len());
+    }
+    for p in &pages[1..] {
+        for (k, v) in p["$defs"].as_object().unwrap() {
+            whole["$defs"][k] = v.clone();
+        }
+    }
+    whole.as_object_mut().unwrap().remove("x-page");
+    assert_eq!(whole, format::schema());
 }
 
 #[test]

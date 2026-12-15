@@ -500,6 +500,113 @@ pub fn catalog_json() -> Value {
     })
 }
 
+/// The short index of the catalogue: every type of node a graph can name
+/// now, and every composite Massif ships, one line each (`type`, `family`,
+/// `summary`), small enough to read whole before asking for one with
+/// [`catalog_node`].
+pub fn catalog_index() -> Value {
+    let mut nodes: Vec<Value> = current().map(|s| json!({ "type": s.type_name(), "family": s.family.label(), "summary": s.summary })).collect();
+    for (kind, _, c) in crate::components::offered() {
+        nodes.push(json!({ "type": kind, "family": "Composite", "summary": c.summary }));
+    }
+    json!({ "format": FORMAT, "version": VERSION, "count": nodes.len(), "nodes": nodes })
+}
+
+/// The type a reader names: a type as the catalogue writes it (`coast.island`,
+/// `erosion.hydraulic@2`), its id alone for its latest version, or its label
+/// (`Island`), case aside; else what it probably meant.
+pub fn find_type(name: &str) -> Result<&'static NodeSpec, String> {
+    let name = name.trim();
+    if let Some(s) = public().find(|s| s.type_name() == name) {
+        return Ok(s);
+    }
+    if let Some(s) = registry::latest(name).filter(|s| s.family != Family::Internal) {
+        return Ok(s);
+    }
+    let lower = name.to_ascii_lowercase();
+    if let Some(s) = current().find(|s| s.label.to_ascii_lowercase() == lower || s.id.to_ascii_lowercase() == lower) {
+        return Ok(s);
+    }
+    let names: Vec<String> = current().map(|s| s.type_name()).chain(crate::components::offered().into_iter().map(|(k, _, _)| k.to_owned())).collect();
+    let hint = closest(name, names.iter().map(String::as_str)).map(|c| format!(" (did you mean “{c}”?)")).unwrap_or_default();
+    Err(format!("there is no type of node “{name}”{hint}; `massif-cli terrain catalog --index` lists them"))
+}
+
+/// One type of node as the catalogue gives it (its summary, help, inputs,
+/// outputs, settings and an example), or one composite Massif ships (its
+/// inputs, outputs and the settings it exposes).
+pub fn catalog_node(name: &str) -> Result<Value, String> {
+    if let Some((version, c)) = crate::components::latest(name.trim()) {
+        let mut v = json!({
+            "type": name.trim(),
+            "version": version,
+            "family": "Composite",
+            "label": c.label,
+            "summary": c.summary,
+            "inputs": c.inputs.iter().map(|p| json!({ "name": p.name, "label": p.label, "type": p.kind, "optional": p.optional, "help": p.help })).collect::<Vec<_>>(),
+            "outputs": c.outputs.iter().map(|o| json!({ "name": o.name, "label": o.label })).collect::<Vec<_>>(),
+            "settings": c.exposed.iter().map(|e| json!({ "name": e.name, "label": e.label, "help": e.help, "default": e.default, "min": e.min, "max": e.max })).collect::<Vec<_>>(),
+        });
+        v["example"] = json!({ "nodes": { "shape": { "type": name.trim() } } });
+        return Ok(v);
+    }
+    Ok(node_json(find_type(name)?))
+}
+
+/// The JSON Schema of one type of node, whole by itself: the node's own
+/// definition with the one definition it refers to.
+pub fn schema_node(name: &str) -> Result<Value, String> {
+    let s = find_type(name)?;
+    let mut v = node_schema(s);
+    v["$schema"] = json!("https://json-schema.org/draft/2020-12/schema");
+    v["$id"] = json!(format!("urn:massif:terrain-graph:{VERSION}:{}", s.type_name()));
+    v["$defs"] = json!({ "source": schema()["$defs"]["source"].clone() });
+    Ok(v)
+}
+
+/// The JSON Schema cut into pages of at most about `budget` bytes of
+/// compact JSON, each valid by itself. Page 1 is the schema without the
+/// definitions of the types of node; the pages after it carry those, a
+/// share each under `$defs`. Merging the `$defs` of every page into page 1
+/// gives [`schema`] whole.
+pub fn schema_pages(budget: usize) -> Vec<Value> {
+    let mut whole = schema();
+    let defs = whole.as_object_mut().and_then(|o| o.remove("$defs")).and_then(|d| match d {
+        Value::Object(m) => Some(m),
+        _ => None,
+    });
+    let defs = defs.unwrap_or_default();
+    let types: std::collections::BTreeSet<String> = public().map(|s| s.type_name()).collect();
+    let (mut shared, mut per_type) = (Map::new(), Vec::new());
+    for (k, v) in defs {
+        if types.contains(&k) { per_type.push((k, v)) } else { shared.insert(k, v); }
+    }
+    whole["$defs"] = Value::Object(shared);
+    let mut pages: Vec<Map<String, Value>> = Vec::new();
+    let (mut page, mut bytes) = (Map::new(), 0usize);
+    for (k, v) in per_type {
+        let n = k.len() + v.to_string().len() + 4;
+        if !page.is_empty() && bytes + n > budget {
+            pages.push(std::mem::take(&mut page));
+            bytes = 0;
+        }
+        bytes += n;
+        page.insert(k, v);
+    }
+    if !page.is_empty() {
+        pages.push(page);
+    }
+    let count = pages.len() + 1;
+    whole["x-page"] = json!({ "page": 1, "pages": count, "note": "Page 1 of the schema: the graph and the shared definitions. Pages 2 on add the definitions of the types of node under $defs; merge them to have the whole schema. One type alone: massif-cli terrain schema --node <type>." });
+    let mut out = vec![whole];
+    for (k, defs) in pages.into_iter().enumerate() {
+        let first = defs.keys().next().cloned().unwrap_or_default();
+        let last = defs.keys().next_back().cloned().unwrap_or_default();
+        out.push(json!({ "x-page": { "page": k + 2, "pages": count, "types": format!("{first} to {last}") }, "$defs": defs }));
+    }
+    out
+}
+
 /// JSON on one line, spaced for reading: `{ "a": [1, 2] }`.
 fn inline(v: &Value) -> String {
     match v {
@@ -675,6 +782,8 @@ fn feeder(g: &mut Graph, kind: PortKind) -> String {
 /// something.
 fn sample(p: &ParamSpec) -> Option<Value> {
     match p.kind {
+        // Never more points than the setting holds: an example copied as it is checks clean.
+        ParamKind::Points { max, .. } if max <= 1 => Some(json!([{ "x": 0.5, "z": 0.5 }])),
         ParamKind::Points { .. } => Some(json!([{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }])),
         ParamKind::Curve { closed: false, .. } => Some(json!([{ "x": 0.2, "z": 0.55 }, { "x": 0.5, "z": 0.45 }, { "x": 0.8, "z": 0.5 }])),
         ParamKind::Curve { closed: true, .. } => Some(json!([{ "x": 0.5, "z": 0.25 }, { "x": 0.74, "z": 0.42 }, { "x": 0.65, "z": 0.7 }, { "x": 0.35, "z": 0.7 }, { "x": 0.26, "z": 0.42 }])),

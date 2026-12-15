@@ -7,9 +7,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
+mod mcp;
 mod mscript;
 mod package;
 mod terrain;
+mod world;
 
 const USAGE: &str = "\
 massif-cli — Massif worlds from the command line
@@ -24,16 +26,21 @@ USAGE
   massif-cli import-minecraft <world folder> <out.massif> [--above keep|trees|drop] [--area X0,Z0,X1,Z1 (chunks)] [--nether|--end] [--mixes] [--caves] [--no-covers]
   massif-cli probe <world.massif> [<x> <z>…] [--random N]
   massif-cli analyse <world.massif>
+  massif-cli mcp                          serve the tools below to an AI assistant over MCP (stdio)
+  massif-cli render <world.massif> <out.png> [--view height|biome|terrain|water|trees|slope|relief] [--area X,Z,SIZE] [--pixels N]
+  massif-cli spawn <world.massif> [<x> <z>] [--out FILE] [--exact] [--radius R]
+  massif-cli stats <world.massif> [--area X,Z,SIZE] [--step N] [--bin N]
   massif-cli water <world.massif>
   massif-cli rivers <world.massif> <out.massif> [--threshold T] [--depth D] [--width W] [--banks B] [--lakes L]
   massif-cli lakes <world.massif> <out.massif>
   massif-cli spring <world.massif> <out.massif> <x> <z>…
   massif-cli crop <world.massif> <out.massif> <x0> <z0> <x1> <z1>
   massif-cli script [--world <map>] [--out <map.massif>] [--allow <folder>]… [--param name=value]… <script.js> [arguments…]
-  massif-cli terrain schema | catalog [--json]
+  massif-cli terrain schema [--node TYPE | --page N [--page-size KB]] [--compact]
+  massif-cli terrain catalog [--json | --index | --node TYPE]
   massif-cli terrain validate <graph.json>
   massif-cli terrain patch <graph.json> <edits.json> [--out FILE] [--layout]
-  massif-cli terrain render <graph.json> <out.png> [--pixels N] [--size BLOCKS] [--cpu]
+  massif-cli terrain render <graph.json> <out.png> [--node ID[.OUTPUT]] [--pixels N] [--size BLOCKS] [--cpu]
   massif-cli terrain stream <graph.json> [--size BLOCKS] [--window BLOCKS] [--cache MB] [--cpu]
   massif-cli terrain migrate <world.massif> [--out FILE]
   massif-cli terrain build <world.massif> <out.massif> [--graph FILE] [--samples N] [--cpu]
@@ -75,9 +82,14 @@ USAGE
   has no network.
 
   terrain works on the terrain graphs of 1.3: schema writes their JSON Schema,
-  catalog every type of node with an example (Markdown, or JSON for a model),
+  catalog every type of node with an example (Markdown, or JSON for a model;
+  --index lists every type and shipped composite in a line each, --node TYPE
+  gives one alone: its settings, ports and an example), schema --node TYPE the
+  schema of one type, --page N the whole schema in pages of 60 KB that are each
+  valid JSON (page 1 says how many),
   validate their mistakes with paths, patch applies edits (add, set, link,
-  unlink, remove, rename, or a JSON Patch), render a shaded picture, migrate
+  unlink, remove, rename, or a JSON Patch), render a shaded picture (with
+  --node, that node's output alone: a mask in greys, a height as relief), migrate
   the graph a world of 1.2 keeps, build a graph into a world (its own, or one
   given) as Convert does.
 
@@ -86,6 +98,24 @@ USAGE
   examples; with --graph, that graph as a script), build makes a script into a
   graph, check says what is wrong in one (line:column), decompile writes a graph
   as a script.
+
+  render draws a world seen from above, north up, as a PNG: relief (terrain
+  colours lit, water in blue; the default), height, biome, terrain, water,
+  trees or slope. --area X,Z,SIZE draws a square of SIZE blocks from its
+  north-west corner, a block a pixel up to 1024 blocks (--pixels changes it).
+  It prints one JSON object: the picture's area, blocks a pixel and its key.
+
+  spawn sets the world's spawn on column <x> <z>, on the ground there, once it
+  checks a player stands there safely: dry ground, no lava, cactus or magma
+  underfoot, no drop or wall beside, no tree within 2 blocks. An unsafe
+  column moves the spawn to the nearest safe one within --radius (64), or
+  with --exact writes nothing. It writes the world in place or to --out;
+  with no coordinates it checks the spawn the world has.
+
+  stats prints, as JSON, what a world is made of: land and water in percent,
+  each landmass (dry ground joined by its sides) with its size, centre and
+  box, a histogram of the ground's heights, the share of each biome and
+  terrain, and its trees. A block a sample up to 4096 blocks (--step).
 
   analyse prints the survival check of Edit ▸ Analyse the map as Markdown: every
   block counted as the export writes it, what breaks survival, what is missing.
@@ -1473,6 +1503,10 @@ fn main() -> ExitCode {
         "village-pack-from-game" => cmd_village_pack_from_game(args),
         "village-pack-from-world" => cmd_village_pack_from_world(args),
         "analyse" | "analyze" => cmd_analyse(args),
+        "mcp" => mcp::cmd(args),
+        "render" => world::cmd_render(args),
+        "spawn" => world::cmd_spawn(args),
+        "stats" => world::cmd_stats(args),
         "terrain" => terrain::cmd(args),
         "mscript" => mscript::cmd(args),
         "check-package" => package::cmd_check(args),

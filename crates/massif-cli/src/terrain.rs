@@ -34,14 +34,36 @@ pub fn cmd(mut args: Args) -> Res<()> {
     let sub = args.0.remove(0);
     match sub.as_str() {
         "schema" => {
+            let node = args.option("--node")?;
+            let page: Option<usize> = args.option("--page")?.map(|p| p.parse().map_err(|_| "--page: a page number, from 1")).transpose()?;
+            let budget: usize = args.option("--page-size")?.map(|p| p.parse().map_err(|_| "--page-size: kilobytes")).transpose()?.unwrap_or(60);
+            let compact = args.flag("--compact");
             args.positional([])?;
-            println!("{}", serde_json::to_string_pretty(&format::schema()).expect("the schema is JSON"));
+            let value = match (node, page) {
+                (Some(node), _) => format::schema_node(&node)?,
+                (None, Some(page)) => {
+                    let mut pages = format::schema_pages(budget.max(4) * 1024);
+                    let count = pages.len();
+                    if page == 0 || page > count {
+                        return Err(format!("--page: the schema has pages 1 to {count}"));
+                    }
+                    pages.swap_remove(page - 1)
+                }
+                (None, None) => format::schema(),
+            };
+            println!("{}", if compact { value.to_string() } else { serde_json::to_string_pretty(&value).expect("the schema is JSON") });
             Ok(())
         }
         "catalog" | "catalogue" => {
             let json = args.flag("--json");
+            let index = args.flag("--index");
+            let node = args.option("--node")?;
             args.positional([])?;
-            if json {
+            if let Some(node) = node {
+                println!("{}", serde_json::to_string_pretty(&format::catalog_node(&node)?).expect("the catalogue is JSON"));
+            } else if index {
+                println!("{}", serde_json::to_string_pretty(&format::catalog_index()).expect("the catalogue is JSON"));
+            } else if json {
                 println!("{}", serde_json::to_string_pretty(&format::catalog_json()).expect("the catalogue is JSON"));
             } else {
                 print!("{}", format::catalog_markdown());
@@ -88,6 +110,7 @@ pub fn cmd(mut args: Args) -> Res<()> {
             let pixels: u32 = args.option("--pixels")?.map(|p| p.parse().map_err(|_| "--pixels: a whole number")).transpose()?.unwrap_or(1024);
             let size: Option<u32> = args.option("--size")?.map(|p| p.parse().map_err(|_| "--size: a whole number of blocks")).transpose()?;
             let cpu = args.flag("--cpu");
+            let node = args.option("--node")?;
             let [file, out] = args.positional(["<graph.json>", "<out.png>"])?;
             let mut g = graph(&file)?;
             if let Some(size) = size {
@@ -102,6 +125,9 @@ pub fn cmd(mut args: Args) -> Res<()> {
                 Some(gpu) => Engine::with_gpu(gpu, Settings::default()),
                 None => Engine::new(Settings::default()),
             };
+            if let Some(node) = node {
+                return render_node(&engine, &c, &g, &node, pixels, &out);
+            }
             let height = c.output("height").ok_or("the graph's Map Output has no Height")?;
             let lod = c.space.lod_for(pixels.max(1));
             let started = Instant::now();
@@ -171,6 +197,70 @@ pub fn cmd(mut args: Args) -> Res<()> {
         "build" => build(args),
         other => Err(format!("unknown terrain command \"{other}\": schema, catalog, validate, patch, render, migrate or build")),
     }
+}
+
+/// One output of one node (`id` or `id.output`) as a picture: a height
+/// shaded as relief, a mask in greys (0 black, 1 white), a colour as it
+/// is, a terrain or a biome a colour each; then what it holds, as JSON.
+fn render_node(engine: &Engine, c: &massif_terrain::compile::Compiled, g: &Graph, node: &str, pixels: u32, out: &Path) -> Res<()> {
+    use massif_terrain::registry::PortKind;
+    let (id, output) = match node.split_once('.') {
+        Some((id, o)) if g.nodes.contains_key(id) => (id, Some(o)),
+        _ => (node, None),
+    };
+    if !g.nodes.contains_key(id) {
+        let hint = massif_terrain::util::closest(id, g.nodes.keys().map(String::as_str)).map(|c| format!(" (did you mean “{c}”?)")).unwrap_or_default();
+        return Err(format!("the graph has no node “{id}”{hint}"));
+    }
+    let src = c.source(id, output).ok_or_else(|| {
+        let outputs = g.nodes.get(id).and_then(|n| massif_terrain::registry::spec(&n.kind)).map(|s| s.outputs.iter().map(|o| format!("{id}.{}", o.name)).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+        if outputs.is_empty() { format!("“{node}” gives nothing to draw: the node is left out of the graph, or is a composite (draw a node inside it)") } else { format!("“{node}” has no such output: it gives {outputs}") }
+    })?;
+    let kind = c.kind(src);
+    let lod = c.space.lod_for(pixels.max(1));
+    let whole = c.space.whole(lod);
+    let grid = engine.region(c, src, lod, whole, &never).map_err(|e| e.to_string())?;
+    let (lo, hi) = grid.range();
+    let mean = grid.plane(0).iter().map(|v| *v as f64).sum::<f64>() / grid.rect.area().max(1) as f64;
+    let rgb: Vec<[u8; 3]> = match kind {
+        PortKind::Height => massif_terrain::preview::shade(&grid, c.space.sea_level),
+        PortKind::Mask => massif_terrain::preview::grey(&grid),
+        PortKind::Color if grid.planes >= 3 => (0..grid.rect.area()).map(|i| [0, 1, 2].map(|q| (srgb(grid.plane(q)[i]) * 255.0 + 0.5) as u8)).collect(),
+        PortKind::Terrain | PortKind::Biome => grid.plane(0).iter().map(|v| id_colour(v.round() as u32)).collect(),
+        other => return Err(format!("“{node}” gives {}, which has no picture: render a height, mask, colour, terrain or biome", other.id())),
+    };
+    let img = image::RgbImage::from_raw(grid.rect.w, grid.rect.h, rgb.into_iter().flatten().collect()).expect("one pixel a sample");
+    img.save(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let blocks = c.space.size as f64 / grid.rect.w.max(1) as f64;
+    println!("{}", serde_json::json!({ "out": out.display().to_string(), "node": node, "type": kind.id(), "pixels": [grid.rect.w, grid.rect.h], "blocks_per_pixel": blocks, "min": round3(lo as f64), "max": round3(hi as f64), "mean": round3(mean) }));
+    Ok(())
+}
+
+fn round3(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0
+}
+
+fn srgb(v: f32) -> f32 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+}
+
+/// A colour of its own for an id: neighbours apart.
+pub fn id_colour(id: u32) -> [u8; 3] {
+    let h = (id.wrapping_mul(0x9e37_79b9) >> 8) as f32 / (1u32 << 24) as f32;
+    let (s, v) = (0.55, 0.85);
+    let i = (h * 6.0).floor();
+    let f = h * 6.0 - i;
+    let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
+    let (r, g, b) = match i as u32 % 6 {
+        0 => (v, t, p),
+        1 => (q, v, p),
+        2 => (p, v, t),
+        3 => (p, q, v),
+        4 => (t, p, v),
+        _ => (v, p, q),
+    };
+    [r, g, b].map(|c| (c * 255.0 + 0.5) as u8)
 }
 
 /// Builds a graph into a world: the world's own graph (1.2's migrated) or

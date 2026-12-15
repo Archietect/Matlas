@@ -349,7 +349,7 @@ Outputs:
   "nodes": {
     "out": { "type": "output.map", "inputs": { "height": "relief", "mask.mask": "shape" } },
     "relief": { "type": "noise.fbm", "params": { "height": 250, "scale": 1500 } },
-    "shape": { "type": "pattern.shape", "params": { "center": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } }
+    "shape": { "type": "pattern.shape", "params": { "center": [{ "x": 0.5, "z": 0.5 }] } }
   }
 }
 ```
@@ -874,7 +874,7 @@ Outputs:
 ```json
 {
   "nodes": {
-    "island": { "type": "coast.island", "params": { "center": [{ "x": 0.35, "z": 0.4 }, { "x": 0.65, "z": 0.6 }] } },
+    "island": { "type": "coast.island", "params": { "center": [{ "x": 0.5, "z": 0.5 }] } },
     "out": { "type": "output.map", "inputs": { "height": "island" } }
   }
 }

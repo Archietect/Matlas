@@ -4115,7 +4115,7 @@ The dialog of Run Script… shows the script's parameters (from its descriptor),
 
 - [Scripting](scripting.md): the dialog, WorldPainter's scripts, and every function of the Lua API, with examples.
 - [MassifScript](massifscript.md): the language, the editor, Copy for AI, and [the reference of every node](massifscript-reference.md).
-- An **MCP server** for MassifScript, so that an AI assistant could build and change graphs in Massif directly, is planned but not shipped: today, Copy for AI and pasting the answer back is the way.
+- The **MCP server**, `massif-cli mcp`, lets an AI assistant (Claude Desktop, Claude Code, any MCP client) make worlds, build terrain graphs, look at the result and export it, on files: see [Massif for AI agents](ai-tools.md).
 
 ![File ▸ Run Script…: a Lua script's parameter and its output after a run](images/run-script.png)
 
@@ -4134,6 +4134,10 @@ The dialog of Run Script… shows the script's parameters (from its descriptor),
 | `massif-cli import-minecraft <world folder> <out.massif> [--above keep\|trees\|drop] [--area X0,Z0,X1,Z1] [--nether\|--end] [--mixes] [--caves] [--no-covers]` | Imports a Minecraft world. |
 | `massif-cli probe <world.massif> [<x> <z>…] [--random N]` | What the export writes at columns, as JSON. |
 | `massif-cli analyse <world.massif>` | The survival check, as a report. |
+| `massif-cli render <world.massif> <out.png> [--view …] [--area X,Z,SIZE]` | The map from above as a picture: relief, height, biome, terrain, water, trees or slope. |
+| `massif-cli spawn <world.massif> [<x> <z>]` | Sets the spawn where a player stands safely, or checks the one the map has. |
+| `massif-cli mcp` | Serves every command to an AI assistant over MCP ([Massif for AI agents](ai-tools.md)). |
+| `massif-cli stats <world.massif>` | Land and water, landmasses, heights, biomes, terrains and trees, as JSON. |
 | `massif-cli water`, `rivers`, `lakes`, `spring` | Water: a report, rivers and lakes over the whole map, a river from a source. |
 | `massif-cli crop <world.massif> <out.massif> <x0> <z0> <x1> <z1>` | A part of the map as a map of its own. |
 | `massif-cli caves <world.massif> <out.massif> [--biomes] [--seed N] [--keep]` | Caves over the whole map. |
@@ -4143,6 +4147,8 @@ The dialog of Run Script… shows the script's parameters (from its descriptor),
 | `massif-cli script [--world <map>] [--out <map.massif>] [--allow <folder>] [--param name=value] <script> [arguments…]` | Runs a WorldPainter `.js` or a Massif `.lua` script. |
 | `massif-cli terrain schema\|catalog\|validate\|patch\|render\|stream\|migrate\|build` | Works on Terrain Generator graphs (JSON): their schema, every node, checks, edits, pictures, building them into a map. |
 | `massif-cli mscript guide\|build\|check\|decompile` | MassifScript: the guide for an AI, a script to a graph, checks, a graph to a script. |
+
+[Massif for AI agents](ai-tools.md) describes the commands an AI agent uses, with examples: the catalogue a node at a time, pictures, the spawn and statistics.
 
 ## Settings
 
