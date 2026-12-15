@@ -211,6 +211,90 @@ or one of four styles: dirt path, gravel (dirt path and gravel, coarse dirt
 on the edges), stone (cobblestone, andesite, stone bricks, slabs where the
 road climbs a block) or planks. Over narrow water, roads cross on planks.
 
+## Layout steps (format v1)
+
+A pack can ask the user to lay its village out before it is built: draw
+its main roads, paint a rich district, close it with walls. It declares
+these **steps** under `"layout"` in its `village.json`; the Village tool
+lists them as a checklist and builds the village from what was drawn. A
+pack with no `"layout"` asks nothing, as before: its village is laid in
+its style inside its outline.
+
+```json
+"layout": {
+  "version": 1,
+  "steps": [
+    { "id": "main_roads", "kind": "road", "role": "main", "name": "Main roads",
+      "need": "required", "help": "Draw the roads the town grows along.",
+      "ideal": { "count": [1, 4], "min_spacing": 40, "length": [40, 600] } },
+    { "id": "secondary_roads", "kind": "road", "role": "secondary",
+      "need": "default", "ideal": { "per_main": [1, 6] } },
+    { "id": "walls", "kind": "enclosure", "role": "walls", "need": "optional" },
+    { "id": "rich", "kind": "zone", "name": "Rich district", "need": "optional",
+      "color": "#d4a73a",
+      "zone": { "tag": "rich", "density": 0.45, "types": { "manor": 2, "house": 3, "church": 0.4 } },
+      "ideal": { "share": [0.05, 0.3] } },
+    { "id": "square", "kind": "point", "role": "square", "need": "default" }
+  ]
+}
+```
+
+`"version"` is the version of the format, **1** for this one. A later
+Massif may read a format 2 as well; a pack of a format newer than the
+Massif that opens it is laid in its style, with its steps left out and
+said so in the pack check.
+
+Each step has:
+
+| Key | What it is |
+| --- | --- |
+| `id` | Unique in the pack. What the village keeps the user's drawing under: rename it and the drawings of villages already laid out are lost. |
+| `kind` | `road` (a line), `zone` (painted), `enclosure` (an area closed by a line) or `point` (one place). |
+| `role` | What it is to the village. Roads: `main` or `secondary`; enclosures: `walls` or another word; points: `square`, `gate` or another word. |
+| `name`, `help` | What the checklist calls it and the line under it. |
+| `need` | `required`: Build waits until it is drawn. `default` (the default): Massif makes it when nothing is drawn (it routes the roads, sets the square in the middle). `optional`: offered for the user to add, and nothing comes of it otherwise. |
+| `color` | Its colour on the map, `#rrggbb`. |
+| `ideal` | The pack's ideal values, below. |
+| `zone` | For a zone: its `tag`, the `density` of building in it (0–1), and the building `types` it holds with their weights, in place of the village's shares. |
+
+The ideal values are checked as the user draws, and never block Build:
+off them, the step shows in yellow with what is off.
+
+| Ideal value | Of | Checks |
+| --- | --- | --- |
+| `count` | any step | how many are drawn, `[least, most]` (or one number) |
+| `min_spacing` | roads, points | the least distance in blocks between two of them; roads that cross or meet are not checked |
+| `length` | roads, enclosures | the length in blocks of each line, `[least, most]` |
+| `per_main` | secondary roads | how many for each main road, `[least, most]` |
+| `share` | zones, enclosures | the part of the village they cover, from 0 to 1 |
+
+Keys Massif does not know are left out and named in the pack check.
+Nothing the user draws can make the check fail: a line of one point, a
+zone outside the village, a wall that does not close are said in the
+checklist and built as well as they can be.
+
+### Variants for a zone
+
+A schematic can be built only in some zones: give it `"zones"` in
+`files`.
+
+```json
+"church": { "max": 2, "files": {
+  "cathedral_rich_1.schem": { "zones": ["rich"] },
+  "cathedral_rich_2.schem": { "zones": ["rich"] } } },
+"house": { "files": { "harbour_1.schem": { "zones": ["harbour"] } } }
+```
+
+In a zone, a type is built from the variants for that zone if it has any,
+and from those for no zone otherwise; out of every zone, only from those
+for no zone. A variant for a zone the layout has no step for is never
+built, and the pack check says so. `"zones"` on the type itself applies
+to all its files.
+
+The example pack, **Hautbourg**, declares every kind of step: main and
+secondary roads, walls and inner walls, a rich district, a poor one, a
+harbour, farmland, a square and gates.
+
 ## Checking a pack
 
 When a pack is added to the brush, Massif reads it and lists what is wrong

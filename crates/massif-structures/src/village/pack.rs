@@ -102,6 +102,10 @@ pub struct Variant {
     pub weight: f32,
     /// A watermill: it stands by water.
     pub water: bool,
+    /// The tags of the zones it is built in only ("rich", "harbour"): none,
+    /// anywhere but where its type has variants of the zone's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<String>,
 }
 
 impl Variant {
@@ -197,6 +201,10 @@ pub struct Theme {
     pub foundation: i32,
     /// Villagers in each house.
     pub villagers: u32,
+    /// The steps of its layout (format v1), if its pack declares them: none,
+    /// a village laid in its style with nothing asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<super::layout::Layout>,
 }
 
 impl Theme {
@@ -233,6 +241,7 @@ pub fn built_in() -> Vec<Theme> {
         prop_rules: default_props(),
         foundation: 1,
         villagers: 0,
+        layout: None,
     };
     let dirt = [("minecraft:dirt_path", 4), ("minecraft:coarse_dirt", 1)];
     vec![
@@ -389,6 +398,7 @@ struct FileSpec {
     water: Option<bool>,
     /// Its door's lower half, when the schematic has none to find.
     door: Option<[i32; 3]>,
+    zones: Option<Vec<String>>,
 }
 
 fn file_spec(spec: Option<&serde_json::Value>, file: &Path) -> FileSpec {
@@ -399,6 +409,7 @@ fn file_spec(spec: Option<&serde_json::Value>, file: &Path) -> FileSpec {
         entrance: f.and_then(|f| f.get("entrance")).and_then(|v| v.as_str()).and_then(Side::parse),
         weight: f.and_then(|f| f.get("weight")).and_then(|v| v.as_f64()).map(|v| v.max(0.0) as f32),
         water: f.and_then(|f| f.get("water")).and_then(|v| v.as_bool()),
+        zones: f.and_then(|f| f.get("zones")).map(|z| strings(Some(z))),
         door: f.and_then(|f| f.get("door")).and_then(|v| v.as_array()).and_then(|a| Some([a.first()?.as_i64()? as i32, a.get(1)?.as_i64()? as i32, a.get(2)?.as_i64()? as i32])),
     }
 }
@@ -421,6 +432,7 @@ fn variant(file: &Path, spec: Option<&serde_json::Value>, sizes: &Sizes, foundat
         door_found: found.is_some(),
         weight: fs.weight.unwrap_or(1.0),
         water: fs.water.unwrap_or(stem.contains("water")),
+        zones: fs.zones.unwrap_or_else(|| strings(spec.and_then(|s| s.get("zones")))),
     };
     Ok((v, plan))
 }
@@ -614,6 +626,15 @@ pub fn read_pack_checked(dir: &Path) -> Result<Read, String> {
             },
             None => default_props(),
         };
+        let layout = get("layout").and_then(|l| super::layout::read(&l, &rel(&if own.as_ref().is_some_and(|m| m.get("layout").is_some()) { t.join("village.json") } else { dir.join("village.json") }), &mut problems));
+        // Variants for zones the layout does not have.
+        for ty in &types {
+            for v in &ty.variants {
+                for z in v.zones.iter().filter(|z| !layout.as_ref().is_some_and(|l| l.zone_tags().any(|t| t == z.as_str()))) {
+                    problems.push(Problem { file: rel(&v.file), message: format!("is for the zone \"{z}\", which the layout has no step for: it is never built"), serious: false });
+                }
+            }
+        }
         themes.push(Theme {
             name: own.as_ref().and_then(|m| m.get("name")).and_then(|n| n.as_str()).map_or_else(|| t.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), str::to_owned),
             pack: top.as_ref().and_then(|m| m.get("name")).and_then(|n| n.as_str()).map_or_else(|| pack_name.clone(), str::to_owned),
@@ -634,6 +655,7 @@ pub fn read_pack_checked(dir: &Path) -> Result<Read, String> {
             prop_rules,
             foundation,
             villagers: get("villagers").and_then(|v| v.as_u64()).map_or(1, |v| v.min(8) as u32),
+            layout,
         });
     }
     if themes.is_empty() {

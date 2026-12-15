@@ -1,0 +1,3 @@
+**Village Packs can declare the steps of their layout**
+
+A Village Pack's `village.json` can now list the steps its village is laid out by, in layout format v1: roads (main, secondary), painted zones (a rich district, a harbour, farmland), enclosures (walls) and points (a square, gates). Each step is required, made by Massif when left empty, or optional, with ideal values the pack checks (how many, how far apart, how long, what share of the village). A building's schematics can be kept to some zones: the rich district's cathedral, the harbour's houses. Packs without a layout work as before. The example pack Hautbourg declares every kind of step; the guide for pack makers describes the format.

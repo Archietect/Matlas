@@ -37,6 +37,7 @@ pub mod from_world;
 pub mod geometry;
 pub mod graph;
 pub mod lay;
+pub mod layout;
 pub mod pack;
 pub mod plots;
 pub mod props;

@@ -66,6 +66,51 @@ pub struct Village {
     /// "wooden-fence", "ramparts"…), if anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls: Option<String>,
+    /// What the user drew for the layout steps of its Village Pack: its
+    /// roads, zones, enclosures and points.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<Mark>,
+}
+
+/// What the user drew for one step of a Village Pack's layout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    /// The step's id in the pack.
+    pub step: String,
+    pub shape: Shape,
+}
+
+/// The shape of a [`Mark`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shape {
+    /// A line through block columns: a road, or the closed line of an
+    /// enclosure.
+    Line(Vec<[i32; 2]>),
+    /// Painted cells of `size` × `size` blocks, by their corner over
+    /// `size`: a zone, never block-precise.
+    Cells { size: i32, cells: Vec<[i32; 2]> },
+    /// One block column: a square, a gate.
+    Point([i32; 2]),
+}
+
+impl Shape {
+    /// Its extent in blocks, x and z, from the first to the last column
+    /// it covers.
+    pub fn bounds(&self) -> Option<([i32; 2], [i32; 2])> {
+        let mut lo = [i32::MAX; 2];
+        let mut hi = [i32::MIN; 2];
+        let mut add = |p: [i32; 2], q: [i32; 2]| {
+            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            hi = [hi[0].max(q[0]), hi[1].max(q[1])];
+        };
+        match self {
+            Shape::Line(ps) => ps.iter().for_each(|p| add(*p, *p)),
+            Shape::Cells { size, cells } => cells.iter().for_each(|c| add([c[0] * size, c[1] * size], [c[0] * size + size - 1, c[1] * size + size - 1])),
+            Shape::Point(p) => add(*p, *p),
+        }
+        (lo[0] <= hi[0]).then_some((lo, hi))
+    }
 }
 
 /// What block state `state` of a village is to its map: 1 a street (a
@@ -1122,7 +1167,7 @@ mod tests {
         let mut s = Settlements::default();
         let vid = s.take_id();
         let did = s.take_id();
-        s.villages.push(Village { id: vid, name: "Northbrook".into(), outline: vec![[0, 0], [100, 0], [100, 100], [0, 100]], districts: vec![District::new(did, "Market".into(), vec![[0, 0], [50, 0], [50, 50], [0, 50]])], pack: None, seed: 1, locked: false, built: false, streets: Vec::new(), walls: None });
+        s.villages.push(Village { id: vid, name: "Northbrook".into(), outline: vec![[0, 0], [100, 0], [100, 100], [0, 100]], districts: vec![District::new(did, "Market".into(), vec![[0, 0], [50, 0], [50, 50], [0, 50]])], pack: None, seed: 1, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() });
         let bid = s.take_id();
         s.buildings.push(Building::new(bid, [10, 64, 10], BuildingSource::Architecture { pack: "preview".into(), style: "House".into() }));
         s.settle(bid);

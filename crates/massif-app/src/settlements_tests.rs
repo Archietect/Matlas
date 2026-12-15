@@ -467,7 +467,7 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
         let app = h.state_mut();
         let mut s = (*app.doc.dimension().settlements).clone();
         let id = s.take_id();
-        s.villages.push(massif_core::settlements::Village { id, name: "Ell".into(), outline: l.clone(), districts: Vec::new(), pack: Some(format!("folder:{}", dir.display())), seed: 5, locked: false, built: false, streets: Vec::new(), walls: None });
+        s.villages.push(massif_core::settlements::Village { id, name: "Ell".into(), outline: l.clone(), districts: Vec::new(), pack: Some(format!("folder:{}", dir.display())), seed: 5, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() });
         crate::settlements_ui::commit(&mut app.doc, "L", s);
         crate::settlements_ui::build_village(&app.doc, &mut app.tools, id);
         id
