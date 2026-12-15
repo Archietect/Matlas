@@ -12689,6 +12689,11 @@ mod tests {
 
     /// [`harness`] at `ppp` pixels per point.
     pub(super) fn harness_with(theme: ThemeChoice, ppp: f32) -> egui_kittest::Harness<'static, MassifApp> {
+        harness_sized(theme, ppp, 8)
+    }
+
+    /// [`harness_with`] on a map `tiles` tiles a side.
+    fn harness_sized(theme: ThemeChoice, ppp: f32, tiles: i32) -> egui_kittest::Harness<'static, MassifApp> {
         egui_kittest::Harness::builder()
             .with_size(vec2(1600.0, 1000.0))
             .with_pixels_per_point(ppp)
@@ -12697,8 +12702,8 @@ mod tests {
             .build_eframe(move |cc| {
                 theme::install(&cc.egui_ctx);
                 let world = generate(&GenParams {
-                    tiles_x: 8,
-                    tiles_z: 8,
+                    tiles_x: tiles,
+                    tiles_z: tiles,
                     landform: Landform::Islands,
                     ..GenParams::default()
                 });
@@ -12807,6 +12812,73 @@ mod tests {
         h.get_by_label_contains(&label(Icon::MountainSnow, "Terrain")).click();
         h.run_steps(3);
         assert_eq!(h.state().layout.side(), Side::Terrain);
+    }
+
+    /// The Render side's first seconds, as the user sees them: the view
+    /// taken at 0.5, 1, 2 and 4 seconds after it opens and once settled,
+    /// with its grain (the mean gap, in sRGB levels, between a pixel's
+    /// brightness and its eight neighbours'), against the settled image's
+    /// (MASSIF_SNAPSHOT_DIR keeps the pictures).
+    #[test]
+    fn the_render_side_starts_clean() {
+        use crate::layout::Side;
+        use egui_kittest::kittest::Queryable;
+        // A map of 3,072 blocks a side: its chunks take seconds to build.
+        let mut h = harness_sized(ThemeChoice::Light, 1.0, 24);
+        h.run_steps(4);
+        h.get_by_label_contains(&theme::with_icon(Icon::Aperture, "Render")).click();
+        let opened = std::time::Instant::now();
+        h.run_steps(2);
+        assert_eq!(h.state().layout.side(), Side::Render);
+        let area = |h: &egui_kittest::Harness<'static, MassifApp>| {
+            let areas: Vec<(crate::layout::AreaId, Rect)> = h.ctx.data(|d| d.get_temp(Id::unique("massif areas"))).unwrap();
+            let ppp = h.ctx.pixels_per_point();
+            let r = areas.iter().find(|(id, _)| h.state().layout.current().root.editor_of(*id) == Some(EditorKind::RenderView)).map(|(_, r)| *r).unwrap();
+            Rect::from_min_max(r.min * ppp, r.max * ppp).shrink(8.0)
+        };
+        let grain = |img: &image::RgbaImage, r: Rect| {
+            let lum = |x: u32, y: u32| {
+                let p = img.get_pixel(x, y);
+                0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64
+            };
+            let (mut sum, mut n) = (0.0f64, 0.0f64);
+            for y in (r.min.y as u32 + 1)..(r.max.y as u32 - 1) {
+                for x in (r.min.x as u32 + 1)..(r.max.x as u32 - 1) {
+                    let around = [(0, 1), (1, 0), (0, 2), (2, 1), (2, 0), (0, 0), (1, 2), (2, 2)].iter().map(|(dx, dy)| lum(x + dx - 1, y + dy - 1)).sum::<f64>() / 8.0;
+                    sum += (lum(x, y) - around).abs();
+                    n += 1.0;
+                }
+            }
+            sum / n.max(1.0)
+        };
+        let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+        let tag = std::env::var("MASSIF_RENDER_TAG").unwrap_or_else(|_| "now".into());
+        let mut shots = Vec::new();
+        for at in [0.5f64, 1.0, 2.0, 4.0] {
+            while opened.elapsed().as_secs_f64() < at {
+                h.step();
+            }
+            let samples = h.state().render_side.samples();
+            let building = h.state().render_side.building();
+            let shown = h.render().unwrap();
+            let g = grain(&shown, area(&h));
+            if let Some(dir) = &dir {
+                shown.save(dir.join(format!("render-start-{tag}-{at}s.png"))).unwrap();
+            }
+            eprintln!("render start {tag}: {at} s, {samples} samples, building {building}, grain {g:.2}");
+            shots.push(g);
+        }
+        while h.state().render_side.building() && opened.elapsed().as_secs() < 120 {
+            h.step();
+        }
+        settle_render(&mut h);
+        let settled = h.render().unwrap();
+        let reference = grain(&settled, area(&h));
+        if let Some(dir) = &dir {
+            settled.save(dir.join(format!("render-start-{tag}-settled.png"))).unwrap();
+        }
+        eprintln!("render start {tag}: settled, {} samples, grain {reference:.2}", h.state().render_side.samples());
+        assert!(shots.iter().skip(1).all(|g| *g < reference * 1.6 + 1.0), "from a second on, the view about as clean as settled: {shots:?} against {reference:.2}");
     }
 
     /// Edited on the World side while the Render side waits, the map comes

@@ -379,6 +379,11 @@ pub struct RenderSide {
     /// The size of the view, in pixels, when it was last drawn.
     view_px: [u32; 2],
     /// The area the view was drawn in, and in which pass: only one area
+    /// The image started over for the map alone (built), the view as it
+    /// was; then the image shown kept until the new one is as clean (see
+    /// [`CLEAN_AT`]) or Open Image Denoise's comes.
+    soft_restart: bool,
+    soft_hold: bool,
     /// draws it a pass, the others say where it is.
     drawn: Option<(u64, u64)>,
     playback: Playback,
@@ -460,6 +465,8 @@ impl Default for RenderSide {
             lock_camera: true,
             camera: None,
             held: HashSet::new(),
+            soft_restart: false,
+            soft_hold: false,
             grab: None,
             focus_here: false,
         }
@@ -496,6 +503,15 @@ fn well<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
 /// A keyframe asked of a setting.
 enum KeyEdit {
     Set(&'static str, f32),
+/// While the map's chunks are being built, the samples the view's image
+/// is a running mean of: the chunks come in as they are put on the
+/// graphics card, the image never starting over to a sample's grain.
+const BUILD_MEAN: u32 = 8;
+/// Samples of an image started over for the map alone (once built) before
+/// it takes the place of the one shown: the graphics card's filter makes
+/// them about as clean.
+const CLEAN_AT: u32 = 8;
+
     Unset(&'static str),
 }
 
@@ -971,7 +987,12 @@ impl RenderSide {
             scene.started = Instant::now();
         }
 
-        // Built chunks onto the graphics card, a few milliseconds' worth.
+        // Built chunks onto the graphics card, a few milliseconds' worth;
+        // while the map is being built (no still drawn), into a running mean
+        // of the last samples (see below).
+        if scene.builder.is_some() && self.still.is_none() {
+            scene.renderer.cap = BUILD_MEAN;
+        }
         let started = Instant::now();
         let mut changed = false;
         if let Some(builder) = &mut scene.builder {
@@ -1285,6 +1306,7 @@ impl RenderSide {
                         let result = match samples {
                             Some(s) => {
                                 let mut color = s.color.clone();
+            scene.renderer.cap = 0;
                                 if intel && let Err(e) = massif_render::oidn::denoise(&mut color, Some(&s.albedo), Some(&s.normal), s.width as usize, s.height as usize) {
                                     log::warn!("denoising the image: {e}");
                                     color.clone_from(&s.color);
@@ -1326,7 +1348,16 @@ impl RenderSide {
             if self.last.is_some_and(|l| l.0 != shown.0 || l.3 != shown.3) {
                 self.moving_until = now + STILL_AFTER;
             }
-            if self.last.is_some_and(|l| l.1 != shown.1) || changed {
+            // While the map is being built, its chunks come into a running
+            // mean of the last samples instead of starting the image over
+            // (it did on every frame a chunk came: a sample a pixel, all
+            // grain, for the whole build); once built, it starts over, the
+            // image so far shown until the new one is as clean.
+            let building = scene.builder.is_some();
+            let built = scene.renderer.cap > 0 && !building;
+            scene.renderer.cap = if building { BUILD_MEAN } else { 0 };
+            let relit = self.last.is_some_and(|l| l.1 != shown.1);
+            if relit || built || (changed && !building) {
                 scene.renderer.restart();
             }
             self.last = Some(shown);
@@ -1348,7 +1379,7 @@ impl RenderSide {
             // A sample at a time on the graphics card (never frames behind
             // the interface), none while the window is in the background.
             let focused = ui.input(|i| i.focused);
-            if (moving || scene.renderer.samples < most) && focused {
+            if (moving || building || scene.renderer.samples < most) && focused {
                 if !scene.renderer.busy()
                     && let Some(cmd) = scene.renderer.render(&orbit.camera(self.fov), &self.light, moving)
                 {
@@ -1373,7 +1404,11 @@ impl RenderSide {
             {
                 queue.submit([cmd]);
             }
-            if self.denoise && !moving && self.intel.is_none() && n != self.intel_at && n > 0 && (INTEL_AT.contains(&n) || n >= most) && massif_render::oidn::available()
+            // At the next of its steps reached (one may go by while the last
+            // runs), and on the last sample; not while the map is built (its
+            // image would hold the chunks coming back).
+            let due = INTEL_AT.iter().find(|&&k| k > self.intel_at).is_some_and(|&k| n >= k) || n >= most;
+            if self.denoise && !moving && !building && self.intel.is_none() && n != self.intel_at && n > 0 && due && massif_render::oidn::available()
                 && let Some(mut s) = scene.renderer.read_samples()
             {
                 let (tx, rx) = std::sync::mpsc::channel();
@@ -1391,6 +1426,13 @@ impl RenderSide {
                             Ok((linear, tone)) if *round == self.round && self.denoise => {
                                 scene.renderer.show_linear(&linear, tone);
                                 scene.renderer.hold = true;
+                self.soft_restart = !relit && self.last.is_some_and(|l| l.0 == shown.0 && l.2 == shown.2 && l.3 == shown.3);
+            }
+            if building && (self.intel_shown || self.soft_hold) {
+                // Denoised before the chunks came: they show from now on.
+                self.intel_shown = false;
+                self.soft_hold = false;
+                scene.renderer.hold = false;
                                 self.intel_shown = true;
                             }
                             Ok(_) => {}
@@ -1406,6 +1448,7 @@ impl RenderSide {
         if let Some(movie) = &self.movie {
             match movie.result.try_recv() {
                 Ok(result) => {
+                self.soft_hold = false;
                     self.movie_saved = Some(result);
                     self.movie = None;
                 }
@@ -1427,10 +1470,17 @@ impl RenderSide {
         if samples <= 1 || self.since.is_some_and(|(_, n)| samples < n) {
             self.since = (samples == 1).then(|| (Instant::now(), 1));
         }
+                self.soft_hold = std::mem::take(&mut self.soft_restart) && self.denoise;
+                scene.renderer.hold = self.soft_hold;
+            }
+            self.soft_restart = false;
+            if self.soft_hold && n >= CLEAN_AT {
+                self.soft_hold = false;
         if let Some(id) = self.texture {
             // A still fits the view, its own shape kept.
             let [w, h] = self.texture_size;
             let fit = if self.still.is_some() {
+                && !self.soft_hold
                 let k = (view.width() / w.max(1) as f32).min(view.height() / h.max(1) as f32);
                 Rect::from_center_size(view.center(), vec2(w as f32 * k, h as f32 * k))
             } else {
@@ -1455,6 +1505,7 @@ impl RenderSide {
                 let (done, all) = b.progress();
                 tr!("Building the scene: {done} of {all} tiles", done, all)
             }
+                                self.soft_hold = false;
             (None, _) => trn!("{n} sample a pixel", "{n} samples a pixel", n = scene.renderer.samples),
         };
         let at = view.left_bottom() + vec2(theme::PAD, -theme::PAD);

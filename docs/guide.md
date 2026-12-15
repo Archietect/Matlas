@@ -3844,6 +3844,13 @@ area draws the viewport at a time; a second one says where it is.
   Blender's automatic pixel size, a quarter of the rays; the graphics card
   is sent one sample at a time, and none while Massif is in the
   background, so that the rest of the app stays smooth.
+- While the map is still being built (the Render side opened on a large
+  map), the view does not start over with each piece of it that comes in:
+  it keeps a running mean of its last 8 samples, the new pieces fading in,
+  so that it is denoised from its first second. Once the map is built it
+  starts over once, the image shown kept until the new one is as clean.
+  Measured on a map of 3,072 blocks a side, the view's grain in its first
+  four seconds is half what it was, or less.
 - **Atmosphere**: the **Air**'s blue, **Haze**, a **Fog** (set by its
   **Visibility**, how far one sees through it, 40 to 4000 blocks) that fills the
   low ground first (its **height** and how fast it **fades** above),

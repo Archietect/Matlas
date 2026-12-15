@@ -46,6 +46,7 @@ struct Params {
     info: [u32; 4],
     flags: [u32; 4],
     tone: [f32; 4],
+    history: [u32; 4],
     level_off: [u32; LEVELS],
     level_w: [u32; LEVELS],
 }
@@ -352,6 +353,15 @@ impl Renderer {
             visibility: wgpu::ShaderStages::COMPUTE,
             ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only }, has_dynamic_offset: false, min_binding_size: None },
             count: None,
+    /// Counts the times the image shown was drawn into (by a sample, the
+    /// denoiser or [`Self::show_linear`]): what is made from it, its style,
+    /// is made again when this changes.
+    pub drawn: u64,
+    /// Not 0: the samples are a running mean of the last `cap` (while the
+    /// map is being built: the chunks put on the card come in without the
+    /// image starting over, what was drawn before fading out); 0: the mean
+    /// of all of them.
+    pub cap: u32,
         };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("massif render"),
@@ -508,6 +518,8 @@ impl Renderer {
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::COMPUTE,
+            drawn: 0,
+            cap: 0,
                     ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: NonZeroU64::new(size_of::<Params>() as u64) },
                     count: None,
                 },
@@ -690,7 +702,10 @@ impl Renderer {
         }
         self.fine_layers = count.min(room) as u32;
         self.materials_revision = revision;
-        self.start_over();
+        // (Into a running mean, what was drawn fades out instead.)
+        if self.cap == 0 {
+            self.start_over();
+        }
     }
 
     fn stride(&self) -> u32 {
@@ -704,7 +719,10 @@ impl Renderer {
         for chunk in chunks {
             fits &= self.put_one(chunk);
         }
-        self.start_over();
+        // (Into a running mean, what was drawn fades out instead.)
+        if self.cap == 0 {
+            self.start_over();
+        }
         fits
     }
 
@@ -1104,7 +1122,12 @@ impl Renderer {
     /// Whether the image is left to the denoiser: on, and not faded out
     /// for the next sample.
     fn denoising(&self) -> bool {
-        self.denoise && denoise_schedule(self.samples + 1).1 > 0.0
+        self.denoise && denoise_schedule(self.counted() + 1).1 > 0.0
+    }
+
+    /// The samples the image is the mean of (see [`Self::cap`]).
+    fn counted(&self) -> u32 {
+        if self.cap > 0 { self.samples.min(self.cap) } else { self.samples }
     }
 
     /// Whether to denoise after the sample just drawn: after every one of
@@ -1112,16 +1135,21 @@ impl Renderer {
     /// less, and a denoising costs some 40 % of a sample at 1080p), until the
     /// filter fades out.
     pub fn denoise_due(&self) -> bool {
-        self.denoise && denoise_schedule(self.samples.max(1)).1 > 0.0 && (self.samples <= 16 || self.samples.is_multiple_of(8))
+        let n = self.counted();
+        self.denoise && denoise_schedule(n.max(1)).1 > 0.0 && (n <= 16 || n.is_multiple_of(8))
+            history: [self.cap, 0, 0, 0],
     }
 
     pub fn denoise(&mut self, strength: f32) -> Option<wgpu::CommandBuffer> {
         let image = self.image.as_ref()?;
+        if params.flags[0] == 0 {
+            self.drawn += 1;
+        }
         let [w, h] = image.size;
         // While the view moves, a sample stands for 2 × 2 pixels: the
         // filter's taps start that far apart, all its passes, at full share.
         let block = if self.coarse { 2 } else { 1 };
-        let (passes, fade) = if self.coarse { (5, 1.0) } else { denoise_schedule(self.samples.max(1)) };
+        let (passes, fade) = if self.coarse { (5, 1.0) } else { denoise_schedule(self.counted().max(1)) };
         let strength = (strength * fade).clamp(0.0, 1.0);
         // Prepare; the filter's passes; write the image.
         let mut steps = vec![(0u32, 1u32)];
@@ -1192,6 +1220,7 @@ impl Renderer {
             albedo.extend_from_slice(&[rg[0].clamp(0.0, 1.0), rg[1].clamp(0.0, 1.0), bd[0].clamp(0.0, 1.0)]);
             depth.push(bd[1]);
             // The normal, octahedral; none (the sky) as zero.
+        self.drawn += 1;
             let e = snorm(a[7]);
             let sky = bd[1] >= 15000.0;
             let mut nv = [e[0], e[1], 1.0 - e[0].abs() - e[1].abs()];
@@ -1210,7 +1239,7 @@ impl Renderer {
 
     /// Show `linear` (three floats a pixel, the image's size) in place of
     /// the image drawn, tone mapped as the shader does.
-    pub fn show_linear(&self, linear: &[f32], tone: crate::color::Tone) {
+    pub fn show_linear(&mut self, linear: &[f32], tone: crate::color::Tone) {
         let Some(image) = self.image.as_ref() else { return };
         let [w, h] = image.size;
         if linear.len() != (w * h * 3) as usize {
@@ -1261,6 +1290,7 @@ impl Renderer {
         let mut tops: Vec<u32> = self.pyramid.data[..cells.min(self.pyramid.data.len())].iter().copied().filter(|&t| t > 0).collect();
         if tops.is_empty() {
             return None;
+        self.drawn += 1;
         }
         let k = tops.len() / 5;
         let (_, top, _) = tops.select_nth_unstable(k);

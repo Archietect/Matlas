@@ -1688,7 +1688,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             var g_depth = G_DEPTH;
             var g_normal = gn;
             if (P.size.w != 0u) {
-                a += bitcast<vec4<f32>>(accum[i * 2u]);
+                var before = bitcast<vec4<f32>>(accum[i * 2u]);
+                // A running mean of the last P.history.x samples (the map
+                // being built): what was drawn before fades out.
+                let cap = f32(P.history.x);
+                if (cap > 0.0 && before.w >= cap) {
+                    before *= (cap - 1.0) / before.w;
+                }
+                a += before;
                 // Running means: the new sample's share is 1 / samples.
                 let g = accum[i * 2u + 1u];
                 let k = 1.0 / a.w;
