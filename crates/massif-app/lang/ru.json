@@ -4316,5 +4316,8 @@
   "The village's pack is not installed: pick another in Pack": "Набор деревни не установлен: выберите другой в поле Pack",
   "Draw a larger village to build it: 32 × 32 blocks at least": "Нарисуйте деревню побольше, чтобы её построить: не меньше 32 × 32 блоков",
   "Building {name}…": "Строится {name}…",
-  "{name} is locked": "{name} заблокирован"
+  "{name} is locked": "{name} заблокирован",
+  "{w} × {d} blocks, from its village's pack": "{w} × {d} блоков, из набора его деревни",
+  "Draw a village on the map, then its districts, and build it from its pack. Its districts and buildings are listed in Tool Settings, each to select and move.": "Нарисуйте деревню на карте, затем её районы, и постройте её из набора. Районы и здания перечислены в Tool Settings, каждое можно выделить и передвинуть.",
+  "A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.": "Предварительная версия 1.6: деревни строятся из своего набора; блоки зданий, поставленных по одному, временные до появления Architecture Packs."
 }

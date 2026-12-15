@@ -598,13 +598,18 @@ lands on its own, so that main has something solid every day.
    replaces it, a moved village is built again, a deleted one takes it
    away with its land given back; `Village::built` makes Apply keep its
    whole area.
-2. **16 Dec — Its buildings one by one.** Each building the stages place
+2. **15–16 Dec — Its buildings one by one** (branch `village-pieces`). Each building the stages place
    becomes a `Building` of `BuildingSource::Structure` (its schematic's
    blocks kept with it), so Selection moves, turns, deletes and locks it;
    roads, props and fields stay the village's structure. Building again
    keeps locked and moved buildings (the stages' `edits`). The 2D map
    draws the roads as lines of their width rather than the patches of
-   the game's streets.
+   the game's streets. *Landed:* buildings of the map one by one
+   (`settlements::Model`, `take_models`, `turn_state`), locked ones kept
+   when built again, paths in a pale track colour on the map. *Left:*
+   moved buildings kept when built again, and the game's streets, which
+   cover a large share of a Plains village (4,161 path columns over
+   160 × 160), to compare with a village in the game.
 3. **17 Dec — Districts with a style of their own.** A district's Pack
    and density; walls and gates from the pack round what was built.
 4. **18 Dec — Architecture Packs, first version.** The Luau generator

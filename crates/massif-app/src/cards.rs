@@ -292,7 +292,7 @@ pub fn tool_card(tool: Tool) -> Card<'static> {
         Tool::VillagePlan => card(
             tr!("Draws a village on the map — a rectangle or a free outline — then its districts inside it. Tool Settings lists the village's districts and buildings, and fills it with buildings."),
             vec![(tr!("Drag"), tr!("Draw a village or a district")), (tr!("Click"), tr!("Select a village")), (tr!("Delete"), tr!("Delete it"))],
-            Some(tr!("A preview of 1.6: the buildings' blocks are placeholders until Architecture Packs come.")),
+            Some(tr!("A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.")),
             Some(Demo::Village),
         ),
         Tool::BuildingPlace => card(

@@ -378,7 +378,7 @@ impl Tool {
             Tool::Measure => tr!("Measure distances, heights and slopes along a line, or the area, volume and cover of a part of the map."),
             Tool::Spawn => tr!("Click where players appear in the world: the spawn point goes there, on the ground. Drag it to move it."),
             Tool::Pan => tr!("Move the map (also: middle button, Space)."),
-            Tool::VillagePlan => tr!("Draw a village on the map, then its districts; its buildings and districts are listed in Tool Settings. A preview: the buildings' blocks are placeholders."),
+            Tool::VillagePlan => tr!("Draw a village on the map, then its districts, and build it from its pack. Its districts and buildings are listed in Tool Settings, each to select and move."),
             Tool::BuildingPlace => tr!("Place a building with a click (R turns it), of a type or a random type of a list, or draw a wall along a line."),
             Tool::Selection => tr!("Select buildings, walls and villages: one, Shift for more, a box. Move, turn and spread them with the box; copy, paste, delete."),
         }

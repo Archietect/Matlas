@@ -405,6 +405,32 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
     let share = share_inside(&first, &outline);
     assert!(share > 0.995, "inside the outline ({share:.4})");
     assert!(settlements(&h).villages[0].built, "marked built");
+    // Its buildings are the map's, one by one: out of the village's
+    // structure, each a structure of its own, selected with a click.
+    let s = settlements(&h);
+    let houses: Vec<massif_core::settlements::Building> = s.buildings.iter().filter(|b| b.village == Some(vid) && b.model.is_some()).cloned().collect();
+    assert!(houses.len() >= 5, "buildings of the village ({})", houses.len());
+    assert!(first.pieces.iter().all(|p| p.template.starts_with("prop:") || p.template.is_empty()), "no building left in the village's structure");
+    for b in &houses {
+        assert!(h.state().doc.dimension().structures.iter().any(|st| st.owner == Some(Item::Building(b.id)) && st.block_count() > 20), "{} built", b.name);
+    }
+    let one = houses[0].clone();
+    let c = one.footprint().centre();
+    assert_eq!(s.hit(c[0] + 0.5, c[1] + 0.5), Some(Item::Building(one.id)), "a click selects it");
+    {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        s.translate(&[Item::Building(one.id)], 3, 0);
+        s.rotate(&[one.id], 1);
+        crate::settlements_ui::commit(&mut app.doc, "move", s);
+    }
+    h.run_steps(2);
+    let moved = h.state().doc.dimension().structures.iter().find(|st| st.owner == Some(Item::Building(one.id))).cloned().unwrap();
+    let was = one.model_structure(0, "").unwrap();
+    assert_eq!(moved.block_count(), was.block_count(), "the same blocks, moved and turned");
+    assert_eq!((moved.max[0] - moved.min[0], moved.max[2] - moved.min[2]), (was.max[2] - was.min[2], was.max[0] - was.min[0]), "turned a quarter");
+    h.state_mut().doc.undo();
+    h.run_steps(2);
     assert!(h.state().doc.dimension().settlements.protects(200, 200, 0), "Apply keeps a built village");
     assert_eq!(h.state().doc.history.undo_count(), steps + 1, "one step");
     // Built again (another draw): one structure still, in place of the first.
@@ -433,6 +459,7 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
     }
     h.run_steps(2);
     assert!(built_of(&h, vid).is_empty(), "gone with its village");
+    assert!(settlements(&h).buildings.iter().all(|b| b.model.is_none()), "its buildings with it");
     assert_eq!(heights(&h), land, "the land given back");
     // An L drawn freehand: nothing built outside it.
     let l = vec![[400, 120], [600, 120], [600, 220], [500, 220], [500, 320], [400, 320]];
@@ -465,7 +492,15 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
     let plains = built_of(&h, vid);
     assert_eq!(plains.len(), 1, "the game's Plains village: {:?}", h.state().tools.village.rt.notes());
     let share = share_inside(&plains[0], &settlements(&h).villages[0].outline);
-    eprintln!("Plains: {} pieces, {} blocks, {:.4} inside", plains[0].pieces.len(), plains[0].block_count(), share);
+    let houses = settlements(&h).buildings.iter().filter(|b| b.model.is_some()).count();
+    eprintln!("Plains: {houses} buildings, {} other pieces, {} blocks left to the village, {:.4} inside", plains[0].pieces.len(), plains[0].block_count(), share);
+    let mut tops: std::collections::BTreeMap<String, usize> = Default::default();
+    for (_, (_, k)) in plains[0].tops() {
+        *tops.entry(plains[0].palette[k as usize].split('[').next().unwrap().to_owned()).or_default() += 1;
+    }
+    let mut tops: Vec<(String, usize)> = tops.into_iter().collect();
+    tops.sort_by_key(|t| std::cmp::Reverse(t.1));
+    eprintln!("the village's tops: {:?}", &tops[..tops.len().min(10)]);
     zoom(&mut h, 4.0, [200.0, 200.0]);
     h.state_mut().tools.settle.selected = vec![Item::Village(vid)];
     h.run_steps(4);
@@ -477,10 +512,18 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
         let app = h.state_mut();
         let id = *app.maps.keys().next().expect("a map area");
         app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+    }
+    h.run_steps(5);
+    {
+        // Every 3D view framed on the village (the map's area is a view of
+        // its own).
+        let app = h.state_mut();
         let doc = &app.doc;
-        app.view3d.go_to(doc, 200.0, 200.0, false);
-        app.view3d.camera.distance = 75.0;
-        app.view3d.camera.pitch = 0.42;
+        for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+            v.go_to(doc, 200.0, 200.0, false);
+            v.camera.distance = 90.0;
+            v.camera.pitch = 0.5;
+        }
     }
     for _ in 0..200 {
         h.step();

@@ -12,7 +12,7 @@
 //! walls, a roof and a door per cell — until Architecture Packs' Luau
 //! generators come.
 
-use crate::structures::{Section, Structure};
+use crate::structures::{BlockEntity, Section, Structure};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -154,6 +154,87 @@ pub struct Building {
     pub seed: u64,
     #[serde(default)]
     pub locked: bool,
+    /// Its blocks when it is made of a schematic rather than of cells (a
+    /// building of a village built from its pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<Box<Model>>,
+}
+
+/// The blocks of a building made of a schematic: its box's size, and each
+/// block from its corner before the building is turned.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Model {
+    pub size: [i32; 3],
+    /// How far its lowest block lies under the land at its middle (its
+    /// foundations), so that it stands as deep where it is moved.
+    #[serde(default)]
+    pub sunk: i32,
+    pub palette: Vec<String>,
+    /// x, y, z from its corner, and the state's place in `palette`.
+    pub blocks: Vec<[u16; 4]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub block_entities: Vec<BlockEntity>,
+}
+
+/// Block state `state` turned a quarter clockwise `turns` times (seen from
+/// above): its facing, axis, rotation and the sides it joins.
+pub fn turn_state(state: &str, turns: u8) -> String {
+    let t = (turns % 4) as usize;
+    let Some((name, rest)) = state.split_once('[') else { return state.to_owned() };
+    if t == 0 {
+        return state.to_owned();
+    }
+    const DIRS: [&str; 4] = ["north", "east", "south", "west"];
+    let turned = |d: &str| DIRS.iter().position(|x| *x == d).map(|i| DIRS[(i + t) % 4]);
+    let mut out: Vec<String> = rest.trim_end_matches(']').split(',').map(|kv| {
+        let Some((k, v)) = kv.split_once('=') else { return kv.to_owned() };
+        let key = turned(k).unwrap_or(k);
+        let value = match k {
+            "facing" => turned(v).unwrap_or(v).to_owned(),
+            "axis" if t % 2 == 1 => match v {
+                "x" => "z".to_owned(),
+                "z" => "x".to_owned(),
+                o => o.to_owned(),
+            },
+            "rotation" => v.parse::<usize>().map_or_else(|_| v.to_owned(), |r| ((r + 4 * t) % 16).to_string()),
+            _ => v.to_owned(),
+        };
+        format!("{key}={value}")
+    }).collect();
+    out.sort();
+    format!("{name}[{}]", out.join(","))
+}
+
+/// Take out of `s` the blocks and block entities inside each box of
+/// `boxes` (both corners inclusive): a model of each, `s` keeping the rest.
+pub fn take_models(s: &mut Structure, boxes: &[([i32; 3], [i32; 3])]) -> Vec<Model> {
+    let mut models: Vec<Model> = boxes.iter().map(|(lo, hi)| Model { size: [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1], sunk: 0, palette: Vec::new(), blocks: Vec::new(), block_entities: Vec::new() }).collect();
+    let mut index: Vec<std::collections::HashMap<u16, u16>> = vec![Default::default(); boxes.len()];
+    let within = |p: [i32; 3]| boxes.iter().position(|(lo, hi)| (0..3).all(|a| p[a] >= lo[a] && p[a] <= hi[a]));
+    for sec in &mut s.sections {
+        let pos = sec.pos;
+        let probe = Section { pos, blocks: Vec::new() };
+        sec.blocks.retain(|&(i, k)| {
+            let p = probe.block(i);
+            let Some(m) = within(p) else { return true };
+            let lo = boxes[m].0;
+            let model = &mut models[m];
+            let state = *index[m].entry(k).or_insert_with(|| {
+                model.palette.push(s.palette[k as usize].clone());
+                (model.palette.len() - 1) as u16
+            });
+            model.blocks.push([(p[0] - lo[0]) as u16, (p[1] - lo[1]) as u16, (p[2] - lo[2]) as u16, state]);
+            false
+        });
+    }
+    s.block_entities.retain(|e| {
+        let Some(m) = within(e.pos) else { return true };
+        let lo = boxes[m].0;
+        models[m].block_entities.push(BlockEntity { pos: [e.pos[0] - lo[0], e.pos[1] - lo[1], e.pos[2] - lo[2]], ..e.clone() });
+        false
+    });
+    s.finish();
+    models
 }
 
 fn default_cell() -> [i32; 3] {
@@ -254,7 +335,7 @@ impl Village {
 impl Building {
     /// A building of `source` of one room at `origin`.
     pub fn new(id: Id, origin: [i32; 3], source: BuildingSource) -> Self {
-        Building { id, name: String::new(), village: None, district: None, origin, turns: 0, source, cell: default_cell(), cells: vec![Cell { at: [0, 0, 0], kind: CellKind::Room }], params: BTreeMap::new(), seed: id as u64, locked: false }
+        Building { id, name: String::new(), village: None, district: None, origin, turns: 0, source, cell: default_cell(), cells: vec![Cell { at: [0, 0, 0], kind: CellKind::Room }], params: BTreeMap::new(), seed: id as u64, locked: false, model: None }
     }
 
     /// The box of its cells in the grid of cells: lowest and highest.
@@ -275,6 +356,9 @@ impl Building {
 
     /// Its size in blocks before it is turned: across, up, deep.
     pub fn size(&self) -> [i32; 3] {
+        if let Some(m) = &self.model {
+            return m.size;
+        }
         let (lo, hi) = self.cell_bounds();
         [(hi[0] - lo[0] + 1) * self.cell[0], (hi[1] - lo[1] + 1) * self.cell[1], (hi[2] - lo[2] + 1) * self.cell[2]]
     }
@@ -394,6 +478,23 @@ impl Building {
         out
     }
 
+    /// The structure of a building made of a schematic, numbered `id`:
+    /// its blocks and block entities turned and put in place.
+    pub fn model_structure(&self, id: u32, name: &str) -> Option<Structure> {
+        let m = self.model.as_ref()?;
+        let states: Vec<String> = m.palette.iter().map(|p| turn_state(p, self.turns)).collect();
+        let blocks: Vec<([i32; 3], &str)> = m.blocks.iter().map(|b| {
+            let [x, z] = self.to_world(b[0] as i32, b[2] as i32);
+            ([x, self.origin[1] + b[1] as i32, z], states[b[3] as usize].as_str())
+        }).collect();
+        let mut s = structure_of(id, name, Item::Building(self.id), &blocks);
+        s.block_entities = m.block_entities.iter().map(|e| {
+            let [x, z] = self.to_world(e.pos[0], e.pos[2]);
+            BlockEntity { pos: [x, self.origin[1] + e.pos[1], z], ..e.clone() }
+        }).collect();
+        Some(s)
+    }
+
     /// Its blocks in the world.
     pub fn world_blocks(&self) -> Vec<([i32; 3], &'static str)> {
         self.blocks().into_iter().map(|([x, y, z], s)| {
@@ -455,7 +556,7 @@ impl Wall {
 }
 
 /// A structure of `blocks`, numbered `id`, named `name`, owned by `owner`.
-pub fn structure_of(id: u32, name: &str, owner: Item, blocks: &[([i32; 3], &'static str)]) -> Structure {
+pub fn structure_of(id: u32, name: &str, owner: Item, blocks: &[([i32; 3], &str)]) -> Structure {
     let mut palette: Vec<String> = Vec::new();
     let mut index: std::collections::HashMap<&str, u16> = std::collections::HashMap::new();
     let mut sections: BTreeMap<[i32; 3], BTreeMap<u16, u16>> = BTreeMap::new();
@@ -619,6 +720,10 @@ impl Settlements {
                     self.villages.retain(|v| v.id != id);
                     if self.villages.len() < before {
                         n += 1;
+                        // The buildings it built from its pack go with it
+                        // (those locked stay, on their own); those placed by
+                        // hand stay, on their own.
+                        self.buildings.retain(|b| b.village != Some(id) || b.model.is_none() || b.locked);
                         for b in self.buildings.iter_mut().filter(|b| b.village == Some(id)) {
                             (b.village, b.district) = (None, None);
                         }
@@ -699,7 +804,7 @@ impl Settlements {
                 b.origin[2] += dz;
                 let c = b.footprint().centre();
                 if let Some(y) = ground(c[0] as i32, c[1] as i32) {
-                    b.origin[1] = y;
+                    b.origin[1] = y - b.model.as_ref().map_or(0, |m| m.sunk);
                 }
             }
             if !moved_villages {
@@ -799,7 +904,7 @@ impl Settlements {
         let mut id = first_id;
         for b in &self.buildings {
             let name = if b.name.is_empty() { b.source.label().to_string() } else { b.name.clone() };
-            out.push(structure_of(id, &name, Item::Building(b.id), &b.world_blocks()));
+            out.push(b.model_structure(id, &name).unwrap_or_else(|| structure_of(id, &name, Item::Building(b.id), &b.world_blocks())));
             id += 1;
         }
         for w in &self.walls {
@@ -889,6 +994,37 @@ mod tests {
         s.buildings.push(Building::new(bid, [10, 64, 10], BuildingSource::Architecture { pack: "preview".into(), style: "House".into() }));
         s.settle(bid);
         s
+    }
+
+    #[test]
+    fn states_turn_with_their_building() {
+        assert_eq!(turn_state("minecraft:oak_stairs[facing=north,half=bottom,shape=straight]", 1), "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");
+        assert_eq!(turn_state("minecraft:oak_log[axis=x]", 1), "minecraft:oak_log[axis=z]");
+        assert_eq!(turn_state("minecraft:oak_log[axis=y]", 3), "minecraft:oak_log[axis=y]");
+        assert_eq!(turn_state("minecraft:oak_sign[rotation=14,waterlogged=false]", 2), "minecraft:oak_sign[rotation=6,waterlogged=false]");
+        assert_eq!(turn_state("minecraft:oak_fence[east=false,north=true,south=false,west=true]", 1), "minecraft:oak_fence[east=true,north=true,south=false,west=false]");
+        assert_eq!(turn_state("minecraft:stone", 1), "minecraft:stone");
+        assert_eq!(turn_state("minecraft:chest[facing=west]", 4), "minecraft:chest[facing=west]");
+    }
+
+    #[test]
+    fn models_are_taken_out_of_a_structure() {
+        let blocks: Vec<([i32; 3], &str)> = (0..20).flat_map(|x| (0..3).map(move |y| ([x, 64 + y, 5], if x < 10 { "minecraft:stone" } else { "minecraft:dirt_path" }))).collect();
+        let mut st = structure_of(1, "Village", Item::Village(1), &blocks);
+        let models = take_models(&mut st, &[([0, 64, 0], [9, 70, 9])]);
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].blocks.len(), 30);
+        assert_eq!(models[0].size, [10, 7, 10]);
+        assert_eq!(models[0].palette, vec!["minecraft:stone".to_string()]);
+        assert_eq!(st.block_count(), 30);
+        assert_eq!(st.min[0], 10, "the rest kept");
+        let mut b = Building::new(2, [100, 64, 100], BuildingSource::Structure { asset: "house".into() });
+        b.cells.clear();
+        b.model = Some(Box::new(models[0].clone()));
+        assert_eq!(b.footprint(), Footprint { min: [100, 100], max: [109, 109] });
+        let s = b.model_structure(3, "House").unwrap();
+        assert_eq!(s.block_count(), 30);
+        assert_eq!([s.min[0], s.min[1], s.min[2]], [100, 64, 105]);
     }
 
     #[test]

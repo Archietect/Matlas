@@ -4962,17 +4962,16 @@ impl MassifApp {
                         if let Some(v) = owner {
                             built.structure.name = self.doc.world.dims[dim].settlements.village(v).map(|v| v.name.clone()).unwrap_or_else(|| built.structure.name.clone());
                         }
+                        // A village of the Village tool: each of its buildings one
+                        // of the map's, to select, move, turn and delete.
+                        let pieces = owner.map(|_| crate::settlements_ui::take_buildings(&mut built)).unwrap_or_default();
                         self.doc.history.begin(if replace.is_some() { tr!("Build the village again") } else { tr!("Build a village") }, dim);
                         {
                             let mut edit = self.doc.history.edit(&mut self.doc.world, 0);
                             crate::structure_tool::apply_placed(&mut edit, &mut built, replace);
-                            if let Some(v) = owner
-                                && !edit.dim().settlements.village(v).is_some_and(|v| v.built)
-                            {
+                            if let Some(v) = owner {
                                 let mut s = (*edit.dim().settlements).clone();
-                                if let Some(vm) = s.village_mut(v) {
-                                    vm.built = true;
-                                }
+                                crate::settlements_ui::settle_built(&mut s, v, pieces);
                                 edit.set_settlements(s);
                             }
                         }
@@ -4981,7 +4980,8 @@ impl MassifApp {
                             self.tools.structure.selected = Some(id);
                         }
                         let s = &built.structure;
-                        let msg = tr!("Village built: {buildings} buildings, {blocks} blocks, {villagers} villagers, in {secs:.1} s", buildings = s.pieces.len(), blocks = s.block_count(), villagers = s.entities.len(), secs);
+                        let buildings = if let Some(v) = owner { self.doc.world.dims[dim].settlements.buildings.iter().filter(|b| b.village == Some(v) && b.model.is_some()).count() } else { s.pieces.len() };
+                        let msg = tr!("Village built: {buildings} buildings, {blocks} blocks, {villagers} villagers, in {secs:.1} s", buildings, blocks = s.block_count(), villagers = s.entities.len(), secs);
                         self.tools.village.rt.done(Some(msg.clone()));
                         self.say(ctx, msg, false, None);
                     }

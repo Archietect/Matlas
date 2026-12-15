@@ -646,6 +646,72 @@ pub fn build_village(doc: &Document, tools: &mut ToolState, vid: Id) -> Feedback
     Some(tr!("Building {name}…", name = v.name))
 }
 
+/// Whether piece `template` of a village built is a building (rather than
+/// a street, a prop or a field): one of the game's houses or town centres,
+/// or any of a pack's that is not a prop.
+fn is_building(template: &str) -> bool {
+    if template.contains("village/") {
+        return template.contains("/houses/") || template.contains("/town_centers/");
+    }
+    !template.is_empty() && !template.starts_with("prop:")
+}
+
+/// A building's name from its piece: `plains_small_house_1` → "Small house 1".
+fn piece_name(template: &str) -> String {
+    let last = template.rsplit('/').next().unwrap_or(template);
+    let last = ["plains_", "desert_", "savanna_", "taiga_", "snowy_"].iter().find_map(|p| last.strip_prefix(p)).unwrap_or(last);
+    let words = last.replace('_', " ");
+    let mut c = words.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// A building of a village built, before it is one of the map's.
+pub struct Piece {
+    pub template: String,
+    pub min: [i32; 3],
+    pub model: massif_core::settlements::Model,
+}
+
+/// Take the buildings out of village `built`: their blocks each a model of
+/// its own, the village keeping its streets, props, fields and villagers.
+pub fn take_buildings(built: &mut massif_structures::vanilla::Built) -> Vec<Piece> {
+    let s = &mut built.structure;
+    let found: Vec<(String, [i32; 3], [i32; 3])> = s.pieces.iter().filter(|p| is_building(&p.template)).map(|p| (p.template.clone(), p.min, p.max)).collect();
+    s.pieces.retain(|p| !is_building(&p.template));
+    let boxes: Vec<([i32; 3], [i32; 3])> = found.iter().map(|f| (f.1, f.2)).collect();
+    let models = massif_core::settlements::take_models(s, &boxes);
+    found.into_iter().zip(models).filter(|(_, m)| !m.blocks.is_empty()).map(|((template, min, max), mut model)| {
+        // The land under its middle, as the village levelled it.
+        let mid = ((min[0] + max[0]) / 2, (min[2] + max[2]) / 2);
+        model.sunk = built.heights.get(&mid).map_or(0, |h| (h - min[1]).clamp(0, model.size[1]));
+        Piece { template, min, model }
+    }).collect()
+}
+
+/// Make `pieces` buildings of village `vid` in `s` (each in its district),
+/// in place of those it had built before but for those locked; the village
+/// marked built.
+pub fn settle_built(s: &mut Settlements, vid: Id, pieces: Vec<Piece>) {
+    s.buildings.retain(|b| b.village != Some(vid) || b.model.is_none() || b.locked);
+    for p in pieces {
+        let id = s.take_id();
+        let mut b = Building::new(id, p.min, BuildingSource::Structure { asset: p.template.clone() });
+        b.name = piece_name(&p.template);
+        b.cells.clear();
+        b.model = Some(Box::new(p.model));
+        s.buildings.push(b);
+        s.settle(id);
+        if let Some(b) = s.building_mut(id)
+            && b.village != Some(vid)
+        {
+            (b.village, b.district) = (Some(vid), None);
+        }
+    }
+    if let Some(v) = s.village_mut(vid) {
+        v.built = true;
+    }
+}
+
 /// Fill village `vid` with buildings of the preview, on a grid, around
 /// those there are.
 #[cfg(test)]
@@ -1297,22 +1363,27 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                             ui.label(b.source.label().to_owned());
                         }
                     });
-                    widgets::row(ui, tr!("Wealth"), |ui| {
-                        let mut w = b.params.get("wealth").copied().unwrap_or(2.0);
-                        if ui.add_enabled(!locked, Field::new(&mut w, 1.0..=5.0).max_decimals(0)).changed() {
-                            b.params.insert("wealth".into(), w);
-                            label = Some(tr!("Wealth"));
-                        }
-                    });
-                    widgets::row(ui, tr!("Seed"), |ui| {
-                        let mut seed = b.seed as u32;
-                        ui.add_enabled_ui(!locked, |ui| {
-                            if widgets::seed(ui, &mut seed, u32::MAX, 120.0) {
-                                b.seed = seed as u64;
-                                label = Some(tr!("Reroll"));
+                    // A building of a village built from its pack is its
+                    // schematic: no cells, Wealth or draw of its own.
+                    let cells = b.model.is_none();
+                    if cells {
+                        widgets::row(ui, tr!("Wealth"), |ui| {
+                            let mut w = b.params.get("wealth").copied().unwrap_or(2.0);
+                            if ui.add_enabled(!locked, Field::new(&mut w, 1.0..=5.0).max_decimals(0)).changed() {
+                                b.params.insert("wealth".into(), w);
+                                label = Some(tr!("Wealth"));
                             }
                         });
-                    });
+                        widgets::row(ui, tr!("Seed"), |ui| {
+                            let mut seed = b.seed as u32;
+                            ui.add_enabled_ui(!locked, |ui| {
+                                if widgets::seed(ui, &mut seed, u32::MAX, 120.0) {
+                                    b.seed = seed as u64;
+                                    label = Some(tr!("Reroll"));
+                                }
+                            });
+                        });
+                    }
                     widgets::row(ui, tr!("Locked"), |ui| {
                         let mut on = b.locked;
                         if widgets::switch(ui, &mut on).changed() {
@@ -1322,12 +1393,17 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                     });
                 });
                 let f = b.footprint();
-                hint(ui, &tr!("{w} × {d} blocks, {n} cells · floor at {y}", w = f.max[0] - f.min[0] + 1, d = f.max[1] - f.min[1] + 1, n = b.cells.len(), y = b.origin[1]));
+                let cells = b.model.is_none();
+                if cells {
+                    hint(ui, &tr!("{w} × {d} blocks, {n} cells · floor at {y}", w = f.max[0] - f.min[0] + 1, d = f.max[1] - f.min[1] + 1, n = b.cells.len(), y = b.origin[1]));
+                } else {
+                    hint(ui, &tr!("{w} × {d} blocks, from its village's pack", w = f.max[0] - f.min[0] + 1, d = f.max[1] - f.min[1] + 1));
+                }
                 ui.horizontal_wrapped(|ui| {
-                    if button(ui, theme::with_icon(Icon::Building2, tr!("Building Designer…"))).clicked() {
+                    if cells && button(ui, theme::with_icon(Icon::Building2, tr!("Building Designer…"))).clicked() {
                         tools.settle.open_designer = Some(id);
                     }
-                    if button(ui, theme::with_icon(Icon::Dices, tr!("Reroll"))).clicked() && !locked {
+                    if cells && button(ui, theme::with_icon(Icon::Dices, tr!("Reroll"))).clicked() && !locked {
                         b.seed = hash(b.seed as i32, 91, id as i32) as u64;
                         label = Some(tr!("Reroll"));
                     }

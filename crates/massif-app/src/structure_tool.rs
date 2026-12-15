@@ -646,6 +646,9 @@ pub fn apply_placed(edit: &mut massif_core::history::Edit, built: &mut vanilla::
     vanilla::apply(edit, built);
 }
 
+/// The colour of a path's top on the map.
+const PATH_COLOR: [u8; 3] = [190, 166, 116];
+
 /// The colours of a structure's blocks: the game's, where the catalogue
 /// read them.
 pub fn colors_of(s: &mut massif_core::structures::Structure, catalogue: Option<&massif_assets::Catalogue>) {
@@ -654,6 +657,12 @@ pub fn colors_of(s: &mut massif_core::structures::Structure, catalogue: Option<&
         .iter()
         .map(|state| {
             let name = state.split('[').next().unwrap_or(state);
+            // Paths in the colour of their top, a pale track, rather than
+            // the game's map colour (that of dirt): a village's streets
+            // read as streets beside the brown of the land.
+            if name == "minecraft:dirt_path" {
+                return PATH_COLOR;
+            }
             catalogue.and_then(|cat| cat.block(name)).map_or_else(|| massif_core::objects::guess_color(state), |b| b.color)
         })
         .collect();

@@ -4362,5 +4362,8 @@
   "The village's pack is not installed: pick another in Pack": "El pack de la aldea no está instalado: elige otro en Pack",
   "Draw a larger village to build it: 32 × 32 blocks at least": "Dibuja una aldea más grande para construirla: 32 × 32 bloques como mínimo",
   "Building {name}…": "Construyendo {name}…",
-  "{name} is locked": "{name} está bloqueado"
+  "{name} is locked": "{name} está bloqueado",
+  "{w} × {d} blocks, from its village's pack": "{w} × {d} bloques, del pack de su aldea",
+  "Draw a village on the map, then its districts, and build it from its pack. Its districts and buildings are listed in Tool Settings, each to select and move.": "Dibuja una aldea en el mapa, luego sus barrios, y constrúyela según su pack. Sus barrios y edificios aparecen en Tool Settings, cada uno para seleccionarlo y moverlo.",
+  "A preview of 1.6: villages are built from their pack; the blocks of buildings placed one at a time are placeholders until Architecture Packs come.": "Un adelanto de la 1.6: las aldeas se construyen según su pack; los bloques de los edificios colocados uno a uno son provisionales hasta que lleguen los Architecture Packs."
 }
