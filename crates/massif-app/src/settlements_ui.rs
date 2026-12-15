@@ -494,7 +494,17 @@ pub fn release(doc: &mut Document, tools: &mut ToolState) -> Feedback {
                 Gesture::Spread { .. } => tr!("Spread"),
                 _ => tr!("Turn"),
             };
-            commit(doc, label, after).then(|| label.to_owned())
+            // A village built from its pack and moved is built again where
+            // it now is.
+            let before = doc.dimension().settlements.clone();
+            let moved: Vec<Id> = after.villages.iter().filter(|v| before.village(v.id).is_some_and(|b| b.outline != v.outline)).map(|v| v.id).collect();
+            let done = commit(doc, label, after);
+            for vid in moved {
+                if doc.dimension().structures.iter().any(|st| st.owner == Some(Item::Village(vid))) {
+                    build_village(doc, tools, vid);
+                }
+            }
+            done.then(|| label.to_owned())
         }
     }
 }
@@ -507,7 +517,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             let id = s.take_id();
             let n = s.villages.len() + 1;
             let name = format!("{} {n}", tr!("Village"));
-            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()), seed: id as u64, locked: false });
+            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()), seed: id as u64, locked: false, built: false });
             // Buildings already there join it.
             let ids: Vec<Id> = s.buildings.iter().map(|b| b.id).collect();
             for b in ids {
@@ -515,7 +525,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             }
             commit(doc, &tr!("Add {name}", name = name.clone()), s.clone());
             tools.settle.selected = vec![Item::Village(id)];
-            Some(tr!("{name} drawn: draw its districts, or fill it", name))
+            Some(tr!("{name} drawn: draw its districts, or build it", name))
         }
         Draws::District => {
             let mid = bounds(&outline).map(|f| f.centre()).unwrap_or_default();
@@ -563,8 +573,82 @@ fn finish_wall(doc: &mut Document, tools: &mut ToolState) -> Feedback {
     Some(tr!("A wall of {n} blocks laid", n))
 }
 
+/// The theme Village Pack `pack` names, as the village brush finds it,
+/// `(its pack, its name)`: one of the game's villages by its name, else the
+/// first theme of the Workshop package installed with that id, or of the
+/// pack in folder `folder:<path>` (its folder added to the packs the brush
+/// reads).
+fn theme_of(tools: &mut ToolState, pack: &str) -> Option<(String, String)> {
+    if GAME_VILLAGES.contains(&pack) {
+        return Some((String::new(), pack.to_owned()));
+    }
+    let dir = match pack.strip_prefix("folder:") {
+        Some(path) => std::path::PathBuf::from(path),
+        None => crate::workshop::installed(massif_core::package::Kind::VillagePack).into_iter().find(|i| i.id.to_string() == pack)?.dir,
+    };
+    if !tools.village.packs.contains(&dir) {
+        tools.village.packs.push(dir.clone());
+    }
+    tools.village.rt.themes(&tools.village.packs).into_iter().find(|t| t.dir.starts_with(&dir)).map(|t| (t.pack, t.name))
+}
+
+/// Its area in blocks (the shoelace formula).
+fn area_of(outline: &[[i32; 2]]) -> f64 {
+    let n = outline.len();
+    (0..n).map(|i| {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        a[0] as f64 * b[1] as f64 - b[0] as f64 * a[1] as f64
+    }).sum::<f64>().abs() / 2.0
+}
+
+/// Build village `vid` from its Village Pack: its squares, roads, plots,
+/// buildings facing the roads and props, inside its outline, the land
+/// under them levelled (the village brush's six stages, on another
+/// thread). It replaces what the village had built before.
+pub fn build_village(doc: &Document, tools: &mut ToolState, vid: Id) -> Feedback {
+    let s = &doc.dimension().settlements;
+    let v = s.village(vid)?.clone();
+    if v.locked {
+        return Some(tr!("{name} is locked", name = v.name));
+    }
+    let pack = v.pack.clone().unwrap_or_else(|| GAME_VILLAGES[0].to_owned());
+    let Some((pack_dir, theme)) = theme_of(tools, &pack) else {
+        return Some(tr!("The village's pack is not installed: pick another in Pack").to_owned());
+    };
+    let f = bounds(&v.outline)?;
+    if f.max[0] - f.min[0] < 31 || f.max[1] - f.min[1] < 31 {
+        return Some(tr!("Draw a larger village to build it: 32 × 32 blocks at least").to_owned());
+    }
+    let rect = massif_core::BlockRect::new(f.min[0], f.min[1], f.max[0] + 1, f.max[1] + 1);
+    let mut recipe = tools.village.recipe(rect);
+    if let massif_structures::placed::Recipe::Village { pack: p, theme: t, centre, size, params, seed } = &mut recipe {
+        *p = pack_dir;
+        *t = theme;
+        *centre = [(rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2];
+        *size = [rect.x1 - rect.x0 + 2, rect.z1 - rect.z0 + 2];
+        // As many houses as the outline holds, not its bounds.
+        if !params.houses_by_hand {
+            params.houses = Some(((area_of(&v.outline) * params.density.clamp(0.2, 1.0) as f64 / 1800.0).round() as u32).clamp(3, 120));
+        }
+        *seed = v.seed;
+    }
+    let outline = v.outline.clone();
+    let mask = massif_core::selection::Selection::rasterize(rect, move |z, x0, row| {
+        for (i, w) in row.iter_mut().enumerate() {
+            if inside(&outline, (x0 + i as i32) as f64 + 0.5, z as f64 + 0.5) {
+                *w = 255;
+            }
+        }
+    });
+    let replace = doc.dimension().structures.iter().find(|st| st.owner == Some(Item::Village(vid))).map(|st| st.id);
+    tools.structure.selected = None;
+    tools.village.rt.ask(crate::structure_tool::VillageJob { recipe, mask: Some(std::sync::Arc::new(mask)), replace, village: Some(vid) });
+    Some(tr!("Building {name}…", name = v.name))
+}
+
 /// Fill village `vid` with buildings of the preview, on a grid, around
 /// those there are.
+#[cfg(test)]
 pub fn fill_village(doc: &mut Document, tools: &mut ToolState, vid: Id) -> Feedback {
     let mut s = current(doc);
     let v = s.village(vid)?.clone();
@@ -716,7 +800,23 @@ pub fn delete(doc: &mut Document, tools: &mut ToolState) -> Feedback {
     let kept = tools.settle.selected.len() - n;
     tools.settle.selected.retain(|i| s.is_locked(*i));
     if n > 0 {
-        commit(doc, tr!("Delete"), s);
+        // What the villages deleted had built goes with them, the land it
+        // levelled given back.
+        let gone: Vec<Id> = doc.dimension().settlements.villages.iter().filter(|v| s.village(v.id).is_none()).map(|v| v.id).collect();
+        if *doc.dimension().settlements != s {
+            let dim = doc.dim;
+            doc.history.begin(tr!("Delete").to_owned(), dim);
+            {
+                let mut edit = doc.history.edit(&mut doc.world, 0);
+                while let Some(k) = edit.dim().structures.iter().position(|st| matches!(st.owner, Some(Item::Village(v)) if gone.contains(&v))) {
+                    let ground = edit.dim().structures[k].ground.clone();
+                    massif_core::structures::restore_ground(&mut edit, &ground);
+                    edit.structures_mut().remove(k);
+                }
+                edit.set_settlements(s);
+            }
+            doc.commit();
+        }
     }
     Some(if kept > 0 { tr!("{n} deleted, {kept} locked kept", n, kept) } else { tr!("{n} deleted", n) })
 }
@@ -930,8 +1030,9 @@ fn village_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) -> F
     if let Some(vid) = vid {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if button(ui, theme::with_icon(Icon::House, tr!("Fill with buildings"))).on_hover_text(tr!("Places buildings of the Preview pack on a grid, around those there are")).clicked() {
-                note = fill_village(doc, tools, vid);
+            let busy = tools.village.rt.is_busy();
+            if ui.add_enabled(!busy, egui::Button::new(theme::with_icon(Icon::House, tr!("Build the village"))).truncate()).on_hover_text(tr!("Lays its roads, buildings and props from its pack, inside its outline, the land under them levelled")).clicked() {
+                note = build_village(doc, tools, vid);
             }
             if button(ui, theme::with_icon(Icon::Trash2, tr!("Delete"))).clicked() {
                 tools.settle.selected = vec![Item::Village(vid)];
@@ -1292,7 +1393,7 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                     hint(ui, tr!("A locked village keeps its whole area when a terrain is applied, the land between its houses too."));
                 }
                 ui.horizontal(|ui| {
-                    if button(ui, theme::with_icon(Icon::House, tr!("Fill with buildings"))).clicked() {
+                    if button(ui, theme::with_icon(Icon::House, tr!("Build the village"))).clicked() {
                         note = Some(vid);
                     }
                 });
@@ -1391,7 +1492,7 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
         None => {}
     }
     if let Some(vid) = note {
-        said = fill_village(doc, tools, vid);
+        said = build_village(doc, tools, vid);
     }
     ui.add_space(6.0);
     let tree = outline_tree(ui, tools, doc);

@@ -4940,8 +4940,15 @@ impl MassifApp {
                         self.say(ctx, msg, false, None);
                     }
                 }
-                Outcome::Village { built, dim, replace, recipe } => {
-                    if other_map || dim != self.doc.dim {
+                Outcome::Village { built, dim, replace, recipe, village } => {
+                    // The village of the Village tool it was built for (or that
+                    // owned the one it replaces), deleted meanwhile: nothing to do.
+                    let owner = village.or_else(|| replace.and_then(|r| self.doc.world.dims[dim].structures.iter().find(|s| s.id == r)).and_then(|s| match s.owner {
+                        Some(massif_core::settlements::Item::Village(v)) => Some(v),
+                        _ => None,
+                    }));
+                    let gone = owner.is_some_and(|v| self.doc.world.dims.get(dim).is_none_or(|d| d.settlements.village(v).is_none()));
+                    if other_map || dim != self.doc.dim || gone {
                         self.tools.village.rt.done(None);
                         crate::sounds::play(Cue::Warning);
                         self.say(ctx, tr!("Village: {meanwhile}, nothing was done", meanwhile), true, None);
@@ -4951,10 +4958,28 @@ impl MassifApp {
                         built.structure.id = massif_core::structures::next_id(&self.doc.world.dims[dim].structures);
                         built.structure.recipe = Some(recipe.to_json());
                         let id = built.structure.id;
+                        built.structure.owner = owner.map(massif_core::settlements::Item::Village);
+                        if let Some(v) = owner {
+                            built.structure.name = self.doc.world.dims[dim].settlements.village(v).map(|v| v.name.clone()).unwrap_or_else(|| built.structure.name.clone());
+                        }
                         self.doc.history.begin(if replace.is_some() { tr!("Build the village again") } else { tr!("Build a village") }, dim);
-                        crate::structure_tool::apply_placed(&mut self.doc.history.edit(&mut self.doc.world, 0), &mut built, replace);
+                        {
+                            let mut edit = self.doc.history.edit(&mut self.doc.world, 0);
+                            crate::structure_tool::apply_placed(&mut edit, &mut built, replace);
+                            if let Some(v) = owner
+                                && !edit.dim().settlements.village(v).is_some_and(|v| v.built)
+                            {
+                                let mut s = (*edit.dim().settlements).clone();
+                                if let Some(vm) = s.village_mut(v) {
+                                    vm.built = true;
+                                }
+                                edit.set_settlements(s);
+                            }
+                        }
                         self.doc.commit();
-                        self.tools.structure.selected = Some(id);
+                        if owner.is_none() {
+                            self.tools.structure.selected = Some(id);
+                        }
                         let s = &built.structure;
                         let msg = tr!("Village built: {buildings} buildings, {blocks} blocks, {villagers} villagers, in {secs:.1} s", buildings = s.pieces.len(), blocks = s.block_count(), villagers = s.entities.len(), secs);
                         self.tools.village.rt.done(Some(msg.clone()));

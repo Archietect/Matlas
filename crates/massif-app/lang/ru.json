@@ -4310,5 +4310,11 @@
   "Natural": "Естественный",
   "Dramatic": "Драматичный",
   "Hand-painted": "Рисованный",
-  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Естественный: свет как он рассчитан. Драматичный: более глубокие тени, тёплый свет, виньетка. Рисованный: плоские пятна краски, мягкие полосы света, мазки кисти и контуры. Изображения и анимации сохраняются в этом стиле, кроме изображений EXR."
+  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Естественный: свет как он рассчитан. Драматичный: более глубокие тени, тёплый свет, виньетка. Рисованный: плоские пятна краски, мягкие полосы света, мазки кисти и контуры. Изображения и анимации сохраняются в этом стиле, кроме изображений EXR.",
+  "Build the village": "Построить деревню",
+  "Lays its roads, buildings and props from its pack, inside its outline, the land under them levelled": "Прокладывает дороги, ставит здания и декор из набора внутри контура, выравнивая землю под ними",
+  "The village's pack is not installed: pick another in Pack": "Набор деревни не установлен: выберите другой в поле Pack",
+  "Draw a larger village to build it: 32 × 32 blocks at least": "Нарисуйте деревню побольше, чтобы её построить: не меньше 32 × 32 блоков",
+  "Building {name}…": "Строится {name}…",
+  "{name} is locked": "{name} заблокирован"
 }

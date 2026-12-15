@@ -54,6 +54,10 @@ pub struct Village {
     /// area.
     #[serde(default)]
     pub locked: bool,
+    /// Built from its Village Pack: its roads and buildings are a structure
+    /// it owns, and Apply keeps its whole area, as for a locked one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub built: bool,
 }
 
 /// A district of a village: a part of its outline with a name of its own.
@@ -811,17 +815,17 @@ impl Settlements {
     pub fn protected(&self, margin: i32) -> Vec<Footprint> {
         let mut out: Vec<Footprint> = self.buildings.iter().map(|b| b.footprint().grown(margin)).collect();
         out.extend(self.walls.iter().filter_map(|w| w.footprint()).map(|f| f.grown(margin)));
-        out.extend(self.villages.iter().filter(|v| v.locked).filter_map(|v| bounds(&v.outline)));
+        out.extend(self.villages.iter().filter(|v| v.locked || v.built).filter_map(|v| bounds(&v.outline)));
         out
     }
 
     /// Whether column `(x, z)` is protected from Apply (see
-    /// [`Settlements::protected`]): a locked village's outline is followed
+    /// [`Settlements::protected`]): a locked or built village's outline is followed
     /// exactly.
     pub fn protects(&self, x: i32, z: i32, margin: i32) -> bool {
         self.buildings.iter().any(|b| b.footprint().grown(margin).contains(x, z))
             || self.walls.iter().any(|w| w.columns().iter().any(|c| (c[0] - x).abs() <= w.thickness / 2 + margin && (c[2] - z).abs() <= w.thickness / 2 + margin))
-            || self.villages.iter().any(|v| v.locked && inside(&v.outline, x as f64 + 0.5, z as f64 + 0.5))
+            || self.villages.iter().any(|v| (v.locked || v.built) && inside(&v.outline, x as f64 + 0.5, z as f64 + 0.5))
     }
 }
 
@@ -845,7 +849,7 @@ impl Settlements {
             }
         }
         let feet: Vec<Footprint> = self.buildings.iter().map(|b| b.footprint().grown(margin)).collect();
-        let locked: Vec<&Village> = self.villages.iter().filter(|v| v.locked).collect();
+        let locked: Vec<&Village> = self.villages.iter().filter(|v| v.locked || v.built).collect();
         let sel = crate::selection::Selection::rasterize(rect, |z, x0, row| {
             for (i, w) in row.iter_mut().enumerate() {
                 let x = x0 + i as i32;
@@ -859,9 +863,15 @@ impl Settlements {
 }
 
 /// Make the structures of `dim` follow its settlements: those they own
-/// built again, the others kept.
+/// built again, the others kept. A village's own structure (its roads and
+/// buildings built from its Village Pack) is kept too: it is built on
+/// another thread, and goes only with its village.
 pub fn rebuild(structures: &mut Vec<std::sync::Arc<Structure>>, settlements: &Settlements) {
-    structures.retain(|s| s.owner.is_none());
+    structures.retain(|s| match s.owner {
+        None => true,
+        Some(Item::Village(v)) => settlements.village(v).is_some(),
+        Some(_) => false,
+    });
     let first = structures.iter().map(|s| s.id + 1).max().unwrap_or(1).max(1);
     structures.extend(settlements.structures(first).into_iter().map(std::sync::Arc::new));
 }
@@ -874,7 +884,7 @@ mod tests {
         let mut s = Settlements::default();
         let vid = s.take_id();
         let did = s.take_id();
-        s.villages.push(Village { id: vid, name: "Northbrook".into(), outline: vec![[0, 0], [100, 0], [100, 100], [0, 100]], districts: vec![District { id: did, name: "Market".into(), outline: vec![[0, 0], [50, 0], [50, 50], [0, 50]] }], pack: None, seed: 1, locked: false });
+        s.villages.push(Village { id: vid, name: "Northbrook".into(), outline: vec![[0, 0], [100, 0], [100, 100], [0, 100]], districts: vec![District { id: did, name: "Market".into(), outline: vec![[0, 0], [50, 0], [50, 50], [0, 50]] }], pack: None, seed: 1, locked: false, built: false });
         let bid = s.take_id();
         s.buildings.push(Building::new(bid, [10, 64, 10], BuildingSource::Architecture { pack: "preview".into(), style: "House".into() }));
         s.settle(bid);

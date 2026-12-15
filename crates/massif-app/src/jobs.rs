@@ -187,6 +187,8 @@ pub enum Outcome {
         dim: usize,
         replace: Option<u32>,
         recipe: massif_structures::placed::Recipe,
+        /// The village of the Village tool that owns it, if any.
+        village: Option<u32>,
     },
     Failed(String),
     Cancelled,
@@ -974,7 +976,7 @@ impl Job {
             let ground = massif_structures::vanilla::Adapted { inner: &map, heights: old_ground.iter().map(|&(x, z, h)| ((x, z), h.round() as i32)).collect() };
             let req = massif_structures::village::Request { theme: &theme, rect, inside: &inside, seed, params, id };
             match massif_structures::village::build(lib.as_deref(), &ground, &req) {
-                Ok(built) => Outcome::Village { built: Box::new(built), dim, replace: job.replace, recipe: job.recipe },
+                Ok(built) => Outcome::Village { built: Box::new(built), dim, replace: job.replace, recipe: job.recipe, village: job.village },
                 Err(e) => Outcome::Failed(tr!("The village could not be built: {e}", e)),
             }
         })

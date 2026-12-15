@@ -467,7 +467,7 @@ fn place(doc: &Document, tools: &mut ToolState, x: i32, z: i32, rect: Option<mas
         let side = tools.village.size.side();
         let rect = rect.unwrap_or_else(|| massif_core::BlockRect::new(x - side / 2, z - side / 2, x - side / 2 + side, z - side / 2 + side));
         let recipe = tools.village.recipe(rect);
-        tools.village.rt.ask(VillageJob { recipe, mask: None, replace: None });
+        tools.village.rt.ask(VillageJob { recipe, mask: None, replace: None, village: None });
         return Some(tr!("Building the village…").to_owned());
     }
     let settings = &tools.structure;
@@ -491,7 +491,7 @@ pub fn fill_selection(doc: &Document, tools: &mut ToolState) -> Feedback {
     let Some(rect) = sel.bounds() else { return Some(tr!("Nothing is selected").to_owned()) };
     let recipe = tools.village.recipe(rect);
     tools.structure.selected = None;
-    tools.village.rt.ask(VillageJob { recipe, mask: Some(sel), replace: None });
+    tools.village.rt.ask(VillageJob { recipe, mask: Some(sel), replace: None, village: None });
     Some(tr!("Building the village…").to_owned())
 }
 
@@ -499,7 +499,7 @@ pub fn fill_selection(doc: &Document, tools: &mut ToolState) -> Feedback {
 /// draw), in its place.
 pub fn redo(tools: &mut ToolState, id: u32, recipe: Recipe) {
     match &recipe {
-        Recipe::Village { .. } => tools.village.rt.ask(VillageJob { recipe, mask: None, replace: Some(id) }),
+        Recipe::Village { .. } => tools.village.rt.ask(VillageJob { recipe, mask: None, replace: Some(id), village: None }),
         Recipe::Game { .. } | Recipe::Schematic { .. } => tools.structure.rt.lock().pending = Some((recipe, Some(id))),
     }
 }
@@ -1778,6 +1778,9 @@ pub struct VillageJob {
     pub recipe: Recipe,
     pub mask: Option<Arc<massif_core::selection::Selection>>,
     pub replace: Option<u32>,
+    /// The village of the Village tool it builds (and that owns what is
+    /// built), if any.
+    pub village: Option<u32>,
 }
 
 impl Default for VillageSettings {

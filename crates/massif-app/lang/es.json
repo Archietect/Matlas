@@ -4356,5 +4356,11 @@
   "Natural": "Natural",
   "Dramatic": "Dramático",
   "Hand-painted": "Pintado a mano",
-  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Natural: la luz tal como se calcula. Dramático: sombras más profundas, luz más cálida, una viñeta. Pintado a mano: manchas planas de pintura, bandas suaves de luz, pinceladas y contornos. Las imágenes fijas y las animaciones también se guardan así, salvo las imágenes EXR."
+  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Natural: la luz tal como se calcula. Dramático: sombras más profundas, luz más cálida, una viñeta. Pintado a mano: manchas planas de pintura, bandas suaves de luz, pinceladas y contornos. Las imágenes fijas y las animaciones también se guardan así, salvo las imágenes EXR.",
+  "Build the village": "Construir la aldea",
+  "Lays its roads, buildings and props from its pack, inside its outline, the land under them levelled": "Coloca sus caminos, edificios y accesorios según su pack, dentro de su contorno, con el terreno nivelado debajo",
+  "The village's pack is not installed: pick another in Pack": "El pack de la aldea no está instalado: elige otro en Pack",
+  "Draw a larger village to build it: 32 × 32 blocks at least": "Dibuja una aldea más grande para construirla: 32 × 32 bloques como mínimo",
+  "Building {name}…": "Construyendo {name}…",
+  "{name} is locked": "{name} está bloqueado"
 }

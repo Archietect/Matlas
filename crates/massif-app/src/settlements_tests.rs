@@ -10,6 +10,7 @@ use super::tests::harness_with;
 use super::*;
 use egui::{Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use massif_core::generate::{GenParams, Landform, generate};
 use massif_core::settlements::Item;
 
@@ -338,4 +339,152 @@ fn the_3d_view_shows_the_buildings_volumes() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     save(&mut h, "view3d-buildings");
+}
+
+/// Step until no job is running and no village is being built (at most
+/// `secs`).
+fn settle_jobs(h: &mut Harness<'_, MassifApp>, secs: u64) {
+    let started = std::time::Instant::now();
+    loop {
+        h.step();
+        let busy = !h.state().jobs.is_empty() || h.state().tools.village.rt.is_busy();
+        if !busy || started.elapsed().as_secs() > secs {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.run_steps(3);
+}
+
+/// The structure village `vid` built, if any.
+fn built_of(h: &Harness<'_, MassifApp>, vid: u32) -> Vec<std::sync::Arc<massif_core::structures::Structure>> {
+    h.state().doc.dimension().structures.iter().filter(|st| st.owner == Some(Item::Village(vid))).cloned().collect()
+}
+
+/// The share of a structure's columns inside `outline`.
+fn share_inside(st: &massif_core::structures::Structure, outline: &[[i32; 2]]) -> f64 {
+    let (mut n, mut inside) = (0usize, 0usize);
+    for (x, z) in st.tops().into_keys() {
+        n += 1;
+        if massif_core::settlements::inside(outline, x as f64 + 0.5, z as f64 + 0.5) {
+            inside += 1;
+        }
+    }
+    inside as f64 / n.max(1) as f64
+}
+
+/// The Village tool builds a village from its pack inside its outline (a
+/// rectangle, then an L drawn freehand): roads, buildings and props as a
+/// structure the village owns, the land levelled; built again it replaces
+/// it, undone it goes, deleted with the village it gives the land back.
+/// With the game installed, the game's Plains village is built too and
+/// rendered on the map and in the 3D view (MASSIF_SNAPSHOT_DIR).
+#[test]
+fn a_village_is_built_from_its_pack_inside_its_outline() {
+    let dir = std::env::temp_dir().join(format!("massif-village-build-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    massif_structures::village::testpack::write_pack(&dir).unwrap();
+    let mut h = app(Tool::VillagePlan);
+    h.state_mut().tools.settle.village_pack = format!("folder:{}", dir.display());
+    drag(&mut h, (120.0, 120.0), (280.0, 280.0));
+    let s = settlements(&h);
+    assert_eq!(s.villages.len(), 1);
+    let vid = s.villages[0].id;
+    let outline = s.villages[0].outline.clone();
+    let heights = |h: &Harness<'_, MassifApp>| -> Vec<i32> { (120..280).step_by(7).flat_map(|z| (120..280).step_by(7).map(move |x| (x, z))).map(|(x, z)| massif_core::ops::height_at(h.state().doc.dimension(), 0, x, z, massif_core::ops::Surface::Top).map_or(-999, |y| (y * 16.0).round() as i32)).collect() };
+    let land = heights(&h);
+    let steps = h.state().doc.history.undo_count();
+    // Built from the Village tool's panel.
+    h.get_by_label(&crate::theme::with_icon(crate::theme::Icon::House, "Build the village")).click();
+    h.run_steps(2);
+    settle_jobs(&mut h, 120);
+    let built = built_of(&h, vid);
+    assert_eq!(built.len(), 1, "one structure the village owns: {:?}", h.state().tools.village.rt.notes());
+    let first = built[0].clone();
+    assert!(first.pieces.len() >= 5, "buildings ({})", first.pieces.len());
+    let share = share_inside(&first, &outline);
+    assert!(share > 0.995, "inside the outline ({share:.4})");
+    assert!(settlements(&h).villages[0].built, "marked built");
+    assert!(h.state().doc.dimension().settlements.protects(200, 200, 0), "Apply keeps a built village");
+    assert_eq!(h.state().doc.history.undo_count(), steps + 1, "one step");
+    // Built again (another draw): one structure still, in place of the first.
+    {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        s.village_mut(vid).unwrap().seed = 77;
+        crate::settlements_ui::commit(&mut app.doc, "seed", s);
+        let said = crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
+        assert!(said.is_some_and(|m| m.contains("Building")));
+    }
+    settle_jobs(&mut h, 120);
+    let again = built_of(&h, vid);
+    assert_eq!(again.len(), 1, "replaced, not added");
+    assert_ne!(again[0].block_count(), 0);
+    assert_ne!(again[0].id, first.id);
+    // Undone: the first again.
+    h.state_mut().doc.undo();
+    h.run_steps(2);
+    assert_eq!(built_of(&h, vid)[0].id, first.id, "undone");
+    // Deleted with its village: no structure left, the land as it was.
+    {
+        let app = h.state_mut();
+        app.tools.settle.selected = vec![Item::Village(vid)];
+        crate::settlements_ui::delete(&mut app.doc, &mut app.tools);
+    }
+    h.run_steps(2);
+    assert!(built_of(&h, vid).is_empty(), "gone with its village");
+    assert_eq!(heights(&h), land, "the land given back");
+    // An L drawn freehand: nothing built outside it.
+    let l = vec![[400, 120], [600, 120], [600, 220], [500, 220], [500, 320], [400, 320]];
+    let vid = {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        let id = s.take_id();
+        s.villages.push(massif_core::settlements::Village { id, name: "Ell".into(), outline: l.clone(), districts: Vec::new(), pack: Some(format!("folder:{}", dir.display())), seed: 5, locked: false, built: false });
+        crate::settlements_ui::commit(&mut app.doc, "L", s);
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, id);
+        id
+    };
+    settle_jobs(&mut h, 120);
+    let ell = built_of(&h, vid);
+    assert_eq!(ell.len(), 1, "the L built: {:?}", h.state().tools.village.rt.notes());
+    let share = share_inside(&ell[0], &l);
+    assert!(share > 0.995, "inside the L ({share:.4})");
+    let _ = std::fs::remove_dir_all(&dir);
+    // The game's Plains village, rendered on the map and in 3D.
+    if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_none() || massif_assets::find_jars().is_empty() {
+        return;
+    }
+    let mut h = app(Tool::VillagePlan);
+    h.state_mut().tools.settle.village_pack = "Plains".into();
+    drag(&mut h, (120.0, 120.0), (280.0, 280.0));
+    let vid = settlements(&h).villages[0].id;
+    h.get_by_label(&crate::theme::with_icon(crate::theme::Icon::House, "Build the village")).click();
+    h.run_steps(2);
+    settle_jobs(&mut h, 300);
+    let plains = built_of(&h, vid);
+    assert_eq!(plains.len(), 1, "the game's Plains village: {:?}", h.state().tools.village.rt.notes());
+    let share = share_inside(&plains[0], &settlements(&h).villages[0].outline);
+    eprintln!("Plains: {} pieces, {} blocks, {:.4} inside", plains[0].pieces.len(), plains[0].block_count(), share);
+    zoom(&mut h, 4.0, [200.0, 200.0]);
+    h.state_mut().tools.settle.selected = vec![Item::Village(vid)];
+    h.run_steps(4);
+    save(&mut h, "village-built-panel");
+    h.state_mut().tools.settle.selected.clear();
+    h.run_steps(4);
+    save(&mut h, "village-built-map");
+    {
+        let app = h.state_mut();
+        let id = *app.maps.keys().next().expect("a map area");
+        app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+        let doc = &app.doc;
+        app.view3d.go_to(doc, 200.0, 200.0, false);
+        app.view3d.camera.distance = 75.0;
+        app.view3d.camera.pitch = 0.42;
+    }
+    for _ in 0..200 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    save(&mut h, "village-built-3d");
 }

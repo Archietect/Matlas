@@ -1,0 +1,3 @@
+**Villages built from their pack with the Village tool**
+
+The Village tool's **Build the village** now lays a whole village inside the outline you drew, a rectangle or a lasso: its squares, roads that follow the land, the pack's buildings facing the roads on levelled ground, and props along the way, from the game's own villages (Plains, Desert, Savanna, Taiga, Snowy) or a Village Pack from the Workshop. Build it again to replace it, move the village and it is built again where it now is, delete it and the land it levelled comes back. A built village keeps its whole area when you apply a terrain.

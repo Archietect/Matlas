@@ -4480,5 +4480,11 @@
   "Natural": "Naturel",
   "Dramatic": "Dramatique",
   "Hand-painted": "Peint à la main",
-  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Naturel : la lumière telle que tracée. Dramatique : des ombres plus profondes, une lumière plus chaude, un vignettage. Peint à la main : des aplats de peinture, des bandes de lumière douces, des coups de pinceau et des contours. Les images fixes et les animations sont enregistrées dans ce style, sauf les images EXR."
+  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Naturel : la lumière telle que tracée. Dramatique : des ombres plus profondes, une lumière plus chaude, un vignettage. Peint à la main : des aplats de peinture, des bandes de lumière douces, des coups de pinceau et des contours. Les images fixes et les animations sont enregistrées dans ce style, sauf les images EXR.",
+  "Build the village": "Construire le village",
+  "Lays its roads, buildings and props from its pack, inside its outline, the land under them levelled": "Pose ses routes, ses bâtiments et ses accessoires d'après son pack, dans son contour, le terrain aplani dessous",
+  "The village's pack is not installed: pick another in Pack": "Le pack du village n'est pas installé : choisissez-en un autre dans Pack",
+  "Draw a larger village to build it: 32 × 32 blocks at least": "Dessinez un village plus grand pour le construire : 32 × 32 blocs au moins",
+  "Building {name}…": "Construction de {name}…",
+  "{name} is locked": "{name} est verrouillé"
 }

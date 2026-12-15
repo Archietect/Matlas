@@ -4359,5 +4359,11 @@
   "Natural": "Natürlich",
   "Dramatic": "Dramatisch",
   "Hand-painted": "Handgemalt",
-  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Natürlich: das Licht wie berechnet. Dramatisch: tiefere Schatten, wärmeres Licht, eine Vignette. Handgemalt: flache Farbflächen, weiche Lichtstufen, Pinselstriche und Konturen. Standbilder und Animationen werden ebenfalls so gespeichert, außer EXR-Bilder."
+  "Natural: the light as traced. Dramatic: deeper shadows, warmer light, a vignette. Hand-painted: flat patches of paint, soft bands of light, brush strokes and outlines. Stills and animations are saved in it too, but for EXR images.": "Natürlich: das Licht wie berechnet. Dramatisch: tiefere Schatten, wärmeres Licht, eine Vignette. Handgemalt: flache Farbflächen, weiche Lichtstufen, Pinselstriche und Konturen. Standbilder und Animationen werden ebenfalls so gespeichert, außer EXR-Bilder.",
+  "Build the village": "Dorf bauen",
+  "Lays its roads, buildings and props from its pack, inside its outline, the land under them levelled": "Legt Straßen, Gebäude und Requisiten aus seinem Paket in seinen Umriss, der Boden darunter eingeebnet",
+  "The village's pack is not installed: pick another in Pack": "Das Paket des Dorfs ist nicht installiert: wähle ein anderes unter Pack",
+  "Draw a larger village to build it: 32 × 32 blocks at least": "Zeichne ein größeres Dorf, um es zu bauen: mindestens 32 × 32 Blöcke",
+  "Building {name}…": "{name} wird gebaut…",
+  "{name} is locked": "{name} ist gesperrt"
 }

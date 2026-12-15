@@ -31,8 +31,17 @@ selected.
   a tree — village, its districts, their buildings, the buildings and
   walls of the village in no district, then those on their own — and a
   click on a row selects it (Shift or ⌘ adds it).
-- **Fill with buildings** places buildings of the Preview pack on a grid
-  inside the village, round those already there, none overlapping.
+- **Build the village** lays the village from its pack inside its
+  outline, a rectangle or a lasso alike: a square in each district, main
+  roads that follow the land and side roads off them, buildings of the
+  pack facing the roads on levelled ground, props along the roads (the
+  six stages of the Structures tool's village brush). What it lays is one
+  structure the village owns: **Build the village** again replaces it (a
+  village's **Seed** draws another), moving the village builds it again
+  where it now is, and **Delete** takes it away with the land it levelled
+  given back. A built village keeps its whole area when a terrain is
+  applied, as a locked one does. Its buildings are not yet selected one by
+  one: that comes next.
 - **Delete** takes the village away; its buildings and walls stay, on
   their own.
 

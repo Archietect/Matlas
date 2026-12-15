@@ -581,3 +581,46 @@ Each step lands on its own and leaves Massif usable.
 Later than 1.5: moving a house with its roads rebuilt, joining a village's
 roads to roads outside it, block substitutes for missing mods, the
 "Share with its packages" export.
+
+## 9. Order of work for 1.6
+
+Written on 15 December, for a release at the end of the week of 21
+December. The 1.6 preview above is on main; what it lacks is the meso
+scale built from packs and buildings that look like buildings. Each step
+lands on its own, so that main has something solid every day.
+
+1. **15 Dec — Build a village from its pack** (branch `village-build`).
+   The Village tool's **Build the village** runs the six stages of
+   `massif_structures::village` inside the village's outline (rectangle
+   or lasso, as a mask) with its Village Pack, the game's villages or a
+   Workshop pack. The result is one structure owned by
+   `Item::Village(id)`, kept by `settlements::rebuild`; built again it
+   replaces it, a moved village is built again, a deleted one takes it
+   away with its land given back; `Village::built` makes Apply keep its
+   whole area.
+2. **16 Dec — Its buildings one by one.** Each building the stages place
+   becomes a `Building` of `BuildingSource::Structure` (its schematic's
+   blocks kept with it), so Selection moves, turns, deletes and locks it;
+   roads, props and fields stay the village's structure. Building again
+   keeps locked and moved buildings (the stages' `edits`). The 2D map
+   draws the roads as lines of their width rather than the patches of
+   the game's streets.
+3. **17 Dec — Districts with a style of their own.** A district's Pack
+   and density; walls and gates from the pack round what was built.
+4. **18 Dec — Architecture Packs, first version.** The Luau generator
+   API and `architecture.json` with one reference pack (roofs, windows,
+   floors and materials by Wealth) in place of the placeholder blocks of
+   the Building tool and the Building Designer.
+5. **21 Dec — Workshop.** `village-packs-workshop` rebased: Village
+   Packs v2 and Architecture Packs installed and resolved by
+   `workshop:<id>@<version>`, the pack page's carousel.
+6. **22 Dec — Asset Library window** (§6): every asset by category,
+   sorted and renamed, with its preview and size.
+7. **23 Dec — The Generator's Village node and the map.** Villages of
+   the graph's Village Generator become villages of the map on Apply;
+   checks in the game (`tools/minecraft_check.py`).
+8. **24 Dec — Polish**: renders checked one by one, docs, translations;
+   a beta if the user asks for one.
+
+Later than 1.6: regions and cultures (the macro scale), roads joining
+villages to each other, moving a house with its roads rebuilt.
