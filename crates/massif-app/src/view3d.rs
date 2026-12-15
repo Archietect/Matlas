@@ -6420,7 +6420,8 @@ impl View3d {
         if free && ctrl && response.dragged_by(PointerButton::Middle) {
             // The brush's size, sideways (as wide as the tool goes in 3D).
             use crate::tools::Use3d;
-            let in_3d = matches!(tools.tool.in_3d(), Use3d::Sculpt | Use3d::Smooth);
+            // (Raise / Lower, wider, raises open land as on the map.)
+            let in_3d = matches!(tools.in_3d_here(), Use3d::Sculpt | Use3d::Smooth) && tools.tool != Tool::Raise;
             let most = if in_3d { massif_core::voxel::MAX_SCULPT_RADIUS } else { crate::tools::max_radius(ui.ctx()) };
             let r = &mut tools.brush.radius;
             *r = (r.min(most) * (response.drag_delta().x * 0.01).exp()).clamp(1.0, most);
@@ -6564,7 +6565,7 @@ impl View3d {
         // (A tool of the map only: the buttons look and move.)
         let back = back.map(|name| tr!("Back to {name}", name));
         let name = crate::i18n::tr_name(tools.tool.label());
-        let (tool, inverse) = match tools.tool.in_3d() {
+        let (tool, inverse) = match tools.in_3d_here() {
             Use3d::MapOnly => (None, None),
             Use3d::Smooth => (Some(tr!("Smooth")), None),
             Use3d::Brush if tools.tool == Tool::Smooth => (Some(tr!("Smooth")), None),
@@ -7213,7 +7214,7 @@ impl View3d {
         // (or the middle button) turns it. Otherwise, and with a tool of
         // the map only, the left button turns, the right one moves.
         use crate::tools::Use3d;
-        let use3d = tools.tool.in_3d();
+        let use3d = tools.in_3d_here();
         // The filters' eyedropper takes the click rather than the tool.
         let sculpting = sculpt && use3d != Use3d::MapOnly && tools.filter_pick.is_none();
         // The tools that shape matter in 3D sculpt this far at most; Paint
@@ -7312,8 +7313,9 @@ impl View3d {
             let far = (extent * 3.0).max(30000.0);
             if sculpting && command && zoom != 1.0 {
                 // The brush of every tool, as in Brush Settings, as wide as
-                // it sculpts in 3D.
-                let most = if in_3d { massif_core::voxel::MAX_SCULPT_RADIUS } else { crate::tools::max_radius(ui.ctx()) };
+                // it sculpts in 3D (Raise / Lower, wider, raises open land
+                // as on the map).
+                let most = if in_3d && tools.tool != Tool::Raise { massif_core::voxel::MAX_SCULPT_RADIUS } else { crate::tools::max_radius(ui.ctx()) };
                 let r = &mut tools.brush.radius;
                 *r = (r.min(most) * zoom).clamp(1.0, most);
             } else if walking {
@@ -7379,6 +7381,11 @@ impl View3d {
             // Through the ground the eyes are in (a ghost's): on the
             // surface beyond, a cave's wall.
             self.hover = massif_core::voxel::raycast_out(doc.dimension(), o, d, (self.camera.distance as f64 + extent as f64) * 1.5);
+            // Under an overhang, on an arch: the tools shape the surface
+            // aimed at rather than the column (kept through a stroke).
+            if self.sculpt.is_none() {
+                tools.aim_covered = self.hover.is_some_and(|hit| crate::tools::covered_aim(doc.dimension(), &hit, doc.active_level));
+            }
             // The way the land faces over the brush's whole area, not the
             // face of the block under the cursor (a step's riser would turn
             // it sideways); Raise / Lower straight up on gentle slopes, as
@@ -8395,6 +8402,95 @@ mod tests {
                 let (width, height, rgba) = renderer.read_image().unwrap();
                 image::save_buffer(dir.join(format!("3d-sea-cave-{k}-{name}.png")), &rgba, width, height, image::ColorType::Rgba8).unwrap();
             }
+        }
+    }
+
+    /// Smooth aimed at the rough underside of an overhang smooths it in 3D;
+    /// before, it smoothed the ground of the columns under it and left the
+    /// overhang as it was (Deveris could not sculpt under a mountain).
+    /// Rendered before and after (MASSIF_SNAPSHOT_DIR, a GPU). With
+    /// MASSIF_PERF, times a dab of Raise / Lower 494 blocks in radius on
+    /// open land (the map's, at its whole size) and one under cover (in 3D,
+    /// 64 at most).
+    #[test]
+    fn smoothing_under_an_overhang_renders() {
+        use crate::tools::{Tool, ToolState, begin_sculpt, end_sculpt, sculpt_dab};
+        use massif_core::voxel::Frame;
+        let rough = || {
+            let world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, ..GenParams::default() });
+            let mut d = crate::doc::Document::new(world, None, 1);
+            let g = d.dimension().ground().view(TilePos::new(0, 0)).unwrap().top.get(0).round() as i32;
+            let dim = &mut d.world.dims[0];
+            let slab = dim.add_level("Overhang", LevelKind::Solid);
+            let t = dim.levels[slab].tile_mut_or_insert(TilePos::new(0, 0), massif_core::tile::Tile::empty_slab);
+            for z in 10..70 {
+                for x in 10..70 {
+                    let c = massif_core::coords::local_index(x, z);
+                    t.top.set(c, (g + 34) as f32);
+                    t.bottom.as_mut().unwrap().set(c, (g + 20 + (x * 7 + z * 13) % 5) as f32);
+                    t.terrain.set(c, 1);
+                }
+            }
+            (d, g)
+        };
+        let smooth = |covered: bool| {
+            let (mut d, g) = rough();
+            let mut tools = ToolState::default();
+            tools.select(Tool::Smooth);
+            tools.brush.radius = 8.0;
+            tools.brush.strength = 1.0;
+            tools.aim_covered = covered;
+            let under = Frame { center: [40.5, (g + 21) as f32, 40.5], normal: [0.0, -1.0, 0.0] };
+            let (s, _) = begin_sculpt(&mut d, &mut tools, false, &under);
+            let mut s = s.expect("a stroke");
+            for _ in 0..30 {
+                sculpt_dab(&mut d, &tools, &mut s, &under, 0.05);
+            }
+            end_sculpt(&mut d, &tools, s);
+            (d, g)
+        };
+        let (before, _) = smooth(false);
+        let (after, g) = smooth(true);
+        assert!(before.dimension().voxels.is_empty(), "the map's Smooth leaves the overhang");
+        assert!(!after.dimension().voxels.is_empty(), "smoothed in 3D");
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from)
+            && let Some((device, queue)) = gpu()
+        {
+            let mut renderer = Renderer3d::new(&device, &queue);
+            renderer.ensure_target([900, 600]);
+            let camera = Camera { target: [40.0, g as f64 + 12.0, 40.0], yaw: 0.6, pitch: -0.45, distance: 22.0 };
+            for (d, name) in [(&before, "before"), (&after, "after")] {
+                let tiles = load(&mut renderer, &d.world, STYLE);
+                let globals = camera.globals((0, 0), 1.5, 256.0, Sky::flat([200, 210, 225]), 600);
+                renderer.render(&globals, (0, 0), &tiles, d.world.dims[0].min_y, substrate(&d.world), [8192, 8192]);
+                let (width, height, rgba) = renderer.read_image().unwrap();
+                image::save_buffer(dir.join(format!("3d-smooth-under-overhang-{name}.png")), &rgba, width, height, image::ColorType::Rgba8).unwrap();
+            }
+        }
+        if std::env::var_os("MASSIF_PERF").is_none() {
+            return;
+        }
+        for covered in [false, true] {
+            let world = generate(&GenParams { tiles_x: 10, tiles_z: 10, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+            let mut d = crate::doc::Document::new(world, None, 1);
+            let mut tools = ToolState::default();
+            tools.brush.radius = 494.0;
+            tools.brush.strength = 1.0;
+            tools.raise_speed = 120.0;
+            tools.aim_covered = covered;
+            let y = d.dimension().ground().view(TilePos::new(0, 0)).unwrap().top.get(0);
+            let at = Frame { center: [0.5, y, 0.5], normal: [0.0, 1.0, 0.0] };
+            let (s, _) = begin_sculpt(&mut d, &mut tools, false, &at);
+            let mut s = s.expect("a stroke");
+            let mut times = Vec::new();
+            for _ in 0..8 {
+                let t = Instant::now();
+                sculpt_dab(&mut d, &tools, &mut s, &at, 1.0 / 60.0);
+                times.push(t.elapsed().as_secs_f32() * 1000.0);
+            }
+            end_sculpt(&mut d, &tools, s);
+            times.sort_by(f32::total_cmp);
+            eprintln!("Raise / Lower r494, {}: a dab {:.1} ms best, {:.1} median", if covered { "under cover (3D, r64)" } else { "open land (map)" }, times[0], times[4]);
         }
     }
 

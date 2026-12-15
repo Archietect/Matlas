@@ -19163,18 +19163,27 @@ mod tests {
         let (map, sculpt) = (h.state().tools.stroke_brush(), h.state().tools.brush_3d());
         assert_eq!((sculpt.shape, sculpt.profile, sculpt.radius, sculpt.strength, sculpt.rotation), (map.shape, map.profile, map.radius, map.strength, map.rotation));
         assert_eq!(buttons_in(&h, header), vec![other.clone()], "said in the header");
-        // Size and intensity from Brush Settings; 3D shapes 64 at most, said there.
+        // Size and intensity from Brush Settings; 3D shapes 64 at most, said
+        // there, where it shapes matter in 3D (under an overhang).
         {
             let app = h.state_mut();
             app.tools.brush.radius = 100.0;
             app.tools.brush.strength = 0.3;
+            app.tools.aim_covered = true;
         }
         h.run_steps(3);
         let most = massif_core::voxel::MAX_SCULPT_RADIUS;
         assert_eq!((h.state().tools.brush_3d().radius, h.state().tools.brush_3d().strength), (most, 0.3));
         let note = format!("3D Sculpt takes {most:.0} at most");
         assert!(h.query_all_by_label(&note).any(|n| n.rect().intersects(settings)), "Brush Settings says the size 3D shapes");
-        // A brush of the map's (Smooth) goes as wide as on the map, unsaid.
+        // On open land, Raise / Lower that wide raises the columns as on
+        // the map, at the brush's whole size, unsaid.
+        h.state_mut().tools.aim_covered = false;
+        h.run_steps(3);
+        assert_eq!(h.state().tools.brush_3d().radius, 100.0);
+        assert_eq!(h.query_all_by_label(&note).count(), 0);
+        // A brush of the map's (Smooth) goes as wide as on the map on open
+        // land, unsaid.
         h.state_mut().tools.tool = Tool::Smooth;
         h.run_steps(3);
         assert_eq!(h.state().tools.brush_3d().radius, 100.0);

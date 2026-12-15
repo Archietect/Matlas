@@ -2560,6 +2560,14 @@ to the shared one.)
   terrain** and the map's brushes go as wide as on the map: Paint takes
   whole columns and the matter sculpted in them, about 4 ms a dab at 256
   and 48 ms at 2000.
+  Raise / Lower wider than 64 also goes as wide as on the map on open
+  land, where it raises the columns as the map's Raise / Lower does.
+- **Under an overhang or a mountain** the tools work on the surface the
+  cursor is aimed at, not on the column: on a sea cave's floor, an arch's
+  underside or top, a slab or a shape sculpted in 3D, **Smooth** smooths
+  that matter in 3D and Raise / Lower sculpts it (64 blocks around at
+  most). On open land, a cliff of it too, they work on the columns as on
+  the map.
 - **Player** walks in the view as in Minecraft with Axiom, to see and
   sculpt the land at a player's height: it comes down where the middle of
   the view looks, with Minecraft's body (0.6 × 1.8 blocks, its eyes at

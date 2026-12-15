@@ -188,7 +188,7 @@ pub fn tools_panel(ui: &mut Ui, tools: &mut ToolState) {
 pub fn sculpt_toolbar(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLibrary, reg: &Registry) -> bool {
     use crate::tools::Use3d;
     let pal = Palette::of(ui);
-    let use3d = tools.tool.in_3d();
+    let use3d = tools.in_3d_here();
     let mut show_brushes = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
@@ -1144,9 +1144,10 @@ pub fn brush_settings(ui: &mut Ui, tools: &mut ToolState, library: &mut BrushLib
     });
     // In 3D Sculpt, the tools that shape matter take no more than their
     // reach: said by the size, in the accent when it is passed. Paint takes
-    // whole columns, as on the map, at any size.
+    // whole columns, as on the map, at any size, and so does Raise / Lower
+    // wider than that reach on open land (see `ToolState::in_3d_here`).
     let most = massif_core::voxel::MAX_SCULPT_RADIUS;
-    if sculpt_3d && matches!(tools.tool.in_3d(), crate::tools::Use3d::Sculpt | crate::tools::Use3d::Smooth) {
+    if sculpt_3d && matches!(tools.in_3d_here(), crate::tools::Use3d::Sculpt | crate::tools::Use3d::Smooth) {
         let over = tools.brush.radius > most;
         ui.horizontal(|ui| {
             ui.add_space(label_width(ui) + ui.spacing().item_spacing.x);
