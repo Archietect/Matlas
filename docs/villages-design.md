@@ -606,7 +606,8 @@ lands on its own, so that main has something solid every day.
    draws the roads as lines of their width rather than the patches of
    the game's streets. *Landed:* buildings of the map one by one
    (`settlements::Model`, `take_models`, `turn_state`), locked ones kept
-   when built again, paths in a pale track colour on the map. *Left:*
+   when built again, streets drawn on the map as cased ribbons along their middle lines
+   (`settlements::street_lines`, `Village::streets`). *Left:*
    moved buildings kept when built again, and the game's streets, which
    cover a large share of a Plains village (4,161 path columns over
    160 × 160), to compare with a village in the game.

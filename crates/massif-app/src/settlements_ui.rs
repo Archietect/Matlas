@@ -517,7 +517,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             let id = s.take_id();
             let n = s.villages.len() + 1;
             let name = format!("{} {n}", tr!("Village"));
-            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()), seed: id as u64, locked: false, built: false });
+            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()), seed: id as u64, locked: false, built: false, streets: Vec::new() });
             // Buildings already there join it.
             let ids: Vec<Id> = s.buildings.iter().map(|b| b.id).collect();
             for b in ids {
@@ -688,10 +688,18 @@ pub fn take_buildings(built: &mut massif_structures::vanilla::Built) -> Vec<Piec
     }).collect()
 }
 
+/// The middle lines of the streets of village structure `st` (its paths
+/// seen from above), spurs of less than 4 columns cut.
+pub fn streets_of(st: &massif_core::structures::Structure) -> Vec<[i32; 2]> {
+    let kinds: Vec<u8> = st.palette.iter().map(|p| massif_core::settlements::street_kind(p)).collect();
+    let cells: std::collections::HashSet<(i32, i32)> = st.tops().into_iter().filter(|(_, (_, k))| kinds[*k as usize] == 1).map(|(c, _)| c).collect();
+    massif_core::settlements::street_lines(&cells, 4)
+}
+
 /// Make `pieces` buildings of village `vid` in `s` (each in its district),
 /// in place of those it had built before but for those locked; the village
-/// marked built.
-pub fn settle_built(s: &mut Settlements, vid: Id, pieces: Vec<Piece>) {
+/// marked built, its streets' lines `streets`.
+pub fn settle_built(s: &mut Settlements, vid: Id, pieces: Vec<Piece>, streets: Vec<[i32; 2]>) {
     s.buildings.retain(|b| b.village != Some(vid) || b.model.is_none() || b.locked);
     for p in pieces {
         let id = s.take_id();
@@ -709,6 +717,7 @@ pub fn settle_built(s: &mut Settlements, vid: Id, pieces: Vec<Piece>) {
     }
     if let Some(v) = s.village_mut(vid) {
         v.built = true;
+        v.streets = streets;
     }
 }
 
@@ -899,6 +908,17 @@ pub fn draw(ui: &Ui, painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2,
     let line = |pts: &[[i32; 2]]| -> Vec<Pos2> { pts.iter().map(|p| screen(p[0] as f64, p[1] as f64)).collect() };
     let font = egui::FontId::proportional(12.0);
     let selected = |i: Item| tools.settle.selected.contains(&i) && active;
+    // The streets of the built villages, ribbons three blocks wide in one
+    // flat track colour along their middle lines, cased in a darker one so
+    // they stand out of sand, under the outlines.
+    let cell = |c: &[i32; 2], r: f64| egui::Rect::from_two_pos(screen(c[0] as f64 - r, c[1] as f64 - r), screen(c[0] as f64 + 1.0 + r, c[1] as f64 + 1.0 + r));
+    for (r, col) in [(1.6, egui::Color32::from_rgb(132, 110, 78)), (1.0, egui::Color32::from_rgb(238, 226, 194))] {
+        for v in &s.villages {
+            for c in &v.streets {
+                painter.rect_filled(cell(c, r), 0.0, col);
+            }
+        }
+    }
     for v in &s.villages {
         let pts = line(&v.outline);
         let width = if selected(Item::Village(v.id)) { 2.5 } else { 1.5 };

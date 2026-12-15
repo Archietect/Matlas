@@ -467,7 +467,7 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
         let app = h.state_mut();
         let mut s = (*app.doc.dimension().settlements).clone();
         let id = s.take_id();
-        s.villages.push(massif_core::settlements::Village { id, name: "Ell".into(), outline: l.clone(), districts: Vec::new(), pack: Some(format!("folder:{}", dir.display())), seed: 5, locked: false, built: false });
+        s.villages.push(massif_core::settlements::Village { id, name: "Ell".into(), outline: l.clone(), districts: Vec::new(), pack: Some(format!("folder:{}", dir.display())), seed: 5, locked: false, built: false, streets: Vec::new() });
         crate::settlements_ui::commit(&mut app.doc, "L", s);
         crate::settlements_ui::build_village(&app.doc, &mut app.tools, id);
         id
@@ -493,7 +493,9 @@ fn a_village_is_built_from_its_pack_inside_its_outline() {
     assert_eq!(plains.len(), 1, "the game's Plains village: {:?}", h.state().tools.village.rt.notes());
     let share = share_inside(&plains[0], &settlements(&h).villages[0].outline);
     let houses = settlements(&h).buildings.iter().filter(|b| b.model.is_some()).count();
-    eprintln!("Plains: {houses} buildings, {} other pieces, {} blocks left to the village, {:.4} inside", plains[0].pieces.len(), plains[0].block_count(), share);
+    let streets = settlements(&h).villages[0].streets.len();
+    eprintln!("Plains: {houses} buildings, {} other pieces, {} blocks left to the village, {:.4} inside, {streets} street cells", plains[0].pieces.len(), plains[0].block_count(), share);
+    assert!(streets > 50, "the streets' middle lines kept for the map");
     let mut tops: std::collections::BTreeMap<String, usize> = Default::default();
     for (_, (_, k)) in plains[0].tops() {
         *tops.entry(plains[0].palette[k as usize].split('[').next().unwrap().to_owned()).or_default() += 1;

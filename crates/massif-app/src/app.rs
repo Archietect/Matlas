@@ -4965,13 +4965,14 @@ impl MassifApp {
                         // A village of the Village tool: each of its buildings one
                         // of the map's, to select, move, turn and delete.
                         let pieces = owner.map(|_| crate::settlements_ui::take_buildings(&mut built)).unwrap_or_default();
+                        let streets = if owner.is_some() { crate::settlements_ui::streets_of(&built.structure) } else { Vec::new() };
                         self.doc.history.begin(if replace.is_some() { tr!("Build the village again") } else { tr!("Build a village") }, dim);
                         {
                             let mut edit = self.doc.history.edit(&mut self.doc.world, 0);
                             crate::structure_tool::apply_placed(&mut edit, &mut built, replace);
                             if let Some(v) = owner {
                                 let mut s = (*edit.dim().settlements).clone();
-                                crate::settlements_ui::settle_built(&mut s, v, pieces);
+                                crate::settlements_ui::settle_built(&mut s, v, pieces, streets);
                                 edit.set_settlements(s);
                             }
                         }

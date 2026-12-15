@@ -40,7 +40,9 @@ selected.
   village's **Seed** draws another), moving the village builds it again
   where it now is, and **Delete** takes it away with the land it levelled
   given back. A built village keeps its whole area when a terrain is
-  applied, as a locked one does. Each building it lays is one of the
+  applied, as a locked one does. The 2D map draws its streets as ribbons
+  three blocks wide in one pale track colour with a darker edge, bridges
+  included, rather than the dirt and grass of the game's street pieces. Each building it lays is one of the
   map's, outlined on the 2D map: Selection picks it with a click, moves,
   turns, locks or deletes it like any other (its blocks are its pack's, so
   it has no Wealth, Seed or Building Designer). Built again, the village

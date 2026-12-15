@@ -58,6 +58,114 @@ pub struct Village {
     /// it owns, and Apply keeps its whole area, as for a locked one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub built: bool,
+    /// The middle lines of the streets it built, column by column: what
+    /// the map draws its streets along.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streets: Vec<[i32; 2]>,
+}
+
+/// What block state `state` of a village is to its map: 1 a street (a
+/// path, gravel), 2 ground its pieces lay (dirt, grass), which the map
+/// leaves to the land, 0 anything else.
+pub fn street_kind(state: &str) -> u8 {
+    match state.split('[').next().unwrap_or(state) {
+        "minecraft:dirt_path" | "minecraft:gravel" | "minecraft:smooth_sandstone" | "minecraft:packed_mud" => 1,
+        // Where a street crosses water the game lays planks.
+        b if b.ends_with("_planks") => 1,
+        "minecraft:coarse_dirt" | "minecraft:grass_block" | "minecraft:dirt" | "minecraft:rooted_dirt" | "minecraft:podzol" | "minecraft:sand" | "minecraft:red_sand" | "minecraft:snow_block" | "minecraft:snow" => 2,
+        _ => 0,
+    }
+}
+
+/// The middle lines of streets covering `cells`: the holes in them closed,
+/// thinned to lines one column wide (Zhang and Suen), the spurs shorter
+/// than `spur` columns cut.
+pub fn street_lines(cells: &std::collections::HashSet<(i32, i32)>, spur: usize) -> Vec<[i32; 2]> {
+    use std::collections::HashSet;
+    const N8: [(i32, i32); 8] = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)];
+    let around = |set: &HashSet<(i32, i32)>, (x, z): (i32, i32)| N8.iter().filter(|(dx, dz)| set.contains(&(x + dx, z + dz))).count();
+    // Holes closed: a column most of whose neighbours are street, then
+    // every patch of other columns of fewer than HOLE the streets enclose
+    // (a patch of grass in a square; a building's is larger).
+    const HOLE: usize = 24;
+    let mut set: HashSet<(i32, i32)> = cells.clone();
+    let near: HashSet<(i32, i32)> = cells.iter().flat_map(|&(x, z)| N8.iter().map(move |(dx, dz)| (x + dx, z + dz))).filter(|c| !cells.contains(c)).collect();
+    set.extend(near.into_iter().filter(|&c| around(cells, c) >= 5));
+    if let (Some(x0), Some(x1), Some(z0), Some(z1)) = (set.iter().map(|c| c.0).min(), set.iter().map(|c| c.0).max(), set.iter().map(|c| c.1).min(), set.iter().map(|c| c.1).max()) {
+        let mut seen: HashSet<(i32, i32)> = HashSet::new();
+        let mut holes = Vec::new();
+        for x in x0..=x1 {
+            for z in z0..=z1 {
+                if set.contains(&(x, z)) || seen.contains(&(x, z)) {
+                    continue;
+                }
+                // A patch, four-connected; open when it reaches the edge.
+                let (mut patch, mut todo, mut open) = (vec![(x, z)], vec![(x, z)], false);
+                seen.insert((x, z));
+                while let Some((cx, cz)) = todo.pop() {
+                    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let c = (cx + dx, cz + dz);
+                        if c.0 < x0 || c.0 > x1 || c.1 < z0 || c.1 > z1 {
+                            open = true;
+                        } else if !set.contains(&c) && seen.insert(c) {
+                            patch.push(c);
+                            todo.push(c);
+                        }
+                    }
+                }
+                if !open && patch.len() < HOLE {
+                    holes.extend(patch);
+                }
+            }
+        }
+        set.extend(holes);
+    }
+    // Thinned.
+    loop {
+        let mut changed = false;
+        for pass in 0..2 {
+            let gone: Vec<(i32, i32)> = set.iter().copied().filter(|&(x, z)| {
+                let p: Vec<bool> = N8.iter().map(|(dx, dz)| set.contains(&(x + dx, z + dz))).collect();
+                let b = p.iter().filter(|v| **v).count();
+                let a = (0..8).filter(|&i| !p[i] && p[(i + 1) % 8]).count();
+                let (n, e, s, w) = (p[0], p[2], p[4], p[6]);
+                let cond = if pass == 0 { !(n && e && s) && !(e && s && w) } else { !(n && e && w) && !(n && s && w) };
+                (2..=6).contains(&b) && a == 1 && cond
+            }).collect();
+            for c in &gone {
+                set.remove(c);
+            }
+            changed |= !gone.is_empty();
+        }
+        if !changed {
+            break;
+        }
+    }
+    // Spurs cut: ends taken back `spur` times, then the ends left (those
+    // of streets, not of spurs) grown back along what was taken.
+    let full = set.clone();
+    for _ in 0..spur {
+        let ends: Vec<(i32, i32)> = set.iter().copied().filter(|&c| around(&set, c) <= 1).collect();
+        for c in &ends {
+            set.remove(c);
+        }
+    }
+    let mut frontier: Vec<(i32, i32)> = set.iter().copied().filter(|&c| around(&set, c) <= 1).collect();
+    for _ in 0..spur {
+        let mut next = Vec::new();
+        for (x, z) in frontier {
+            for (dx, dz) in N8 {
+                let c = (x + dx, z + dz);
+                if full.contains(&c) && set.insert(c) {
+                    next.push(c);
+                }
+            }
+        }
+        frontier = next;
+    }
+    let mut out: Vec<[i32; 2]> = set.into_iter().map(|(x, z)| [x, z]).collect();
+    out.sort_unstable();
+    out
 }
 
 /// A district of a village: a part of its outline with a name of its own.
@@ -989,11 +1097,27 @@ mod tests {
         let mut s = Settlements::default();
         let vid = s.take_id();
         let did = s.take_id();
-        s.villages.push(Village { id: vid, name: "Northbrook".into(), outline: vec![[0, 0], [100, 0], [100, 100], [0, 100]], districts: vec![District { id: did, name: "Market".into(), outline: vec![[0, 0], [50, 0], [50, 50], [0, 50]] }], pack: None, seed: 1, locked: false, built: false });
+        s.villages.push(Village { id: vid, name: "Northbrook".into(), outline: vec![[0, 0], [100, 0], [100, 100], [0, 100]], districts: vec![District { id: did, name: "Market".into(), outline: vec![[0, 0], [50, 0], [50, 50], [0, 50]] }], pack: None, seed: 1, locked: false, built: false, streets: Vec::new() });
         let bid = s.take_id();
         s.buildings.push(Building::new(bid, [10, 64, 10], BuildingSource::Architecture { pack: "preview".into(), style: "House".into() }));
         s.settle(bid);
         s
+    }
+
+    #[test]
+    fn streets_thin_to_their_middle_lines() {
+        // A street 5 wide and 40 long, with a hole, and a crossing one.
+        let mut cells: std::collections::HashSet<(i32, i32)> = (0..40).flat_map(|x| (0..5).map(move |z| (x, z))).collect();
+        cells.extend((18..23).flat_map(|x| (5..25).map(move |z| (x, z))));
+        cells.remove(&(10, 2));
+        let lines = street_lines(&cells, 3);
+        assert!(lines.len() > 50 && lines.len() < 75, "about the lengths of the two ({})", lines.len());
+        assert!(lines.iter().all(|c| cells.contains(&(c[0], c[1])) || *c == [10, 2]));
+        // One column wide: along the first street, one column per x.
+        for x in 3..15 {
+            assert_eq!(lines.iter().filter(|c| c[0] == x).count(), 1, "x {x}");
+        }
+        assert!(lines.contains(&[20, 20]), "the crossing street kept");
     }
 
     #[test]

@@ -1721,7 +1721,8 @@ fn chunk_objects(key: ChunkKey, sources: &Sources, colorizer: &Colorizer) -> Vec
 /// The structures placed over the chunk at `key`, seen from above: their
 /// topmost blocks where they stand over the land (a village's roofs and
 /// paths; an Ancient City, under it, shows nothing), when a pixel is at
-/// most four blocks across.
+/// most four blocks across; a village of the Village tool without its
+/// streets and ground.
 fn draw_structures(key: ChunkKey, sources: &Sources, colorizer: &Colorizer, pixels: &mut [Color32]) {
     if key.lod > 2 || colorizer.structures.is_empty() || colorizer.style.mode.is_analysis() {
         return;
@@ -1737,13 +1738,18 @@ fn draw_structures(key: ChunkKey, sources: &Sources, colorizer: &Colorizer, pixe
         if s.columns().intersect(&area).is_empty() {
             continue;
         }
+        // A village of the Village tool leaves its streets and the ground
+        // its pieces lay to the land: the map draws its streets as lines
+        // over it (settlements_ui::draw).
+        let village = matches!(s.owner, Some(massif_core::settlements::Item::Village(_)));
+        let hidden: Vec<bool> = if village { s.palette.iter().map(|p| massif_core::settlements::street_kind(p) != 0).collect() } else { Vec::new() };
         for sec in &s.sections {
             let (sx, sz) = (sec.pos[0] as i64 * 16, sec.pos[2] as i64 * 16);
             if sx + 16 <= x0 || sx >= x0 + span || sz + 16 <= z0 || sz >= z0 + span {
                 continue;
             }
             for &(i, k) in &sec.blocks {
-                if s.is_air(k) {
+                if s.is_air(k) || hidden.get(k as usize).copied().unwrap_or(false) {
                     continue;
                 }
                 let [x, y, z] = sec.block(i);
