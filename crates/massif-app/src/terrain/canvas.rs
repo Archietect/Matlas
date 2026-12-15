@@ -558,6 +558,9 @@ enum Act {
     Duplicate,
     Remove,
     RemoveReconnecting,
+    /// Wire every output of one of the two nodes selected to the input of
+    /// the other of the same name and type.
+    ConnectMatching,
     EndEdit,
     Copy,
     Arrange,
@@ -1027,6 +1030,7 @@ fn keys(p: &mut TerrainPanel, ui: &mut Ui, pointer: Option<Pos2>, canvas: Rect, 
     let mut k = ui.input_mut(|i| Keys {
         del: take(i, false, false, false, Key::Delete) || take(i, false, false, false, Key::Backspace) || take(i, false, false, false, Key::X),
         reconnect: take(i, true, false, false, Key::X),
+        connect: take(i, false, true, false, Key::F),
         dup: take(i, true, false, false, Key::D),
         dup_grab: take(i, false, true, false, Key::D),
         grab: take(i, false, false, false, Key::G),
@@ -1091,6 +1095,9 @@ fn keys(p: &mut TerrainPanel, ui: &mut Ui, pointer: Option<Pos2>, canvas: Rect, 
     }
     if (k.reconnect || cut) && !k.del {
         acts.push(Act::RemoveReconnecting);
+    }
+    if k.connect && !read_only {
+        acts.push(Act::ConnectMatching);
     }
     if k.dup {
         acts.push(Act::Duplicate);
@@ -1189,6 +1196,7 @@ fn keys(p: &mut TerrainPanel, ui: &mut Ui, pointer: Option<Pos2>, canvas: Rect, 
 struct Keys {
     del: bool,
     reconnect: bool,
+    connect: bool,
     dup: bool,
     dup_grab: bool,
     grab: bool,
@@ -1977,6 +1985,10 @@ fn node_menu(p: &TerrainPanel, handle: &egui::Response, n: &Placed, is_output: b
             acts.push(Act::Bake(n.id.clone()));
             ui.close();
         }
+        if !p.read_only() && p.selected.len() == 2 && p.selected.contains(&n.id) && ui.button(t!("Connect matching (⇧F)")).on_hover_text(t!("Wires each output of one node to the input of the other of the same name and type.")).clicked() {
+            acts.push(Act::ConnectMatching);
+            ui.close();
+        }
         if ui.button(t!("Duplicate (⌘D)")).clicked() {
             if !many {
                 acts.push(Act::Select(n.id.clone(), false));
@@ -2406,6 +2418,18 @@ fn apply(p: &mut TerrainPanel, ui: &Ui, acts: Vec<Act>, origin: Pos2, now: f64) 
             Act::RemoveReconnecting => {
                 let ids = p.selected.clone();
                 p.remove_reconnecting(&ids);
+            }
+            Act::ConnectMatching => {
+                let ids: Vec<String> = p.selected.iter().cloned().collect();
+                let r = match ids.as_slice() {
+                    [a, b] => p.connect_matching(a, b),
+                    _ => Err(t!("Select two nodes to connect.").to_owned()),
+                };
+                match r {
+                    Ok(1) => p.say(t!("1 wire connected."), now),
+                    Ok(n) => p.say(t!("{n} wires connected.", n = n), now),
+                    Err(e) => p.say(e, now),
+                }
             }
             Act::Copy => {
                 if let Some(text) = p.copy_text() {

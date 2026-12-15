@@ -5628,3 +5628,89 @@ fn a_caldera_applies_stretched_over_a_larger_map() {
     println!("middle {}, rim {rim}", at(mx, mz));
     assert!(rim > at(mx, mz) + 20.0, "a crater with its rim");
 }
+
+/// The nodes of the tests of Connect matching: an Erosion (Micro) and a
+/// Rock slide on the left, a SatMap on the right, unwired.
+fn matching_nodes(p: &mut super::TerrainPanel) -> (String, String, String) {
+    p.set_graph(super::TerrainPanel::starter());
+    let micro = p.add_node("erosion.micro", [0.0, 0.0]);
+    let slide = p.add_node("erosion.rockslide", [0.0, 260.0]);
+    let sat = p.add_node("color.satmap", [360.0, 80.0]);
+    p.end_edit();
+    (micro, slide, sat)
+}
+
+/// Connect matching (⇧F, or the menu of two nodes selected) wires every
+/// output of the node upstream to the input of the other of the same name
+/// (or label) and type, in one undo step; inputs already wired keep their
+/// wire; with nothing to wire, it says so.
+#[test]
+fn connect_matching_wires_two_nodes_at_once() {
+    let mut p = cpu_panel();
+    let (micro, slide, sat) = matching_nodes(&mut p);
+    let inputs = |p: &super::TerrainPanel| p.graph.nodes[&sat].inputs.clone();
+    // Picked SatMap first: Micro, on the left with the outputs, feeds it.
+    assert_eq!(p.connect_matching(&sat, &micro), Ok(4));
+    let wired = inputs(&p);
+    assert_eq!(wired["height"], micro);
+    assert_eq!(wired["flow"], format!("{micro}.flow"));
+    assert_eq!(wired["wear"], format!("{micro}.wear"));
+    assert_eq!(wired["deposition"], format!("{micro}.deposition"));
+    assert!(p.graph.nodes[&micro].inputs.is_empty(), "nothing wired back");
+    // One step to undo.
+    assert!(p.undo());
+    assert!(inputs(&p).is_empty());
+    assert!(p.redo());
+    // The Rock slide: its Scree, and its Rock to SatMap's Rock (named
+    // `cliffs`); Height and Wear keep Micro's wires.
+    assert_eq!(p.connect_matching(&slide, &sat), Ok(2));
+    let wired = inputs(&p);
+    assert_eq!(wired["scree"], format!("{slide}.scree"));
+    assert_eq!(wired["cliffs"], format!("{slide}.rock"));
+    assert_eq!(wired["height"], micro);
+    assert_eq!(wired["wear"], format!("{micro}.wear"));
+    // All wired: nothing more, the graph unchanged.
+    assert!(p.connect_matching(&micro, &sat).is_err());
+    assert!(p.connect_matching(&sat, &sat).is_err());
+    assert_eq!(inputs(&p), wired, "nothing changed");
+    // The Rock slide's two wires go in one step, Micro's stay.
+    assert!(p.undo());
+    assert_eq!(inputs(&p).len(), 4);
+}
+
+/// Connect matching drawn: the two nodes selected, before and after.
+/// With MASSIF_SNAPSHOT_DIR, connect-matching-before.png and -after.png.
+#[test]
+fn connect_matching_renders() {
+    let Some(dir) = snapshot_dir() else { return };
+    let mut panel = cpu_panel();
+    let (micro, slide, sat) = matching_nodes(&mut panel);
+    // A whole graph around them: mountains into the erosions, the Micro
+    // erosion's relief and the SatMap's colours into the Map Output.
+    let alps = panel.add_node("mountain.alpine", [-400.0, 100.0]);
+    panel.connect(&alps, 0, &micro, "height");
+    panel.connect(&alps, 0, &slide, "height");
+    panel.connect(&micro, 0, "out", "height");
+    panel.connect(&sat, 0, "out", "albedo");
+    panel.end_edit();
+    for (id, at) in [(alps.as_str(), [-340.0, 120.0]), (micro.as_str(), [-40.0, -60.0]), (slide.as_str(), [-40.0, 300.0]), (sat.as_str(), [320.0, 80.0]), ("out", [620.0, 0.0])] {
+        panel.edit().ui.entry(id.to_owned()).or_default().pos = at;
+    }
+    panel.end_edit();
+    panel.selected = vec![micro.clone(), sat.clone()];
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).with_pixels_per_point(1.0).with_accessibility_check(false).wgpu().build_ui_state(
+        move |ui, p: &mut super::TerrainPanel| {
+            if ui.ctx().cumulative_pass_nr() == 0 {
+                crate::theme::install(ui.ctx());
+            }
+            ui.ctx().set_theme(egui::Theme::Dark);
+            p.ui(ui);
+        },
+        panel,
+    );
+    h.run_steps(6);
+    h.render().unwrap().save(dir.join("connect-matching-before.png")).unwrap();
+    assert_eq!(h.state_mut().connect_matching(&micro, &sat), Ok(4));
+    h.run_steps(6);
+    h.render().unwrap().save(dir.join("connect-matching-after.png")).unwrap();
+}

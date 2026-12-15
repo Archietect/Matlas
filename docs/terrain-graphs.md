@@ -809,6 +809,14 @@ see [Massif for AI agents](ai-tools.md).
 - **Remove and reconnect** (⌘X, as Blender's Ctrl X, or a node's menu):
   the selected nodes go, and what they fed is wired from what fed them, by
   their first wired input, when what it carries fits.
+- **Connect matching** (⇧F, or the menu of one of two nodes selected):
+  with two nodes selected (Shift-click), every output of the one upstream
+  is wired to the input of the other of the same name and type (a Rock
+  slide's Rock to SatMap's Rock as well), in one step to undo: an Erosion
+  node's Height, Flow, Wear and Deposition into a SatMap at once. Upstream
+  is the node that already feeds the other, else the one whose outputs
+  match more of the other's inputs, else the one on the left. Inputs
+  already wired keep their wire; when nothing matches, the graph says so.
 - **Arrange**: the grid button lays the selected nodes (or all) out in
   layers from their sources on the left to their output on the right, each
   node spaced by its real size so that none overlaps another, the order in
@@ -1309,6 +1317,7 @@ Script pane's included).
 | ⌘C, ⌘V | copy, paste at the pointer |
 | X, Delete, Backspace | remove the selected nodes (a frame selected: the frame, its nodes staying) |
 | ⌘X | remove and reconnect |
+| ⇧F | connect matching: wire the two selected nodes' outputs to the inputs of the same name and type |
 | M | bypass the selected nodes, or stop (Blender's mute) |
 | H | fold or unfold the selected nodes |
 | ⌘G | make a composite of the selected nodes |
