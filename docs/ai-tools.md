@@ -9,8 +9,9 @@ window open in Massif: open the map it wrote to see it there.
 
 ## Adding the server
 
-`massif-cli` comes in the release archives beside the app. Give its full
-path.
+`massif-cli` comes in the release archives beside the app. A Massif built
+on a Mac with `tools/install-macos.sh` has it inside the app, at
+`/Applications/Massif.app/Contents/MacOS/massif-cli`. Give its full path.
 
 **Claude Code**, from a terminal:
 

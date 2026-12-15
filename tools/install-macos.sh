@@ -11,12 +11,16 @@ export PATH="$HOME/.cargo/bin:$PATH"
 dest="${1:-/Applications}"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
-cargo build --release -p massif-app
+cargo build --release -p massif-app -p massif-cli
 
 app=target/Massif.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/massif "$app/Contents/MacOS/massif"
+# The command line beside it, at a path that stays put: what an AI
+# assistant's MCP settings name (massif-cli mcp, docs/ai-tools.md).
+cp target/release/massif-cli "$app/Contents/MacOS/massif-cli"
+codesign --force --sign - "$app/Contents/MacOS/massif-cli"
 cp crates/massif-app/assets/icon.icns "$app/Contents/Resources/Massif.icns"
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
