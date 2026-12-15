@@ -272,7 +272,10 @@ pub fn keep_dry(fluid: &mut crate::plane::Plane<i16>, i: usize, was: f32, now: f
 /// The sea is the exception: land lowered under the sea's level beside it
 /// takes the sea's water, and so does the land lowered with it under that
 /// level that it reaches, so that digging into the sea deepens and widens
-/// it rather than leaving a dry pit walled by banks at its level.
+/// it rather than leaving a dry pit walled by banks at its level. So is an
+/// island ([`island_water`]): its land lowered under the level of the
+/// water round it takes that water, with the land under it that it
+/// reaches.
 pub fn hold_banks(edit: &mut crate::history::Edit, banks: &[(i32, i32)]) {
     use crate::compose::block_top;
     use crate::tile::NO_FLUID;
@@ -307,9 +310,40 @@ pub fn hold_banks(edit: &mut crate::history::Edit, banks: &[(i32, i32)]) {
             t.fluid.set(local_index(x, z), sea);
         }
     }
+    // Land lowered on an island takes the water around it: the ground of
+    // an island in a river or a lake lowered under the level of the water
+    // that rings it is covered by that water, rather than left as a ring
+    // of banks at its level that no stroke can take down.
+    let mut drowned: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
+    for &(x, z) in banks {
+        if flooded.contains(&(x, z)) || drowned.contains(&(x, z)) || SIDES.iter().all(|(dx, dz)| wet(edit, x + dx, z + dz).is_none()) {
+            continue;
+        }
+        let Some(level) = island_water(edit, x, z) else { continue };
+        let under = |edit: &crate::history::Edit, x: i32, z: i32| wet(edit, x, z).is_none() && top_at(edit, x, z).is_some_and(|h| (level as i32) > crate::ops::wet_top(h));
+        if !under(edit, x, z) {
+            continue;
+        }
+        let mut todo = vec![(x, z)];
+        drowned.insert((x, z));
+        while let Some((x, z)) = todo.pop() {
+            for (dx, dz) in SIDES {
+                let n = (x + dx, z + dz);
+                if !drowned.contains(&n) && under(edit, n.0, n.1) {
+                    drowned.insert(n);
+                    todo.push(n);
+                }
+            }
+        }
+        for &(x, z) in &drowned {
+            if let Some(t) = edit.tile_mut(TilePos::containing(x, z)) {
+                t.fluid.set(local_index(x, z), level);
+            }
+        }
+    }
     let raised: Vec<(i32, i32, i16)> = banks
         .iter()
-        .filter(|b| !flooded.contains(b))
+        .filter(|b| !flooded.contains(b) && !drowned.contains(b))
         .filter_map(|&(x, z)| {
             let level = SIDES.into_iter().filter_map(|(dx, dz)| wet(edit, x + dx, z + dz)).max()?;
             let top = top_at(edit, x, z)?;
@@ -321,6 +355,53 @@ pub fn hold_banks(edit: &mut crate::history::Edit, banks: &[(i32, i32)]) {
             t.top.set(local_index(x, z), level as f32);
         }
     }
+}
+
+/// The most columns of dry land [`island_water`] walks to find the water
+/// round an island: larger land is a shore.
+const ISLAND_MAX: usize = 1 << 16;
+
+/// The level of the water round the island of dry land `(x, z)` stands on:
+/// the lowest of the water beside it, when water rings that land within
+/// [`ISLAND_MAX`] columns; `None` for land the walk finds no end to (a
+/// shore), or that reaches the map's edge or a hole in it.
+fn island_water(edit: &crate::history::Edit, x: i32, z: i32) -> Option<i16> {
+    use std::collections::{HashMap, HashSet};
+    const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    // Each column: None off the map, Some(None) dry, Some(Some(level)) wet.
+    let mut tiles = HashMap::new();
+    let mut at = |x: i32, z: i32| -> Option<Option<i16>> {
+        let p = TilePos::containing(x, z);
+        let t = tiles.entry(p).or_insert_with(|| edit.view(p)).as_ref()?;
+        let j = local_index(x, z);
+        if !t.present(j) {
+            return None;
+        }
+        let f = t.fluid.get(j);
+        Some(crate::ops::under_water(t.top.get(j), f, true).then_some(f))
+    };
+    let mut seen = HashSet::from([(x, z)]);
+    let mut todo = vec![(x, z)];
+    let mut level: Option<i16> = None;
+    while let Some((x, z)) = todo.pop() {
+        for (dx, dz) in SIDES {
+            let n = (x + dx, z + dz);
+            if seen.contains(&n) {
+                continue;
+            }
+            match at(n.0, n.1)? {
+                Some(l) => level = Some(level.map_or(l, |m| m.min(l))),
+                None => {
+                    if seen.len() >= ISLAND_MAX {
+                        return None;
+                    }
+                    seen.insert(n);
+                    todo.push(n);
+                }
+            }
+        }
+    }
+    level
 }
 
 /// Water runs into the land lowered beside it: over `rect` of the ground

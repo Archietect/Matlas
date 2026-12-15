@@ -593,7 +593,7 @@ The **Sculpt terrain** group shapes the height of the ground, with the brush pic
 
 - **Raise / Lower**: the left button raises the ground under the brush, the right button lowers it, by the brush's intensity and shape. With a terrain stamp from the Brushes panel, one click stamps a peak (or carves a valley with the right button).
 
-The tools that lower the ground keep water where it was: land lowered beside a lake or a river under its level stops at that level rather than letting the water spread over it, and a pit dug inland stays dry (Flood fills it). Land lowered into the sea is the exception: the sea runs into it, so that digging into the sea deepens and widens it.
+The tools that lower the ground keep water where it was: land lowered beside a lake or a river under its level stops at that level rather than letting the water spread over it, and a pit dug inland stays dry (Flood fills it). Land lowered into the sea is the exception: the sea runs into it, so that digging into the sea deepens and widens it. So is an island: lowered under the level of the river or lake around it, it goes under that water, shore and all, so that an island can be taken out of a stream; land that the water does not ring, such as a river's bank, stops at its level as before.
 
 - **Smooth**: evens out the ground, block by block. Its strength and how far it reaches are in Tool Settings.
 - **Flatten**: levels the land to the height where the stroke starts (below).

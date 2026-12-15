@@ -124,7 +124,8 @@ fn edit_heights(
 /// ground goes through here, and so keeps to the water's rule
 /// ([`crate::water::keep_dry`]): a column dry before the dab stays dry, and
 /// ground lowered beside water stops at its level
-/// ([`crate::water::hold_banks`]), rather than the water spreading over it.
+/// ([`crate::water::hold_banks`]), rather than the water spreading over it
+/// (but for the sea's, and an island's).
 fn edit_heights_by_tile<G>(
     edit: &mut Edit,
     brush: &Brush,
@@ -2510,6 +2511,82 @@ mod tests {
             assert_eq!(at(&w, 40, 0), (80, NO_FLUID));
             hist.undo(&mut w);
             assert_eq!(at(&w, 22, 0), (80, NO_FLUID));
+        }
+    }
+
+    /// Fenrir: an island taken out of a wide stream, lowered with Flatten
+    /// or Lower (and the Water brush laid where it was), kept a ring of
+    /// ground at the water's level along its old shore that no stroke could
+    /// take down. The island lowered under the stream's level now goes
+    /// under its water, shore and all, its middle dug first or not; the
+    /// stream's banks, on the land that runs to the map's edge, still stop
+    /// at its level.
+    #[test]
+    fn an_island_lowered_goes_under_the_stream() {
+        type Tool = fn(&mut Edit, f32, f32);
+        let tools: [(&str, Tool); 3] = [
+            ("flatten", |e, x, z| flatten(e, &hard_brush(4.0), x, z, 74.0, Surface::Top)),
+            ("lower", |e, x, z| raise(e, &hard_brush(4.0), x, z, -20.0, Surface::Top)),
+            ("water brush", |e, x, z| set_fluid(e, &hard_brush(4.0), x, z, 80)),
+        ];
+        let island = |x: i32, z: i32| x.abs() <= 20 && z.abs() <= 10;
+        for (name, tool) in tools {
+            for middle_first in [false, true] {
+                let mut w = world(1);
+                let ground = w.dims[0].ground_mut();
+                for z in -TILE_SIZE..TILE_SIZE {
+                    for x in -TILE_SIZE..TILE_SIZE {
+                        let tile = ground.tile_mut(TilePos::containing(x, z)).unwrap();
+                        let i = local_index(x, z);
+                        // A stream at 80 across the map, its bed at 72; an
+                        // island at 86 in it; banks at 90 north and south.
+                        // The stream's level is kept under the dry land, as
+                        // a WorldPainter map keeps one in every column.
+                        let top = if island(x, z) { 86.0 } else if z.abs() < 40 { 72.0 } else { 90.0 };
+                        tile.top.set(i, top);
+                        tile.fluid.set(i, 80);
+                    }
+                }
+                let at = |w: &World, x: i32, z: i32| {
+                    let t = w.dims[0].ground().view(TilePos::containing(x, z)).unwrap();
+                    (block_top(t.top.get(local_index(x, z))), t.fluid.get(local_index(x, z)))
+                };
+                let mut hist = History::default();
+                hist.begin(name, 0);
+                // The middle dug first, dry, away from the water.
+                if middle_first {
+                    for z in [-3, 0, 3] {
+                        for x in (-12..=12).step_by(3) {
+                            raise(&mut hist.edit(&mut w, 0), &hard_brush(4.0), x as f32, z as f32, -20.0, Surface::Top);
+                        }
+                    }
+                    assert!(at(&w, 0, 0).0 < 80 && at(&w, 0, 0).1 as i32 <= at(&w, 0, 0).0, "{name}: the middle dug dry: {:?}", at(&w, 0, 0));
+                }
+                // Lowered first where the stroke is not the Water brush.
+                if name == "water brush" {
+                    for z in (-12..=12).step_by(3) {
+                        for x in (-22..=22).step_by(3) {
+                            flatten(&mut hist.edit(&mut w, 0), &hard_brush(4.0), x as f32, z as f32, 74.0, Surface::Top);
+                        }
+                    }
+                }
+                for z in (-12..=12).step_by(3) {
+                    for x in (-22..=22).step_by(3) {
+                        tool(&mut hist.edit(&mut w, 0), x as f32, z as f32);
+                    }
+                }
+                hist.commit();
+                let rim: Vec<_> = (-10..=10).flat_map(|z| (-20..=20).map(move |x| (x, z))).filter(|&(x, z)| island(x, z)).map(|(x, z)| (x, z, at(&w, x, z))).filter(|&(_, _, (top, fluid))| fluid != 80 || top >= 80).collect();
+                assert!(rim.is_empty(), "{name} (middle first {middle_first}): {} columns of the island over the water, as {:?}", rim.len(), &rim[..rim.len().min(6)]);
+                let held = crate::water::check(&w.dims[0]);
+                assert_eq!(held.spills, 0, "{name} (middle first {middle_first}): {held:?}");
+                // The stream's banks lowered stop at its level, dry.
+                hist.begin("bank", 0);
+                raise(&mut hist.edit(&mut w, 0), &hard_brush(4.0), 0.0, 42.0, -20.0, Surface::Top);
+                hist.commit();
+                assert_eq!(at(&w, 0, 40), (80, NO_FLUID), "{name}: the bank beside the stream stops at its level");
+                assert!(at(&w, 0, 42).0 < 80 && at(&w, 0, 42).1 == NO_FLUID, "{name}: the bank dug dry: {:?}", at(&w, 0, 42));
+            }
         }
     }
 
