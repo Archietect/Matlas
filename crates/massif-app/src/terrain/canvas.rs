@@ -2420,7 +2420,7 @@ fn apply(p: &mut TerrainPanel, ui: &Ui, acts: Vec<Act>, origin: Pos2, now: f64) 
                 p.remove_reconnecting(&ids);
             }
             Act::ConnectMatching => {
-                let ids: Vec<String> = p.selected.iter().cloned().collect();
+                let ids = p.selected.clone();
                 let r = match ids.as_slice() {
                     [a, b] => p.connect_matching(a, b),
                     _ => Err(t!("Select two nodes to connect.").to_owned()),
