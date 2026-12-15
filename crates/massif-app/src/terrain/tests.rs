@@ -33,7 +33,7 @@ fn lit_previews_render() {
         let height = engine.whole(&c, c.output("height").unwrap(), lod, &never).unwrap();
         let albedo = c.output("albedo").map(|o| engine.whole(&c, o, lod, &never).unwrap());
         let sea = c.space.sea_level;
-        let relief = Relief { heights: &height, colors: albedo.as_ref(), sea };
+        let relief = Relief { heights: &height, colors: albedo.as_ref(), sea, water: None };
         let exag = shade::auto_exaggeration(&height, sea);
         let t0 = std::time::Instant::now();
         let mut shots = Vec::new();
@@ -84,7 +84,7 @@ fn a_green_satmap_previews_and_lays_its_blocks() {
     let look = |tag: &str, g: &Graph| {
         let (height, albedo, sea, mid) = shot(g);
         if let (Some(dir), Some(gpu)) = (snapshot_dir(), Gpu::headless()) {
-            let relief = Relief { heights: &height, colors: Some(&albedo), sea };
+            let relief = Relief { heights: &height, colors: Some(&albedo), sea, water: None };
             let look3 = Look { exaggeration: shade::auto_exaggeration_3d(&height, sea), camera: Camera::Orbit { yaw: 20.0, pitch: 32.0, distance: 1.0 }, ..Look::default() };
             let px = shade::shade(Some(&gpu), &relief, None, Surface::Colour, &look3, [768, 512]);
             image::save_buffer(dir.join(format!("satmap-caldera-{tag}.png")), &px, 768, 512, image::ColorType::Rgba8).unwrap();
@@ -104,6 +104,65 @@ fn a_green_satmap_previews_and_lays_its_blocks() {
     assert!(!super::panel::colours_take_blocks(&mut graph, &op), "once only");
     let grass = look("minecraft-colours", &graph);
     assert!(grass[1] > grass[0] * 1.3, "the floor is grass: {grass:?}");
+}
+
+/// A Caldera's lake (60 blocks deep) in its thumbnail and in the Map
+/// Output's, its Water connected to the Map Output's; and, as they were
+/// before, the same graph's thumbnails without it. MASSIF_SNAPSHOT_DIR
+/// keeps the four thumbnails.
+#[test]
+fn thumbnails_show_the_water_of_their_node() {
+    let Some(gpu) = Gpu::headless() else { return };
+    let mut graph = Graph::from_json(include_str!("../../tests/data/caldera-1.1.1.terrain.json")).unwrap();
+    let caldera = graph.nodes.get_mut("caldera").unwrap();
+    caldera.params.insert("lake".into(), 60.into());
+    caldera.params.insert("size".into(), 0.5.into());
+    // The share of a thumbnail's pixels that are water (bluer than grey),
+    // for node `id` of `graph`'s panel.
+    let thumbs = |graph: Graph, tag: &str| {
+        let engine = Arc::new(Engine::with_gpu(gpu.clone(), Default::default()));
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_accessibility_check(false).build_ui_state(
+            |ui, p: &mut super::TerrainPanel| {
+                if ui.ctx().cumulative_pass_nr() == 0 {
+                    crate::theme::install(ui.ctx());
+                }
+                p.ui(ui);
+            },
+            super::TerrainPanel::with_graph(engine, graph),
+        );
+        h.run_steps(3);
+        let t0 = std::time::Instant::now();
+        loop {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let p = h.state();
+            let made = ["caldera", "out"].iter().all(|id| p.thumb_keys.get(*id).and_then(|k| p.thumbs.get(k)).is_some_and(|t| t.1.sharp));
+            if (made && p.previews_idle() && t0.elapsed().as_millis() > 300) || t0.elapsed().as_secs() > 120 {
+                break;
+            }
+        }
+        let p = h.state();
+        let waters = p.thumb_waters.len();
+        let wet = ["caldera", "out"].map(|id| {
+            let pic = &p.thumbs[&p.thumb_keys[id]].1;
+            if let Some(dir) = snapshot_dir() {
+                image::save_buffer(dir.join(format!("thumb-water-{id}-{tag}.png")), &pic.rgba, pic.size[0] as u32, pic.size[1] as u32, image::ColorType::Rgba8).unwrap();
+            }
+            let wet = pic.rgba.chunks(4).filter(|c| c[2] as i32 - c[0] as i32 > 25).count();
+            wet as f32 / (pic.rgba.len() / 4).max(1) as f32
+        });
+        (waters, wet)
+    };
+    let (waters, [node, map]) = thumbs(graph.clone(), "after");
+    assert_eq!(waters, 1, "the Caldera's Water is connected");
+    // Before: nothing of the water drawn, as when it is not connected.
+    graph.nodes.get_mut("out").unwrap().inputs.remove("water");
+    let (waters, [before, _]) = thumbs(graph, "before");
+    assert_eq!(waters, 0);
+    eprintln!("water in the thumbnails: Caldera {:.1} % (without: {:.1} %), Map Output {:.1} %", node * 100.0, before * 100.0, map * 100.0);
+    assert!(node > 0.03, "the Caldera's lake shows: {node}");
+    assert!(map > 0.03, "the map's lake shows: {map}");
+    assert!(before < node * 0.5, "{before} without, {node} with");
 }
 
 /// The whole panel with real graphs, at 1× and 2×, light and dark.

@@ -103,6 +103,9 @@ pub struct Request {
     /// The viewers' pictures wanted, by viewer (its panel's slot).
     pub viewers: Vec<(u64, Shown, ViewerLook)>,
     pub categories: Arc<Categories>,
+    /// For a node shown, its Water output when connected: its rivers and
+    /// lakes drawn over it.
+    pub waters: Arc<HashMap<Shown, Shown>>,
 }
 
 /// A picture made.
@@ -584,6 +587,9 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
     let shown = lod_for(SHOWN_MAX);
     let by_region = rect == whole && lod < shown;
     let (lod, rect, whole) = if by_region { (shown, c.space.whole(shown), c.space.whole(shown)) } else { (lod, rect, whole) };
+    // Its rivers and lakes: the map's water, or the node's own Water
+    // output when it is connected.
+    let water_src = if whole_map { c.output("water") } else { req.waters.get(what).and_then(|w| source(c, w)).map(|(s, _)| s) }.filter(|s| c.kind(*s) == PortKind::Height);
     let mut made: HashMap<(usize, u8), Grid> = HashMap::new();
     if by_region {
         let full = lod_for(samples);
@@ -618,6 +624,7 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
         } else if what.port.as_deref() == Some("height") {
             want(c.output("albedo"), Reduce::Mean);
         }
+        want(water_src, Reduce::Water);
         let ground = whole_map.then(|| c.output("height")).flatten().and_then(|g| wanted.iter().position(|w| w.0 == g));
         made = by_regions(engine, c, &wanted, ground, full, shown, cancel, regions)?;
     }
@@ -712,7 +719,11 @@ fn picture(engine: &Engine, c: &Compiled, what: &Shown, samples: u32, look: Opti
     };
     // No colour wired, none shown: the clay, not tints nobody asked for.
     let surface = if colors.is_none() { Surface::Clay } else { surface };
-    let relief = Relief { heights: &heights, colors: colors.as_ref(), sea };
+    let water = match water_src {
+        Some(w) if !field && look.is_none_or(|l| !l.three_d) => Some(eval(w)?).filter(|w| w.rect == heights.rect && w.lod == heights.lod),
+        _ => None,
+    };
+    let relief = Relief { heights: &heights, colors: colors.as_ref(), sea, water: water.as_ref() };
     let overlay = match cut {
         Some(m) => {
             let tint = super::sockets::color(PortKind::Density).to_array();

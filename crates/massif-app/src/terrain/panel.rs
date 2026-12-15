@@ -383,6 +383,9 @@ pub struct TerrainPanel {
     shapes: RefCell<Shapes>,
     /// By node shown, what its thumbnail is of once composites unfold.
     pub thumb_keys: HashMap<String, Shown>,
+    /// The Water output of the nodes whose thumbnails show their water (it
+    /// is connected), by their thumbnail's key, as compiled.
+    pub thumb_waters: HashMap<Shown, Shown>,
     /// What each node of the compiled graph last cost to make, by its
     /// unfolded id: milliseconds and tiles (see [`Self::cost`]).
     pub costs: HashMap<String, (f64, u64)>,
@@ -607,6 +610,7 @@ impl TerrainPanel {
             editing: false,
             shapes: RefCell::new(Shapes::default()),
             thumb_keys: HashMap::new(),
+            thumb_waters: HashMap::new(),
             costs: HashMap::new(),
             cost_start: HashMap::new(),
             keys_for: (0, u64::MAX),
@@ -2336,14 +2340,16 @@ impl TerrainPanel {
             let image = egui::ColorImage::from_rgba_unmultiplied(p.size, &p.rgba);
             {
                 let key = p.what.clone();
+                // The pixels are the texture's now; tests read them back.
+                let p = Picture { rgba: if cfg!(test) { p.rgba } else { Vec::new() }, ..p };
                 match self.thumbs.get_mut(&key) {
                     Some((tex, old)) => {
                         tex.set(image, egui::TextureOptions::LINEAR);
-                        *old = Picture { rgba: Vec::new(), ..p };
+                        *old = p;
                     }
                     None => {
                         let tex = ctx.load_texture(format!("terrain thumb {}", key.node), image, egui::TextureOptions::LINEAR);
-                        self.thumbs.insert(key, (tex, Picture { rgba: Vec::new(), ..p }));
+                        self.thumbs.insert(key, (tex, p));
                     }
                 }
             }
@@ -2370,6 +2376,15 @@ impl TerrainPanel {
                     let key = if is_output && crumbs.is_empty() { Some(Shown { node: id.clone(), port: None }) } else { lowered(doc, &crumbs, &Shown { node: id.clone(), port: None }) };
                     key.map(|k| (id.clone(), k))
                 })
+                .collect();
+            // A node's water drawn in its thumbnail when its Water output
+            // is connected: a Caldera's lake.
+            let used: BTreeSet<&String> = self.graph.nodes.values().flat_map(|n| n.inputs.values()).collect();
+            self.thumb_waters = self
+                .thumb_keys
+                .iter()
+                .filter(|(id, _)| used.contains(&format!("{id}.water")))
+                .filter_map(|(id, key)| lowered(doc, &crumbs, &Shown { node: id.clone(), port: Some("water".into()) }).map(|w| (key.clone(), w)))
                 .collect();
         }
         let wanted: std::collections::HashSet<&Shown> = self.thumb_keys.values().collect();
@@ -2464,6 +2479,7 @@ impl TerrainPanel {
             thumb_surface: self.thumb_surface,
             viewers,
             categories: self.categories.clone(),
+            waters: Arc::new(self.thumb_waters.clone()),
         };
         if let Some(previews) = &self.previews {
             previews.ask(request, ctx);

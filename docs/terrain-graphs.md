@@ -838,7 +838,10 @@ script or a model uses: see [For models and scripts](#for-models-and-scripts).
 
 Each node shows its result as a thumbnail, lit as the viewer lights it,
 with the range of its values (in blocks for a height, from 0 to 1 for a
-mask) when the graph is zoomed in.
+mask) when the graph is zoomed in. A node whose **Water** output is
+connected (a Caldera's crater lake, a river's water) draws that water over
+its relief in its thumbnail, and the Map Output's thumbnail draws the water
+its Water input carries, as the viewer and Apply do.
 
 ![The add-node search of the Generator Graph after typing therm](images/generator-add-node.png)
 

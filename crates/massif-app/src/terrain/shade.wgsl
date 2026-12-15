@@ -41,6 +41,19 @@ struct U {
 @group(0) @binding(2) var<storage, read> colors: array<f32>;
 @group(0) @binding(3) var<storage, read> mask: array<f32>;
 @group(0) @binding(4) var<storage, read_write> out_px: array<u32>;
+// The level of rivers and lakes, sample by sample (flag 64).
+@group(0) @binding(5) var<storage, read> water_level: array<f32>;
+
+// Where water stands at p: the sea, or (flag 64) the nearest sample's
+// rivers and lakes when higher.
+fn sh_level(p: vec2<f32>) -> f32 {
+    if ((u.flags & 64u) == 0u) {
+        return u.sea;
+    }
+    let x = u32(clamp(i32(round(p.x)), 0, i32(u.w) - 1));
+    let z = u32(clamp(i32(round(p.y)), 0, i32(u.h) - 1));
+    return max(u.sea, water_level[z * u.w + x]);
+}
 
 fn sh_raw(x: i32, z: i32) -> f32 {
     let cx = clamp(x, 0, i32(u.w) - 1);
@@ -192,10 +205,11 @@ fn sh_ground(p: vec2<f32>, y: f32, v: vec3<f32>) -> vec3<f32> {
     } else if (u.mode == 2u) {
         albedo = max(vec3<f32>(sh_plane(0u, p), sh_plane(1u, p), sh_plane(2u, p)), vec3<f32>(0.0));
     }
-    let under = (u.flags & 8u) != 0u && raw_h < u.sea;
+    let level = sh_level(p);
+    let under = (u.flags & 8u) != 0u && raw_h < level;
     if (under) {
         // The sea floor, tinted by the water over it.
-        let depth = clamp((u.sea - raw_h) / 40.0, 0.0, 1.0);
+        let depth = clamp((level - raw_h) / 40.0, 0.0, 1.0);
         albedo = mix(vec3<f32>(0.06, 0.17, 0.18), vec3<f32>(0.006, 0.028, 0.07), sqrt(depth));
     }
     let l = u.sun.xyz;

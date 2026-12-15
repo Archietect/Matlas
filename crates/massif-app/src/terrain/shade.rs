@@ -73,6 +73,9 @@ pub struct Relief<'a> {
     pub heights: &'a Grid,
     pub colors: Option<&'a Grid>,
     pub sea: f32,
+    /// The level of rivers and lakes, sample by sample, drawn where it
+    /// stands over the ground (seen from above only).
+    pub water: Option<&'a Grid>,
 }
 
 /// How much steeper than true a relief reads best: Minecraft terrains are
@@ -200,6 +203,10 @@ fn shade_gpu(gpu: &Gpu, relief: &Relief, overlay: Option<Overlay>, surface: Surf
     if !look.sky {
         flags |= 32;
     }
+    let water = relief.water.filter(|w| look.water && w.rect == g.rect && w.data.len() >= (w.rect.w * w.rect.h) as usize);
+    if water.is_some() {
+        flags |= 64;
+    }
     let (ocolor, opacity) = overlay.map_or(([0.0; 3], 0.0), |o| (o.color.map(linear), o.opacity));
     let u = Uniforms {
         w,
@@ -244,6 +251,14 @@ fn shade_gpu(gpu: &Gpu, relief: &Relief, overlay: Option<Overlay>, surface: Surf
         }
         None => gpu.buffer("terrain shading mask", 16),
     };
+    let levels = match water {
+        Some(w) => {
+            let b = gpu.buffer("terrain shading water", n as u64 * 4);
+            gpu.queue().write_buffer(&b, 0, bytemuck::cast_slice(&w.data[..n]));
+            b
+        }
+        None => gpu.buffer("terrain shading water", 16),
+    };
     let out = gpu.buffer("terrain shading pixels", (size[0] * size[1]) as u64 * 4);
     let layout = pipeline.get_bind_group_layout(0);
     let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -255,6 +270,7 @@ fn shade_gpu(gpu: &Gpu, relief: &Relief, overlay: Option<Overlay>, surface: Surf
             wgpu::BindGroupEntry { binding: 2, resource: colors.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 3, resource: mask.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 4, resource: out.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 5, resource: levels.as_entire_binding() },
         ],
     });
     let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("terrain shading") });
@@ -287,6 +303,15 @@ fn shade_cpu(relief: &Relief, overlay: Option<Overlay>, surface: Surface, look: 
         for p in px.iter_mut() {
             let l = (p[0] as f32 * 0.3 + p[1] as f32 * 0.59 + p[2] as f32 * 0.11) / (base[0] as f32 * 0.3 + base[1] as f32 * 0.59 + base[2] as f32 * 0.11).max(1.0);
             *p = [(150.0 * l).min(255.0) as u8, (146.0 * l).min(255.0) as u8, (140.0 * l).min(255.0) as u8];
+        }
+    }
+    if let Some(w) = relief.water.filter(|w| look.water && w.rect == g.rect && w.data.len() == px.len()) {
+        // Rivers and lakes over the ground, as the sea's blue.
+        for ((p, l), h) in px.iter_mut().zip(&w.data).zip(&g.data) {
+            if l > h && *l > relief.sea {
+                let depth = ((l - h) / 40.0).clamp(0.0, 1.0).sqrt();
+                *p = [(16.0 - 12.0 * depth) as u8, (64.0 - 40.0 * depth) as u8, (72.0 - 20.0 * depth) as u8];
+            }
         }
     }
     if let Some(o) = overlay {
