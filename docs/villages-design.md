@@ -584,56 +584,85 @@ roads to roads outside it, block substitutes for missing mods, the
 
 ## 9. Order of work for 1.6
 
-Written on 15 December, for a release at the end of the week of 21
-December. The 1.6 preview above is on main; what it lacks is the meso
-scale built from packs and buildings that look like buildings. Each step
-lands on its own, so that main has something solid every day.
+Revised on 15 Dec with the user's direction: Minecraft villages are
+schematics of the Structures tool; a custom Village Pack declares the
+steps of its layout (roads, zones, enclosures, points) and the Village
+tool walks the user through them; Selection picks anything and holds the
+per-building tools. The dates are a guide: each step lands when it is good, not by a date.
 
-1. **15 Dec — Build a village from its pack** (branch `village-build`).
-   The Village tool's **Build the village** runs the six stages of
-   `massif_structures::village` inside the village's outline (rectangle
-   or lasso, as a mask) with its Village Pack, the game's villages or a
-   Workshop pack. The result is one structure owned by
-   `Item::Village(id)`, kept by `settlements::rebuild`; built again it
-   replaces it, a moved village is built again, a deleted one takes it
-   away with its land given back; `Village::built` makes Apply keep its
-   whole area.
-2. **15–16 Dec — Its buildings one by one** (branch `village-pieces`). Each building the stages place
-   becomes a `Building` of `BuildingSource::Structure` (its schematic's
-   blocks kept with it), so Selection moves, turns, deletes and locks it;
-   roads, props and fields stay the village's structure. Building again
-   keeps locked and moved buildings (the stages' `edits`). The 2D map
-   draws the roads as lines of their width rather than the patches of
-   the game's streets. *Landed:* buildings of the map one by one
-   (`settlements::Model`, `take_models`, `turn_state`), locked ones kept
-   when built again, streets drawn on the map as cased ribbons along their middle lines
-   (`settlements::street_lines`, `Village::streets`). *Left:*
-   moved buildings kept when built again, and the game's streets, which
-   cover a large share of a Plains village (4,161 path columns over
-   160 × 160), to compare with a village in the game.
-3. **17 Dec — Districts with a style of their own.** A district's Pack
-   and density; walls and gates from the pack round what was built.
-   *Landed (15 Dec):* `District::pack`, `density`, `streets` and
-   `Village::walls` (an enclosure); a village is built in parts in one
-   job and one step (`settlements_ui::part`, `VillagePart`), each district
-   of a pack of its own a structure it owns; `Building::moved` keeps a
-   building moved by hand when built again, and nothing is built on the
-   buildings kept. *Left:* main roads joining the parts, walls hugging a
-   game village's buildings (they follow its square's reach).
-4. **18 Dec — Architecture Packs, first version.** The Luau generator
-   API and `architecture.json` with one reference pack (roofs, windows,
-   floors and materials by Wealth) in place of the placeholder blocks of
-   the Building tool and the Building Designer.
-5. **21 Dec — Workshop.** `village-packs-workshop` rebased: Village
-   Packs v2 and Architecture Packs installed and resolved by
-   `workshop:<id>@<version>`, the pack page's carousel.
-6. **22 Dec — Asset Library window** (§6): every asset by category,
-   sorted and renamed, with its preview and size.
-7. **23 Dec — The Generator's Village node and the map.** Villages of
-   the graph's Village Generator become villages of the map on Apply;
-   checks in the game (`tools/minecraft_check.py`).
-8. **24 Dec — Polish**: renders checked one by one, docs, translations;
-   a beta if the user asks for one.
+**Done (15 Dec).** A village built from its pack inside its outline
+(`5caff05c`); its buildings the map's, one by one (`a6b1fe4a`); its
+streets drawn as ribbons on the 2D map (`3ba0caaa`); districts of a
+pack of their own, walls, buildings moved by hand kept (`807a7cbc`).
 
-Later than 1.6: regions and cultures (the macro scale), roads joining
-villages to each other, moving a house with its roads rebuilt.
+1. **16 Dec — Décor ▸ Structures split.** One panel: at the top the
+   custom Village Packs (Workshop, folders, "Add a pack…"); below, the
+   grids of schematics. A Minecraft village (Plains, Desert, Savanna,
+   Taiga, Snowy) is one of them, a schematic placed once like a Nether
+   fortress or an igloo, with nothing of its own; the game villages
+   leave the custom packs' list. Selection picks a placed schematic as
+   one thing, and a custom village as a whole (its global settings) or
+   piece by piece (a house, a road, what its pack exposes).
+2. **17 Dec — The layout steps, format v1.** `village.json` gains
+   `"layout": { "version": 1, "steps": [...] }` (versioned like an API:
+   v1 now, v2 when it must change; no pack uses it yet). A step is one
+   of four kinds: `road` (main, secondary: a line), `zone` (painted,
+   with a colour and what it does: rich, farming, harbour, building
+   types and density), `enclosure` (walls, secondary walls: an area
+   closed by a line) and `point` (a square, a gate). Each step is
+   `required` (it blocks Build), generated by default when left empty,
+   or `optional` (offered for the user to add: "define wealth levels",
+   a parameter picked and then painted where it applies). A pack also
+   gives ideal values, checked but never blocking: how far apart its
+   main roads are at least, how many main roads to secondary ones.
+   "Touches water" and other rules on the land come later. A pack with
+   no `layout` (those of today) asks nothing and places a village in
+   its style. Its buildings are schematics by category, several
+   variants each (five churches) drawn at random; the author may give
+   variants conditions that tie them to painted zones (three rich
+   churches only in a rich district, twelve harbour houses only in the
+   harbour). The ground under a building is the author's choice: a
+   fill block (stone), a pattern, or the land adapted round it, smart
+   but simple. Reader, checker and `docs/village-packs.md`.
+3. **18–19 Dec — The layout panel.** The Village tool lists the
+   chosen pack's steps as a checklist, each with its tool (draw a line,
+   paint a zone, enclose an area, place a point) and its colour: red, a
+   required step not done ("Draw your main roads"); yellow, something
+   off the pack's ideal values, still buildable; green, done; blue, an
+   optional step to add. Build is offered once nothing is red. Painted
+   zones and walls are not block-precise: what is built stays inside
+   what was painted and is adapted a little, walls snapped to a clean
+   line, small overlaps between zones settled by themselves. The engine
+   takes the roads drawn in place of those it routes (houses grow along
+   them), a zone's building types and density in its plots, an
+   enclosure as the walls' line with gates where roads cross. Buildings
+   locked or edited by hand survive a new layout.
+4. **21–22 Dec — Selection: Replace and the Building Designer.** A
+   building of a village selected: **Replace** with another of its
+   pack's category (a picker with previews, the same footprint first;
+   the building pinned); **Open in Building Designer** for one made of
+   cells, and for one made of a schematic **Replace with a procedural
+   building** of the same footprint, opened in the Designer (5 × 5
+   cells; its blocks placeholders until Architecture Packs, said in the
+   panel). Selection also picks a road segment, and applies a few
+   presets to what is selected.
+5. **23 Dec — The Pack Editor.** Packs are made in Massif, not by
+   writing JSON (which stays the file underneath): schematics dropped
+   in, each given its category and its conditions, the layout's steps
+   declared with their ideal values, and the ground under buildings,
+   saved as a pack of format v1.
+6. **24 Dec — The example pack and the Workshop.** One complete pack,
+   made with the Pack Editor,
+   using every kind of step (main and secondary roads, walls, a farming
+   zone, a harbour, a rich district), published as the official Village
+   Pack; `village-packs-workshop` rebased for the layout steps v1.
+7. **Then — Checks in the game** (`tools/minecraft_check.py`) **and
+   polish**: renders checked one by one, docs, translations; a beta if
+   the user asks for one.
+
+**After 1.6.** Architecture Packs (procedural buildings of 5 × 5
+cells made by rules: the Luau generator API and `architecture.json`),
+the Asset Library window, scripted pack rules. The road tool's own
+rework (bridges rather than fill, tunnels rather than cuttings, roads
+joining towns) is apart from villages. The Generator's Village node is
+dropped from the plan.
