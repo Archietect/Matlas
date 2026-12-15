@@ -57,7 +57,7 @@ pub fn note_text(n: &Note) -> String {
 pub fn how(kind: Kind) -> &'static str {
     match kind {
         Kind::Road => tr!("Click the points of a road on the map; double-click or press Enter to end it."),
-        Kind::Zone => tr!("Paint the zone on the map; hold Alt to rub it out."),
+        Kind::Zone => tr!("Paint the zone on the map; hold Shift to rub it out."),
         Kind::Enclosure => tr!("Click round the area to close; double-click or press Enter to close it."),
         Kind::Point => tr!("Click on the map to place it."),
     }
@@ -196,5 +196,274 @@ pub fn draw_marks(painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2, v:
                 painter.circle_stroke(at, 8.5, egui::Stroke::new(1.0, Color32::from_black_alpha(110)));
             }
         }
+    }
+}
+
+// ------------------------------------------------------------ the tools --
+
+/// The size in blocks of a zone's painted cells.
+pub const CELL: i32 = 4;
+/// How near, in blocks, a point clicked joins a road or wall already drawn.
+const SNAP: f64 = 5.0;
+
+/// The cells of `CELL` blocks within `r` blocks of `c`.
+pub fn disc(c: [f64; 2], r: f64) -> Vec<[i32; 2]> {
+    let lo = |v: f64| ((v - r) / CELL as f64).floor() as i32;
+    let hi = |v: f64| ((v + r) / CELL as f64).floor() as i32;
+    let mut out = Vec::new();
+    for x in lo(c[0])..=hi(c[0]) {
+        for z in lo(c[1])..=hi(c[1]) {
+            let m = [(x * CELL) as f64 + CELL as f64 / 2.0, (z * CELL) as f64 + CELL as f64 / 2.0];
+            if (m[0] - c[0]).hypot(m[1] - c[1]) <= r + CELL as f64 * 0.35 {
+                out.push([x, z]);
+            }
+        }
+    }
+    out
+}
+
+/// `p` joined to the roads and walls already drawn: to a point of theirs
+/// within [`SNAP`] blocks, else onto one of their lines (a lane meeting a
+/// main road), else as it is.
+pub fn snap(v: &Village, layout: &Layout, p: [f64; 2]) -> [i32; 2] {
+    let lines: Vec<&Vec<[i32; 2]>> = v.marks.iter().filter(|m| layout.step(&m.step).is_some_and(|s| matches!(s.kind, Kind::Road | Kind::Enclosure))).filter_map(|m| if let Shape::Line(l) = &m.shape { Some(l) } else { None }).collect();
+    let f = |q: [i32; 2]| [q[0] as f64 + 0.5, q[1] as f64 + 0.5];
+    let mut best: Option<(f64, [f64; 2])> = None;
+    for q in lines.iter().flat_map(|l| l.iter()) {
+        let d = (f(*q)[0] - p[0]).hypot(f(*q)[1] - p[1]);
+        if d <= SNAP && best.is_none_or(|b| d < b.0) {
+            best = Some((d, f(*q)));
+        }
+    }
+    if best.is_none() {
+        for l in &lines {
+            for w in l.windows(2) {
+                let (a, b) = (f(w[0]), f(w[1]));
+                let d = [b[0] - a[0], b[1] - a[1]];
+                let len2 = d[0] * d[0] + d[1] * d[1];
+                if len2 <= 0.0 {
+                    continue;
+                }
+                let t = (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len2).clamp(0.0, 1.0);
+                let q = [a[0] + d[0] * t, a[1] + d[1] * t];
+                let dist = (q[0] - p[0]).hypot(q[1] - p[1]);
+                if dist <= SNAP * 0.8 && best.is_none_or(|b| dist < b.0) {
+                    best = Some((dist, q));
+                }
+            }
+        }
+    }
+    let q = best.map_or(p, |b| b.1);
+    [q[0].floor() as i32, q[1].floor() as i32]
+}
+
+/// Points of a line kept where it turns: those within `tol` blocks of the
+/// straight line between their neighbours dropped (Douglas–Peucker), so
+/// that a wall clicked round an area runs in clean straight lengths.
+pub fn simplify(pts: &[[i32; 2]], tol: f64) -> Vec<[i32; 2]> {
+    if pts.len() < 3 {
+        return pts.to_vec();
+    }
+    let f = |q: [i32; 2]| [q[0] as f64, q[1] as f64];
+    let (a, b) = (f(pts[0]), f(pts[pts.len() - 1]));
+    let mut far = (0.0, 0);
+    for (k, q) in pts.iter().enumerate().take(pts.len() - 1).skip(1) {
+        let q = f(*q);
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let len = d[0].hypot(d[1]);
+        let dist = if len > 0.0 { ((q[0] - a[0]) * d[1] - (q[1] - a[1]) * d[0]).abs() / len } else { (q[0] - a[0]).hypot(q[1] - a[1]) };
+        if dist > far.0 {
+            far = (dist, k);
+        }
+    }
+    if far.0 <= tol {
+        return vec![pts[0], pts[pts.len() - 1]];
+    }
+    let mut left = simplify(&pts[..=far.1], tol);
+    left.pop();
+    left.extend(simplify(&pts[far.1..], tol));
+    left
+}
+
+/// How far in blocks `p` is from a road, wall or point drawn (a zone's
+/// cells are never near).
+pub fn distance(shape: &Shape, p: [f64; 2]) -> f64 {
+    let f = |q: [i32; 2]| [q[0] as f64 + 0.5, q[1] as f64 + 0.5];
+    let d_seg = |a: [f64; 2], b: [f64; 2]| {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let len2 = d[0] * d[0] + d[1] * d[1];
+        let t = if len2 > 0.0 { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len2).clamp(0.0, 1.0) } else { 0.0 };
+        (p[0] - a[0] - t * d[0]).hypot(p[1] - a[1] - t * d[1])
+    };
+    match shape {
+        Shape::Line(l) if l.len() >= 2 => l.windows(2).map(|w| d_seg(f(w[0]), f(w[1]))).fold(f64::INFINITY, f64::min),
+        Shape::Line(l) => l.first().map_or(f64::INFINITY, |q| d_seg(f(*q), f(*q))),
+        Shape::Point(q) => d_seg(f(*q), f(*q)),
+        Shape::Cells { .. } => f64::INFINITY,
+    }
+}
+
+/// Whether mark `k` of village `v` is within `reach` blocks of `p`.
+pub fn nearest_mark(v: &Village, k: usize, p: [f64; 2], reach: f64) -> bool {
+    v.marks.get(k).is_some_and(|m| distance(&m.shape, p) <= reach)
+}
+
+/// The mark of step `step` nearest `p` within `reach` blocks, by index.
+pub fn nearest(v: &Village, step: &str, p: [f64; 2], reach: f64) -> Option<usize> {
+    v.marks.iter().enumerate().filter(|(_, m)| m.step == step).map(|(k, m)| (k, distance(&m.shape, p))).filter(|(_, d)| *d <= reach).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, _)| k)
+}
+
+/// Paint (or, `erase`, rub out) `cells` into zone step `step` of village
+/// `v`: one mark of cells for the step, cells painted taken from the
+/// village's other zones (the last painted wins), marks left empty gone.
+pub fn paint(v: &mut Village, layout: &Layout, step: &str, cells: &std::collections::BTreeSet<[i32; 2]>, erase: bool) {
+    use massif_core::settlements::Mark;
+    let zones: Vec<String> = layout.steps.iter().filter(|s| s.kind == Kind::Zone).map(|s| s.id.clone()).collect();
+    for m in v.marks.iter_mut().filter(|m| zones.contains(&m.step)) {
+        if let Shape::Cells { size, cells: have } = &mut m.shape
+            && *size == CELL
+            && erase == (m.step == step)
+        {
+            have.retain(|c| !cells.contains(c));
+        }
+    }
+    if !erase {
+        match v.marks.iter_mut().find(|m| m.step == step && matches!(m.shape, Shape::Cells { size, .. } if size == CELL)) {
+            Some(Mark { shape: Shape::Cells { cells: have, .. }, .. }) => {
+                let mut all: std::collections::BTreeSet<[i32; 2]> = have.iter().copied().collect();
+                all.extend(cells.iter().copied());
+                *have = all.into_iter().collect();
+            }
+            _ => v.marks.push(Mark { step: step.to_owned(), shape: Shape::Cells { size: CELL, cells: cells.iter().copied().collect() } }),
+        }
+    }
+    v.marks.retain(|m| !matches!(&m.shape, Shape::Cells { cells, .. } if cells.is_empty()));
+}
+
+/// A line of step `step` ended with `points`: kept as a mark of village
+/// `v` if it is one (an enclosure of three points or more, closed and
+/// simplified; a road of two or more). Whether it was.
+pub fn end_line(v: &mut Village, step: &Step, points: &[[i32; 2]]) -> bool {
+    let mut pts: Vec<[i32; 2]> = points.to_vec();
+    pts.dedup();
+    let pts = match step.kind {
+        Kind::Enclosure => {
+            if pts.len() >= 3 && pts.first() == pts.last() {
+                pts.pop();
+            }
+            let mut closed = pts.clone();
+            if let Some(f) = pts.first() {
+                closed.push(*f);
+            }
+            let mut s = simplify(&closed, 1.5);
+            s.pop();
+            if s.len() < 3 {
+                return false;
+            }
+            s
+        }
+        _ => {
+            if pts.len() < 2 {
+                return false;
+            }
+            pts
+        }
+    };
+    v.marks.push(massif_core::settlements::Mark { step: step.id.clone(), shape: Shape::Line(pts) });
+    true
+}
+
+/// A road, wall or point selected, outlined in the accent, its points
+/// marked.
+pub fn draw_selected(painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2, shape: &Shape, accent: Color32) {
+    let at = |q: [i32; 2]| screen(q[0] as f64 + 0.5, q[1] as f64 + 0.5);
+    let shadow = Color32::from_black_alpha(140);
+    match shape {
+        Shape::Line(l) => {
+            let pts: Vec<Pos2> = l.iter().map(|q| at(*q)).collect();
+            painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(7.0, shadow)));
+            painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(3.0, accent)));
+            for p in pts {
+                painter.circle(p, 4.0, Color32::WHITE, egui::Stroke::new(1.5, accent));
+            }
+        }
+        Shape::Point(q) => {
+            painter.circle_stroke(at(*q), 9.0, egui::Stroke::new(4.0, shadow));
+            painter.circle_stroke(at(*q), 9.0, egui::Stroke::new(2.0, accent));
+        }
+        Shape::Cells { .. } => {}
+    }
+}
+
+/// What the step in hand draws as it is drawn: the road or wall clicked so
+/// far (`line`) and on to the pointer, snapped as a click would be; a
+/// zone's brush round the pointer, and the cells of the stroke under way
+/// (`paint`: whether it rubs out, and the cells).
+#[allow(clippy::too_many_arguments)]
+pub fn draw_in_hand(painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2, v: &Village, layout: &Layout, step: &Step, line: &[[i32; 2]], hover: Option<(f64, f64)>, radius: f64, paint: Option<(bool, &std::collections::BTreeSet<[i32; 2]>)>) {
+    let c = color_of(step);
+    let shadow = Color32::from_black_alpha(110);
+    match step.kind {
+        Kind::Road | Kind::Enclosure => {
+            let mut pts: Vec<Pos2> = line.iter().map(|p| screen(p[0] as f64 + 0.5, p[1] as f64 + 0.5)).collect();
+            let next = hover.map(|(x, z)| snap(v, layout, [x, z]));
+            if let Some(q) = next {
+                let at = screen(q[0] as f64 + 0.5, q[1] as f64 + 0.5);
+                painter.circle(at, 4.0, c, egui::Stroke::new(1.0, shadow));
+                if !pts.is_empty() {
+                    pts.push(at);
+                }
+            }
+            if pts.len() >= 2 {
+                painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(5.0, shadow)));
+                painter.add(egui::Shape::dashed_line(&pts, egui::Stroke::new(3.0, c), 8.0, 4.0));
+            }
+            for p in pts.iter().take(line.len()) {
+                painter.circle(*p, 3.5, c, egui::Stroke::new(1.0, shadow));
+            }
+        }
+        Kind::Zone => {
+            if let Some((erase, cells)) = paint {
+                let fill = if erase { Color32::from_black_alpha(90) } else { c.gamma_multiply(0.45) };
+                for cell in cells {
+                    let a = screen((cell[0] * CELL) as f64, (cell[1] * CELL) as f64);
+                    let b = screen(((cell[0] + 1) * CELL) as f64, ((cell[1] + 1) * CELL) as f64);
+                    painter.rect_filled(egui::Rect::from_two_pos(a, b), 0.0, fill);
+                }
+            }
+            if let Some((x, z)) = hover {
+                let centre = screen(x, z);
+                let r = (screen(x + radius, z).x - centre.x).abs();
+                painter.circle_stroke(centre, r, egui::Stroke::new(2.5, shadow));
+                painter.circle_stroke(centre, r, egui::Stroke::new(1.5, c));
+            }
+        }
+        Kind::Point => {
+            if let Some((x, z)) = hover {
+                let q = snap(v, layout, [x, z]);
+                let at = screen(q[0] as f64 + 0.5, q[1] as f64 + 0.5);
+                painter.circle_stroke(at, 7.0, egui::Stroke::new(2.0, c));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wall_clicked_round_keeps_its_corners() {
+        let pts = [[0, 0], [10, 1], [20, 0], [20, 10], [21, 20], [0, 20], [0, 0]];
+        assert_eq!(simplify(&pts, 1.5), vec![[0, 0], [20, 0], [21, 20], [0, 20], [0, 0]]);
+    }
+
+    #[test]
+    fn a_brush_disc_covers_its_radius_in_cells() {
+        let cells = disc([50.0, 50.0], 10.0);
+        // About π·10² blocks, in cells of 16.
+        assert!((18..=30).contains(&cells.len()), "{}", cells.len());
+        assert!(cells.contains(&[12, 12]));
+        assert!(!cells.contains(&[9, 9]));
     }
 }

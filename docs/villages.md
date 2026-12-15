@@ -1,8 +1,9 @@
 # Villages and buildings (preview)
 
 Massif 1.6 brings villages and buildings you place yourself on World's map:
-a village drawn on the map, its districts, its buildings one by one, walls
-along a line, all of them selected and edited afterwards. This first
+a village laid out on the map by the steps of its pack, its roads drawn
+and its districts painted, then its buildings selected and edited one by
+one or as a whole. This first
 version is a **preview**: the tools, the selection, the Building Designer
 and saving are in place, but the blocks a building is made of are a
 placeholder — plain walls, floors, windows, a door and a roof per cell —
@@ -11,105 +12,78 @@ until the Architecture Packs' generators come. The interface says
 
 The direction behind it is `docs/villages-design.md`.
 
-## The three tools
+## Two tools
 
-The **Villages** group of the Tools panel has the **Village** and
-**Building** tools; **Selection** sits in the **Navigate** group, by the
-hand. Tool Settings shows the settings of the tool in hand, or of what is
-selected.
+Villages take two tools: **Structures** (in **Decor**) places them, and
+**Selection** (in **Navigate**, by the hand) selects anything placed. Tool
+Settings shows the settings of the tool in hand, or of what is selected.
 
-### Village
+### Structures: laying a village out
 
-- **Draw: Village** and drag on the map: a rectangle becomes a village.
-  **Area: Lasso** draws its outline freehand instead, the button held.
-- **Draw: District** and drag inside a village: a district of it (of the
-  village selected, or of the one it is drawn in).
-- **Pack** is the Village Pack it is made with: the Village Packs
-  installed from the Workshop and the folders added with **Add a pack…**.
-  The game's villages (Plains, Desert, Savanna, Taiga, Snowy) are not
-  packs: they are structures of the **Structures** tool, placed as one
-  like a temple. The Structures tool lists the Village Packs on top; a
-  click on one takes the Village tool with it.
-- A pack that declares the steps of its layout (see
-  [Village packs](village-packs.md)) lists them under **Layout** when its
-  village is selected, as a checklist: red, a required step not drawn
-  yet (**Build the village** waits for it); yellow, drawn but off the
-  pack's ideal values (main roads too close, a district too large, a road
-  across water), which still builds; green, done, or made by Massif when
-  left empty; blue, an optional step you may add (inner walls, gates, a
-  poor district). A click on a step takes it in hand and says what to
-  draw; what is drawn for each step shows on the map in the step's
-  colour: roads as lines (main ones wider), walls as dashed closed lines,
-  zones painted, a square or a gate as a ring.
-- Click a village to select it. Tool Settings lists the map's villages as
-  a tree — village, its districts, their buildings, the buildings and
-  walls of the village in no district, then those on their own — and a
-  click on a row selects it (Shift or ⌘ adds it).
-- **Build the village** lays the village from its pack inside its
-  outline, a rectangle or a lasso alike: a square in each district, main
+- The Structures tool lists the **Village Packs** on top: those installed
+  from the Workshop and the folders added with **Add a pack…**. Below come
+  the game's structures, its villages among them (Plains, Desert, Savanna,
+  Taiga, Snowy), placed as one like a temple, then your schematics.
+- A click on a Village Pack picks it: Tool Settings lists the steps of its
+  layout (see [Village packs](village-packs.md)) as a checklist. No outline
+  is drawn first: the first step drawn starts a new village of the pack,
+  and the village spreads over what is drawn, 16 blocks round its roads
+  and zones. **New village** starts another one.
+- The checklist: red, a required step not drawn yet (**Build the village**
+  waits for it); yellow, drawn but off the pack's ideal values (main roads
+  too close, a district too large, a road across water), which still
+  builds; green, done, or made by Massif when left empty; blue, an optional
+  step you may add (inner walls, gates, a poor district). A click on a step
+  takes it in hand and says what to draw; what is drawn for each step
+  shows on the map in the step's colour: roads as lines (main ones wider),
+  walls as dashed closed lines, zones painted, a square or a gate as a
+  ring.
+- With a step in hand the map draws it. A **road**: click its points,
+  then click the last one again or press **Enter** (**Esc** drops it); a
+  point clicked within 5 blocks of a road or wall already drawn joins it,
+  so a lane starts on its main road. **Walls**: click round the area and
+  click the first point to close them; points that barely turn are
+  dropped, so the walls run in straight lengths. A **zone**: paint it
+  with the **Brush** (its size in Tool Settings), in cells of 4 blocks;
+  **Shift** or the right button rubs out, and painting over another zone
+  takes the cells from it. A **square** or a **gate**: a click places it,
+  on a road if near one. The right button on a road, a wall or a point of
+  the step in hand deletes it. Each is one step to undo.
+- **Build the village** lays the village from its pack: a square, main
   roads that follow the land and side roads off them, buildings of the
-  pack facing the roads on levelled ground, props along the roads (the
-  six stages of the Structures tool's village brush). What it lays is one
-  structure the village owns: **Build the village** again replaces it (a
-  village's **Seed** draws another), moving the village builds it again
-  where it now is, and **Delete** takes it away with the land it levelled
-  given back. A built village keeps its whole area when a terrain is
-  applied, as a locked one does. The 2D map draws its streets as ribbons
-  three blocks wide in one pale track colour with a darker edge, bridges
-  included, rather than the dirt and grass of the game's street pieces.
-- A village's **Walls** setting (None, a fence, a hedge, a low wall…, ramparts)
-  runs that enclosure round what it builds. A district's **Pack** gives it a
-  Village Pack of its own (and **Density** how built up it is): built with the
-  village, in the same step, it is laid apart from the rest of the village,
-  with its own square and roads. A building the village built that you move
-  or turn by hand stays where you put it when the village is built again, as a
-  locked one does, and nothing is built on it. Each building it lays is one of the
-  map's, outlined on the 2D map: Selection picks it with a click, moves,
-  turns, locks or deletes it like any other (its blocks are its pack's, so
-  it has no Wealth, Seed or Building Designer). Built again, the village
-  replaces the buildings it laid, but for those locked; deleted, it takes
-  them with it, but for those locked, which stay on their own.
-- **Delete** takes the village away; its buildings and walls stay, on
-  their own.
+  pack facing the roads on levelled ground, props along the roads. What it
+  lays is the village's own: built again, it replaces it (but for the
+  buildings you moved, turned or locked, which stay where you put them),
+  and deleting the village takes it away with the land it levelled given
+  back. A built village keeps its whole area when a terrain is applied.
+  The 2D map draws its streets as pale ribbons three blocks wide.
 
-### Building
+### Selection: one piece, or the whole
 
-- **Place: Building**. The footprint follows the pointer, its cells drawn
-  on it, red where it would stand on another building; **R** (or
-  **Shift R**) turns it a quarter. A click places it on the land.
-- **Pack**: Massif Preview (the placeholder Architecture Pack), the
-  Architecture Packs installed, or a Structure package.
-- **Type: One** places the type chosen (House, Farmhouse, Tower, Chapel,
-  Workshop, Market stall); **Random** draws each building's type from the
-  types ticked.
-- **Across**, **Deep** and **Floors** give its size in cells (a cell is
-  5 × 5 × 5 blocks), **Wealth** its materials.
-- A building placed inside a village joins it, and the district it stands
-  in. **Leave the village** (Selection) makes it one on its own.
-- **Place: Wall**: click the wall's points along its line; click the last
-  point again, right-click or press **Enter** to lay it, **Escape** to drop
-  it. **Height** and **Thickness** in Tool Settings. Each block of the wall
-  stands on the land under it.
-
-### Selection
-
-- Click a building, a wall, a district or a village to select it;
+- A **click** selects one piece: a house, a road, a wall, a square or a
+  gate drawn for a village's steps, a building of a game village, a
+  structure. A **double-click** selects the whole it belongs to: the
+  village of a house or a road, the game village of one of its buildings.
   **Shift**-click adds or takes one out; a drag on free land picks every
-  building and wall in its box.
+  building in its box.
 - The **transform box** round the selection: drag inside it to move what
-  is selected, drag a corner to **spread** the buildings apart from its
-  middle (or gather them towards it), drag the round handle over it to
-  **turn** them by quarter turns about their middle. Each lands on the
-  land where it ends up.
-- **R** turns the selection a quarter; **⌘C** / **⌘V** copy and paste it
-  (the copy centred on the pointer); **Delete** deletes it; **Escape**
-  lets it go.
-- With one building selected, Tool Settings shows its name, type, Wealth,
-  seed (**Reroll** draws another), **Locked**, and **Building Designer…**.
-  With several, what they share: their type ("Mixed" if they differ),
-  **Turn**, **Spread**, **Gather**, **Lock all**, **Unlock all**.
-- A locked building, wall or village is not moved, turned, changed or
-  deleted.
+  is selected (a house of a village selected as a whole moves the whole
+  village, its roads and zones with it), drag a corner to **spread** the
+  buildings apart from its middle, drag the round handle over it to
+  **turn** them by quarter turns. Each lands on the land where it ends up.
+- **R** (or **Shift R**) turns the selection a quarter; **⌘C** / **⌘V**
+  copy and paste it; **Delete** deletes it; **Escape** lets it go.
+- With one house selected, Tool Settings shows its name, type, seed
+  (**Reroll** draws another), **Locked** and **Building Designer…**; one
+  building of a game village shows **Another building**, the variants of
+  its pack to swap it for, and **As drawn** to put it back. A structure selected shows
+  **Draw it again** and **Take it away**, a game village its size and
+  roads. With several, what they share: **Turn**, **Spread**, **Gather**,
+  **Lock all**, **Unlock all**.
+- A locked building or village is not moved, turned, changed or deleted.
+- With nothing selected, Tool Settings lists the map's villages as a
+  tree, village, its districts, their buildings, a row clicked selecting
+  it.
 
 Every change is one step of World's history: **⌘Z** takes it back.
 

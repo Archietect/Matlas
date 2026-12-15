@@ -42,7 +42,7 @@ pub fn find(doc: &Document, key: [i32; 2]) -> Option<(&Structure, &Piece)> {
 
 /// The building at column `(x, z)`: a piece of a village built from a pack
 /// (one that keeps its recipe).
-fn hit(doc: &Document, x: i32, z: i32) -> Option<[i32; 2]> {
+pub fn hit(doc: &Document, x: i32, z: i32) -> Option<[i32; 2]> {
     doc.dimension().structures.iter().rev().filter(|s| matches!(recipe_of(s), Some(Recipe::Village { .. }))).find_map(|s| s.pieces.iter().find(|p| p.key.is_some() && x >= p.min[0] && x <= p.max[0] && z >= p.min[2] && z <= p.max[2]).and_then(|p| p.key))
 }
 

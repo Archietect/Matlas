@@ -68,6 +68,9 @@ pub enum Gesture {
     Spread { centre: [f64; 2], from: f64, now: f64 },
     /// The selection turned about its centre.
     Rotate { centre: [f64; 2], from: f64, now: f64 },
+    /// A zone of a village's layout painted (or, `erase`, rubbed out):
+    /// the cells the brush went over, from where it was last.
+    Paint { erase: bool, cells: std::collections::BTreeSet<[i32; 2]>, last: [f64; 2] },
 }
 
 /// The three tools' settings and state.
@@ -111,6 +114,19 @@ pub struct SettleState {
     /// The layout step of the selected village's pack in hand, by its id.
     #[serde(skip)]
     pub step: Option<String>,
+    /// The points of the road or wall of a layout step clicked so far.
+    #[serde(skip)]
+    pub line: Vec<[i32; 2]>,
+    /// The radius in blocks of the brush zones are painted with.
+    pub zone_radius: f32,
+    /// Whether the Structures tool lays out a village of `village_pack`
+    /// (a pack picked in its list), drawing its steps on the map.
+    #[serde(skip)]
+    pub laying: bool,
+    /// The road, wall, square or gate of a village selected with the
+    /// Selection tool: the village and the mark's index.
+    #[serde(skip)]
+    pub mark: Option<(Id, usize)>,
     /// The draw of the next random type.
     #[serde(skip)]
     pub draw: u64,
@@ -140,6 +156,10 @@ impl Default for SettleState {
             clipboard: Default::default(),
             open_designer: None,
             step: None,
+            line: Vec::new(),
+            zone_radius: 10.0,
+            laying: false,
+            mark: None,
             draw: 0,
         }
     }
@@ -148,6 +168,58 @@ impl Default for SettleState {
 /// Whether `tool` is one of the three.
 pub fn is_settle(tool: Tool) -> bool {
     matches!(tool, Tool::Selection | Tool::VillagePlan | Tool::BuildingPlace)
+}
+
+/// Whether the tool in hand goes through this module: the Selection tool,
+/// or the Structures tool laying a village out by its pack's steps.
+pub fn settles(tools: &ToolState) -> bool {
+    is_settle(tools.tool) || laying(tools)
+}
+
+/// Whether the Structures tool lays a village out.
+pub fn laying(tools: &ToolState) -> bool {
+    tools.tool == Tool::Structure && tools.settle.laying && !tools.settle.village_pack.is_empty()
+}
+
+/// The village the Structures tool lays out: the one selected, if it is
+/// of the pack picked. None: the next step drawn starts a new one.
+pub fn laying_village(doc: &Document, tools: &ToolState) -> Option<Id> {
+    let vid = village_of(doc, &tools.settle.selected)?;
+    (doc.dimension().settlements.village(vid)?.pack.as_deref() == Some(tools.settle.village_pack.as_str())).then_some(vid)
+}
+
+/// A village of the pack picked, not drawn yet: what the steps are
+/// checked against before the first is drawn.
+fn blank_village(tools: &ToolState) -> Village {
+    Village { id: 0, name: String::new(), outline: Vec::new(), districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()), seed: 0, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() }
+}
+
+/// The village laid out, made in `s` if there is none yet (selected).
+fn laid_village(doc: &Document, tools: &mut ToolState, s: &mut Settlements) -> Id {
+    if let Some(vid) = laying_village(doc, tools) {
+        return vid;
+    }
+    let id = s.take_id();
+    let name = format!("{} {}", tr!("Village"), s.villages.len() + 1);
+    s.villages.push(Village { id, name, seed: id as u64, ..blank_village(tools) });
+    tools.settle.selected = vec![Item::Village(id)];
+    id
+}
+
+/// A village's outline fitted round what is drawn for its steps, 16
+/// blocks out: a village spreads over its roads and zones.
+fn fit_outline(v: &mut Village) {
+    let mut lo = [i32::MAX; 2];
+    let mut hi = [i32::MIN; 2];
+    for (a, b) in v.marks.iter().filter_map(|m| m.shape.bounds()) {
+        lo = [lo[0].min(a[0]), lo[1].min(a[1])];
+        hi = [hi[0].max(b[0]), hi[1].max(b[1])];
+    }
+    if lo[0] > hi[0] {
+        return;
+    }
+    let (x0, z0, x1, z1) = (lo[0] - 16, lo[1] - 16, hi[0] + 17, hi[1] + 17);
+    v.outline = vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 }
 
 /// The cells of a building of type `style`, `across` × `deep` cells,
@@ -280,6 +352,11 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
     let p = [at.0, at.1];
     let s = current(doc);
     match tools.tool {
+        Tool::Structure => {
+            // A step of the pack's layout in hand: it draws.
+            let (vid, step, layout) = step_in_hand(doc, tools)?;
+            layout_press(doc, tools, s, vid, &step, &layout, at, pointer, screen, shift, secondary)
+        }
         Tool::VillagePlan => {
             if secondary {
                 return None;
@@ -348,7 +425,47 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
                     return None;
                 }
             }
-            match s.hit(at.0, at.1) {
+            // One thing selected at a time: a piece of a village of this
+            // module, a road or step drawn, a building of a structure, a
+            // structure.
+            let hit = s.hit(at.0, at.1);
+            let piece = matches!(hit, Some(Item::Building(_) | Item::Wall(_)));
+            if !shift {
+                tools.settle.mark = None;
+                tools.building.selected = None;
+                tools.structure.selected = None;
+            }
+            if !piece && !shift {
+                // A road, wall, square or gate drawn for a village's steps.
+                let marked = s.villages.iter().find_map(|v| (0..v.marks.len()).find(|k| crate::layout_ui::nearest_mark(v, *k, p, 3.0)).map(|k| (v.id, k)));
+                if let Some(m) = marked {
+                    tools.settle.selected.clear();
+                    tools.settle.mark = Some(m);
+                    return Some(tr!("Selected: Delete deletes it; double-click selects the whole village").into());
+                }
+                // A building of a village placed as a structure, or a
+                // structure.
+                let (xi, zi) = (at.0.floor() as i32, at.1.floor() as i32);
+                if crate::building_tool::hit(doc, xi, zi).is_some() {
+                    tools.settle.selected.clear();
+                    return crate::building_tool::press(doc, tools, at);
+                }
+                if hit.is_none() && let Some(id) = crate::structure_tool::hit(doc, None, xi, zi) {
+                    tools.settle.selected.clear();
+                    return crate::structure_tool::grab(doc, tools, id, at);
+                }
+            }
+            // A building of the village selected as a whole moves it all.
+            let whole = |i: Item| match i {
+                Item::Building(b) => s.building(b).and_then(|b| b.village),
+                Item::Wall(w) => s.wall(w).and_then(|w| w.village),
+                _ => None,
+            };
+            let hit = hit.map(|i| match whole(i) {
+                Some(v) if !shift && tools.settle.selected.contains(&Item::Village(v)) => Item::Village(v),
+                _ => i,
+            });
+            match hit {
                 Some(item) => {
                     if shift {
                         if let Some(k) = tools.settle.selected.iter().position(|i| *i == item) {
@@ -398,6 +515,41 @@ pub fn dragging(tools: &ToolState) -> bool {
     tools.settle.gesture.is_some()
 }
 
+/// A double-click with the Selection tool: the piece selected grows to
+/// the whole it belongs to, a house or road to its village, a building
+/// of a village placed as a structure to that structure.
+pub fn double_click(doc: &Document, tools: &mut ToolState) -> Feedback {
+    let s = &doc.dimension().settlements;
+    let village = tools.settle.mark.map(|m| m.0).or_else(|| tools.settle.selected.iter().find_map(|i| match *i {
+        Item::Building(b) => s.building(b).and_then(|b| b.village),
+        Item::Wall(w) => s.wall(w).and_then(|w| w.village),
+        Item::District(d) => s.district(d).map(|(v, _)| v.id),
+        Item::Village(_) => None,
+    }));
+    if let Some(vid) = village {
+        tools.settle.mark = None;
+        tools.settle.selected = vec![Item::Village(vid)];
+        let name = s.village(vid).map(|v| v.name.clone()).unwrap_or_default();
+        return Some(tr!("{name} selected as a whole", name));
+    }
+    if let Some(key) = tools.building.selected
+        && let Some((st, _)) = crate::building_tool::find(doc, key)
+    {
+        let (id, name) = (st.id, crate::i18n::tr_name(&st.name).to_owned());
+        tools.building.selected = None;
+        // A house of a village built from its steps: the village.
+        if let Some(Item::Village(vid)) = st.owner
+            && let Some(v) = s.village(vid)
+        {
+            tools.settle.selected = vec![Item::Village(vid)];
+            return Some(tr!("{name} selected as a whole", name = v.name.clone()));
+        }
+        tools.structure.selected = Some(id);
+        return Some(tr!("{name} selected as a whole", name));
+    }
+    None
+}
+
 /// The pointer, held, at `at`.
 pub fn drag(tools: &mut ToolState, at: (f64, f64)) {
     let p = [at.0, at.1];
@@ -411,8 +563,101 @@ pub fn drag(tools: &mut ToolState, at: (f64, f64)) {
         }
         Some(Gesture::Spread { centre, now, .. }) => *now = ((at.0 - centre[0]).powi(2) + (at.1 - centre[1]).powi(2)).sqrt().max(1.0),
         Some(Gesture::Rotate { centre, now, .. }) => *now = (at.1 - centre[1]).atan2(at.0 - centre[0]),
+        Some(Gesture::Paint { cells, last, .. }) => {
+            // The brush's discs along the way, half its radius apart.
+            let r = tools.settle.zone_radius as f64;
+            let d = (p[0] - last[0]).hypot(p[1] - last[1]);
+            let n = (d / (r / 2.0).max(1.0)).ceil().max(1.0) as usize;
+            for k in 1..=n {
+                let t = k as f64 / n as f64;
+                cells.extend(crate::layout_ui::disc([last[0] + (p[0] - last[0]) * t, last[1] + (p[1] - last[1]) * t], r));
+            }
+            *last = p;
+        }
         None => {}
     }
+}
+
+/// The selected village, its layout and the step of it in hand, if a
+/// step is.
+fn step_in_hand(doc: &Document, tools: &ToolState) -> Option<(Option<Id>, massif_structures::village::layout::Step, massif_structures::village::layout::Layout)> {
+    if !laying(tools) {
+        return None;
+    }
+    let id = tools.settle.step.as_deref()?;
+    let layout = layout_in(tools, &tools.settle.village_pack)?;
+    let step = layout.step(id)?.clone();
+    Some((laying_village(doc, tools), step, layout))
+}
+
+/// A press with a step of village `vid`'s layout in hand: a point of a
+/// road or wall (on the last, or on the first of a wall, it ends it; the
+/// right button ends it, or with none under way deletes the one under
+/// the pointer), a square or gate placed (the right button deletes it), a
+/// zone painted (with Shift or the right button, rubbed out).
+#[allow(clippy::too_many_arguments)]
+fn layout_press(doc: &mut Document, tools: &mut ToolState, mut s: Settlements, vid: Option<Id>, step: &massif_structures::village::layout::Step, layout: &massif_structures::village::layout::Layout, at: (f64, f64), pointer: Pos2, screen: &dyn Fn(f64, f64) -> Pos2, shift: bool, secondary: bool) -> Feedback {
+    use massif_structures::village::layout::Kind;
+    let p = [at.0, at.1];
+    let v = vid.and_then(|vid| s.village(vid).cloned()).unwrap_or_else(|| blank_village(tools));
+    let delete_near = |doc: &mut Document, mut s: Settlements| -> Feedback {
+        let k = crate::layout_ui::nearest(&v, &step.id, p, 6.0)?;
+        let v = s.village_mut(vid?)?;
+        v.marks.remove(k);
+        fit_outline(v);
+        commit(doc, &tr!("Delete {step}", step = step.name.clone()), s);
+        Some(tr!("{step}: one deleted", step = step.name.clone()))
+    };
+    match step.kind {
+        Kind::Road | Kind::Enclosure => {
+            let line = &tools.settle.line;
+            if secondary {
+                return if line.is_empty() { delete_near(doc, s) } else { end_layout_line(doc, tools) };
+            }
+            let near = |q: Option<&[i32; 2]>| q.is_some_and(|q| screen(q[0] as f64 + 0.5, q[1] as f64 + 0.5).distance(pointer) < 8.0);
+            if near(line.last()) || (step.kind == Kind::Enclosure && line.len() >= 3 && near(line.first())) {
+                return end_layout_line(doc, tools);
+            }
+            let q = crate::layout_ui::snap(&v, layout, p);
+            tools.settle.line.push(q);
+            None
+        }
+        Kind::Point => {
+            if secondary {
+                return delete_near(doc, s);
+            }
+            let q = crate::layout_ui::snap(&v, layout, p);
+            let vid = laid_village(doc, tools, &mut s);
+            let v = s.village_mut(vid)?;
+            v.marks.push(massif_core::settlements::Mark { step: step.id.clone(), shape: massif_core::settlements::Shape::Point(q) });
+            fit_outline(v);
+            commit(doc, &tr!("Place {step}", step = step.name.clone()), s);
+            Some(tr!("{step} placed", step = step.name.clone()))
+        }
+        Kind::Zone => {
+            let cells = crate::layout_ui::disc(p, tools.settle.zone_radius as f64).into_iter().collect();
+            tools.settle.gesture = Some(Gesture::Paint { erase: shift || secondary, cells, last: p });
+            None
+        }
+    }
+}
+
+/// The road or wall of the step in hand clicked so far, ended: kept as
+/// one of the village's marks if it is long enough.
+fn end_layout_line(doc: &mut Document, tools: &mut ToolState) -> Feedback {
+    let points = std::mem::take(&mut tools.settle.line);
+    let (_, step, _) = step_in_hand(doc, tools)?;
+    let mut s = current(doc);
+    let mut probe = blank_village(tools);
+    if !crate::layout_ui::end_line(&mut probe, &step, &points) {
+        return Some(if step.kind == massif_structures::village::layout::Kind::Enclosure { tr!("A wall needs three points or more") } else { tr!("A road needs two points or more") }.to_owned());
+    }
+    let vid = laid_village(doc, tools, &mut s);
+    let v = s.village_mut(vid)?;
+    v.marks.extend(probe.marks);
+    fit_outline(v);
+    commit(doc, &tr!("Draw {step}", step = step.name.clone()), s);
+    Some(tr!("{step} drawn", step = step.name))
 }
 
 /// Quarter turns of a turn by `from` → `now` radians.
@@ -469,6 +714,18 @@ pub fn release(doc: &mut Document, tools: &mut ToolState) -> Feedback {
     let after = transformed(doc, tools);
     tools.settle.gesture = None;
     let mut s = current(doc);
+    if let Gesture::Paint { erase, cells, .. } = &gesture {
+        let (vid, step, layout) = step_in_hand(doc, tools)?;
+        if vid.is_none() && *erase {
+            return None;
+        }
+        let vid = laid_village(doc, tools, &mut s);
+        let v = s.village_mut(vid)?;
+        crate::layout_ui::paint(v, &layout, &step.id, cells, *erase);
+        fit_outline(v);
+        commit(doc, &if *erase { tr!("Rub out {step}", step = step.name.clone()) } else { tr!("Paint {step}", step = step.name.clone()) }, s);
+        return None;
+    }
     match gesture {
         Gesture::Area { from, to } => {
             let (x0, z0) = (from[0].min(to[0]).floor() as i32, from[1].min(to[1]).floor() as i32);
@@ -501,7 +758,7 @@ pub fn release(doc: &mut Document, tools: &mut ToolState) -> Feedback {
             let n = tools.settle.selected.len();
             Some(tr!("{n} selected", n))
         }
-        Gesture::Move { .. } | Gesture::Spread { .. } | Gesture::Rotate { .. } => {
+        Gesture::Move { .. } | Gesture::Spread { .. } | Gesture::Rotate { .. } | Gesture::Paint { .. } => {
             let after = after?;
             let label = match gesture {
                 Gesture::Move { .. } => tr!("Move"),
@@ -870,6 +1127,26 @@ pub fn keys(ctx: &egui::Context, doc: &mut Document, tools: &mut ToolState, hove
             }
             None
         }
+        Tool::Structure if !tools.settle.line.is_empty() && (esc || enter) => {
+            if esc {
+                tools.settle.line.clear();
+                return None;
+            }
+            end_layout_line(doc, tools)
+        }
+        Tool::Selection if tools.settle.mark.is_some() && (esc || del) => {
+            let (vid, k) = tools.settle.mark.take()?;
+            if esc {
+                return None;
+            }
+            let mut s = current(doc);
+            let v = s.village_mut(vid)?;
+            let step = v.marks.get(k)?.step.clone();
+            v.marks.remove(k);
+            fit_outline(v);
+            commit(doc, &tr!("Delete {step}", step = step.clone()), s);
+            Some(tr!("{step}: one deleted", step))
+        }
         Tool::Selection | Tool::VillagePlan => {
             if esc {
                 if tools.settle.gesture.take().is_none() {
@@ -1022,14 +1299,30 @@ pub fn draw(ui: &Ui, painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2,
             painter.galley(r.min + vec2(6.0, 2.0), galley, pal.text);
         }
     }
-    // What was drawn for the steps of the villages' layouts, while the
-    // Village tool is in hand.
-    if tools.tool == Tool::VillagePlan {
-        let hot = village_of(doc, &tools.settle.selected);
+    // What was drawn for the steps of the villages' layouts, while a
+    // village is laid out or with the Selection tool.
+    if laying(tools) || tools.tool == Tool::Selection {
+        let hot = laying_village(doc, tools).filter(|_| laying(tools));
         for v in s.villages.iter().filter(|v| !v.marks.is_empty()) {
             if let Some(layout) = v.pack.as_deref().and_then(|p| layout_in(tools, p)) {
                 crate::layout_ui::draw_marks(painter, screen, v, &layout, tools.settle.step.as_deref().filter(|_| hot == Some(v.id)));
             }
+        }
+        // The road, wall or point selected.
+        if let Some((vid, k)) = tools.settle.mark
+            && let Some(m) = s.village(vid).and_then(|v| v.marks.get(k))
+        {
+            crate::layout_ui::draw_selected(painter, screen, &m.shape, Palette::of(ui).accent);
+        }
+        // What the step in hand is drawing: the road or wall clicked so
+        // far and on to the pointer, the zone's brush and its strokes.
+        if let Some((vid, step, layout)) = step_in_hand(doc, tools) {
+            let blank = blank_village(tools);
+            let v = vid.and_then(|vid| s.village(vid)).unwrap_or(&blank);
+            crate::layout_ui::draw_in_hand(painter, screen, v, &layout, &step, &tools.settle.line, hover, tools.settle.zone_radius as f64, match &tools.settle.gesture {
+                Some(Gesture::Paint { erase, cells, .. }) => Some((*erase, cells)),
+                _ => None,
+            });
         }
     }
     // Buildings and walls as the gesture would leave them.
@@ -1244,7 +1537,19 @@ fn village_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) -> F
                     tools.settle.step = None;
                 }
                 let dim = doc.dimension();
+                let before = tools.settle.step.clone();
                 let checks = crate::layout_ui::checklist(ui, &mut tools.settle.step, v, layout, &|x, z| massif_core::ops::water_at(dim, x, z).is_some());
+                if tools.settle.step != before {
+                    tools.settle.line.clear();
+                }
+                // The brush of a zone in hand.
+                if tools.settle.step.as_deref().and_then(|id| layout.step(id)).is_some_and(|s| s.kind == massif_structures::village::layout::Kind::Zone) {
+                    widgets::well(ui, |ui| {
+                        widgets::row(ui, tr!("Brush"), |ui| {
+                            ui.add(Field::new(&mut tools.settle.zone_radius, 4.0..=48.0).suffix(" blocks"));
+                        });
+                    });
+                }
                 ready = massif_structures::village::layout::buildable(&checks);
             }
             _ => tools.settle.step = None,
@@ -1267,6 +1572,65 @@ fn village_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) -> F
     if let Some(n) = outline_tree(ui, tools, doc) {
         note = Some(n);
     }
+    note
+}
+
+/// The Structures tool's settings while it lays out a village of the pack
+/// picked: the steps of the pack's layout as a checklist (one in hand
+/// draws on the map), the brush of a zone, Build and New village.
+pub fn laying_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) -> Feedback {
+    let pack = tools.settle.village_pack.clone();
+    theme_of(tools, &pack)?;
+    let vid = laying_village(doc, tools);
+    let v = vid.and_then(|vid| doc.dimension().settlements.village(vid).cloned()).unwrap_or_else(|| blank_village(tools));
+    let mut note = None;
+    let mut ready = true;
+    match layout_in(tools, &pack) {
+        Some(layout) => {
+            hint(ui, if vid.is_some() {
+                tr!("Draw the steps of the pack on the map: the village spreads over its roads and zones.")
+            } else {
+                tr!("Take a step below and draw it on the map: the first one drawn starts a new village of this pack.")
+            });
+            if tools.settle.step.as_ref().is_some_and(|s| layout.step(s).is_none()) {
+                tools.settle.step = None;
+            }
+            let dim = doc.dimension();
+            let before = tools.settle.step.clone();
+            let checks = crate::layout_ui::checklist(ui, &mut tools.settle.step, &v, &layout, &|x, z| massif_core::ops::water_at(dim, x, z).is_some());
+            if tools.settle.step != before {
+                tools.settle.line.clear();
+            }
+            // The brush of a zone in hand.
+            if tools.settle.step.as_deref().and_then(|id| layout.step(id)).is_some_and(|s| s.kind == massif_structures::village::layout::Kind::Zone) {
+                widgets::well(ui, |ui| {
+                    widgets::row(ui, tr!("Brush"), |ui| {
+                        ui.add(Field::new(&mut tools.settle.zone_radius, 4.0..=48.0).suffix(" blocks"));
+                    });
+                });
+            }
+            ready = massif_structures::village::layout::buildable(&checks);
+        }
+        None => {
+            tools.settle.step = None;
+            hint(ui, tr!("This pack declares no steps: draw its main road, and Massif lays the rest."));
+        }
+    }
+    ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| {
+        if let Some(vid) = vid {
+            let busy = tools.village.rt.is_busy();
+            let build = ui.add_enabled(!busy && ready, egui::Button::new(theme::with_icon(Icon::House, tr!("Build the village"))).truncate());
+            let build = if ready { build.on_hover_text(tr!("Lays its roads, buildings and props from its pack, the land under them levelled")) } else { build.on_disabled_hover_text(tr!("Draw the steps in red first")) };
+            if build.clicked() {
+                note = build_village(doc, tools, vid);
+            }
+            if button(ui, theme::with_icon(Icon::Plus, tr!("New village"))).on_hover_text(tr!("The next step drawn starts another village of this pack")).clicked() {
+                tools.settle.selected.clear();
+                tools.settle.line.clear();
+            }
+        }
+    });
     note
 }
 
@@ -1472,10 +1836,31 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
     let s = current(doc);
     tools.settle.selected.retain(|i| s.bounds_of(*i).is_some() || matches!(i, Item::Village(_) | Item::District(_)) && s.bounds_of(*i).is_some());
     let sel = tools.settle.selected.clone();
+    // A building of a village placed as a structure, or a structure.
+    if tools.building.selected.is_some() {
+        crate::building_tool::settings(ui, tools, doc);
+        return None;
+    }
+    if tools.structure.selected.is_some() {
+        crate::structure_tool::selected_settings(ui, tools, doc);
+        return None;
+    }
     heading(ui, Icon::MousePointer2, tr!("Selection"));
     let mut note = None;
+    // A road, wall, square or gate drawn for a village's steps.
+    if let Some((vid, k)) = tools.settle.mark {
+        let Some(v) = s.village(vid) else {
+            tools.settle.mark = None;
+            return None;
+        };
+        let step = v.marks.get(k).map(|m| m.step.clone()).unwrap_or_default();
+        let name = v.pack.as_deref().and_then(|p| layout_in(tools, p)).and_then(|l| l.step(&step).map(|s| s.name.clone())).unwrap_or(step);
+        ui.label(RichText::new(format!("{name} · {}", v.name)).size(11.5).color(Palette::of(ui).weak));
+        hint(ui, tr!("Delete deletes it; double-click selects the whole village. Its steps are drawn with the Structures tool, the village's pack picked."));
+        return None;
+    }
     if sel.is_empty() {
-        hint(ui, tr!("Click a building, a wall or a village to select it; Shift adds to the selection; drag on free land for a box. The box's corners spread the selection, its round handle turns it. Copy, paste and Delete work over the map."));
+        hint(ui, tr!("Click a house, a road, a wall or a structure to select it; double-click selects the whole village or structure it belongs to. Shift adds to the selection; drag on free land for a box. The box's corners spread the selection, its round handle turns it; Shift R turns a building. Copy, paste and Delete work over the map."));
         ui.add_space(6.0);
         return outline_tree(ui, tools, doc);
     }

@@ -95,6 +95,25 @@ pub enum Shape {
 }
 
 impl Shape {
+    /// Moved by `dx`, `dz` blocks (cells by the nearest whole cell).
+    pub fn translate(&mut self, dx: i32, dz: i32) {
+        match self {
+            Shape::Line(points) => {
+                for p in points {
+                    *p = [p[0] + dx, p[1] + dz];
+                }
+            }
+            Shape::Cells { size, cells } => {
+                let s = (*size).max(1) as f64;
+                let (cx, cz) = ((dx as f64 / s).round() as i32, (dz as f64 / s).round() as i32);
+                for c in cells {
+                    *c = [c[0] + cx, c[1] + cz];
+                }
+            }
+            Shape::Point(p) => *p = [p[0] + dx, p[1] + dz],
+        }
+    }
+
     /// Its extent in blocks, x and z, from the first to the last column
     /// it covers.
     pub fn bounds(&self) -> Option<([i32; 2], [i32; 2])> {
@@ -951,6 +970,9 @@ impl Settlements {
                     if let Some(v) = self.village_mut(id) {
                         for p in v.outline.iter_mut().chain(v.districts.iter_mut().flat_map(|d| d.outline.iter_mut())) {
                             *p = [p[0] + dx, p[1] + dz];
+                        }
+                        for m in &mut v.marks {
+                            m.shape.translate(dx, dz);
                         }
                     }
                     buildings.extend(self.buildings.iter().filter(|b| b.village == Some(id)).map(|b| b.id));

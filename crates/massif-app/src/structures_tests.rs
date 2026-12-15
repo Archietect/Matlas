@@ -378,10 +378,10 @@ fn the_building_tool_changes_one_building() {
     click_on(&mut h, p, PointerButton::Primary);
     settle(&mut h, 120);
     assert_eq!(h.state().doc.dimension().structures.len(), 1);
-    // The Building tool, from the Tools panel.
-    h.get_by_label("Pack building").click();
+    // The Selection tool: a click on a house takes that house.
+    h.state_mut().tools.select(Tool::Selection);
     h.run_steps(3);
-    assert_eq!(h.state().tools.tool, Tool::Building);
+    assert_eq!(h.state().tools.tool, Tool::Selection);
     // A house of the village, clicked: selected.
     let house = |h: &Harness<'_, MassifApp>| h.state().doc.dimension().structures[0].pieces.iter().find(|p| p.template == "house" && p.key.is_some()).cloned().expect("a house");
     let first = house(&h);
@@ -394,6 +394,16 @@ fn the_building_tool_changes_one_building() {
     h.run_steps(4);
     assert_eq!(h.state().tools.building.selected, Some(key), "the house clicked is selected");
     save(&mut h, "selected");
+    // A double-click (past the time of a double-click since the first):
+    // the whole village; a click again, the house.
+    h.run_steps(4);
+    super::tests::double_click_on(&mut h, at);
+    h.run_steps(3);
+    assert_eq!((h.state().tools.structure.selected, h.state().tools.building.selected), (Some(h.state().doc.dimension().structures[0].id), None), "the whole village");
+    h.run_steps(4);
+    click_on(&mut h, at, PointerButton::Primary);
+    h.run_steps(4);
+    assert_eq!(h.state().tools.building.selected, Some(key), "the house again");
     let edits = |h: &Harness<'_, MassifApp>| match crate::structure_tool::recipe_of(&h.state().doc.dimension().structures[0]) {
         Some(Recipe::Village { params, .. }) => params.edits,
         _ => Vec::new(),

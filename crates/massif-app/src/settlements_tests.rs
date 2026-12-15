@@ -39,6 +39,12 @@ fn app(tool: Tool) -> Harness<'static, MassifApp> {
         app.view3d.invalidate_all();
         app.tools = crate::tools::ToolState::default();
         app.tools.select(tool);
+        // The Village and Building tools' gestures, under the hood: the
+        // Tools panel no longer shows them, but they still make the
+        // villages, districts and buildings these tests start from.
+        if matches!(tool, Tool::VillagePlan | Tool::BuildingPlace) {
+            app.tools.tool = tool;
+        }
     }
     h.run_steps(5);
     zoom(&mut h, 3.0, [200.0, 200.0]);
@@ -102,7 +108,7 @@ fn settlements(h: &Harness<'_, MassifApp>) -> massif_core::settlements::Settleme
 /// A village of `(150, 150)`–`(250, 250)` with a district in its north
 /// west quarter, drawn with the Village tool.
 fn village(h: &mut Harness<'_, MassifApp>) {
-    h.state_mut().tools.select(Tool::VillagePlan);
+    h.state_mut().tools.tool = Tool::VillagePlan;
     h.step();
     drag(h, (150.0, 150.0), (250.0, 250.0));
     h.state_mut().tools.settle.draws = crate::settlements_ui::Draws::District;
@@ -120,7 +126,7 @@ fn a_village_its_district_and_its_buildings_make_a_tree() {
     assert_eq!(h.state().doc.history.undo_count(), steps + 2, "a step each");
     // Buildings: one in the district, one elsewhere in the village, one
     // outside it.
-    h.state_mut().tools.select(Tool::BuildingPlace);
+    h.state_mut().tools.tool = Tool::BuildingPlace;
     h.step();
     click(&mut h, 175.0, 175.0);
     click(&mut h, 225.0, 225.0);
@@ -147,7 +153,7 @@ fn a_village_its_district_and_its_buildings_make_a_tree() {
             assert!(!a.footprint().overlaps(&b.footprint()), "{} and {} overlap", a.id, b.id);
         }
     }
-    h.state_mut().tools.select(Tool::VillagePlan);
+    h.state_mut().tools.tool = Tool::VillagePlan;
     h.state_mut().tools.settle.selected = vec![Item::Village(vid)];
     zoom(&mut h, 5.0, [200.0, 200.0]);
     save(&mut h, "village-tool");
@@ -689,21 +695,20 @@ fn a_pack_with_layout_steps_lists_them_as_a_checklist() {
     let _ = std::fs::remove_dir_all(&dir);
     let root = massif_structures::village::testpack::write_example_pack(&dir).unwrap();
     let pack = format!("folder:{}", root.display());
-    let mut h = app(Tool::VillagePlan);
+    let mut h = app(Tool::Structure);
     // Tall enough for the whole checklist in Tool Settings.
     h.set_size(egui::vec2(1600.0, 1900.0));
     h.run_steps(2);
+    // The pack picked in the Structures tool's list: nothing drawn yet.
     h.state_mut().tools.village.packs = vec![root.clone()];
     h.state_mut().tools.settle.village_pack = pack.clone();
-    drag(&mut h, (110.0, 110.0), (330.0, 300.0));
-    let v = settlements(&h).villages[0].clone();
-    assert_eq!(v.pack.as_deref(), Some(pack.as_str()));
-    h.state_mut().tools.settle.selected = vec![Item::Village(v.id)];
+    h.state_mut().tools.settle.laying = true;
     zoom(&mut h, 2.6, [220.0, 205.0]);
     h.run_steps(3);
     let layout = crate::settlements_ui::layout_in(&h.state().tools, &pack).expect("the pack's layout read");
-    let checks = check(&layout, &v.marks, &v.outline);
+    let checks = check(&layout, &[], &[]);
     assert_eq!(checks[0].state, State::Missing, "main roads required");
+    assert!(settlements(&h).villages.is_empty(), "no village before a step is drawn");
     assert!(!buildable(&checks));
     save(&mut h, "village-steps-empty");
     // Main roads (two of them too close), lanes, a rich district, a
@@ -743,8 +748,10 @@ fn a_pack_with_layout_steps_lists_them_as_a_checklist() {
     {
         let app = h.state_mut();
         let mut s = (*app.doc.dimension().settlements).clone();
-        s.village_mut(v.id).unwrap().marks = marks;
+        let id = s.take_id();
+        s.villages.push(massif_core::settlements::Village { id, name: "Village 1".into(), outline: vec![[110, 110], [331, 110], [331, 301], [110, 301]], districts: Vec::new(), pack: Some(pack.clone()), seed: 1, locked: false, built: false, streets: Vec::new(), walls: None, marks });
         crate::settlements_ui::commit(&mut app.doc, "layout", s);
+        app.tools.settle.selected = vec![Item::Village(id)];
         app.tools.settle.step = Some("rich".into());
     }
     h.run_steps(3);
@@ -761,9 +768,155 @@ fn a_pack_with_layout_steps_lists_them_as_a_checklist() {
     }
     assert_eq!((checks[3].state, checks[9].state), (State::Optional, State::Optional), "inner walls and gates not added");
     save(&mut h, "village-steps-drawn");
-    // The Structure tool: the pack on top, the game's structures below.
+    // The Structure tool picked anew: the pack on top, the game's
+    // structures below.
     h.state_mut().tools.select(Tool::Structure);
+    assert!(!h.state().tools.settle.laying);
     h.run_steps(4);
     save(&mut h, "structures-village-packs");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The steps of a pack's layout drawn with the Structures tool, the pack
+/// picked and no outline drawn first: a main road clicked point by point
+/// and ended with Enter (it starts the village), a lane that joins it, a
+/// district painted and rubbed out, walls clicked round and closed on
+/// their first point, a square placed, each a step to undo; the village
+/// spreads over what is drawn.
+#[test]
+fn the_steps_of_a_layout_are_drawn_on_the_map() {
+    use massif_core::settlements::Shape;
+    let dir = std::env::temp_dir().join(format!("massif-village-tools-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = massif_structures::village::testpack::write_example_pack(&dir).unwrap();
+    let pack = format!("folder:{}", root.display());
+    let mut h = app(Tool::Structure);
+    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.run_steps(2);
+    h.state_mut().tools.village.packs = vec![root.clone()];
+    // The pack picked in the Structures tool's list.
+    h.run_steps(3);
+    h.get_by_label_contains("Hautbourg (example)").click();
+    h.run_steps(3);
+    assert!(crate::settlements_ui::laying(&h.state().tools), "the pack picked lays a village out");
+    zoom(&mut h, 2.6, [220.0, 205.0]);
+    h.run_steps(3);
+    let marks = |h: &Harness<'_, MassifApp>, step: &str| settlements(h).villages.first().map(|v| v.marks.iter().filter(|m| m.step == step).cloned().collect::<Vec<_>>()).unwrap_or_default();
+    // A main road: three points, Enter.
+    h.state_mut().tools.settle.step = Some("main_roads".into());
+    for p in [(120.0, 200.0), (220.0, 206.0), (322.0, 198.0)] {
+        click(&mut h, p.0, p.1);
+    }
+    assert_eq!(h.state().tools.settle.line.len(), 3);
+    key(&mut h, egui::Key::Enter);
+    let roads = marks(&h, "main_roads");
+    assert_eq!(roads.len(), 1, "a main road drawn");
+    assert_eq!(settlements(&h).villages.len(), 1, "the first step drawn starts the village");
+    let v = settlements(&h).villages[0].clone();
+    assert_eq!(v.pack.as_deref(), Some(pack.as_str()));
+    let b = massif_core::settlements::bounds(&v.outline).expect("an outline fitted round the road");
+    assert!(b.min[0] <= 120 - 16 && b.max[0] >= 322 + 16, "{b:?}");
+    let Shape::Line(road) = &roads[0].shape else { panic!("a line") };
+    assert_eq!(road.len(), 3);
+    // A lane started three blocks off the road's middle point joins it;
+    // a click on its last point ends it.
+    h.state_mut().tools.settle.step = Some("secondary_roads".into());
+    click(&mut h, 222.0, 209.0);
+    click(&mut h, 230.0, 280.0);
+    click(&mut h, 230.0, 280.0);
+    let lanes = marks(&h, "secondary_roads");
+    assert_eq!(lanes.len(), 1, "a lane drawn");
+    let Shape::Line(lane) = &lanes[0].shape else { panic!("a line") };
+    assert_eq!(lane[0], road[1], "the lane joins the main road");
+    // A rich district painted with two strokes, a part rubbed out with
+    // Shift.
+    h.state_mut().tools.settle.step = Some("rich".into());
+    h.state_mut().tools.settle.zone_radius = 10.0;
+    drag(&mut h, (240.0, 140.0), (262.0, 150.0));
+    drag(&mut h, (250.0, 160.0), (240.0, 170.0));
+    let cells = |h: &Harness<'_, MassifApp>| match marks(h, "rich").first().map(|m| m.shape.clone()) {
+        Some(Shape::Cells { cells, .. }) => cells.len(),
+        _ => 0,
+    };
+    let painted = cells(&h);
+    assert!(painted > 40, "the district painted: {painted} cells");
+    assert_eq!(marks(&h, "rich").len(), 1, "one mark for the district");
+    // A harbour being painted: the stroke under way shows before it is let
+    // go.
+    h.state_mut().tools.settle.step = Some("harbour".into());
+    h.run_steps(2);
+    let from = screen_of(&h, 130.0, 280.0);
+    h.event(egui::Event::PointerMoved(from));
+    h.step();
+    press(&mut h, from, true, Modifiers::NONE);
+    for k in 1..=5 {
+        h.event(egui::Event::PointerMoved(screen_of(&h, 130.0 + k as f64 * 12.0, 280.0 - k as f64 * 4.0)));
+        h.step();
+    }
+    h.run_steps(2);
+    save(&mut h, "structures-laying");
+    let to = screen_of(&h, 190.0, 260.0);
+    press(&mut h, to, false, Modifiers::NONE);
+    h.run_steps(2);
+    assert!(!marks(&h, "harbour").is_empty(), "the harbour painted");
+    h.state_mut().tools.settle.step = Some("rich".into());
+    let a = screen_of(&h, 262.0, 150.0);
+    h.event(egui::Event::PointerMoved(a));
+    h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+    h.step();
+    press(&mut h, a, true, Modifiers::SHIFT);
+    press(&mut h, a, false, Modifiers::SHIFT);
+    h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    h.run_steps(2);
+    assert!(cells(&h) < painted, "rubbed out: {} of {painted}", cells(&h));
+    // Walls: four corners, then a click on the first closes them.
+    h.state_mut().tools.settle.step = Some("walls".into());
+    for p in [(116.0, 116.0), (326.0, 116.0), (326.0, 296.0), (116.0, 296.0), (116.0, 116.0)] {
+        click(&mut h, p.0, p.1);
+    }
+    let walls = marks(&h, "walls");
+    assert_eq!(walls.len(), 1, "walls drawn");
+    let Shape::Line(wall) = &walls[0].shape else { panic!("a line") };
+    assert_eq!(wall.len(), 4, "closed on its first point: {wall:?}");
+    // A square on the main road's middle.
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, 221.0, 207.0);
+    assert_eq!(marks(&h, "square").first().map(|m| m.shape.clone()), Some(Shape::Point(road[1])));
+    h.state_mut().tools.settle.step = Some("secondary_roads".into());
+    let p = screen_of(&h, 230.0, 250.0);
+    h.event(egui::Event::PointerMoved(p));
+    h.run_steps(3);
+    save(&mut h, "village-tools-drawn");
+    // Each a step of its own: undone, the square goes first.
+    h.state_mut().doc.undo();
+    h.run_steps(2);
+    assert!(marks(&h, "square").is_empty());
+    assert_eq!(marks(&h, "walls").len(), 1);
+    // Built, then the Selection tool: a click takes one house, a
+    // double-click the whole village.
+    let vid = settlements(&h).villages[0].id;
+    h.get_by_label_contains("Build the village").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label_contains("Build the village").click();
+    h.run_steps(2);
+    settle_jobs(&mut h, 120);
+    let houses: Vec<_> = settlements(&h).buildings.iter().filter(|b| b.village == Some(vid)).cloned().collect();
+    assert!(!houses.is_empty(), "the village built: {:?}, {} structures, {:?}", h.state().tools.village.rt.notes(), h.state().doc.dimension().structures.len(), settlements(&h).villages[0].built);
+    h.state_mut().tools.select(Tool::Selection);
+    h.state_mut().tools.settle.selected.clear();
+    h.run_steps(3);
+    let c = houses[0].footprint().centre();
+    let at = screen_of(&h, c[0], c[1]);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    super::tests::click_on(&mut h, at, PointerButton::Primary);
+    h.run_steps(3);
+    assert_eq!(h.state().tools.settle.selected, vec![Item::Building(houses[0].id)], "one house");
+    save(&mut h, "selection-house");
+    h.run_steps(4);
+    super::tests::double_click_on(&mut h, at);
+    h.run_steps(3);
+    assert_eq!(h.state().tools.settle.selected, vec![Item::Village(vid)], "the whole village");
+    save(&mut h, "selection-village");
     let _ = std::fs::remove_dir_all(&dir);
 }

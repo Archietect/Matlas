@@ -569,6 +569,17 @@ pub fn press(doc: &Document, tools: &mut ToolState, at: (f64, f64), pointer: Pos
     None
 }
 
+/// Structure `id` selected (by the Selection tool), held at `at` to be
+/// dragged.
+pub fn grab(doc: &Document, tools: &mut ToolState, id: u32, at: (f64, f64)) -> Feedback {
+    let s = doc.dimension().structures.iter().find(|s| s.id == id)?;
+    tools.structure.selected = Some(id);
+    if let Some(recipe) = recipe_of(s) {
+        tools.structure.rt.set_gesture(Some(Gesture::Move { id, recipe, from: at, to: at }));
+    }
+    Some(tr!("{name} selected: drag it to move it", name = crate::i18n::tr_name(&s.name).to_owned()))
+}
+
 /// The pointer, held, at `at`.
 pub fn drag(tools: &ToolState, at: (f64, f64)) {
     let mut inner = tools.structure.rt.lock();
@@ -1013,12 +1024,12 @@ fn village_controls(ui: &mut Ui, id: &str, size: &mut VillageSize, houses: &mut 
     changed
 }
 
-/// The settings of the tool, in Tool Settings: what a click places (a
-/// village of a theme, or one of the game's structures) and how, then the
-/// structure selected on the map.
-pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogue: Option<Arc<massif_assets::Catalogue>>) {
+/// The settings of the structure selected on the map (by the Structures
+/// or the Selection tool), if one is: Draw it again, Take it away, and a
+/// village's own.
+pub fn selected_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) {
     use crate::panels::{hint, section};
-    use crate::widgets::{button, checkbox, combo, row, well};
+    use crate::widgets::button;
     // The one selected on the map.
     let selected = tools.structure.selected.and_then(|id| doc.dimension().structures.iter().find(|s| s.id == id).cloned());
     if tools.structure.selected.is_some() && selected.is_none() {
@@ -1076,10 +1087,19 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogu
             None => hint(ui, tr!("Placed before it could be moved: take it away and place it again to move it.")),
         }
     }
+}
 
-    // The custom Village Packs, on top: a click takes the Village tool
-    // with the pack, to lay a village out by its steps. The game's villages
-    // are structures of the list below, placed as one.
+/// The settings of the tool, in Tool Settings: what a click places (a
+/// village of a theme, or one of the game's structures) and how, then the
+/// structure selected on the map.
+pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogue: Option<Arc<massif_assets::Catalogue>>) {
+    use crate::panels::{hint, section};
+    use crate::widgets::{button, checkbox, combo, row, well};
+    selected_settings(ui, tools, doc);
+
+    // The custom Village Packs, on top: a click picks one, to lay a
+    // village out by its steps on the map, with no outline drawn first.
+    // The game's villages are structures of the list below, placed as one.
     let village_now = tools.structure.village;
     section(ui, Icon::Castle, tr!("Village Packs"));
     let packs = crate::settlements_ui::village_packs(tools);
@@ -1088,11 +1108,16 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogu
     } else {
         well(ui, |ui| {
             for (id, name) in &packs {
-                let on = tools.settle.village_pack == *id && tools.tool == crate::tools::Tool::VillagePlan;
-                if ui.add(egui::Button::selectable(on, theme::with_icon(Icon::Castle, name)).frame_when_inactive(false).truncate()).on_hover_text(tr!("Lay out a village of this pack with the Village tool")).clicked() {
+                let on = tools.settle.village_pack == *id && tools.settle.laying;
+                if ui.add(egui::Button::selectable(on, theme::with_icon(Icon::Castle, name)).frame_when_inactive(false).truncate()).clicked() {
+                    if tools.settle.village_pack != *id {
+                        tools.settle.selected.clear();
+                        tools.settle.step = None;
+                    }
                     tools.settle.village_pack = id.clone();
+                    tools.settle.laying = true;
                     tools.structure.village = false;
-                    tools.select(crate::tools::Tool::VillagePlan);
+                    tools.structure.selected = None;
                 }
             }
         });
@@ -1104,7 +1129,15 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogu
             tools.village.packs.push(dir.clone());
         }
         tools.settle.village_pack = format!("folder:{}", dir.display());
-        tools.select(crate::tools::Tool::VillagePlan);
+        tools.settle.laying = true;
+        tools.settle.selected.clear();
+        tools.structure.village = false;
+    }
+    // The pack picked: its steps, to lay a village out on the map.
+    if crate::settlements_ui::laying(tools)
+        && let Some(note) = crate::settlements_ui::laying_settings(ui, tools, doc)
+    {
+        tools.structure.rt.say(note);
     }
     // The other list folded away while a village is picked, so that its
     // settings come close under the list.
@@ -1361,7 +1394,7 @@ fn structure_list(ui: &mut Ui, tools: &mut ToolState, catalogue: Option<Arc<mass
         // A card for each: its picture (as the Asset Library's) and name.
         let mut cards: Vec<PickCard> = Vec::new();
         for k in &sec.game {
-            let on = !tools.structure.village && tools.structure.schematic.is_none() && k.id == tools.structure.kind;
+            let on = !tools.structure.village && !tools.settle.laying && tools.structure.schematic.is_none() && k.id == tools.structure.kind;
             // The game's own picture, else (a structure the game chosen
             // lacks, or no game) the one shipped with the app.
             let picture = lib.as_ref().filter(|l| vanilla::in_game(l, k)).and_then(|l| crate::structure_pictures::picture(ui.ctx(), &format!("game:{version}:{}", k.id), || Some(crate::structure_pictures::Subject::Game { kind: k, library: l.clone() }), catalogue.clone()));
@@ -1374,7 +1407,7 @@ fn structure_list(ui: &mut Ui, tools: &mut ToolState, catalogue: Option<Arc<mass
             cards.push(PickCard { picture, icon: Icon::Castle, name: crate::i18n::tr_name(k.name).to_owned(), on, why, pick: Pick::Game(k.id) });
         }
         for f in &sec.files {
-            let on = !tools.structure.village && tools.structure.schematic.as_ref() == Some(f);
+            let on = !tools.structure.village && !tools.settle.laying && tools.structure.schematic.as_ref() == Some(f);
             let stamp = std::fs::metadata(f).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
             let picture = crate::structure_pictures::picture(ui.ctx(), &format!("file:{}:{stamp}", f.display()), || Some(crate::structure_pictures::Subject::File(f.clone())), catalogue.clone());
             cards.push(PickCard { picture, icon: Icon::Box, name: schematic_name(f), on, why: None, pick: Pick::File(f.clone()) });
@@ -1383,6 +1416,8 @@ fn structure_list(ui: &mut Ui, tools: &mut ToolState, catalogue: Option<Arc<mass
             well(ui, |ui| hint(ui, tr!("No schematics here yet.")));
         } else if let Some(pick) = card_grid(ui, &cards) {
             tools.structure.village = false;
+            tools.settle.laying = false;
+            tools.settle.step = None;
             match pick {
                 Pick::Game(id) => {
                     tools.structure.schematic = None;

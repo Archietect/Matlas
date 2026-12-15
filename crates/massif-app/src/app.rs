@@ -20480,6 +20480,20 @@ mod tests {
     }
 
     /// A click and the pointer let go at `p`.
+    /// A double-click at `p`: two clicks one frame apart (a frame of the
+    /// harness is a quarter of a second, a double-click at most 0.3).
+    pub(super) fn double_click_on(h: &mut egui_kittest::Harness<'_, MassifApp>, p: egui::Pos2) {
+        h.event(egui::Event::PointerMoved(p));
+        h.step();
+        // The four presses and releases 20 ms apart, the frames' time set.
+        let t0 = h.ctx.input(|i| i.time);
+        for (k, pressed) in [true, false, true, false].into_iter().enumerate() {
+            h.event(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            h.input_mut().time = Some(t0 + 0.02 * (k + 1) as f64);
+            h.step();
+        }
+    }
+
     pub(super) fn click_on(h: &mut egui_kittest::Harness<'_, MassifApp>, p: egui::Pos2, button: egui::PointerButton) {
         h.event(egui::Event::PointerMoved(p));
         h.step();

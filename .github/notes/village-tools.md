@@ -1,0 +1,3 @@
+**Villages laid out with the Structures tool**
+
+Pick a Village Pack at the top of the Structures tool and lay its village out right on the map, with no outline to draw first: click the points of its roads (a lane started near a main road joins it), click round its walls, paint its districts with a brush in the pack's colours, click to place a square or a gate, while the checklist in Tool Settings follows what is drawn. The village spreads over its roads and zones. The Village and Building tools are gone: Selection now selects anything, one house, a road or a structure with a click, the whole village with a double-click, and turns, swaps, moves or deletes it.
