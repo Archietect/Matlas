@@ -9454,6 +9454,7 @@ impl eframe::App for MassifApp {
         if self.gpu.is_none() {
             self.gpu = frame.wgpu_render_state().map(|rs| crate::report::Gpu::of(&rs.adapter.get_info()));
         }
+        crate::tree_gpu::keep(ui.ctx(), frame);
         if self.wgpu.is_none() {
             self.wgpu = frame.wgpu_render_state().map(|rs| (rs.device.clone(), rs.queue.clone()));
         }

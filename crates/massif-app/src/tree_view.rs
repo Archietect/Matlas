@@ -97,6 +97,9 @@ pub struct Model {
     blocky: bool,
     /// The last mesh made and what for.
     last: Mutex<Option<(Rect, View, Arc<Mesh>)>>,
+    /// A grown tree as the graphics card draws it, and its pictures there.
+    scene: Option<crate::tree_gpu::Scene>,
+    gpu: Mutex<Option<crate::tree_gpu::Gpu>>,
 }
 
 /// A branch drawn as a band turned to the eye, shaded as round: its points
@@ -281,6 +284,23 @@ impl Model {
         }
         self.floor = Some(ctx.load_texture("tree floor", img, egui::TextureOptions::NEAREST));
         self.floor_at = [x0, x0, cells as f32];
+    }
+
+    /// Draws a grown tree into `rect` on the graphics card (see
+    /// `tree_gpu`), rounded by `corner`, its grass swaying if `sways` and
+    /// the theme does not reduce motion. False when it cannot (a tree of
+    /// blocks, no graphics card): `paint` it then.
+    pub fn paint_gpu(&self, ui: &egui::Ui, rect: Rect, view: View, corner: f32, sways: bool) -> bool {
+        let Some(scene) = &self.scene else { return false };
+        let frame = crate::tree_gpu::Frame { centre: self.centre.into(), radius: self.radius, half_height: self.half_height };
+        let camera = crate::tree_gpu::camera(frame, rect.size(), view, FOV);
+        let still = !sways || crate::theme::reduce_motion(ui.ctx());
+        let time = if still { 0.0 } else { ui.input(|i| i.time) as f32 };
+        let drawn = crate::tree_gpu::paint(&self.gpu, scene, frame, ui.ctx(), ui.painter(), rect, &camera, time, corner);
+        if drawn && !still {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+        }
+        drawn
     }
 
     /// Paints it into `rect` as `view` shows it, with the ground under it
@@ -950,7 +970,7 @@ pub fn plant(ctx: &egui::Context, pl: &Plant, foliage: f32, snow: f32) -> Model 
         let col = shade(snowy(base, face, snow), k);
         let i = [0, 1, 2, 3].map(|j| m.vertex(corners[j], Pos2::ZERO, col));
         for (small, list) in [(false, 0), (true, 1)] {
-            let r = tree_atlas::spray(pl.leaf, c.variant, small);
+            let r = tree_atlas::spray(if pl.weeping { Leaf::Birch } else { pl.leaf }, c.variant, small);
             let uv = [pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y), pos2(r.max.x, r.min.y), pos2(r.min.x, r.min.y)];
             for j in 0..4 {
                 if list == 0 {
@@ -966,6 +986,7 @@ pub fn plant(ctx: &egui::Context, pl: &Plant, foliage: f32, snow: f32) -> Model 
     let reach = m.pos.iter().chain(m.bands.iter().flat_map(|b| b.pts.iter().map(|p| &p.0))).map(|p| p[0].hypot(p[2])).fold(1.0f32, f32::max);
     m.frame(reach * 1.15 + 1.0);
     m.shadow = Some(shadow(ctx, &m, pl));
+    m.scene = Some(crate::tree_gpu::Scene::of(pl, bark, green, snow, m.ground * 1.6));
     m
 }
 
@@ -1082,6 +1103,7 @@ mod tests {
                 "pine" => TreePreset::Pine,
                 "spruce" => TreePreset::Spruce,
                 "birch" => TreePreset::Birch,
+                "willow" => TreePreset::Willow,
                 _ => TreePreset::Oak,
             };
             for scale in [TreeScale::Grand, TreeScale::Game] {
@@ -1106,6 +1128,90 @@ mod tests {
                 });
                 h.run();
                 h.render().expect("rendered").save(dir.join(format!("{name}-{scale:?}-{seed}.png").to_lowercase())).unwrap();
+            }
+        }
+    }
+
+    /// Pictures of trees as they grow drawn on the graphics card
+    /// (MASSIF_TREE_RENDERS=<dir>, MASSIF_TREE_SPECIES=oak,pine,willow,…,
+    /// MASSIF_SNAPSHOT_PPP): a grand and a game-sized tree each, seen as
+    /// the window first shows it, turned low against the sun, and close;
+    /// and as `paint` draws it, to compare.
+    #[test]
+    fn renders_of_trees_on_the_graphics_card() {
+        let Some(dir) = std::env::var_os("MASSIF_TREE_RENDERS").map(std::path::PathBuf::from) else { return };
+        std::fs::create_dir_all(&dir).unwrap();
+        use massif_core::treegen::{Engine, TreeParams, TreePreset, TreeScale};
+        let ppp: f32 = std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
+        let species = std::env::var("MASSIF_TREE_SPECIES").unwrap_or_else(|_| "oak,pine,willow".into());
+        struct Shots {
+            pl: Plant,
+            models: Vec<Model>,
+            gpu: bool,
+            sway: bool,
+        }
+        impl eframe::App for Shots {
+            fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+                crate::tree_gpu::keep(ui.ctx(), frame);
+                // (One each: a model keeps one picture of it.)
+                while self.models.len() < 4 {
+                    let mut m = plant(ui.ctx(), &self.pl, 0.0, 0.0);
+                    m.lay_floor(ui.ctx(), None, "minecraft:grass_block");
+                    self.models.push(m);
+                }
+                let full = ui.max_rect();
+                ui.painter().rect_filled(full, 0.0, crate::theme::Palette::of(ui).canvas);
+                // As the window first shows it, low against the sun, close
+                // on the crown, close on the foot.
+                let views = [View::default(), View { yaw: 2.6, pitch: 0.18, ..View::default() }, View { zoom: 2.6, pitch: 0.3, ..View::default() }, View { zoom: 3.2, pitch: 0.2, yaw: 1.2, pan: [0.0, -0.75] }];
+                for (k, (v, m)) in views.iter().zip(&self.models).enumerate() {
+                    let r = Rect::from_min_size(pos2(full.min.x + k as f32 * 500.0, full.min.y), egui::vec2(500.0, full.height())).shrink(4.0);
+                    if !self.gpu || !m.paint_gpu(ui, r, *v, 8.0, self.sway) {
+                        m.paint(&ui.painter().with_clip_rect(r), r.shrink(6.0), *v, true);
+                    }
+                }
+            }
+        }
+        for name in species.split(',') {
+            let preset = match name {
+                "beech" => TreePreset::Beech,
+                "pine" => TreePreset::Pine,
+                "spruce" => TreePreset::Spruce,
+                "birch" => TreePreset::Birch,
+                "willow" => TreePreset::Willow,
+                _ => TreePreset::Oak,
+            };
+            for scale in [TreeScale::Grand, TreeScale::Game] {
+                let p = TreeParams { engine: Engine::Growth, ..preset.params_at(scale) };
+                for gpu in [false, true] {
+                    let pl = massif_core::treegen::plant(&p);
+                    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(2000.0, 560.0)).with_pixels_per_point(ppp).with_accessibility_check(false).wgpu().build_eframe(move |cc| {
+                        crate::theme::install(&cc.egui_ctx);
+                        Shots { pl, models: Vec::new(), gpu, sway: false }
+                    });
+                    h.run_steps(3);
+                    let t = std::time::Instant::now();
+                    h.run_steps(1);
+                    eprintln!("{name} {scale:?} gpu={gpu}: a frame in {:?}", t.elapsed());
+                    h.render().expect("rendered").save(dir.join(format!("{name}-{scale:?}-{}.png", if gpu { "gpu" } else { "cpu" }).to_lowercase())).unwrap();
+                    // (MASSIF_PERF: twenty frames still, then swaying, the four
+                    // views drawn again at each, the graphics card's work
+                    // waited for; motion not reduced, as the harness has it.)
+                    if gpu && std::env::var_os("MASSIF_PERF").is_some() {
+                        h.ctx.all_styles_mut(|s| s.animation_time = 1.0 / 12.0);
+                        let mut frames = |sway: bool| {
+                            h.state_mut().sway = sway;
+                            h.run_steps(2);
+                            h.render().expect("rendered");
+                            let t = std::time::Instant::now();
+                            h.run_steps(20);
+                            h.render().expect("rendered");
+                            t.elapsed() / 20
+                        };
+                        let (still, swaying) = (frames(false), frames(true));
+                        eprintln!("{name} {scale:?}: four views a frame in {still:?} still, {swaying:?} swaying");
+                    }
+                }
             }
         }
     }

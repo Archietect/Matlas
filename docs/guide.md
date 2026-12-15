@@ -1663,9 +1663,16 @@ on a patch of its ground (grass, or podzol under a conifer, its shadow
 on it), seen in perspective as in the World 3D view: a drag turns it, from above
 or from below, a right or middle drag (or a drag with Shift) moves it, the
 wheel brings it nearer, a double click brings it back. Above it,
-**Procedural** shows the tree as it grows before it is laid in blocks, its
-limbs as tapered tubes whose bark turns with them and its leaves as soft
-clumps; **Minecraft** and **Conquest** show its blocks of that set, each
+**Procedural** shows the tree as it grows before it is laid in blocks,
+drawn by the graphics card. Its trunk flares into buttresses where it meets
+the ground, and its limbs taper and join it smoothly. The bark of its species
+runs along the wood: an oak's ridges and fissures, a pine's plates turning
+orange up the trunk, a beech's smooth grey, a birch's white with dark marks
+and a black foot. Its leaves are lit through by the sun. It stands in a
+meadow whose grass sways in the wind (still when **Reduce motion** is on in
+Settings ▸ Accessibility), under a sky, with soft shadows on the tree and the
+ground. Without a graphics card, its limbs show as tapered tubes and its
+leaves as soft clumps. **Minecraft** and **Conquest** show its blocks of that set, each
 of its own model and textures as the game draws it (a whole block as a
 box, Conquest Reforged's branches, leaves and needles of their models,
 fences and walls joined), whatever the species' Block set (they follow it

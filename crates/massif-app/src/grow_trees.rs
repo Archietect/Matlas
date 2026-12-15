@@ -530,7 +530,9 @@ impl GrowForm {
         if response.double_clicked() {
             self.view = crate::tree_view::View::default();
         }
-        previews.main.paint(&ui.painter().with_clip_rect(rect.shrink(1.0)), rect.shrink(10.0), self.view, true);
+        if !previews.main.paint_gpu(ui, rect, self.view, theme::TILE_RADIUS as f32, true) {
+            previews.main.paint(&ui.painter().with_clip_rect(rect.shrink(1.0)), rect.shrink(10.0), self.view, true);
+        }
         ui.add_space(8.0);
         ui.label(RichText::new(tr!("Other seeds: click one to take it")).size(11.5).color(pal.weak).medium());
         ui.add_space(4.0);
@@ -548,7 +550,12 @@ impl GrowForm {
                 ui.painter().text(rect.left_bottom() + vec2(8.0, -6.0), egui::Align2::LEFT_BOTTOM, tr!("Seed {seed}", seed), egui::FontId::proportional(11.0), if response.hovered() { pal.text } else { pal.weak });
                 let rect = egui::Rect::from_min_max(rect.min, rect.max - vec2(0.0, 16.0));
                 match next {
-                    Next::Model(m) => m.paint(&ui.painter().with_clip_rect(rect), rect.shrink(6.0), crate::tree_view::View::default(), false),
+                    Next::Model(m) => {
+                        let inner = rect.shrink(3.0);
+                        if !m.paint_gpu(ui, inner, crate::tree_view::View::default(), (theme::TILE_RADIUS as f32 - 3.0).max(0.0), false) {
+                            m.paint(&ui.painter().with_clip_rect(rect), rect.shrink(6.0), crate::tree_view::View::default(), false);
+                        }
+                    }
                     Next::Picture((texture, [w, h])) => {
                         let fit = ((rect.width() - 12.0) / *w as f32).min((rect.height() - 12.0) / *h as f32);
                         let at = egui::Rect::from_center_size(rect.center(), vec2(*w as f32, *h as f32) * fit);

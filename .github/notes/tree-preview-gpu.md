@@ -1,0 +1,3 @@
+**A lifelike tree in Grow trees**
+
+The Procedural view of Grow trees now draws the tree on the graphics card. The trunk flares into buttresses where it meets the ground, and its limbs taper and join it smoothly. Each species has its own bark along the wood: an oak's ridges and fissures, a pine's plates turning orange up the trunk, a beech's smooth grey, and a birch's white with dark marks and a black foot. A willow's crown hangs in curtains, and the sun shines through the leaves. The tree stands in a meadow whose grass sways in the wind, or stays still when Reduce motion is on. A sky and soft shadows light the tree and the ground. The trees laid in blocks, in the preview and in the map, are unchanged.

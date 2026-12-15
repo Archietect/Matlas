@@ -87,6 +87,9 @@ pub struct Plant {
     pub cards: Vec<Card>,
     pub leaf: Leaf,
     pub height: f32,
+    /// Whether its crown weeps: its leaves hang on whips (drawn as small
+    /// leaves on hanging twigs whatever its kind).
+    pub weeping: bool,
 }
 
 /// How a species' shoots grow.
@@ -138,6 +141,7 @@ pub fn plant(p: &TreeParams) -> Plant {
     let leafy = (thinnest * 2.2).max(0.06);
     let foot = sk.trunk.first().map_or([0.5, 0.5, 0.0], |t| t.0);
     let leaves = q.leaf_density > 0.0 && q.leaf_size > 0.0;
+    let weeping = q.crown == Crown::Weeping;
     let mut g = Sprout { h: &h, rng: &mut rng, twigs: Vec::new(), cards: Vec::new(), foot, sun: q.sun, gravity: q.gravity, leaves, size: shoot * h.card, shoot };
     let mut phi = 0.0f32;
     for limb in &limbs[..branches] {
@@ -159,8 +163,13 @@ pub fn plant(p: &TreeParams) -> Plant {
                     phi += 2.3999;
                     let at = add(a, mul(d, len * t));
                     let dir = turn(d, h.angle + g.rng.s() * 0.2, phi);
-                    let l = shoot * (1.2 + 1.2 * g.rng.f());
-                    g.branchlet(at, dir, l, r.min(0.06));
+                    if weeping && g.rng.f() < 0.6 {
+                        let l = (at[2] - foot[2] - 0.5).max(0.4) * (0.5 + 0.4 * g.rng.f());
+                        g.whip(at, dir, l);
+                    } else {
+                        let l = shoot * (1.2 + 1.2 * g.rng.f());
+                        g.branchlet(at, dir, l, r.min(0.06));
+                    }
                 }
                 next += gap * (0.75 + 0.5 * g.rng.f());
             }
@@ -177,6 +186,10 @@ pub fn plant(p: &TreeParams) -> Plant {
                 let dir = turn(d, angle, phi + j as f32 * TAU / (k - 1) as f32);
                 let l = shoot * if j == 0 { 1.8 + 0.6 * g.rng.f() } else { 1.0 + 0.6 * g.rng.f() };
                 g.branchlet(end, dir, l, r.min(0.06));
+                if weeping {
+                    let l = (end[2] - foot[2] - 0.5).max(0.4) * (0.55 + 0.4 * g.rng.f());
+                    g.whip(end, dir, l);
+                }
             }
             phi += 1.3;
         }
@@ -205,7 +218,7 @@ pub fn plant(p: &TreeParams) -> Plant {
     for limb in limbs.into_iter().chain(twigs) {
         out.push(limb.into_iter().map(|(at, r)| Joint { at, r, light: grid.light(at) }).collect());
     }
-    Plant { limbs: out, cards, leaf, height }
+    Plant { limbs: out, cards, leaf, height, weeping }
 }
 
 /// The branches of `wood` as lines of points and radii, each from its
@@ -375,6 +388,30 @@ impl Sprout<'_> {
                 let (spread, k) = (0.55 + 0.25 * self.rng.f(), 1.0 + 0.25 * self.rng.f());
                 let a = if j == 0 { d } else { turn(d, spread, zig + j as f32 * TAU / h.tip_cards as f32) };
                 self.card(p, a, k);
+            }
+        }
+        self.twigs.push(line);
+    }
+
+    /// A weeping crown's whip from `at`: out a little `dir`'s way, then
+    /// hanging under its weight for `len` blocks, leaves all along it.
+    fn whip(&mut self, at: V, dir: V, len: f32) {
+        let nodes = ((len / 0.3).ceil() as usize).clamp(3, 40);
+        let mut d = norm([dir[0], dir[1], dir[2].max(0.0) * 0.5 + 0.3]);
+        let (mut p, mut line) = (at, vec![(at, 0.02)]);
+        let zig = self.rng.f() * TAU;
+        for k in 0..nodes {
+            let t = (k + 1) as f32 / nodes as f32;
+            d = norm(add(add(d, [0.0, 0.0, -0.5]), [self.rng.s() * 0.06, self.rng.s() * 0.06, 0.0]));
+            p = add(p, mul(d, len / nodes as f32));
+            line.push((p, 0.02 + (0.004 - 0.02) * t));
+            if self.leaves {
+                for j in 0..2 {
+                    let side = zig + k as f32 * 2.4 + j as f32 * PI;
+                    let a = norm(add(mul(d, 0.5), [side.cos() * 0.6, side.sin() * 0.6, -0.15]));
+                    let k = 0.55 + 0.25 * self.rng.f();
+                    self.card(p, a, k);
+                }
             }
         }
         self.twigs.push(line);
