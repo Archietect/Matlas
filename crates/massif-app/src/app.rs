@@ -7230,8 +7230,13 @@ impl MassifApp {
                         ui.vertical(|ui| {
                             ui.set_width(content);
                             ui.set_min_height(height);
-                            egui::ScrollArea::vertical().id_salt(("settings", section as u8)).max_height(height).show(ui, |ui| {
-                                ui.set_width(content - 12.0);
+                            // As wide as the room, its bar in the margin
+                            // left at the right: shrunk to its content, the
+                            // area put its bar over the content's edge (the
+                            // keyboard's buttons and columns).
+                            let bar = ui.spacing().scroll.bar_width + 6.0;
+                            egui::ScrollArea::vertical().id_salt(("settings", section as u8)).auto_shrink([false, true]).max_height(height).show(ui, |ui| {
+                                ui.set_width(content - bar);
                                 match section {
                                     PrefsSection::Appearance => self.prefs_appearance(ui, ctx),
                                     PrefsSection::Accessibility => self.prefs_accessibility(ui),
@@ -23003,6 +23008,16 @@ mod tests {
         h.set_size(vec2(900.0, 900.0));
         h.run_steps(4);
         save(&mut h, "narrow");
+        // The pointer on the scroll bar, in windows of every width: it
+        // widens over the margin left for it, clear of the columns.
+        for w in [1000.0, 1066.0, 1150.0, 1300.0] {
+            h.set_size(vec2(w, 760.0));
+            h.run_steps(4);
+            let reset = h.query_by_label_contains("Reset all").expect("Reset all").rect();
+            h.hover_at(reset.right_center() + vec2(13.0, 80.0));
+            h.run_steps(8);
+            save(&mut h, &format!("scroll-bar-{w}"));
+        }
     }
 
     /// The keys as a QWERTY keyboard sends them: ⌘ with = (Shift or not),
