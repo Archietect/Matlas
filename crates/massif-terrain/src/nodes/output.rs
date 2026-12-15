@@ -22,6 +22,12 @@ const PALETTES: &[Choice] = &[
     Choice { value: "every", label: "Every block", help: "Every full block of the game." },
 ];
 
+/// How the colours are previewed.
+pub const LOOKS: &[Choice] = &[
+    Choice { value: "realistic", label: "Realistic", help: "The colours as satellite pictures show the ground." },
+    Choice { value: "minecraft", label: "Minecraft", help: "The colours of the blocks Apply lays: what the map will look like." },
+];
+
 /// How the Map Output lays the graph's heights in the world.
 const HEIGHTS: &[Choice] = &[
     Choice { value: "proportions", label: "Keep proportions", help: "The terrain's heights shrunk about the sea level as much as its width when Apply lays it over a smaller map, so that its slopes stay as steep and what stood over the sea still does; never stretched taller than its own (a world stops at 320)." },
@@ -76,6 +82,7 @@ pub static MAP: NodeSpec = NodeSpec {
     outputs: &[],
     params: &[
         ParamSpec::flag("active", "Active", true, "Whether the map takes this output, when the graph has several."),
+        ParamSpec::choice("look", "Preview", LOOKS, "realistic", "How the colours are previewed: as satellite pictures show the ground, or as the blocks Apply lays. SatMaps follow it."),
         ParamSpec::choice("albedo_palette", "Albedo blocks", PALETTES, "natural", "The blocks Albedo and the levels' colours turn into."),
         ParamSpec::flag("paint_biomes", "Paint biomes", false, "Paints the ground to suit the biomes: sand in the deserts, snow in the tundra."),
         ParamSpec::choice("heights", "Heights", HEIGHTS, "proportions", "How the graph's heights stand in the world. Its heights are shares of the terrain's height range, its lengths of its side, so that it keeps its look whatever the map's size."),

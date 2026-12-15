@@ -211,6 +211,13 @@ pub const PALETTE_CHOICES: &[Choice] = &[
     Choice { value: "custom", label: "Custom", help: "The gradients and colours under Custom palette." },
 ];
 
+/// How a SatMap previews its colours.
+pub const LOOK_CHOICES: &[Choice] = &[
+    Choice { value: "output", label: "Map output", help: "As the Map Output's Preview says." },
+    Choice { value: "realistic", label: "Realistic", help: "The colours as satellite pictures show the ground." },
+    Choice { value: "minecraft", label: "Minecraft", help: "The colours of the blocks Apply lays: what the map will look like." },
+];
+
 /// The blocks a Custom palette lays: those nearest to its colours, or
 /// those of one of the palettes Massif ships.
 pub const BLOCK_CHOICES: &[Choice] = &[
@@ -381,6 +388,7 @@ const SATMAP_1: NodeSpec = NodeSpec {
         ParamSpec::gradient("rock", "Rock", &[(0.0, "#5c5850"), (0.5, "#74716a"), (0.8, "#8a8883"), (1.0, "#b4b7bb")], "The rock's colours over the height, when Palette is Custom.").section(Section::Advanced),
         ParamSpec::color("sediment", "Sediment", "#8b8170", "The colour of deposits, when Palette is Custom.").section(Section::Advanced),
         ParamSpec::color("gully", "Gully", "#36332e", "The colour hollows and the water's paths darken toward, when Palette is Custom.").section(Section::Advanced),
+        ParamSpec::choice("look", "Preview", LOOK_CHOICES, "output", "How the colours are previewed: as the Map Output says, as satellite pictures show the ground, or as the blocks Apply lays."),
         ParamSpec::choice("blocks", "Blocks", BLOCK_CHOICES, "colours", "The blocks Apply lays when Palette is Custom: those nearest to its colours, or those of one of Massif's palettes.").section(Section::Advanced),
     ],
     kernel: Kernel::Local { cpu: satmap_cpu, gpu: None, footprint: satmap_footprint },
@@ -612,6 +620,33 @@ fn satmap_cpu(ctx: &Ctx, inputs: &[Option<&Grid>], out: &mut [Vec<f32>]) {
     if let Some(t) = o_terrain.first_mut() {
         materials_cpu(ctx, inputs, lo, span, t);
     }
+    if p.choice("look") == "minecraft" {
+        // The colours of the blocks laid, each place its block's.
+        let mut own = Vec::new();
+        let t: &[f32] = match o_terrain.first() {
+            Some(t) => t,
+            None => {
+                own.resize(n, 0.0);
+                materials_cpu(ctx, inputs, lo, span, &mut own);
+                &own
+            }
+        };
+        let colours = block_colours(ctx);
+        for (k, id) in t.iter().enumerate() {
+            let c = colours.iter().find(|(i, _)| i == id).map_or([0.3, 0.3, 0.3], |(_, c)| *c);
+            for q in 0..3 {
+                col[q * n + k] = c[q];
+            }
+        }
+        for (k, r) in rock_out.iter_mut().enumerate().take(n) {
+            let (x, z) = (ctx.rect.x + (k % w) as i32, ctx.rect.z + (k / w) as i32);
+            let dx = (h.at(x + 1, z) - h.at(x - 1, z)) / (2.0 * spacing);
+            let dz = (h.at(x, z + 1) - h.at(x, z - 1)) / (2.0 * spacing);
+            let slope = (dx * dx + dz * dz).sqrt().atan().to_degrees();
+            *r = smoothstep(rock_from, rock_to, slope);
+        }
+        return;
+    }
     for k in 0..n {
         let (x, z) = (ctx.rect.x + (k % w) as i32, ctx.rect.z + (k / w) as i32);
         let v = h.at(x, z);
@@ -818,6 +853,29 @@ impl Ids {
     fn of(&self, name: &str) -> u8 {
         self.names.iter().position(|n| *n == name).unwrap_or(0) as u8
     }
+}
+
+/// Each terrain id the SatMap of `ctx` lays, with its block's colour
+/// (linear), as the game's map shows it.
+fn block_colours(ctx: &Ctx) -> Vec<(f32, [f32; 3])> {
+    let nearest;
+    let custom;
+    let blocks: &Blocks = match blocks_for(ctx.params) {
+        Some(b) => b,
+        None => {
+            nearest = Nearest::of(ctx.params);
+            custom = nearest.blocks();
+            &custom
+        }
+    };
+    let ids = Ids::new(ctx, blocks);
+    ids.names.iter().zip(&ids.ids).map(|(name, id)| (*id, crate::params::linear(block_colour(name).map(|v| v as f32 / 255.0)))).collect()
+}
+
+/// The colour (sRGB) of block `name`: its own in [`materials::MATERIALS`],
+/// grey for one it does not know.
+pub fn block_colour(name: &str) -> [u8; 3] {
+    materials::MATERIALS.iter().find(|m| m.block == name).map_or([125, 125, 125], |m| m.color)
 }
 
 /// A Custom palette's blocks when its Blocks says the nearest to its
@@ -1197,6 +1255,33 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert!(ids.len() >= 3 && !ids.contains(&0), "{ids:?}");
+    }
+
+    /// The Map Output's Preview set to Minecraft, a SatMap following it
+    /// shows the colours of the blocks it lays, each place its block's:
+    /// a green Custom palette laying Volcanic's blocks previews them grey,
+    /// and laying the nearest to its colours previews grass.
+    #[test]
+    fn minecraft_preview_shows_the_blocks_laid() {
+        let green = r##", "ground": [{ "at": 0.0, "color": "#3f8a33" }, { "at": 1.0, "color": "#2c6e2a" }], "rock": [{ "at": 0.0, "color": "#3f8a33" }, { "at": 1.0, "color": "#2c6e2a" }], "sediment": "#3f8a33", "gully": "#2c6e2a""##;
+        let engine = Engine::new(Default::default());
+        let colours = |blocks: &str, look: &str| {
+            let mut g = graph("custom", &format!(r#", "blocks": "{blocks}" {green}"#));
+            g.nodes.get_mut("out").unwrap().params.insert("look".into(), look.into());
+            let (c, d) = compile(&g, Space::new(2048), 256);
+            assert!(d.is_empty(), "{d:?}");
+            let a = c.output("albedo").unwrap();
+            let col = engine.whole(&c, a, 4, &never).unwrap();
+            let n = col.data.len() / 3;
+            let mean = |q: usize| col.data[q * n..(q + 1) * n].iter().sum::<f32>() / n as f32;
+            [mean(0), mean(1), mean(2)]
+        };
+        let real = colours("volcanic", "realistic");
+        assert!(real[1] > real[0] * 1.5, "the realistic preview is green: {real:?}");
+        let laid = colours("volcanic", "minecraft");
+        assert!(laid[1] < laid[0] * 1.2, "Volcanic's blocks are grey: {laid:?}");
+        let grass = colours("colours", "minecraft");
+        assert!(grass[1] > grass[0] * 1.3, "the blocks nearest to green are green: {grass:?}");
     }
 
     /// Version 2 lays deposits on the valleys' floors when Deposition is

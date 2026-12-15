@@ -5275,6 +5275,34 @@
               ],
               "x-unit": "blocks"
             },
+            "look": {
+              "default": "output",
+              "description": "How the colours are previewed: as the Map Output says, as satellite pictures show the ground, or as the blocks Apply lays.",
+              "enum": [
+                "output",
+                "realistic",
+                "minecraft"
+              ],
+              "title": "Preview",
+              "x-options": [
+                {
+                  "help": "As the Map Output's Preview says.",
+                  "label": "Map output",
+                  "value": "output"
+                },
+                {
+                  "help": "The colours as satellite pictures show the ground.",
+                  "label": "Realistic",
+                  "value": "realistic"
+                },
+                {
+                  "help": "The colours of the blocks Apply lays: what the map will look like.",
+                  "label": "Minecraft",
+                  "value": "minecraft"
+                }
+              ],
+              "x-section": "main"
+            },
             "low": {
               "default": 62.0,
               "description": "The height that takes the palette's first colours, when Auto is off. In blocks. Usually -64 to 320.",
@@ -6062,6 +6090,34 @@
               ],
               "x-unit": "blocks"
             },
+            "look": {
+              "default": "output",
+              "description": "How the colours are previewed: as the Map Output says, as satellite pictures show the ground, or as the blocks Apply lays.",
+              "enum": [
+                "output",
+                "realistic",
+                "minecraft"
+              ],
+              "title": "Preview",
+              "x-options": [
+                {
+                  "help": "As the Map Output's Preview says.",
+                  "label": "Map output",
+                  "value": "output"
+                },
+                {
+                  "help": "The colours as satellite pictures show the ground.",
+                  "label": "Realistic",
+                  "value": "realistic"
+                },
+                {
+                  "help": "The colours of the blocks Apply lays: what the map will look like.",
+                  "label": "Minecraft",
+                  "value": "minecraft"
+                }
+              ],
+              "x-section": "main"
+            },
             "low": {
               "default": 62.0,
               "description": "The height that takes the palette's first colours, when Auto is off. In blocks. Usually -64 to 320.",
@@ -6848,6 +6904,34 @@
                 320.0
               ],
               "x-unit": "blocks"
+            },
+            "look": {
+              "default": "output",
+              "description": "How the colours are previewed: as the Map Output says, as satellite pictures show the ground, or as the blocks Apply lays.",
+              "enum": [
+                "output",
+                "realistic",
+                "minecraft"
+              ],
+              "title": "Preview",
+              "x-options": [
+                {
+                  "help": "As the Map Output's Preview says.",
+                  "label": "Map output",
+                  "value": "output"
+                },
+                {
+                  "help": "The colours as satellite pictures show the ground.",
+                  "label": "Realistic",
+                  "value": "realistic"
+                },
+                {
+                  "help": "The colours of the blocks Apply lays: what the map will look like.",
+                  "label": "Minecraft",
+                  "value": "minecraft"
+                }
+              ],
+              "x-section": "main"
             },
             "low": {
               "default": 62.0,
@@ -21140,6 +21224,28 @@
                   "help": "The terrain's height range from Ground from to Ground to, whatever the map's size (graphs made before 1.5.2: 0 to 320, a unit a block).",
                   "label": "World range",
                   "value": "range"
+                }
+              ],
+              "x-section": "main"
+            },
+            "look": {
+              "default": "realistic",
+              "description": "How the colours are previewed: as satellite pictures show the ground, or as the blocks Apply lays. SatMaps follow it.",
+              "enum": [
+                "realistic",
+                "minecraft"
+              ],
+              "title": "Preview",
+              "x-options": [
+                {
+                  "help": "The colours as satellite pictures show the ground.",
+                  "label": "Realistic",
+                  "value": "realistic"
+                },
+                {
+                  "help": "The colours of the blocks Apply lays: what the map will look like.",
+                  "label": "Minecraft",
+                  "value": "minecraft"
                 }
               ],
               "x-section": "main"

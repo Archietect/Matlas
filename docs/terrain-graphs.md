@@ -344,6 +344,14 @@ Albedo is enough. The Generator Viewer shows the map in the Albedo's
 colours, as SatMap's own preview does; the blocks show on the World side's
 map once applied.
 
+To see those blocks before applying, set the Map Output's **Preview** to
+**Minecraft**: SatMap then shows the colour of each block it lays (its own
+**Preview** follows the Map Output's unless set to Realistic or Minecraft).
+**Realistic**, the default, keeps the satellite look. A Custom palette's
+Blocks can be another palette's (a Workshop palette sets them so): changing
+its colours by hand then makes them the nearest to its colours, so that a
+green ground is laid as grass rather than as that palette's basalt.
+
 SatMap nodes added from 1.5.2 on (version 3) choose the blocks by the
 ground's shape more than by its height: on a face, the rock's lighter blocks
 (andesite for Alpine) run down the crests and spurs and its darker ones

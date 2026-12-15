@@ -1717,10 +1717,14 @@ impl TerrainPanel {
         }
         let mut g = self.graph.clone();
         let done = massif_terrain::format::apply(&mut g, &op)?;
+        let follows = colours_take_blocks(&mut g, &op);
         // One undo step with what else this edit does (a slider dragged,
         // what one click makes), until nothing is held.
         self.edit();
         self.graph = g;
+        if follows {
+            self.say(t!("Its blocks now follow its colours: those nearest to them"), 0.0);
+        }
         Ok(done)
     }
 
@@ -2671,4 +2675,25 @@ pub fn card(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui)) {
 pub fn title(ui: &mut Ui, rect: Rect, text: &str) {
     let pal = Palette::of(ui);
     ui.painter().text(rect.min + vec2(theme::PAD, 18.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(13.0), pal.text);
+}
+
+/// A Custom SatMap's colours changed by hand while its Blocks are those of
+/// one of Massif's palettes (as a Workshop palette sets them): its Blocks
+/// become the nearest to its colours, so that the map takes the colours
+/// shown (green ground laid as grass, not as the palette's basalt).
+/// Whether it did.
+pub(crate) fn colours_take_blocks(g: &mut massif_terrain::model::Graph, op: &massif_terrain::format::Op) -> bool {
+    let massif_terrain::format::Op::Set { node, param, .. } = op else { return false };
+    if !matches!(param.as_str(), "ground" | "rock" | "sediment" | "gully") {
+        return false;
+    }
+    let Some(n) = g.nodes.get_mut(node) else { return false };
+    let satmap = n.kind.split('@').next() == Some("color.satmap");
+    let custom = n.params.get("palette").and_then(|v| v.as_str()) == Some("custom");
+    let fixed = n.params.get("blocks").and_then(|v| v.as_str()).is_some_and(|b| b != "colours");
+    if !(satmap && custom && fixed) {
+        return false;
+    }
+    n.params.insert("blocks".to_owned(), serde_json::Value::String("colours".to_owned()));
+    true
 }

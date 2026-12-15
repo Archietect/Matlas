@@ -56,6 +56,56 @@ fn lit_previews_render() {
     let _ = Arc::strong_count(&gpu);
 }
 
+/// The user's Caldera graph with a green Custom SatMap feeding the Map
+/// Output's Albedo, its Blocks Volcanic's (as the Caldera pack's palette
+/// sets them): the realistic preview green, the blocks laid grey (what
+/// Apply gave), and once its colours are edited by hand its Blocks the
+/// nearest to them: grass. MASSIF_SNAPSHOT_DIR renders the three in 3D.
+#[test]
+fn a_green_satmap_previews_and_lays_its_blocks() {
+    let mut graph = Graph::from_json(include_str!("../../tests/data/caldera-1.1.1.terrain.json")).unwrap();
+    let green = serde_json::json!({ "palette": "custom", "blocks": "volcanic", "ground": [{ "at": 0.0, "color": "#2f7a2a" }, { "at": 0.6, "color": "#3f8a33" }, { "at": 1.0, "color": "#c9cfd4" }], "rock": [{ "at": 0.0, "color": "#55544c" }, { "at": 1.0, "color": "#9a9a96" }], "sediment": "#4a7a34", "gully": "#2a3326" });
+    graph.nodes.insert("sat".into(), serde_json::from_value(serde_json::json!({ "type": "color.satmap", "inputs": { "height": "caldera.height" }, "params": green })).unwrap());
+    graph.nodes.get_mut("out").unwrap().inputs.insert("albedo".into(), "sat".into());
+    let engine = Engine::new(Default::default());
+    let shot = |g: &Graph| {
+        let (c, diags) = compile(g, Space::new(g.terrain.size), 256);
+        assert!(diags.iter().all(|d| d.severity != massif_terrain::compile::Severity::Error), "{diags:?}");
+        let lod = c.space.lod_for(512);
+        let height = engine.whole(&c, c.output("height").unwrap(), lod, &never).unwrap();
+        let albedo = engine.whole(&c, c.output("albedo").unwrap(), lod, &never).unwrap();
+        // The floor's colour: the middle of the terrain.
+        let n = albedo.rect.w as usize;
+        let at = (n / 2) * n + n / 2;
+        let area = albedo.data.len() / 3;
+        let mid = [albedo.data[at], albedo.data[area + at], albedo.data[2 * area + at]];
+        (height, albedo, c.space.sea_level, mid)
+    };
+    let look = |tag: &str, g: &Graph| {
+        let (height, albedo, sea, mid) = shot(g);
+        if let (Some(dir), Some(gpu)) = (snapshot_dir(), Gpu::headless()) {
+            let relief = Relief { heights: &height, colors: Some(&albedo), sea };
+            let look3 = Look { exaggeration: shade::auto_exaggeration_3d(&height, sea), camera: Camera::Orbit { yaw: 20.0, pitch: 32.0, distance: 1.0 }, ..Look::default() };
+            let px = shade::shade(Some(&gpu), &relief, None, Surface::Colour, &look3, [768, 512]);
+            image::save_buffer(dir.join(format!("satmap-caldera-{tag}.png")), &px, 768, 512, image::ColorType::Rgba8).unwrap();
+        }
+        mid
+    };
+    let real = look("realistic", &graph);
+    assert!(real[1] > real[0] * 1.4, "the realistic floor is green: {real:?}");
+    graph.nodes.get_mut("out").unwrap().params.insert("look".into(), "minecraft".into());
+    let laid = look("minecraft-volcanic", &graph);
+    assert!(laid[1] < laid[0] * 1.2, "Volcanic's blocks are grey: {laid:?}");
+    // The ground's colours edited by hand: its Blocks follow them.
+    let op = massif_terrain::format::Op::Set { node: "sat".into(), param: "ground".into(), value: green["ground"].clone() };
+    massif_terrain::format::apply(&mut graph, &op).unwrap();
+    assert!(super::panel::colours_take_blocks(&mut graph, &op));
+    assert_eq!(graph.nodes["sat"].params["blocks"], "colours");
+    assert!(!super::panel::colours_take_blocks(&mut graph, &op), "once only");
+    let grass = look("minecraft-colours", &graph);
+    assert!(grass[1] > grass[0] * 1.3, "the floor is grass: {grass:?}");
+}
+
 /// The whole panel with real graphs, at 1× and 2×, light and dark.
 #[test]
 fn the_panel_renders() {

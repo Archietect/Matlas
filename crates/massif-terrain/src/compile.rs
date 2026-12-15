@@ -194,6 +194,16 @@ impl Compiled {
 /// what stood over the sea still does; World range: the graph's
 /// [`HEIGHT_RANGE`] from Ground from to Ground to (a graph of before, 0 to
 /// 320: a unit a block).
+/// The active Map Output's Preview: `realistic` (the colours as satellite
+/// pictures show them) or `minecraft` (the colours of the blocks laid).
+pub fn map_look(graph: &Graph) -> &str {
+    let out = graph.nodes.values().filter(|n| n.kind == "output.map").find(|n| n.params.get("active").and_then(|v| v.as_bool()) != Some(false));
+    match out.and_then(|n| n.params.get("look")).and_then(|v| v.as_str()) {
+        Some("minecraft") => "minecraft",
+        _ => "realistic",
+    }
+}
+
 pub fn ground_range(graph: &Graph, scale: f64, sea: f32) -> (f32, f32) {
     let out = graph.nodes.values().filter(|n| n.kind == "output.map").find(|n| n.params.get("active").and_then(|v| v.as_bool()) != Some(false));
     let get = |name: &str, default: f64| out.and_then(|n| n.params.get(name)).and_then(|v| v.as_f64()).unwrap_or(default) as f32;
@@ -304,7 +314,19 @@ pub fn compile_in(graph: &Graph, mut space: Space, sim_res: u32, env: Arc<dyn En
         if newer {
             broken = Some("the graph was made with a newer Massif".to_owned());
         }
-        let params = spec.map(|s| Params::decode(s, id, &node.params, &format!("{path}.params"), &mut diags));
+        // A SatMap whose Preview follows the Map Output takes the active
+        // one's: the realistic colours or those of the blocks it lays.
+        let followed;
+        let given = match spec {
+            Some(s) if s.id == "color.satmap" && node.params.get("look").and_then(|v| v.as_str()).is_none_or(|l| l == "output") => {
+                let mut p = node.params.clone();
+                p.insert("look".to_owned(), serde_json::Value::String(map_look(graph).to_owned()));
+                followed = p;
+                &followed
+            }
+            _ => &node.params,
+        };
+        let params = spec.map(|s| Params::decode(s, id, given, &format!("{path}.params"), &mut diags));
         let mut inputs: Vec<Option<Wire>> = vec![None; spec.map_or(0, |s| s.inputs.len())];
         let mut open = Vec::new();
         let mut driven: Vec<Option<Wire>> = vec![None; spec.map_or(0, |s| s.params.len())];
