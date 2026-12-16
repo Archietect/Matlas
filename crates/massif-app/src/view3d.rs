@@ -285,6 +285,11 @@ struct Standing<'a> {
 /// material.
 type ObjectRun = (i32, i32, [u8; 3], u16);
 
+/// The material of a structure's blocks in its runs: drawn plain, and in
+/// place of the ground's top block where they are laid in it (a village's
+/// roads, a building's foundations), as the export lays them.
+const STRUCTURE_RUN: u16 = u16::MAX;
+
 /// The blocks of the objects standing over the `w` × `d` rectangle at
 /// `(x0, z0)`, column by column: runs, low to high.
 fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usize) -> Vec<Vec<ObjectRun>> {
@@ -361,7 +366,7 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
                 if i < 0 || j < 0 || i >= w as i32 || j >= d as i32 {
                     continue;
                 }
-                blocks[j as usize * w + i as usize].push((y, st.color(k), 0));
+                blocks[j as usize * w + i as usize].push((y, st.color(k), STRUCTURE_RUN));
             }
         }
     }
@@ -650,9 +655,25 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                 if let Some(runs) = &runs {
                     let here = &runs[(j as usize) * w + i as usize];
                     if !here.is_empty() {
+                        // A structure's block in the ground's top block
+                        // takes its place.
+                        if let Some(k) = (start..row.spans.len()).max_by_key(|&k| row.spans[k].y1)
+                            && let t = row.spans[k].y1
+                            && let Some(&(_, _, color, _)) = here.iter().find(|r| r.3 == STRUCTURE_RUN && r.0 < t && r.1 >= t)
+                            && row.spans[k].color.is_none()
+                        {
+                            if row.spans[k].y1 - row.spans[k].y0 > 1 {
+                                row.spans[k].y1 = t - 1;
+                                row.spans[k].top = (t - 1) as f32;
+                            } else {
+                                row.spans.remove(k);
+                            }
+                            row.spans.push(CellSpan { y0: t - 1, y1: t, terrain: 0, top: t as f32, color: Some(color), mat: 0 });
+                        }
                         let ground: Vec<(i32, i32)> = row.spans[start..].iter().map(|s| (s.y0, s.y1)).collect();
                         let mut free = Vec::new();
                         for &(y0, y1, color, mat) in here {
+                            let mat = if mat == STRUCTURE_RUN { 0 } else { mat };
                             let solid: Vec<CellSpan> = ground.iter().map(|&(a, b)| CellSpan { y0: a, y1: b, terrain: 0, top: b as f32, color: None, mat: 0 }).collect();
                             uncovered(y0, y1, &solid, &mut free);
                             for &(a, b) in &free {

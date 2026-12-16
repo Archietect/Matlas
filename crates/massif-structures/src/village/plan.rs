@@ -179,10 +179,25 @@ pub fn centre_sides(rules: &[super::layout::CentreRule], seed: u64) -> Vec<(Stri
     out
 }
 
+/// The column before the door of the centre's building on `side` of the
+/// square at `c`, among the centre's `sides`: six blocks out, and moved
+/// along its side away from a building on a side next to it, so that the
+/// two stand side by side rather than across the corner.
+pub fn centre_door(c: [i32; 2], side: super::Side, sides: &[super::Side]) -> [i32; 2] {
+    let n = side.step();
+    let mut door = [c[0] + n[0] * 6, c[1] + n[1] * 6];
+    for o in sides.iter().filter(|o| **o != side && **o != side.opposite()) {
+        let m = o.step();
+        door = [door[0] - m[0] * 7, door[1] - m[1] * 7];
+    }
+    door
+}
+
 /// Lanes that wind out of the square at `centre` to `reach` blocks: five
 /// to seven, leaving it between the sides `taken` by the buildings of the
 /// centre, each bent through a point off its straight line and routed
-/// along the land, with a branch off most. Width `width`.
+/// along the land, with a branch off most. `width` wide, the branches a
+/// block less (two at least).
 #[allow(clippy::too_many_arguments)]
 pub fn organic(ground: &dyn Ground, area: &Area, blocked: &Cells, centre: [i32; 2], reach: i32, taken: &[super::Side], width: i32, seed: u64) -> Vec<Road> {
     use std::f32::consts::{PI, TAU};
@@ -245,7 +260,7 @@ pub fn organic(ground: &dyn Ground, area: &Area, blocked: &Cells, centre: [i32; 
                 let mut branch = Vec::new();
                 bent(&mut branch, &mut rng, p, to);
                 if branch.len() >= 10 {
-                    out.push(Road { points: branch, kind: RoadKind::Side, width });
+                    out.push(Road { points: branch, kind: RoadKind::Side, width: (width - 1).max(2) });
                 }
             }
         }

@@ -354,7 +354,23 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
                             r.lines.push(roads::Road { points: link, kind: roads::RoadKind::Main, width: side_w });
                         }
                     }
-                    let lanes = plan::organic(ground, &area, &blocked, c, pl.reach.max(40), &taken, side_w, req.seed);
+                    // The lanes go round the ground kept for the centre's
+                    // buildings: their largest, in front of the square.
+                    let mut kept = blocked.clone();
+                    let sides = plan::centre_sides(&pl.centre, req.seed);
+                    let all: Vec<Side> = sides.iter().map(|s| s.1).collect();
+                    for (kind, side) in &sides {
+                        let Some(t) = theme.kind(kind) else { continue };
+                        let (wide, deep) = t.variants.iter().map(|v| (v.size[0].min(v.size[2]), v.size[0].max(v.size[2]))).fold((0, 0), |a, b| (a.0.max(b.0), a.1.max(b.1)));
+                        let door = plan::centre_door(c, *side, &all);
+                        let (n, l) = (side.step(), [side.step()[1], side.step()[0]]);
+                        for d in -1..=deep + 2 {
+                            for e in -(wide / 2 + 2)..=wide / 2 + 2 {
+                                kept.insert((door[0] + n[0] * d + l[0] * e, door[1] + n[1] * d + l[1] * e));
+                            }
+                        }
+                    }
+                    let lanes = plan::organic(ground, &area, &kept, c, pl.reach.max(40), &taken, main_w, req.seed);
                     r.lines.extend(lanes);
                 } else if pl.side.iter().all(|l| l.len() < 2) {
                     let lanes = roads::side_roads(ground, &area, &blocked, &r.lines, p.spread.clamp(0.0, 1.0), side_w, req.seed);
@@ -379,12 +395,13 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
         // first square, its door to it.
         if let Some(pl) = plan.filter(|pl| !pl.squares.is_empty()) {
             let c = site.centres[0];
-            let centre: Vec<plots::Plot> = plan::centre_sides(&pl.centre, req.seed)
+            let sides = plan::centre_sides(&pl.centre, req.seed);
+            let all: Vec<Side> = sides.iter().map(|s| s.1).collect();
+            let centre: Vec<plots::Plot> = sides
                 .into_iter()
                 .filter(|(kind, _)| theme.kind(kind).is_some())
                 .map(|(kind, side)| {
-                    let s = side.step();
-                    plots::Plot { door: [c[0] + s[0] * 6, c[1] + s[1] * 6], side, size: pack::SizeClass::Large, district: 0, from_centre: 0.0, main: true, kind: Some(kind) }
+                    plots::Plot { door: plan::centre_door(c, side, &all), side, size: pack::SizeClass::Large, district: 0, from_centre: 0.0, main: true, kind: Some(kind) }
                 })
                 .collect();
             plots.splice(0..0, centre);

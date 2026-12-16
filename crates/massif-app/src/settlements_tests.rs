@@ -1027,6 +1027,21 @@ fn a_village_grows_round_the_rallying_point_placed() {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         save(&mut h, "village-centre-3d");
+        // Close, from above: the lanes out of the square.
+        {
+            let app = h.state_mut();
+            let doc = &app.doc;
+            for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+                v.go_to(doc, 230.0, 250.0, false);
+                v.camera.distance = 80.0;
+                v.camera.pitch = 1.1;
+            }
+        }
+        for _ in 0..200 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        save(&mut h, "village-centre-3d-close");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
