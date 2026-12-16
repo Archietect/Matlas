@@ -1052,7 +1052,7 @@ fn the_example_pack_comes_with_massif() {
     h.set_size(egui::vec2(1920.0, 1080.0));
     h.run_steps(4);
     let packs = crate::settlements_ui::village_packs(&h.state().tools);
-    assert_eq!(packs.first().map(|p| p.0.as_str()), Some(crate::settlements_ui::EXAMPLE_PACK));
+    assert_eq!(packs.iter().take(2).map(|p| p.0.as_str()).collect::<Vec<_>>(), [crate::settlements_ui::MEDIEVAL_PACK, crate::settlements_ui::EXAMPLE_PACK]);
     save(&mut h, "structures-example-pack");
     new_village_of(&mut h, "Bourg (example)");
     h.run_steps(3);
@@ -1240,4 +1240,70 @@ fn new_village_opens_its_menu_each_time() {
     h.get_by_label_contains("Bourg (example)").click();
     h.run_steps(3);
     assert_eq!(settlements(&h).villages.len(), 2, "a second village");
+}
+
+/// Massif's Medieval pack, built from one rallying point: its church (one
+/// of two) facing the square, the town hall beside it, stalls round the
+/// square. Rendered close in True Colour, on the map and in 3D, with
+/// MASSIF_SNAPSHOT_DIR.
+#[test]
+fn a_medieval_village_grows_round_its_square() {
+    builtin_packs_dir();
+    let mut h = app(Tool::Structure);
+    h.set_size(egui::vec2(1920.0, 1080.0));
+    h.run_steps(4);
+    new_village_of(&mut h, "Medieval");
+    zoom(&mut h, 1.6, [230.0, 250.0]);
+    h.run_steps(3);
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, 230.0, 250.0);
+    h.run_steps(3);
+    let vid = settlements(&h).villages[0].id;
+    {
+        let app = h.state_mut();
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
+    }
+    h.run_steps(2);
+    settle_jobs(&mut h, 120);
+    let s = settlements(&h);
+    let names: Vec<String> = s.buildings.iter().filter(|b| b.village == Some(vid)).map(|b| b.name.clone()).collect();
+    eprintln!("{} buildings: {names:?}", names.len());
+    let count = |k: &str| names.iter().filter(|n| n.to_lowercase().contains(k)).count();
+    assert_eq!(count("church"), 1, "one church");
+    assert_eq!(count("town"), 1, "one town hall");
+    assert!(count("market") >= 1, "stalls round the square");
+    if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_some() {
+        h.state_mut().tools.select(Tool::Selection);
+        h.state_mut().tools.settle.selected.clear();
+        for m in h.state_mut().maps.values_mut() {
+            m.mode = crate::map_render::MapMode::TrueColour;
+        }
+        zoom(&mut h, 3.0, [230.0, 250.0]);
+        h.run_steps(6);
+        save(&mut h, "medieval-village-map");
+        {
+            let app = h.state_mut();
+            let id = *app.maps.keys().next().expect("a map area");
+            app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+        }
+        h.run_steps(5);
+        for (name, distance, pitch) in [("medieval-village-3d", 110.0, 0.6), ("medieval-village-3d-close", 55.0, 0.45)] {
+            {
+                let app = h.state_mut();
+                let doc = &app.doc;
+                for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+                    v.mode = crate::map_render::MapMode::TrueColour;
+                    v.invalidate_all();
+                    v.go_to(doc, 230.0, 250.0, false);
+                    v.camera.distance = distance;
+                    v.camera.pitch = pitch;
+                }
+            }
+            for _ in 0..200 {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            save(&mut h, name);
+        }
+    }
 }

@@ -38,6 +38,7 @@ pub mod geometry;
 pub mod graph;
 pub mod lay;
 pub mod layout;
+pub mod medieval;
 pub mod plan;
 pub mod pack;
 pub mod plots;

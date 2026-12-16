@@ -369,16 +369,34 @@ pub fn write_centre_pack(dir: &Path) -> std::io::Result<std::path::PathBuf> {
 }
 
 /// The test pack's buildings, props and walls into `root`.
+/// The test pack's houses, wells and props into `root`: the boxes a pack
+/// whose own buildings are elsewhere is filled with.
+pub(crate) fn write_houses_and_props(root: &Path) -> std::io::Result<()> {
+    write_houses(root)?;
+    write(root, "well/well_1.nbt", well(3, 3))?;
+    write(root, "well/well_2.nbt", well(5, 3))?;
+    for name in ["lamppost_1", "lamppost_2", "bench_1", "hay_bales_1", "hay_bales_2", "cart_1", "crates_1"] {
+        write(root, &format!("props/{name}.nbt"), prop(name))?;
+    }
+    Ok(())
+}
+
+/// Houses: eight small, six medium.
+fn write_houses(root: &Path) -> std::io::Result<()> {
+    let f = 3;
+    for (k, (w, d)) in [(7, 7), (8, 7), (9, 8), (9, 9), (10, 8), (10, 10), (11, 9), (11, 11)].iter().enumerate() {
+        write(root, &format!("house/small_{}.nbt", k + 1), building(*w, *d, 4, f, &LOOKS[k % 4]))?;
+    }
+    for (k, (w, d)) in [(12, 12), (13, 11), (14, 12), (14, 14), (16, 13), (16, 16)].iter().enumerate() {
+        write(root, &format!("house/medium_{}.nbt", k + 1), building(*w, *d, 5, f, &LOOKS[(k + 1) % 4]))?;
+    }
+    Ok(())
+}
+
 fn write_boxes(root: &Path) -> std::io::Result<()> {
     let root = root.to_owned();
     let f = 3;
-    // Houses: eight small, six medium.
-    for (k, (w, d)) in [(7, 7), (8, 7), (9, 8), (9, 9), (10, 8), (10, 10), (11, 9), (11, 11)].iter().enumerate() {
-        write(&root, &format!("house/small_{}.nbt", k + 1), building(*w, *d, 4, f, &LOOKS[k % 4]))?;
-    }
-    for (k, (w, d)) in [(12, 12), (13, 11), (14, 12), (14, 14), (16, 13), (16, 16)].iter().enumerate() {
-        write(&root, &format!("house/medium_{}.nbt", k + 1), building(*w, *d, 5, f, &LOOKS[(k + 1) % 4]))?;
-    }
+    write_houses(&root)?;
     write(&root, "manor/farmhouse_1.nbt", building(18, 16, 5, f, &LOOKS[2]))?;
     write(&root, "manor/manor_1.nbt", building(22, 20, 7, f, &LOOKS[3]))?;
     write(&root, "manor/manor_2.nbt", building(24, 24, 7, f, &LOOKS[1]))?;

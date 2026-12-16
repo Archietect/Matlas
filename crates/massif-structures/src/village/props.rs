@@ -91,13 +91,17 @@ pub fn props(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, reser
         let max = params.counts.iter().find(|(k, _)| k == "market").map_or(market.max.unwrap_or(4), |c| c.1) as usize;
         for &c in &site.centres {
             let mut n = 0;
-            'sides: for side in Side::ALL {
-                for along in [0, -5, 5] {
+            // On the square's edge first; then, where its sides are taken
+            // (the buildings of the centre, the lanes out of it), further
+            // out and along them.
+            let spots: Vec<(Side, i32, i32)> = Side::ALL.iter().flat_map(|&side| [0, -5, 5].map(|along| (side, 5, along))).chain(Side::ALL.iter().flat_map(|&side| [(7, 0), (7, -6), (7, 6), (9, -9), (9, 9), (5, -9), (5, 9)].map(|(off, along)| (side, off, along)))).collect();
+            'sides: for (side, off, along) in spots {
+                {
                     if n >= max {
                         break 'sides;
                     }
                     let s = side.step();
-                    let door = [c[0] + s[0] * 5 + s[1].abs() * along, c[1] + s[1] * 5 + s[0].abs() * along];
+                    let door = [c[0] + s[0] * off + s[1].abs() * along, c[1] + s[1] * off + s[0].abs() * along];
                     let Some(v) = rng.pick(&market.variants) else { break 'sides };
                     let (origin, turn, b) = fit(v, door, floor(door[0], door[1]), side.opposite());
                     // Stalls stand on the square's edge, not on its roads.
