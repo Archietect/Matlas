@@ -147,16 +147,21 @@ angle. **Undo** takes back the window's last change; **Apply to the
 building** puts it on the map as one step of World's history; **Close**
 leaves the map as it was.
 
-The rooms are laid as a timber-framed house: a stone plinth, log posts at
-its corners and wherever two cells meet along a wall, a beam round the top
-of each storey and round the floor of the one above, an infill of planks
-or plaster with a window in the middle of each cell's face, and a door at
-the front. Over the top cells stands a pitched roof of stairs, one over
-each rectangle of them with its ridge along the longer side and a block of
-overhang all round, the gables closed; an L or a T of cells takes two
-roofs that meet in valleys, and a wing under a higher storey its own roof.
-Wealth 4 and up builds stone: a stone-brick plinth under a roof of
-deepslate tiles. The Seed picks the wood (spruce or oak) and the infill.
+The rooms are laid as a timber-framed house. Cells side by side share the
+wall between them, so that a house of n cells is 4n + 1 blocks across (5,
+9, 13): always odd, its door, its windows and its ridge on a middle column.
+A stone plinth, spruce posts at its corners and wherever two cells meet, a
+beam round the top of each storey and round the floor of the one above,
+white plaster (or birch) between them with a window in the middle of each
+cell's face, a door at the front. Over the top cells stands the roof by the
+Medieval rules: one spruce eave row a block out, then deepslate tiles up to
+a slab at the apex, over each rectangle of the top cells along its longer
+side. It runs over the gables, and a block out from each a spruce barge
+board of stairs stacked bottom and top up the slope ends in a slab over an
+upside-down stair; the gables under it are timber, a spruce post in the
+middle. A wing that meets the rest of the house has its ridge away from it
+and no gable on that end; a wing under a higher storey meets its wall.
+Wealth 4 and up builds a stone ground floor.
 
 ## On the map and in 3D
 

@@ -173,7 +173,7 @@ fn the_building_tool_previews_turns_and_lays_walls() {
     let s = settlements(&h);
     assert_eq!(s.buildings.len(), 1);
     let f = s.buildings[0].footprint();
-    assert_eq!((f.max[0] - f.min[0] + 1, f.max[1] - f.min[1] + 1), (5, 15), "turned: 3 cells deep now");
+    assert_eq!((f.max[0] - f.min[0] + 1, f.max[1] - f.min[1] + 1), (5, 13), "turned: 3 cells deep now, sharing their walls");
     // A building on another is refused.
     click(&mut h, 201.0, 201.0);
     assert_eq!(settlements(&h).buildings.len(), 1, "no overlap");
@@ -1095,6 +1095,7 @@ fn builtin_packs_dir() {
 fn houses_of_cells_have_framed_walls_and_pitched_roofs() {
     use massif_core::settlements::{Cell, CellKind};
     let mut h = app(Tool::BuildingPlace);
+    h.set_size(egui::vec2(1920.0, 1080.0));
     let shapes: [&[[i32; 3]]; 4] = [
         &[[0, 0, 0], [1, 0, 0]],
         &[[0, 0, 0], [1, 0, 0], [0, 0, 1]],
@@ -1130,6 +1131,8 @@ fn houses_of_cells_have_framed_walls_and_pitched_roofs() {
             let app = h.state_mut();
             let doc = &app.doc;
             for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+                v.mode = crate::map_render::MapMode::TrueColour;
+                v.invalidate_all();
                 v.go_to(doc, cx, cz, false);
                 v.camera.distance = 55.0;
                 v.camera.pitch = 0.5;

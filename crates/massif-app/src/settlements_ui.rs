@@ -1397,8 +1397,9 @@ pub fn draw(ui: &Ui, painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2,
         // Its front: where the door is (the cells' north side before turning).
         let (lo, _) = b.cell_bounds();
         if let Some(c) = b.cells.iter().filter(|c| c.at[1] == lo[1] && c.kind == CellKind::Room).min_by_key(|c| (c.at[2], c.at[0])) {
-            let lx = (c.at[0] - lo[0]) * b.cell[0] + b.cell[0] / 2;
-            let lz = (c.at[2] - lo[2]) * b.cell[2];
+            // Cells share their walls: they are a cell less one apart.
+            let lx = (c.at[0] - lo[0]) * (b.cell[0] - 1) + (b.cell[0] - 1) / 2;
+            let lz = (c.at[2] - lo[2]) * (b.cell[2] - 1);
             let [x, z] = b.to_world(lx, lz);
             painter.circle_filled(screen(x as f64 + 0.5, z as f64 + 0.5), (r.width().min(r.height()) * 0.08).clamp(2.0, 5.0), pal.text);
         }

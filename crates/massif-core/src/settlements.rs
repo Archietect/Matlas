@@ -555,8 +555,10 @@ impl Building {
         if let Some(m) = &self.model {
             return m.size;
         }
+        // Cells side by side share the wall between them: n cells are
+        // n × (cell − 1) + 1 blocks across, always odd for cells of 5.
         let (lo, hi) = self.cell_bounds();
-        [(hi[0] - lo[0] + 1) * self.cell[0], (hi[1] - lo[1] + 1) * self.cell[1], (hi[2] - lo[2] + 1) * self.cell[2]]
+        [(hi[0] - lo[0] + 1) * (self.cell[0] - 1) + 1, (hi[1] - lo[1] + 1) * self.cell[1], (hi[2] - lo[2] + 1) * (self.cell[2] - 1) + 1]
     }
 
     /// The columns it stands on.
@@ -596,9 +598,9 @@ impl Building {
         let has = |at: [i32; 3]| self.cells.iter().find(|c| c.at == at).map(|c| c.kind);
         let mut out = Vec::new();
         for c in &self.cells {
-            let bx = (c.at[0] - lo[0]) * cw;
+            let bx = (c.at[0] - lo[0]) * (cw - 1);
             let by = (c.at[1] - lo[1]) * ch;
-            let bz = (c.at[2] - lo[2]) * cd;
+            let bz = (c.at[2] - lo[2]) * (cd - 1);
             let above = has([c.at[0], c.at[1] + 1, c.at[2]]);
             let side = |dx: i32, dz: i32| has([c.at[0] + dx, c.at[1], c.at[2] + dz]).is_some_and(|k| matches!(k, CellKind::Room | CellKind::Arch));
             let open_w = side(-1, 0);
@@ -1248,7 +1250,7 @@ mod tests {
     fn turning_swaps_the_footprint_and_keeps_the_blocks_inside_it() {
         let mut b = Building::new(1, [0, 64, 0], BuildingSource::Architecture { pack: "p".into(), style: "House".into() });
         b.cells.push(Cell { at: [1, 0, 0], kind: CellKind::Room });
-        assert_eq!(b.footprint(), Footprint { min: [0, 0], max: [9, 4] });
+        assert_eq!(b.footprint(), Footprint { min: [0, 0], max: [8, 4] });
         for t in 0..4 {
             b.turns = t;
             let f = b.footprint();
@@ -1261,7 +1263,7 @@ mod tests {
             assert!(!facing.is_empty() || t % 2 == 1, "turn {t}");
         }
         b.turns = 1;
-        assert_eq!(b.footprint(), Footprint { min: [0, 0], max: [4, 9] });
+        assert_eq!(b.footprint(), Footprint { min: [0, 0], max: [4, 8] });
     }
 
     #[test]
