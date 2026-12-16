@@ -1209,9 +1209,35 @@ fn new_village_of(h: &mut Harness<'_, MassifApp>, pack: &str) {
     h.state_mut().tools.settle.open_panel = true;
     h.run_steps(3);
     h.get_by_label_contains("New village").scroll_to_me();
-    h.run_steps(2);
+    h.run_steps(30);
     h.get_by_label_contains("New village").click();
     h.run_steps(2);
+    h.get_by_label_contains(pack).scroll_to_me();
+    h.run_steps(30);
     h.get_by_label_contains(pack).click();
     h.run_steps(3);
+}
+
+/// New village twice in a row, as a user does: the menu opens each time,
+/// and each pack picked starts a village of its own.
+#[test]
+fn new_village_opens_its_menu_each_time() {
+    builtin_packs_dir();
+    let mut h = app(Tool::Structure);
+    h.set_size(egui::vec2(1920.0, 1080.0));
+    h.run_steps(4);
+    new_village_of(&mut h, "Bourg (example)");
+    assert_eq!(settlements(&h).villages.len(), 1);
+    // Scrolled to, the scroll's glide over before the click.
+    h.get_by_label_contains("New village").scroll_to_me();
+    h.run_steps(30);
+    h.get_by_label_contains("New village").click();
+    h.run_steps(3);
+    save(&mut h, "new-village-second-menu");
+    assert_eq!(h.query_all_by_label_contains("Bourg (example)").count(), 1, "the packs listed again");
+    h.get_by_label_contains("Bourg (example)").scroll_to_me();
+    h.run_steps(30);
+    h.get_by_label_contains("Bourg (example)").click();
+    h.run_steps(3);
+    assert_eq!(settlements(&h).villages.len(), 2, "a second village");
 }

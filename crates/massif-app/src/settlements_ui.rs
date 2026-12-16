@@ -146,6 +146,12 @@ pub struct SettleState {
     /// The village being renamed in the Villages panel, and its new name.
     #[serde(skip)]
     pub renaming: Option<(Id, String)>,
+    /// Whether the Villages panel lists the packs to start a village of.
+    #[serde(skip)]
+    pub choosing_pack: bool,
+    /// The village whose menu (Rename, Delete) is unfolded.
+    #[serde(skip)]
+    pub village_menu: Option<Id>,
 }
 
 impl Default for SettleState {
@@ -182,6 +188,8 @@ impl Default for SettleState {
             open_panel: false,
             glide: None,
             renaming: None,
+            choosing_pack: false,
+            village_menu: None,
         }
     }
 }
@@ -1804,48 +1812,59 @@ pub fn villages_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                     if build.clicked() {
                         note = build_village(doc, tools, v.id);
                     }
-                    ui.menu_button(egui::RichText::new(theme::glyph(Icon::Ellipsis).to_string()).size(14.0).color(pal.weak), |ui| {
-                        if ui.button(tr!("Rename")).clicked() {
+                    // Its menu, unfolded on the same line.
+                    let more = tools.settle.village_menu == Some(v.id);
+                    if ui.add(egui::Button::selectable(more, egui::RichText::new(theme::glyph(Icon::Ellipsis).to_string()).size(14.0).color(pal.weak))).clicked() {
+                        tools.settle.village_menu = if more { None } else { Some(v.id) };
+                    }
+                    if more {
+                        if button(ui, tr!("Rename")).clicked() {
                             tools.settle.renaming = Some((v.id, v.name.clone()));
-                            ui.close();
+                            tools.settle.village_menu = None;
                         }
-                        if ui.button(tr!("Delete")).clicked() {
+                        if button(ui, tr!("Delete")).clicked() {
                             tools.settle.selected = vec![Item::Village(v.id)];
                             note = delete(doc, tools);
                             tools.settle.active = None;
-                            ui.close();
+                            tools.settle.village_menu = None;
                         }
-                    });
+                    }
                 });
                 ui.add_space(5.0);
             }
         });
     }
     ui.add_space(6.0);
-    // A new village: its pack picked here, the last used first.
-    ui.menu_button(theme::with_icon(Icon::Plus, tr!("New village")), |ui| {
+    // A new village: its pack picked from a list that unfolds under the
+    // button (the last used first), Add a pack… at its end.
+    let open = tools.settle.choosing_pack;
+    if ui.add(egui::Button::selectable(open, theme::with_icon(Icon::Plus, tr!("New village")))).clicked() {
+        tools.settle.choosing_pack = !open;
+    }
+    if tools.settle.choosing_pack {
         let mut list = packs.clone();
         if let Some(k) = list.iter().position(|p| p.0 == tools.settle.village_pack) {
             let last = list.remove(k);
             list.insert(0, last);
         }
-        for (id, name) in &list {
-            if ui.button(theme::with_icon(Icon::Castle, name)).clicked() {
-                note = new_village(doc, tools, id);
-                ui.close();
-            }
-        }
-        ui.separator();
-        if ui.button(theme::with_icon(Icon::FolderPlus, tr!("Add a pack…"))).on_hover_text(tr!("A folder of schematics by type, with its village.json: see Village packs in the guide")).clicked() {
-            ui.close();
-            if let Some(dir) = rfd::FileDialog::new().set_title(tr!("A village pack")).pick_folder() {
-                if !tools.village.packs.contains(&dir) {
-                    tools.village.packs.push(dir.clone());
+        widgets::well(ui, |ui| {
+            for (id, name) in &list {
+                if ui.add(egui::Button::selectable(false, theme::with_icon(Icon::Castle, name)).frame_when_inactive(false).truncate()).clicked() {
+                    tools.settle.choosing_pack = false;
+                    note = new_village(doc, tools, id);
                 }
-                note = new_village(doc, tools, &format!("folder:{}", dir.display()));
             }
-        }
-    });
+            if ui.add(egui::Button::selectable(false, theme::with_icon(Icon::FolderPlus, tr!("Add a pack…"))).frame_when_inactive(false)).on_hover_text(tr!("A folder of schematics by type, with its village.json: see Village packs in the guide")).clicked() {
+                tools.settle.choosing_pack = false;
+                if let Some(dir) = rfd::FileDialog::new().set_title(tr!("A village pack")).pick_folder() {
+                    if !tools.village.packs.contains(&dir) {
+                        tools.village.packs.push(dir.clone());
+                    }
+                    note = new_village(doc, tools, &format!("folder:{}", dir.display()));
+                }
+            }
+        });
+    }
     note
 }
 
