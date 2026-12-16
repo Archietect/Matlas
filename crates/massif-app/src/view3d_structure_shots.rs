@@ -407,3 +407,126 @@ fn structure_shapes_and_plants_are_meshed() {
     });
     assert_eq!(under.count(), 0, "no plant on the house's floor");
 }
+
+/// Waits for the game's blocks to be read (again).
+fn load_blocks(h: &mut Harness<'_, MassifApp>, pack: Option<PathBuf>) {
+    let ctx = h.ctx.clone();
+    h.state_mut().blocks.texture_pack = pack;
+    h.state_mut().blocks.load(&ctx, None, Vec::new());
+    let started = std::time::Instant::now();
+    while h.state().blocks.is_loading() || h.state().blocks.catalogue.is_none() {
+        assert!(started.elapsed().as_secs() < 180, "the blocks did not load: {:?}", h.state().blocks.error);
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.run_steps(5);
+}
+
+/// The house of every shape among grass and flowers, with the game's own
+/// textures then with a resource pack's (MASSIF_TEXTURE_PACK; `synthetic`
+/// for the game's at 64 × 64): in True Colour in the 3D view, then in the
+/// Render. Renders with MASSIF_SNAPSHOT_DIR, as pack-<16x|pack>-*.
+#[test]
+fn a_texture_pack_in_the_3d_views_and_the_render() {
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("texture-pack")) else {
+        return;
+    };
+    let Some(pack) = crate::textures::test_pack() else {
+        eprintln!("needs MASSIF_TEXTURE_PACK: skipping");
+        return;
+    };
+    if massif_assets::find_jars().is_empty() {
+        eprintln!("needs Minecraft: skipping");
+        return;
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let info = massif_assets::pack_info(&pack).expect("a resource pack with block textures");
+    eprintln!("pack: {} ({} × {}): {}", info.name, info.side, info.side, info.description);
+    let mut h = harness_with(ThemeChoice::Dark, ppp());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+    {
+        let app = h.state_mut();
+        let mut world = generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: Landform::Hills, ..GenParams::default() });
+        let cover = |name: &str| world.registry.covers.iter().position(|c| c.name == name).map_or(0, |k| k as u16 + 1);
+        let kinds = [cover("Grass"), cover("Flowers"), cover("Grass"), cover("Tall grass")];
+        let positions: Vec<TilePos> = world.dims[0].ground().positions().collect();
+        for pos in positions {
+            let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..(128 * 128) as usize {
+                let (x, z) = (pos.x * 128 + (i % 128) as i32, pos.z * 128 + (i / 128) as i32);
+                tile.cover.set(i, kinds[((x.div_euclid(9) * 7 + z.div_euclid(9) * 13).rem_euclid(4)) as usize]);
+            }
+        }
+        let house = shapes_house(&world.dims[0], 112, 236);
+        world.dims[0].structures.push(std::sync::Arc::new(house));
+        app.doc = crate::doc::Document::new(world, None, 51);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Selection);
+    }
+    h.run_steps(5);
+    let ground = {
+        let dim = &h.state().doc.world.dims[0];
+        let (x, z) = (116, 246);
+        dim.ground().view(TilePos::containing(x, z)).map_or(64.0, |v| v.top.get(massif_core::coords::local_index(x, z))) as f64
+    };
+    for (tag, with) in [("16x", None), ("pack", Some(pack.clone()))] {
+        load_blocks(&mut h, with);
+        if let Some(&id) = h.state().maps.keys().next() {
+            h.state_mut().layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+        }
+        h.run_steps(5);
+        {
+            let app = h.state_mut();
+            app.view3d.mode = crate::map_render::MapMode::TrueColour;
+            for v in &mut app.extra3d {
+                v.mode = crate::map_render::MapMode::TrueColour;
+            }
+            app.view3d.invalidate_all();
+            let areas: Vec<_> = app.slots3d.keys().copied().collect();
+            for id in areas {
+                app.slot3d(id).mode = crate::map_render::MapMode::TrueColour;
+                app.slot3d(id).invalidate_all();
+                app.layout.view3d.insert(id, crate::layout::View3dLook { mode: crate::map_render::MapMode::TrueColour, water: true });
+            }
+        }
+        h.run_steps(5);
+        if let Some((from, to)) = crate::textures::capped() {
+            eprintln!("{tag}: the 3D views' textures made smaller, {from} to {to}");
+        }
+        eprintln!("{tag}: the 3D views' textures take {:.1} MB on the card", h.state().view3d.look_bytes() as f64 / 1048576.0);
+        shot(&mut h, &dir, &format!("pack-{tag}-house"), (116.0, 246.0), 0.7, 0.22, 15.0);
+        shot_over(&mut h, &dir, &format!("pack-{tag}-close"), (113.0, 244.0), 1.5, 0.5, 0.15, 5.0);
+        // The Render, from the same side.
+        h.state_mut().layout.show_side(crate::layout::Side::Render);
+        h.run_steps(3);
+        h.state_mut().render_side.set_view([104.0, ground + 6.0, 262.0], [116.0, ground + 3.0, 243.0]);
+        let started = std::time::Instant::now();
+        while h.state().render_side.building() && started.elapsed().as_secs() < 300 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let out = dir.join(format!("pack-{tag}-render.png"));
+        let _ = std::fs::remove_file(&out);
+        h.state_mut().render_side.save_still(out.clone(), [1600, 900], 48);
+        let started = std::time::Instant::now();
+        while h.state().render_side.saving() && started.elapsed().as_secs() < 600 {
+            h.step();
+        }
+        eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
+        h.state_mut().layout.show_side(crate::layout::Side::World);
+        h.run_steps(3);
+    }
+    // Settings ▸ Graphics: the pack named with its size and description.
+    h.state_mut().settings.texture_pack = Some(pack);
+    h.state_mut().dialog = Some(Dialog::Preferences(PrefsSection::Graphics));
+    h.run_steps(6);
+    let ppp = h.ctx.pixels_per_point();
+    h.render().unwrap().save(dir.join(format!("pack-settings-{ppp}x.png"))).unwrap();
+    h.get_by_label("Reset").click();
+    h.run_steps(4);
+    assert_eq!(h.state().settings.texture_pack, None, "Reset brings the game's textures back");
+    assert_eq!(h.state().blocks.texture_pack, None);
+}

@@ -154,6 +154,13 @@ impl Material {
     }
 }
 
+impl Inner {
+    /// Whether layer `k` has a pack's LabPBR maps.
+    fn pbr_of(&self, k: u16) -> bool {
+        self.pbr && (self.normals[k as usize] != FLAT || self.speculars[k as usize] != [0; LAYER_BYTES])
+    }
+}
+
 struct Inner {
     by_state: HashMap<String, u16>,
     list: Vec<Material>,
@@ -171,6 +178,9 @@ struct Inner {
     fine: Vec<Vec<u8>>,
     fine_of: HashMap<String, u16>,
     fine_small: Vec<u16>,
+    /// The fine layer of each layer, `u16::MAX` where it has none: a
+    /// resource pack's textures larger than the game's on whole blocks.
+    fine_by_layer: Vec<u16>,
     /// Changes whenever a material or a layer is added.
     revision: u64,
 }
@@ -219,7 +229,7 @@ impl Materials {
 
     /// Materials whose models and packs come from `library`.
     pub fn with_library(cat: Option<Arc<Catalogue>>, library: Option<crate::models::Library>, most_layers: usize) -> Self {
-        let inner = Inner { by_state: HashMap::new(), list: vec![Material::AIR], quads: Vec::new(), layers: vec![[255; LAYER_BYTES]], normals: vec![FLAT], speculars: vec![[0; LAYER_BYTES]], pbr: false, layer_of: HashMap::new(), fine: Vec::new(), fine_of: HashMap::new(), fine_small: Vec::new(), revision: 1 };
+        let inner = Inner { by_state: HashMap::new(), list: vec![Material::AIR], quads: Vec::new(), layers: vec![[255; LAYER_BYTES]], normals: vec![FLAT], speculars: vec![[0; LAYER_BYTES]], pbr: false, layer_of: HashMap::new(), fine: Vec::new(), fine_of: HashMap::new(), fine_small: Vec::new(), fine_by_layer: vec![u16::MAX], revision: 1 };
         Self { blades: RwLock::new(Blades::default()), cat, library, inner: Mutex::new(inner), classes: RwLock::new(vec![Class::Air]), lights: RwLock::new(vec![0]), most_layers: most_layers.clamp(1, u16::MAX as usize) }
     }
 
@@ -428,6 +438,16 @@ impl Materials {
     pub fn snapshot(&self) -> (u64, Vec<GpuMaterial>, Vec<GpuQuad>, Vec<Layer>) {
         let inner = self.inner.lock().unwrap();
         (inner.revision, inner.list.iter().map(Material::gpu).collect(), inner.quads.clone(), inner.layers.clone())
+    }
+
+    /// The fine layer of each layer, one more (0: none), four to a group:
+    /// empty when no layer has one (the game's own textures).
+    pub fn fine_table(&self) -> Vec<[u32; 4]> {
+        let inner = self.inner.lock().unwrap();
+        if inner.fine_by_layer.iter().all(|&f| f == u16::MAX) {
+            return Vec::new();
+        }
+        inner.fine_by_layer.chunks(4).map(|c| std::array::from_fn(|k| c.get(k).map_or(0, |&f| if f == u16::MAX { 0 } else { f as u32 + 1 }))).collect()
     }
 
     /// The LabPBR maps of every layer (normals, speculars), if a pack has
@@ -702,12 +722,20 @@ impl Materials {
                 inner.pbr |= n.is_some() || sp.is_some();
                 inner.normals.push(n.unwrap_or(FLAT));
                 inner.speculars.push(sp.unwrap_or([0; LAYER_BYTES]));
+                inner.fine_by_layer.push(u16::MAX);
                 inner.revision += 1;
                 (inner.layers.len() - 1) as u16
             }
             _ => 0,
         };
         inner.layer_of.insert(key.to_owned(), k);
+        // A pack's texture larger than the game's: its fine layer too, for
+        // whole blocks' faces (none with its own maps, made for the
+        // game's size).
+        if k != 0 && tex.is_some_and(|t| t.width as usize > SIDE) && !inner.pbr_of(k) {
+            let fine = self.fine_layer(inner, key);
+            inner.fine_by_layer[k as usize] = fine.unwrap_or(u16::MAX);
+        }
         k
     }
 }

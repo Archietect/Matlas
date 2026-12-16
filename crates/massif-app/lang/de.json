@@ -4427,5 +4427,17 @@
  "Selection for buildings alone: a click picks a house or a building of a village, drag it to move it; Shift R turns it, Delete takes it away; Tool Settings swaps it for another, draws it as it was, rerolls, locks it or opens it in the Building Designer.": "Auswahl nur für Gebäude: Ein Klick nimmt ein Haus oder ein Dorfgebäude, ziehen verschiebt es; Umschalt R dreht es, Entf entfernt es; Tool Settings tauscht es, zeichnet es wie zuvor, würfelt neu, sperrt es oder öffnet es im Building Designer.",
  "Custom villages are laid out in the Villages panel.": "Eigene Dörfer werden im Panel Dörfer angelegt.",
  "No village yet: start one below, then draw its steps on the map.": "Noch kein Dorf: Beginnen Sie unten eines und zeichnen Sie seine Schritte auf die Karte.",
- "The game's structures, its villages among them, and your schematics: pick one and click on the map to place it. Right button: take it away. Custom villages are laid out in the Villages panel.": "Die Strukturen des Spiels, seine Dörfer eingeschlossen, und Ihre Schematics: Wählen Sie eine und klicken Sie auf die Karte, um sie zu setzen. Rechte Taste: entfernen. Eigene Dörfer werden im Panel Dörfer angelegt."
+ "The game's structures, its villages among them, and your schematics: pick one and click on the map to place it. Right button: take it away. Custom villages are laid out in the Villages panel.": "Die Strukturen des Spiels, seine Dörfer eingeschlossen, und Ihre Schematics: Wählen Sie eine und klicken Sie auf die Karte, um sie zu setzen. Rechte Taste: entfernen. Eigene Dörfer werden im Panel Dörfer angelegt.",
+ "Texture pack": "Texturenpaket",
+ "The game's own textures": "Die eigenen Texturen des Spiels",
+ "Folder…": "Ordner…",
+ "A resource pack left unzipped": "Ein entpacktes Ressourcenpaket",
+ "Choose a resource pack's folder": "Ordner eines Ressourcenpakets wählen",
+ "Choose a resource pack": "Ressourcenpaket wählen",
+ "Resource packs": "Ressourcenpakete",
+ "The game's, 16 × 16": "Die des Spiels, 16 × 16",
+ "{name}, {side} × {side}": "{name}, {side} × {side}",
+ "{name}: no block textures": "{name}: keine Blocktexturen",
+ "Its {from} × {from} textures take too much of the graphics card: the 3D views draw them at {to} × {to}.": "Seine {from} × {from}-Texturen belegen zu viel Grafikspeicher: die 3D-Ansichten zeichnen sie mit {to} × {to}.",
+ "The Render draws them at {side} × {side} at most.": "Das Rendering zeichnet sie höchstens mit {side} × {side}."
 }

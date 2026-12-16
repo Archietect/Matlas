@@ -1536,6 +1536,15 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
         // shade, its texture averaged (between thin blades, its pixels
         // would show as a pattern).
         let under = hit.axis == 1 && rd.y < 0.0 && look.z == 1u;
+        // A whole block's face in a pack's larger texture: its fine layer.
+        if (!fine && !under && hit.axis >= 0 && P.history.y != 0u) {
+            let li = u32(uvl.z);
+            let w = materials[P.history.y + li / 4u][li % 4u];
+            if (w != 0u) {
+                fine = true;
+                uvl.z = f32(w - 1u);
+            }
+        }
         var tex: vec4<f32>;
         if (fine) {
             tex = textureSampleLevel(fine_atlas, atlas_sampler, uvl.xy, i32(uvl.z), fine_lod(hit.t, abs(dot(n, rd))));

@@ -16,17 +16,27 @@ use std::hash::{Hash, Hasher};
 
 /// Pixels on a side of a layer: the game's blocks are 16 × 16.
 pub const SIDE: usize = 16;
-/// Levels of detail of a layer: 16, 8, 4, 2 and 1 pixels across.
-pub const MIPS: u32 = 5;
+/// The largest layers: a resource pack's textures larger than that are
+/// made smaller.
+pub const MOST_SIDE: usize = 128;
+/// The most the layers may take on the graphics card, with their levels of
+/// detail: past it, a resource pack's textures are made smaller.
+pub const BUDGET: u64 = 256 << 20;
 /// Pixels on a side of the clouds' map: one for 12 × 12 blocks, repeated
 /// every 3,072 blocks.
 pub const CLOUDS: usize = 256;
 
-/// One layer: 16 × 16 pixels, RGBA, in sRGB.
-pub type Layer = [u8; SIDE * SIDE * 4];
+/// One layer: `side` × `side` pixels, RGBA, in sRGB.
+pub type Layer = Vec<u8>;
 
 /// The textures of the blocks a world's faces are made of.
 pub struct Atlas {
+    /// Pixels on a side of every layer: the resource pack's, 16 for the
+    /// game's own textures.
+    pub side: usize,
+    /// The side of the pack's textures when they were made smaller to fit
+    /// (see [`BUDGET`]).
+    pub capped_from: Option<usize>,
     /// Layer 0 is plain white: a material without texture keeps its colour.
     pub layers: Vec<Layer>,
     /// For every material: the layers of its top, its sides and its
@@ -45,13 +55,53 @@ impl Atlas {
     /// No textures: every face keeps its colour.
     pub fn plain() -> Self {
         Self {
-            layers: vec![[255; SIDE * SIDE * 4]],
+            side: SIDE,
+            capped_from: None,
+            layers: vec![vec![255; SIDE * SIDE * 4]],
             materials: Vec::new(),
             colors: Vec::new(),
             water: 0,
             lava: 0,
         }
     }
+
+    /// Levels of detail of its layers, down to a pixel.
+    pub fn mips(&self) -> u32 {
+        self.side.max(1).ilog2() + 1
+    }
+
+    /// Bytes its layers take on the graphics card, with their levels of
+    /// detail (a third more).
+    pub fn layer_bytes(&self) -> u64 {
+        self.layers.len().max(2) as u64 * (self.side * self.side * 4) as u64 * 4 / 3
+    }
+}
+
+/// The last atlas made smaller to fit: the side of its pack's textures and
+/// the side it took, for Settings ▸ Graphics ▸ Texture pack to say.
+static CAPPED: std::sync::Mutex<Option<(usize, usize)>> = std::sync::Mutex::new(None);
+
+/// See [`CAPPED`].
+pub fn capped() -> Option<(usize, usize)> {
+    *CAPPED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Past `budget` bytes, every layer of `atlas` at half its side until it
+/// fits, or is of the game's size.
+fn fit(atlas: &mut Atlas, budget: u64) {
+    while atlas.side > SIDE && atlas.layer_bytes() > budget {
+        atlas.capped_from.get_or_insert(atlas.side);
+        let side = atlas.side;
+        atlas.layers = atlas.layers.iter().map(|l| mip_chain(l, side).swap_remove(1)).collect();
+        atlas.side /= 2;
+    }
+}
+
+/// The side of the textures of `cat`'s resource pack: that of its stone
+/// (16 for the game's own), a power of two from 16 to [`MOST_SIDE`].
+pub fn pack_side(cat: &Catalogue) -> usize {
+    let w = ["block/stone", "block/dirt", "block/oak_planks"].iter().find_map(|k| cat.texture(k)).map_or(SIDE, |t| t.width as usize);
+    (w.max(1).next_power_of_two()).clamp(SIDE, MOST_SIDE)
 }
 
 /// The blocks of the structures the 3D views drew, by state, in the order
@@ -101,7 +151,8 @@ fn structure_states() -> Vec<String> {
 /// `cat`; at most `most` layers (the graphics card's limit), the materials
 /// past them keeping their colour.
 pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
-    let mut out = Atlas::plain();
+    let side = pack_side(cat);
+    let mut out = Atlas { side, layers: vec![vec![255; side * side * 4]], ..Atlas::plain() };
     let mut index: HashMap<(String, [u8; 3], u8), u16> = HashMap::new();
     let mut layer = |out: &mut Atlas, key: &str, tint: Tint, kind: Kind| -> u16 {
         let tint = tint.color();
@@ -111,7 +162,7 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
         }
         let k = match cat.texture(key) {
             Some(tex) if out.layers.len() < most.min(u16::MAX as usize) => {
-                out.layers.push(make_layer(tex, tint, kind));
+                out.layers.push(make_layer(tex, tint, kind, side));
                 (out.layers.len() - 1) as u16
             }
             _ => 0,
@@ -188,6 +239,8 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
     out.materials = materials;
     out.water = layer(&mut out, "block/water_still", Tint::Water, Kind::Fluid);
     out.lava = layer(&mut out, "block/lava_still", Tint::None, Kind::Fluid);
+    fit(&mut out, BUDGET);
+    *CAPPED.lock().unwrap_or_else(|e| e.into_inner()) = out.capped_from.map(|from| (from, out.side));
     out
 }
 
@@ -212,9 +265,10 @@ enum Kind {
 
 /// A texture as a layer: 16 × 16 (others are resampled), tinted, its clear
 /// pixels filled but for fluids.
-fn make_layer(tex: &Texture, tint: [u8; 3], kind: Kind) -> Layer {
-    let (w, h) = (tex.width.max(1) as usize, tex.height.max(1) as usize);
-    let mut out = [0u8; SIDE * SIDE * 4];
+fn make_layer(tex: &Texture, tint: [u8; 3], kind: Kind, side: usize) -> Layer {
+    // The first frame of an animated texture (frames one under another).
+    let (w, h) = (tex.width.max(1) as usize, (tex.height as usize).min(tex.width as usize).max(1));
+    let mut out = vec![0u8; side * side * 4];
     // The mean of the visible pixels, tinted: what clear pixels become.
     let (mut sum, mut n) = ([0u32; 3], 0u32);
     for p in tex.rgba.as_chunks::<4>().0 {
@@ -230,12 +284,12 @@ fn make_layer(tex: &Texture, tint: [u8; 3], kind: Kind) -> Layer {
         Kind::Leaves => mean.map(|v| v * 2 / 5),
         _ => mean.map(|v| v * 3 / 5),
     };
-    for y in 0..SIDE {
-        for x in 0..SIDE {
-            let (sx, sy) = if kind == Kind::Lantern { (x * 6 * w / (16 * SIDE), (2 * SIDE + y * 7) * h / (16 * SIDE)) } else { (x * w / SIDE, y * h / SIDE) };
+    for y in 0..side {
+        for x in 0..side {
+            let (sx, sy) = if kind == Kind::Lantern { (x * 6 * w / (16 * side), (2 * side + y * 7) * h / (16 * side)) } else { (x * w / side, y * h / side) };
             let i = (sy * w + sx) * 4;
             let p = tex.rgba.get(i..i + 4).unwrap_or(&[255, 0, 255, 255]);
-            let o = (y * SIDE + x) * 4;
+            let o = (y * side + x) * 4;
             let a = p[3] as u32;
             for k in 0..3 {
                 let c = p[k] as u32 * tint[k] as u32 / 255;
@@ -255,11 +309,11 @@ fn make_layer(tex: &Texture, tint: [u8; 3], kind: Kind) -> Layer {
 
 /// The levels of detail of a layer, from 16 pixels across down to 1: each
 /// pixel the mean of four, in linear light.
-pub fn mip_chain(layer: &Layer) -> Vec<Vec<u8>> {
+pub fn mip_chain(layer: &[u8], side: usize) -> Vec<Vec<u8>> {
     let to_lin = |c: u8| (c as f32 / 255.0).powf(2.2);
     let to_srgb = |c: f32| (c.max(0.0).powf(1.0 / 2.2) * 255.0).round().clamp(0.0, 255.0) as u8;
     let mut levels = vec![layer.to_vec()];
-    let mut side = SIDE;
+    let mut side = side;
     while side > 1 {
         let prev = levels.last().expect("one level at least");
         let half = side / 2;
@@ -424,8 +478,9 @@ fn face_uv(p: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
 /// recedes too (up to 8 times as long: a grazing face is then a little
 /// soft rather than in moiré, as water and grass far off were).
 fn tex_lod(t: f32, cosv: f32) -> f32 {
-    let texels = 16.0 * t * g.cam_k.z / max(cosv, 0.12);
-    return clamp(log2(max(texels, 1.0e-4)), 0.0, 4.0);
+    let side = f32(textureDimensions(atlas).x);
+    let texels = side * t * g.cam_k.z / max(cosv, 0.12);
+    return clamp(log2(max(texels, 1.0e-4)), 0.0, log2(side));
 }
 
 fn texel(layer: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
@@ -599,25 +654,84 @@ fn game_marks(c: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t: f32) -> vec3<f32>
 }
 "#;
 
+/// The resource pack the tests read with the game: MASSIF_TEXTURE_PACK's,
+/// or for `synthetic` one made from the game's own block textures at 64 ×
+/// 64, each pixel 4 × 4 with a darker rim so that the larger size shows
+/// (no pack is shipped with Massif's tests). None without the game.
+#[cfg(test)]
+pub fn test_pack() -> Option<std::path::PathBuf> {
+    let wanted = std::env::var_os("MASSIF_TEXTURE_PACK")?;
+    if wanted != "synthetic" {
+        return Some(std::path::PathBuf::from(wanted));
+    }
+    let jar = massif_assets::find_jars().into_iter().next()?;
+    let dir = std::env::temp_dir().join(format!("massif-synthetic-64x-{}", std::process::id()));
+    let block = dir.join("assets/minecraft/textures/block");
+    if block.join("stone.png").is_file() {
+        return Some(dir);
+    }
+    std::fs::create_dir_all(&block).ok()?;
+    std::fs::write(dir.join("pack.mcmeta"), br#"{"pack":{"pack_format":46,"description":"The game's textures, 4 x 4 a pixel"}}"#).ok()?;
+    let archive = massif_assets::zip::Archive::open(&jar.path).ok()?;
+    let prefix = "assets/minecraft/textures/block/";
+    let names: Vec<String> = archive.names().filter(|n| n.starts_with(prefix) && (n.ends_with(".png") || n.ends_with(".mcmeta"))).map(str::to_owned).collect();
+    for name in names {
+        let Some(Ok(bytes)) = archive.read(&name) else { continue };
+        let out = block.join(&name[prefix.len()..]);
+        if name.ends_with(".mcmeta") {
+            std::fs::write(out, bytes).ok()?;
+            continue;
+        }
+        let Ok(img) = image::load_from_memory(&bytes) else { continue };
+        let img = img.to_rgba8();
+        let big = image::RgbaImage::from_fn(img.width() * 4, img.height() * 4, |x, y| {
+            let mut p = *img.get_pixel(x / 4, y / 4);
+            if x % 4 == 0 || y % 4 == 0 {
+                for c in &mut p.0[..3] {
+                    *c = (*c as u32 * 3 / 4) as u8;
+                }
+            }
+            p
+        });
+        big.save(out).ok()?;
+    }
+    Some(dir)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn mips_average_in_linear_light() {
-        let mut layer = [0u8; SIDE * SIDE * 4];
+        let mut layer = vec![0u8; SIDE * SIDE * 4];
         // Half white, half black, opaque.
         for (i, p) in layer.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let v = if i % 2 == 0 { 255 } else { 0 };
             *p = [v, v, v, 255];
         }
-        let chain = mip_chain(&layer);
-        assert_eq!(chain.len(), MIPS as usize);
+        let chain = mip_chain(&layer, SIDE);
+        assert_eq!(chain.len(), 5, "16, 8, 4, 2 and 1 pixels across");
         assert_eq!(chain.iter().map(Vec::len).collect::<Vec<_>>(), [1024, 256, 64, 16, 4]);
         // Half the light: 186 in sRGB, not 128.
         let one = &chain[4];
         assert!((one[0] as i32 - 186).abs() <= 1, "{one:?}");
         assert_eq!(one[3], 255);
+    }
+
+    /// A pack's layers too large for the budget are halved until they fit,
+    /// and say from what side; the game's size is never made smaller.
+    #[test]
+    fn large_textures_are_made_to_fit() {
+        let mut atlas = Atlas { side: 128, layers: vec![vec![200; 128 * 128 * 4]; 100], ..Atlas::plain() };
+        // 100 layers of 128 take 8.5 MB with their levels; 3 MB holds 64.
+        fit(&mut atlas, 3 << 20);
+        assert_eq!((atlas.side, atlas.capped_from), (64, Some(128)));
+        assert!(atlas.layers.iter().all(|l| l.len() == 64 * 64 * 4));
+        assert_eq!(atlas.layers[7][..4], [200, 200, 200, 200]);
+        let mut small = Atlas { layers: vec![vec![9; SIDE * SIDE * 4]; 100], ..Atlas::plain() };
+        fit(&mut small, 1);
+        assert_eq!((small.side, small.capped_from), (SIDE, None));
     }
 
     #[test]

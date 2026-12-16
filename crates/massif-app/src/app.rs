@@ -100,6 +100,10 @@ struct Settings {
     /// The jars of the mods whose blocks are painted with too (Conquest
     /// Reforged and the like).
     mod_jars: Vec<PathBuf>,
+    /// The resource pack (a `.zip` or a folder) the blocks' textures are
+    /// read from in the 3D views and the Render, over the game's and the
+    /// mods'; the game's own when unset (Settings ▸ Graphics).
+    texture_pack: Option<PathBuf>,
     /// The player's own block palettes (see `palettes`).
     palettes: Vec<massif_core::materials::Palette>,
     /// The accent colour: what is chosen, the main buttons, the art of the
@@ -280,6 +284,7 @@ impl Default for Settings {
             light: crate::map_render::DEFAULT_LIGHT,
             minecraft_jar: None,
             mod_jars: Vec::new(),
+            texture_pack: None,
             palettes: Vec::new(),
             accent: theme::DEFAULT_ACCENT,
             sounds: crate::sounds::SoundLevel::Essential,
@@ -792,6 +797,8 @@ pub struct MassifApp {
     /// a quiet note suggests.
     slow_frames: crate::graphics::SlowWatch,
     slow_note: Option<crate::graphics::Preset>,
+    /// What the texture pack chosen says of itself, read once for its path.
+    texture_pack_info: Option<(PathBuf, Option<massif_assets::PackInfo>)>,
     /// When the user last touched anything, and when the last frame began:
     /// an idle window draws at most `idle_fps` frames a second.
     last_input: f64,
@@ -997,6 +1004,7 @@ impl MassifApp {
             app.brushes = BrushLibrary::installed();
             app.brushes.load_in_background(&cc.egui_ctx);
         });
+        app.blocks.texture_pack = app.settings.texture_pack.clone();
         timed("the game's blocks, loading in the background", || app.blocks.load(&cc.egui_ctx, app.settings.minecraft_jar.clone(), app.settings.mod_jars.clone()));
         // What a run before left unsaved, offered first, once the folder
         // is read (on a thread of its own).
@@ -1488,6 +1496,7 @@ impl MassifApp {
             graphics_probe: None,
             slow_frames: Default::default(),
             slow_note: None,
+            texture_pack_info: None,
             last_input: 0.0,
             frame_began: None,
             paced: None,
@@ -2490,6 +2499,7 @@ impl MassifApp {
             if let Some(problem) = self.view3d.look_problem().filter(|_| g.textures) {
                 ui.add(egui::Label::new(RichText::new(problem).size(11.5).color(Palette::of(ui).weak)).wrap());
             }
+            self.texture_pack_row(ui);
             crate::widgets::row(ui, tr!("Map kept on the graphics card"), |ui| {
                 let pages = [64u32, 160, 400];
                 let labels = pages.map(|p| tr!("{size} MB", size = (p as u64 * crate::graphics::PAGE_BYTES / 1_000_000)));
@@ -2577,6 +2587,65 @@ impl MassifApp {
         }
         if g != before {
             self.use_graphics(g);
+        }
+    }
+
+    /// Settings ▸ Graphics ▸ Texture pack: the resource pack the blocks'
+    /// textures come from in the 3D views and the Render, its name and its
+    /// textures' size, another chosen or the game's own back.
+    fn texture_pack_row(&mut self, ui: &mut Ui) {
+        let pal = Palette::of(ui);
+        let path = self.settings.texture_pack.clone();
+        if self.texture_pack_info.as_ref().map(|(p, _)| p) != path.as_ref() {
+            self.texture_pack_info = path.clone().map(|p| (p.clone(), massif_assets::pack_info(&p)));
+        }
+        let info = self.texture_pack_info.as_ref().and_then(|(_, i)| i.clone());
+        let mut chosen: Option<Option<PathBuf>> = None;
+        crate::widgets::row(ui, tr!("Texture pack"), |ui| {
+            if path.is_some() && ui.button(tr!("Reset")).on_hover_text(tr!("The game's own textures")).clicked() {
+                chosen = Some(None);
+            }
+            if ui.button(tr!("Folder…")).on_hover_text(tr!("A resource pack left unzipped")).clicked()
+                && let Some(dir) = rfd::FileDialog::new().set_title(tr!("Choose a resource pack's folder")).pick_folder()
+            {
+                chosen = Some(Some(dir));
+            }
+            if ui.button(theme::with_icon(Icon::FolderOpen, tr!("Choose…"))).clicked()
+                && let Some(file) = rfd::FileDialog::new().set_title(tr!("Choose a resource pack")).add_filter(tr!("Resource packs"), &["zip"]).pick_file()
+            {
+                chosen = Some(Some(file));
+            }
+            let label = match (&path, &info) {
+                (None, _) => tr!("The game's, 16 × 16").to_owned(),
+                (Some(_), Some(i)) => tr!("{name}, {side} × {side}", name = i.name, side = i.side),
+                (Some(p), None) => tr!("{name}: no block textures", name = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()),
+            };
+            ui.add(egui::Label::new(RichText::new(label).color(if path.is_some() && info.is_none() { pal.danger } else { pal.text })).truncate());
+        });
+        let mut notes: Vec<String> = Vec::new();
+        if let Some(i) = info.as_ref().filter(|i| !i.description.is_empty()) {
+            notes.push(i.description.clone());
+        }
+        if path.is_some() {
+            if let Some((from, to)) = crate::textures::capped() {
+                notes.push(tr!("Its {from} × {from} textures take too much of the graphics card: the 3D views draw them at {to} × {to}.", from, to));
+            }
+            if info.as_ref().is_some_and(|i| i.side as usize > massif_render::materials::FINE) {
+                notes.push(tr!("The Render draws them at {side} × {side} at most.", side = massif_render::materials::FINE));
+            }
+        }
+        let any = !notes.is_empty();
+        for note in notes {
+            ui.add(egui::Label::new(RichText::new(note).size(11.5).color(pal.weak)).wrap());
+        }
+        if any {
+            ui.add_space(6.0);
+        }
+        if let Some(pack) = chosen {
+            self.settings.texture_pack = pack;
+            self.blocks.texture_pack = self.settings.texture_pack.clone();
+            let ctx = ui.ctx().clone();
+            self.blocks.load(&ctx, self.settings.minecraft_jar.clone(), self.settings.mod_jars.clone());
         }
     }
 

@@ -4381,5 +4381,17 @@
  "Custom villages are laid out in the Villages panel.": "Свои деревни размечаются на панели «Деревни».",
  "No village yet: start one below, then draw its steps on the map.": "Деревень пока нет: создайте одну ниже и нарисуйте её шаги на карте.",
  "Building": "Здание",
- "The game's structures, its villages among them, and your schematics: pick one and click on the map to place it. Right button: take it away. Custom villages are laid out in the Villages panel.": "Структуры игры, включая её деревни, и ваши схемы: выберите одну и щёлкните по карте, чтобы поставить. Правая кнопка — убрать. Свои деревни размечаются на панели «Деревни»."
+ "The game's structures, its villages among them, and your schematics: pick one and click on the map to place it. Right button: take it away. Custom villages are laid out in the Villages panel.": "Структуры игры, включая её деревни, и ваши схемы: выберите одну и щёлкните по карте, чтобы поставить. Правая кнопка — убрать. Свои деревни размечаются на панели «Деревни».",
+ "Texture pack": "Набор текстур",
+ "The game's own textures": "Собственные текстуры игры",
+ "Folder…": "Папка…",
+ "A resource pack left unzipped": "Распакованный набор ресурсов",
+ "Choose a resource pack's folder": "Выберите папку набора ресурсов",
+ "Choose a resource pack": "Выберите набор ресурсов",
+ "Resource packs": "Наборы ресурсов",
+ "The game's, 16 × 16": "Игровые, 16 × 16",
+ "{name}, {side} × {side}": "{name}, {side} × {side}",
+ "{name}: no block textures": "{name}: нет текстур блоков",
+ "Its {from} × {from} textures take too much of the graphics card: the 3D views draw them at {to} × {to}.": "Его текстуры {from} × {from} занимают слишком много памяти видеокарты: 3D-виды рисуют их в {to} × {to}.",
+ "The Render draws them at {side} × {side} at most.": "Рендер рисует их не больше {side} × {side}."
 }

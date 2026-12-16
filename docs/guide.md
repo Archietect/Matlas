@@ -2491,7 +2491,7 @@ of the ground; the water and the ice of Frost stay as they are.
 - The header picks the mode (**Terrain**, **Height**, **Slope**, **Biome**, **Relief**, **True Colour**), **Show water**, **X-ray** (the caves under the ground drawn through it, warm near the surface, cold deep down), **Objects** (the trees, bushes and rocks of the layers shown or hidden: shown by default in Terrain and True Colour, hidden in Height, Slope, Biome and Relief, each family of modes keeping its own choice) and **Density** (the land coloured by how many objects its layers will place, from few in blue to many in red), **Shaders** (the sun: the look of a Minecraft shader pack, with the sun's shadows cast by the hills and the trees, shade where blocks close in, warmer sunlight and the Render side's AgX colours; remembered from one session to the next), **Studio** (the aperture: a plain dark sky, without fog, haze, clouds or shaders, the land whole with its sides; remembered from one session to the next), and buttons to look at the middle of the map view or show the whole map. In Height, Slope and Biome the map's outer sides are drawn in a neutral grey rather than in each edge column's colour all the way down.
 
 Structures (village houses, roads and paths, schematics) show in the 3D views with the game's textures, in Terrain and in True Colour, block for block as the export lays them. Blocks that are not whole cubes keep their shapes: stairs by their facing, half and corner (a roof of stairs is a pitched roof, upside-down stairs make its eaves), slabs low, high or double, fences and fence gates, stone walls, glass panes and iron bars by what they join, doors and trapdoors open or shut, carpets, paths and farmland a sixteenth low, torches, lanterns, ladders, signs and flower pots. The plants of the covers (grass, tall grass, ferns, flowers, bushes, saplings, crops) stand on the ground as the game draws them: two crossed faces cut out of their textures, one block high or two, grass and ferns tinted by the biome. They are drawn within about 220 blocks of the eyes; further off, the ground under them takes a little of their colour.
-- In the **Terrain** look every block shows its texture from the game and from the mods and resource packs read in the Blocks panel. **Settings ▸ Graphics ▸ Game textures in the 3D views** turns it off.
+- In the **Terrain** look every block shows its texture from the game and from the mods and resource packs read in the Blocks panel. **Settings ▸ Graphics ▸ Game textures in the 3D views** turns it off, and **Settings ▸ Graphics ▸ Texture pack** draws them with a resource pack's textures (Faithful 64x, Conquest's…), in the Render too.
 - Large maps are drawn coarser far away and every block near the eyes; **Settings ▸ Graphics** sets how much the views load (see [Settings](#settings)).
 
 The **3D Sculpt** panel is a 3D view with the tools (below), and its **Player** mode walks the land as in the game. The **Diorama** shows the map from straight above as the game would. The **Render** side path-traces it.
@@ -4266,7 +4266,15 @@ their own:
   the player's view; off, a flat colour a block, as Low draws them; when no
   Minecraft is found, or the graphics card cannot draw them, the views draw
   the flat colours and a line under the switch says why, also written in
-  `startup.log`), and
+  `startup.log`), the **Texture pack** (a resource pack, a `.zip` with
+  **Choose…** or a folder with **Folder…**, whose block textures the 3D
+  views and the Render draw in place of the game's, at their size: 16, 32,
+  64 or 128 pixels a side; a texture the pack lacks keeps the game's, an
+  animated one its first frame; the row names the pack and its size, its
+  description under it, and **Reset** brings the game's own back; when its
+  textures would take more than 256 MB of the graphics card the 3D views
+  draw them at half their size, and the Render at 64 pixels at most, and a
+  line says so), and
   how much of the map the 3D view keeps on the graphics card (about 320 MB, 800 MB or
   2 GB): a larger map is drawn with a column every 2, 4 or 8 blocks, all of
   it, coarser — on a huge map with much water, far faster than every block.

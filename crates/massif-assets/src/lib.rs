@@ -2210,8 +2210,88 @@ pub fn flat_icon(cat: &Catalogue, block: &Block, size: usize) -> Vec<u8> {
     out
 }
 
+/// What a resource pack says of itself: its name (its file's or folder's),
+/// the description of its `pack.mcmeta`, and the side of its block
+/// textures (its stone's; 16 for the game's size).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackInfo {
+    pub name: String,
+    pub description: String,
+    pub side: u32,
+}
+
+/// The description of a `pack.mcmeta`: a string, or a text component (an
+/// object with `text`, or a list of them) written out.
+fn mcmeta_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Array(parts) => parts.iter().map(mcmeta_text).collect(),
+        Value::Object(o) => {
+            let own = o.get("text").or_else(|| o.get("translate")).and_then(Value::as_str).unwrap_or_default().to_owned();
+            own + &o.get("extra").map(mcmeta_text).unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
+
+/// A resource pack, a `.zip` or a folder, read for [`PackInfo`]: none when
+/// it has no block textures.
+pub fn pack_info(path: &Path) -> Option<PackInfo> {
+    let archive = if path.is_dir() { zip::Archive::folder(path, &["assets"]).ok()? } else { zip::Archive::open(path).ok()? };
+    // A folder's own `pack.mcmeta` is beside its `assets`.
+    let meta = if path.is_dir() { std::fs::read(path.join("pack.mcmeta")).ok() } else { archive.read("pack.mcmeta").and_then(Result::ok) };
+    let description = meta.and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| v.get("pack").and_then(|p| p.get("description")).map(mcmeta_text)).unwrap_or_default();
+    // Its formatting codes (`§a`) left out.
+    let mut plain = String::new();
+    let mut chars = description.chars();
+    while let Some(c) = chars.next() {
+        if c == '§' {
+            chars.next();
+        } else {
+            plain.push(c);
+        }
+    }
+    let prefix = "assets/minecraft/textures/block/";
+    if !archive.names().any(|n| n.starts_with(prefix) && n.ends_with(".png")) {
+        return None;
+    }
+    let side = ["stone", "dirt", "oak_planks", "cobblestone"]
+        .iter()
+        .find_map(|b| {
+            let bytes = archive.read(&format!("{prefix}{b}.png"))?.ok()?;
+            image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).ok().map(|i| i.width())
+        })
+        .unwrap_or(16);
+    let name = path.file_stem().or_else(|| path.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    Some(PackInfo { name, description: plain.trim().to_owned(), side })
+}
+
 #[cfg(test)]
 mod tests {
+    /// A pack's name, description (a text component, its codes left out)
+    /// and its textures' side, from a zip and from a folder.
+    #[test]
+    fn a_resource_pack_says_what_it_is() {
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(64, 64, image::Rgba([90, 90, 90, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let meta = br#"{"pack":{"pack_format":46,"description":[{"text":"\u00a7aSharp "},{"text":"textures"}]}}"#;
+        let dir = std::env::temp_dir().join(format!("massif-pack-info-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip = dir.join("Sharp 64x.zip");
+        std::fs::write(&zip, crate::zip::tests_support::tiny_zip(&[("pack.mcmeta", meta, true), ("assets/minecraft/textures/block/stone.png", &png, false)])).unwrap();
+        assert_eq!(super::pack_info(&zip), Some(super::PackInfo { name: "Sharp 64x".into(), description: "Sharp textures".into(), side: 64 }));
+        let folder = dir.join("Folder pack");
+        std::fs::create_dir_all(folder.join("assets/minecraft/textures/block")).unwrap();
+        std::fs::write(folder.join("pack.mcmeta"), br#"{"pack":{"pack_format":46,"description":"Plain"}}"#).unwrap();
+        std::fs::write(folder.join("assets/minecraft/textures/block/dirt.png"), &png).unwrap();
+        assert_eq!(super::pack_info(&folder).map(|p| (p.name, p.description, p.side)), Some(("Folder pack".into(), "Plain".into(), 64)));
+        // No block textures: not a texture pack.
+        let empty = dir.join("empty.zip");
+        std::fs::write(&empty, crate::zip::tests_support::tiny_zip(&[("pack.mcmeta", meta, true)])).unwrap();
+        assert_eq!(super::pack_info(&empty), None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// What makes ground: a whole opaque cube of stone, soil, wood or
     /// building, not glass, a lamp, a table, a door, a slab or a plant; the
     /// groups name the source then the category, the game's first.

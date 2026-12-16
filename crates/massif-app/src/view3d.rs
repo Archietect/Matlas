@@ -2383,7 +2383,7 @@ fn plant_fragment(in: VertexOut, d: f32) -> vec4<f32> {
     let uv = vec2<f32>(in.uv.x, fract(in.uv.y));
     var base = to_linear(in.color.rgb);
     if (layer != 0u) {
-        let tex = textureSampleLevel(atlas, atlas_s, uv, i32(layer), min(tex_lod(d, 1.0), 1.0));
+        let tex = textureSampleLevel(atlas, atlas_s, uv, i32(layer), min(tex_lod(d, 1.0), log2(f32(textureDimensions(atlas).x)) - 3.0));
         if (tex.a < 0.5) {
             discard;
         }
@@ -3954,26 +3954,27 @@ impl Renderer3d {
     /// levels of detail, and the materials' layers and colours (1,024 a
     /// row).
     fn make_atlas(device: &wgpu::Device, queue: &wgpu::Queue, atlas: &crate::textures::Atlas) -> MadeAtlas {
-        use crate::textures::{MIPS, SIDE, mip_chain};
+        use crate::textures::mip_chain;
+        let (side_px, mips) = (atlas.side, atlas.mips());
         // Two layers at least, for OpenGL (see `set_grid`).
         let layers = atlas.layers.len().max(2) as u32;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("massif 3d block textures"),
             size: wgpu::Extent3d {
-                width: SIDE as u32,
-                height: SIDE as u32,
+                width: side_px as u32,
+                height: side_px as u32,
                 depth_or_array_layers: layers,
             },
-            mip_level_count: MIPS,
+            mip_level_count: mips,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let chains: Vec<Vec<Vec<u8>>> = atlas.layers.iter().map(mip_chain).collect();
-        for mip in (0..MIPS).filter(|_| !chains.is_empty()) {
-            let side = (SIDE >> mip) as u32;
+        let chains: Vec<Vec<Vec<u8>>> = atlas.layers.iter().map(|l| mip_chain(l, side_px)).collect();
+        for mip in (0..mips).filter(|_| !chains.is_empty()) {
+            let side = (side_px >> mip) as u32;
             let bytes: Vec<u8> = chains.iter().flat_map(|c| c[mip as usize].iter().copied()).collect();
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
@@ -4068,7 +4069,7 @@ impl Renderer3d {
             ..Default::default()
         });
         // Each layer and its levels of detail (a third more), the tables.
-        let bytes = layers as u64 * (SIDE * SIDE * 4) as u64 * 4 / 3 + (w * h * 12) as u64;
+        let bytes = atlas.layer_bytes() + (w * h * 12) as u64;
         MadeAtlas {
             atlas: array,
             materials: materials.create_view(&wgpu::TextureViewDescriptor::default()),
@@ -7432,6 +7433,12 @@ impl View3d {
 
     /// Why the game's textures, on in Settings ▸ Graphics, are not drawn
     /// in the 3D views, if they are not: said under the setting.
+    /// Bytes of the graphics card's memory its game textures take.
+    #[cfg(test)]
+    pub fn look_bytes(&self) -> u64 {
+        self.renderer.as_ref().map_or(0, Renderer3d::look_bytes)
+    }
+
     pub fn look_problem(&self) -> Option<String> {
         if let Some(e) = self.renderer.as_ref().and_then(|r| r.looks_failed.as_ref()) {
             return Some(tr!("This graphics card could not draw the textures: the 3D views show each block in its colour. What it said is in startup.log ({e}).", e).to_owned());
@@ -9819,7 +9826,15 @@ mod perf {
         };
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
         let mut world = generate(&GenParams { tiles_x: 16, tiles_z: 16, landform: Landform::Hills, seed: 5, ..GenParams::default() });
-        let cat = massif_assets::load_newest().and_then(Result::ok).map(std::sync::Arc::new);
+        // MASSIF_TEXTURE_PACK: with a resource pack over the game's
+        // textures (`synthetic`: the game's at 64 × 64).
+        let pack = crate::textures::test_pack();
+        let cat = match &pack {
+            Some(p) => massif_assets::find_jars().into_iter().next().and_then(|j| massif_assets::load_with_mods(&j.path, &j.version, std::slice::from_ref(p)).ok()),
+            None => massif_assets::load_newest().and_then(Result::ok),
+        }
+        .map(std::sync::Arc::new);
+        let tag = if pack.is_some() { "-pack" } else { "" };
         if let Some(cat) = &cat {
             massif_assets::apply_colors(&mut world.registry, cat);
         }
@@ -9895,7 +9910,7 @@ mod perf {
         let atlas = cat.as_deref().map_or_else(crate::textures::Atlas::plain, |c| crate::textures::atlas(&world.registry, c, most));
         renderer.set_look(&atlas, &crate::textures::clouds(cat.as_deref()));
         let (materials, fluids) = renderer.look_info();
-        eprintln!("forest: {:.0} MB of terrain on the card", renderer.bytes() as f64 / 1048576.0);
+        eprintln!("forest: {:.0} MB of terrain on the card; textures {} × {} ({} layers), {:.1} MB on the card", renderer.bytes() as f64 / 1048576.0, atlas.side, atlas.side, atlas.layers.len(), renderer.look_bytes() as f64 / 1048576.0);
         let size = [1600u32, 1000];
         renderer.ensure_target(size);
         let (lo, hi) = dim.bounds().unwrap();
@@ -9928,7 +9943,7 @@ mod perf {
             {
                 let dir = dir.join("view3d-structures");
                 std::fs::create_dir_all(&dir).unwrap();
-                image::RgbaImage::from_raw(w, h, rgba).unwrap().save(dir.join(format!("forest-{}{}.png", if game { "game" } else { "views" }, if plants { "" } else { "-no-plants" }))).unwrap();
+                image::RgbaImage::from_raw(w, h, rgba).unwrap().save(dir.join(format!("forest-{}{}{tag}.png", if game { "game" } else { "views" }, if plants { "" } else { "-no-plants" }))).unwrap();
             }
         }
     }

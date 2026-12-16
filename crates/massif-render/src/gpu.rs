@@ -322,6 +322,9 @@ pub struct Renderer {
     /// Where the shaped blocks' faces start in the materials' buffer, in
     /// groups of four words.
     quad_base: u32,
+    /// Where the fine layer of each layer starts in the materials' buffer,
+    /// in groups of four words (0: none, the game's own textures).
+    fine_base: u32,
     sky: Sky,
     /// The clouds' noise texture and its repeating sampler.
     cloud_noise: (wgpu::TextureView, wgpu::Sampler),
@@ -514,6 +517,7 @@ impl Renderer {
             pbr_layers: 0,
             materials_revision: 0,
             quad_base: 0,
+            fine_base: 0,
             sky: Sky::new(device),
             cloud_noise: crate::cloud_noise::upload(device, queue),
             sea_level: 63.0,
@@ -688,6 +692,10 @@ impl Renderer {
         let mut words: Vec<u32> = bytemuck::cast_slice(&list).to_vec();
         self.quad_base = (words.len() / 4) as u32;
         words.extend_from_slice(bytemuck::cast_slice(&quads));
+        // Then the fine layer of each layer, for a pack's larger textures.
+        let fine_table = materials.fine_table();
+        self.fine_base = if fine_table.is_empty() { 0 } else { (words.len() / 4) as u32 };
+        words.extend_from_slice(bytemuck::cast_slice(&fine_table));
         let bytes: &[u8] = bytemuck::cast_slice(&words);
         if bytes.len() as u64 > self.materials_buf.size() {
             self.materials_buf = storage(&self.device, "massif render materials", (bytes.len() as u64 * 2).next_power_of_two());
@@ -1146,7 +1154,7 @@ impl Renderer {
             info: [self.stride(), self.pyramid.levels.len() as u32, light.bounces, coarse as u32],
             flags: [(self.denoising() || self.hold) as u32, light.grass_blades, light.grass_height.clamp(0.1, 1.0).to_bits(), light.view],
             tone: light.tone().params(),
-            history: [self.cap, 0, 0, 0],
+            history: [self.cap, self.fine_base, 0, 0],
             level_off,
             level_w,
         };
