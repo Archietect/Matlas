@@ -966,3 +966,67 @@ fn the_steps_of_a_layout_are_drawn_on_the_map() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A pack that asks for a rallying point alone: one click on the map lays
+/// the village out, as far round it as the pack says, and Build grows it
+/// round the square, its church and town hall on it, lanes winding out.
+/// Rendered on the map and in 3D with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn a_village_grows_round_the_rallying_point_placed() {
+    let dir = std::env::temp_dir().join(format!("massif-village-centre-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = massif_structures::village::testpack::write_centre_pack(&dir).unwrap();
+    let mut h = app(Tool::Structure);
+    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.run_steps(2);
+    h.state_mut().tools.village.packs = vec![root.clone()];
+    h.run_steps(3);
+    h.get_by_label_contains("Bourg (example)").click();
+    h.run_steps(3);
+    assert!(crate::settlements_ui::laying(&h.state().tools));
+    zoom(&mut h, 1.6, [230.0, 250.0]);
+    h.run_steps(3);
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, 230.0, 250.0);
+    h.run_steps(2);
+    let v = settlements(&h).villages[0].clone();
+    let b = massif_core::settlements::bounds(&v.outline).unwrap();
+    assert!(b.max[0] - b.min[0] >= 150, "the village reaches 80 blocks round its point: {b:?}");
+    h.get_by_label_contains("Build the village").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label_contains("Build the village").click();
+    h.run_steps(2);
+    settle_jobs(&mut h, 120);
+    let s = settlements(&h);
+    let houses: Vec<_> = s.buildings.iter().filter(|b| b.village == Some(v.id)).collect();
+    eprintln!("{} buildings round the rallying point: {:?}", houses.len(), houses.iter().map(|b| b.name.clone()).collect::<Vec<_>>());
+    assert!(houses.len() >= 15, "{} buildings", houses.len());
+    assert!(houses.iter().any(|b| b.name.to_lowercase().contains("church")) && houses.iter().any(|b| b.name.to_lowercase().contains("town")), "church and town hall");
+    if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_some() {
+        h.state_mut().tools.select(Tool::Selection);
+        h.state_mut().tools.settle.selected.clear();
+        h.run_steps(4);
+        save(&mut h, "village-centre-map");
+        {
+            let app = h.state_mut();
+            let id = *app.maps.keys().next().expect("a map area");
+            app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+        }
+        h.run_steps(5);
+        {
+            let app = h.state_mut();
+            let doc = &app.doc;
+            for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+                v.go_to(doc, 230.0, 250.0, false);
+                v.camera.distance = 190.0;
+                v.camera.pitch = 0.7;
+            }
+        }
+        for _ in 0..200 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        save(&mut h, "village-centre-3d");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

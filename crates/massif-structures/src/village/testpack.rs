@@ -326,6 +326,48 @@ pub fn write_example_pack(dir: &Path) -> std::io::Result<std::path::PathBuf> {
     Ok(root)
 }
 
+/// The layout of the rallying-point example: a square to place and a main
+/// road if one wants, the village grown round the square, its church
+/// facing it and its town hall beside the church.
+pub const CENTRE_LAYOUT: &str = r##"{
+  "version": 1,
+  "reach": 80,
+  "steps": [
+    { "id": "square", "kind": "point", "role": "square", "name": "Rallying point", "need": "required",
+      "help": "Where the market square stands: the village grows round it.", "color": "#e07b39", "ideal": { "count": [1, 1] } },
+    { "id": "main_road", "kind": "road", "role": "main", "name": "Main road", "need": "optional",
+      "help": "The road through, which the lanes join.", "color": "#c8a46e" }
+  ],
+  "centre": [
+    { "type": "church", "faces": "square" },
+    { "type": "town_hall", "beside": "church" }
+  ]
+}"##;
+
+/// Write the rallying-point example pack into `dir` (`dir/Bourg/…`): the
+/// test pack's boxes, a town hall, and the layout above. Its folder.
+pub fn write_centre_pack(dir: &Path) -> std::io::Result<std::path::PathBuf> {
+    let root = dir.join("Bourg");
+    std::fs::create_dir_all(&root)?;
+    write_boxes(&root)?;
+    // Placeholders at the brief's sizes until the community's builds: a
+    // church of 15 × 25 to 20 × 30, a town hall of 12 × 12 to 18 × 18.
+    for f in ["church/chapel.nbt", "church/church.nbt"] {
+        std::fs::remove_file(root.join(f))?;
+    }
+    let church = Look { wall: "minecraft:smooth_stone", roof: "minecraft:deepslate_tiles", trim: "minecraft:chiseled_stone_bricks" };
+    write(&root, "church/church_1.nbt", building(18, 26, 10, 3, &church))?;
+    let hall = Look { wall: "minecraft:stone_bricks", roof: "minecraft:deepslate_tiles", trim: "minecraft:polished_andesite" };
+    write(&root, "town_hall/town_hall_1.nbt", building(16, 14, 10, 3, &hall))?;
+    let mut m: serde_json::Value = serde_json::from_str(MANIFEST).map_err(std::io::Error::other)?;
+    m["name"] = "Bourg (example)".into();
+    m["description"] = "The example pack of a village grown round one rallying point: a church facing the square, a town hall beside it, winding lanes.".into();
+    m["layout"] = serde_json::from_str(CENTRE_LAYOUT).map_err(std::io::Error::other)?;
+    m["types"]["town_hall"] = serde_json::json!({ "max": 1 });
+    std::fs::write(root.join("village.json"), serde_json::to_string_pretty(&m).map_err(std::io::Error::other)?)?;
+    Ok(root)
+}
+
 /// The test pack's buildings, props and walls into `root`.
 fn write_boxes(root: &Path) -> std::io::Result<()> {
     let root = root.to_owned();

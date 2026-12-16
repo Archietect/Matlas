@@ -788,3 +788,47 @@ fn a_village_is_built_from_the_roads_and_zones_drawn_for_its_layout() {
     assert!(rich_all >= 8 && in_rich.len() * 2 >= rich_all, "{} of {rich_all}", in_rich.len());
     eprintln!("{} buildings: {on_lane} on the lane, {} rich of {rich_all} in the district, {} in the harbour", placed.len(), in_rich.len(), in_harbour.len());
 }
+
+#[test]
+fn a_village_grows_round_a_rallying_point_alone() {
+    use super::plan::Plan;
+    let t = Temp::new("centre");
+    let root = super::testpack::write_centre_pack(&t.0).unwrap();
+    let themes = read_pack(&root).unwrap();
+    let th = &themes[0];
+    let layout = th.layout.clone().unwrap();
+    assert_eq!((layout.reach, layout.centre.len()), (80, 2));
+    let ground = flat();
+    let rect = BlockRect::new(0, 0, 240, 240);
+    let inside = |x: i32, z: i32| rect.contains(x, z);
+    let centre = [120, 120];
+    let mark = massif_core::settlements::Mark { step: "square".into(), shape: massif_core::settlements::Shape::Point(centre) };
+    let plan: Plan = super::layout::plan(&layout, &[mark]);
+    assert!(plan.usable());
+    let req = request(th, rect, &inside, Params { density: 0.7, plan: Some(Box::new(plan)), ..Params::default() });
+    let (st, _) = stages(None, &ground, &req).unwrap();
+    let placed = &st.buildings.placed;
+    let near = |b: &super::buildings::Placement| {
+        let (dx, dz) = (b.door[0] - centre[0], b.door[2] - centre[1]);
+        dx.abs().max(dz.abs())
+    };
+    // The church and the town hall on the square, their doors to it, on
+    // two sides next to each other.
+    let church = placed.iter().find(|b| b.kind == "church").expect("a church");
+    let hall = placed.iter().find(|b| b.kind == "town_hall").expect("a town hall");
+    assert!(near(church) <= 18 && near(hall) <= 18, "church {:?} hall {:?}", church.door, hall.door);
+    assert_ne!(church.facing, hall.facing);
+    assert_ne!(church.facing, hall.facing.opposite(), "side by side, not across");
+    // Lanes wind out of it: five or more, none straight.
+    let lanes: Vec<_> = st.roads.lines.iter().filter(|r| r.kind != super::roads::RoadKind::Square).collect();
+    assert!(lanes.len() >= 4, "{} lanes", lanes.len());
+    let straight = |pts: &[[i32; 2]]| {
+        let (a, b) = (pts[0], pts[pts.len() - 1]);
+        let len = (dist2(a, b) as f32).sqrt().max(1.0);
+        pts.iter().all(|p| (((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) as f32).abs() / len < 3.0)
+    };
+    assert!(lanes.iter().filter(|r| r.points.len() > 40).all(|r| !straight(&r.points)), "winding lanes");
+    let houses = placed.iter().filter(|b| !b.kind.starts_with("prop:")).count();
+    assert!(houses >= 25, "{houses} buildings");
+    eprintln!("{houses} buildings round the square, {} lanes; church faces {:?}, town hall {:?}", lanes.len(), church.facing, hall.facing);
+}

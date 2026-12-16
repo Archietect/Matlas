@@ -253,6 +253,13 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
             if !t.variants.iter().any(suits) {
                 continue;
             }
+            // A plot kept for one of the centre's buildings takes it alone.
+            if let Some(k) = &plot.kind {
+                if &t.name == k {
+                    weights.push((i, 1.0));
+                }
+                continue;
+            }
             let zone_weight = zone.filter(|z| !z.types.is_empty()).map(|z| z.types.iter().find(|(n, _)| *n == t.name).map_or(0.0, |w| w.1));
             if zone_weight == Some(0.0) {
                 continue;
@@ -363,7 +370,7 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
         };
         // Along a road drawn by hand, which runs at any angle, a building
         // may stand back from it a few blocks rather than across its edge.
-        let back = if zoned { 4 } else { 0 };
+        let back = if plot.kind.is_some() { 10 } else if zoned { 4 } else { 0 };
         let step = plot.side.step();
         let Some((v, (origin, turn, b))) = tries.iter().flat_map(|v| (0..=back).map(move |k| (*v, [plot.door[0] + step[0] * k, plot.door[1] + step[1] * k]))).map(|(v, door)| (v, fit(v, door, floor, facing))).find(|(_, f)| free(&f.2)) else { continue };
         for z in b.min[2] - margin..=b.max[2] + margin {

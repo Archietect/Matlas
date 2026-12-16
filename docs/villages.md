@@ -57,7 +57,10 @@ Settings shows the settings of the tool in hand, or of what is selected.
   painted zone builds what its step says: the pack's buildings for that
   zone (a rich district's manors and cathedral, a harbour's houses) only
   there, as tight or airy as it asks, and lanes into the parts of it no
-  road comes near. Buildings face the roads on levelled ground, standing
+  road comes near. A pack that asks only for a rallying point grows the
+  village round it, as far as the pack says: its centre first (a church
+  facing the square, a town hall beside it), then lanes winding out of
+  the square between them. Buildings face the roads on levelled ground, standing
   back a few blocks where a road runs at an angle; props line the roads.
   Buildings outside the walls stay, as a town's suburbs. What it
   lays is the village's own: built again, it replaces it (but for the

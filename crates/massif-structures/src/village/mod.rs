@@ -339,7 +339,24 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
                 let side_w = theme.side.width.min(main_w);
                 let (mut r, n) = plan::roads(ground, &area, &blocked, pl, &site.centres, main_w, side_w);
                 drawn = n;
-                if pl.side.iter().all(|l| l.len() < 2) {
+                if !pl.squares.is_empty() && pl.side.iter().all(|l| l.len() < 2) {
+                    // Grown round its square: winding lanes out of it,
+                    // between the buildings of the centre, and one to the
+                    // main road if it does not pass by.
+                    let taken: Vec<Side> = plan::centre_sides(&pl.centre, req.seed).into_iter().map(|c| c.1).collect();
+                    let c = site.centres[0];
+                    let mains: Vec<[i32; 2]> = r.lines.iter().filter(|l| l.kind == roads::RoadKind::Main).flat_map(|l| l.points.iter().copied()).collect();
+                    if let Some(m) = mains.iter().copied().min_by_key(|m| dist2(*m, c))
+                        && dist2(m, c) > 12 * 12
+                    {
+                        let link = roads::route(ground, &area, &blocked, c, m, 2);
+                        if link.len() >= 2 {
+                            r.lines.push(roads::Road { points: link, kind: roads::RoadKind::Main, width: side_w });
+                        }
+                    }
+                    let lanes = plan::organic(ground, &area, &blocked, c, pl.reach.max(40), &taken, side_w, req.seed);
+                    r.lines.extend(lanes);
+                } else if pl.side.iter().all(|l| l.len() < 2) {
                     let lanes = roads::side_roads(ground, &area, &blocked, &r.lines, p.spread.clamp(0.0, 1.0), side_w, req.seed);
                     r.lines.extend(lanes);
                 }
@@ -357,7 +374,21 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
         if let Some(w) = &walls {
             walls::trim(&mut roads, w);
         }
-        let plots = if theme.vanilla.is_some() { Vec::new() } else { plots::plots(&roads, &site, p, req.seed) };
+        let mut plots = if theme.vanilla.is_some() { Vec::new() } else { plots::plots(&roads, &site, p, req.seed) };
+        // The buildings of the centre first, each on its side of the
+        // first square, its door to it.
+        if let Some(pl) = plan.filter(|pl| !pl.squares.is_empty()) {
+            let c = site.centres[0];
+            let centre: Vec<plots::Plot> = plan::centre_sides(&pl.centre, req.seed)
+                .into_iter()
+                .filter(|(kind, _)| theme.kind(kind).is_some())
+                .map(|(kind, side)| {
+                    let s = side.step();
+                    plots::Plot { door: [c[0] + s[0] * 6, c[1] + s[1] * 6], side, size: pack::SizeClass::Large, district: 0, from_centre: 0.0, main: true, kind: Some(kind) }
+                })
+                .collect();
+            plots.splice(0..0, centre);
+        }
         let reserved = walls.as_ref().map(|w| w.reserved()).unwrap_or_default();
         // Drawn walls keep what is built outside them: the town's suburbs.
         let within = match (&walls, plan) {

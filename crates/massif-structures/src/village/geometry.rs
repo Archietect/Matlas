@@ -135,7 +135,7 @@ pub fn plots_from(f: &Footprints) -> Vec<Plot> {
         .iter()
         .filter_map(|p| {
             let a = |k: &str| p.attrs.get(k).copied().unwrap_or(0.0);
-            Some(Plot { door: p.door?, side: side_of(p.facing?).opposite(), size: class_of(&p.kind), district: a("district") as u16, from_centre: a("from_centre") as f32, main: a("main") > 0.5 })
+            Some(Plot { door: p.door?, side: side_of(p.facing?).opposite(), size: class_of(&p.kind), district: a("district") as u16, from_centre: a("from_centre") as f32, main: a("main") > 0.5, kind: None })
         })
         .collect()
 }

@@ -130,11 +130,41 @@ pub struct Step {
     pub zone: Option<ZoneEffect>,
 }
 
+/// Where a building of the centre stands.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Place {
+    /// Its door facing the square, across it from the others.
+    Faces,
+    /// Beside the building of this type already placed round the square,
+    /// its door to the square too ("square": anywhere round it).
+    Beside(String),
+}
+
+/// A rule of the village's centre: a building of `kind` placed round
+/// the first square before the houses.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CentreRule {
+    pub kind: String,
+    pub place: Place,
+}
+
 /// The layout a pack declares.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Layout {
     pub version: u32,
     pub steps: Vec<Step>,
+    /// How far in blocks the village spreads round what is drawn: 16 for
+    /// a village of roads; more for one that grows round a square alone.
+    pub reach: i32,
+    /// The buildings of the centre, in order.
+    pub centre: Vec<CentreRule>,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Layout { version: VERSION, steps: Vec::new(), reach: 16, centre: Vec::new() }
+    }
 }
 
 impl Layout {
@@ -265,7 +295,24 @@ pub fn read(layout: &serde_json::Value, file: &str, problems: &mut Vec<Problem>)
         warn("its layout has no step Massif can use: it is left out".into(), true);
         return None;
     }
-    Some(Layout { version, steps })
+    let reach = layout.get("reach").and_then(|r| r.as_i64()).map_or(16, |r| r.clamp(8, 512) as i32);
+    let mut centre: Vec<CentreRule> = Vec::new();
+    for (i, c) in layout.get("centre").and_then(|c| c.as_array()).into_iter().flatten().enumerate() {
+        let Some(kind) = c.get("type").and_then(|t| t.as_str()) else {
+            warn(format!("rule {} of its layout's centre names no \"type\": it is left out", i + 1), true);
+            continue;
+        };
+        let place = match (c.get("faces").and_then(|f| f.as_str()), c.get("beside").and_then(|b| b.as_str())) {
+            (Some("square"), _) => Place::Faces,
+            (_, Some(b)) => Place::Beside(b.to_owned()),
+            _ => {
+                warn(format!("the centre's \"{kind}\" neither faces the square nor stands beside something: it faces the square"), false);
+                Place::Faces
+            }
+        };
+        centre.push(CentreRule { kind: kind.to_owned(), place });
+    }
+    Some(Layout { version, steps, reach, centre })
 }
 
 /// Where a step stands, as the Village tool's checklist shows it.
@@ -533,7 +580,7 @@ pub fn buildable(checks: &[Check]) -> bool {
 /// with what its step makes of it. Marks of steps the layout does not have
 /// count for nothing.
 pub fn plan(layout: &Layout, marks: &[Mark]) -> super::plan::Plan {
-    let mut out = super::plan::Plan::default();
+    let mut out = super::plan::Plan { centre: layout.centre.clone(), reach: layout.reach, ..super::plan::Plan::default() };
     for m in marks {
         let Some(step) = layout.step(&m.step) else { continue };
         match (&m.shape, step.kind) {

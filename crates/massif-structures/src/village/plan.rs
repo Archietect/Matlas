@@ -54,12 +54,18 @@ pub struct Plan {
     /// The walls, the points clicked round (closed).
     pub walls: Vec<[i32; 2]>,
     pub zones: Vec<Zone>,
+    /// The buildings composed round the first square, in order.
+    pub centre: Vec<super::layout::CentreRule>,
+    /// How far in blocks the village grows round its square when no road
+    /// is drawn for it to follow.
+    pub reach: i32,
 }
 
 impl Plan {
-    /// Whether there is enough to build from: a main road.
+    /// Whether there is enough to build from: a main road, or a square
+    /// for the village to grow round.
     pub fn usable(&self) -> bool {
-        self.main.iter().any(|l| l.len() >= 2)
+        self.main.iter().any(|l| l.len() >= 2) || !self.squares.is_empty()
     }
 
     /// The zone column (x, z) is in, the last painted first.
@@ -136,6 +142,116 @@ pub fn roads(ground: &dyn Ground, area: &Area, blocked: &Cells, plan: &Plan, cen
         }
     }
     (Roads { lines, extra: Vec::new() }, drawn)
+}
+
+/// The sides of the first square the buildings of the centre take, by
+/// `rules` in turn: the first that faces the square on a side of its own
+/// (drawn from `seed`), one beside another on the next side round, one
+/// beside the square on the next free one. With the building type each
+/// side holds.
+pub fn centre_sides(rules: &[super::layout::CentreRule], seed: u64) -> Vec<(String, super::Side)> {
+    use super::Side;
+    let mut rng = crate::rng::Rng::new(seed ^ 0x6365_6e74);
+    let first = Side::ALL[rng.between(0, 3) as usize];
+    let mut out: Vec<(String, Side)> = Vec::new();
+    let next = |s: Side| match s {
+        Side::North => Side::East,
+        Side::East => Side::South,
+        Side::South => Side::West,
+        Side::West => Side::North,
+    };
+    for r in rules {
+        let free = |s: Side, out: &[(String, Side)]| !out.iter().any(|o| o.1 == s);
+        let side = match &r.place {
+            super::layout::Place::Faces => {
+                let want = if out.is_empty() { first } else { out[0].1.opposite() };
+                (0..4).scan(want, |s, _| { let c = *s; *s = next(c); Some(c) }).find(|s| free(*s, &out))
+            }
+            super::layout::Place::Beside(of) => {
+                let from = out.iter().find(|o| &o.0 == of).map_or(first, |o| next(o.1));
+                (0..4).scan(from, |s, _| { let c = *s; *s = next(c); Some(c) }).find(|s| free(*s, &out))
+            }
+        };
+        if let Some(side) = side {
+            out.push((r.kind.clone(), side));
+        }
+    }
+    out
+}
+
+/// Lanes that wind out of the square at `centre` to `reach` blocks: five
+/// to seven, leaving it between the sides `taken` by the buildings of the
+/// centre, each bent through a point off its straight line and routed
+/// along the land, with a branch off most. Width `width`.
+#[allow(clippy::too_many_arguments)]
+pub fn organic(ground: &dyn Ground, area: &Area, blocked: &Cells, centre: [i32; 2], reach: i32, taken: &[super::Side], width: i32, seed: u64) -> Vec<Road> {
+    use std::f32::consts::{PI, TAU};
+    let mut rng = crate::rng::Rng::new(seed ^ 0x6c61_6e65);
+    let mut out: Vec<Road> = Vec::new();
+    let n = rng.between(6, 8);
+    let base = rng.float() * TAU;
+    let angle_of = |s: super::Side| {
+        let d = s.step();
+        (d[1] as f32).atan2(d[0] as f32)
+    };
+    let along = |from: [i32; 2], a: f32, d: f32| [from[0] + (a.cos() * d).round() as i32, from[1] + (a.sin() * d).round() as i32];
+    let bent = |out: &mut Vec<[i32; 2]>, rng: &mut crate::rng::Rng, from: [i32; 2], to: [i32; 2]| {
+        let (dx, dz) = ((to[0] - from[0]) as f32, (to[1] - from[1]) as f32);
+        let len = (dx * dx + dz * dz).sqrt().max(1.0);
+        let off = len * (0.18 + rng.float() * 0.12) * if rng.chance(0.5) { 1.0 } else { -1.0 };
+        let mid = [from[0] + (dx * 0.5 - dz / len * off).round() as i32, from[1] + (dz * 0.5 + dx / len * off).round() as i32];
+        let a = route(ground, area, blocked, from, mid, 2);
+        let b = route(ground, area, blocked, mid, to, 2);
+        if a.len() >= 2 && b.len() >= 2 {
+            out.extend(a);
+            out.extend(b.into_iter().skip(1));
+        }
+    };
+    for k in 0..n {
+        let mut a = base + k as f32 * TAU / n as f32 + (rng.float() - 0.5) * 0.5;
+        // Between the buildings of the centre: turned out past their
+        // corners rather than through them.
+        for s in taken {
+            let d = (a - angle_of(*s) + PI).rem_euclid(TAU) - PI;
+            if d.abs() < PI / 4.0 {
+                a = angle_of(*s) + d.signum() * PI / 4.0;
+            }
+        }
+        let start = along(centre, a, 6.0);
+        let mut d = reach as f32 * (0.7 + rng.float() * 0.3);
+        let mut end = along(centre, a, d);
+        while d > 20.0 && (!area.contains(end[0], end[1]) || super::height(ground, end[0], end[1]).1) {
+            d -= 6.0;
+            end = along(centre, a, d);
+        }
+        if d <= 20.0 {
+            continue;
+        }
+        let mut line = Vec::new();
+        bent(&mut line, &mut rng, start, end);
+        if line.len() < 10 {
+            continue;
+        }
+        // Branches off it, to either side.
+        for at in [0.4, 0.7] {
+            if line.len() <= 30 || !rng.chance(0.75) {
+                continue;
+            }
+            let k = (line.len() as f32 * at) as usize;
+            let (p, q) = (line[k], line[(k + 3).min(line.len() - 1)]);
+            let dir = ((q[1] - p[1]) as f32).atan2((q[0] - p[0]) as f32) + if rng.chance(0.5) { 1.0 } else { -1.0 } * (0.9 + rng.float() * 0.5);
+            let to = along(p, dir, d * (0.35 + rng.float() * 0.2));
+            if area.contains(to[0], to[1]) && !super::height(ground, to[0], to[1]).1 {
+                let mut branch = Vec::new();
+                bent(&mut branch, &mut rng, p, to);
+                if branch.len() >= 10 {
+                    out.push(Road { points: branch, kind: RoadKind::Side, width });
+                }
+            }
+        }
+        out.push(Road { points: line, kind: RoadKind::Main, width });
+    }
+    out
 }
 
 /// The walls drawn: the line through the points clicked round, closed, a

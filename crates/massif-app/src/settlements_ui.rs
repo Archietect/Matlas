@@ -208,7 +208,7 @@ fn laid_village(doc: &Document, tools: &mut ToolState, s: &mut Settlements) -> I
 
 /// A village's outline fitted round what is drawn for its steps, 16
 /// blocks out: a village spreads over its roads and zones.
-fn fit_outline(v: &mut Village) {
+fn fit_outline(v: &mut Village, reach: i32) {
     let mut lo = [i32::MAX; 2];
     let mut hi = [i32::MIN; 2];
     for (a, b) in v.marks.iter().filter_map(|m| m.shape.bounds()) {
@@ -218,7 +218,7 @@ fn fit_outline(v: &mut Village) {
     if lo[0] > hi[0] {
         return;
     }
-    let (x0, z0, x1, z1) = (lo[0] - 16, lo[1] - 16, hi[0] + 17, hi[1] + 17);
+    let (x0, z0, x1, z1) = (lo[0] - reach, lo[1] - reach, hi[0] + reach + 1, hi[1] + reach + 1);
     v.outline = vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 }
 
@@ -604,7 +604,7 @@ fn layout_press(doc: &mut Document, tools: &mut ToolState, mut s: Settlements, v
         let k = crate::layout_ui::nearest(&v, &step.id, p, 6.0)?;
         let v = s.village_mut(vid?)?;
         v.marks.remove(k);
-        fit_outline(v);
+        fit_outline(v, layout.reach);
         commit(doc, &tr!("Delete {step}", step = step.name.clone()), s);
         Some(tr!("{step}: one deleted", step = step.name.clone()))
     };
@@ -630,7 +630,7 @@ fn layout_press(doc: &mut Document, tools: &mut ToolState, mut s: Settlements, v
             let vid = laid_village(doc, tools, &mut s);
             let v = s.village_mut(vid)?;
             v.marks.push(massif_core::settlements::Mark { step: step.id.clone(), shape: massif_core::settlements::Shape::Point(q) });
-            fit_outline(v);
+            fit_outline(v, layout.reach);
             commit(doc, &tr!("Place {step}", step = step.name.clone()), s);
             Some(tr!("{step} placed", step = step.name.clone()))
         }
@@ -646,7 +646,7 @@ fn layout_press(doc: &mut Document, tools: &mut ToolState, mut s: Settlements, v
 /// one of the village's marks if it is long enough.
 fn end_layout_line(doc: &mut Document, tools: &mut ToolState) -> Feedback {
     let points = std::mem::take(&mut tools.settle.line);
-    let (_, step, _) = step_in_hand(doc, tools)?;
+    let (_, step, layout) = step_in_hand(doc, tools)?;
     let mut s = current(doc);
     let mut probe = blank_village(tools);
     if !crate::layout_ui::end_line(&mut probe, &step, &points) {
@@ -655,7 +655,7 @@ fn end_layout_line(doc: &mut Document, tools: &mut ToolState) -> Feedback {
     let vid = laid_village(doc, tools, &mut s);
     let v = s.village_mut(vid)?;
     v.marks.extend(probe.marks);
-    fit_outline(v);
+    fit_outline(v, layout.reach);
     commit(doc, &tr!("Draw {step}", step = step.name.clone()), s);
     Some(tr!("{step} drawn", step = step.name))
 }
@@ -722,7 +722,7 @@ pub fn release(doc: &mut Document, tools: &mut ToolState) -> Feedback {
         let vid = laid_village(doc, tools, &mut s);
         let v = s.village_mut(vid)?;
         crate::layout_ui::paint(v, &layout, &step.id, cells, *erase);
-        fit_outline(v);
+        fit_outline(v, layout.reach);
         commit(doc, &if *erase { tr!("Rub out {step}", step = step.name.clone()) } else { tr!("Paint {step}", step = step.name.clone()) }, s);
         return None;
     }
@@ -1157,10 +1157,11 @@ pub fn keys(ctx: &egui::Context, doc: &mut Document, tools: &mut ToolState, hove
                 return None;
             }
             let mut s = current(doc);
+            let reach = s.village(vid).and_then(|v| v.pack.clone()).and_then(|p| layout_in(tools, &p)).map_or(16, |l| l.reach);
             let v = s.village_mut(vid)?;
             let step = v.marks.get(k)?.step.clone();
             v.marks.remove(k);
-            fit_outline(v);
+            fit_outline(v, reach);
             commit(doc, &tr!("Delete {step}", step = step.clone()), s);
             Some(tr!("{step}: one deleted", step))
         }

@@ -25,6 +25,9 @@ pub struct Plot {
     pub from_centre: f32,
     /// By a main road.
     pub main: bool,
+    /// The building type it is kept for (one of the centre's), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 /// The weight of each size class at `bias` (−1 small … +1 large): what
@@ -74,7 +77,7 @@ pub fn plots(roads: &Roads, site: &Site, params: &Params, seed: u64) -> Vec<Plot
                             false
                         }
                     }).unwrap_or(&SizeClass::Small);
-                    out.push(Plot { door, side, size, district: district as u16, from_centre, main: r.kind == RoadKind::Main });
+                    out.push(Plot { door, side, size, district: district as u16, from_centre, main: r.kind == RoadKind::Main, kind: None });
                 }
             }
             // Tighter or airier in a zone painted so.

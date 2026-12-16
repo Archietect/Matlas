@@ -295,6 +295,41 @@ The example pack, **Hautbourg**, declares every kind of step: main and
 secondary roads, walls and inner walls, a rich district, a poor one, a
 harbour, farmland, a square and gates.
 
+### A village round a rallying point
+
+A layout may ask for no more than a square, a step of kind `point` and
+role `square`, and let Massif grow the rest round it:
+
+```json
+"layout": {
+  "version": 1,
+  "reach": 80,
+  "steps": [
+    { "id": "square", "kind": "point", "role": "square", "name": "Rallying point", "need": "required" },
+    { "id": "main_road", "kind": "road", "role": "main", "name": "Main road", "need": "optional" }
+  ],
+  "centre": [
+    { "type": "church", "faces": "square" },
+    { "type": "town_hall", "beside": "church" }
+  ]
+}
+```
+
+- `"reach"`: how far in blocks the village spreads round what is drawn,
+  8 to 512 (16 when not given, for villages of roads).
+- `"centre"`: the buildings set round the first square before any house,
+  in order, each of a type of the manifest, its door to the square.
+  `"faces": "square"` takes a side of the square of its own (the second
+  such building takes the side across); `"beside": "<type>"` the next side
+  round from that building's; `"beside": "square"` the next free side.
+- With a square and no secondary road drawn, lanes wind out of the square
+  to `reach`, six to eight, between the buildings of the centre, each bent
+  and following the land, most with a branch or two; a main road drawn is
+  joined to the square by a lane if it does not pass by.
+
+The example **Bourg** asks for a rallying point and, if one wants, a main
+road: its church faces the square and its town hall stands beside it.
+
 ## Checking a pack
 
 When a pack is added to the brush, Massif reads it and lists what is wrong
