@@ -2958,7 +2958,12 @@ pub fn pattern_presets(ui: &mut Ui, ps: &mut crate::tools::PatternSettings) {
     let (mut load, mut forget) = (None, None);
     ui.horizontal(|ui| {
         crate::widgets::name_label(ui, tr!("Preset"), vec2(72.0, 18.0));
-        let width = (ui.available_width() - 40.0).clamp(90.0, 190.0);
+        // The select takes what the Save button leaves, measured on the
+        // frame before: a guess too small pushed the panel out a little
+        // more on every frame.
+        let reserve_id = egui::Id::new("noise preset save width");
+        let reserve = ui.data(|d| d.get_temp::<f32>(reserve_id)).unwrap_or(48.0);
+        let width = (ui.available_width() - reserve).floor().clamp(60.0, 190.0);
         crate::widgets::combo("noise preset").selected_text(current.clone().unwrap_or_else(|| tr!("Custom").to_owned())).width(width).show_ui(ui, |ui| {
             for p in PatternPreset::built_in() {
                 if ui.selectable_label(current.as_deref() == Some(p.name.as_str()), &p.name).clicked() {
@@ -2995,6 +3000,8 @@ pub fn pattern_presets(ui: &mut Ui, ps: &mut crate::tools::PatternSettings) {
         if let Some(name) = save.inner.flatten() {
             ps.save(&name);
         }
+        let reserve = save.response.rect.width() + ui.spacing().item_spacing.x;
+        ui.data_mut(|d| d.insert_temp(reserve_id, reserve.ceil()));
         save.response.on_hover_text(tr!("Save this pattern, to paint with it again"));
     });
     if let Some(p) = load {
@@ -3029,7 +3036,6 @@ fn pattern_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
         let bin = ui.spacing().interact_size.y.clamp(22.0, 26.0);
         let row_w = ui.available_width();
         let name_w = (row_w * 0.36).clamp(48.0, 120.0);
-        let share_w = (row_w - 22.0 - name_w - bin - 3.0 * gap - 1.0).max(44.0);
         for k in 0..ps.terrains.len() {
             let name = ps.terrains[k].0.clone();
             let terrain = reg.terrain_by_name(&name);
@@ -3063,6 +3069,10 @@ fn pattern_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, bloc
                             replace = Some((k, pick));
                         }
                     });
+                    // The share takes what the row has left once the bin is
+                    // kept, never more: a share wider than that pushed the
+                    // panel out a little more on every frame.
+                    let share_w = (ui.available_width() - bin - gap).floor().max(0.0);
                     let mut share = ps.share(k);
                     let field = ui.add(
                         crate::widgets::Field::new(&mut share, 0.0..=1.0)
@@ -3275,7 +3285,9 @@ fn pattern_pictures(ui: &mut Ui, tools: &ToolState, doc: &Document) {
     };
     let (_, ground, noise, spread, colours) = sampler;
     ui.add_space(6.0);
-    let side = ((ui.available_width() - 8.0) / 2.0).clamp(60.0, 150.0);
+    // Two pictures and the gap between them, never wider than the panel:
+    // wider, they pushed it out a little more on every frame.
+    let side = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor().clamp(40.0, 150.0);
     ui.horizontal(|ui| {
         for (texture, caption, tip) in [(&ground, tr!("Ground"), tr!("What it paints")), (&noise, tr!("Noise"), tr!("Its noise, dark to light: the blocks follow it in the order of the list"))] {
             ui.vertical(|ui| {
@@ -6006,6 +6018,47 @@ mod tests {
         for b in &bins {
             assert!(b.right() <= 231.5, "a bin out of the window: {b:?}");
             assert!((b.left() - bins[0].left()).abs() < 0.5, "bins not in one column: {bins:?}");
+        }
+    }
+
+    /// Many Noise blocks in a narrow side panel, drawn for many frames: the
+    /// shares never grow from one frame to the next, so the panel keeps its
+    /// width and every bin stays inside it. Rendered with MASSIF_SNAPSHOT_DIR.
+    #[test]
+    fn noise_block_rows_never_grow() {
+        use egui_kittest::kittest::Queryable;
+        struct S {
+            tools: ToolState,
+            doc: Document,
+            blocks: BlockLibrary,
+        }
+        let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 1, tiles_z: 1, ..Default::default() });
+        let mut tools = ToolState::default();
+        let names = ["Grass", "Sand", "Gravel", "Stone", "Mossy cobblestone", "Dirt", "Coarse dirt", "Podzol", "Andesite", "Diorite", "Granite", "Tuff"];
+        tools.pattern.terrains = names.iter().enumerate().map(|(k, n)| (n.to_string(), 1.0 + k as f32 * 3.0)).collect();
+        let state = S { tools, doc: Document::new(world, None, 1), blocks: BlockLibrary::default() };
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(600.0, 900.0)).with_accessibility_check(false).wgpu().build_ui_state(
+            |ui, s: &mut S| {
+                crate::theme::install(ui.ctx());
+                egui::Panel::right("noise panel").resizable(true).default_size(220.0).show_inside(ui, |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| pattern_settings(ui, &mut s.tools, &mut s.doc, &mut s.blocks));
+                });
+            },
+            state,
+        );
+        h.run_steps(3);
+        let first: Vec<egui::Rect> = h.query_all_by_label("Take it out").map(|n| n.rect()).collect();
+        h.run_steps(40);
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from) {
+            h.render().unwrap().save(dir.join("noise-blocks-many.png")).unwrap();
+        }
+        let bins: Vec<egui::Rect> = h.query_all_by_label("Take it out").map(|n| n.rect()).collect();
+        assert_eq!(bins.len(), names.len());
+        for (a, b) in first.iter().zip(&bins) {
+            assert!((a.left() - b.left()).abs() < 0.5, "a bin moved from one frame to the next: {a:?} then {b:?}");
+        }
+        for b in &bins {
+            assert!(b.right() <= 600.5, "a bin out of the window: {b:?}");
         }
     }
 
