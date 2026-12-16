@@ -2961,7 +2961,7 @@ pub fn pattern_presets(ui: &mut Ui, ps: &mut crate::tools::PatternSettings) {
         // The select takes what the Save button leaves, measured on the
         // frame before: a guess too small pushed the panel out a little
         // more on every frame.
-        let reserve_id = egui::Id::new("noise preset save width");
+        let reserve_id = egui::Id::unique("noise preset save width");
         let reserve = ui.data(|d| d.get_temp::<f32>(reserve_id)).unwrap_or(48.0);
         let width = (ui.available_width() - reserve).floor().clamp(60.0, 190.0);
         crate::widgets::combo("noise preset").selected_text(current.clone().unwrap_or_else(|| tr!("Custom").to_owned())).width(width).show_ui(ui, |ui| {
@@ -6040,7 +6040,7 @@ mod tests {
         let mut h = egui_kittest::Harness::builder().with_size(vec2(600.0, 900.0)).with_accessibility_check(false).wgpu().build_ui_state(
             |ui, s: &mut S| {
                 crate::theme::install(ui.ctx());
-                egui::Panel::right("noise panel").resizable(true).default_size(220.0).show_inside(ui, |ui| {
+                egui::Panel::right("noise panel").resizable(true).default_size(220.0).show(ui, |ui| {
                     egui::ScrollArea::vertical().show(ui, |ui| pattern_settings(ui, &mut s.tools, &mut s.doc, &mut s.blocks));
                 });
             },
