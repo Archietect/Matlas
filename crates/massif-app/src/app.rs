@@ -6706,6 +6706,13 @@ impl MassifApp {
                     self.feedback = said;
                 }
             }
+            EditorKind::Villages => {
+                let mut said = None;
+                scrolled(&mut cui, &mut |ui| said = crate::settlements_ui::villages_panel(ui, &mut self.tools, &mut self.doc));
+                if said.is_some() {
+                    self.feedback = said;
+                }
+            }
             EditorKind::Levels => {
                 let mut change = panels::LevelsChange::default();
                 scrolled(&mut cui, &mut |ui| change = panels::levels_panel(ui, &mut self.doc, &mut self.rename));
@@ -6993,6 +7000,14 @@ impl MassifApp {
         if let Some(tab) = self.tools.open_library.take() {
             self.tools.library_tab = tab;
             self.show_editor(EditorKind::AssetLibrary);
+        }
+        if std::mem::take(&mut self.tools.settle.open_panel) {
+            self.layout.open_below(&[EditorKind::ToolSettings, EditorKind::Layers, EditorKind::Terrain, EditorKind::BrushSettings], EditorKind::Villages);
+        }
+        if let Some(rect) = self.tools.settle.glide.take() {
+            for view in self.maps.values_mut() {
+                view.glide_to([rect[0] - 24, rect[1] - 24, rect[2] + 24, rect[3] + 24]);
+            }
         }
         if let Some(id) = self.tools.settle.open_designer.take()
             && let Some(b) = self.doc.dimension().settlements.building(id)

@@ -38,6 +38,8 @@ pub enum EditorKind {
     Packs,
     /// Every asset by kind, its categories arranged (`crate::asset_library`).
     AssetLibrary,
+    /// The villages of Village Packs on the map, the active one's steps.
+    Villages,
     Levels,
     Info,
     /// The terrain generator of 1.2 in one area, as before layout version
@@ -94,6 +96,7 @@ impl EditorKind {
                 EditorKind::Brushes,
                 EditorKind::BrushSettings,
                 EditorKind::AssetLibrary,
+                EditorKind::Villages,
             ],
         )],
         &[(tn!("Paint"), &[EditorKind::Terrain, EditorKind::Layers, EditorKind::Packs, EditorKind::Blocks, EditorKind::Biomes, EditorKind::Levels])],
@@ -129,6 +132,7 @@ impl EditorKind {
             EditorKind::Packs => tr!("Ready-made trees, plants and mixes of blocks to paint"),
             EditorKind::AssetLibrary => tr!("Every brush, structure and tree you have, by category: order, hide and rename them"),
             EditorKind::Levels => tr!("Levels that add rock over the ground or carve it away"),
+            EditorKind::Villages => tr!("The villages of Village Packs on the map: the active one's steps to draw, and Build"),
             EditorKind::Info => tr!("What is under the cursor: height, water, terrain, biome and every layer painted there"),
             EditorKind::TerrainGraph => crate::terrain::text::t("The new terrain generator: nodes, lit previews and the Map Output"),
             EditorKind::GenLibrary => crate::terrain::text::t("The generator's nodes by category, to search and add"),
@@ -163,6 +167,7 @@ impl EditorKind {
             EditorKind::Packs => tr!("Packs"),
             EditorKind::AssetLibrary => tr!("Asset Library"),
             EditorKind::Levels => tr!("Levels"),
+            EditorKind::Villages => tr!("Villages"),
             EditorKind::Info => tr!("Info"),
             EditorKind::TerrainGraph => crate::terrain::text::t("Terrain Generator"),
             EditorKind::GenLibrary => crate::terrain::text::t("Node Library"),
@@ -202,6 +207,7 @@ impl EditorKind {
             EditorKind::Packs => Icon::Package,
             EditorKind::AssetLibrary => Icon::LayoutGrid,
             EditorKind::Levels => Icon::Layers,
+            EditorKind::Villages => Icon::Castle,
             EditorKind::Info => Icon::Info,
             EditorKind::TerrainGraph | EditorKind::GenGraph => Icon::Network,
             EditorKind::GenLibrary => Icon::Boxes,
@@ -1225,6 +1231,16 @@ impl Layout {
 
     pub fn current_mut(&mut self) -> &mut Workspace {
         &mut self.workspaces[self.active]
+    }
+
+    /// Show `kind` in the current workspace, under the first of `above`
+    /// it shows (else in place of nothing): whether it shows now.
+    pub fn open_below(&mut self, above: &[EditorKind], kind: EditorKind) -> bool {
+        let w = &mut self.workspaces[self.active];
+        if w.root.shows(kind) {
+            return true;
+        }
+        above.iter().any(|a| w.root.add_below(*a, kind, 0.45, &mut self.next_id))
     }
 
     fn fresh_id(&mut self) -> AreaId {

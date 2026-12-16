@@ -1147,3 +1147,51 @@ fn houses_of_cells_have_framed_walls_and_pitched_roofs() {
         save(&mut h, "houses-of-cells-designer");
     }
 }
+
+/// The Villages panel: it opens by itself when a Village Pack is first
+/// picked; a village built and another laid out after New village, each
+/// with its own steps (a point drawn for the second never counts for the
+/// first); a click on a row makes it active. Rendered, with the short
+/// Structures settings, with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn the_villages_panel_keeps_each_village_s_steps_apart() {
+    builtin_packs_dir();
+    let mut h = app(Tool::Structure);
+    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.run_steps(4);
+    h.get_by_label_contains("Bourg (example)").click();
+    h.run_steps(4);
+    assert!(h.state().layout.current().root.shows(crate::layout::EditorKind::Villages), "the panel opened by itself");
+    zoom(&mut h, 1.2, [260.0, 250.0]);
+    h.run_steps(3);
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, 200.0, 250.0);
+    h.run_steps(3);
+    let a = settlements(&h).villages[0].id;
+    h.get_by_label_contains("Build the village").click();
+    h.run_steps(2);
+    settle_jobs(&mut h, 120);
+    // A second village, its own point.
+    h.get_by_label_contains("New village").click();
+    h.run_steps(3);
+    let b = settlements(&h).villages.iter().map(|v| v.id).find(|v| *v != a).expect("a new village");
+    assert_eq!(h.state().tools.settle.active, Some(b));
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, 330.0, 250.0);
+    h.run_steps(3);
+    let marks = |h: &Harness<'_, MassifApp>, v| settlements(h).village(v).map(|v| v.marks.len()).unwrap_or(0);
+    assert_eq!((marks(&h, a), marks(&h, b)), (1, 1), "each its own rallying point");
+    save(&mut h, "villages-panel");
+    // A click on the first's row makes it active.
+    let name = settlements(&h).village(a).unwrap().name.clone();
+    let n = h.get_all_by_label_contains(&name).count();
+    for k in 0..n {
+        h.get_all_by_label_contains(&name).nth(k).expect("a row").click();
+        h.run_steps(3);
+        if h.state().tools.settle.active == Some(a) {
+            break;
+        }
+    }
+    assert_eq!(h.state().tools.settle.active, Some(a));
+    save(&mut h, "villages-panel-first");
+}

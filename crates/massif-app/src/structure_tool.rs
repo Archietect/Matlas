@@ -1113,11 +1113,18 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogu
                     if tools.settle.village_pack != *id {
                         tools.settle.selected.clear();
                         tools.settle.step = None;
+                        // The active village of another pack stays; the
+                        // next step drawn starts one of this pack.
+                        tools.settle.active = None;
                     }
                     tools.settle.village_pack = id.clone();
                     tools.settle.laying = true;
                     tools.structure.village = false;
                     tools.structure.selected = None;
+                    if !tools.settle.panel_shown {
+                        tools.settle.panel_shown = true;
+                        tools.settle.open_panel = true;
+                    }
                 }
             }
         });
@@ -1133,12 +1140,18 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogu
         tools.settle.selected.clear();
         tools.structure.village = false;
     }
-    // The pack picked: its steps, to lay a village out on the map.
-    if crate::settlements_ui::laying(tools)
-        && let Some(note) = crate::settlements_ui::laying_settings(ui, tools, doc)
-    {
-        tools.structure.rt.say(note);
+    // The villages and their steps are in the Villages panel.
+    if crate::settlements_ui::laying(tools) {
+        crate::settlements_ui::read_picked(tools);
     }
+    ui.horizontal_wrapped(|ui| {
+        hint(ui, tr!("Your villages, the active one's steps and Build are in the Villages panel."));
+        if button(ui, theme::with_icon(Icon::Castle, tr!("Villages panel"))).clicked() {
+            tools.settle.open_panel = true;
+        }
+    });
+    ui.add_space(6.0);
+    ui.separator();
     // The other list folded away while a village is picked, so that its
     // settings come close under the list.
     if village_now {

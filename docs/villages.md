@@ -73,6 +73,23 @@ Settings shows the settings of the tool in hand, or of what is selected.
   back. A built village keeps its whole area when a terrain is applied.
   The 2D map draws its streets as pale ribbons three blocks wide.
 
+### The Villages panel
+
+The **Villages** panel (Tools ▸ Villages in the panel menus; it opens by
+itself the first time a Village Pack is picked) lists the villages of
+Village Packs on the map, each with its pack and where it stands: steps
+missing (red), ready to build, or built with its number of buildings
+(green). One is **active**, framed in the accent: the steps drawn on the
+map go to it, and only its own marks count in its checklist. A click on a
+row makes that village active, selects it and glides the map to it;
+selecting a village on the map does too. The active village unfolds its
+checklist (a step taken in hand is drawn with the Structures tool),
+**Build the village** (**Build it again** once built) and a ⋯ menu to
+**Rename** or **Delete** it. **New village** starts an empty village of
+the pack last used, made active; **Of another pack…** picks another.
+Picking a Village Pack in the Structures tool with no active village of
+it starts a new one with the first step drawn.
+
 ### Selection: one piece, or the whole
 
 - A **click** selects one piece: a house, a road, a wall, a square or a

@@ -1,0 +1,3 @@
+**A Villages panel**
+
+The villages of Village Packs have a panel of their own, Villages, which opens by itself the first time a pack is picked. It lists each village with its pack and where it stands (steps missing, ready, or built with its number of buildings) and frames the active one: the steps drawn on the map go to it, and its checklist counts only its own, so a road drawn for one village never counts for another. A click on a row makes a village active and takes the map to it; the active one shows its steps, Build the village and a menu to rename or delete it, and New village starts another. The Structures tool's settings keep only the packs to pick and the schematics.
