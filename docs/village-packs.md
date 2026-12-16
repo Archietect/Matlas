@@ -165,6 +165,38 @@ optional.
 | `villagers` | Villagers per house (0 for none). |
 | `walls` | Walls without pieces of their own: their height, their block, a tower every so many blocks. |
 
+## How many of a type
+
+`share` draws a type among the others plot by plot, and `max` holds it to
+so many in a district. A type can also say how many a village has, by
+rules of its own that add up:
+
+```json
+"church": { "rules": [{ "count": 1 }], "unique": true },
+"chapel": { "rules": [{ "count": 1, "chance": 0.5, "min_village_size": 30 }] },
+"tavern": { "count": [1, 2], "per": 40 }
+```
+
+- `count`: how many, a number or `[least, most]` drawn with the village's
+  seed.
+- `chance`: how likely the rule is to apply to a village, 0 to 1 (1 when
+  not given).
+- `min_village_size`: the rule applies only to villages with room for that
+  many buildings or more.
+- `per`: one more for every so many buildings the village has room for.
+- One rule may be written on the type itself, as `tavern` above; several
+  go in `"rules"`, and add up (one church in two plus three chapels:
+  `"church": {"count": 1, "chance": 0.5}`, `"chapel": {"count": 3}`).
+- `max_village`: at most so many in a village, whatever the rules draw.
+- `"unique": true`, on a type or on one of its files, builds each schematic
+  once at most in a village: a pool of churches is drawn without one twice.
+  The pack check says so when the rules may ask for more than there are.
+
+A type with rules is built as many times as they draw, before the others
+fill the plots; a village whose rules draw none of it has none. The counts
+a user asks for in the Village Generator come first. A building the
+layout's `centre` places counts toward its type's rules.
+
 ## Markets, props and fields
 
 - **Market stalls** (`market/`) stand round each district's square, facing

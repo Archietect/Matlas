@@ -106,6 +106,10 @@ pub struct Variant {
     /// anywhere but where its type has variants of the zone's own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zones: Vec<String>,
+    /// Built once at most in a village (a pool of churches drawn without
+    /// one twice).
+    #[serde(default)]
+    pub unique: bool,
 }
 
 impl Variant {
@@ -123,6 +127,18 @@ pub struct FieldSpec {
     pub crops: Vec<String>,
 }
 
+/// How many of a type a village has, by a rule of its pack: `count`
+/// (least and most, drawn with the village's seed), plus one for every
+/// `per` buildings it holds; only for a village of `min_village_size`
+/// buildings or more, and then only by `chance` (0–1). A type's rules add up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CountRule {
+    pub count: [u32; 2],
+    pub chance: f32,
+    pub min_village_size: u32,
+    pub per: Option<u32>,
+}
+
 /// A type of building of a theme: its share of the buildings, its rules,
 /// its schematics.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -131,6 +147,12 @@ pub struct BuildingType {
     pub share: f32,
     /// At most this many in a district.
     pub max: Option<u32>,
+    /// At most this many in a village.
+    #[serde(default)]
+    pub max_village: Option<u32>,
+    /// How many a village has, by its pack's rules (none: by its share).
+    #[serde(default)]
+    pub rules: Vec<CountRule>,
     /// Placed near the middle of its district.
     pub centre: bool,
     /// Placed near the edge of the village.
@@ -399,6 +421,7 @@ struct FileSpec {
     /// Its door's lower half, when the schematic has none to find.
     door: Option<[i32; 3]>,
     zones: Option<Vec<String>>,
+    unique: Option<bool>,
 }
 
 fn file_spec(spec: Option<&serde_json::Value>, file: &Path) -> FileSpec {
@@ -410,6 +433,7 @@ fn file_spec(spec: Option<&serde_json::Value>, file: &Path) -> FileSpec {
         weight: f.and_then(|f| f.get("weight")).and_then(|v| v.as_f64()).map(|v| v.max(0.0) as f32),
         water: f.and_then(|f| f.get("water")).and_then(|v| v.as_bool()),
         zones: f.and_then(|f| f.get("zones")).map(|z| strings(Some(z))),
+        unique: f.and_then(|f| f.get("unique")).and_then(|v| v.as_bool()),
         door: f.and_then(|f| f.get("door")).and_then(|v| v.as_array()).and_then(|a| Some([a.first()?.as_i64()? as i32, a.get(1)?.as_i64()? as i32, a.get(2)?.as_i64()? as i32])),
     }
 }
@@ -433,6 +457,7 @@ fn variant(file: &Path, spec: Option<&serde_json::Value>, sizes: &Sizes, foundat
         weight: fs.weight.unwrap_or(1.0),
         water: fs.water.unwrap_or(stem.contains("water")),
         zones: fs.zones.unwrap_or_else(|| strings(spec.and_then(|s| s.get("zones")))),
+        unique: fs.unique.or_else(|| spec.and_then(|s| s.get("unique")).and_then(|v| v.as_bool())).unwrap_or(false),
     };
     Ok((v, plan))
 }
@@ -590,9 +615,41 @@ pub fn read_pack_checked(dir: &Path) -> Result<Read, String> {
                 },
             });
             let field = field.or_else(|| (name == "farm" && f("field").and_then(|v| v.as_bool()) != Some(false)).then(|| FieldSpec { size: [12, 24], crops: vec!["wheat".into(), "carrots".into(), "potatoes".into()] }));
+            // How many a village has: "rules", a list, or one rule given on
+            // the type itself ("count", "chance", "min_village_size", "per").
+            let mut rules = Vec::new();
+            let one = spec.filter(|s| s.get("count").is_some()).into_iter();
+            for (k, r) in f("rules").and_then(|r| r.as_array()).into_iter().flatten().chain(one).enumerate() {
+                let count = match r.get("count") {
+                    Some(serde_json::Value::Array(a)) => a.first().and_then(|v| v.as_u64()).zip(a.get(1).and_then(|v| v.as_u64())).map(|(a, b)| [a.min(b) as u32, a.max(b) as u32]),
+                    Some(v) => v.as_u64().map(|n| [n as u32, n as u32]),
+                    None => None,
+                };
+                let Some(count) = count else {
+                    problems.push(Problem { file: rel(&t), message: format!("rule {} of \"{name}\" has no \"count\" (a number, or [least, most]): it is left out", k + 1), serious: true });
+                    continue;
+                };
+                let chance = r.get("chance").and_then(|v| v.as_f64()).unwrap_or(1.0);
+                if !(0.0..=1.0).contains(&chance) {
+                    problems.push(Problem { file: rel(&t), message: format!("a rule of \"{name}\" has a chance of {chance}, outside 0 to 1: it is held to it"), serious: false });
+                }
+                rules.push(CountRule {
+                    count,
+                    chance: chance.clamp(0.0, 1.0) as f32,
+                    min_village_size: r.get("min_village_size").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+                    per: r.get("per").and_then(|v| v.as_u64()).filter(|n| *n > 0).map(|n| n as u32),
+                });
+            }
+            let uniques = variants.iter().filter(|v| v.unique).count();
+            let most: u32 = rules.iter().map(|r| r.count[1]).sum();
+            if uniques > 0 && uniques == variants.len() && (most as usize) > uniques {
+                problems.push(Problem { file: rel(&t), message: format!("\"{name}\" may be asked for {most} times, but has {uniques} schematics built once each: a village has {uniques} at most"), serious: false });
+            }
             types.push(BuildingType {
                 share: f("share").and_then(|v| v.as_f64()).map_or(share, |v| v.max(0.0) as f32),
                 max: f("max").and_then(|v| v.as_u64()).map(|v| v as u32).or(max),
+                max_village: f("max_village").and_then(|v| v.as_u64()).map(|v| v as u32),
+                rules,
                 centre: f("centre").or_else(|| f("center")).and_then(|v| v.as_bool()).unwrap_or(centre),
                 edge: f("edge").and_then(|v| v.as_bool()).unwrap_or(edge),
                 near: f("near").and_then(|v| v.as_str()).map(str::to_owned).or(near.map(str::to_owned)),

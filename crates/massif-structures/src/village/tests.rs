@@ -832,3 +832,49 @@ fn a_village_grows_round_a_rallying_point_alone() {
     assert!(houses >= 25, "{houses} buildings");
     eprintln!("{houses} buildings round the square, {} lanes; church faces {:?}, town hall {:?}", lanes.len(), church.facing, hall.facing);
 }
+
+#[test]
+fn a_pack_s_rules_say_how_many_of_a_type_a_village_has() {
+    let t = Temp::new("rules");
+    let dir = &t.0;
+    for (k, f) in ["cottage", "cottage_2", "cottage_3"].iter().enumerate() {
+        write_schem(dir, &format!("Town/house/{f}.nbt"), [7 + k as i32, 6, 7], [3, 3, 6]);
+    }
+    write_schem(dir, "Town/church/church_a.nbt", [11, 12, 15], [5, 3, 14]);
+    write_schem(dir, "Town/church/church_b.nbt", [11, 12, 15], [5, 3, 14]);
+    write_schem(dir, "Town/tavern/tavern.nbt", [9, 7, 9], [4, 3, 8]);
+    write_schem(dir, "Town/watchtower/tower.nbt", [5, 12, 5], [2, 3, 4]);
+    // One church, its two drawn without one twice (asked for three: the
+    // check says so); two taverns; a tower only for a town of thousands.
+    std::fs::write(dir.join("Town/village.json"), br#"{"types": {
+        "house": {"share": 0.9},
+        "church": {"rules": [{"count": 1}, {"count": 2, "chance": 0}], "unique": true},
+        "tavern": {"count": 2},
+        "watchtower": {"count": 1, "min_village_size": 100000}
+    }}"#).unwrap();
+    let read = read_pack_checked(dir).unwrap();
+    let th = &read.themes[0];
+    let church = th.kind("church").unwrap();
+    assert_eq!((church.rules.len(), church.variants.iter().all(|v| v.unique)), (2, true));
+    assert!(read.problems.iter().any(|p| p.message.contains("built once each")), "{:?}", read.problems);
+    let ground = flat();
+    let rect = BlockRect::new(0, 0, 260, 260);
+    let inside = |x: i32, z: i32| rect.contains(x, z);
+    for seed in [1u64, 2, 3] {
+        let req = Request { theme: th, rect, inside: &inside, seed, params: Params { density: 0.8, ..Params::default() }, id: 1 };
+        let (st, _) = stages(None, &ground, &req).unwrap();
+        let n = |k: &str| st.buildings.placed.iter().filter(|b| b.kind == k).count();
+        assert_eq!((n("church"), n("tavern"), n("watchtower")), (1, 2, 0), "seed {seed}");
+        assert!(n("house") >= 8, "seed {seed}: {} houses", n("house"));
+    }
+    // Asked for two, the two churches are both built, each once.
+    let mut two = th.clone();
+    two.types.iter_mut().find(|t| t.name == "church").unwrap().rules[1].chance = 1.0;
+    let req = Request { theme: &two, rect, inside: &inside, seed: 4, params: Params { density: 0.8, ..Params::default() }, id: 1 };
+    let (st, _) = stages(None, &ground, &req).unwrap();
+    let mut files: Vec<_> = st.buildings.placed.iter().filter(|b| b.kind == "church").map(|b| b.file.clone()).collect();
+    files.sort();
+    files.dedup();
+    assert_eq!(files.len(), 2, "each church once");
+    assert_eq!(st.buildings.placed.iter().filter(|b| b.kind == "church").count(), 2);
+}

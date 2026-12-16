@@ -220,7 +220,28 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
     let mut counts: HashMap<(u16, String), u32> = HashMap::new();
     // Village-wide, against the counts asked for.
     let mut totals: HashMap<String, u32> = HashMap::new();
-    let wanted = |name: &str| params.counts.iter().find(|(k, _)| k == name).map(|c| c.1);
+    // The counts asked for: the user's, else those the pack's rules draw
+    // for this village, its size the plots it has room for.
+    let mut drawn = Rng::new(seed ^ 0x636f_756e);
+    let size = plots.len() as u32;
+    let targets: HashMap<String, u32> = theme
+        .types
+        .iter()
+        .filter(|t| !t.rules.is_empty())
+        .map(|t| {
+            let mut n = 0u32;
+            for r in &t.rules {
+                if size < r.min_village_size || !drawn.chance(r.chance) {
+                    continue;
+                }
+                n += drawn.between(r.count[0] as i32, r.count[1] as i32) as u32 + r.per.map_or(0, |m| size / m);
+            }
+            (t.name.clone(), t.max_village.map_or(n, |m| n.min(m)))
+        })
+        .collect();
+    let wanted = |name: &str| params.counts.iter().find(|(k, _)| k == name).map(|c| c.1).or_else(|| targets.get(name).copied());
+    // The schematics built once at most, built already.
+    let mut used: std::collections::HashSet<std::path::PathBuf> = std::collections::HashSet::new();
     let mut dwellings = 0u32;
     let want = params.houses.map(|n| n.clamp(3, 120));
     let bias = params.size_bias.clamp(-1.0, 1.0);
@@ -272,7 +293,7 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
             }
             let asked = wanted(&t.name);
             let so_far = totals.get(&t.name).copied().unwrap_or(0);
-            if asked.is_some_and(|a| so_far >= a) || (asked.is_none() && t.max.is_some_and(|m| n >= m)) || (t.centre && plot.from_centre > 48.0) || (t.edge && plot.from_centre < edge_from) {
+            if asked.is_some_and(|a| so_far >= a) || t.max_village.is_some_and(|m| so_far >= m) || (asked.is_none() && t.max.is_some_and(|m| n >= m)) || (t.centre && plot.from_centre > 48.0) || (t.edge && plot.from_centre < edge_from) {
                 continue;
             }
             if t.is_dwelling() && want.is_some_and(|w| dwellings >= w) {
@@ -318,6 +339,16 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
                 weights.push((i, w));
             }
         }
+        // A type the pack's rules still ask for comes before the others.
+        if !targets.is_empty() && params.counts.is_empty() {
+            let owed: Vec<(usize, f32)> = weights.iter().copied().filter(|(i, _)| {
+                let t = &theme.types[*i];
+                targets.get(&t.name).is_some_and(|a| totals.get(&t.name).copied().unwrap_or(0) < *a)
+            }).collect();
+            if !owed.is_empty() {
+                weights = owed;
+            }
+        }
         let Some(k) = draw(&mut rng, &weights) else { continue };
         let t: &BuildingType = &theme.types[weights[k].0];
         // A variant: the plot's size first, then as the bias weighs.
@@ -336,6 +367,7 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
                         _ => !v.water || water,
                     }
             })
+            .filter(|v| !(v.unique && used.contains(&v.file)))
             .map(|v| (v, v.weight * class_weight(v.class, bias) * (if v.class == plot.size { 3.0 } else { 1.0 }) * (if zone.is_some_and(|z| v.zones.contains(&z.tag)) { 8.0 } else { 1.0 })))
             .collect();
         let Some(k) = draw(&mut rng, &variants) else { continue };
@@ -428,6 +460,9 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
         }
         *counts.entry((plot.district, t.name.clone())).or_default() += 1;
         *totals.entry(t.name.clone()).or_default() += 1;
+        if v.unique {
+            used.insert(v.file.clone());
+        }
         if t.is_dwelling() {
             dwellings += 1;
         }
