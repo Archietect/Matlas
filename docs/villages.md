@@ -114,6 +114,17 @@ angle. **Undo** takes back the window's last change; **Apply to the
 building** puts it on the map as one step of World's history; **Close**
 leaves the map as it was.
 
+The rooms are laid as a timber-framed house: a stone plinth, log posts at
+its corners and wherever two cells meet along a wall, a beam round the top
+of each storey and round the floor of the one above, an infill of planks
+or plaster with a window in the middle of each cell's face, and a door at
+the front. Over the top cells stands a pitched roof of stairs, one over
+each rectangle of them with its ridge along the longer side and a block of
+overhang all round, the gables closed; an L or a T of cells takes two
+roofs that meet in valleys, and a wing under a higher storey its own roof.
+Wealth 4 and up builds stone: a stone-brick plinth under a roof of
+deepslate tiles. The Seed picks the wood (spruce or oak) and the infill.
+
 ## On the map and in 3D
 
 The 2D map draws each village's outline and name, its districts dashed,

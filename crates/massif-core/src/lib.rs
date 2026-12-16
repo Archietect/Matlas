@@ -44,6 +44,7 @@ pub mod geometry;
 pub mod gradient;
 pub mod graph;
 pub mod heightmap;
+pub mod house;
 pub mod keep_away;
 pub mod landcover;
 pub mod history;

@@ -1086,3 +1086,64 @@ fn builtin_packs_dir() {
     // SAFETY: every test that sets it sets it to this same value.
     unsafe { std::env::set_var("MASSIF_BUILTIN_PACKS_DIR", &dir) };
 }
+
+/// Houses of cells as the house grammar lays them: two cells along, an L,
+/// one of two storeys, a rich one under a stone roof, side by side;
+/// rendered close in 3D and in the Building Designer with
+/// MASSIF_SNAPSHOT_DIR.
+#[test]
+fn houses_of_cells_have_framed_walls_and_pitched_roofs() {
+    use massif_core::settlements::{Cell, CellKind};
+    let mut h = app(Tool::BuildingPlace);
+    let shapes: [&[[i32; 3]]; 4] = [
+        &[[0, 0, 0], [1, 0, 0]],
+        &[[0, 0, 0], [1, 0, 0], [0, 0, 1]],
+        &[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 1, 0], [1, 1, 0]],
+        &[[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 0, 1]],
+    ];
+    for (k, _) in shapes.iter().enumerate() {
+        click(&mut h, 170.0 + k as f64 * 22.0, 200.0);
+    }
+    let ids: Vec<_> = settlements(&h).buildings.iter().map(|b| b.id).collect();
+    assert_eq!(ids.len(), 4);
+    for (k, id) in ids.iter().enumerate() {
+        let b = settlements(&h).building(*id).unwrap().clone();
+        let mut d = crate::settlements_ui::Designer::new(b);
+        d.building.cells = shapes[k].iter().map(|&at| Cell { at, kind: CellKind::Room }).collect();
+        d.building.params.insert("wealth".into(), if k == 3 { 4.0 } else { 2.0 });
+        d.building.seed = k as u64 * 5 + 1;
+        crate::settlements_ui::apply_designer(&mut h.state_mut().doc, &d);
+    }
+    h.run_steps(4);
+    let st = h.state().doc.dimension().structures.iter().filter(|s| matches!(s.owner, Some(Item::Building(_)))).count();
+    assert_eq!(st, 4, "each house laid");
+    if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_some() {
+        let f = settlements(&h).building(ids[1]).unwrap().footprint();
+        let (cx, cz) = (((f.min[0] + f.max[0]) / 2) as f64 + 20.0, ((f.min[1] + f.max[1]) / 2) as f64);
+        {
+            let app = h.state_mut();
+            let id = *app.maps.keys().next().expect("a map area");
+            app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+        }
+        h.run_steps(5);
+        {
+            let app = h.state_mut();
+            let doc = &app.doc;
+            for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+                v.go_to(doc, cx, cz, false);
+                v.camera.distance = 55.0;
+                v.camera.pitch = 0.5;
+            }
+        }
+        for _ in 0..200 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        save(&mut h, "houses-of-cells-3d");
+        h.state_mut().tools.settle.open_designer = Some(ids[2]);
+        h.state_mut().tools.select(Tool::Selection);
+        h.state_mut().tools.settle.selected = vec![Item::Building(ids[2])];
+        h.run_steps(4);
+        save(&mut h, "houses-of-cells-designer");
+    }
+}

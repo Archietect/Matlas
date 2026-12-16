@@ -1,0 +1,3 @@
+**Houses of cells get framed walls and pitched roofs**
+
+A building made of cells, as the Building Designer edits it, is now laid as a timber-framed house rather than a box under a flat roof: a stone plinth, dark log posts at its corners and wherever two cells meet, beams round each storey, plank or plaster walls with a window in each cell's face, and a pitched roof of stairs with its ridge along the longer side, a block of overhang and closed gables. L and T shapes take two roofs that meet in valleys, and a wing under a higher storey its own. Wealth 4 and up builds a stone plinth under deepslate tiles. Oak stairs and slabs, which the 3D view drew grey, are drawn in their wood's colour.

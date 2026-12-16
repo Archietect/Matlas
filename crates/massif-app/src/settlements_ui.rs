@@ -2396,7 +2396,7 @@ pub fn draw_blocks(p: &egui::Painter, rect: Rect, b: &Building) {
     // The stage: a plate of grass a block under the floor, two blocks wider.
     for x in -2..size[0] + 2 {
         for z in -2..size[2] + 2 {
-            blocks.push(([x, -1, z], "minecraft:grass_block"));
+            blocks.push(([x, -1, z], "minecraft:grass_block".to_owned()));
         }
     }
     let span = (size[0] + size[2] + 4) as f32;

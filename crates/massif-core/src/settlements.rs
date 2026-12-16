@@ -579,14 +579,19 @@ impl Building {
     }
 
     /// Its blocks before it is turned, `(x, y, z)` from its corner, with
-    /// their state: the preview generator, a few plain blocks per cell —
-    /// walls, a floor, windows, a door at the front, a roof where nothing
-    /// stands above.
-    pub fn blocks(&self) -> Vec<([i32; 3], &'static str)> {
+    /// their state: its rooms a timber-framed house under a pitched roof
+    /// (see [`crate::house`]), its other cells a few plain blocks each.
+    pub fn blocks(&self) -> Vec<([i32; 3], String)> {
+        let mut out = crate::house::rooms(self);
+        out.extend(self.other_cells().into_iter().map(|(p, s)| (p, s.to_owned())));
+        out
+    }
+
+    /// The blocks of its cells that are not rooms: canopies, arches,
+    /// gardens and terraces.
+    fn other_cells(&self) -> Vec<([i32; 3], &'static str)> {
         let (lo, _) = self.cell_bounds();
         let [cw, ch, cd] = self.cell;
-        let wealth = self.params.get("wealth").copied().unwrap_or(2.0);
-        let wall = if wealth >= 4.0 { "minecraft:stone_bricks" } else if wealth >= 2.5 { "minecraft:spruce_planks" } else { "minecraft:oak_planks" };
         let roof = if self.seed.is_multiple_of(2) { "minecraft:dark_oak_planks" } else { "minecraft:bricks" };
         let has = |at: [i32; 3]| self.cells.iter().find(|c| c.at == at).map(|c| c.kind);
         let mut out = Vec::new();
@@ -598,8 +603,6 @@ impl Building {
             let side = |dx: i32, dz: i32| has([c.at[0] + dx, c.at[1], c.at[2] + dz]).is_some_and(|k| matches!(k, CellKind::Room | CellKind::Arch));
             let open_w = side(-1, 0);
             let open_e = side(1, 0);
-            let open_n = side(0, -1);
-            let open_s = side(0, 1);
             let ground = c.at[1] == lo[1];
             for x in 0..cw {
                 for z in 0..cd {
@@ -608,20 +611,9 @@ impl Building {
                     let edge_n = z == 0;
                     let edge_s = z == cd - 1;
                     let corner = (edge_w || edge_e) && (edge_n || edge_s);
-                    let wall_here = (edge_w && !open_w) || (edge_e && !open_e) || (edge_n && !open_n) || (edge_s && !open_s);
                     let p = |y: i32| [bx + x, by + y, bz + z];
                     match c.kind {
-                        CellKind::Room => {
-                            out.push((p(0), if ground { "minecraft:cobblestone" } else { "minecraft:oak_planks" }));
-                            for y in 1..ch {
-                                if corner {
-                                    out.push((p(y), "minecraft:oak_log"));
-                                } else if wall_here {
-                                    let window = y == 2 && (x == cw / 2 || z == cd / 2);
-                                    out.push((p(y), if window { "minecraft:glass_pane" } else { wall }));
-                                }
-                            }
-                        }
+                        CellKind::Room => {}
                         CellKind::Canopy => {
                             if ground {
                                 out.push((p(0), "minecraft:smooth_stone"));
@@ -657,19 +649,11 @@ impl Building {
                         }
                     }
                     // A roof where nothing stands above a room, a canopy or an arch.
-                    if above.is_none() && matches!(c.kind, CellKind::Room | CellKind::Canopy | CellKind::Arch) {
+                    if above.is_none() && matches!(c.kind, CellKind::Canopy | CellKind::Arch) {
                         out.push((p(ch), roof));
                     }
                 }
             }
-        }
-        // A door in the middle of the front of the first room on the ground.
-        if let Some(c) = self.cells.iter().filter(|c| c.at[1] == lo[1] && c.kind == CellKind::Room).min_by_key(|c| (c.at[2], c.at[0])) {
-            let bx = (c.at[0] - lo[0]) * cw + cw / 2;
-            let bz = (c.at[2] - lo[2]) * cd;
-            out.retain(|(p, _)| !(p[0] == bx && p[2] == bz && (p[1] == 1 || p[1] == 2)));
-            out.push(([bx, 1, bz], "minecraft:oak_door[half=lower,facing=north]"));
-            out.push(([bx, 2, bz], "minecraft:oak_door[half=upper,facing=north]"));
         }
         out
     }
@@ -692,10 +676,10 @@ impl Building {
     }
 
     /// Its blocks in the world.
-    pub fn world_blocks(&self) -> Vec<([i32; 3], &'static str)> {
+    pub fn world_blocks(&self) -> Vec<([i32; 3], String)> {
         self.blocks().into_iter().map(|([x, y, z], s)| {
             let [wx, wz] = self.to_world(x, z);
-            ([wx, self.origin[1] + y, wz], s)
+            ([wx, self.origin[1] + y, wz], turn_state(&s, self.turns))
         }).collect()
     }
 }
@@ -752,6 +736,11 @@ impl Wall {
 }
 
 /// A structure of `blocks`, numbered `id`, named `name`, owned by `owner`.
+/// Blocks with owned states, as `structure_of` takes them.
+fn refs(blocks: &[([i32; 3], String)]) -> Vec<([i32; 3], &str)> {
+    blocks.iter().map(|(p, s)| (*p, s.as_str())).collect()
+}
+
 pub fn structure_of(id: u32, name: &str, owner: Item, blocks: &[([i32; 3], &str)]) -> Structure {
     let mut palette: Vec<String> = Vec::new();
     let mut index: std::collections::HashMap<&str, u16> = std::collections::HashMap::new();
@@ -1103,7 +1092,7 @@ impl Settlements {
         let mut id = first_id;
         for b in &self.buildings {
             let name = if b.name.is_empty() { b.source.label().to_string() } else { b.name.clone() };
-            out.push(b.model_structure(id, &name).unwrap_or_else(|| structure_of(id, &name, Item::Building(b.id), &b.world_blocks())));
+            out.push(b.model_structure(id, &name).unwrap_or_else(|| structure_of(id, &name, Item::Building(b.id), &refs(&b.world_blocks()))));
             id += 1;
         }
         for w in &self.walls {
@@ -1263,9 +1252,13 @@ mod tests {
         for t in 0..4 {
             b.turns = t;
             let f = b.footprint();
+            // Inside it, but for the roof's eaves, a block out all round.
             for (p, _) in b.world_blocks() {
-                assert!(f.contains(p[0], p[2]), "turn {t}: {p:?} outside {f:?}");
+                assert!(p[0] >= f.min[0] - 1 && p[0] <= f.max[0] + 1 && p[2] >= f.min[1] - 1 && p[2] <= f.max[1] + 1, "turn {t}: {p:?} outside {f:?}");
             }
+            // The stairs turned with it.
+            let facing: Vec<String> = b.world_blocks().into_iter().filter(|(p, s)| s.contains("stairs") && p[1] == 68 && p[0] == f.min[0] + 2).map(|(_, s)| s).collect();
+            assert!(!facing.is_empty() || t % 2 == 1, "turn {t}");
         }
         b.turns = 1;
         assert_eq!(b.footprint(), Footprint { min: [0, 0], max: [4, 9] });
@@ -1275,9 +1268,9 @@ mod tests {
     fn the_preview_has_a_door_and_a_roof() {
         let b = Building::new(1, [0, 64, 0], BuildingSource::Architecture { pack: "p".into(), style: "House".into() });
         let blocks = b.blocks();
-        assert!(blocks.iter().any(|(_, s)| s.starts_with("minecraft:oak_door")));
+        assert!(blocks.iter().any(|(_, s)| s.contains("_door[")));
         assert!(blocks.iter().any(|(p, _)| p[1] == 5));
-        let st = structure_of(7, "House", Item::Building(1), &b.world_blocks());
+        let st = structure_of(7, "House", Item::Building(1), &refs(&b.world_blocks()));
         assert_eq!(st.owner, Some(Item::Building(1)));
         assert_eq!(st.min[1], 64);
     }

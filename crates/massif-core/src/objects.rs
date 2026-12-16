@@ -300,7 +300,9 @@ pub fn guess_color(state: &str) -> [u8; 3] {
     if has("log") || has("wood") || has("stem") || has("hyphae") {
         return wood(n);
     }
-    if has("planks") || has("fence") || has("stairs") && wood(n) != [104, 82, 50] || has("slab") && wood(n) != [104, 82, 50] {
+    // Stairs and slabs of a wood (oak's the default colour, so named).
+    let wooden = wood(n) != [104, 82, 50] || has("oak");
+    if has("planks") || has("fence") || has("stairs") && wooden || has("slab") && wooden {
         let w = wood(n);
         return [w[0].saturating_add(50), w[1].saturating_add(40), w[2].saturating_add(30)];
     }
