@@ -353,7 +353,7 @@ pub fn write_centre_pack(dir: &Path) -> std::io::Result<std::path::PathBuf> {
     // Placeholders at the brief's sizes until the community's builds: a
     // church of 15 × 25 to 20 × 30, a town hall of 12 × 12 to 18 × 18.
     for f in ["church/chapel.nbt", "church/church.nbt"] {
-        std::fs::remove_file(root.join(f))?;
+        let _ = std::fs::remove_file(root.join(f));
     }
     let church = Look { wall: "minecraft:smooth_stone", roof: "minecraft:deepslate_tiles", trim: "minecraft:chiseled_stone_bricks" };
     write(&root, "church/church_1.nbt", building(18, 26, 10, 3, &church))?;

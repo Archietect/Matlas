@@ -973,14 +973,10 @@ fn the_steps_of_a_layout_are_drawn_on_the_map() {
 /// Rendered on the map and in 3D with MASSIF_SNAPSHOT_DIR.
 #[test]
 fn a_village_grows_round_the_rallying_point_placed() {
-    let dir = std::env::temp_dir().join(format!("massif-village-centre-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let root = massif_structures::village::testpack::write_centre_pack(&dir).unwrap();
+    builtin_packs_dir();
     let mut h = app(Tool::Structure);
     h.set_size(egui::vec2(1600.0, 1900.0));
-    h.run_steps(2);
-    h.state_mut().tools.village.packs = vec![root.clone()];
-    h.run_steps(3);
+    h.run_steps(5);
     h.get_by_label_contains("Bourg (example)").click();
     h.run_steps(3);
     assert!(crate::settlements_ui::laying(&h.state().tools));
@@ -1043,5 +1039,50 @@ fn a_village_grows_round_the_rallying_point_placed() {
         }
         save(&mut h, "village-centre-3d-close");
     }
-    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Massif's own example pack, as a user who has installed nothing finds
+/// it: listed first under Village Packs in the Structures tool; one click
+/// picks it, one on the map places its rallying point, Build grows the
+/// village. Rendered with MASSIF_SNAPSHOT_DIR.
+#[test]
+fn the_example_pack_comes_with_massif() {
+    builtin_packs_dir();
+    let mut h = app(Tool::Structure);
+    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.run_steps(4);
+    let packs = crate::settlements_ui::village_packs(&h.state().tools);
+    assert_eq!(packs.first().map(|p| p.0.as_str()), Some(crate::settlements_ui::EXAMPLE_PACK));
+    save(&mut h, "structures-example-pack");
+    h.get_by_label_contains("Bourg (example)").click();
+    h.run_steps(3);
+    assert!(crate::settlements_ui::laying(&h.state().tools));
+    zoom(&mut h, 1.6, [230.0, 250.0]);
+    h.run_steps(3);
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, 230.0, 250.0);
+    h.run_steps(3);
+    assert_eq!(settlements(&h).villages.len(), 1, "one click places the rallying point");
+    save(&mut h, "structures-example-pack-placed");
+    h.get_by_label_contains("Build the village").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label_contains("Build the village").click();
+    h.run_steps(2);
+    settle_jobs(&mut h, 120);
+    let vid = settlements(&h).villages[0].id;
+    let n = settlements(&h).buildings.iter().filter(|b| b.village == Some(vid)).count();
+    assert!(n >= 15, "{n} buildings");
+    // Listed once, though its folder is now read.
+    let packs = crate::settlements_ui::village_packs(&h.state().tools);
+    assert_eq!(packs.iter().filter(|p| p.1.contains("Bourg")).count(), 1, "{packs:?}");
+    h.run_steps(3);
+    save(&mut h, "structures-example-pack-built");
+}
+
+/// Massif's own packs written into a folder of the tests' rather than the
+/// user's: the same for every test of the run.
+fn builtin_packs_dir() {
+    let dir = std::env::temp_dir().join(format!("massif-builtin-packs-{}", std::process::id()));
+    // SAFETY: every test that sets it sets it to this same value.
+    unsafe { std::env::set_var("MASSIF_BUILTIN_PACKS_DIR", &dir) };
 }

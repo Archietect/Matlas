@@ -20,8 +20,12 @@ Settings shows the settings of the tool in hand, or of what is selected.
 
 ### Structures: laying a village out
 
-- The Structures tool lists the **Village Packs** on top: those installed
-  from the Workshop and the folders added with **Add a pack…**. Below come
+- The Structures tool lists the **Village Packs** on top: first
+  **Bourg (example)**, which comes with Massif (one click places its
+  rallying point, and the village grows round it, a main road optional;
+  its buildings are plain boxes until real ones are in), then those
+  installed from the Workshop and the folders added with **Add a
+  pack…**. Below come
   the game's structures, its villages among them (Plains, Desert, Savanna,
   Taiga, Snowy), placed as one like a temple, then your schematics.
 - A click on a Village Pack picks it: Tool Settings lists the steps of its

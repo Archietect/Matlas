@@ -788,7 +788,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             let id = s.take_id();
             let n = s.villages.len() + 1;
             let name = format!("{} {n}", tr!("Village"));
-            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()).filter(|p| !p.is_empty()).or_else(|| village_packs(tools).first().map(|p| p.0.clone())), seed: id as u64, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() });
+            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()).filter(|p| !p.is_empty()).or_else(|| village_packs(tools).into_iter().find(|p| p.0 != EXAMPLE_PACK).map(|p| p.0)), seed: id as u64, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() });
             // Buildings already there join it.
             let ids: Vec<Id> = s.buildings.iter().map(|b| b.id).collect();
             for b in ids {
@@ -1466,9 +1466,12 @@ fn arch_packs() -> Vec<(String, String)> {
 /// them: they are structures of the Structure tool.
 pub fn village_packs(tools: &ToolState) -> Vec<(String, String)> {
     let installed = crate::workshop::installed(massif_core::package::Kind::VillagePack);
-    let mut out: Vec<(String, String)> = installed.iter().map(|i| (i.id.to_string(), i.name.clone())).collect();
+    // Massif's own example first.
+    let mut out: Vec<(String, String)> = vec![(EXAMPLE_PACK.to_owned(), tr!("Bourg (example)").to_owned())];
+    out.extend(installed.iter().map(|i| (i.id.to_string(), i.name.clone())));
     let themes = tools.village.rt.themes(&tools.village.packs);
-    for d in tools.village.packs.iter().filter(|d| !installed.iter().any(|i| i.dir == **d)) {
+    let example = example_pack_root();
+    for d in tools.village.packs.iter().filter(|d| !installed.iter().any(|i| i.dir == **d) && **d != example) {
         let name = themes.iter().find(|t| t.dir.starts_with(d) && !t.pack.is_empty()).map_or_else(|| d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), |t| t.pack.clone());
         out.push((format!("folder:{}", d.display()), name));
     }
@@ -1485,9 +1488,36 @@ fn pack_label(list: &[(String, String)], id: &str) -> String {
     list.iter().find(|p| p.0 == id).map_or_else(|| id.to_owned(), |p| p.1.clone())
 }
 
-/// The folder of Village Pack `pack` (an installed package's id, or
-/// `folder:<path>`).
+/// The Village Pack Massif comes with: a village grown round a rallying
+/// point, with a main road if one wants (its buildings plain boxes until
+/// the community's are in).
+pub const EXAMPLE_PACK: &str = "builtin:bourg";
+
+/// The folder of the example pack, written into Massif's own folder the
+/// first time it is used (again when Massif's version of it changes).
+fn example_pack_dir() -> Option<std::path::PathBuf> {
+    let root = example_pack_root();
+    if !root.join("village.json").exists() {
+        massif_structures::village::testpack::write_centre_pack(root.parent()?).ok()?;
+    }
+    Some(root)
+}
+
+/// Where the example pack's folder is, written or not.
+fn example_pack_root() -> std::path::PathBuf {
+    let base = match std::env::var_os("MASSIF_BUILTIN_PACKS_DIR") {
+        Some(d) => std::path::PathBuf::from(d),
+        None => eframe::storage_dir("massif").unwrap_or_else(std::env::temp_dir).join("builtin-packs"),
+    };
+    base.join("bourg-1").join("Bourg")
+}
+
+/// The folder of Village Pack `pack` (an installed package's id, Massif's
+/// example, or `folder:<path>`).
 fn pack_dir(pack: &str) -> Option<std::path::PathBuf> {
+    if pack == EXAMPLE_PACK {
+        return example_pack_dir();
+    }
     match pack.strip_prefix("folder:") {
         Some(path) => Some(std::path::PathBuf::from(path)),
         None => crate::workshop::installed(massif_core::package::Kind::VillagePack).into_iter().find(|i| i.id.to_string() == pack).map(|i| i.dir),
