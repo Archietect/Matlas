@@ -206,6 +206,64 @@ impl Light {
     }
 }
 
+/// How many ready-made looks of the sky there are.
+pub const SKY_PRESETS: usize = 7;
+
+/// A ready-made look of the sky (one of Render ▸ Look's, by its place in
+/// the list): the hour it is set at, and `light` with it on, the clouds from
+/// the sea level `sea`, the fog and the mist lying on the floor of the map's
+/// valleys `valley`, whatever the map's height.
+///
+/// A look sets everything of the sky it owns (the sun's and the sky's
+/// strength, the air, the haze, the fog, the clouds, the exposure), and
+/// leaves the rest (the sun's place, the lens, the bounces, the grass, the
+/// water) as it was.
+pub fn sky_preset(k: usize, light: &Light, sea: f32, valley: f32) -> (f32, Light) {
+    let d = Light::default();
+    let base = Light {
+        sun_strength: d.sun_strength,
+        sun_tint: d.sun_tint,
+        sky_strength: d.sky_strength,
+        air: d.air,
+        haze: d.haze,
+        haze_g: d.haze_g,
+        fog: 0.0,
+        fog_height: valley + 8.0,
+        fog_falloff: d.fog_falloff,
+        fog_g: d.fog_g,
+        moon: d.moon,
+        cloud_cover: 0.0,
+        cloud_height: sea + 1200.0,
+        cloud_thickness: d.cloud_thickness,
+        cloud_density: d.cloud_density,
+        cloud_size: d.cloud_size,
+        exposure: d.exposure,
+        ..*light
+    };
+    let (hour, l) = match k {
+        // A deep blue sky over clear air.
+        0 => (12.5, Light { haze: 0.6, exposure: 0.9, ..base }),
+        // Fair-weather cumulus: flat grey bases, bright rounded tops, blue
+        // between them.
+        1 => (14.5, Light { haze: 0.9, cloud_cover: 0.36, cloud_thickness: 800.0, cloud_density: 0.04, cloud_size: 2200.0, exposure: 1.0, ..base }),
+        // The sun low and warm through a light haze that glows round it,
+        // scattered clouds lit gold on the side facing it.
+        2 => (18.3, Light { sun_tint: [1.0, 0.9, 0.76], haze: 1.8, haze_g: 0.86, cloud_cover: 0.34, cloud_thickness: 900.0, cloud_density: 0.035, cloud_size: 2000.0, exposure: 1.8, ..base }),
+        // Twilight and moonlight are a thousand and some hundred thousand
+        // times dimmer than day: exposed for them, as a camera would be.
+        3 => (20.1, Light { haze: 1.2, exposure: 60.0, ..base }),
+        // Fog one sees 300 blocks through, lying in the low ground, the
+        // morning sun warm above it.
+        4 => (7.5, Light { sun_tint: [1.0, 0.94, 0.85], fog: 3.912 / 300.0, fog_height: valley + 6.0, fog_falloff: 10.0, haze: 1.3, exposure: 0.9, ..base }),
+        // A thin bright mist in the low ground at sunrise, the air clear
+        // above it.
+        6 => (6.6, Light { fog: 3.912 / 120.0, fog_height: valley + 2.0, fog_falloff: 6.0, fog_g: 0.75, haze: 1.2, exposure: 1.6, ..base }),
+        5 => (23.0, Light { exposure: 40.0, moon: 1.0 / 150.0, ..base }),
+        _ => (12.5, base),
+    };
+    (hour, l)
+}
+
 /// The sun's azimuth (from north toward east) and elevation, radians, at
 /// `hour` of day `day` at `latitude` degrees: the usual approximation, good
 /// to a degree or so.

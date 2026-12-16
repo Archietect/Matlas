@@ -220,6 +220,71 @@ fn a_map_path_traced() {
     eprintln!("  on the graphics card: scene {:.1} MB, textures {:.1} MB, image {:.1} MB", mb(m.scene), mb(m.textures), mb(m.image));
 }
 
+/// Each of Render ▸ Look's ready-made skies over generated hills, seen
+/// across the land toward the horizon (MASSIF_SNAPSHOT_DIR: the images,
+/// `sky-<k>.png`; MASSIF_PERF: the time of a sample a pixel of each;
+/// MASSIF_SKY_SPP: the samples, 128 by default).
+#[test]
+fn the_sky_presets() {
+    let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from);
+    let perf = std::env::var_os("MASSIF_PERF").is_some();
+    if dir.is_none() && !perf {
+        return;
+    }
+    let Some((device, queue)) = device() else { return };
+    let cat = massif_assets::load_newest().and_then(Result::ok).map(Arc::new);
+    let world = generate(&GenParams { tiles_x: 8, tiles_z: 8, landform: Landform::Hills, seed: 11, ..GenParams::default() });
+    let sea = world.meta.sea_level as f32;
+    let target = map_source::target_for(cat.as_ref().map(|c| c.version.as_str()));
+    let extent = Extent::of_map(&world, 0, &target).unwrap();
+    let materials = Arc::new(Materials::new(cat.clone(), device.limits().max_texture_array_layers as usize));
+    let center = extent.center();
+    let tiles = map_source::tiles_by_distance(&world, 0, center[0], center[2]);
+    let mut builder = MapBuilder::start(world, 0, target, materials.clone(), tiles);
+    let built = builder.wait_all();
+    let mut r = Renderer::new(&device, &queue, extent);
+    r.sea_level = sea as f64;
+    r.sync_materials(&materials);
+    for b in built {
+        assert!(r.put(b.chunks));
+    }
+    r.flush();
+    let ground = r.surface(center[0], center[2]).unwrap_or(sea as f64);
+    let camera = Camera::orbit([center[0], ground + 20.0, center[2]], 2.2, -0.16, 320.0, 55f32.to_radians());
+    let spp: u32 = std::env::var("MASSIF_SKY_SPP").ok().and_then(|v| v.parse().ok()).unwrap_or(128);
+    let (w, h) = (960, 540);
+    r.resize(w, h);
+    for k in 0..crate::camera::SKY_PRESETS {
+        let (hour, mut light) = crate::camera::sky_preset(k, &Light::default(), sea, sea);
+        light.set_time(hour, 172.0, 45.0, 0.0);
+        r.restart();
+        let mut frames = Vec::new();
+        while r.samples < spp {
+            let t = Instant::now();
+            let cmd = r.render(&camera, &light, false).unwrap();
+            queue.submit([cmd]);
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            frames.push(t.elapsed());
+        }
+        frames.sort();
+        eprintln!("  sky {k}: a sample a pixel at {w}×{h}: {:.1} ms best, {:.1} ms middle", frames[0].as_secs_f64() * 1000.0, frames[frames.len() / 2].as_secs_f64() * 1000.0);
+        if let Some(dir) = &dir {
+            let (iw, ih, rgba) = r.read_image().unwrap();
+            image::save_buffer(dir.join(format!("sky-{k}.png")), &rgba, iw, ih, image::ColorType::Rgba8).unwrap();
+            // And toward the sun, a little to its side.
+            let facing = Camera::orbit([center[0], ground + 20.0, center[2]], light.sun_azimuth + 0.45, -0.1, 320.0, 55f32.to_radians());
+            r.restart();
+            while r.samples < spp {
+                let cmd = r.render(&facing, &light, false).unwrap();
+                queue.submit([cmd]);
+            }
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            let (iw, ih, rgba) = r.read_image().unwrap();
+            image::save_buffer(dir.join(format!("sky-{k}-sun.png")), &rgba, iw, ih, image::ColorType::Rgba8).unwrap();
+        }
+    }
+}
+
 /// A sea 16 blocks deep over sand, seen at a slant with realistic water:
 /// the sand is never seen bare through it (no pixel redder than blue). A ray
 /// under the surface stopped at the next block of the surface layer (kept,

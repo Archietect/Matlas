@@ -35,6 +35,10 @@
 @group(0) @binding(17) var specular_maps: texture_2d_array<f32>;
 // The models' textures larger than the game's, 64 pixels a side.
 @group(0) @binding(18) var fine_atlas: texture_2d_array<f32>;
+// The clouds' noise (see cloud_noise.rs): Perlin-Worley billows in red,
+// Worley cells at three frequencies in green, blue and alpha; it repeats.
+@group(0) @binding(19) var cloud_noise: texture_3d<f32>;
+@group(0) @binding(20) var cloud_sampler: sampler;
 
 const UNIFORM: u32 = 0x80000000u;
 const CLASS_CUTOUT: u32 = 2u;
@@ -1031,36 +1035,52 @@ fn value_noise(p: vec3<f32>) -> f32 {
     return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
 }
 
-fn fbm(p: vec3<f32>, octaves: i32) -> f32 {
-    var sum = 0.0;
-    var amp = 0.5;
-    var norm = 0.0;
-    var q = p;
-    for (var k = 0; k < octaves; k++) {
-        sum += amp * value_noise(q);
-        norm += amp;
-        q = q * 2.03 + vec3<f32>(17.1, 3.7, 9.3);
-        amp *= 0.5;
-    }
-    return sum / norm;
+fn remap01(v: f32, lo: f32, hi: f32) -> f32 {
+    return clamp((v - lo) / max(hi - lo, 1e-4), 0.0, 1.0);
 }
 
 fn clouds_on() -> bool {
     return P.clouds.w > 0.0 && P.clouds.x > 0.0;
 }
 
-// The clouds' extinction at x: billows of noise, flat underneath and
-// rounded on top, as many as the cover asks for.
+// The clouds' extinction at x: Perlin-Worley billows from the noise
+// texture, flat underneath and rounded on top, as many as the cover asks
+// for; with `octaves` above 3, their edges worn by finer cells, into wisps
+// underneath and cauliflower on top (as cloud-lab's and Nubis's clouds).
 fn cloud_density(x: vec3<f32>, octaves: i32) -> f32 {
     let h = (x.y - P.clouds.y) / P.clouds.z;
     if (h <= 0.0 || h >= 1.0) {
         return 0.0;
     }
-    let profile = smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.35, h);
     let q = (x + vec3<f32>(P.wind.x, 0.0, P.wind.y)) * P.wind.z;
-    let shape = fbm(vec3<f32>(q.x, q.y * 2.0, q.z), octaves);
-    let cover = P.clouds.x;
-    let d = clamp((shape * mix(0.6, 1.0, profile) - (1.0 - cover)) / max(cover, 0.05), 0.0, 1.0) * profile;
+    // Where the sky holds clouds: wide patches of more and less cover, so
+    // they gather in fields and leave clear gaps rather than scatter
+    // evenly, and tower where they gather.
+    let field = smoothstep(0.2, 0.8, textureSampleLevel(cloud_noise, cloud_sampler, q * vec3<f32>(0.045, 0.0, 0.045) + vec3<f32>(0.5, 0.5, 0.5), 0.0).g);
+    // The red's cells are a quarter of the texture: one cloud size.
+    let n = textureSampleLevel(cloud_noise, cloud_sampler, q * vec3<f32>(0.25, 0.12, 0.25), 0.0);
+    let low = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
+    let cover = clamp(P.clouds.x * mix(0.5, 1.5, field), 0.0, 1.0);
+    var blob = remap01(remap01(n.r, low * 0.6, 1.0), 1.0 - cover, 1.0);
+    if (blob <= 0.0) {
+        return 0.0;
+    }
+    // Finer cells bite into the cloud's surface, its sides and its crown, so
+    // that it billows: cauliflower on top, ragged underneath.
+    var bite = 0.0;
+    if (octaves > 3) {
+        let e = textureSampleLevel(cloud_noise, cloud_sampler, q * vec3<f32>(1.6, 1.6, 1.6) + vec3<f32>(0.37, 0.11, 0.61), 0.0);
+        let f = textureSampleLevel(cloud_noise, cloud_sampler, q * vec3<f32>(5.3, 5.3, 5.3) + vec3<f32>(0.71, 0.29, 0.13), 0.0);
+        let cells = (e.g * 0.625 + e.b * 0.25 + e.a * 0.125) * 0.7 + (f.g * 0.625 + f.b * 0.25 + f.a * 0.125) * 0.3;
+        bite = 1.0 - cells;
+    }
+    blob -= bite * 0.3;
+    if (blob <= 0.0) {
+        return 0.0;
+    }
+    // Each cloud a dome: as tall as it is strong, its base flat.
+    let crown = mix(0.4, 1.0, field) * sqrt(blob) * (1.0 - 0.35 * bite);
+    let d = smoothstep(0.0, 0.06, h) * clamp((crown - h) / max(crown, 1e-3) * 5.0, 0.0, 1.0) * smoothstep(0.0, 0.15, blob);
     return d * P.clouds.w;
 }
 
@@ -1099,9 +1119,34 @@ fn cloud_shadow(x: vec3<f32>, seed: ptr<function, u32>) -> f32 {
     return exp(-depth);
 }
 
+// The clouds' optical depth from x toward the sun: steps growing as they
+// go, fine near x where the light's shape shows, coarse far off (as
+// cloud-lab's light cache), `j` their jitter.
+fn cloud_sun_depth(x: vec3<f32>, j: f32) -> f32 {
+    let end = cloud_span(x, P.sun.xyz).y;
+    var t = 0.0;
+    var dt = P.clouds.z * 0.012;
+    var depth = 0.0;
+    for (var k = 0; k < 7; k++) {
+        let s = min(dt, end - t);
+        if (s <= 0.0) {
+            break;
+        }
+        depth += cloud_density(x + P.sun.xyz * (t + s * j), 3) * s;
+        t += s;
+        dt *= 2.0;
+    }
+    return depth;
+}
+
 // A ray meeting the clouds before t_end: where, and the light they send
-// back there (the sun through them, scattered many times as octaves of
-// fading phases, and the sky's light); t < 0: it went through.
+// back there; t < 0: it went through. The light is cloud-lab's model: the
+// sun through the cloud with a phase of three lobes (forward, sharply
+// forward, back) over an even share, the light scattered many times as
+// three orders that see shorter optical depths and broader lobes
+// (Wrenninge's), the sky's light as much as the sky is open above and more
+// near the tops, the land's light from below, and the side away from the
+// sun darker where enclosed.
 struct CloudHit {
     t: f32,
     light: vec3<f32>,
@@ -1129,29 +1174,38 @@ fn cloud_hit(ro: vec3<f32>, rd: vec3<f32>, t_end: f32, seed: ptr<function, u32>)
             return out;
         }
         let x = ro + rd * t;
-        let d = cloud_density(x, 5);
+        // Far clouds thin out into the haze rather than piling up into a
+        // band along the horizon (as cloud-lab bounds its clouds).
+        let fade = smoothstep(14.0, 4.0, t * P.wind.z);
+        let d = cloud_density(x, 5) * fade;
         if (rand(seed) * most < d) {
-            let c = dot(rd, P.sun.xyz);
-            let through = cloud_shadow(x, seed);
-            var sun = vec3<f32>(0.0);
-            var a = 1.0;
-            var b = 1.0;
-            for (var o = 0; o < 4; o++) {
-                let g = 0.8 * b;
-                let phase = mix(hg_phase(c, g), hg_phase(c, -0.2 * b), 0.3);
-                sun += a * phase * pow(through, b);
-                a *= 0.5;
-                b *= 0.5;
-            }
+            let mu = dot(rd, P.sun.xyz);
+            let tau = cloud_sun_depth(x, rand(seed));
+            let phase = (0.22 / (4.0 * PI) + 0.335 * hg_phase(mu, 0.64) + 0.043 * hg_phase(mu, 0.89) + 0.13 * hg_phase(mu, -0.28)) / 0.728;
+            // Powder: light enters a cloud's edge before it scatters toward
+            // the eye, so the sides away from the sun and the bases darken
+            // where the cloud is thin (Schneider's).
+            let powder = mix(1.0 - 0.6 * exp(-2.0 * tau), 1.0, 0.5 + 0.5 * mu);
+            let beam = phase * exp(-tau) * powder;
+            let multiple = ((0.406 + 0.103 * mu) * exp(-0.32 * tau) + (0.221 + 0.02 * mu) * exp(-0.094 * tau) + 0.068 * exp(-0.034 * tau)) / (4.0 * PI * 0.728);
             let h = clamp((x.y - P.clouds.y) / P.clouds.z, 0.0, 1.0);
-            let sky_light = sky(vec3<f32>(0.0, 1.0, 0.0)) * mix(0.35, 1.0, h);
+            let th = P.clouds.z;
+            let above = cloud_density(x + vec3<f32>(0.0, 0.1 * th, 0.0), 3) * 0.2 * th + cloud_density(x + vec3<f32>(0.0, 0.35 * th, 0.0), 3) * 0.35 * th;
+            let open = exp(-0.7 * above);
+            let sky_up = sky(vec3<f32>(0.0, 1.0, 0.0));
+            let land = 0.25 * (SUN_LIGHT * max(P.sun.y, 0.0) / PI + sky_up);
+            let fill = sky_up * (0.09 + 0.18 * h + (0.38 + 0.6 * h) * open) + land * (0.45 + 0.35 * (1.0 - h));
+            let back = smoothstep(0.03, 0.91, -mu);
+            let shoulder = mix(1.0, 0.65 + 0.35 * open, back);
             out.t = t;
-            out.light = 0.96 * (SUN_LIGHT * sun * 4.0 * PI * 0.25 + sky_light);
+            out.light = 0.96 * (SUN_LIGHT * (beam + CLOUD_MULTIPLE * multiple) + fill) * shoulder;
             return out;
         }
     }
     return out;
 }
+
+const CLOUD_MULTIPLE: f32 = 3.0;
 
 // ---- surfaces -------------------------------------------------------------
 

@@ -3838,9 +3838,11 @@ area draws the viewport at a time; a second one says where it is.
   the view moves alone and stills, keyframes and the video keep to the
   camera; **Align Camera to View** (Ctrl+Alt+Numpad 0) puts it where the
   view is, **View through Camera** (Numpad 0) the view where it is.
-- **Sun and sky**: a **Look** to start from (Clear noon, Fair weather,
-  Golden hour, Blue hour, Foggy morning, Night, Valley mist: a thin bright
-  mist in the low ground at sunrise, the air clear above; the fog and the
+- **Sun and sky**: a **Look** to start from (Clear noon: a deep blue sky
+  over clear air; Fair weather: cumulus with blue between them; Golden
+  hour: the sun low and warm in a haze that glows round it, scattered
+  clouds lit gold; Blue hour; Foggy morning; Night; Valley mist: a thin
+  bright mist in the low ground at sunrise, the air clear above; the fog and the
   mist lie on the floor of the map's valleys, measured from the scene,
   whatever the map's height), then the **Time**, the
   **Day** of the year and the **Latitude** put the sun; **North** turns the
@@ -3871,7 +3873,13 @@ area draws the viewport at a time; a second one says where it is.
   horizon.
 - **Clouds**: their **Cover** (0: none), **Height**, **Thickness**,
   **Density**, **Size**, and how far the **Wind** has moved them; they
-  shade the land.
+  shade the land. They are cumulus: domes as tall as they are thick, flat
+  underneath, their crowns billowing, gathered in fields with clear sky
+  between them, and thinning into the haze far off rather than piling up
+  along the horizon. They are lit as cloud-lab lights its clouds: the sun
+  through them with a strong forward glow, the light scattered many times
+  inside, the sky's light more on their tops and open sides, the land's
+  from below.
 - **Camera** ▸ **Lens**: the **Angle** of view, the **Aperture** (0: all
   sharp) and the **Focus** distance, for a depth of field. **Position**:
   the point it **looks at**, its **Turn**, **Tilt** and **Distance**, and

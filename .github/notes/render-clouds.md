@@ -1,0 +1,3 @@
+**Clouds and skies worth a picture**
+
+The Render side's clouds are cumulus now: domes with flat grey bases and billowing crowns, gathered in fields with clear sky between them, some towering, thinning into the haze far off instead of piling up along the horizon, and lit the way the cloud-lab renderer lights its clouds (a bright rim toward the sun, the glow of light scattered inside them, the sky's blue on their tops). They draw in two-thirds of the time they took. The Looks are remade: Clear noon is a deep blue sky, Fair weather has real cumulus, Golden hour has a warm sun glowing through a light haze with clouds lit gold, Foggy morning a warmer sun.

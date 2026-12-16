@@ -21,6 +21,7 @@ pub mod models;
 pub mod oidn;
 pub mod scene;
 pub mod sky;
+mod cloud_noise;
 pub mod style;
 
 pub use camera::{Camera, Light};

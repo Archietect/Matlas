@@ -323,6 +323,8 @@ pub struct Renderer {
     /// groups of four words.
     quad_base: u32,
     sky: Sky,
+    /// The clouds' noise texture and its repeating sampler.
+    cloud_noise: (wgpu::TextureView, wgpu::Sampler),
     /// The world's sea level, from which the air thins.
     pub sea_level: f64,
     image: Option<Image>,
@@ -376,7 +378,10 @@ fn storage(device: &wgpu::Device, label: &str, bytes: u64) -> wgpu::Buffer {
 
 impl Renderer {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, extent: Extent) -> Self {
-        let source = format!("{}\n{}\n{}", crate::sky::ATMOSPHERE, PARAMS, include_str!("trace.wgsl"));
+        // MASSIF_TRACE_WGSL: the trace shader from a file, to try changes to it
+        // without building again (tests).
+        let trace = std::env::var_os("MASSIF_TRACE_WGSL").and_then(|p| std::fs::read_to_string(p).ok()).filter(|_| cfg!(test));
+        let source = format!("{}\n{}\n{}", crate::sky::ATMOSPHERE, PARAMS, trace.as_deref().unwrap_or(include_str!("trace.wgsl")));
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("massif render trace"), source: wgpu::ShaderSource::Wgsl(source.into()) });
         let lut = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
@@ -442,6 +447,13 @@ impl Renderer {
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 19,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry { binding: 20, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("massif render"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
@@ -503,6 +515,7 @@ impl Renderer {
             materials_revision: 0,
             quad_base: 0,
             sky: Sky::new(device),
+            cloud_noise: crate::cloud_noise::upload(device, queue),
             sea_level: 63.0,
             image: None,
             bind_group: None,
@@ -1082,6 +1095,8 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 16, resource: wgpu::BindingResource::TextureView(&self.normals.1) },
                     wgpu::BindGroupEntry { binding: 17, resource: wgpu::BindingResource::TextureView(&self.speculars.1) },
                     wgpu::BindGroupEntry { binding: 18, resource: wgpu::BindingResource::TextureView(&self.fine.1) },
+                    wgpu::BindGroupEntry { binding: 19, resource: wgpu::BindingResource::TextureView(&self.cloud_noise.0) },
+                    wgpu::BindGroupEntry { binding: 20, resource: wgpu::BindingResource::Sampler(&self.cloud_noise.1) },
                 ],
             }));
         }

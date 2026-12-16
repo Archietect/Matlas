@@ -135,51 +135,10 @@ impl Default for Time {
 /// The ready-made looks of the sky, by name.
 const PRESETS: [&str; 7] = [tn!("Clear noon"), tn!("Fair weather"), tn!("Golden hour"), tn!("Blue hour"), tn!("Foggy morning"), tn!("Night"), tn!("Valley mist")];
 
-/// Put a ready-made look of the sky on `light`, its sun by `time` (the
-/// clouds from the sea level `sea`, the fog and the mist lying on the floor
-/// of the map's valleys `valley`, whatever the map's height).
-///
-/// A look sets everything of the sky it owns (the hour, the sun's and the
-/// sky's strength, the air, the haze, the fog, the clouds, the exposure),
-/// and leaves the rest (the lens, the bounces, the grass, the water) as it
-/// was.
+/// Put a ready-made look of the sky on `light` (see
+/// [`massif_render::camera::sky_preset`]), its sun by `time`.
 fn preset(k: usize, light: &mut Light, time: &mut Time, sea: f32, valley: f32) {
-    let d = Light::default();
-    let base = Light {
-        sun_strength: d.sun_strength,
-        sun_tint: d.sun_tint,
-        sky_strength: d.sky_strength,
-        air: d.air,
-        haze: d.haze,
-        haze_g: d.haze_g,
-        fog: 0.0,
-        fog_height: valley + 8.0,
-        fog_falloff: d.fog_falloff,
-        fog_g: d.fog_g,
-        moon: d.moon,
-        cloud_cover: 0.0,
-        cloud_height: sea + 1200.0,
-        cloud_thickness: d.cloud_thickness,
-        cloud_density: d.cloud_density,
-        cloud_size: d.cloud_size,
-        exposure: d.exposure,
-        ..*light
-    };
-    let (hour, l) = match k {
-        0 => (12.5, base),
-        1 => (14.5, Light { cloud_cover: 0.42, ..base }),
-        2 => (18.8, Light { haze: 4.0, cloud_cover: 0.2, exposure: 2.5, ..base }),
-        // Twilight and moonlight are a thousand and some hundred thousand
-        // times dimmer than day: exposed for them, as a camera would be.
-        3 => (20.1, Light { haze: 2.0, exposure: 60.0, ..base }),
-        // Fog one sees 300 blocks through, lying in the low ground.
-        4 => (7.5, Light { fog: 3.912 / 300.0, fog_height: valley + 6.0, fog_falloff: 10.0, haze: 1.5, exposure: 0.8, ..base }),
-        // A thin bright mist in the low ground at sunrise, the air clear
-        // above it.
-        6 => (6.6, Light { fog: 3.912 / 120.0, fog_height: valley + 2.0, fog_falloff: 6.0, fog_g: 0.75, haze: 1.2, exposure: 1.6, ..base }),
-        5 => (23.0, Light { exposure: 40.0, moon: 1.0 / 150.0, ..base }),
-        _ => (12.5, base),
-    };
+    let (hour, l) = massif_render::camera::sky_preset(k, light, sea, valley);
     *light = l;
     time.hour = hour;
     light.set_time(time.hour, time.day, time.latitude, time.north);
