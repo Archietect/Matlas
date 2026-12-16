@@ -77,7 +77,15 @@ pub fn plots(roads: &Roads, site: &Site, params: &Params, seed: u64) -> Vec<Plot
                     out.push(Plot { door, side, size, district: district as u16, from_centre, main: r.kind == RoadKind::Main });
                 }
             }
-            k += ((rng.between(9, 15) as f32) / density) as usize;
+            // Tighter or airier in a zone painted so.
+            // (the zones on either side, a few blocks off the road).
+            let n = if along_x { [0, w / 2 + 6] } else { [w / 2 + 6, 0] };
+            let zone_density = |s: i32| params.plan.as_ref().and_then(|pl| pl.zone_at(p[0] + n[0] * s, p[1] + n[1] * s)).and_then(|z| z.density);
+            let here = match (zone_density(1), zone_density(-1)) {
+                (None, None) => density,
+                (a, b) => a.unwrap_or(density).min(b.unwrap_or(density)).clamp(0.2, 1.0),
+            };
+            k += ((rng.between(9, 15) as f32) / here) as usize;
         }
     }
     // The middles first: the buildings that keep to them take their places

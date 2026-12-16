@@ -1,0 +1,3 @@
+**Villages built from the steps you draw**
+
+Build the village now lays a Village Pack's village from what you drew for its steps rather than from roads of its own: the main and secondary roads drawn are its roads, the squares placed its squares, and walls drawn become ramparts with gates where you placed them and where a main road goes through. A painted zone builds what the pack says of it: a rich district gets the pack's manors and cathedral, a harbour its harbour houses, only there, as tight or airy as the zone asks, with lanes routed into any part of it no road comes near. Along roads drawn at an angle, buildings stand back a few blocks instead of being left out.

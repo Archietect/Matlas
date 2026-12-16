@@ -49,9 +49,17 @@ Settings shows the settings of the tool in hand, or of what is selected.
   takes the cells from it. A **square** or a **gate**: a click places it,
   on a road if near one. The right button on a road, a wall or a point of
   the step in hand deletes it. Each is one step to undo.
-- **Build the village** lays the village from its pack: a square, main
-  roads that follow the land and side roads off them, buildings of the
-  pack facing the roads on levelled ground, props along the roads. What it
+- **Build the village** lays the village from what you drew: its roads
+  are the main and secondary roads drawn (lanes off the main ones when no
+  secondary road is drawn), its squares those placed (else one in the
+  middle of the first main road), its ramparts the walls drawn, with a
+  gate at each gate placed and wherever a main road goes through. Each
+  painted zone builds what its step says: the pack's buildings for that
+  zone (a rich district's manors and cathedral, a harbour's houses) only
+  there, as tight or airy as it asks, and lanes into the parts of it no
+  road comes near. Buildings face the roads on levelled ground, standing
+  back a few blocks where a road runs at an angle; props line the roads.
+  Buildings outside the walls stay, as a town's suburbs. What it
   lays is the village's own: built again, it replaces it (but for the
   buildings you moved, turned or locked, which stay where you put them),
   and deleting the village takes it away with the land it levelled given

@@ -38,6 +38,7 @@ pub mod geometry;
 pub mod graph;
 pub mod lay;
 pub mod layout;
+pub mod plan;
 pub mod pack;
 pub mod plots;
 pub mod props;
@@ -253,6 +254,9 @@ pub struct Params {
     /// Changes made by hand to single buildings, made again each time it
     /// is built.
     pub edits: Vec<edits::BuildingEdit>,
+    /// What was drawn for the steps of its pack's layout: built from when
+    /// it has a main road, in place of roads of its own.
+    pub plan: Option<Box<plan::Plan>>,
 }
 
 /// How many houses a village of `area` holds at `density` (0.2 sparse … 1
@@ -266,7 +270,7 @@ pub fn houses_for(area: massif_core::coords::BlockRect, density: f32) -> u32 {
 
 impl Default for Params {
     fn default() -> Self {
-        Params { houses: None, size_bias: 0.0, road: RoadType::Theme, walls: false, enclosure: walls::Enclosure::WoodenFence, density: 0.6, spread: 0.5, flat: 0.7, fields: 1.0, props: 0.5, mill: MillMode::Auto, max_slope: 10, margin: 1, street_width: None, foundation: None, villagers: None, counts: Vec::new(), houses_by_hand: false, edits: Vec::new() }
+        Params { houses: None, size_bias: 0.0, road: RoadType::Theme, walls: false, enclosure: walls::Enclosure::WoodenFence, density: 0.6, spread: 0.5, flat: 0.7, fields: 1.0, props: 0.5, mill: MillMode::Auto, max_slope: 10, margin: 1, street_width: None, foundation: None, villagers: None, counts: Vec::new(), houses_by_hand: false, edits: Vec::new(), plan: None }
     }
 }
 
@@ -321,28 +325,49 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
     let blocked = jigsaw.as_ref().map(|j| j.taken.clone()).unwrap_or_default();
     // With a number of houses asked for, the village reaches further until
     // it holds them (or the area is full).
+    // What was drawn for the pack's layout, if enough to build from.
+    let plan = p.plan.as_deref().filter(|pl| pl.usable() && theme.vanilla.is_none());
+    let mut drawn = 0;
     let mut k = 0;
     let (site, roads, walls, plots, buildings) = loop {
         let mut site = first.clone();
         site.reach = (site.reach as f32 * 1.4f32.powi(k)) as i32;
-        let mut roads = roads::roads(ground, &area, &site, &blocked, theme, p, req.seed);
+        let mut roads = match plan {
+            Some(pl) => {
+                site.centres = pl.centres();
+                let main_w = p.street_width.unwrap_or(theme.main.width).clamp(1, 9);
+                let side_w = theme.side.width.min(main_w);
+                let (mut r, n) = plan::roads(ground, &area, &blocked, pl, &site.centres, main_w, side_w);
+                drawn = n;
+                if pl.side.iter().all(|l| l.len() < 2) {
+                    let lanes = roads::side_roads(ground, &area, &blocked, &r.lines, p.spread.clamp(0.0, 1.0), side_w, req.seed);
+                    r.lines.extend(lanes);
+                }
+                r
+            }
+            None => roads::roads(ground, &area, &site, &blocked, theme, p, req.seed),
+        };
         if let Some(j) = &jigsaw {
             roads.extra.extend(j.streets.iter().copied());
         }
-        let walls = p.walls.then(|| walls::walls(&area, &roads, p.houses.is_some().then_some(&site)));
+        let walls = match plan {
+            Some(pl) => plan::walls(&area, &roads, pl),
+            None => p.walls.then(|| walls::walls(&area, &roads, p.houses.is_some().then_some(&site))),
+        };
         if let Some(w) = &walls {
             walls::trim(&mut roads, w);
         }
         let plots = if theme.vanilla.is_some() { Vec::new() } else { plots::plots(&roads, &site, p, req.seed) };
         let reserved = walls.as_ref().map(|w| w.reserved()).unwrap_or_default();
-        let within = match &walls {
-            Some(w) => w.plots_within(&plots),
-            None => plots.clone(),
+        // Drawn walls keep what is built outside them: the town's suburbs.
+        let within = match (&walls, plan) {
+            (Some(w), None) => w.plots_within(&plots),
+            _ => plots.clone(),
         };
         let buildings = buildings::buildings(ground, &area, &site, &roads, &reserved, &blocked, &within, theme, p, req.seed);
         let short = buildings.notes.iter().any(|n| n.contains("houses asked for"));
         k += 1;
-        if !short || k >= 4 || theme.vanilla.is_some() {
+        if !short || k >= 4 || theme.vanilla.is_some() || plan.is_some() {
             break (site, roads, walls, plots, buildings);
         }
     };
@@ -354,7 +379,7 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
     // Walls drawn again round what was built (moved by hand included), so
     // that they enclose every building rather than the area's ring.
     let mut walls = walls;
-    if p.walls && theme.vanilla.is_none() {
+    if p.walls && theme.vanilla.is_none() && plan.is_none() {
         let mut boxes: Vec<([i32; 2], [i32; 2])> = buildings.placed.iter().map(|b| ([b.min[0], b.min[2]], [b.max[0], b.max[2]])).collect();
         boxes.extend(buildings.fields.iter().map(|f| ([f.rect[0] - 1, f.rect[1] - 1], [f.rect[2] + 1, f.rect[3] + 1])));
         if let Some(w) = walls::round_buildings(&area, &roads, &boxes) {
@@ -365,7 +390,10 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
     // Side roads no door opens on go (the game's villages keep their own).
     if theme.vanilla.is_none() {
         let doors: Vec<[i32; 2]> = buildings.placed.iter().map(|b| [b.door[0], b.door[2]]).collect();
+        // Those drawn stay as drawn.
+        let kept: Vec<roads::Road> = roads.lines.drain(..drawn.min(roads.lines.len())).collect();
         roads::prune(&mut roads, &doors);
+        roads.lines.splice(0..0, kept);
     }
     let reserved = walls.as_ref().map(|w| w.reserved()).unwrap_or_default();
     let props = props::props(ground, &area, &site, &roads, &reserved, &buildings, theme, p, req.seed);

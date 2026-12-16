@@ -891,7 +891,11 @@ pub fn build_village(doc: &Document, tools: &mut ToolState, vid: Id) -> Feedback
     let own: Vec<&District> = v.districts.iter().filter(|d| d.pack.is_some()).collect();
     let holes: Vec<Vec<[i32; 2]>> = own.iter().map(|d| d.outline.clone()).collect();
     let owned = |item: Item| doc.dimension().structures.iter().find(|st| st.owner == Some(item)).map(|st| st.id);
-    let main = match part(tools, &v, v.pack.as_deref().unwrap_or(GAME_VILLAGES[0]), &v.outline, None, &holes, &kept, v.walls.as_deref()) {
+    // What was drawn for the steps of its pack's layout, which it is built
+    // from once it has a main road.
+    let pack = v.pack.as_deref().unwrap_or(GAME_VILLAGES[0]);
+    let plan = layout_in(tools, pack).map(|l| massif_structures::village::layout::plan(&l, &v.marks)).filter(|p| p.usable());
+    let main = match part(tools, &v, pack, &v.outline, None, &holes, &kept, v.walls.as_deref(), plan) {
         Ok(p) => p,
         Err(e) => return Some(e),
     };
@@ -901,7 +905,7 @@ pub fn build_village(doc: &Document, tools: &mut ToolState, vid: Id) -> Feedback
         if df.max[0] - df.min[0] < 23 || df.max[1] - df.min[1] < 23 {
             return Some(tr!("{name} is too small to be built with a pack of its own: 24 × 24 blocks at least", name = d.name.clone()));
         }
-        match part(tools, &v, d.pack.as_deref().unwrap_or_default(), &d.outline, d.density, &[], &kept, None) {
+        match part(tools, &v, d.pack.as_deref().unwrap_or_default(), &d.outline, d.density, &[], &kept, None, None) {
             Ok((recipe, mask)) => parts.push(crate::structure_tool::VillagePart { district: d.id, recipe, mask: Some(std::sync::Arc::new(mask)), replace: owned(Item::District(d.id)) }),
             Err(e) => return Some(e),
         }
@@ -921,9 +925,10 @@ fn rebuilt(b: &Building) -> bool {
 
 /// The recipe and the mask of a part of village `v` built with `pack`:
 /// inside `outline`, outside `holes` and a little off the buildings
-/// `kept`; `density` and `walls` (an enclosure) as given.
+/// `kept`; `density` and `walls` (an enclosure) as given; built from
+/// `plan`, what was drawn for its pack's layout, if any.
 #[allow(clippy::too_many_arguments)]
-fn part(tools: &mut ToolState, v: &Village, pack: &str, outline: &[[i32; 2]], density: Option<f32>, holes: &[Vec<[i32; 2]>], kept: &[Footprint], walls: Option<&str>) -> Result<(massif_structures::placed::Recipe, massif_core::selection::Selection), String> {
+fn part(tools: &mut ToolState, v: &Village, pack: &str, outline: &[[i32; 2]], density: Option<f32>, holes: &[Vec<[i32; 2]>], kept: &[Footprint], walls: Option<&str>, plan: Option<massif_structures::village::plan::Plan>) -> Result<(massif_structures::placed::Recipe, massif_core::selection::Selection), String> {
     let Some((pack_dir, theme)) = theme_of(tools, pack) else {
         return Err(tr!("The village's pack is not installed: pick another in Pack").to_owned());
     };
@@ -948,6 +953,18 @@ fn part(tools: &mut ToolState, v: &Village, pack: &str, outline: &[[i32; 2]], de
         if let Some(e) = enclosure {
             params.enclosure = e;
         }
+        // Drawn, it is as large as its roads make it, walled if walls
+        // were drawn (with the pack's ramparts, unless told otherwise).
+        if let Some(pl) = &plan {
+            if !params.houses_by_hand {
+                params.houses = None;
+            }
+            if pl.walls.len() >= 3 {
+                params.walls = true;
+                params.enclosure = enclosure.unwrap_or(massif_structures::village::walls::Enclosure::before());
+            }
+        }
+        params.plan = plan.map(Box::new);
         *seed = v.seed;
     }
     let (outline, holes, kept) = (outline.to_vec(), holes.to_vec(), kept.to_vec());

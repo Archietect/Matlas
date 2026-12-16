@@ -142,7 +142,6 @@ pub fn route(ground: &dyn Ground, area: &Area, blocked: &Cells, from: [i32; 2], 
 /// roads off the main ones, longer as `params.spread` grows. `blocked`:
 /// what roads keep out of (the game's buildings).
 pub fn roads(ground: &dyn Ground, area: &Area, site: &Site, blocked: &Cells, theme: &Theme, params: &Params, seed: u64) -> Roads {
-    let mut rng = Rng::new(seed ^ 0x726f_6164);
     let centres = &site.centres;
     let main_w = params.street_width.unwrap_or(theme.main.width).clamp(1, 9);
     let side_w = theme.side.width.min(main_w);
@@ -182,41 +181,51 @@ pub fn roads(ground: &dyn Ground, area: &Area, site: &Site, blocked: &Cells, the
         for &c in centres {
             lines.push(Road { points: vec![c], kind: RoadKind::Square, width: 9 });
         }
-        // Side roads every 26–42 blocks along the main ones, 20–46 long
-        // (more and longer as the village spreads), on dry land.
-        let mains: Vec<Vec<[i32; 2]>> = lines.iter().filter(|r| r.kind == RoadKind::Main).map(|r| r.points.clone()).collect();
-        let (lo, hi) = ((14.0 + 12.0 * spread) as i32, (30.0 + 32.0 * spread) as i32);
-        for line in &mains {
-            let mut k = rng.between(14, 24) as usize;
-            while k < line.len() {
-                let p = line[k];
-                let q = line[(k + 1).min(line.len() - 1)];
-                let along_x = (q[0] - p[0]).abs() >= (q[1] - p[1]).abs();
-                for side in [-1, 1] {
-                    if rng.chance(0.25) {
-                        continue;
-                    }
-                    let n = if along_x { [0, side] } else { [side, 0] };
-                    let len = rng.between(lo, hi);
-                    let mut end = p;
-                    for s in 1..=len {
-                        let c = [p[0] + n[0] * s, p[1] + n[1] * s];
-                        if !area.contains(c[0], c[1]) || blocked.contains(&(c[0], c[1])) || height(ground, c[0], c[1]).1 {
-                            break;
-                        }
-                        end = c;
-                    }
-                    if (end[0] - p[0]).abs() + (end[1] - p[1]).abs() >= 10 {
-                        let steps = (end[0] - p[0]).abs().max((end[1] - p[1]).abs());
-                        let l = (0..=steps).map(|s| [p[0] + n[0] * s, p[1] + n[1] * s]).collect();
-                        lines.push(Road { points: l, kind: RoadKind::Side, width: side_w });
-                    }
-                }
-                k += rng.between(26, 42) as usize;
-            }
-        }
+        // Side roads every 26–42 blocks along the main ones.
+        let lanes = side_roads(ground, area, blocked, &lines, spread, side_w, seed);
+        lines.extend(lanes);
     }
     Roads { lines, extra: Vec::new() }
+}
+
+/// Side roads every 26–42 blocks along the main roads of `lines`, 20–46
+/// long (more and longer as the village spreads, `spread` 0–1), on dry
+/// land, `side_w` wide.
+pub fn side_roads(ground: &dyn Ground, area: &Area, blocked: &Cells, lines: &[Road], spread: f32, side_w: i32, seed: u64) -> Vec<Road> {
+    let mut rng = Rng::new(seed ^ 0x726f_6164);
+    let mut out: Vec<Road> = Vec::new();
+    let mains: Vec<Vec<[i32; 2]>> = lines.iter().filter(|r| r.kind == RoadKind::Main).map(|r| r.points.clone()).collect();
+    let (lo, hi) = ((14.0 + 12.0 * spread) as i32, (30.0 + 32.0 * spread) as i32);
+    for line in &mains {
+        let mut k = rng.between(14, 24) as usize;
+        while k < line.len() {
+            let p = line[k];
+            let q = line[(k + 1).min(line.len() - 1)];
+            let along_x = (q[0] - p[0]).abs() >= (q[1] - p[1]).abs();
+            for side in [-1, 1] {
+                if rng.chance(0.25) {
+                    continue;
+                }
+                let n = if along_x { [0, side] } else { [side, 0] };
+                let len = rng.between(lo, hi);
+                let mut end = p;
+                for s in 1..=len {
+                    let c = [p[0] + n[0] * s, p[1] + n[1] * s];
+                    if !area.contains(c[0], c[1]) || blocked.contains(&(c[0], c[1])) || height(ground, c[0], c[1]).1 {
+                        break;
+                    }
+                    end = c;
+                }
+                if (end[0] - p[0]).abs() + (end[1] - p[1]).abs() >= 10 {
+                    let steps = (end[0] - p[0]).abs().max((end[1] - p[1]).abs());
+                    let l = (0..=steps).map(|s| [p[0] + n[0] * s, p[1] + n[1] * s]).collect();
+                    out.push(Road { points: l, kind: RoadKind::Side, width: side_w });
+                }
+            }
+            k += rng.between(26, 42) as usize;
+        }
+    }
+    out
 }
 
 /// The side roads cut after their last building: a side road no door

@@ -527,6 +527,41 @@ pub fn buildable(checks: &[Check]) -> bool {
     !checks.iter().any(|c| c.state == State::Missing)
 }
 
+/// What `marks` draw for the steps of `layout`, for the village to be built
+/// from: roads by their role ("main", the others secondary), the closed
+/// lines of the "walls" step, squares and gates by theirs, and each zone
+/// with what its step makes of it. Marks of steps the layout does not have
+/// count for nothing.
+pub fn plan(layout: &Layout, marks: &[Mark]) -> super::plan::Plan {
+    let mut out = super::plan::Plan::default();
+    for m in marks {
+        let Some(step) = layout.step(&m.step) else { continue };
+        match (&m.shape, step.kind) {
+            (Shape::Line(ps), Kind::Road) if ps.len() >= 2 => {
+                if step.role == "main" { out.main.push(ps.clone()) } else { out.side.push(ps.clone()) }
+            }
+            (Shape::Line(ps), Kind::Enclosure) if step.role == "walls" && ps.len() >= 3 && out.walls.is_empty() => {
+                let mut ring = ps.clone();
+                if ring.len() > 3 && ring.first() == ring.last() {
+                    ring.pop();
+                }
+                out.walls = ring;
+            }
+            (Shape::Point(p), Kind::Point) => match step.role.as_str() {
+                "gate" => out.gates.push(*p),
+                _ => out.squares.push(*p),
+            },
+            (Shape::Cells { size, cells }, Kind::Zone) if !cells.is_empty() => {
+                let effect = step.zone.clone().unwrap_or_default();
+                let tag = if effect.tag.is_empty() { step.id.clone() } else { effect.tag };
+                out.zones.push(super::plan::Zone { tag, size: *size, cells: cells.iter().map(|c| [c[0] * size, c[1] * size]).collect(), density: effect.density, types: effect.types });
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

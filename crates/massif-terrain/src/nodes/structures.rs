@@ -164,6 +164,7 @@ fn params_of(ctx: &Ctx) -> Params {
         counts: Vec::new(),
         houses_by_hand: true,
         edits: Vec::new(),
+        plan: None,
     }
 }
 

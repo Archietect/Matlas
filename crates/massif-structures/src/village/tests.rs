@@ -743,3 +743,48 @@ fn the_walls_enclose_every_building() {
         assert!(!w.gates.is_empty(), "{houses:?}: a gate where a road crosses");
     }
 }
+
+#[test]
+fn a_village_is_built_from_the_roads_and_zones_drawn_for_its_layout() {
+    use super::plan::{Plan, Zone};
+    let t = Temp::new("plan");
+    let root = super::testpack::write_example_pack(&t.0).unwrap();
+    let themes = read_pack(&root).unwrap();
+    let th = &themes[0];
+    let ground = flat();
+    let rect = BlockRect::new(0, 0, 400, 360);
+    let inside = |x: i32, z: i32| rect.contains(x, z);
+    let cells = |x0: i32, z0: i32, x1: i32, z1: i32| (x0 / 4..x1 / 4).flat_map(|x| (z0 / 4..z1 / 4).map(move |z| [x * 4, z * 4])).collect::<Vec<_>>();
+    // A main road across, a lane south off it, a rich district by the lane
+    // and a harbour no road reaches.
+    let rich = Zone { tag: "rich".into(), size: 4, cells: cells(212, 104, 330, 220), density: Some(0.45), types: vec![("manor".into(), 2.0), ("house".into(), 3.0), ("church".into(), 0.4)] };
+    let harbour = Zone { tag: "harbour".into(), size: 4, cells: cells(40, 230, 120, 300), density: Some(0.7), types: vec![("house".into(), 1.0)] };
+    let plan = Plan { main: vec![vec![[20, 100], [380, 100]]], side: vec![vec![[200, 100], [200, 320]]], squares: vec![[120, 100]], zones: vec![rich.clone(), harbour.clone()], ..Plan::default() };
+    let req = request(th, rect, &inside, Params { density: 0.8, plan: Some(Box::new(plan)), ..Params::default() });
+    let (st, _) = stages(None, &ground, &req).unwrap();
+    // The roads are those drawn, then a lane into the harbour.
+    assert_eq!((st.roads.lines[0].kind, st.roads.lines[0].points.first(), st.roads.lines[0].points.last()), (super::roads::RoadKind::Main, Some(&[20, 100]), Some(&[380, 100])));
+    assert_eq!((st.roads.lines[1].kind, st.roads.lines[1].points.first(), st.roads.lines[1].points.last()), (super::roads::RoadKind::Side, Some(&[200, 100]), Some(&[200, 320])));
+    assert_eq!(st.site.centres, vec![[120, 100]]);
+    assert!(st.roads.lines.iter().skip(3).any(|r| r.points.iter().any(|p| harbour.contains(p[0], p[1]))), "a lane into the harbour");
+    assert!(st.roads.lines.iter().skip(3).any(|r| r.points.iter().filter(|p| rich.contains(p[0], p[1])).count() > 20), "a lane through the rich district");
+    let placed = &st.buildings.placed;
+    let file = |b: &super::buildings::Placement| b.file.file_name().unwrap().to_string_lossy().into_owned();
+    let behind = |b: &super::buildings::Placement, z: &Zone| {
+        let s = b.facing.step();
+        (1..10).any(|k| z.contains(b.door[0] - s[0] * k, b.door[2] - s[1] * k))
+    };
+    // Houses along the lane, well away from the main road.
+    let on_lane = placed.iter().filter(|b| !b.kind.starts_with("prop:") && (b.door[0] - 200).abs() <= 14 && b.door[2] > 130).count();
+    assert!(on_lane >= 4, "{on_lane} along the lane");
+    // The rich district's and the harbour's buildings stand in them, and
+    // only there.
+    let in_rich: Vec<_> = placed.iter().filter(|b| file(b).contains("rich")).collect();
+    let in_harbour: Vec<_> = placed.iter().filter(|b| file(b).starts_with("harbour_")).collect();
+    assert!(!in_rich.is_empty() && !in_harbour.is_empty(), "{} rich, {} harbour", in_rich.len(), in_harbour.len());
+    assert!(in_rich.iter().all(|b| behind(b, &rich)) && in_harbour.iter().all(|b| behind(b, &harbour)));
+    // Most of what stands in the rich district is its own.
+    let rich_all = placed.iter().filter(|b| !b.kind.starts_with("prop:") && behind(b, &rich) && !behind(b, &harbour)).count();
+    assert!(rich_all >= 8 && in_rich.len() * 2 >= rich_all, "{} of {rich_all}", in_rich.len());
+    eprintln!("{} buildings: {on_lane} on the lane, {} rich of {rich_all} in the district, {} in the harbour", placed.len(), in_rich.len(), in_harbour.len());
+}

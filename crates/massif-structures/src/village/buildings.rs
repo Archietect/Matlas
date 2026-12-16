@@ -241,9 +241,22 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
         if wet {
             continue;
         }
+        // The zone painted where the building would stand: its types and
+        // its variants there, and the variants of zones only in theirs.
+        let into = plot.side.step();
+        let zone = params.plan.as_ref().and_then(|pl| pl.zone_at(plot.door[0] + into[0] * 4, plot.door[1] + into[1] * 4));
+        let zoned = params.plan.is_some();
+        let suits = |v: &Variant| !zoned || v.zones.is_empty() || zone.is_some_and(|z| v.zones.contains(&z.tag));
         // A type, by share, among those this plot suits.
         let mut weights: Vec<(usize, f32)> = Vec::new();
         for (i, t) in theme.types.iter().enumerate() {
+            if !t.variants.iter().any(suits) {
+                continue;
+            }
+            let zone_weight = zone.filter(|z| !z.types.is_empty()).map(|z| z.types.iter().find(|(n, _)| *n == t.name).map_or(0.0, |w| w.1));
+            if zone_weight == Some(0.0) {
+                continue;
+            }
             let n = counts.get(&(plot.district, t.name.clone())).copied().unwrap_or(0);
             // Market stalls round the squares are the props' (a market with
             // no share of its own).
@@ -290,6 +303,10 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
             if t.high_ground {
                 w *= 1.0 + ((floor - median) as f32 / 6.0).clamp(0.0, 3.0);
             }
+            // In a zone, its weights rather than the village's shares.
+            if let Some(zw) = zone_weight {
+                w = zw;
+            }
             if w > 0.0 {
                 weights.push((i, w));
             }
@@ -301,6 +318,9 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
         let variants: Vec<(&Variant, f32)> = t
             .variants
             .iter()
+            .filter(|v| suits(v))
+            // In a zone with variants of its own for this type, only those.
+            .filter(|v| !zone.is_some_and(|z| t.variants.iter().any(|w| w.zones.contains(&z.tag)) && !v.zones.contains(&z.tag)))
             .filter(|v| {
                 t.name != "mill"
                     || match params.mill {
@@ -309,14 +329,15 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
                         _ => !v.water || water,
                     }
             })
-            .map(|v| (v, v.weight * class_weight(v.class, bias) * if v.class == plot.size { 3.0 } else { 1.0 }))
+            .map(|v| (v, v.weight * class_weight(v.class, bias) * (if v.class == plot.size { 3.0 } else { 1.0 }) * (if zone.is_some_and(|z| v.zones.contains(&z.tag)) { 8.0 } else { 1.0 })))
             .collect();
         let Some(k) = draw(&mut rng, &variants) else { continue };
         // The variant drawn, else the type's smaller ones in turn: a plot
         // too tight for one may hold another.
         let mut tries: Vec<&Variant> = vec![variants[k].0];
         let mut smaller: Vec<&Variant> = variants.iter().map(|w| w.0).filter(|w| !std::ptr::eq(*w, variants[k].0)).collect();
-        smaller.sort_by_key(|w| w.size[0] * w.size[2]);
+        // In a zone, its own variants first.
+        smaller.sort_by_key(|w| (!zone.is_some_and(|z| w.zones.contains(&z.tag)), w.size[0] * w.size[2]));
         tries.extend(smaller.into_iter().take(3));
         let facing = plot.side.opposite();
         let margin = params.margin.clamp(0, 8) + rng.between(0, 2);
@@ -340,7 +361,11 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
             }
             hi - lo <= params.max_slope.max(1)
         };
-        let Some((v, (origin, turn, b))) = tries.into_iter().map(|v| (v, fit(v, plot.door, floor, facing))).find(|(_, f)| free(&f.2)) else { continue };
+        // Along a road drawn by hand, which runs at any angle, a building
+        // may stand back from it a few blocks rather than across its edge.
+        let back = if zoned { 4 } else { 0 };
+        let step = plot.side.step();
+        let Some((v, (origin, turn, b))) = tries.iter().flat_map(|v| (0..=back).map(move |k| (*v, [plot.door[0] + step[0] * k, plot.door[1] + step[1] * k]))).map(|(v, door)| (v, fit(v, door, floor, facing))).find(|(_, f)| free(&f.2)) else { continue };
         for z in b.min[2] - margin..=b.max[2] + margin {
             for x in b.min[0] - margin..=b.max[0] + margin {
                 taken.insert((x, z));

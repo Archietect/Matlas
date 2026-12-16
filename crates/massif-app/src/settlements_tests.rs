@@ -902,6 +902,24 @@ fn the_steps_of_a_layout_are_drawn_on_the_map() {
     settle_jobs(&mut h, 120);
     let houses: Vec<_> = settlements(&h).buildings.iter().filter(|b| b.village == Some(vid)).cloned().collect();
     assert!(!houses.is_empty(), "the village built: {:?}, {} structures, {:?}", h.state().tools.village.rt.notes(), h.state().doc.dimension().structures.len(), settlements(&h).villages[0].built);
+    // Built from what was drawn: houses along the lane as well as the main
+    // road, the harbour's own houses (their roofs of dark prismarine) in
+    // the harbour.
+    let line_of = |m: &[massif_core::settlements::Mark]| match m.first().map(|m| &m.shape) {
+        Some(Shape::Line(ps)) => massif_structures::village::plan::blocks(ps),
+        _ => Vec::new(),
+    };
+    let (main_line, lane_line) = (line_of(&marks(&h, "main_roads")), line_of(&marks(&h, "secondary_roads")));
+    let gap = |c: [f64; 2], l: &[[i32; 2]]| l.iter().map(|p| (p[0] as f64 - c[0]).abs().max((p[1] as f64 - c[1]).abs())).fold(f64::MAX, f64::min);
+    let on_lane = houses.iter().filter(|b| {
+        let c = b.footprint().centre();
+        gap(c, &lane_line) <= 16.0 && gap(c, &main_line) > 16.0
+    }).count();
+    let in_cells = |c: [f64; 2], step: &str| marks(&h, step).iter().any(|m| matches!(&m.shape, Shape::Cells { size, cells } if cells.iter().any(|q| (c[0] - (q[0] * size + size / 2) as f64).abs() <= 12.0 && (c[1] - (q[1] * size + size / 2) as f64).abs() <= 12.0)));
+    let harbour: Vec<_> = houses.iter().filter(|b| b.model.as_ref().is_some_and(|m| m.palette.iter().any(|p| p.contains("dark_prismarine")))).collect();
+    eprintln!("{} houses: {on_lane} along the lane, {} of the harbour", houses.len(), harbour.len());
+    assert!(on_lane >= 2, "{on_lane} houses along the lane");
+    assert!(!harbour.is_empty() && harbour.iter().all(|b| in_cells(b.footprint().centre(), "harbour")), "the harbour's houses in the harbour");
     h.state_mut().tools.select(Tool::Selection);
     h.state_mut().tools.settle.selected.clear();
     h.run_steps(3);
@@ -918,5 +936,33 @@ fn the_steps_of_a_layout_are_drawn_on_the_map() {
     h.run_steps(3);
     assert_eq!(h.state().tools.settle.selected, vec![Item::Village(vid)], "the whole village");
     save(&mut h, "selection-village");
+    // The village built from its steps, on the map and in 3D.
+    if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_some() {
+        h.state_mut().tools.settle.selected.clear();
+        h.run_steps(4);
+        save(&mut h, "village-built-map");
+        let b = massif_core::settlements::bounds(&settlements(&h).villages[0].outline).unwrap();
+        let (cx, cz) = (((b.min[0] + b.max[0]) / 2) as f64, ((b.min[1] + b.max[1]) / 2) as f64);
+        {
+            let app = h.state_mut();
+            let id = *app.maps.keys().next().expect("a map area");
+            app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+        }
+        h.run_steps(5);
+        {
+            let app = h.state_mut();
+            let doc = &app.doc;
+            for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+                v.go_to(doc, cx, cz, false);
+                v.camera.distance = 170.0;
+                v.camera.pitch = 0.6;
+            }
+        }
+        for _ in 0..200 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        save(&mut h, "village-built-3d");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
