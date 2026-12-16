@@ -179,7 +179,7 @@ impl Tool {
             &[Tool::PaintTerrain, Tool::Gradient, Tool::PaintBiome, Tool::AutoPaint, Tool::AutoBiome, Tool::Annotate],
         ),
         (SELECT_GROUP, Icon::SquareDashed, &[Tool::SelectRect, Tool::SelectEllipse, Tool::SelectLasso, Tool::SelectBrush]),
-        (tn!("Decor"), Icon::Shrub, &[Tool::Cover, Tool::Objects, Tool::TreeSize, Tool::Pockets, Tool::Slabs, Tool::Combined, Tool::Structure]),
+        (tn!("Decor"), Icon::Shrub, &[Tool::Cover, Tool::Objects, Tool::TreeSize, Tool::Pockets, Tool::Slabs, Tool::Combined, Tool::Structure, Tool::Building]),
         (WATER_GROUP, Icon::Droplet, &[Tool::Water, Tool::Flood, Tool::River, Tool::Stream]),
         (tn!("Underground"), Icon::Pickaxe, &[Tool::Layer, Tool::Caves, Tool::CaveBiome]),
         (tn!("Levels"), Icon::Layers, &[Tool::StampSlab, Tool::EraseSlab]),
@@ -212,7 +212,7 @@ impl Tool {
             Tool::Layer => tr!("Layer"),
             Tool::Combined => tr!("Combined layer"),
             Tool::Structure => tr!("Structures"),
-            Tool::Building => tr!("Pack building"),
+            Tool::Building => tr!("Building"),
             Tool::VillagePlan => tr!("Village"),
             Tool::BuildingPlace => tr!("Building"),
             Tool::Selection => tr!("Selection"),
@@ -340,8 +340,8 @@ impl Tool {
             Tool::CaveBiome => tr!("Paint a biome at some heights only: between two heights, or above the ground, following it (a forest in the tree tops over a desert). Right button: rub it out."),
             Tool::Layer => tr!("Edit the map layer by layer: the map shows the blocks cut at a height (PageUp, PageDown), and the brush digs, fills with a block, pours water or lava, or paints a cave biome on that layer, or on the layers around it. Right button: fill back with the column's rock."),
             Tool::Combined => tr!("Paint several layers at once: a terrain, a biome, a ground cover, trees, pockets, each over its share. Right button: rub out what it paints."),
-            Tool::Structure => tr!("Village Packs: pick one and lay its village out on the map by its steps, drawing its roads and painting its zones. The game's structures, its villages among them, and your schematics: pick one and click on the map to place it. Right button: take it away."),
-            Tool::Building => tr!("One building of a village placed from a pack: click it to select it, drag it to move it (a path leads to its door), R turns it, Delete takes it away; Tool Settings swaps it for another of the pack or draws it again. Kept when the village is built again."),
+            Tool::Structure => tr!("The game's structures, its villages among them, and your schematics: pick one and click on the map to place it. Right button: take it away. Custom villages are laid out in the Villages panel."),
+            Tool::Building => tr!("Selection for buildings alone: a click picks a house or a building of a village, drag it to move it; Shift R turns it, Delete takes it away; Tool Settings swaps it for another, draws it as it was, rerolls, locks it or opens it in the Building Designer."),
             Tool::Village => tr!("Click in the selection: fill it with a village of a theme — the game's own, or a builder's pack. Its size follows the selection's."),
             Tool::AutoBiome => {
                 tr!("Sets the biome the land calls for: beach, forest, peaks…")
@@ -1614,7 +1614,7 @@ impl ToolState {
             self.structure.village = false;
             self.settle.laying = true;
             Tool::Structure
-        } else if matches!(tool, Tool::Building | Tool::BuildingPlace) {
+        } else if tool == Tool::BuildingPlace {
             Tool::Selection
         } else {
             // Picked as such, it opens on its lists: the Village Packs
@@ -1646,10 +1646,10 @@ impl ToolState {
         self.tool = match self.tool {
             Tool::Build | Tool::Dig => Tool::Raise,
             Tool::Smooth3d => Tool::Smooth,
-            // The Village and Building tools are gone: villages are laid out
-            // with the Structures tool, and selected with Selection.
+            // The Village tool is gone: villages are laid out with the
+            // Structures tool, and selected with Selection (or Building).
             Tool::VillagePlan => Tool::Structure,
-            Tool::Building | Tool::BuildingPlace => Tool::Selection,
+            Tool::BuildingPlace => Tool::Selection,
             tool => tool,
         };
         if self.previous.is_sculpt() {

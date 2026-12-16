@@ -1097,59 +1097,15 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogu
     use crate::widgets::{button, checkbox, combo, row, well};
     selected_settings(ui, tools, doc);
 
-    // The custom Village Packs, on top: a click picks one, to lay a
-    // village out by its steps on the map, with no outline drawn first.
-    // The game's villages are structures of the list below, placed as one.
+    // Custom villages are the Villages panel's; here, the schematics.
     let village_now = tools.structure.village;
-    section(ui, Icon::Castle, tr!("Village Packs"));
-    let packs = crate::settlements_ui::village_packs(tools);
-    if packs.is_empty() {
-        hint(ui, tr!("No Village Pack yet: install one from the Workshop, or add a folder of your own."));
-    } else {
-        well(ui, |ui| {
-            for (id, name) in &packs {
-                let on = tools.settle.village_pack == *id && tools.settle.laying;
-                if ui.add(egui::Button::selectable(on, theme::with_icon(Icon::Castle, name)).frame_when_inactive(false).truncate()).clicked() {
-                    if tools.settle.village_pack != *id {
-                        tools.settle.selected.clear();
-                        tools.settle.step = None;
-                        // The active village of another pack stays; the
-                        // next step drawn starts one of this pack.
-                        tools.settle.active = None;
-                    }
-                    tools.settle.village_pack = id.clone();
-                    tools.settle.laying = true;
-                    tools.structure.village = false;
-                    tools.structure.selected = None;
-                    if !tools.settle.panel_shown {
-                        tools.settle.panel_shown = true;
-                        tools.settle.open_panel = true;
-                    }
-                }
-            }
-        });
-    }
-    if button(ui, theme::with_icon(Icon::FolderPlus, tr!("Add a pack…"))).on_hover_text(tr!("A folder of schematics by type, with its village.json: see Village packs in the guide")).clicked()
-        && let Some(dir) = rfd::FileDialog::new().set_title(tr!("A village pack")).pick_folder()
-    {
-        if !tools.village.packs.contains(&dir) {
-            tools.village.packs.push(dir.clone());
-        }
-        tools.settle.village_pack = format!("folder:{}", dir.display());
-        tools.settle.laying = true;
-        tools.settle.selected.clear();
-        tools.structure.village = false;
-    }
-    // The villages and their steps are in the Villages panel.
     if crate::settlements_ui::laying(tools) {
         crate::settlements_ui::read_picked(tools);
     }
-    ui.horizontal_wrapped(|ui| {
-        hint(ui, tr!("Your villages, the active one's steps and Build are in the Villages panel."));
-        if button(ui, theme::with_icon(Icon::Castle, tr!("Villages panel"))).clicked() {
-            tools.settle.open_panel = true;
-        }
-    });
+    hint(ui, tr!("Custom villages are laid out in the Villages panel."));
+    if button(ui, theme::with_icon(Icon::Castle, tr!("Villages panel"))).clicked() {
+        tools.settle.open_panel = true;
+    }
     ui.add_space(6.0);
     ui.separator();
     // The other list folded away while a village is picked, so that its

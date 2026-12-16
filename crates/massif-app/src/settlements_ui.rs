@@ -188,7 +188,7 @@ impl Default for SettleState {
 
 /// Whether `tool` is one of the three.
 pub fn is_settle(tool: Tool) -> bool {
-    matches!(tool, Tool::Selection | Tool::VillagePlan | Tool::BuildingPlace)
+    matches!(tool, Tool::Selection | Tool::Building | Tool::VillagePlan | Tool::BuildingPlace)
 }
 
 /// Whether the tool in hand goes through this module: the Selection tool,
@@ -423,10 +423,12 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
                 None
             }
         },
-        Tool::Selection => {
+        Tool::Selection | Tool::Building => {
             if secondary {
                 return None;
             }
+            // The Building tool: Selection for buildings alone.
+            let only_buildings = tools.tool == Tool::Building;
             // The transform box's handles first.
             if let Some(f) = selection_bounds(&s, &tools.settle.selected) {
                 let r = screen_rect(screen, f);
@@ -450,7 +452,7 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
             // One thing selected at a time: a piece of a village of this
             // module, a road or step drawn, a building of a structure, a
             // structure.
-            let hit = s.hit(at.0, at.1);
+            let hit = s.hit(at.0, at.1).filter(|i| !only_buildings || matches!(i, Item::Building(_)));
             let piece = matches!(hit, Some(Item::Building(_) | Item::Wall(_)));
             if !shift {
                 tools.settle.mark = None;
@@ -459,7 +461,7 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
             }
             if !piece && !shift {
                 // A road, wall, square or gate drawn for a village's steps.
-                let marked = s.villages.iter().find_map(|v| (0..v.marks.len()).find(|k| crate::layout_ui::nearest_mark(v, *k, p, 3.0)).map(|k| (v.id, k)));
+                let marked = s.villages.iter().filter(|_| !only_buildings).find_map(|v| (0..v.marks.len()).find(|k| crate::layout_ui::nearest_mark(v, *k, p, 3.0)).map(|k| (v.id, k)));
                 if let Some(m) = marked {
                     tools.settle.selected.clear();
                     tools.settle.mark = Some(m);
@@ -472,7 +474,7 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
                     tools.settle.selected.clear();
                     return crate::building_tool::press(doc, tools, at);
                 }
-                if hit.is_none() && let Some(id) = crate::structure_tool::hit(doc, None, xi, zi) {
+                if hit.is_none() && !only_buildings && let Some(id) = crate::structure_tool::hit(doc, None, xi, zi) {
                     tools.settle.selected.clear();
                     return crate::structure_tool::grab(doc, tools, id, at);
                 }
@@ -484,7 +486,7 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
                 _ => None,
             };
             let hit = hit.map(|i| match whole(i) {
-                Some(v) if !shift && tools.settle.selected.contains(&Item::Village(v)) => Item::Village(v),
+                Some(v) if !shift && !only_buildings && tools.settle.selected.contains(&Item::Village(v)) => Item::Village(v),
                 _ => i,
             });
             match hit {
@@ -506,7 +508,9 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
                     if !shift {
                         tools.settle.selected.clear();
                     }
-                    tools.settle.gesture = Some(Gesture::Pick { from: p, to: p, add: shift });
+                    if !only_buildings {
+                        tools.settle.gesture = Some(Gesture::Pick { from: p, to: p, add: shift });
+                    }
                 }
             }
             None
@@ -1196,7 +1200,7 @@ pub fn keys(ctx: &egui::Context, doc: &mut Document, tools: &mut ToolState, hove
             commit(doc, &tr!("Delete {step}", step = step.clone()), s);
             Some(tr!("{step}: one deleted", step))
         }
-        Tool::Selection | Tool::VillagePlan => {
+        Tool::Selection | Tool::Building | Tool::VillagePlan => {
             if esc {
                 if tools.settle.gesture.take().is_none() {
                     tools.settle.selected.clear();
@@ -1403,7 +1407,7 @@ pub fn draw(ui: &Ui, painter: &egui::Painter, screen: &dyn Fn(f64, f64) -> Pos2,
         return;
     }
     // The transform box.
-    if tools.tool == Tool::Selection && let Some(f) = selection_bounds(shown, &tools.settle.selected) {
+    if matches!(tools.tool, Tool::Selection | Tool::Building) && let Some(f) = selection_bounds(shown, &tools.settle.selected) {
         let r = screen_rect(screen, f).expand(4.0);
         painter.rect_stroke(r, theme::MIN_RADIUS, Stroke::new(1.0, accent), StrokeKind::Outside);
         for q in [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()] {
@@ -1679,9 +1683,11 @@ fn activate(doc: &Document, tools: &mut ToolState, vid: Id) {
     }
 }
 
-/// The Villages panel: a row for each village of a Village Pack on the
-/// map (its name, its pack, where it stands), the active one unfolded with
-/// its steps to draw, Build and its menu; New village at the bottom.
+/// The Villages panel, flat in one well: a row for each village of a
+/// Village Pack on the map (its name; its pack and where it stands), the
+/// active one highlighted with its steps as rows under it, the step in
+/// hand's line, then Build and its menu; New village under the well, which
+/// picks the pack.
 pub fn villages_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) -> Feedback {
     // A village selected on the map becomes the active one.
     if let Some(v) = village_of(doc, &tools.settle.selected)
@@ -1693,44 +1699,54 @@ pub fn villages_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
     read_picked(tools);
     let villages: Vec<Village> = doc.dimension().settlements.villages.iter().filter(|v| of_a_pack(v)).cloned().collect();
     let packs = village_packs(tools);
+    let pal = theme::Palette::of(ui);
     let mut note = None;
     if villages.is_empty() {
-        hint(ui, tr!("No village yet: start one, then draw its steps on the map with the Structures tool."));
-    }
-    let pal = theme::Palette::of(ui);
-    for v in &villages {
-        let on = tools.settle.active == Some(v.id);
-        let pack = v.pack.clone().unwrap_or_default();
-        theme_of(tools, &pack);
-        let layout = layout_in(tools, &pack);
-        let checks = layout.as_ref().map(|l| {
-            let dim = doc.dimension();
-            massif_structures::village::layout::check_on(l, &v.marks, &v.outline, &|x, z| massif_core::ops::water_at(dim, x, z).is_some())
-        });
-        let ready = checks.as_ref().is_none_or(|c| massif_structures::village::layout::buildable(c));
-        let built = doc.dimension().settlements.buildings.iter().filter(|b| b.village == Some(v.id)).count();
-        let (state, colour) = if v.built || built > 0 {
-            (tr!("Built · {n} buildings", n = built), pal.success)
-        } else if ready && !v.marks.is_empty() {
-            (tr!("Ready to build").to_owned(), pal.success)
-        } else {
-            (tr!("Steps missing").to_owned(), pal.danger)
-        };
-        // The active village framed in the accent, its steps unfolded.
-        let frame = egui::Frame::new().inner_margin(egui::Margin::same(6)).corner_radius(theme::GROUP_RADIUS).stroke(if on { egui::Stroke::new(1.0, pal.accent) } else { egui::Stroke::NONE }).fill(if on { pal.accent_soft } else { egui::Color32::TRANSPARENT });
-        frame.show(ui, |ui| {
-            let row = ui.add(egui::Button::selectable(on, egui::RichText::new(theme::with_icon(Icon::Castle, &v.name)).strong()).frame_when_inactive(false).truncate());
-            ui.horizontal(|ui| {
-                ui.add_space(22.0);
-                let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                ui.painter().circle_filled(dot.center(), 3.5, colour);
-                ui.label(egui::RichText::new(format!("{state} · {}", pack_label(&packs, &pack))).small().color(pal.weak));
-            });
-            if row.clicked() && !on {
-                activate(doc, tools, v.id);
-            }
-            if on {
-            widgets::well(ui, |ui| {
+        hint(ui, tr!("No village yet: start one below, then draw its steps on the map."));
+    } else {
+        widgets::well(ui, |ui| {
+            for (k, v) in villages.iter().enumerate() {
+                let on = tools.settle.active == Some(v.id);
+                let pack = v.pack.clone().unwrap_or_default();
+                theme_of(tools, &pack);
+                let layout = layout_in(tools, &pack);
+                let dim = doc.dimension();
+                let water = |x: i32, z: i32| massif_core::ops::water_at(dim, x, z).is_some();
+                let checks = layout.as_ref().map(|l| massif_structures::village::layout::check_on(l, &v.marks, &v.outline, &water));
+                let ready = checks.as_ref().is_none_or(|c| massif_structures::village::layout::buildable(c));
+                let built = dim.settlements.buildings.iter().filter(|b| b.village == Some(v.id)).count();
+                let (state, colour) = if v.built || built > 0 {
+                    (tr!("Built · {n} buildings", n = built), pal.success)
+                } else if ready && !v.marks.is_empty() {
+                    (tr!("Ready to build").to_owned(), pal.success)
+                } else {
+                    (tr!("Steps missing").to_owned(), pal.danger)
+                };
+                // The village's row.
+                let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 40.0), egui::Sense::click());
+                if k > 0 {
+                    ui.painter().hline(r.x_range().expand(12.0), r.top(), egui::Stroke::new(1.0, pal.border));
+                }
+                let back = r.expand2(egui::vec2(6.0, -2.0));
+                if on {
+                    ui.painter().rect(back, theme::MIN_RADIUS, pal.accent_soft, egui::Stroke::new(1.0, pal.accent), egui::StrokeKind::Inside);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(back, theme::MIN_RADIUS, widgets::menu_row_fill(ui, false, true));
+                }
+                let name = ui.painter().layout_no_wrap(v.name.clone(), egui::FontId::proportional(13.0), pal.text);
+                ui.painter().galley(egui::pos2(r.left() + 2.0, r.top() + 5.0), name, pal.text);
+                ui.painter().circle_filled(egui::pos2(r.left() + 6.0, r.top() + 29.0), 3.5, colour);
+                let sub = ui.painter().layout_no_wrap(format!("{state} · {}", pack_label(&packs, &pack)), egui::FontId::proportional(11.0), pal.weak);
+                ui.painter().galley(egui::pos2(r.left() + 16.0, r.top() + 22.0), sub, pal.weak);
+                let row = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                if row.clicked() && !on {
+                    activate(doc, tools, v.id);
+                }
+                // Accessible as a button, for keyboards and the tests.
+                row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &v.name));
+                if !on {
+                    continue;
+                }
                 // Renaming it.
                 if let Some((rid, name)) = &mut tools.settle.renaming
                     && *rid == v.id
@@ -1747,6 +1763,7 @@ pub fn villages_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                         edit.request_focus();
                     }
                 }
+                // Its steps, flat under it.
                 match &layout {
                     Some(layout) => {
                         if tools.settle.step.as_ref().is_some_and(|s| layout.step(s).is_none()) {
@@ -1754,11 +1771,11 @@ pub fn villages_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                         }
                         let before = tools.settle.step.clone();
                         let dim = doc.dimension();
-                        crate::layout_ui::checklist(ui, &mut tools.settle.step, v, layout, &|x, z| massif_core::ops::water_at(dim, x, z).is_some());
+                        crate::layout_ui::step_rows(ui, &mut tools.settle.step, v, layout, &|x, z| massif_core::ops::water_at(dim, x, z).is_some());
                         if tools.settle.step != before {
                             tools.settle.line.clear();
-                            // A step taken in hand is drawn with the Structures
-                            // tool, laying this village out.
+                            // A step taken in hand is drawn with the
+                            // Structures tool, laying this village out.
                             if tools.settle.step.is_some() {
                                 tools.select(Tool::Structure);
                                 tools.settle.laying = true;
@@ -1775,7 +1792,10 @@ pub fn villages_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                     }
                     None => hint(ui, tr!("This pack declares no steps: draw its main road, and Massif lays the rest.")),
                 }
-                ui.add_space(4.0);
+                // Build and its menu, on one line.
+                let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+                ui.painter().hline(r.x_range().expand(12.0), r.top(), egui::Stroke::new(1.0, pal.border));
+                ui.add_space(5.0);
                 ui.horizontal(|ui| {
                     let busy = tools.village.rt.is_busy();
                     let label = if v.built || built > 0 { tr!("Build it again") } else { tr!("Build the village") };
@@ -1797,25 +1817,34 @@ pub fn villages_panel(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
                         }
                     });
                 });
-            });
+                ui.add_space(5.0);
             }
         });
     }
     ui.add_space(6.0);
-    // A new village, of the pack picked (the last used) or another.
-    ui.horizontal(|ui| {
-        let default = if packs.iter().any(|p| p.0 == tools.settle.village_pack) { tools.settle.village_pack.clone() } else { packs.first().map(|p| p.0.clone()).unwrap_or_default() };
-        if button(ui, theme::with_icon(Icon::Plus, tr!("New village"))).on_hover_text(tr!("An empty village of this pack, made active: draw its steps on the map")).clicked() && !default.is_empty() {
-            note = new_village(doc, tools, &default);
+    // A new village: its pack picked here, the last used first.
+    ui.menu_button(theme::with_icon(Icon::Plus, tr!("New village")), |ui| {
+        let mut list = packs.clone();
+        if let Some(k) = list.iter().position(|p| p.0 == tools.settle.village_pack) {
+            let last = list.remove(k);
+            list.insert(0, last);
         }
-        ui.menu_button(tr!("Of another pack…"), |ui| {
-            for (id, name) in &packs {
-                if ui.button(name).clicked() {
-                    note = new_village(doc, tools, id);
-                    ui.close();
-                }
+        for (id, name) in &list {
+            if ui.button(theme::with_icon(Icon::Castle, name)).clicked() {
+                note = new_village(doc, tools, id);
+                ui.close();
             }
-        });
+        }
+        ui.separator();
+        if ui.button(theme::with_icon(Icon::FolderPlus, tr!("Add a pack…"))).on_hover_text(tr!("A folder of schematics by type, with its village.json: see Village packs in the guide")).clicked() {
+            ui.close();
+            if let Some(dir) = rfd::FileDialog::new().set_title(tr!("A village pack")).pick_folder() {
+                if !tools.village.packs.contains(&dir) {
+                    tools.village.packs.push(dir.clone());
+                }
+                note = new_village(doc, tools, &format!("folder:{}", dir.display()));
+            }
+        }
     });
     note
 }

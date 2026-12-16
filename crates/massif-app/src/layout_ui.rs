@@ -135,6 +135,62 @@ pub fn checklist(ui: &mut Ui, step_in_hand: &mut Option<String>, v: &Village, la
     checks
 }
 
+/// The steps of `layout` for village `v` as rows of the well they are
+/// drawn in, flat: a hairline above each, a dot of where it stands, its
+/// name in its colour's bar, how many or Add at the right; the step in
+/// hand highlighted, its notes and what to draw one muted line under it.
+/// A row clicked takes its step in hand (again, puts it down).
+pub fn step_rows(ui: &mut Ui, step_in_hand: &mut Option<String>, v: &Village, layout: &Layout, water: &dyn Fn(i32, i32) -> bool) -> Vec<Check> {
+    let pal = Palette::of(ui);
+    let checks = check_on(layout, &v.marks, &v.outline, water);
+    for (step, c) in layout.steps.iter().zip(&checks) {
+        let on = step_in_hand.as_deref() == Some(step.id.as_str());
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::click());
+        ui.painter().hline(r.x_range().expand(12.0), r.top(), egui::Stroke::new(1.0, pal.border));
+        let back = r.expand2(vec2(6.0, -2.0));
+        if on {
+            ui.painter().rect_filled(back, theme::MIN_RADIUS, pal.accent_soft);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(back, theme::MIN_RADIUS, crate::widgets::menu_row_fill(ui, false, true));
+        }
+        let mid = r.center().y;
+        let bar = egui::Rect::from_min_max(pos2(r.left() + 10.0, mid - 6.0), pos2(r.left() + 12.0, mid + 6.0));
+        ui.painter().rect_filled(bar, 1, color_of(step));
+        ui.painter().circle_filled(pos2(r.left() + 22.0, mid), 3.5, state_color(ui, c.state));
+        let detail = match (c.state, step.need) {
+            (State::Missing, _) => tr!("Required").to_owned(),
+            (State::Optional, _) => tr!("Add").to_owned(),
+            (State::Done, Need::Default) if c.marks == 0 => tr!("By Massif").to_owned(),
+            _ => c.marks.to_string(),
+        };
+        let detail_color = match c.state {
+            State::Missing => pal.danger,
+            State::Optional => OPTIONAL,
+            State::Off => ui.visuals().warn_fg_color,
+            _ => pal.weak,
+        };
+        let dg = ui.painter().layout_no_wrap(detail, egui::FontId::proportional(11.0), detail_color);
+        let dw = dg.size().x;
+        ui.painter().galley(pos2(r.right() - 2.0 - dw, mid - dg.size().y / 2.0), dg, detail_color);
+        let name = ui.painter().layout_no_wrap(step.name.clone(), egui::FontId::proportional(12.5), pal.text);
+        ui.painter().galley(pos2(r.left() + 32.0, mid - name.size().y / 2.0), name, pal.text);
+        if resp.clicked() {
+            *step_in_hand = if on { None } else { Some(step.id.clone()) };
+        }
+        // The step in hand: its notes, else what to draw, one muted line.
+        if on {
+            let line = c.notes.first().map(note_text).unwrap_or_else(|| if step.help.is_empty() { how(step.kind).to_owned() } else { format!("{} {}", step.help, how(step.kind)) });
+            let color = if c.notes.is_empty() { pal.weak } else { ui.visuals().warn_fg_color };
+            ui.horizontal(|ui| {
+                ui.add_space(32.0);
+                ui.add(egui::Label::new(egui::RichText::new(line).small().color(color)).wrap());
+            });
+            ui.add_space(4.0);
+        }
+    }
+    checks
+}
+
 /// The marks of village `v` on the map, each in its step's colour: roads
 /// as lines (main ones wider), enclosures closed, zones as tinted cells,
 /// points as rings. `hot` is the step in hand, drawn over the others.

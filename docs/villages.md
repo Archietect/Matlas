@@ -85,10 +85,22 @@ row makes that village active, selects it and glides the map to it;
 selecting a village on the map does too. The active village unfolds its
 checklist (a step taken in hand is drawn with the Structures tool),
 **Build the village** (**Build it again** once built) and a ⋯ menu to
-**Rename** or **Delete** it. **New village** starts an empty village of
-the pack last used, made active; **Of another pack…** picks another.
-Picking a Village Pack in the Structures tool with no active village of
-it starts a new one with the first step drawn.
+**Rename** or **Delete** it, all in one list: the villages as rows, the
+active one's steps as rows under it (a dot of where each stands, how many
+or Add), the step in hand's hint one line under its row. **New village**
+lists the Village Packs (the last used first, **Bourg (example)** among
+them) and **Add a pack…**: the pack picked starts an empty village of it,
+made active. The Structures tool keeps only the schematics (the game's
+villages and structures, your own) and a button to this panel.
+
+### Building: Selection for buildings
+
+The **Building** tool, beside Structures in the Décor row, is Selection
+for buildings alone: a click picks a house or a building of a village
+(never a road, a village or a structure), and Tool Settings shows what
+Selection shows for it (**Another building**, **As drawn**, **Reroll**,
+**Locked**, **Building Designer…**); **Shift R** turns it and **Delete**
+takes it away. Selection still selects anything.
 
 ### Selection: one piece, or the whole
 

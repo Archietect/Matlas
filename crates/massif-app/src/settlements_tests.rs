@@ -697,7 +697,7 @@ fn a_pack_with_layout_steps_lists_them_as_a_checklist() {
     let pack = format!("folder:{}", root.display());
     let mut h = app(Tool::Structure);
     // Tall enough for the whole checklist in Tool Settings.
-    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.set_size(egui::vec2(1920.0, 1080.0));
     h.run_steps(2);
     // The pack picked in the Structures tool's list: nothing drawn yet.
     h.state_mut().tools.village.packs = vec![root.clone()];
@@ -791,12 +791,12 @@ fn the_steps_of_a_layout_are_drawn_on_the_map() {
     let root = massif_structures::village::testpack::write_example_pack(&dir).unwrap();
     let pack = format!("folder:{}", root.display());
     let mut h = app(Tool::Structure);
-    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.set_size(egui::vec2(1920.0, 1080.0));
     h.run_steps(2);
     h.state_mut().tools.village.packs = vec![root.clone()];
     // The pack picked in the Structures tool's list.
     h.run_steps(3);
-    h.get_by_label_contains("Hautbourg (example)").click();
+    new_village_of(&mut h, "Hautbourg (example)");
     h.run_steps(3);
     assert!(crate::settlements_ui::laying(&h.state().tools), "the pack picked lays a village out");
     zoom(&mut h, 2.6, [220.0, 205.0]);
@@ -975,9 +975,9 @@ fn the_steps_of_a_layout_are_drawn_on_the_map() {
 fn a_village_grows_round_the_rallying_point_placed() {
     builtin_packs_dir();
     let mut h = app(Tool::Structure);
-    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.set_size(egui::vec2(1920.0, 1080.0));
     h.run_steps(5);
-    h.get_by_label_contains("Bourg (example)").click();
+    new_village_of(&mut h, "Bourg (example)");
     h.run_steps(3);
     assert!(crate::settlements_ui::laying(&h.state().tools));
     zoom(&mut h, 1.6, [230.0, 250.0]);
@@ -1049,12 +1049,12 @@ fn a_village_grows_round_the_rallying_point_placed() {
 fn the_example_pack_comes_with_massif() {
     builtin_packs_dir();
     let mut h = app(Tool::Structure);
-    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.set_size(egui::vec2(1920.0, 1080.0));
     h.run_steps(4);
     let packs = crate::settlements_ui::village_packs(&h.state().tools);
     assert_eq!(packs.first().map(|p| p.0.as_str()), Some(crate::settlements_ui::EXAMPLE_PACK));
     save(&mut h, "structures-example-pack");
-    h.get_by_label_contains("Bourg (example)").click();
+    new_village_of(&mut h, "Bourg (example)");
     h.run_steps(3);
     assert!(crate::settlements_ui::laying(&h.state().tools));
     zoom(&mut h, 1.6, [230.0, 250.0]);
@@ -1157,28 +1157,34 @@ fn houses_of_cells_have_framed_walls_and_pitched_roofs() {
 fn the_villages_panel_keeps_each_village_s_steps_apart() {
     builtin_packs_dir();
     let mut h = app(Tool::Structure);
-    h.set_size(egui::vec2(1600.0, 1900.0));
+    h.set_size(egui::vec2(1920.0, 1080.0));
     h.run_steps(4);
-    h.get_by_label_contains("Bourg (example)").click();
+    new_village_of(&mut h, "Bourg (example)");
     h.run_steps(4);
-    assert!(h.state().layout.current().root.shows(crate::layout::EditorKind::Villages), "the panel opened by itself");
+    assert!(h.state().layout.current().root.shows(crate::layout::EditorKind::Villages), "the panel opened");
     zoom(&mut h, 1.2, [260.0, 250.0]);
     h.run_steps(3);
     h.state_mut().tools.settle.step = Some("square".into());
     click(&mut h, 200.0, 250.0);
     h.run_steps(3);
     let a = settlements(&h).villages[0].id;
-    h.get_by_label_contains("Build the village").click();
+    {
+        let app = h.state_mut();
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, a);
+    }
     h.run_steps(2);
     settle_jobs(&mut h, 120);
-    // A second village, its own point.
-    h.get_by_label_contains("New village").click();
+    // A second village: with none active, the first step drawn starts it.
+    h.state_mut().tools.settle.active = None;
+    h.state_mut().tools.settle.selected.clear();
+    h.state_mut().tools.select(Tool::Structure);
+    h.state_mut().tools.settle.laying = true;
+    h.state_mut().tools.settle.step = Some("square".into());
+    h.run_steps(2);
+    click(&mut h, 330.0, 250.0);
     h.run_steps(3);
     let b = settlements(&h).villages.iter().map(|v| v.id).find(|v| *v != a).expect("a new village");
     assert_eq!(h.state().tools.settle.active, Some(b));
-    h.state_mut().tools.settle.step = Some("square".into());
-    click(&mut h, 330.0, 250.0);
-    h.run_steps(3);
     let marks = |h: &Harness<'_, MassifApp>, v| settlements(h).village(v).map(|v| v.marks.len()).unwrap_or(0);
     assert_eq!((marks(&h, a), marks(&h, b)), (1, 1), "each its own rallying point");
     save(&mut h, "villages-panel");
@@ -1194,4 +1200,18 @@ fn the_villages_panel_keeps_each_village_s_steps_apart() {
     }
     assert_eq!(h.state().tools.settle.active, Some(a));
     save(&mut h, "villages-panel-first");
+}
+
+/// A new village of Village Pack `pack` (its label), as a user makes one:
+/// the Villages panel opened from the Structures tool, New village, the
+/// pack picked.
+fn new_village_of(h: &mut Harness<'_, MassifApp>, pack: &str) {
+    h.state_mut().tools.settle.open_panel = true;
+    h.run_steps(3);
+    h.get_by_label_contains("New village").scroll_to_me();
+    h.run_steps(2);
+    h.get_by_label_contains("New village").click();
+    h.run_steps(2);
+    h.get_by_label_contains(pack).click();
+    h.run_steps(3);
 }

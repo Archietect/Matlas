@@ -537,8 +537,7 @@ pub fn tool_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, blo
         Tool::Layer => crate::caves::layer_settings(ui, tools, doc),
         Tool::Combined => combined_settings(ui, tools, doc),
         Tool::Structure => crate::structure_tool::settings(ui, tools, doc, blocks.catalogue.clone()),
-        Tool::Building => crate::building_tool::settings(ui, tools, doc),
-        Tool::VillagePlan | Tool::BuildingPlace | Tool::Selection => {
+        Tool::VillagePlan | Tool::BuildingPlace | Tool::Selection | Tool::Building => {
             if let Some(note) = crate::settlements_ui::settings(ui, tools, doc) {
                 tools.structure.rt.say(note);
             }
