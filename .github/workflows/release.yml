@@ -169,6 +169,63 @@ jobs:
           mkdir -p out
           tar -C dist -czf "out/Massif-${VERSION}-linux-x86_64.tar.gz" "massif-${VERSION}"
 
+      # The same files as an AppImage: one file that runs on its own. The
+      # updater replaces it in place ($APPIMAGE names it when it runs).
+      - name: AppImage (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          app=dist/Massif.AppDir
+          mkdir -p "$app"
+          cp -a "dist/massif-${VERSION}/." "$app/"
+          cp crates/massif-app/assets/icon.png "$app/.DirIcon"
+          printf '%s\n' '#!/bin/sh' 'here=$(dirname "$(readlink -f "$0")")' 'exec "$here/massif" "$@"' > "$app/AppRun"
+          chmod +x "$app/AppRun"
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  appimagetool" | sha256sum -c -
+          chmod +x appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool --no-appstream "$app" "out/Massif-${VERSION}-x86_64.AppImage"
+
+      # A Debian package: /opt/massif, /usr/bin/massif, a menu entry and an
+      # icon. The updater cannot write /opt: it downloads the new .deb and
+      # opens it for the system to install.
+      - name: Debian package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # 1.6.0-beta.1 sorts before 1.6.0 in Debian only as 1.6.0~beta.1.
+          debversion=${VERSION/-/\~}
+          [[ "$debversion" =~ ^[0-9] ]] || debversion="0~${debversion}"
+          root=dist/deb
+          mkdir -p "$root/DEBIAN" "$root/opt" "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/512x512/apps"
+          cp -a "dist/massif-${VERSION}" "$root/opt/massif"
+          ln -s /opt/massif/massif "$root/usr/bin/massif"
+          ln -s /opt/massif/massif-cli "$root/usr/bin/massif-cli"
+          cp "$root/opt/massif/massif.desktop" "$root/usr/share/applications/massif.desktop"
+          cp crates/massif-app/assets/icon.png "$root/usr/share/icons/hicolor/512x512/apps/massif.png"
+          # What the binaries link, as packages; plus what winit and wgpu
+          # open at run time (Vulkan, xkb, Wayland, X11, GL, ALSA).
+          echo "Linked:"; ldd target/release/massif
+          linked=$(ldd target/release/massif target/release/massif-cli | awk '/=> \//{print $3}' | sort -u \
+            | xargs -r -n1 dpkg -S 2>/dev/null | cut -d: -f1 | sort -u | grep -v -E '^(libc6|libgcc-s1)$' | paste -sd, - || true)
+          depends="libc6, libgcc-s1, libvulkan1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libxcursor1, libxrandr2, libxi6, libgl1, libasound2${linked:+, $linked}"
+          echo "Depends: $depends"
+          size=$(du -sk "$root/opt" | cut -f1)
+          cat > "$root/DEBIAN/control" <<EOF
+          Package: massif
+          Version: ${debversion}
+          Architecture: amd64
+          Maintainer: Massif <https://github.com/${GITHUB_REPOSITORY}>
+          Installed-Size: ${size}
+          Depends: ${depends}
+          Section: graphics
+          Priority: optional
+          Homepage: https://github.com/${GITHUB_REPOSITORY}
+          Description: A map editor for Minecraft worlds
+           Paint terrain, layers and structures, and export Minecraft Java worlds.
+          EOF
+          sed -i 's/^ *//; s/^Paint/ Paint/' "$root/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$root" "out/massif_${debversion}_amd64.deb"
+          dpkg-deb --info "out/massif_${debversion}_amd64.deb"
+
       - uses: actions/upload-artifact@v4
         with:
           name: massif-${{ matrix.name }}

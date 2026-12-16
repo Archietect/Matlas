@@ -28,7 +28,10 @@ Builds for Windows, macOS (Apple silicon and Intel) and Linux are on the [releas
 
 - **macOS**: move **Massif.app** to Applications. The builds are not signed: the first time, right-click Massif.app and choose **Open** (or run `xattr -dr com.apple.quarantine Massif.app` in Terminal).
 - **Windows**: run `Massif.exe`. If SmartScreen asks, choose **More info ▸ Run anyway**. Massif needs no installer; it registers its file icons for your user the first time it starts (see [In the Finder and Explorer](#in-the-finder-and-explorer)).
-- **Linux**: run the `massif` binary from the archive.
+- **Linux** (x86_64), three builds of the same files:
+  - **AppImage** (`Massif-X.Y.Z-x86_64.AppImage`): make it executable (`chmod +x`) and run it. One file, nothing installed; an update replaces that file.
+  - **Debian / Ubuntu** (`massif_X.Y.Z_amd64.deb`): open it, or `sudo apt install ./massif_X.Y.Z_amd64.deb`. It installs in `/opt/massif`, with `massif` on the path and Massif in the applications menu. Writing `/opt` needs the administrator, so Massif cannot replace itself: an update downloads the new `.deb` and opens it for the system to install. A beta's package is numbered `X.Y.Z~beta.N`, which Debian sorts before `X.Y.Z`.
+  - **Archive** (`Massif-X.Y.Z-linux-x86_64.tar.gz`): unpack it and run the `massif` binary; an update replaces that folder.
 
 Massif reads its blocks, textures and structures from **your own Minecraft Java**: the launcher's install is found by itself. Nothing of Minecraft ships with Massif. Without the game, Massif still works, with flat colours in place of textures; you can point it at a client jar in **File ▸ Game & mods…** (see [Mods and resource packs](#mods-and-resource-packs)).
 
