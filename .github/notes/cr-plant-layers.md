@@ -1,0 +1,3 @@
+**Conquest Reforged's plants keep the layers under them**
+
+On a map imported from WorldPainter with Conquest Reforged, the grasses and flowers of a ground cover no longer delete the layers they grow on. Where a cover of layers lies under a cover of Conquest's plants, the export keeps the layers and stands one plant on them, as high as they are, as in WorldPainter: before, the plant took the place of the layer and stood on a flat full block. A cover of these plants two blocks high, as WorldPainter needs it over layers, now grows one plant rather than two stacked, and importing a WorldPainter map makes such a cover a block thinner. The game's own plants are exported as before.

@@ -113,6 +113,13 @@ pub struct ExportContext<'a> {
     /// Reforged's reeds): on layers, they stand on them all the same, the
     /// layers kept under them, as WorldPainter lays them.
     perched: std::collections::HashSet<u16>,
+    /// Of each cover, whether it is a cover of blocks laid on the ground
+    /// (see [`massif_core::registry::CoverDef::is_laid`]) all of whose
+    /// blocks are plants that sit on layers (Conquest Reforged's grasses
+    /// with `layers`, which the game's list of plants does not know): it
+    /// grows as plants do, one block high, on the covers of layers laid
+    /// under it rather than in their place (Jack).
+    sitting: Vec<bool>,
     /// The blocks of layers of smooth covers (see
     /// [`massif_core::registry::CoverDef::smooth`]): of each of their
     /// states, the same with `layers` 1 to 8.
@@ -274,6 +281,7 @@ impl<'a> ExportContext<'a> {
         let mut perched = std::collections::HashSet::new();
         let mut cover_layers: HashMap<u16, [u16; 8]> = HashMap::new();
         let mut smooth_covers = std::collections::HashSet::new();
+        let mut sitting = Vec::with_capacity(reg.covers.len());
         for def in &reg.covers {
             // A cover of blocks laid on the ground (a custom ground cover)
             // is solid, its own colour on the map.
@@ -362,11 +370,14 @@ impl<'a> ExportContext<'a> {
                     cover_layers.insert(lower, heights);
                     smooth_covers.extend(heights);
                 }
-                if def.smooth {
+                // (Not a plant that sits on layers or stands on them: smooth
+                // or not, the ground's layers go under it.)
+                if def.smooth && !plant_layers.contains_key(&lower) && !perched.contains(&lower) {
                     smooth_covers.insert(lower);
                 }
                 plants.push(Some(Plant { lower, upper }));
             }
+            sitting.push(def.is_laid() && !plants.is_empty() && plants.iter().all(|p| p.is_some_and(|p| p.upper.is_none() && plant_layers.contains_key(&p.lower))));
             covers.push(plants);
         }
         // The objects of the layers, each way they may stand.
@@ -769,6 +780,7 @@ impl<'a> ExportContext<'a> {
             plant_layers,
             plant_wet,
             perched,
+            sitting,
             cover_layers,
             smooth_covers,
             lying,
@@ -985,13 +997,16 @@ fn grow(ctx: &ExportContext, cover: u16, x: i32, y: i32, z: i32, precise: f32, b
         (true, false) => ctx.water,
         (true, true) => return y,
     };
-    let mut height = if plant.upper.is_some() { 2 } else { growth.height as i32 };
+    // A plant that sits on layers is one block high: a cover of them two
+    // high, as WorldPainter needs it over layers (the plant snapping down
+    // onto the layer under it), grows one plant, not two stacked.
+    let mut height = if plant.upper.is_some() { 2 } else if ctx.plant_layers.contains_key(&plant.lower) { 1 } else { growth.height as i32 };
     // A smooth cover, as WorldPainter lays it: its thickness over the
     // ground's precise height, in eighths from the top block; whole blocks
     // under the last, which a block of layers ends with the eighths left
     // (another block of a mix stays whole).
     let mut last = None;
-    if def.smooth && plant.upper.is_none() && y == massif_core::compose::block_top(precise) {
+    if def.smooth && plant.upper.is_none() && !ctx.plant_layers.contains_key(&plant.lower) && y == massif_core::compose::block_top(precise) {
         let eighths = (((precise + growth.height as f32 - y as f32) * 8.0).round() as i32).max(1);
         height = (eighths + 7) / 8;
         if let Some(heights) = ctx.cover_layers.get(&plant.lower) {
@@ -1093,7 +1108,8 @@ fn grow_stack(ctx: &ExportContext, under: &[u16], top: u16, x: i32, y: i32, z: i
     // Custom ground covers lie on the ground, each in the place of the one
     // under it (WorldPainter writes them at the same height, the last
     // one staying).
-    let laid = |c: u16| ctx.reg.cover(c).is_some_and(|d| d.is_laid());
+    // Plants that sit on layers grow on them as plants do (Jack).
+    let laid = |c: u16| ctx.reg.cover(c).is_some_and(|d| d.is_laid()) && !ctx.sitting.get(c as usize - 1).copied().unwrap_or(false);
     // What floats grows once the water has settled (see [`float`]).
     let floats = |c: u16| ctx.reg.cover(c).is_some_and(|d| d.on_water);
     let all: Vec<u16> = under.iter().copied().chain(std::iter::once(top)).filter(|&c| c != 0 && !changes_water(c) && !floats(c)).collect();

@@ -3687,3 +3687,102 @@ fn cover_steep_terrain_paints_any_terrain() {
     w.meta.cover_steep = true;
     assert_eq!(blocks(&mut w, "steep-any-on"), [blue, blue, blue, "minecraft:stone", "minecraft:stone"]);
 }
+
+/// Jack ("the plants just delete the layers"): Conquest Reforged's plants
+/// over its layers, as a WorldPainter map lays them: a cover of
+/// `grass_block_layer` blocks and over it, in the same columns, a cover of
+/// meadow grass two blocks high (WorldPainter needs it so: the plant snaps
+/// down onto the layer). Both are covers of blocks laid on the ground, as
+/// Conquest's grass is no plant the game knows. The layers stay, one plant
+/// stands on them as high as they are, none over it; on bare ground the
+/// grass grows one block high. The game's ferns, which would float, do not
+/// grow on the layers, as before.
+#[test]
+fn conquest_plants_grow_on_the_covers_of_layers_under_them() {
+    use massif_core::layer_stack::{Entry, Kind};
+    use massif_core::registry::CoverDef;
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    let laid = |world: &mut massif_core::World, name: &str, block: &str, height: u8| {
+        let mut c = CoverDef::new(name, [60, 120, 40], &[(block, 1)], 1.0);
+        (c.soil_only, c.height) = (false, [height, height]);
+        world.registry.add_cover(c)
+    };
+    let layers = laid(&mut world, "Grass layers", "conquest:grass_block_layer[layers=3]", 1);
+    let meadow = laid(&mut world, "Meadow grass", "conquest:common_meadow_grass[layers=8]", 2);
+    let ferns = laid(&mut world, "Ferns", "minecraft:fern", 2);
+    assert!(world.registry.cover(meadow).unwrap().is_laid(), "Conquest's grass is laid, as imported");
+    let grass = world.registry.terrains.iter().position(|t| t.name == "Grass").unwrap() as u16;
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+    for i in 0..massif_core::TILE_AREA {
+        tile.top.set(i, 64.0);
+        tile.fluid.set(i, massif_core::NO_FLUID);
+        tile.terrain.set(i, grass);
+        tile.objects.set(i, 0);
+        let z = i / 128;
+        // The layers under the grass, the grass alone, the layers under ferns.
+        tile.cover.set(i, if z < 96 { meadow } else { ferns });
+        if !(48..96).contains(&z) {
+            tile.stacked.set(i, &[Entry::new(Kind::Cover, layers, 255)]);
+        }
+    }
+    let mods: std::collections::HashMap<String, Vec<String>> = [("conquest:grass_block_layer", "layers"), ("conquest:common_meadow_grass", "layers")].into_iter().map(|(k, v)| (k.to_owned(), vec![v.to_owned()])).collect();
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), mod_blocks: std::sync::Arc::new(mods), ..ExportOptions::default() };
+    let dir = temp_dir("conquest-plants-on-cover-layers");
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    let (x, z) = (ox + 10, oz + 10);
+    let s = r.state(x, 64, z);
+    assert!(s.contains("conquest:grass_block_layer") && s.contains("layers=3"), "the layers kept under the grass: {s}");
+    let s = r.state(x, 65, z);
+    assert!(s.contains("conquest:common_meadow_grass") && s.contains("layers=3"), "the grass on the layers, as high as they are: {s}");
+    assert_eq!(r.block(x, 66, z), "minecraft:air", "one plant, not two stacked");
+    // Without layers under it: one block high, whole.
+    let s = r.state(x, 64, oz + 60);
+    assert!(s.contains("conquest:common_meadow_grass") && s.contains("layers=8"), "the grass alone: {s}");
+    assert_eq!(r.block(x, 65, oz + 60), "minecraft:air", "the grass alone, one high");
+    // The game's ferns, which would float, do not grow on the layers, as before.
+    assert_eq!((r.block(x, 64, oz + 110), r.block(x, 65, oz + 110)), ("conquest:grass_block_layer".to_owned(), "minecraft:air".to_owned()), "the game's ferns as before");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A cover of Conquest's grass two high and smooth (as a WorldPainter map
+/// can carry it) on a terrain whose top is a block of layers: one plant
+/// stands on the layers, as high as they are, not two.
+#[test]
+fn a_smooth_cover_of_conquest_grass_keeps_the_ground_layers() {
+    use massif_core::registry::{CoverDef, Mix, Stratum, TerrainDef, TerrainId};
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Hills, seed: 3, ..GenParams::default() });
+    world.meta.ores.on = false;
+    let soil = {
+        let reg = &mut world.registry;
+        let b = reg.intern_block("conquest:ochre_soil_slab[layers=5,type=bottom]", [150, 110, 60]);
+        reg.terrains.push(TerrainDef { name: "Ochre soil".into(), group: "Test".into(), color: [150, 110, 60], strata: vec![Stratum { blocks: vec![(b, 1)], depth: (1, 1), mix: Mix::Grain }], submerged_top: None, biome_hint: None });
+        TerrainId((reg.terrains.len() - 1) as u16)
+    };
+    let mut c = CoverDef::new("Meadow grass", [60, 120, 40], &[("conquest:common_meadow_grass[layers=8]", 1)], 1.0);
+    (c.soil_only, c.height, c.smooth) = (false, [2, 2], true);
+    let meadow = world.registry.add_cover(c);
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let (ox, oz) = pos.origin();
+    let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+    for i in 0..massif_core::TILE_AREA {
+        tile.top.set(i, 64.0);
+        tile.fluid.set(i, massif_core::NO_FLUID);
+        tile.terrain.set(i, soil.0);
+        tile.cover.set(i, meadow);
+        tile.objects.set(i, 0);
+    }
+    let options = ExportOptions { target: Target::release("1.20.1").unwrap(), ..ExportOptions::default() };
+    let dir = temp_dir("smooth-conquest-grass");
+    export(&world.snapshot(), &dir, &options, &Progress::default()).unwrap();
+    let mut r = Reader::new(&dir);
+    let (x, z) = (ox + 10, oz + 10);
+    assert!(r.state(x, 63, z).contains("conquest:ochre_soil_slab"), "the layers under the grass: {}", r.state(x, 63, z));
+    let s = r.state(x, 64, z);
+    assert!(s.contains("conquest:common_meadow_grass") && s.contains("layers=5"), "the grass on five eighths: {s}");
+    assert_eq!(r.block(x, 65, z), "minecraft:air", "one plant");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

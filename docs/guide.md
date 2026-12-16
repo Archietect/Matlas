@@ -1371,7 +1371,13 @@ raised by a block (WorldPainter's offset of 1, which lifts Conquest trees over
 a cover's layer) stands on the layers too where the ground is laid in them,
 not a block over them, and a plant under its foot gives way to the layers. Under a ground cover's
 plants (or snow), the land keeps its height in layers or slabs and the plants
-stand on them, as on WorldPainter's layers.
+stand on them, as on WorldPainter's layers. Conquest Reforged's plants that sit on layers
+(they have a `layers` property) are one block high and written as high as the
+layers under them, whether those are the ground's own or a cover of layers
+painted under them (a WorldPainter map's: the plants no longer take the place
+of that cover's layers); a cover of them two blocks high, as WorldPainter
+needs it over layers, grows one plant. Importing a WorldPainter map makes such
+a cover a block thinner.
 
 The **Smoothing** brush (Decor group) paints over the map's setting: **On**
 here, **Off** here, or **A slab** of your choice at the steps with its

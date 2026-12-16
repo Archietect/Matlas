@@ -591,3 +591,174 @@ fn jacks_trunks_stand_on_the_layers() {
         std::fs::write(dir.join("water.txt"), probes).unwrap();
     }
 }
+
+/// Jack: Conquest Reforged's plants on layered ground ("the plants just
+/// delete the layers"). Jack's map imported from his `.world`
+/// (`MASSIF_JACK_WORLD`) or as saved by Massif (`MASSIF_JACK_MASSIF`), with
+/// `MASSIF_CONQUEST_INSTANCE`, as imported (his covers of layers laid on the
+/// ground) and with them made the ground's own, as the app offers: on the
+/// tile with the most columns both planted and layered, exported with its
+/// plants and without, the columns whose top is a piece of layers without
+/// the plants are counted with them: the piece kept with one plant over it
+/// (and the plant's own `layers` as high as it, when it has some), two
+/// plants stacked, or the layers lost. With `MASSIF_JACK_SHOW=<dir>`, the
+/// exports with the plants are kept there.
+#[test]
+fn jacks_plants_stand_on_the_layers() {
+    let Ok(inst) = std::env::var("MASSIF_CONQUEST_INSTANCE") else {
+        eprintln!("MASSIF_CONQUEST_INSTANCE not set: skipping");
+        return;
+    };
+    let mut world = if let Ok(path) = std::env::var("MASSIF_JACK_WORLD") {
+        let t = std::time::Instant::now();
+        let (world, _) = massif_legacy::worldpainter::import_world(std::path::Path::new(&path), None).expect("the world");
+        eprintln!("imported in {:.1} s", t.elapsed().as_secs_f32());
+        world
+    } else if let Ok(path) = std::env::var("MASSIF_JACK_MASSIF") {
+        massif_format::load(std::path::Path::new(&path)).expect("the map")
+    } else {
+        eprintln!("MASSIF_JACK_WORLD or MASSIF_JACK_MASSIF not set: skipping");
+        return;
+    };
+    let m = mods(&inst);
+    // His covers of plants that sit on layers, and how high.
+    for c in world.registry.covers.iter().filter(|c| !c.removed && c.plants.iter().any(|p| p.0.starts_with("conquest:") && p.0.contains("layers=") && !p.0.contains("_layer") && !p.0.contains("_slab"))) {
+        eprintln!("cover {:<36} laid {} smooth {} height {:?} {:?}", c.name, c.is_laid(), c.smooth, c.height, c.plants.iter().take(3).map(|p| &p.0).collect::<Vec<_>>());
+    }
+    world.meta.smooth.on = true;
+    let pos = plants_tile(&world);
+    measure_plants(&mut world, &m, pos, "as imported");
+    let vanilla = |id: &str| id.strip_prefix("minecraft:").is_some_and(|s| m.target.has_block(s));
+    let known = Known { vanilla: &vanilla, mods: &m.mods, families: &m.families };
+    let found = surface_covers(&world.registry, &known);
+    let g = to_ground(&world.dims[0], &world.meta, &world.registry, &found);
+    (world.dims[0], world.meta, world.registry) = (g.dimension, g.meta, g.registry);
+    world.meta.smooth.on = true;
+    measure_plants(&mut world, &m, pos, "layers made the ground's");
+}
+
+/// A cover of plants that sit on layers: all its blocks but air are.
+fn plants_cover(c: &massif_core::registry::CoverDef) -> bool {
+    c.plants.iter().any(|p| p.0 != "minecraft:air") && c.plants.iter().all(|p| p.0 == "minecraft:air" || massif_legacy::layers::sits_on_layers(&p.0))
+}
+
+/// A cover of layers: some of its blocks are blocks of layers or slabs.
+fn layers_cover(c: &massif_core::registry::CoverDef) -> bool {
+    c.plants.iter().any(|p| {
+        let name = p.0.split('[').next().unwrap_or("");
+        name.ends_with("_layer") || name.ends_with("_layers") || name.ends_with("_slab") || name == "minecraft:snow"
+    })
+}
+
+/// The tile with the most columns both planted with a Conquest plant that
+/// sits on layers and laid with a cover of layers, every 7th tile.
+fn plants_tile(world: &massif_core::world::World) -> massif_core::coords::TilePos {
+    let reg = &world.registry;
+    let (sits, layer) = (plants_cover, layers_cover);
+    let dim = &world.dims[0];
+    let mut all: Vec<massif_core::coords::TilePos> = dim.ground().positions().collect();
+    all.sort_by_key(|p| (p.z, p.x));
+    all.into_iter()
+        .step_by(7)
+        .max_by_key(|&p| {
+            let t = dim.ground().view(p).unwrap();
+            let n = (0..massif_core::TILE_AREA)
+                .filter(|&i| {
+                    let stack: Vec<u16> = t.stacked.covers_under(i).into_iter().chain([t.cover.get(i)]).collect();
+                    stack.iter().any(|&c| c != 0 && reg.cover(c).is_some_and(sits)) && stack.iter().any(|&c| c != 0 && reg.cover(c).is_some_and(layer))
+                })
+                .count();
+            (n, std::cmp::Reverse((p.x, p.z)))
+        })
+        .expect("a tile")
+}
+
+fn measure_plants(world: &mut massif_core::world::World, m: &Mods, pos: massif_core::coords::TilePos, label: &str) {
+    let show = std::env::var_os("MASSIF_JACK_SHOW").map(std::path::PathBuf::from);
+    let export = |world: &massif_core::world::World, dir: &std::path::Path| {
+        let _ = std::fs::remove_dir_all(dir);
+        let options = massif_anvil::ExportOptions { area: Some((pos, pos)), target: m.target.clone(), mod_blocks: std::sync::Arc::new(m.mods.clone()), families: std::sync::Arc::new(m.families.clone()), ..Default::default() };
+        massif_anvil::export(world, dir, &options, &Default::default()).expect("the export");
+    };
+    let slug = label.replace([' ', '\''], "-");
+    let with = show.as_ref().map_or_else(|| std::env::temp_dir().join("massif-jack-plants-with"), |d| d.join(&slug));
+    let without = std::env::temp_dir().join("massif-jack-plants-without");
+    export(world, &with);
+    // Without the plants: the covers that are not of layers left bare.
+    let plants: Vec<_> = world.registry.covers.iter().map(|c| c.plants.clone()).collect();
+    world.registry.covers.iter_mut().filter(|c| plants_cover(c)).for_each(|c| c.plants.clear());
+    export(world, &without);
+    world.registry.covers.iter_mut().zip(plants).for_each(|(c, p)| c.plants = p);
+    let reader = |dir: std::path::PathBuf| {
+        let mut chunks: HashMap<(i32, i32), fastanvil::JavaChunk> = HashMap::new();
+        move |x: i32, y: i32, z: i32| -> String {
+            use fastanvil::Chunk;
+            let (cx, cz) = (x >> 4, z >> 4);
+            let chunk = chunks.entry((cx, cz)).or_insert_with(|| {
+                let file = std::fs::File::open(dir.join("region").join(format!("r.{}.{}.mca", cx >> 5, cz >> 5))).unwrap();
+                let data = fastanvil::Region::from_stream(file).unwrap().read_chunk((cx & 31) as usize, (cz & 31) as usize).unwrap().unwrap();
+                fastanvil::JavaChunk::from_bytes(&data).unwrap()
+            });
+            chunk.block((x & 15) as usize, y as isize, (z & 15) as usize).map_or_else(String::new, |b| b.encoded_description().to_owned())
+        }
+    };
+    let (mut a, mut b) = (reader(with.clone()), reader(without.clone()));
+    let layers_of = |s: &str| s.split(['|', ',']).find_map(|p| p.strip_prefix("layers=")).and_then(|n| n.parse::<u8>().ok());
+    let name = |s: &str| s.split('|').next().unwrap_or("").to_owned();
+    let piece = |s: &str| {
+        let n = name(s);
+        (n.ends_with("_layer") || n.ends_with("_layers") || n == "minecraft:snow") && layers_of(s).is_some_and(|n| n < 8)
+    };
+    let air = |s: &str| s.is_empty() || name(s).ends_with("air");
+    let (ox, oz) = pos.origin();
+    let tile = world.dims[0].ground().view(pos).unwrap();
+    let (mut kept, mut matched, mut stacked, mut lost, mut pieces) = (0, 0, 0, 0, 0);
+    let mut why: HashMap<String, usize> = HashMap::new();
+    let mut probes = String::new();
+    for i in 0..massif_core::TILE_AREA {
+        if tile.objects.get(i) != 0 {
+            continue;
+        }
+        let (x, z) = (ox + (i % 128) as i32, oz + (i / 128) as i32);
+        let y1 = massif_core::compose::block_top(tile.top.get(i));
+        // The piece of layers on top without the plants.
+        let Some(y) = (y1 - 2..=y1 + 1).rev().find(|&y| piece(&b(x, y, z))) else { continue };
+        pieces += 1;
+        if pieces <= 2 {
+            eprintln!("  {x} {z}: without {:?}, with {:?}", (y..y + 3).map(|y| b(x, y, z)).collect::<Vec<_>>(), (y..y + 3).map(|y| a(x, y, z)).collect::<Vec<_>>());
+        }
+        if !air(&b(x, y + 1, z)) {
+            continue;
+        }
+        let here = a(x, y, z);
+        // A plant over it, or in its place.
+        if here == b(x, y, z) {
+            let over = a(x, y + 1, z);
+            if air(&over) {
+                continue;
+            }
+            kept += 1;
+            matched += layers_of(&over).is_none_or(|n| Some(n) == layers_of(&here)) as usize;
+            stacked += (name(&a(x, y + 2, z)) == name(&over)) as usize;
+            if probes.len() < 4000 {
+                probes.push_str(&format!("{x} {y} {z} {here} / {over}\n"));
+            }
+        } else if !air(&here) {
+            lost += 1;
+            *why.entry(format!("{} in place of {}", name(&here), name(&b(x, y, z)))).or_insert(0) += 1;
+        }
+    }
+    eprintln!("Jack's plants, {label}, tile {pos:?} (origin {ox}, {oz}): {pieces} columns topped with a piece of layers without the plants; a plant over a piece of layers kept {kept} ({matched} as high as it, {stacked} with a second plant over it), layers lost {lost}");
+    let mut why: Vec<_> = why.into_iter().collect();
+    why.sort_by_key(|w| std::cmp::Reverse(w.1));
+    for (w, n) in why.iter().take(10) {
+        eprintln!("  {n:5} {w}");
+    }
+    let _ = std::fs::remove_dir_all(&without);
+    match show {
+        Some(_) => std::fs::write(with.join("probes.txt"), probes).unwrap(),
+        None => {
+            let _ = std::fs::remove_dir_all(&with);
+        }
+    }
+}

@@ -1302,10 +1302,26 @@ pub fn cover_def(cover: &GroundCover) -> CoverDef {
     let total: u64 = cover.blocks.iter().map(|b| b.1 as u64).sum::<u64>().max(1);
     let weights: Vec<(&str, u16)> = cover.blocks.iter().map(|(s, n)| (s.as_str(), ((*n as u64 * 1000) / total).clamp(1, 1000) as u16)).collect();
     let color = cover.blocks.first().map_or([128; 3], |b| crate::terrains::block_color(&b.0));
-    let depth = cover.thickness.unsigned_abs().clamp(1, 32) as u8;
+    let mut depth = cover.thickness.unsigned_abs().clamp(1, 32) as u8;
+    // Plants that sit on layers (Conquest Reforged's grasses, with
+    // `layers`): WorldPainter needs their cover a block thicker than the
+    // plant over layers, the plant snapping down onto the layer under it
+    // (Jack). In Massif they grow on the layers under them: one block less.
+    if cover.thickness > 1 && !cover.blocks.is_empty() && cover.blocks.iter().all(|b| sits_on_layers(&b.0)) {
+        depth -= 1;
+    }
     let mut def = CoverDef::new(&cover.name, color, &weights, 1.0);
     (def.height, def.soil_only, def.opacity) = ([depth, depth], false, 1.0);
     def
+}
+
+/// Whether `state` is a mod's plant that sits on layers: a block with a
+/// `layers` property that is not itself a block of layers (nor a slab, nor
+/// snow), as Conquest Reforged's grasses and flowers are.
+pub fn sits_on_layers(state: &str) -> bool {
+    let Some((name, props)) = state.split_once('[') else { return false };
+    let short = name.rsplit(':').next().unwrap_or(name);
+    !name.starts_with("minecraft:") && !short.ends_with("_layer") && !short.ends_with("_layers") && !short.ends_with("_slab") && props.trim_end_matches(']').split(',').any(|kv| kv.trim().starts_with("layers="))
 }
 
 /// The terrain of a custom ground cover over terrain `base`: the cover's
@@ -1538,6 +1554,24 @@ const PLANTS: &[(&str, Kind)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Jack: a WorldPainter cover of Conquest Reforged's grass is two
+    /// blocks thick, the plant snapping down onto the layer under it; in
+    /// Massif the plant grows on the layers, one block high. Covers of the
+    /// game's plants, of layers or of other blocks keep their thickness.
+    #[test]
+    fn a_cover_of_plants_that_sit_on_layers_is_a_block_thinner() {
+        let cover = |blocks: &[&str], thickness: i32| cover_def(&GroundCover { name: "Cover".into(), blocks: blocks.iter().map(|b| ((*b).to_owned(), 1)).collect(), thickness }).height;
+        assert_eq!(cover(&["conquest:common_meadow_grass[layers=8]", "conquest:fescue[layers=8]"], 2), [1, 1]);
+        assert_eq!(cover(&["conquest:common_meadow_grass[layers=8]"], 3), [2, 2]);
+        assert_eq!(cover(&["conquest:common_meadow_grass[layers=8]"], 1), [1, 1]);
+        assert_eq!(cover(&["conquest:common_meadow_grass[layers=8]"], -2), [2, 2], "sunk into the ground");
+        assert_eq!(cover(&["conquest:common_meadow_grass[layers=8]", "conquest:giant_wild_reeds[height=1]"], 2), [2, 2], "not all of them sit on layers");
+        assert_eq!(cover(&["conquest:grass_block_layer[layers=3]"], 2), [2, 2], "layers");
+        assert_eq!(cover(&["conquest:brown_moss_slab[layers=4,type=bottom]"], 2), [2, 2], "a slab");
+        assert_eq!(cover(&["minecraft:snow[layers=8]"], 2), [2, 2], "snow");
+        assert_eq!(cover(&["minecraft:fern"], 2), [2, 2], "the game's plants");
+    }
 
     #[test]
     fn the_plants_are_wordpainters_in_its_order() {
