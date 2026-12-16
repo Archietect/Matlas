@@ -156,6 +156,18 @@ fn shapes_house(dim: &massif_core::Dimension, x0: i32, z0: i32) -> massif_core::
         put(x, base + 1, 2, if x == w + 3 { "minecraft:cobblestone_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]" } else { "minecraft:cobblestone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]" });
     }
     put(w + 1, base + 2, 2, "minecraft:cobblestone_slab[type=bottom,waterlogged=false]");
+    // A market stall: four fence posts under a roof of white and red wool.
+    for (x, z) in [(w + 2, d + 1), (w + 5, d + 1), (w + 2, d + 3), (w + 5, d + 3)] {
+        for y in base + 1..base + 3 {
+            put(x, y, z, "minecraft:oak_fence[east=false,north=false,south=false,west=false,waterlogged=false]");
+        }
+    }
+    for x in w + 2..w + 6 {
+        for z in d + 1..d + 4 {
+            put(x, base + 3, z, if (x + z) % 2 == 0 { "minecraft:white_wool" } else { "minecraft:red_wool" });
+        }
+        put(x, base + 1, d + 1, "minecraft:oak_slab[type=top,waterlogged=false]");
+    }
     let mut palette: Vec<String> = Vec::new();
     let mut sections: std::collections::BTreeMap<[i32; 3], Vec<(u16, u16)>> = std::collections::BTreeMap::new();
     for (&(x, y, z), &state) in &blocks {
@@ -210,7 +222,7 @@ fn a_village_up_close_in_true_colour() {
     // SAFETY: the tests of this run that set it set it to this same value.
     unsafe { std::env::set_var("MASSIF_BUILTIN_PACKS_DIR", &packs) };
     let mut h = harness_with(ThemeChoice::Dark, ppp());
-    h.set_size(egui::vec2(1600.0, 1000.0));
+    h.set_size(egui::vec2(1600.0, 900.0));
     h.run_steps(3);
     {
         let app = h.state_mut();
@@ -218,6 +230,7 @@ fn a_village_up_close_in_true_colour() {
         // Grass, flowers, ferns and tall grass in patches round the village.
         let cover = |name: &str| world.registry.covers.iter().position(|c| c.name == name).map_or(0, |k| k as u16 + 1);
         let kinds = [cover("Grass"), cover("Flowers"), cover("Ferns"), cover("Tall grass")];
+        let grounds = ["Moss", "Podzol", "Coarse Dirt"].map(|n| world.registry.terrain_by_name(n).expect("a terrain").0);
         let positions: Vec<TilePos> = world.dims[0].ground().positions().collect();
         for pos in positions {
             let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
@@ -225,6 +238,10 @@ fn a_village_up_close_in_true_colour() {
                 let (x, z) = (pos.x * 128 + (i % 128) as i32, pos.z * 128 + (i / 128) as i32);
                 if (60..340).contains(&x) && (150..350).contains(&z) {
                     tile.cover.set(i, kinds[((x.div_euclid(12) * 7 + z.div_euclid(12) * 13).rem_euclid(4)) as usize]);
+                }
+                // Squares of moss, podzol and coarse dirt at the forest's edge.
+                if (60..110).contains(&x) && (150..230).contains(&z) && (x.div_euclid(3) * 5 + z.div_euclid(3) * 3).rem_euclid(4) == 0 {
+                    tile.terrain.set(i, grounds[((x.div_euclid(3) + z.div_euclid(3)).rem_euclid(3)) as usize]);
                 }
             }
         }
@@ -241,6 +258,13 @@ fn a_village_up_close_in_true_colour() {
         m.center = [230.0, 250.0];
         h.run_steps(2);
     }
+    // A new village of the example pack, from the Villages panel.
+    h.state_mut().tools.settle.open_panel = true;
+    h.run_steps(3);
+    h.get_by_label_contains("New village").scroll_to_me();
+    h.run_steps(2);
+    h.get_by_label_contains("New village").click();
+    h.run_steps(2);
     h.get_by_label_contains("Bourg (example)").click();
     h.run_steps(3);
     h.state_mut().tools.settle.step = Some("square".into());
@@ -305,6 +329,9 @@ fn a_village_up_close_in_true_colour() {
     shot(&mut h, &dir, "village-true-colour-square", (230.0, 250.0), 0.65, 0.32, 48.0);
     shot(&mut h, &dir, "village-true-colour-roofs", (230.0, 250.0), 2.4, 0.55, 70.0);
     shot(&mut h, &dir, "village-true-colour-low", (215.0, 262.0), 4.0, 0.12, 26.0);
+    shot(&mut h, &dir, "market-stall", (126.0, 248.0), 0.9, 0.25, 22.0);
+    shot_over(&mut h, &dir, "lantern-close", (111.0, 246.0), 3.0, 0.6, 0.35, 8.0);
+    shot(&mut h, &dir, "forest-edge-ground", (90.0, 200.0), 0.4, 0.45, 45.0);
     shot(&mut h, &dir, "shapes-house-front", (116.5, 246.0), 0.15, 0.22, 24.0);
     shot(&mut h, &dir, "shapes-house-gable", (116.5, 240.0), 1.25, 0.3, 26.0);
     shot_over(&mut h, &dir, "plants-close", (128.5, 262.5), 0.5, 0.9, 0.45, 7.0);

@@ -102,10 +102,10 @@ fn structure_states() -> Vec<String> {
 /// past them keeping their colour.
 pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
     let mut out = Atlas::plain();
-    let mut index: HashMap<(String, [u8; 3], bool), u16> = HashMap::new();
+    let mut index: HashMap<(String, [u8; 3], u8), u16> = HashMap::new();
     let mut layer = |out: &mut Atlas, key: &str, tint: Tint, kind: Kind| -> u16 {
         let tint = tint.color();
-        let cut = kind == Kind::Cutout;
+        let cut = kind as u8;
         if let Some(&k) = index.get(&(key.to_owned(), tint, cut)) {
             return k;
         }
@@ -144,6 +144,8 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
             // windows.
             let kind = if crate::block_shapes::is_cross(name) {
                 Kind::Cutout
+            } else if name.ends_with("lantern") {
+                Kind::Lantern
             } else if name.contains("leaves") || name.contains("glass") || name.ends_with("iron_bars") {
                 Kind::Leaves
             } else {
@@ -203,6 +205,9 @@ enum Kind {
     /// A plant drawn as crossed faces: cut out where clear (its clear
     /// pixels in its mean colour, for what draws it whole).
     Cutout,
+    /// A lantern: its texture holds its parts side by side, the side of
+    /// its body (a sixteenth of 6 × 7 from 0, 2) stretched over the layer.
+    Lantern,
 }
 
 /// A texture as a layer: 16 × 16 (others are resampled), tinted, its clear
@@ -227,7 +232,7 @@ fn make_layer(tex: &Texture, tint: [u8; 3], kind: Kind) -> Layer {
     };
     for y in 0..SIDE {
         for x in 0..SIDE {
-            let (sx, sy) = (x * w / SIDE, y * h / SIDE);
+            let (sx, sy) = if kind == Kind::Lantern { (x * 6 * w / (16 * SIDE), (2 * SIDE + y * 7) * h / (16 * SIDE)) } else { (x * w / SIDE, y * h / SIDE) };
             let i = (sy * w + sx) * 4;
             let p = tex.rgba.get(i..i + 4).unwrap_or(&[255, 0, 255, 255]);
             let o = (y * SIDE + x) * 4;
