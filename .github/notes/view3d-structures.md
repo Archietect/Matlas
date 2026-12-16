@@ -1,0 +1,3 @@
+**Villages and plants look as in the game in 3D**
+
+In the 3D views, structures (village houses, roads, schematics) now show with the game's textures in Terrain and True Colour, where they were flat colours: planks, logs, cobblestone, gravel and path blocks look like themselves. Stairs, slabs, fences, gates, walls, glass panes, doors, trapdoors, carpets, paths, torches, lanterns, ladders and signs keep their real shapes, so a roof of stairs reads as a pitched roof with its eaves rather than a stack of steps, and windows are dark panes. The plants of your covers (grass, tall grass, ferns, flowers) now stand on the ground as Minecraft draws them, crossed and cut out, grass tinted by the biome, within about 220 blocks of the camera, where only coloured spots showed before.

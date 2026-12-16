@@ -10646,6 +10646,9 @@ mod structures_tests;
 #[path = "settlements_tests.rs"]
 mod settlements_tests;
 #[cfg(test)]
+#[path = "view3d_structure_shots.rs"]
+mod view3d_structure_shots;
+#[cfg(test)]
 #[path = "populate_tests.rs"]
 mod populate_tests;
 

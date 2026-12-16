@@ -1,0 +1,382 @@
+//! The blocks of structures in the 3D view, up close: a village of
+//! Massif's example pack (Bourg) built on gentle hills, seen in True
+//! Colour with the game's textures, its roofs of stairs, its walls of
+//! planks and logs, its lanes of path and gravel. Renders with
+//! MASSIF_SNAPSHOT_DIR (MASSIF_SNAPSHOT_PPP=2 for a Retina screen), needs
+//! the game's jar.
+
+use super::tests::harness_with;
+use super::*;
+use egui::PointerButton;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use massif_core::generate::{GenParams, Landform, generate};
+
+fn ppp() -> f32 {
+    std::env::var("MASSIF_SNAPSHOT_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0)
+}
+
+fn click(h: &mut Harness<'_, MassifApp>, x: f64, z: f64) {
+    let p = h.state().maps.values().next().expect("a map").screen_of(x, z);
+    h.event(egui::Event::PointerMoved(p));
+    h.step();
+    super::tests::click_on(h, p, PointerButton::Primary);
+    h.run_steps(2);
+}
+
+fn settle(h: &mut Harness<'_, MassifApp>, secs: u64) {
+    let started = std::time::Instant::now();
+    loop {
+        h.step();
+        let busy = !h.state().jobs.is_empty() || h.state().tools.village.rt.is_busy();
+        if !busy || started.elapsed().as_secs() > secs {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.run_steps(3);
+}
+
+/// Every 3D view of the app looking at `(x, z)` from `yaw`, `pitch` and
+/// `distance`, its tiles built, rendered as `name`.
+fn shot(h: &mut Harness<'_, MassifApp>, dir: &std::path::Path, name: &str, at: (f64, f64), yaw: f32, pitch: f32, distance: f32) {
+    shot_over(h, dir, name, at, 0.0, yaw, pitch, distance);
+}
+
+/// [`shot`], looking at a point `lift` blocks over the ground.
+#[allow(clippy::too_many_arguments)]
+fn shot_over(h: &mut Harness<'_, MassifApp>, dir: &std::path::Path, name: &str, at: (f64, f64), lift: f64, yaw: f32, pitch: f32, distance: f32) {
+    {
+        let app = h.state_mut();
+        let doc = &app.doc;
+        for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+            v.go_to(doc, at.0, at.1, false);
+            v.camera.target[1] += lift;
+            v.camera.yaw = yaw;
+            v.camera.pitch = pitch;
+            v.camera.distance = distance;
+        }
+    }
+    let busy = |app: &MassifApp| [&app.view3d].into_iter().chain(&app.extra3d).any(|v| v.pending() > 0 || v.building());
+    let mut waited = 0;
+    while (waited < 60 || busy(h.state())) && waited < 6000 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        waited += 1;
+    }
+    h.run_steps(6);
+    let ppp = h.ctx.pixels_per_point();
+    h.render().unwrap().save(dir.join(format!("{name}-{ppp}x.png"))).unwrap();
+}
+
+/// A house of the shapes a village's houses are made of, west of the
+/// village, on the ground at `(x0, z0)`: walls of planks and logs on a
+/// cobblestone floor, a gable roof of stairs running east–west with
+/// upside-down stairs under its eaves and slabs along its ridge, windows of
+/// panes with open trapdoors for shutters, a door, a wall torch, a fence
+/// with a gate and a lantern, a low stone wall and a path to the door.
+fn shapes_house(dim: &massif_core::Dimension, x0: i32, z0: i32) -> massif_core::structures::Structure {
+    use massif_core::structures::{Section, Structure};
+    let ground = |x: i32, z: i32| dim.ground().view(TilePos::containing(x, z)).map_or(64, |v| v.top.get(massif_core::coords::local_index(x, z)).floor() as i32);
+    let mut blocks: std::collections::BTreeMap<(i32, i32, i32), &str> = std::collections::BTreeMap::new();
+    let (w, d) = (9, 7);
+    let base = (x0 - 2..x0 + w + 4).flat_map(|x| (z0 - 2..z0 + d + 6).map(move |z| (x, z))).map(|(x, z)| ground(x, z)).max().unwrap_or(64);
+    let mut put = |x: i32, y: i32, z: i32, s: &'static str| {
+        blocks.insert((x0 + x, y, z0 + z), s);
+    };
+    // The ground under it and around, raised to its floor.
+    for x in -2..w + 4 {
+        for z in -2..d + 6 {
+            let g = ground(x0 + x, z0 + z);
+            for y in g..base {
+                put(x, y, z, if y + 1 == base && !(0..w).contains(&x) || y + 1 == base && !(0..d).contains(&z) { "minecraft:grass_block[snowy=false]" } else { "minecraft:dirt" });
+            }
+        }
+    }
+    for x in 0..w {
+        for z in 0..d {
+            put(x, base, z, "minecraft:cobblestone");
+            let edge_x = x == 0 || x == w - 1;
+            let edge_z = z == 0 || z == d - 1;
+            if !(edge_x || edge_z) {
+                continue;
+            }
+            for y in base + 1..base + 5 {
+                put(x, y, z, if edge_x && edge_z { "minecraft:oak_log[axis=y]" } else { "minecraft:oak_planks" });
+            }
+        }
+    }
+    // Windows on the long walls, shutters open beside them on the south.
+    for x in [2, 6] {
+        for z in [0, d - 1] {
+            put(x, base + 2, z, "minecraft:glass_pane[east=true,north=false,south=false,west=true,waterlogged=false]");
+            put(x, base + 3, z, "minecraft:glass_pane[east=true,north=false,south=false,west=true,waterlogged=false]");
+        }
+        put(x - 1, base + 2, d, "minecraft:spruce_trapdoor[facing=south,half=bottom,open=true,powered=false,waterlogged=false]");
+        put(x + 1, base + 2, d, "minecraft:spruce_trapdoor[facing=south,half=bottom,open=true,powered=false,waterlogged=false]");
+    }
+    put(4, base + 1, d - 1, "minecraft:oak_door[facing=south,half=lower,hinge=left,open=false,powered=false]");
+    put(4, base + 2, d - 1, "minecraft:oak_door[facing=south,half=upper,hinge=left,open=false,powered=false]");
+    put(3, base + 3, d, "minecraft:wall_torch[facing=south]");
+    // The roof: rows of stairs rising to the ridge from both sides, an
+    // eave over the walls, the gables filled with planks.
+    for k in 0..4 {
+        let y = base + 5 + k;
+        for x in -1..w + 1 {
+            put(x, y, d - k, "minecraft:spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]");
+            put(x, y, k - 1, "minecraft:spruce_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]");
+        }
+        for z in k..d - k {
+            put(0, y, z, "minecraft:oak_planks");
+            put(w - 1, y, z, "minecraft:oak_planks");
+        }
+    }
+    for x in -1..w + 1 {
+        put(x, base + 8, 3, "minecraft:spruce_slab[type=bottom,waterlogged=false]");
+        put(x, base + 4, d, "minecraft:spruce_stairs[facing=north,half=top,shape=straight,waterlogged=false]");
+        put(x, base + 4, -1, "minecraft:spruce_stairs[facing=south,half=top,shape=straight,waterlogged=false]");
+    }
+    // A fence round the front garden, its gate on the path, a lantern.
+    for x in -1..w + 1 {
+        let gate = x == 4;
+        let ends = x == -1 || x == w;
+        let s = if gate { "minecraft:oak_fence_gate[facing=south,in_wall=false,open=false,powered=false]" } else if x == -1 { "minecraft:oak_fence[east=true,north=true,south=false,west=false,waterlogged=false]" } else if x == w { "minecraft:oak_fence[east=false,north=true,south=false,west=true,waterlogged=false]" } else { "minecraft:oak_fence[east=true,north=false,south=false,west=true,waterlogged=false]" };
+        put(x, base + 1, d + 3, s);
+        if ends {
+            for z in d..d + 3 {
+                put(x, base + 1, z, "minecraft:oak_fence[east=false,north=true,south=true,west=false,waterlogged=false]");
+            }
+        }
+    }
+    put(-1, base + 2, d + 3, "minecraft:lantern[hanging=false,waterlogged=false]");
+    for z in d..d + 6 {
+        put(4, base - 1, z, "minecraft:dirt_path");
+    }
+    for x in w + 1..w + 4 {
+        put(x, base + 1, 2, if x == w + 3 { "minecraft:cobblestone_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]" } else { "minecraft:cobblestone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]" });
+    }
+    put(w + 1, base + 2, 2, "minecraft:cobblestone_slab[type=bottom,waterlogged=false]");
+    let mut palette: Vec<String> = Vec::new();
+    let mut sections: std::collections::BTreeMap<[i32; 3], Vec<(u16, u16)>> = std::collections::BTreeMap::new();
+    for (&(x, y, z), &state) in &blocks {
+        let k = palette.iter().position(|p| p == state).unwrap_or_else(|| {
+            palette.push(state.to_owned());
+            palette.len() - 1
+        });
+        sections.entry([x.div_euclid(16), y.div_euclid(16), z.div_euclid(16)]).or_default().push((Section::index(x, y, z), k as u16));
+    }
+    let mut st = Structure {
+        id: 9000,
+        name: "Shapes house".into(),
+        kind: "test".into(),
+        seed: 0,
+        palette,
+        sections: sections
+            .into_iter()
+            .map(|(pos, mut blocks)| {
+                blocks.sort();
+                Section { pos, blocks }
+            })
+            .collect(),
+        block_entities: Vec::new(),
+        entities: Vec::new(),
+        pieces: Vec::new(),
+        min: [0; 3],
+        max: [0; 3],
+        waterlog: false,
+        biome: None,
+        data_version: 0,
+        colors: Vec::new(),
+        source: massif_core::structures::StructureSource::User,
+        recipe: None,
+        ground: Vec::new(),
+        owner: None,
+    };
+    st.finish();
+    st
+}
+
+#[test]
+fn a_village_up_close_in_true_colour() {
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("view3d-structures")) else {
+        return;
+    };
+    if massif_assets::find_jars().is_empty() {
+        eprintln!("needs Minecraft: skipping");
+        return;
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let packs = std::env::temp_dir().join(format!("massif-builtin-packs-{}", std::process::id()));
+    // SAFETY: the tests of this run that set it set it to this same value.
+    unsafe { std::env::set_var("MASSIF_BUILTIN_PACKS_DIR", &packs) };
+    let mut h = harness_with(ThemeChoice::Dark, ppp());
+    h.set_size(egui::vec2(1600.0, 1000.0));
+    h.run_steps(3);
+    {
+        let app = h.state_mut();
+        let mut world = generate(&GenParams { tiles_x: 8, tiles_z: 8, landform: Landform::Hills, ..GenParams::default() });
+        // Grass, flowers, ferns and tall grass in patches round the village.
+        let cover = |name: &str| world.registry.covers.iter().position(|c| c.name == name).map_or(0, |k| k as u16 + 1);
+        let kinds = [cover("Grass"), cover("Flowers"), cover("Ferns"), cover("Tall grass")];
+        let positions: Vec<TilePos> = world.dims[0].ground().positions().collect();
+        for pos in positions {
+            let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..(128 * 128) as usize {
+                let (x, z) = (pos.x * 128 + (i % 128) as i32, pos.z * 128 + (i / 128) as i32);
+                if (60..340).contains(&x) && (150..350).contains(&z) {
+                    tile.cover.set(i, kinds[((x.div_euclid(12) * 7 + z.div_euclid(12) * 13).rem_euclid(4)) as usize]);
+                }
+            }
+        }
+        app.doc = crate::doc::Document::new(world, None, 51);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Structure);
+    }
+    h.run_steps(5);
+    for _ in 0..2 {
+        let m = h.state_mut().maps.values_mut().next().unwrap();
+        m.zoom = 1.6;
+        m.center = [230.0, 250.0];
+        h.run_steps(2);
+    }
+    h.get_by_label_contains("Bourg (example)").click();
+    h.run_steps(3);
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, 230.0, 250.0);
+    h.run_steps(2);
+    h.get_by_label_contains("Build the village").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label_contains("Build the village").click();
+    h.run_steps(2);
+    settle(&mut h, 120);
+    // The house of every shape, beside the village.
+    {
+        let app = h.state_mut();
+        let house = shapes_house(&app.doc.world.dims[0], 112, 236);
+        app.doc.world.dims[0].structures.push(std::sync::Arc::new(house));
+        app.view3d.invalidate_all();
+        for v in &mut app.extra3d {
+            v.invalidate_all();
+        }
+        let areas: Vec<_> = app.slots3d.keys().copied().collect();
+        for id in areas {
+            app.slot3d(id).invalidate_all();
+        }
+    }
+    let ctx = h.ctx.clone();
+    h.state_mut().blocks.load(&ctx, None, Vec::new());
+    let started = std::time::Instant::now();
+    while h.state().blocks.catalogue.is_none() {
+        assert!(started.elapsed().as_secs() < 90, "the blocks did not load: {:?}", h.state().blocks.error);
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.state_mut().tools.select(Tool::Selection);
+    h.state_mut().tools.settle.selected.clear();
+    {
+        let app = h.state_mut();
+        let id = *app.maps.keys().next().expect("a map area");
+        app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+        let mode = crate::map_render::MapMode::TrueColour;
+        app.view3d.mode = mode;
+        for v in &mut app.extra3d {
+            v.mode = mode;
+        }
+    }
+    h.run_steps(5);
+    {
+        let app = h.state_mut();
+        let areas: Vec<_> = app.slots3d.keys().copied().collect();
+        for id in areas {
+            app.slot3d(id).mode = crate::map_render::MapMode::TrueColour;
+            app.layout.view3d.insert(id, crate::layout::View3dLook { mode: crate::map_render::MapMode::TrueColour, water: true });
+        }
+    }
+    h.run_steps(3);
+    if std::env::var_os("MASSIF_PERF").is_some() {
+        let world = &h.state().doc.world;
+        let tiles: Vec<TilePos> = (0..3).flat_map(|z| (0..3).map(move |x| TilePos::new(x, z + 1))).collect();
+        let blocks: usize = world.dims[0].structures.iter().map(|s| s.block_count()).sum();
+        let (wall, cpu) = time_builds(world, &tiles);
+        eprintln!("village ({blocks} blocks of structures), {} tiles: best {wall:.2} ms a tile, {cpu:.2} ms of CPU a tile", tiles.len());
+    }
+    shot(&mut h, &dir, "village-true-colour-square", (230.0, 250.0), 0.65, 0.32, 48.0);
+    shot(&mut h, &dir, "village-true-colour-roofs", (230.0, 250.0), 2.4, 0.55, 70.0);
+    shot(&mut h, &dir, "village-true-colour-low", (215.0, 262.0), 4.0, 0.12, 26.0);
+    shot(&mut h, &dir, "shapes-house-front", (116.5, 246.0), 0.15, 0.22, 24.0);
+    shot(&mut h, &dir, "shapes-house-gable", (116.5, 240.0), 1.25, 0.3, 26.0);
+    shot_over(&mut h, &dir, "plants-close", (128.5, 262.5), 0.5, 0.9, 0.45, 7.0);
+    shot(&mut h, &dir, "village-lanes", (205.5, 262.5), 0.9, 0.38, 22.0);
+    shot_over(&mut h, &dir, "shapes-house-eaves", (113.0, 244.5), 5.0, 0.6, -0.05, 11.0);
+    shot_over(&mut h, &dir, "shapes-house-roof-end", (111.0, 240.0), 7.0, 1.45, 0.05, 9.0);
+}
+
+/// The CPU time of this process, in seconds.
+fn cpu_time() -> f64 {
+    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+    // SAFETY: getrusage only fills the struct it is given.
+    unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
+    let t = |v: libc::timeval| v.tv_sec as f64 + v.tv_usec as f64 / 1e6;
+    t(usage.ru_utime) + t(usage.ru_stime)
+}
+
+/// Builds `tiles` of `world` in True Colour five times: the best wall
+/// and CPU times, in ms a tile.
+pub(crate) fn time_builds(world: &massif_core::World, tiles: &[TilePos]) -> (f64, f64) {
+    let style = crate::view3d::Style { mode: crate::map_render::MapMode::TrueColour, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+    let dim = &world.dims[0];
+    let (mut wall, mut cpu) = (f64::MAX, f64::MAX);
+    for _ in 0..5 {
+        let (t, c) = (std::time::Instant::now(), cpu_time());
+        let faces: usize = tiles.iter().map(|&t| crate::view3d::build_tile(dim, &world.registry, world.meta.sea_level as f32, world.meta.seed, t, style).faces.solid.len()).sum();
+        std::hint::black_box(faces);
+        wall = wall.min(t.elapsed().as_secs_f64() * 1000.0 / tiles.len() as f64);
+        cpu = cpu.min((cpu_time() - c) * 1000.0 / tiles.len() as f64);
+    }
+    (wall, cpu)
+}
+
+/// The tiles of a 2,048-block map of hills built (MASSIF_PERF): what
+/// structures' blocks cost a map without any.
+#[test]
+fn building_a_large_maps_tiles() {
+    if std::env::var_os("MASSIF_PERF").is_none() {
+        return;
+    }
+    let world = generate(&GenParams { tiles_x: 16, tiles_z: 16, landform: Landform::Hills, seed: 5, ..GenParams::default() });
+    let tiles: Vec<TilePos> = world.dims[0].ground().positions().collect();
+    let (wall, cpu) = time_builds(&world, &tiles);
+    eprintln!("large map, {} tiles: best {wall:.2} ms a tile, {cpu:.2} ms of CPU a tile", tiles.len());
+}
+
+
+
+/// A house of every shape on flat land under grass, built as the 3D view
+/// builds its tiles: its stairs, slabs, fences and panes are faces of
+/// parts of blocks, the grass stands as plants around it, none under it.
+#[test]
+fn structure_shapes_and_plants_are_meshed() {
+    let mut world = generate(&GenParams { tiles_x: 1, tiles_z: 1, landform: Landform::Flat, ..GenParams::default() });
+    let grass = world.registry.covers.iter().position(|c| c.name == "Tall grass").unwrap() as u16 + 1;
+    let pos = world.dims[0].ground().positions().next().unwrap();
+    let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+    for i in 0..128 * 128 {
+        tile.cover.set(i, grass);
+    }
+    let (x0, z0) = (pos.x * 128 + 40, pos.z * 128 + 40);
+    let house = shapes_house(&world.dims[0], x0, z0);
+    world.dims[0].structures.push(std::sync::Arc::new(house));
+    let style = crate::view3d::Style { mode: crate::map_render::MapMode::TrueColour, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+    let b = crate::view3d::build_tile(&world.dims[0], &world.registry, world.meta.sea_level as f32, world.meta.seed, pos, style);
+    let parts = b.faces.solid.iter().filter(|f| f.dir & crate::view3d::FINE != 0).count();
+    assert!(parts > 500, "{parts} faces of parts of blocks");
+    assert!(b.faces.plants.len() > 3000, "{} plants", b.faces.plants.len());
+    assert!(b.faces.plants.iter().all(|f| f.dir == crate::view3d::CROSS));
+    let under = b.faces.plants.iter().filter(|f| {
+        let (x, z) = (pos.x * 128 + f.x as i32, pos.z * 128 + f.z as i32);
+        (x0..x0 + 9).contains(&x) && (z0..z0 + 7).contains(&z)
+    });
+    assert_eq!(under.count(), 0, "no plant on the house's floor");
+}

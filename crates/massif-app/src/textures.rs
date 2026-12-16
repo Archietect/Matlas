@@ -54,15 +54,59 @@ impl Atlas {
     }
 }
 
+/// The blocks of the structures the 3D views drew, by state, in the order
+/// first met: the material of the `k`th is [`structure_base`] + `k`. Only
+/// ever added to, so a material keeps its number while the registry's
+/// blocks and objects stay the same.
+static STRUCTURE_STATES: std::sync::RwLock<States> = std::sync::RwLock::new((Vec::new(), None));
+
+/// States in order, and their numbers.
+type States = (Vec<String>, Option<HashMap<String, u32>>);
+
+/// The first material of the structures' blocks: after the registry's
+/// blocks and its objects' palettes.
+pub fn structure_base(reg: &Registry) -> u32 {
+    reg.blocks.len() as u32 + reg.objects.iter().map(|o| o.palette.len() as u32).sum::<u32>()
+}
+
+/// The number of a structure's block among [`structure_states`], given
+/// one the first time it is met.
+pub fn structure_state(state: &str) -> u32 {
+    if let Ok(s) = STRUCTURE_STATES.read()
+        && let Some(&k) = s.1.as_ref().and_then(|m| m.get(state))
+    {
+        return k;
+    }
+    let mut s = STRUCTURE_STATES.write().unwrap_or_else(|e| e.into_inner());
+    if let Some(&k) = s.1.as_ref().and_then(|m| m.get(state)) {
+        return k;
+    }
+    let k = s.0.len() as u32;
+    s.0.push(state.to_owned());
+    s.1.get_or_insert_with(HashMap::new).insert(state.to_owned(), k);
+    k
+}
+
+/// How many structures' blocks were met: when it grows, the atlas is made
+/// again (the faces' numbers stay).
+pub fn structure_states_len() -> usize {
+    STRUCTURE_STATES.read().map_or(0, |s| s.0.len())
+}
+
+fn structure_states() -> Vec<String> {
+    STRUCTURE_STATES.read().map_or_else(|_| Vec::new(), |s| s.0.clone())
+}
+
 /// What the faces of `reg` are made of, with the game's textures from
 /// `cat`; at most `most` layers (the graphics card's limit), the materials
 /// past them keeping their colour.
 pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
     let mut out = Atlas::plain();
-    let mut index: HashMap<(String, [u8; 3]), u16> = HashMap::new();
+    let mut index: HashMap<(String, [u8; 3], bool), u16> = HashMap::new();
     let mut layer = |out: &mut Atlas, key: &str, tint: Tint, kind: Kind| -> u16 {
         let tint = tint.color();
-        if let Some(&k) = index.get(&(key.to_owned(), tint)) {
+        let cut = kind == Kind::Cutout;
+        if let Some(&k) = index.get(&(key.to_owned(), tint, cut)) {
             return k;
         }
         let k = match cat.texture(key) {
@@ -72,21 +116,45 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
             }
             _ => 0,
         };
-        index.insert((key.to_owned(), tint), k);
+        index.insert((key.to_owned(), tint, cut), k);
         k
     };
-    let states = reg.blocks.iter().map(|b| b.state.as_str()).chain(reg.objects.iter().flat_map(|o| o.palette.iter().map(String::as_str)));
-    out.colors = reg.blocks.iter().map(|b| b.color).chain(reg.objects.iter().flat_map(|o| (0..o.palette.len()).map(|k| o.color(k as u16)))).collect();
+    let structures = structure_states();
+    let states = reg.blocks.iter().map(|b| b.state.as_str()).chain(reg.objects.iter().flat_map(|o| o.palette.iter().map(String::as_str))).chain(structures.iter().map(String::as_str));
+    // A structure's block in its colour read from the game, as the views
+    // draw it (see `view3d::object_runs`).
+    // A plant crossed over its block is tinted as its faces, its sides
+    // (grass and ferns by the plains' grass), as its layer is.
+    let structure_colors = structures.iter().map(|s| match cat.block(s) {
+        Some(b) if crate::block_shapes::is_cross(s) && b.top_tint == Tint::None && b.side_tint != Tint::None => {
+            let t = b.side_tint.color();
+            std::array::from_fn(|k| (b.color[k] as u32 * t[k] as u32 / 255) as u8)
+        }
+        Some(b) => b.color,
+        None => massif_core::objects::guess_color(s),
+    });
+    out.colors = reg.blocks.iter().map(|b| b.color).chain(reg.objects.iter().flat_map(|o| (0..o.palette.len()).map(|k| o.color(k as u16)))).chain(structure_colors).collect();
     let mut materials = Vec::with_capacity(reg.blocks.len());
     for state in states {
         let name = state.split('[').next().unwrap_or(state);
         let mut faces = [0u16; 4];
         if let Some(block) = cat.block(name) {
-            let kind = if name.contains("leaves") { Kind::Leaves } else { Kind::Solid };
+            // Leaves and glass dark between their leaves and panes: what
+            // is behind them shows dark through them, as rooms do through
+            // windows.
+            let kind = if crate::block_shapes::is_cross(name) {
+                Kind::Cutout
+            } else if name.contains("leaves") || name.contains("glass") || name.ends_with("iron_bars") {
+                Kind::Leaves
+            } else {
+                Kind::Solid
+            };
             let water = name == "minecraft:water";
             let lava = name == "minecraft:lava";
             let mut get = |key: &Option<String>, tint: Tint| key.as_ref().map_or(0, |k| layer(&mut out, k, tint, if water || lava { Kind::Fluid } else { kind }));
-            let top = get(&block.top, block.top_tint);
+            // A crossed plant's faces are its sides: their tint.
+            let top_tint = if kind == Kind::Cutout && block.top_tint == Tint::None { block.side_tint } else { block.top_tint };
+            let top = get(&block.top, top_tint);
             let side = if water || lava { top } else { get(&block.side, block.side_tint) };
             // The bottom takes the tint of the top or the sides when it is
             // their texture (leaves, tinted all round): untinted, their
@@ -132,6 +200,9 @@ enum Kind {
     Leaves,
     /// Water and lava keep their transparency.
     Fluid,
+    /// A plant drawn as crossed faces: cut out where clear (its clear
+    /// pixels in its mean colour, for what draws it whole).
+    Cutout,
 }
 
 /// A texture as a layer: 16 × 16 (others are resampled), tinted, its clear
@@ -165,11 +236,13 @@ fn make_layer(tex: &Texture, tint: [u8; 3], kind: Kind) -> Layer {
                 let c = p[k] as u32 * tint[k] as u32 / 255;
                 out[o + k] = match kind {
                     Kind::Fluid => c,
+                    Kind::Cutout if a <= 16 => mean[k],
+                    Kind::Cutout => c,
                     // Over what shows through, as much as the pixel covers.
                     _ => ((c * a + under[k] * (255 - a)) / 255) as u8 as u32,
                 } as u8;
             }
-            out[o + 3] = if kind == Kind::Fluid { p[3] } else { 255 };
+            out[o + 3] = if matches!(kind, Kind::Fluid | Kind::Cutout) { p[3] } else { 255 };
         }
     }
     out

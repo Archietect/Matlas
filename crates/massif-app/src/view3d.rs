@@ -111,6 +111,55 @@ pub const fn part(dir: u8, eighths: u8) -> u8 {
     dir | (eighths & 7) << 3
 }
 
+/// A plant: two faces crossed over its block, `h` blocks high, from its
+/// north-west corner to its south-east, and (drawn from the same face,
+/// see `vs_main`) from its north-east to its south-west.
+pub const CROSS: u8 = 6;
+
+/// How far from the eyes the plants on the ground are drawn, in blocks
+/// (by the tiles they are on).
+const PLANT_REACH: f64 = 224.0;
+
+/// A face's direction marked as a part of a block (see [`fine_face`]).
+pub const FINE: u8 = 64;
+
+/// A face of box `b` (in sixteenths, see [`crate::block_shapes`]) of the
+/// block at `(i, y, j)` of its chunk, turned `dir`: where it lies in the
+/// block and its rectangle, in sixteenths, packed in its `len` and `h`.
+/// Along its two axes (x and z for a top, z and y for an east or west face,
+/// x and y for a south or north face) it starts at `a` and `c` and is `da`
+/// and `dc` long; it lies `plane` sixteenths into the block (a face on the
+/// far side lies at 0 in the next block).
+fn fine_face(i: i32, y: i32, j: i32, dir: u8, b: crate::block_shapes::Box16, color: [u8; 4], mat: u16) -> Face {
+    let [x0, y0, z0, x1, y1, z1] = b;
+    let (a, da, c, dc, plane) = match dir {
+        UP => (x0, x1 - x0, z0, z1 - z0, y1),
+        DOWN => (x0, x1 - x0, z0, z1 - z0, y0),
+        EAST => (z0, z1 - z0, y0, y1 - y0, x1),
+        WEST => (z0, z1 - z0, y0, y1 - y0, x0),
+        SOUTH => (x0, x1 - x0, y0, y1 - y0, z1),
+        _ => (x0, x1 - x0, y0, y1 - y0, z0),
+    };
+    let (mut i, mut y, mut j) = (i, y, j);
+    let next = (plane >= 16) as i32;
+    match dir {
+        UP | DOWN => y += next,
+        EAST | WEST => i += next,
+        _ => j += next,
+    }
+    Face {
+        x: i as u8,
+        z: j as u8,
+        dir: dir | FINE,
+        len: a | (da.max(1) - 1) << 4,
+        y: y.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+        h: (c as i16) | ((dc.max(1) - 1) as i16) << 4 | ((plane % 16) as i16) << 8,
+        color,
+        mat,
+        pad: 0,
+    }
+}
+
 /// The settings of Smooth terrain the tiles are built with (the map's,
 /// set by the view before it builds them).
 static SMOOTH: std::sync::RwLock<Option<std::sync::Arc<massif_core::shapes::SmoothSettings>>> = std::sync::RwLock::new(None);
@@ -223,6 +272,9 @@ pub struct ChunkFaces {
     /// The floors and ceilings of the caves under the ground, drawn through
     /// it while the X-ray is on.
     pub xray: Vec<Face>,
+    /// The plants on the ground (grass, ferns, flowers): a face each,
+    /// drawn as two crossed (see [`CROSS`]), near the eyes only.
+    pub plants: Vec<Face>,
 }
 
 #[derive(Clone, Copy)]
@@ -279,26 +331,90 @@ struct Standing<'a> {
     lava: bool,
     /// The objects of the layers drawn (the structures always are).
     objects: bool,
+    /// The game's colours, in True Colour: the structures' blocks in them.
+    truth: Option<&'a crate::true_color::TrueColors>,
 }
 
-/// A run of an object's blocks in a column: `[y0, y1)`, its colour and its
-/// material.
-type ObjectRun = (i32, i32, [u8; 3], u16);
+/// A run of an object's blocks in a column: `[y0, y1)`, its colour, its
+/// material and what it is (see [`OBJECT`]).
+type ObjectRun = (i32, i32, [u8; 3], u16, u8);
 
-/// The material of a structure's blocks in its runs: drawn plain, and in
-/// place of the ground's top block where they are laid in it (a village's
-/// roads, a building's foundations), as the export lays them.
-const STRUCTURE_RUN: u16 = u16::MAX;
+/// A run of an object's blocks.
+const OBJECT: u8 = 0;
+/// A run of a structure's whole blocks: in place of the ground's top block
+/// where they are laid in it (a village's roads, a building's
+/// foundations), as the export lays them.
+const STRUCTURE: u8 = 1;
+/// A structure's block of another shape (see [`Fine`]): only says where it
+/// is, in place of the ground's top block as well.
+const SHAPED: u8 = 2;
+
+/// A structure's block that is not a whole cube (stairs, a slab, a fence,
+/// a door…): at `(x, y, z)`, its boxes (see [`crate::block_shapes`]),
+/// colour and material.
+#[derive(Clone, Copy)]
+struct Fine {
+    x: i32,
+    y: i32,
+    z: i32,
+    shape: u32,
+    color: [u8; 3],
+    mat: u16,
+}
+
+/// The objects and structures over an area: runs of whole blocks column
+/// by column, low to high, and the blocks of other shapes.
+#[derive(Default)]
+struct Stood {
+    runs: Vec<Vec<ObjectRun>>,
+    fine: Vec<Fine>,
+    shapes: Vec<Vec<crate::block_shapes::Box16>>,
+    /// Where the structures set a block, their air included: no plant of
+    /// a cover stays there, as in the export.
+    taken: std::collections::HashSet<(i32, i32, i32)>,
+}
+
+/// A block over a column: its height, colour, material, and what it is
+/// ([`OBJECT`], [`STRUCTURE`], or [`SHAPED`] + its shape's number).
+type StoodBlock = (i32, [u8; 3], u16, u32);
+
+/// How a structure's block is drawn: colour, material, shape.
+type StructureLook = ([u8; 3], u16, Option<u32>);
+
+/// How a structure's palette entry `k` is drawn: its colour and material,
+/// and its shape (`None`: a whole cube), numbered in `shapes`.
+fn structure_look(st: &massif_core::structures::Structure, k: u16, s: &Standing, base: u32, biome: u16, shapes: &mut Vec<Vec<crate::block_shapes::Box16>>, cat: Option<&massif_assets::Catalogue>) -> StructureLook {
+    let state = st.palette.get(k as usize).map_or("minecraft:stone", String::as_str);
+    let mat = material(base + crate::textures::structure_state(state));
+    // The colour of the block in the game, as the atlas has it (its
+    // textures take no tint then); a guess without the game's blocks.
+    let own = cat.and_then(|c| c.block(state)).map_or_else(|| st.color(k), |b| b.color);
+    let color = match s.truth {
+        Some(t) => t.any_state(state, own, biome, 64).map(|v| v.round().clamp(0.0, 255.0) as u8),
+        None => own,
+    };
+    let shape = match crate::block_shapes::shape_of(state) {
+        crate::block_shapes::Shape::Full => None,
+        crate::block_shapes::Shape::Boxes(b) => match shapes.iter().position(|x| *x == b) {
+            Some(i) => Some(i as u32),
+            None => {
+                shapes.push(b);
+                Some(shapes.len() as u32 - 1)
+            }
+        },
+    };
+    (color, mat, shape)
+}
 
 /// The blocks of the objects standing over the `w` × `d` rectangle at
-/// `(x0, z0)`, column by column: runs, low to high.
-fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usize) -> Vec<Vec<ObjectRun>> {
+/// `(x0, z0)`.
+fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usize) -> Stood {
     use massif_core::objects::{max_reach, tile_placements};
-    let mut runs: Vec<Vec<ObjectRun>> = vec![Vec::new(); w * d];
+    let mut out = Stood { runs: vec![Vec::new(); w * d], ..Stood::default() };
     let reg = s.reg;
     let objects = s.objects && reg.object_layers.iter().any(|l| !l.removed && !l.hidden && !l.objects.is_empty());
     if !objects && dim.structures.is_empty() {
-        return runs;
+        return out;
     }
     let bases = object_bases(reg);
     let area = massif_core::BlockRect::new(x0, z0, x0 + w as i32, z0 + d as i32);
@@ -317,7 +433,9 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
     // The top of the ground of a column, as the export sees it.
     let ground_top = |x: i32, z: i32| stacks.get(&TilePos::containing(x, z)).and_then(|st| st.spans_top(local_index(x, z))).map(|top| top.y1);
     placed.sort_unstable_by_key(|p| (p.layer, p.x, p.z));
-    let mut blocks: Vec<Vec<(i32, [u8; 3], u16)>> = vec![Vec::new(); w * d];
+    // Each block: its height, colour, material, and what it is (OBJECT,
+    // STRUCTURE, or SHAPED + its shape's number).
+    let mut blocks: Vec<Vec<StoodBlock>> = vec![Vec::new(); w * d];
     for p in &placed {
         let def = &reg.objects[p.object as usize];
         let base = bases.get(p.object as usize).copied().unwrap_or(0);
@@ -340,7 +458,7 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
                 for by in 0..bh {
                     let k = def.at(bx as usize, by as usize, bz as usize);
                     if k != 0 && (by >= foot || top.is_some_and(|t| y + by < t)) && !fallen.get(k as usize).copied().unwrap_or(false) {
-                        column.push((y + by, def.color(k), material(base + k as u32)));
+                        column.push((y + by, def.color(k), material(base + k as u32), OBJECT as u32));
                     }
                 }
             }
@@ -348,25 +466,34 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
     }
     // The structures placed, over the objects as in the export: their
     // blocks (their air, which carves their halls, is not drawn).
+    let structure_base = crate::textures::structure_base(reg);
+    let cat = crate::true_color::catalogue();
+    let plains = reg.biome_by_id("minecraft:plains").map_or(1, |b| b.0);
     for st in &dim.structures {
         if st.columns().intersect(&area).is_empty() {
             continue;
         }
+        let biome = st.biome.as_deref().and_then(|b| reg.biome_by_id(b)).map_or(plains, |b| b.0);
+        let mut looks: Vec<Option<StructureLook>> = vec![None; st.palette.len()];
         for sec in &st.sections {
             let (sx, sz) = (sec.pos[0] * 16, sec.pos[2] * 16);
             if sx + 16 <= x0 || sx >= x0 + w as i32 || sz + 16 <= z0 || sz >= z0 + d as i32 {
                 continue;
             }
             for &(i, k) in &sec.blocks {
-                if st.is_air(k) {
-                    continue;
-                }
                 let [x, y, z] = sec.block(i);
                 let (i, j) = (x - x0, z - z0);
                 if i < 0 || j < 0 || i >= w as i32 || j >= d as i32 {
                     continue;
                 }
-                blocks[j as usize * w + i as usize].push((y, st.color(k), STRUCTURE_RUN));
+                out.taken.insert((x, y, z));
+                if st.is_air(k) {
+                    continue;
+                }
+                let Some(look) = looks.get_mut(k as usize) else { continue };
+                let (color, mat, shape) = *look.get_or_insert_with(|| structure_look(st, k, &s, structure_base, biome, &mut out.shapes, cat.as_deref()));
+                let kind = shape.map_or(STRUCTURE as u32, |n| SHAPED as u32 + n);
+                blocks[j as usize * w + i as usize].push((y, color, mat, kind));
             }
         }
     }
@@ -375,14 +502,19 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
         column.reverse();
         column.sort_by_key(|b| b.0);
         column.dedup_by_key(|b| b.0);
-        for &(y, color, mat) in column.iter() {
-            match runs[c].last_mut() {
-                Some(r) if r.1 == y && r.2 == color && r.3 == mat => r.1 = y + 1,
-                _ => runs[c].push((y, y + 1, color, mat)),
+        for &(y, color, mat, kind) in column.iter() {
+            if kind >= SHAPED as u32 {
+                let (x, z) = (x0 + (c % w) as i32, z0 + (c / w) as i32);
+                out.fine.push(Fine { x, y, z, shape: kind - SHAPED as u32, color, mat });
+            }
+            let kind = kind.min(SHAPED as u32) as u8;
+            match out.runs[c].last_mut() {
+                Some(r) if r.1 == y && r.2 == color && r.3 == mat && r.4 == kind => r.1 = y + 1,
+                _ => out.runs[c].push((y, y + 1, color, mat, kind)),
             }
         }
     }
-    runs
+    out
 }
 
 /// The pieces of Smooth terrain of tile `tile`, as the export lays them:
@@ -510,6 +642,11 @@ struct Grid {
     top: Vec<Sample>,
     /// The cover painted on the top of each column; 0: none.
     cover: Vec<u16>,
+    /// The structures' blocks of other shapes than cubes, and their shapes.
+    fine: Vec<Fine>,
+    shapes: Vec<Vec<crate::block_shapes::Box16>>,
+    /// Where the structures set a block, their air included.
+    taken: std::collections::HashSet<(i32, i32, i32)>,
 }
 
 impl Grid {
@@ -552,7 +689,8 @@ fn compose_area(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
 #[allow(clippy::too_many_arguments)]
 fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: MapMode, water: bool, caves: massif_core::compose::Caves, standing: Option<Standing>, keep: Option<(i32, i32, usize)>) -> Grid {
     let kept = |x: i32, z: i32| keep.is_none_or(|(kx, kz, e)| (x - kx).rem_euclid(e as i32) == e as i32 / 2 && (z - kz).rem_euclid(e as i32) == e as i32 / 2);
-    let runs = standing.map(|s| object_runs(dim, s, x0, z0, w, d));
+    let stood = standing.map(|s| object_runs(dim, s, x0, z0, w, d));
+    let runs = stood.as_ref().map(|s| &s.runs);
     // The tiles the area lies on, each composed once; then its rows side by
     // side (a tile rebuilt alone, as while sculpting, uses every core).
     let (t0, t1) = (TilePos::containing(x0, z0), TilePos::containing(x0 + w as i32 - 1, z0 + d as i32 - 1));
@@ -656,10 +794,11 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                     let here = &runs[(j as usize) * w + i as usize];
                     if !here.is_empty() {
                         // A structure's block in the ground's top block
-                        // takes its place.
+                        // takes its place (a block of another shape is
+                        // drawn on its own).
                         if let Some(k) = (start..row.spans.len()).max_by_key(|&k| row.spans[k].y1)
                             && let t = row.spans[k].y1
-                            && let Some(&(_, _, color, _)) = here.iter().find(|r| r.3 == STRUCTURE_RUN && r.0 < t && r.1 >= t)
+                            && let Some(&(_, _, color, mat, kind)) = here.iter().find(|r| r.4 != OBJECT && r.0 < t && r.1 >= t)
                             && row.spans[k].color.is_none()
                         {
                             if row.spans[k].y1 - row.spans[k].y0 > 1 {
@@ -668,12 +807,16 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
                             } else {
                                 row.spans.remove(k);
                             }
-                            row.spans.push(CellSpan { y0: t - 1, y1: t, terrain: 0, top: t as f32, color: Some(color), mat: 0 });
+                            if kind == STRUCTURE {
+                                row.spans.push(CellSpan { y0: t - 1, y1: t, terrain: 0, top: t as f32, color: Some(color), mat });
+                            }
                         }
                         let ground: Vec<(i32, i32)> = row.spans[start..].iter().map(|s| (s.y0, s.y1)).collect();
                         let mut free = Vec::new();
-                        for &(y0, y1, color, mat) in here {
-                            let mat = if mat == STRUCTURE_RUN { 0 } else { mat };
+                        for &(y0, y1, color, mat, kind) in here {
+                            if kind == SHAPED {
+                                continue;
+                            }
                             let solid: Vec<CellSpan> = ground.iter().map(|&(a, b)| CellSpan { y0: a, y1: b, terrain: 0, top: b as f32, color: None, mat: 0 }).collect();
                             uncovered(y0, y1, &solid, &mut free);
                             for &(a, b) in &free {
@@ -693,11 +836,15 @@ fn compose_some(dim: &Dimension, x0: i32, z0: i32, w: usize, d: usize, mode: Map
             row
         })
         .collect();
+    let (fine, shapes, taken) = stood.map_or_else(Default::default, |s| (s.fine, s.shapes, s.taken));
     let mut grid = Grid {
         x0,
         z0,
         w,
         d,
+        fine,
+        shapes,
+        taken,
         offsets: Vec::with_capacity(w * d + 1),
         spans: Vec::with_capacity(rows.iter().map(|r| r.spans.len()).sum()),
         water: Vec::with_capacity(w * d),
@@ -938,7 +1085,11 @@ impl Colors<'_> {
                 {
                     let truth = |p: &str| self.truth.as_ref().zip(biome).and_then(|(t, b)| t.state(p, b, y1)).map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8));
                     let plant = def.plants.get(g.plant).and_then(|p| truth(&p.0).or_else(|| massif_core::registry::plant_color(&p.0))).unwrap_or(def.color);
-                    let k = 0.75;
+                    // A plant drawn on its own (crossed faces, see
+                    // `Colors::plant`) tints the ground under it a little
+                    // only: what is seen from afar, where it is not drawn.
+                    let crossed = depth == 0 && !def.is_laid() && !def.on_water && def.plants.get(g.plant).is_some_and(|p| crate::block_shapes::is_cross(&p.0));
+                    let k = if crossed { 0.3 } else { 0.75 };
                     top = std::array::from_fn(|c| (top[c] as f32 + (plant[c] as f32 - top[c] as f32) * k) as u8);
                 }
                 let under = if y1 - 2 >= y0 { self.mat.block(&span, x, y1 - 2, z, false) } else { block };
@@ -959,6 +1110,34 @@ impl Colors<'_> {
             }
             MapMode::Relief => Skin::flat([206, 206, 210], [190, 190, 194]),
         }
+    }
+
+    /// The plant of the cover numbered `cover` at `(x, z)` on the top of a
+    /// span of `terrain` (`y0`..`y1`) in the air, the game draws as two
+    /// crossed faces: its state and colour (tinted by the column's biome in
+    /// True Colour); `None` where none grows, or the cover lies flat.
+    #[allow(clippy::too_many_arguments)]
+    fn plant<'s>(&'s self, cover: u16, terrain: u16, y0: i32, y1: i32, x: i32, z: i32, sample: &Sample) -> Option<(&'s str, [u8; 3])> {
+        if !matches!(self.mode, MapMode::Terrain | MapMode::TrueColour) {
+            return None;
+        }
+        let def = self.reg.cover(cover).filter(|d| !d.hidden && !d.is_laid() && !d.on_water)?;
+        let g = def.growth(x, z, self.seed)?;
+        if !def.grows_at(&g, 0) {
+            return None;
+        }
+        let state = def.plants.get(g.plant)?.0.as_str();
+        if !crate::block_shapes::is_cross(state) {
+            return None;
+        }
+        if def.soil_only {
+            let span = Span { y0, y1, terrain: TerrainId(terrain), top: y1 as f32 };
+            if !massif_core::registry::is_soil(&self.reg.block(self.mat.block(&span, x, y1 - 1, z, false)).state) {
+                return None;
+            }
+        }
+        let truth = self.truth.as_ref().and_then(|t| t.plant(state, self.auto.resolve(self.reg, sample, self.sea), y1)).map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8));
+        Some((state, truth.or_else(|| massif_core::registry::plant_color(state)).unwrap_or(def.color)))
     }
 
     /// The colour of what shows on the top of the water where cover
@@ -1167,7 +1346,8 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
     // neighbour, and the heights around that).
     let ring = (if style.mode == MapMode::Slope { SLOPE_REACH } else { 1 }).max(if style.water { 2 } else { 1 });
     // With the density shown, the objects step aside for the land's tint.
-    let standing = Standing { reg, seed, lava: style.lava, objects: style.objects && !style.density };
+    let truth = (style.mode == MapMode::TrueColour).then(|| crate::true_color::current(reg));
+    let standing = Standing { reg, seed, lava: style.lava, objects: style.objects && !style.density, truth: truth.as_deref() };
     let density = if style.density { object_density(dim, reg, seed, style.lava, cx, cz, n) } else { Vec::new() };
     // A column every `every` blocks: those only, without the objects (their
     // columns are meshed, which a coarse build leaves out), but for the
@@ -1191,7 +1371,7 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
         seed: seed as u64,
         lava: style.lava,
         notes: note_colors(reg, style.notes),
-        truth: (style.mode == MapMode::TrueColour).then(|| crate::true_color::current(reg)),
+        truth: truth.clone(),
     };
     let (min_y, max_y) = (dim.min_y, dim.max_y);
     let clamp16 = |v: i32| v.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
@@ -1464,6 +1644,69 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
             }
             let (fx, fz) = (i as i32 + dx.max(0), j as i32 + dz.max(0));
             out.solid.push(face(fx as u8, fz as u8, part(dir, eighths), 1, clamp16(y), 1, c, mat));
+        }
+    }
+
+    // The structures' blocks of other shapes (stairs, slabs, fences, doors…),
+    // box by box: a box's face hidden against a whole block beside it, or
+    // against another box of the block, is left out.
+    for f in &grid.fine {
+        let (i, j) = (f.x - cx, f.z - cz);
+        if i < 0 || j < 0 || i >= n as i32 || j >= n as i32 || solid_at(f.x, f.z, f.y) {
+            continue;
+        }
+        let Some(boxes) = grid.shapes.get(f.shape as usize) else { continue };
+        let c = rgba(f.color, 255);
+        let under = rgba(f.color.map(|v| (v as f32 * 0.6) as u8), 255);
+        for (k, b) in boxes.iter().enumerate() {
+            let [x0, y0, z0, x1, y1, z1] = *b;
+            for (dir, out_of, (dx, dy, dz)) in [(UP, y1 == 16, (0, 1, 0)), (DOWN, y0 == 0, (0, -1, 0)), (EAST, x1 == 16, (1, 0, 0)), (WEST, x0 == 0, (-1, 0, 0)), (SOUTH, z1 == 16, (0, 0, 1)), (NORTH, z0 == 0, (0, 0, -1))] {
+                if out_of && solid_at(f.x + dx, f.z + dz, f.y + dy) {
+                    continue;
+                }
+                // Against another box of the block covering it.
+                let covered = boxes.iter().enumerate().any(|(m, o)| {
+                    m != k
+                        && match dir {
+                            UP => o[1] == y1 && o[0] <= x0 && o[3] >= x1 && o[2] <= z0 && o[5] >= z1,
+                            DOWN => o[4] == y0 && o[0] <= x0 && o[3] >= x1 && o[2] <= z0 && o[5] >= z1,
+                            EAST => o[0] == x1 && o[1] <= y0 && o[4] >= y1 && o[2] <= z0 && o[5] >= z1,
+                            WEST => o[3] == x0 && o[1] <= y0 && o[4] >= y1 && o[2] <= z0 && o[5] >= z1,
+                            SOUTH => o[2] == z1 && o[0] <= x0 && o[3] >= x1 && o[1] <= y0 && o[4] >= y1,
+                            _ => o[5] == z0 && o[0] <= x0 && o[3] >= x1 && o[1] <= y0 && o[4] >= y1,
+                        }
+                });
+                if covered {
+                    continue;
+                }
+                out.solid.push(fine_face(i, f.y, j, dir, *b, if dir == DOWN { under } else { c }, f.mat));
+            }
+        }
+    }
+
+    // The plants of the covers on the ground, where the game grows them on
+    // the top of the land in the air: two faces crossed over the block,
+    // one or two blocks high.
+    if matches!(style.mode, MapMode::Terrain | MapMode::TrueColour) {
+        let base = crate::textures::structure_base(reg);
+        let mut mats: HashMap<String, u16> = HashMap::new();
+        for j in 0..n {
+            for i in 0..n {
+                let (x, z) = (cx + i as i32, cz + j as i32);
+                let c = grid.cell(x, z);
+                if grid.cover[c] == 0 || grid.water[c] != i32::MIN || grid.fluid[c] != i32::MIN {
+                    continue;
+                }
+                let Some(top) = grid.spans(x, z).last().filter(|s| s.color.is_none()) else { continue };
+                let Some((state, color)) = colors.plant(grid.cover[c], top.terrain, top.y0, top.y1, x, z, &grid.top[c]) else { continue };
+                if solid_at(x, z, top.y1) || grid.taken.contains(&(x, top.y1, z)) {
+                    continue;
+                }
+                let mat = *mats.entry(state.to_owned()).or_insert_with(|| material(base + crate::textures::structure_state(state)));
+                let h = if crate::block_shapes::is_double_plant(state) && !solid_at(x, z, top.y1 + 1) && !grid.taken.contains(&(x, top.y1 + 1, z)) { 2 } else { 1 };
+                let color = rgba(color, 255);
+                out.plants.push(face(i as u8, j as u8, CROSS, 1, clamp16(top.y1), h, color, mat));
+            }
         }
     }
 
@@ -1997,24 +2240,52 @@ struct VertexOut {
     @location(2) world: vec3<f32>,
     @location(3) water: f32,
     @location(4) @interpolate(flat) mat: u32,
+    // A plant's face: where on its texture (repeated each block up).
+    @location(5) uv: vec2<f32>,
 };
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, f: FaceIn) -> VertexOut {
-    // Corners (0,0) (1,0) (1,1) (0,0) (1,1) (0,1): two triangles.
-    let u = f32((0x16u >> vi) & 1u);
-    let v = f32((0x34u >> vi) & 1u);
+    // Corners (0,0) (1,0) (1,1) (0,0) (1,1) (0,1): two triangles; a
+    // plant's six more, its second face.
+    let corner_k = vi % 6u;
+    let u = f32((0x16u >> corner_k) & 1u);
+    let v = f32((0x34u >> corner_k) & 1u);
     // A slab's faces: half a block high.
     // A piece of Smooth terrain: its height in eighths of a block.
     let eighths = (f.xz_dir_len.z >> 3u) & 7u;
     let part = f32(eighths) / 8.0;
     let half = eighths != 0u;
-    let dir = f.xz_dir_len.z & 7u;
-    let x = f32(f.xz_dir_len.x);
-    let z = f32(f.xz_dir_len.y);
-    let len = f32(f.xz_dir_len.w);
-    let y = f32(f.y_h.x) + select(0.0, part, half && dir == 0u);
-    let h = f32(f.y_h.y) * select(1.0, part, half && dir >= 2u);
+    let dir = select(f.xz_dir_len.z & 7u, 7u, vi >= 6u);
+    var x = f32(f.xz_dir_len.x);
+    var z = f32(f.xz_dir_len.y);
+    var len = f32(f.xz_dir_len.w);
+    var y = f32(f.y_h.x) + select(0.0, part, half && dir == 0u);
+    var h = f32(f.y_h.y) * select(1.0, part, half && dir >= 2u);
+    // A part of a block (stairs, a slab, a fence…): its rectangle and where
+    // it lies in its block, in sixteenths (see `fine_face`).
+    if ((f.xz_dir_len.z & 64u) != 0u) {
+        let lw = f.xz_dir_len.w;
+        let hw = u32(f.y_h.y);
+        let a0 = f32(lw & 15u) / 16.0;
+        len = f32((lw >> 4u) + 1u) / 16.0;
+        let b0 = f32(hw & 15u) / 16.0;
+        h = f32(((hw >> 4u) & 15u) + 1u) / 16.0;
+        let plane = f32((hw >> 8u) & 15u) / 16.0;
+        if (dir <= 1u) {
+            x += a0;
+            z += b0;
+            y += plane;
+        } else if (dir <= 3u) {
+            z += a0;
+            y += b0;
+            x += plane;
+        } else {
+            x += a0;
+            y += b0;
+            z += plane;
+        }
+    }
     let slot = i32(f.mat.y);
     let tile = textureLoad(chunk_tiles, vec2<i32>(slot % 256, slot / 256), 0).xy;
     // Where the chunk is from the frame's origin, in whole blocks.
@@ -2044,6 +2315,16 @@ fn vs_main(@builtin(vertex_index) vi: u32, f: FaceIn) -> VertexOut {
         case 4u: {
             p = vec3<f32>(x + u * len, y + v * h, z);
             n = vec3<f32>(0.0, 0.0, 1.0);
+        }
+        case 6u, 7u: {
+            // A plant: across its block, a little in from its corners,
+            // shifted a little on the ground as the game shifts grass; lit
+            // as a top.
+            let w = vec2<f32>(f32(tile.x * 128) + x, f32(tile.y * 128) + z);
+            let o = fract(sin(vec2<f32>(dot(w, vec2<f32>(12.9898, 78.233)), dot(w, vec2<f32>(39.346, 11.135)))) * 43758.547) * 0.3 - 0.15;
+            let a = 0.1 + u * 0.8;
+            p = vec3<f32>(x + o.x + select(a, 1.0 - a, dir == 7u), y + v * h, z + o.y + a);
+            n = vec3<f32>(0.0, 1.0, 0.0);
         }
         default: {
             p = vec3<f32>(x + v * len, y + u * h, z);
@@ -2090,7 +2371,38 @@ fn vs_main(@builtin(vertex_index) vi: u32, f: FaceIn) -> VertexOut {
     out.world = world;
     out.water = select(0.0, 1.0, WATER);
     out.mat = f.mat.x;
+    out.uv = vec2<f32>(u, (1.0 - v) * h);
     return out;
+}
+
+/// A plant's face: its texture cut out where clear (without the game's
+/// textures, blades of its colour), lit as the look lights a top.
+fn plant_fragment(in: VertexOut, d: f32) -> vec4<f32> {
+    let n = vec3<f32>(0.0, 1.0, 0.0);
+    let layer = face_layer(in.mat, n, in.world.y);
+    let uv = vec2<f32>(in.uv.x, fract(in.uv.y));
+    var base = to_linear(in.color.rgb);
+    if (layer != 0u) {
+        let tex = textureSampleLevel(atlas, atlas_s, uv, i32(layer), min(tex_lod(d, 1.0), 1.0));
+        if (tex.a < 0.5) {
+            discard;
+        }
+        base = tex.rgb * top_tint(in.mat, in.color.rgb);
+    } else {
+        let k = floor(uv.x * 6.0);
+        let tall = 0.4 + 0.55 * fract(sin(k * 91.7 + f32(in.mat & 255u)) * 4375.85);
+        if (abs(fract(uv.x * 6.0) - 0.5) > 0.3 || 1.0 - uv.y > tall) {
+            discard;
+        }
+    }
+    // Darker at its foot, as the game's shade under the leaves.
+    base *= mix(0.7, 1.0, clamp(1.0 - in.uv.y, 0.0, 1.0));
+    if (GAME_LOOK) {
+        var c = game_light(base, n, 1.0, d);
+        let cl = game_clouds(g.eye.xyz, normalize(in.world - g.eye.xyz), d);
+        return vec4<f32>(mix(c, cl.rgb, cl.a), 1.0);
+    }
+    return vec4<f32>(shade_lit(base, n, d, 1.0), 1.0);
 }
 
 /// A face in the game's look: its block's texture, lit and fogged as the
@@ -2138,6 +2450,9 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     // Blocks across a pixel, here (before any branch: derivatives need
     // every pixel of the quad).
     let fw = max(length(dpdx(in.world.xz)), length(dpdy(in.world.xz)));
+    if (PLANTS) {
+        return plant_fragment(in, d);
+    }
     if (GAME_LOOK) {
         return game_fragment(in, n, d);
     }
@@ -3046,6 +3361,7 @@ struct GpuChunk {
     solid: Option<Range>,
     water: Option<Range>,
     xray: Option<Range>,
+    plants: Option<Range>,
 }
 
 /// One vertex buffer holding the faces of many chunks, each a range of it:
@@ -3186,6 +3502,7 @@ pub struct Renderer3d {
     water_pipeline: [wgpu::RenderPipeline; 3],
     /// The caves through the ground: see-through, over everything.
     xray_pipeline: [wgpu::RenderPipeline; 3],
+    plant_pipeline: [wgpu::RenderPipeline; 3],
     trace_pipeline: [wgpu::RenderPipeline; 3],
     /// The tracer once a sample: a ray through each of a pixel's samples
     /// rather than one through its middle, which smooths the edges of the
@@ -3213,7 +3530,7 @@ pub struct Renderer3d {
     slot_tiles: Vec<[i32; 2]>,
     free_slots: Vec<u16>,
     /// The faces of every chunk: solid, then water.
-    arenas: [Vec<Arena>; 3],
+    arenas: [Vec<Arena>; 4],
     terrain: wgpu::Buffer,
     palette: wgpu::Texture,
     /// The blocks of every colour pair (see [`Skin`]).
@@ -3271,9 +3588,14 @@ impl Renderer3d {
         };
         // The meshes twice more: solid, and water (its surface a little
         // below its blocks' tops, see-through).
-        let (solid_wgsl, water_wgsl) = (format!("const WATER: bool = false;\n{MESH_WGSL}"), format!("const WATER: bool = true;\n{MESH_WGSL}"));
+        let (solid_wgsl, water_wgsl, plant_wgsl) = (
+            format!("const WATER: bool = false;\nconst PLANTS: bool = false;\n{MESH_WGSL}"),
+            format!("const WATER: bool = true;\nconst PLANTS: bool = false;\n{MESH_WGSL}"),
+            format!("const WATER: bool = false;\nconst PLANTS: bool = true;\n{MESH_WGSL}"),
+        );
         let mesh_shaders = Look::ALL.map(|look| shader("massif 3d meshes", &solid_wgsl, look));
         let water_shaders = Look::ALL.map(|look| shader("massif 3d water", &water_wgsl, look));
+        let plant_shaders = Look::ALL.map(|look| shader("massif 3d plants", &plant_wgsl, look));
         let trace_shaders = Look::ALL.map(|look| shader("massif 3d tracer", TRACE_WGSL, look));
         // The same, its direction read at each sample: the pixel shaded
         // once a sample.
@@ -3486,6 +3808,7 @@ impl Renderer3d {
         let opaque_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d opaque", wgpu::BlendState::REPLACE, true, wgpu::CompareFunction::Greater, Some(wgpu::Face::Back), m));
         let water_pipeline = water_shaders.each_ref().map(|m| pipeline("massif 3d water", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Greater, None, m));
         let xray_pipeline = mesh_shaders.each_ref().map(|m| pipeline("massif 3d x-ray", wgpu::BlendState::ALPHA_BLENDING, false, wgpu::CompareFunction::Always, None, m));
+        let plant_pipeline = plant_shaders.each_ref().map(|m| pipeline("massif 3d plants", wgpu::BlendState::REPLACE, true, wgpu::CompareFunction::Greater, None, m));
         let trace = |trace_shader: &wgpu::ShaderModule, compare: wgpu::CompareFunction| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("massif 3d tracer"),
             layout: Some(&trace_pipeline_layout),
@@ -3587,6 +3910,7 @@ impl Renderer3d {
             opaque_pipeline,
             water_pipeline,
             xray_pipeline,
+            plant_pipeline,
             trace_pipeline,
             trace_fine_pipeline,
             trace_near_pipeline,
@@ -3604,7 +3928,7 @@ impl Renderer3d {
             chunk_group,
             slot_tiles: Vec::new(),
             free_slots: Vec::new(),
-            arenas: [Vec::new(), Vec::new(), Vec::new()],
+            arenas: [Vec::new(), Vec::new(), Vec::new(), Vec::new()],
             terrain,
             palette,
             pair_mats,
@@ -3938,7 +4262,7 @@ impl Renderer3d {
                 // A new page, twice the last (or as large as these faces).
                 let capacity = arenas.last().map_or(FIRST_ARENA_FACES, |a| (a.capacity * 2).min(ARENA_FACES)).max(count);
                 let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some(["massif 3d faces", "massif 3d water faces", "massif 3d x-ray faces"][kind]),
+                    label: Some(["massif 3d faces", "massif 3d water faces", "massif 3d x-ray faces", "massif 3d plants"][kind]),
                     size: capacity as u64 * size_of::<Face>() as u64,
                     usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
@@ -3956,7 +4280,7 @@ impl Renderer3d {
 
     /// Give a chunk's faces and slot back.
     fn free_chunk(&mut self, chunk: GpuChunk) {
-        for (kind, range) in [(0, chunk.solid), (1, chunk.water), (2, chunk.xray)] {
+        for (kind, range) in [(0, chunk.solid), (1, chunk.water), (2, chunk.xray), (3, chunk.plants)] {
             if let Some(r) = range {
                 self.arenas[kind][r.page as usize].free.give(r.start, r.count);
             }
@@ -4317,14 +4641,15 @@ impl Renderer3d {
         if let Some(old) = self.chunks.remove(&tile) {
             self.free_chunk(old);
         }
-        if faces.solid.is_empty() && faces.water.is_empty() && faces.xray.is_empty() {
+        if faces.solid.is_empty() && faces.water.is_empty() && faces.xray.is_empty() && faces.plants.is_empty() {
             return;
         }
         let slot = self.take_slot(tile);
         let solid = self.place(0, &faces.solid, slot);
         let water = self.place(1, &faces.water, slot);
         let xray = self.place(2, &faces.xray, slot);
-        self.chunks.insert(tile, GpuChunk { slot, solid, water, xray });
+        let plants = self.place(3, &faces.plants, slot);
+        self.chunks.insert(tile, GpuChunk { slot, solid, water, xray, plants });
     }
 
     /// Forget a tile that left the map.
@@ -4337,7 +4662,7 @@ impl Renderer3d {
 
     pub fn clear(&mut self) {
         self.chunks.clear();
-        self.arenas = [Vec::new(), Vec::new(), Vec::new()];
+        self.arenas = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
         self.slot_tiles.clear();
         self.free_slots.clear();
         self.tracer = None;
@@ -4430,8 +4755,17 @@ impl Renderer3d {
         }
         // The faces to draw, solid and water, in the order they lie in the
         // arenas: ranges side by side are drawn in one call.
+        // The plants only on the tiles near the eyes.
+        let near_plants = |t: &TilePos| {
+            let (x, z) = ((t.x * TILE_SIZE + TILE_SIZE / 2) as f64, (t.z * TILE_SIZE + TILE_SIZE / 2) as f64);
+            let (ex, ez) = (globals.eye[0] as f64 + origin.0 as f64, globals.eye[2] as f64 + origin.1 as f64);
+            let half = TILE_SIZE as f64 / 2.0;
+            ((x - ex).abs() - half).max(0.0).hypot(((z - ez).abs() - half).max(0.0)) < PLANT_REACH
+        };
+        #[cfg(test)]
+        let near_plants = |t: &TilePos| !NO_PLANTS.load(std::sync::atomic::Ordering::Relaxed) && near_plants(t);
         let runs = |kind: usize| -> Vec<Range> {
-            let mut ranges: Vec<Range> = tiles.iter().filter_map(|t| self.chunks.get(t)).filter_map(|c| [c.solid, c.water, c.xray][kind]).collect();
+            let mut ranges: Vec<Range> = tiles.iter().filter(|t| kind != 3 || near_plants(t)).filter_map(|t| self.chunks.get(t)).filter_map(|c| [c.solid, c.water, c.xray, c.plants][kind]).collect();
             ranges.sort_unstable_by_key(|r| (r.page, r.start));
             let mut runs: Vec<Range> = Vec::with_capacity(ranges.len());
             for r in ranges {
@@ -4442,7 +4776,7 @@ impl Renderer3d {
             }
             runs
         };
-        let draws = [runs(0), runs(1), runs(2)];
+        let draws = [runs(0), runs(1), runs(2), runs(3)];
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(globals));
         let unit = |c: [u8; 3]| [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0];
         let uniform = |tr: &Tracer, hole: [i32; 4]| {
@@ -4546,11 +4880,13 @@ impl Renderer3d {
                     pass.draw(0..3, 0..1);
                 }
             }
-            for (kind, runs) in draws.iter().enumerate() {
+            // The plants with the solid faces, before the water.
+            for kind in [0, 3, 1, 2] {
+                let runs = &draws[kind];
                 if runs.is_empty() {
                     continue;
                 }
-                pass.set_pipeline([&self.opaque_pipeline[look], &self.water_pipeline[look], &self.xray_pipeline[look]][kind]);
+                pass.set_pipeline([&self.opaque_pipeline[look], &self.water_pipeline[look], &self.xray_pipeline[look], &self.plant_pipeline[look]][kind]);
                 pass.set_bind_group(1, &self.chunk_group, &[]);
                 let mut page = u32::MAX;
                 for r in runs {
@@ -4558,7 +4894,8 @@ impl Renderer3d {
                         page = r.page;
                         pass.set_vertex_buffer(0, self.arenas[kind][page as usize].buffer.slice(..));
                     }
-                    pass.draw(0..6, r.start..r.start + r.count);
+                    // A plant is drawn as two crossed faces.
+                    pass.draw(if kind == 3 { 0..12 } else { 0..6 }, r.start..r.start + r.count);
                 }
             }
         }
@@ -4717,6 +5054,10 @@ impl Sky {
         }
     }
 }
+
+/// Tests: the plants on the ground left undrawn, to time them.
+#[cfg(test)]
+static NO_PLANTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The tiles are built without the water lower in the columns, as before
 /// it was drawn (for the tests' pictures).
@@ -5557,8 +5898,8 @@ pub struct View3d {
     /// What the atlas on the graphics card was made from (the catalogue,
     /// the registry's materials and their colours), and the document and
     /// catalogue last checked against it.
-    look_key: Option<(usize, u64, u64)>,
-    look_seen: Option<(u64, u64, usize)>,
+    look_key: Option<(usize, u64, u64, usize)>,
+    look_seen: Option<(u64, u64, usize, usize)>,
     /// The pass in which the view was last shown, and when: a view no
     /// longer shown builds nothing, and gives its memory back after a
     /// while (see [`View3d::rest_if_hidden`]).
@@ -7037,14 +7378,16 @@ impl View3d {
     /// game's blocks arrive or the registry gains blocks or objects.
     fn update_look(&mut self, doc: &Document, renderer: &mut Renderer3d) {
         let cat = self.catalogue.as_ref().map_or(0, |c| std::sync::Arc::as_ptr(c) as usize);
-        let seen = (doc.generation, doc.revision, cat);
+        // The structures' blocks met while building: the atlas grows.
+        let structures = crate::textures::structure_states_len();
+        let seen = (doc.generation, doc.revision, cat, structures);
         if self.look_seen == Some(seen) {
             return;
         }
         self.look_seen = Some(seen);
         profiling::scope!("3D view: look keys");
         let reg = &doc.world.registry;
-        let key = (cat, crate::textures::materials_key(reg), crate::textures::colors_key(reg));
+        let key = (cat, crate::textures::materials_key(reg), crate::textures::colors_key(reg), structures);
         if self.look_key == Some(key) {
             return;
         }
@@ -8192,8 +8535,8 @@ mod tests {
         let at = |i: usize, j: usize| density[j * n + i];
         assert!(at(64, 64) > 1.0, "{} objects per 100 blocks² in the forest", at(64, 64));
         assert!(at(n - 4, n - 4) < 0.01, "none far from it");
-        let shown = object_runs(dim, Standing { reg, seed: w.meta.seed, lava: false, objects: true }, x0 + 24, z0 + 24, 80, 80);
-        let hidden = object_runs(dim, Standing { reg, seed: w.meta.seed, lava: false, objects: false }, x0 + 24, z0 + 24, 80, 80);
+        let shown = object_runs(dim, Standing { reg, seed: w.meta.seed, lava: false, objects: true, truth: None }, x0 + 24, z0 + 24, 80, 80).runs;
+        let hidden = object_runs(dim, Standing { reg, seed: w.meta.seed, lava: false, objects: false, truth: None }, x0 + 24, z0 + 24, 80, 80).runs;
         assert!(shown.iter().any(|c| !c.is_empty()), "the forest stands");
         assert!(hidden.iter().all(|c| c.is_empty()), "hidden with the button");
         assert_eq!(density_color(0.0), DENSITY_STOPS[0].1);
@@ -9460,6 +9803,136 @@ mod perf {
         }
     }
 
+    /// A 2,048-block map of hills under trees, grass, ferns and flowers
+    /// everywhere, seen in True Colour at a player's eyes (MASSIF_PERF):
+    /// its tiles built (best of 3, wall and CPU), then frames at 1,600 ×
+    /// 1,000 in the views' own look and the game's.
+    #[test]
+    fn a_forest_at_the_players_eyes() {
+        if std::env::var_os("MASSIF_PERF").is_none() {
+            return;
+        }
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("no GPU adapter: skipping");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let mut world = generate(&GenParams { tiles_x: 16, tiles_z: 16, landform: Landform::Hills, seed: 5, ..GenParams::default() });
+        let cat = massif_assets::load_newest().and_then(Result::ok).map(std::sync::Arc::new);
+        if let Some(cat) = &cat {
+            massif_assets::apply_colors(&mut world.registry, cat);
+        }
+        crate::true_color::note_catalogue(cat.as_ref());
+        // Trees: a trunk under a crown, every 7 blocks.
+        let (sx, sy, sz) = (5usize, 8usize, 5usize);
+        let mut blocks = vec![0u16; sx * sy * sz];
+        for y in 0..sy {
+            for z in 0..sz {
+                for x in 0..sx {
+                    let trunk = x == 2 && z == 2 && y < 6;
+                    let crown = y >= 4 && (x as i32 - 2).abs() + (z as i32 - 2).abs() <= if y == 7 { 1 } else { 3 };
+                    blocks[x + z * sx + y * sx * sz] = if trunk { 1 } else if crown { 2 } else { 0 };
+                }
+            }
+        }
+        let palette = vec!["minecraft:air".to_owned(), "minecraft:oak_log[axis=y]".to_owned(), "minecraft:oak_leaves[distance=1,persistent=true,waterlogged=false]".to_owned()];
+        let k = world.registry.objects.len() as u32;
+        world.registry.objects.push(massif_core::objects::ObjectDef::new("Tree", [sx as u16, sy as u16, sz as u16], palette, blocks));
+        let mut def = massif_core::objects::ObjectLayerDef::new("Trees", &[k], &world.registry);
+        def.spacing = 7;
+        def.density = 1.0;
+        let layer = world.registry.add_object_layer(def);
+        let brush = Brush { shape: BrushShape::Square, radius: 1100.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+        let mut h = History::default();
+        h.begin("forest", 0);
+        massif_core::ops::paint_objects(&mut h.edit(&mut world, 0), &brush, 1024.0, 1024.0, layer, 1);
+        h.commit();
+        // Grass everywhere, patches of flowers, of ferns and of tall grass.
+        let cover = |name: &str| world.registry.covers.iter().position(|c| c.name == name).map_or(0, |k| k as u16 + 1);
+        let kinds = [cover("Grass"), cover("Flowers"), cover("Ferns"), cover("Tall grass")];
+        let positions: Vec<TilePos> = world.dims[0].ground().positions().collect();
+        for pos in positions {
+            let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..(TILE_SIZE * TILE_SIZE) as usize {
+                let (x, z) = (pos.x * TILE_SIZE + (i % 128) as i32, pos.z * TILE_SIZE + (i / 128) as i32);
+                let patch = ((x / 24) * 7 + (z / 24) * 13).rem_euclid(5) as usize;
+                tile.cover.set(i, kinds[patch.min(3)]);
+            }
+        }
+        let style = Style { mode: MapMode::TrueColour, water: true, lava: false, notes: None, caves: massif_core::compose::Caves::Openings, xray: false, objects: true, density: false };
+        let dim = &world.dims[0];
+        let tiles: Vec<TilePos> = dim.ground().positions().collect();
+        let cpu = || {
+            let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+            // SAFETY: getrusage only fills the struct it is given.
+            unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
+            let t = |v: libc::timeval| v.tv_sec as f64 + v.tv_usec as f64 / 1e6;
+            t(usage.ru_utime) + t(usage.ru_stime)
+        };
+        let (mut wall, mut cpu_best) = (f64::MAX, f64::MAX);
+        let mut built = Vec::new();
+        for _ in 0..3 {
+            let (t, c) = (Instant::now(), cpu());
+            built = tiles.iter().map(|&t| build_tile(dim, &world.registry, world.meta.sea_level as f32, world.meta.seed, t, style)).collect::<Vec<_>>();
+            wall = wall.min(t.elapsed().as_secs_f64() * 1000.0 / tiles.len() as f64);
+            cpu_best = cpu_best.min((cpu() - c) * 1000.0 / tiles.len() as f64);
+        }
+        let faces: usize = built.iter().map(|b| b.faces.solid.len()).sum();
+        eprintln!("forest, {} tiles: best {wall:.2} ms a tile, {cpu_best:.2} ms of CPU a tile; {faces} solid faces", tiles.len());
+        let mut renderer = Renderer3d::new(&device, &queue);
+        let shape = GridShape::of(dim, PAGE_BUDGET).unwrap();
+        renderer.set_grid(shape.stride, shape.page0, shape.pages, &shape.present).unwrap();
+        let mut pairs = Pairs::default();
+        for (&t, b) in tiles.iter().zip(&built) {
+            renderer.upload_columns(t, &pairs.pack(b));
+            renderer.upload(t, &b.faces);
+        }
+        drop(built);
+        renderer.flush();
+        renderer.set_palette(pairs.list());
+        let most = device.limits().max_texture_array_layers as usize;
+        let atlas = cat.as_deref().map_or_else(crate::textures::Atlas::plain, |c| crate::textures::atlas(&world.registry, c, most));
+        renderer.set_look(&atlas, &crate::textures::clouds(cat.as_deref()));
+        let (materials, fluids) = renderer.look_info();
+        eprintln!("forest: {:.0} MB of terrain on the card", renderer.bytes() as f64 / 1048576.0);
+        let size = [1600u32, 1000];
+        renderer.ensure_target(size);
+        let (lo, hi) = dim.bounds().unwrap();
+        let (fx, fz) = ((lo.x + hi.x + 1) * TILE_SIZE / 2 + 6, (lo.z + hi.z + 1) * TILE_SIZE / 2 + 6);
+        let ground = dim.ground().view(TilePos::containing(fx, fz)).map_or(70.0, |v| v.top.get(massif_core::coords::local_index(fx, fz)));
+        let substrate = Substrate { stone: [128; 3], deepslate: [80; 3], whole: false };
+        for (game, plants) in [(false, true), (false, false), (true, true), (true, false), (false, true), (false, false), (true, true), (true, false)] {
+            NO_PLANTS.store(!plants, std::sync::atomic::Ordering::Relaxed);
+            let mut times = Vec::new();
+            for k in 0..24 {
+                let camera = Camera { target: [fx as f64 + 0.5, ground as f64 + 1.62, fz as f64 + 0.5], yaw: 0.6 + k as f32 * 0.01, pitch: 0.12, distance: 1.0 };
+                let origin = (fx, fz);
+                let mut globals = camera.globals(origin, 1.6, 2048.0, if game { Sky::GAME } else { Sky::of(&crate::theme::Palette::DARK) }, size[1]);
+                globals.look = [cat.is_some() as u8 as f32, game as u8 as f32, if game { CLOUDS_Y } else { 0.0 }, materials as f32];
+                if game {
+                    globals.fog = [192.0, 1536.0, globals.fog[2], globals.fog[3]];
+                }
+                globals.rock = [world.registry.well_known.stone.0 as f32, world.registry.well_known.deepslate.0 as f32, fluids[0] as f32, fluids[1] as f32];
+                let t = Instant::now();
+                renderer.render(&globals, origin, &tiles, dim.min_y, substrate, size);
+                renderer.wait();
+                if k >= 4 {
+                    times.push(t.elapsed().as_secs_f32() * 1000.0);
+                }
+            }
+            times.sort_by(f32::total_cmp);
+            eprintln!("forest, {} look, {}: best {:.1} ms, middle {:.1} ms a frame", if game { "the game's" } else { "the views' own" }, if plants { "plants" } else { "no plants" }, times[0], times[times.len() / 2]);
+            if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(std::path::PathBuf::from)
+                && let Some((w, h, rgba)) = renderer.read_image()
+            {
+                let dir = dir.join("view3d-structures");
+                std::fs::create_dir_all(&dir).unwrap();
+                image::RgbaImage::from_raw(w, h, rgba).unwrap().save(dir.join(format!("forest-{}{}.png", if game { "game" } else { "views" }, if plants { "" } else { "-no-plants" }))).unwrap();
+            }
+        }
+    }
+
     /// A tile sculpted all over, rebuilt (MASSIF_PERF): its columns
     /// composed, then all of it.
     #[test]
@@ -9488,7 +9961,7 @@ mod perf {
         let n = TILE_SIZE as usize;
         let t = Instant::now();
         for _ in 0..10 {
-            let standing = Standing { reg, seed: world.meta.seed, lava: false, objects: true };
+            let standing = Standing { reg, seed: world.meta.seed, lava: false, objects: true, truth: None };
             std::hint::black_box(compose_area(dim, -1, -1, n + 2, n + 2, style.mode, style.water, style.caves, Some(standing)));
         }
         eprintln!("compose a tile: {:.1} ms", t.elapsed().as_secs_f32() * 100.0);

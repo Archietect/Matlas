@@ -26,6 +26,7 @@ mod axolotl;
 mod pond;
 mod river;
 mod block_state;
+mod block_shapes;
 mod blocks;
 mod brushes;
 mod cards;
