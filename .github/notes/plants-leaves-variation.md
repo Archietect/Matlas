@@ -1,0 +1,3 @@
+**Two-block plants in two halves, and paving that varies**
+
+Tall grass, large ferns, sunflowers, lilacs, rose bushes and peonies are drawn in the 3D views as their two halves, each with its own texture, rather than one picture stretched over two blocks. An export no longer leaves half a plant where a village's building, a path or a tree took the place of its other half. The slow change of shade over the ground is stronger (up to 15 %, in patches of 8 to 32 blocks) and now covers stone, andesite, cobblestone, stone bricks, smooth stone and gravel paving as well as grass, dirt and sand, the same in the 3D views and the Render.

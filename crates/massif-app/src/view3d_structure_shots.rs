@@ -45,7 +45,7 @@ fn shot(h: &mut Harness<'_, MassifApp>, dir: &std::path::Path, name: &str, at: (
 
 /// [`shot`], looking at a point `lift` blocks over the ground.
 #[allow(clippy::too_many_arguments)]
-fn shot_over(h: &mut Harness<'_, MassifApp>, dir: &std::path::Path, name: &str, at: (f64, f64), lift: f64, yaw: f32, pitch: f32, distance: f32) {
+pub(super) fn shot_over(h: &mut Harness<'_, MassifApp>, dir: &std::path::Path, name: &str, at: (f64, f64), lift: f64, yaw: f32, pitch: f32, distance: f32) {
     {
         let app = h.state_mut();
         let doc = &app.doc;
@@ -409,7 +409,7 @@ fn structure_shapes_and_plants_are_meshed() {
 }
 
 /// Waits for the game's blocks to be read (again).
-fn load_blocks(h: &mut Harness<'_, MassifApp>, pack: Option<PathBuf>) {
+pub(super) fn load_blocks(h: &mut Harness<'_, MassifApp>, pack: Option<PathBuf>) {
     let ctx = h.ctx.clone();
     h.state_mut().blocks.texture_pack = pack;
     h.state_mut().blocks.load(&ctx, None, Vec::new());
@@ -728,6 +728,9 @@ fn the_medieval_church_s_roof_in_both_views() {
     let c = [(church.min[0] + church.max[0]) as f64 / 2.0, church.max[1] as f64, (church.min[2] + church.max[2]) as f64 / 2.0];
     let reach = (church.max[0] - church.min[0]).max(church.max[2] - church.min[2]) as f64;
     shot_over(&mut h, &dir, "church-3d", (c[0], c[2]), (church.max[1] - church.min[1]) as f64 * 0.6, 0.7, 0.45, reach as f32 * 1.6);
+    // The whole village from high and oblique, as one looks over it.
+    let tag = std::env::var("MASSIF_SHOT_TAG").unwrap_or_default();
+    shot_over(&mut h, &dir, &format!("village-high{tag}"), (c[0], c[2]), 0.0, 0.7, 0.75, 150.0);
     h.state_mut().layout.show_side(crate::layout::Side::Render);
     h.run_steps(3);
     let eye = [c[0] + reach * 0.6, c[1] + reach * 0.15, c[2] + reach * 0.75];
@@ -743,6 +746,25 @@ fn the_medieval_church_s_roof_in_both_views() {
         }
     }
     let out = dir.join("church-render.png");
+    let _ = std::fs::remove_file(&out);
+    h.state_mut().render_side.save_still(out.clone(), [1600, 900], 32);
+    let started = std::time::Instant::now();
+    while h.state().render_side.saving() && started.elapsed().as_secs() < 600 {
+        h.step();
+    }
+    eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
+    let (yaw, pitch, d) = (0.7f64, 0.75f64, 150.0f64);
+    let eye = [c[0] + d * pitch.cos() * yaw.sin(), c[1] + d * pitch.sin(), c[2] + d * pitch.cos() * yaw.cos()];
+    for _ in 0..2 {
+        h.state_mut().render_side.set_view(eye, [c[0], church.min[1] as f64, c[2]]);
+        h.run_steps(3);
+        let started = std::time::Instant::now();
+        while h.state().render_side.building() && started.elapsed().as_secs() < 300 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    let out = dir.join(format!("village-high{tag}-render.png"));
     let _ = std::fs::remove_file(&out);
     h.state_mut().render_side.save_still(out.clone(), [1600, 900], 32);
     let started = std::time::Instant::now();

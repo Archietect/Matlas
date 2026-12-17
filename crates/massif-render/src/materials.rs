@@ -1023,12 +1023,12 @@ mod tests {
         let cat = Arc::new(massif_assets::load(&jar.path, &jar.version).unwrap());
         let m = Materials::new(Some(cat), 64);
         let grass = m.id("minecraft:grass_block", &[("snowy", "false")]);
-        let stone = m.id("minecraft:stone_bricks", &[]);
+        let stone = m.id("minecraft:oak_planks", &[]);
         let (_, list, _, _) = m.snapshot();
         let w = list[grass as usize][10];
         assert_ne!(w & 2, 0, "grass is natural ground: {w:#x}");
         assert_ne!((w >> 16) & 4, 0, "grass turns by position: {w:#x}");
-        assert_eq!(list[stone as usize][10] & 2, 0, "stone bricks are not");
+        assert_eq!(list[stone as usize][10] & 2, 0, "planks are not");
     }
     use super::*;
 

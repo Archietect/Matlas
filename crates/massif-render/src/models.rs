@@ -684,5 +684,22 @@ mod game {
         assert_eq!(slab, 6);
         assert!(stairs >= 10 && poppy == 4 && pane > 6, "a cross is two planes, seen from both sides: four faces");
     }
+
+    /// Walls, fences, panes and bars joined by their connection states (the
+    /// blockstates' multiparts): more faces than their post alone.
+    #[test]
+    fn connections_join_walls_fences_panes_and_bars() {
+        let Some(Ok(cat)) = massif_assets::load_newest() else { return };
+        let lib = super::Library::of(&cat);
+        let count = |name: &str, props: &[(&str, &str)]| lib.quads(name, props).len();
+        let none = [("east", "none"), ("west", "none"), ("north", "none"), ("south", "none"), ("up", "true"), ("waterlogged", "false")];
+        let low = [("east", "low"), ("west", "low"), ("north", "none"), ("south", "none"), ("up", "false"), ("waterlogged", "false")];
+        assert!(count("minecraft:cobblestone_wall", &low) > 0 && count("minecraft:cobblestone_wall", &low) != count("minecraft:cobblestone_wall", &none), "a wall joined east and west");
+        let off = [("east", "false"), ("west", "false"), ("north", "false"), ("south", "false"), ("waterlogged", "false")];
+        let on = [("east", "true"), ("west", "true"), ("north", "false"), ("south", "false"), ("waterlogged", "false")];
+        for name in ["minecraft:oak_fence", "minecraft:glass_pane", "minecraft:iron_bars"] {
+            assert!(count(name, &on) > count(name, &off), "{name} joined: {} faces, alone {}", count(name, &on), count(name, &off));
+        }
+    }
 }
 
