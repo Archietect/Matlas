@@ -5131,18 +5131,19 @@ impl Camera {
     /// `extent` is the side of the map, `height` that of the image in
     /// pixels.
     pub fn globals(&self, origin: (i32, i32), aspect: f32, extent: f32, sky: Sky, height: u32) -> Globals {
-        self.globals_with(self.fov(), origin, aspect, extent, sky, height)
+        self.globals_with(self.fov(), None, origin, aspect, extent, sky, height)
     }
 
     /// The same with a vertical field of view of `fov` radians.
-    pub fn globals_with(&self, fov: f32, origin: (i32, i32), aspect: f32, extent: f32, sky: Sky, height: u32) -> Globals {
+    #[allow(clippy::too_many_arguments)]
+    pub fn globals_with(&self, fov: f32, near: Option<f32>, origin: (i32, i32), aspect: f32, extent: f32, sky: Sky, height: u32) -> Globals {
         let local = |p: [f64; 3]| Vec3::new((p[0] - origin.0 as f64) as f32, p[1] as f32, (p[2] - origin.1 as f64) as f32);
         let eye = local(self.eye());
         let target = local(self.target);
         let extent = extent.max(256.0);
         let far = self.distance + extent * 1.6 + 600.0;
         // At a player's eyes, near: their body keeps 0.3 block from walls.
-        let near = if self.distance < 2.0 { 0.1 } else { (self.distance * 0.01).clamp(0.2, 8.0) };
+        let near = near.unwrap_or(if self.distance < 2.0 { 0.1 } else { (self.distance * 0.01).clamp(0.2, 8.0) });
         let aspect = aspect.max(0.01);
         let proj = perspective(fov, aspect, near, far);
         let view = look_at(eye, target, Vec3::Y);
@@ -5821,21 +5822,42 @@ const FIRST_LOOK: u8 = u8::MAX;
 /// listed for: the generation, the number of the map's tiles, the stride.
 type Cells = ((u64, usize, i32), std::sync::Arc<[TilePos]>);
 
-/// The 3D preview editor (shared by every 3D area).
-/// A view drawn from a camera given from outside (the Render's Preview):
-/// it takes no input of its own and draws nothing over the land.
+/// The Render Viewport's view: navigated as the 3D View is, with the
+/// Render's lens and sun, nothing drawn over the land but the speed of
+/// flight; drawn (Preview) or only steering the camera while the path
+/// tracer draws (Rendered).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drive {
-    pub camera: Camera,
+    /// Its own image drawn (Preview), or only its controls.
+    pub draw: bool,
+    /// The mouse and the keys move the camera (not while a still is drawn).
+    pub input: bool,
     /// The vertical field of view, radians.
     pub fov: f32,
     /// Toward the sun, if it is up.
     pub sun: Option<[f32; 3]>,
 }
 
+/// The fly speed's bounds, blocks a second, and its first value.
+const FLY_SLOWEST: f32 = 1.0;
+const FLY_FASTEST: f32 = 400.0;
+const FLY_SPEED: f32 = 20.0;
+
+/// The 3D preview editor (shared by every 3D area).
 pub struct View3d {
-    /// Drawn from a camera given from outside (see [`Drive`]).
+    /// The Render Viewport's view (see [`Drive`]).
     pub drive: Option<Drive>,
+    /// Flying with the keys: blocks a second (Shift three times faster, Alt
+    /// three times slower), and through solid blocks or not (Spectator);
+    /// kept with the project, read for the map of `fly_read`.
+    pub fly_speed: f32,
+    pub through_blocks: bool,
+    fly_read: Option<u64>,
+    /// The camera where its eyes were last out of solid blocks.
+    free_camera: Option<Camera>,
+    /// The near plane drawn closer for blocks near the eyes, for this camera
+    /// and generation of the map.
+    near_plane: Option<(Camera, u64, Option<f32>)>,
     pub mode: MapMode,
     pub water: bool,
     /// The annotations show (the tools', set every frame).
@@ -6128,6 +6150,11 @@ impl Default for View3d {
             objects_analysis: false,
             studio: false,
             drive: None,
+            fly_speed: FLY_SPEED,
+            through_blocks: false,
+            fly_read: None,
+            free_camera: None,
+            near_plane: None,
             studio_read: false,
             density: false,
             shaders: false,
@@ -7521,11 +7548,22 @@ impl View3d {
         let pal = Palette::of(ui);
         let rect = ui.available_rect_before_wrap();
         let drive = self.drive;
-        if let Some(d) = drive {
-            self.camera = d.camera;
+        if drive.is_some() {
             self.annotations = false;
         }
-        let response = ui.allocate_rect(rect, if drive.is_some() { Sense::hover() } else { Sense::click_and_drag() });
+        let input = drive.is_none_or(|d| d.input);
+        let draw = drive.is_none_or(|d| d.draw);
+        // The speed of flight and Spectator, as the project keeps them
+        // (the 3D views share one, the Render its own).
+        let fly_key = if drive.is_some() { "render" } else { "3d" };
+        if self.fly_read != Some(doc.generation) {
+            self.fly_read = Some(doc.generation);
+            let f = doc.world.meta.fly.get(fly_key).copied().unwrap_or_default();
+            self.fly_speed = f.speed.clamp(FLY_SLOWEST, FLY_FASTEST);
+            self.through_blocks = f.through;
+        }
+        let fly_was = (self.fly_speed, self.through_blocks);
+        let response = ui.allocate_rect(rect, if input { Sense::click_and_drag() } else { Sense::hover() });
         let painter = ui.painter_at(rect);
         let Some(render_state) = frame.wgpu_render_state() else {
             painter.rect_filled(rect, 0, pal.canvas);
@@ -7556,7 +7594,14 @@ impl View3d {
                 }
                 tools.sculpt.player = false;
             }
-            self.camera = framing(doc);
+            // Where it was left in the project, else all of the map (the
+            // Render's view keeps the camera it is given).
+            if drive.is_none() {
+                self.camera = match doc.world.meta.cameras.get("3d") {
+                    Some(c) => Camera { target: c.target, yaw: c.yaw, pitch: c.pitch, distance: c.distance as f32 },
+                    None => framing(doc),
+                };
+            }
             self.tiles.clear();
             self.grid = None;
             self.pairs = Pairs::default();
@@ -7638,7 +7683,7 @@ impl View3d {
         // map's brushes, takes whole columns, its footprint straight down.
         let along_slope = matches!(use3d, Use3d::Sculpt | Use3d::Smooth);
         let (shift, alt, command) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.command || i.modifiers.ctrl));
-        let (orbit, pan) = if drive.is_some() {
+        let (orbit, pan) = if !input {
             (false, false)
         } else if sculpting {
             (
@@ -7724,7 +7769,17 @@ impl View3d {
         // with Alt, closer or farther around what the view turns about;
         // with Shift, forward or back over the land; with ⌘ (Ctrl), the size
         // of the sculpting brush.
-        if response.hovered() && drive.is_none() {
+        // The keys of flight held: the wheel sets its speed.
+        let fly_held = ui.input(|i| {
+            use crate::keymap::{Action, held};
+            [Action::FlyForward, Action::FlyBack, Action::FlyLeft, Action::FlyRight, Action::FlyUp, Action::FlyDown].into_iter().any(|a| held(i, a))
+        });
+        if response.hovered() && input && fly_held && !walking && !ui.ctx().egui_wants_keyboard_input() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta.y + i.smooth_scroll_delta.x);
+            if scroll != 0.0 {
+                self.fly_speed = (self.fly_speed * (scroll * 0.004).exp()).clamp(FLY_SLOWEST, FLY_FASTEST);
+            }
+        } else if response.hovered() && input {
             let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta.y + i.smooth_scroll_delta.x));
             let far = (extent * 3.0).max(30000.0);
             if sculpting && command && zoom != 1.0 {
@@ -7911,21 +7966,23 @@ impl View3d {
 
         // Fly with the keyboard while the pointer is over the view: W A S D
         // (or the arrows) move, Q and E go down and up, Shift goes faster.
-        if !walking && drive.is_none() && response.hovered() && !ui.ctx().egui_wants_keyboard_input() {
-            let (dt, keys, faster) = ui.input(|i| {
+        if !walking && input && response.hovered() && !ui.ctx().egui_wants_keyboard_input() {
+            let (dt, keys, faster, slower) = ui.input(|i| {
                 use crate::keymap::{Action, held};
                 let k = |a: Action| held(i, a) as i32 as f64;
-                let mods = i.modifiers.command || i.modifiers.ctrl || i.modifiers.alt;
+                let mods = i.modifiers.command || i.modifiers.ctrl;
                 let keys = if mods {
                     [0.0; 3]
                 } else {
                     [k(Action::FlyForward) - k(Action::FlyBack), k(Action::FlyRight) - k(Action::FlyLeft), k(Action::FlyUp) - k(Action::FlyDown)]
                 };
-                (i.stable_dt.min(0.1) as f64, keys, held(i, Action::FlyFaster))
+                (i.stable_dt.min(0.1) as f64, keys, held(i, Action::FlyFaster), i.modifiers.alt)
             });
-            // The speed eases toward what the keys ask: starting and
-            // stopping take a tenth of a second.
-            let speed = (self.camera.distance as f64).max(40.0) * if faster { 3.0 } else { 1.0 };
+            // As fast as the speed set (the slider in the corner, or the
+            // wheel while flying), whatever is near: Shift three times
+            // faster, Alt three times slower. The speed eases toward what
+            // the keys ask: starting and stopping take a tenth of a second.
+            let speed = self.fly_speed as f64 * if faster { 3.0 } else if slower { 1.0 / 3.0 } else { 1.0 };
             let (s, c) = (self.camera.yaw.sin() as f64, self.camera.yaw.cos() as f64);
             let want = [(-s * keys[0] + c * keys[1]) * speed, keys[2] * speed * 0.6, (-c * keys[0] - s * keys[1]) * speed];
             let t = if still { 1.0 } else { 1.0 - (-dt * 14.0).exp() };
@@ -7947,7 +8004,7 @@ impl View3d {
         }
         // Double-click: look at the point under the cursor.
         if !walking
-            && drive.is_none()
+            && input
             && response.double_clicked()
             && let Some(p) = response.interact_pointer_pos()
         {
@@ -7955,6 +8012,13 @@ impl View3d {
             if let Some(hit) = massif_core::voxel::raycast(doc.dimension(), o, d, 100_000.0) {
                 self.look_goal = Some(hit.point);
             }
+        }
+
+        // The eyes keep out of solid blocks, as a player's do, sliding along
+        // what they meet (Spectator, by the speed of flight: through them).
+        if !walking && !self.through_blocks && self.free_camera != Some(self.camera) {
+            self.camera = keep_out(&mut crate::player::MapBlocks::new(doc.dimension()), self.free_camera, self.camera);
+            self.free_camera = Some(self.camera);
         }
 
         // ---- tiles -----------------------------------------------------------
@@ -8006,10 +8070,11 @@ impl View3d {
         } else {
             BUILD_BUDGET
         };
-        if self.build_tiles(doc, budget, &mut renderer, ui.ctx()) {
+        // (Steering the Render's path tracer only, nothing to build.)
+        if draw && self.build_tiles(doc, budget, &mut renderer, ui.ctx()) {
             ui.ctx().request_repaint();
         }
-        if self.update_near(doc, &mut renderer, budget.is_zero(), ui.ctx()) {
+        if draw && self.update_near(doc, &mut renderer, budget.is_zero(), ui.ctx()) {
             ui.ctx().request_repaint();
         }
 
@@ -8070,7 +8135,17 @@ impl View3d {
             Sky::of(&pal)
         };
         let fov = drive.map_or(self.camera.fov(), |d| d.fov);
-        let mut globals = self.camera.globals_with(fov, origin, rect.width() / rect.height().max(1.0), extent, sky, region[1].max(1));
+        // Near blocks, the near plane comes in: a block close to the eyes
+        // is never cut through.
+        let near = match self.near_plane {
+            Some((c, g, near)) if c == self.camera && g == doc.generation => near,
+            _ => {
+                let near = (!walking && self.camera.distance >= 2.0 && near_blocks(doc.dimension(), self.camera.eye(), (self.camera.distance * 0.02).clamp(0.4, 16.0) as f64)).then_some(0.05);
+                self.near_plane = Some((self.camera, doc.generation, near));
+                near
+            }
+        };
+        let mut globals = self.camera.globals_with(fov, near, origin, rect.width() / rect.height().max(1.0), extent, sky, region[1].max(1));
         if let Some(sun) = drive.and_then(|d| d.sun) {
             globals.sun[0..3].copy_from_slice(&sun);
         }
@@ -8162,7 +8237,7 @@ impl View3d {
         // it, a ray a pixel: four times cheaper.
         let fine = now >= self.changed_at + STILL_AFTER && now >= self.moving_until;
         let multi = renderer.samples > 1;
-        if changed || (fine && !self.last_fine && multi) {
+        if draw && (changed || (fine && !self.last_fine && multi)) {
             self.last_region = region;
             let m = Mat4::from_cols_array_2d(&globals.view_proj);
             let dim = doc.dimension();
@@ -8212,7 +8287,7 @@ impl View3d {
         }
         let bytes = renderer.bytes() + renderer.look_bytes();
         self.renderer = Some(renderer);
-        if let Some(id) = self.texture {
+        if let Some(id) = self.texture.filter(|_| draw) {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(region[0] as f32 / px[0].max(1) as f32, region[1] as f32 / px[1].max(1) as f32));
             painter.image(id, rect, uv, Color32::WHITE);
         }
@@ -8377,6 +8452,22 @@ impl View3d {
         } else if self.build_ms > 0.0 {
             text.push_str(&tr!(" · {build_ms:.0} ms", build_ms = self.build_ms));
         }
+        // The speed of flight and Spectator, in the bottom right corner.
+        if self.walk.is_none() && input {
+            self.fly_controls(ui, rect);
+        }
+        // The camera kept with the project (not a change to save by itself).
+        if drive.is_none() {
+            let c = self.camera;
+            let saved = massif_core::world::SavedCamera { target: c.target, yaw: c.yaw, pitch: c.pitch, distance: c.distance as f64, lens: None };
+            if doc.world.meta.cameras.get("3d") != Some(&saved) {
+                doc.world.meta.cameras.insert("3d".to_owned(), saved);
+            }
+        }
+        if (self.fly_speed, self.through_blocks) != fly_was {
+            doc.world.meta.fly.insert(fly_key.to_owned(), massif_core::world::Fly { speed: self.fly_speed, through: self.through_blocks });
+            doc.mark_changed();
+        }
         if self.walk.is_none() && drive.is_none() {
             let at = rect.left_bottom() + vec2(10.0, -10.0);
             let galley = painter.layout_no_wrap(text, FontId::proportional(10.5), Color32::WHITE);
@@ -8403,6 +8494,108 @@ impl View3d {
             });
         }
     }
+}
+
+impl View3d {
+    /// Put the camera somewhere from outside (a path played, the minimap):
+    /// there, inside blocks or not.
+    pub fn place(&mut self, camera: Camera) {
+        self.camera = camera;
+        self.free_camera = Some(camera);
+    }
+
+    /// The speed of flight, a slider in the bottom right corner of `rect`,
+    /// and Spectator beside it: through solid blocks or not.
+    fn fly_controls(&mut self, ui: &mut Ui, rect: Rect) {
+        let pal = Palette::of(ui);
+        let size = vec2(196.0, 30.0);
+        let at = Rect::from_min_size(rect.right_bottom() - size - vec2(10.0, 10.0), size);
+        ui.painter().rect(at, crate::theme::PILL, pal.panel, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+        let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(at.shrink2(vec2(6.0, 3.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        inner.spacing_mut().item_spacing.x = 6.0;
+        let ghost = crate::widgets::toggle_button(&mut inner, crate::theme::glyph(crate::theme::Icon::Ghost).to_string(), self.through_blocks).on_hover_text(tr!("Spectator: fly through solid blocks"));
+        if ghost.clicked() {
+            self.through_blocks = !self.through_blocks;
+        }
+        inner.add(crate::widgets::Field::new(&mut self.fly_speed, FLY_SLOWEST..=FLY_FASTEST).logarithmic(true).suffix(tr!(" b/s")).max_decimals(0)).on_hover_text(tr!("Speed of flight with the keys (the wheel while flying; Shift faster, Alt slower)"));
+    }
+}
+
+/// `want`, the camera as the hand moved it, its eyes kept out of solid
+/// blocks: its turn, its moves along each axis and its distance taken one
+/// by one from `from` (where they were out), each only if the eyes stay
+/// out, so that they slide along a wall rather than stop. Out of blocks at
+/// `from` or not known, as asked.
+fn keep_out(blocks: &mut impl crate::player::Blocks, from: Option<Camera>, want: Camera) -> Camera {
+    let mut inside = |c: &Camera| crate::player::eyes_in_blocks(blocks, c.eye(), EYE_RADIUS);
+    let Some(mut c) = from.filter(|f| !inside(f)) else { return want };
+    if !inside(&want) {
+        return want;
+    }
+    let steps: [&dyn Fn(&mut Camera); 5] = [
+        &|n: &mut Camera| {
+            n.yaw = want.yaw;
+            n.pitch = want.pitch;
+        },
+        &|n: &mut Camera| n.target[0] = want.target[0],
+        &|n: &mut Camera| n.target[1] = want.target[1],
+        &|n: &mut Camera| n.target[2] = want.target[2],
+        &|n: &mut Camera| n.distance = want.distance,
+    ];
+    for step in steps {
+        let mut n = c;
+        step(&mut n);
+        if !inside(&n) {
+            c = n;
+        }
+    }
+    c
+}
+
+#[cfg(test)]
+mod keep_out_tests {
+    use super::*;
+
+    /// Ground up to y 64, and a wall at x 10 to 12.
+    struct Ground;
+
+    impl crate::player::Blocks for Ground {
+        fn solid(&mut self, x: i32, y: i32, _z: i32) -> bool {
+            y < 64 || ((10..12).contains(&x) && y < 80)
+        }
+        fn fluid(&mut self, _: i32, _: i32, _: i32) -> bool {
+            false
+        }
+        fn bottom(&self) -> i32 {
+            -64
+        }
+    }
+
+    /// The eyes stop at the ground and at a wall, slide along them, and go
+    /// where they are asked in the air.
+    #[test]
+    fn the_eyes_keep_out_of_solid_blocks() {
+        let at = Camera { target: [0.0, 66.0, 0.0], yaw: 0.0, pitch: 0.0, distance: 0.5 };
+        let down = Camera { target: [3.0, 60.0, 0.0], ..at };
+        let kept = keep_out(&mut Ground, Some(at), down);
+        assert!(kept.eye()[1] >= 64.2 - 1e-9, "stayed over the ground: {:?}", kept.eye());
+        assert_eq!(kept.target[0], 3.0, "slid along it");
+        let into_wall = Camera { target: [10.5, 70.0, 5.0], ..at };
+        let kept = keep_out(&mut Ground, Some(at), into_wall);
+        assert!(kept.eye()[0] < 10.0, "stopped at the wall: {:?}", kept.eye());
+        assert_eq!(kept.target[2], 5.0, "slid along it");
+        let up = Camera { target: [2.0, 90.0, -4.0], ..at };
+        assert_eq!(keep_out(&mut Ground, Some(at), up), up, "free in the air");
+        assert_eq!(keep_out(&mut Ground, None, down), down, "nowhere known out of blocks: as asked");
+    }
+}
+
+/// How far the eyes keep from solid blocks.
+const EYE_RADIUS: f64 = 0.2;
+
+/// Whether a solid block is within `reach` of the eyes at `eye`.
+fn near_blocks(dim: &massif_core::Dimension, eye: [f64; 3], reach: f64) -> bool {
+    crate::player::eyes_in_blocks(&mut crate::player::MapBlocks::new(dim), eye, reach)
 }
 
 /// A whole map put on the graphics card once, to draw pictures of it from

@@ -13,7 +13,7 @@
 use crate::doc::Document;
 use crate::theme::{self, Icon, Palette};
 use crate::widgets::{Field, row};
-use egui::{Align2, Color32, FontId, PointerButton, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use massif_core::animation::{Animation, Pose};
 use massif_core::coords::TilePos;
 use massif_render::map_source::{Extent, MapBuilder, target_for, tiles_by_distance};
@@ -175,6 +175,7 @@ impl Orbit {
     /// turning as much: Blender's orbit about the point under the pointer
     /// (its "Orbit Around Selection" with "Auto Depth"), the pivot staying
     /// where it is on the screen.
+    #[cfg(test)]
     fn orbit_about(&mut self, pivot: [f64; 3], dyaw: f32, dpitch: f32) {
         let eye = self.eye();
         let pitch = (self.pitch + dpitch).clamp(-1.55, 1.55);
@@ -199,18 +200,6 @@ impl Orbit {
         *self = Orbit::from_eye(eye, self.yaw, self.pitch, (self.distance * factor).max(0.5));
     }
 
-    /// Slid across the view by `dx`, `dy` pixels (y down), `per_pixel`
-    /// blocks a pixel at the depth of the point held: that point follows
-    /// the pointer.
-    fn pan(&mut self, dx: f64, dy: f64, per_pixel: f64) {
-        let b = self.camera(50.0).basis();
-        let (r, u) = (b.right, b.up);
-        let d = [(-r.x as f64 * dx + u.x as f64 * dy) * per_pixel, (-r.y as f64 * dx + u.y as f64 * dy) * per_pixel, (-r.z as f64 * dx + u.z as f64 * dy) * per_pixel];
-        for (t, d) in self.target.iter_mut().zip(d) {
-            *t += d;
-        }
-    }
-
     /// The eye and the ray through the point `at` of `view`.
     fn ray(&self, fov: f32, view: Rect, at: egui::Pos2) -> ([f64; 3], [f64; 3]) {
         let camera = self.camera(fov);
@@ -219,24 +208,6 @@ impl Orbit {
         let ndc = [((at.x - view.left()) / view.width()) * 2.0 - 1.0, ((at.y - view.top()) / view.height()) * 2.0 - 1.0];
         let d = (b.forward + b.right * (ndc[0] * tan * view.width() / view.height()) - b.up * (ndc[1] * tan)).normalize();
         (camera.eye, [d.x as f64, d.y as f64, d.z as f64])
-    }
-
-    /// Slid level so that `held`, a point of the land, is under `at`:
-    /// the land dragged as a map is, the point held staying under the
-    /// pointer. Nothing toward the horizon, where the ground under the
-    /// pointer would run off.
-    fn grab(&mut self, held: [f64; 3], fov: f32, view: Rect, at: egui::Pos2) {
-        let (eye, dir) = self.ray(fov, view, at);
-        if dir[1].abs() < 1e-3 {
-            return;
-        }
-        let t = (held[1] - eye[1]) / dir[1];
-        let far = 20.0 * ((held[0] - eye[0]).hypot(held[2] - eye[2]).hypot(held[1] - eye[1])) + 1000.0;
-        if t <= 0.0 || t > far {
-            return;
-        }
-        self.target[0] += held[0] - (eye[0] + dir[0] * t);
-        self.target[2] += held[2] - (eye[2] + dir[2] * t);
     }
 
     /// Turning about `target` from `eye`.
@@ -366,7 +337,8 @@ pub struct RenderSide {
     /// How fast W A S D walk, times the distance ahead (the wheel, while
     /// walking); the keys held, by their places; the point a drag turns
     /// about (or slides) and how far it is; `.` pressed: in close there.
-    walk_factor: f64,
+    /// The camera as the view steering it left it.
+    steered: Option<Orbit>,
     /// The minimap: drawn at the document's revision (its texture and the
     /// blocks it covers), being drawn, when it was last asked.
     minimap: Option<(u64, egui::TextureHandle, [f64; 4])>,
@@ -385,8 +357,6 @@ pub struct RenderSide {
     /// are taken from.
     lock_camera: bool,
     camera: Option<Orbit>,
-    held: HashSet<egui::Key>,
-    grab: Option<([f64; 3], f64)>,
     focus_here: bool,
     /// Preview: the 3D view's quick image of the same camera and sun (see
     /// [`crate::view3d::Drive`]), with tools of its own that do nothing.
@@ -441,7 +411,7 @@ impl Default for RenderSide {
             view_px: [0; 2],
             drawn: None,
             playback: Playback::default(),
-            walk_factor: 1.0,
+            steered: None,
             minimap: None,
             minimap_job: None,
             minimap_asked: None,
@@ -451,8 +421,6 @@ impl Default for RenderSide {
             most_samples: MOST_SAMPLES,
             lock_camera: true,
             camera: None,
-            held: HashSet::new(),
-            grab: None,
             focus_here: false,
             preview: None,
         }
@@ -766,15 +734,6 @@ impl RenderSide {
         self.orbit.map(|o| (o.yaw, o.pitch, o.target, o.eye()))
     }
 
-    /// Lock Camera to View on or off, as its switch (tests).
-    #[cfg(test)]
-    pub fn set_lock_camera(&mut self, on: bool) {
-        if !on && self.lock_camera {
-            self.camera = self.orbit;
-        }
-        self.lock_camera = on;
-    }
-
     /// Whether the Timeline's camera path plays (tests).
     #[cfg(test)]
     pub fn playing(&self) -> bool {
@@ -895,7 +854,20 @@ impl RenderSide {
         if self.scene.as_ref().is_some_and(|s| s.generation != doc.generation || s.catalogue != cat_key || s.dim != doc.dim) {
             self.scene = None;
             self.orbit = None;
+            self.steered = None;
             self.playback = Playback::default();
+        }
+        // The camera where it was left in the project: its place, its way
+        // and its lens.
+        if self.orbit.is_none()
+            && let Some(c) = doc.world.meta.cameras.get("render")
+        {
+            self.orbit = Some(Orbit { target: c.target, yaw: c.yaw, pitch: c.pitch, distance: c.distance });
+            if let Some([fov, focus, aperture]) = c.lens {
+                self.fov = fov.clamp(10.0, 100.0);
+                self.light.focus = focus;
+                self.light.aperture = aperture;
+            }
         }
         // Loading around the view: the camera gone far from the part of the
         // map the scene holds (or the setting changed), a scene around it
@@ -1079,11 +1051,8 @@ impl RenderSide {
         // that two blocks over the grass and two kilometres over the map
         // are both in hand. Double-click: in close on the point there (on
         // the sky: the whole map).
-        let sense = if self.still.is_some() { Sense::hover() } else { Sense::click_and_drag() };
-        let response = ui.interact(view, egui::Id::unique(("massif render view", area)), sense);
         let now = ui.input(|i| i.time);
         let map = scene.map;
-        let span = map.width.max(map.depth) as f64 * 16.0;
         let renderer = &scene.renderer;
         let fov = self.fov;
         // The surface under a point of the view: the ray there, the point
@@ -1093,112 +1062,13 @@ impl RenderSide {
             (eye, dir, renderer.pick(eye, dir, 60000.0))
         };
         let point_at = |eye: [f64; 3], dir: [f64; 3], t: f64| [eye[0] + dir[0] * t, eye[1] + dir[1] * t, eye[2] + dir[2] * t];
-        // Track the keys by their places (the walk keys are where W A S D
-        // are on any keyboard), and forget them when the window loses the
-        // keyboard.
-        ui.input(|i| {
-            for e in &i.events {
-                if let egui::Event::Key { key, physical_key, pressed, repeat: false, modifiers } = e {
-                    let k = physical_key.unwrap_or(*key);
-                    // (A key pressed with Cmd is a shortcut: macOS does not
-                    // say when it is let go, and it would walk on.)
-                    if *pressed && !modifiers.command {
-                        self.held.insert(k);
-                    } else {
-                        self.held.remove(&k);
-                    }
-                }
-            }
-            if !i.focused {
-                self.held.clear();
-            }
-        });
-        // Space goes up unless a Timeline is shown, where it plays.
-        let timeline_shown = self.timeline_pass + 2 >= ui.ctx().cumulative_pass_nr();
-        let (mods, pointer, scroll, pinch, dt) = ui.input(|i| (i.modifiers, i.pointer.hover_pos(), i.smooth_scroll_delta.y + i.smooth_scroll_delta.x, i.zoom_delta(), i.stable_dt.min(0.1) as f64));
-        let middle = response.dragged_by(PointerButton::Middle);
-        let orbiting = response.dragged_by(PointerButton::Primary) || middle;
-        if response.drag_started_by(PointerButton::Primary) || response.drag_started_by(PointerButton::Middle) {
-            // The pivot (or the point held, to slide): what is under the
-            // pointer as the drag starts, else the point looked at.
-            self.grab = response.interact_pointer_pos().map(|at| {
-                let (eye, dir, t) = under(orbit, at);
-                match t {
-                    Some(t) => (point_at(eye, dir, t), t),
-                    None => (orbit.target, orbit.distance),
-                }
-            });
-        }
-        if orbiting {
-            let d = response.drag_delta();
-            let (pivot, depth) = self.grab.unwrap_or((orbit.target, orbit.distance));
-            if mods.shift {
-                // The point held follows the pointer, across the view.
-                orbit.pan(d.x as f64, d.y as f64, depth * (2.0 * (fov.to_radians() * 0.5).tan() as f64) / view.height().max(1.0) as f64);
-            } else if middle || mods.alt {
-                orbit.orbit_about(pivot, d.x * 0.006, -d.y * 0.006);
-            } else if let Some(at) = pointer {
-                // The land held follows the pointer, as a map dragged.
-                orbit.grab(pivot, fov, view, at);
-            }
-        }
-        if response.drag_stopped() {
-            self.grab = None;
-        }
-        let looking = response.dragged_by(PointerButton::Secondary);
-        if looking {
-            let d = response.drag_delta();
-            let eye = orbit.eye();
-            orbit.orbit_about(eye, d.x * 0.004, -d.y * 0.004);
-        }
-        if (response.hovered() || looking || orbiting) && self.still.is_none() && !ui.ctx().egui_wants_keyboard_input() {
+        // The mouse, the keys and the wheel move the camera as in the 3D
+        // View: its view, drawn (Preview) or not (Rendered), steers it
+        // below. Here, the numeric pad's views.
+        let (mods, pointer) = ui.input(|i| (i.modifiers, i.pointer.hover_pos()));
+        let over = pointer.is_some_and(|p| view.contains(p));
+        if over && self.still.is_none() && !ui.ctx().egui_wants_keyboard_input() {
             use egui::Key;
-            let k = |key: Key| self.held.contains(&key) as i32 as f64;
-            let up = k(Key::E).max(if timeline_shown { 0.0 } else { k(Key::Space) });
-            let down = k(Key::Q).max(k(Key::C));
-            let keys = if mods.command || mods.ctrl { [0.0; 3] } else { [k(Key::W) - k(Key::S), k(Key::D) - k(Key::A), up - down] };
-            let walking = keys != [0.0; 3];
-            // Moving the camera by hand stops a camera path playing, which
-            // would take it back.
-            if (walking || orbiting || looking) && self.playback.playing {
-                self.playback.playing = false;
-            }
-            if looking {
-                if scroll != 0.0 {
-                    self.walk_factor = (self.walk_factor * (scroll as f64 * 0.004).exp()).clamp(0.02, 50.0);
-                }
-            } else if (scroll != 0.0 || pinch != 1.0)
-                && let Some(at) = pointer
-            {
-                // Toward the point under the pointer, a share of the way a
-                // step whatever the distance; on the sky, the point looked
-                // at.
-                let factor = ((-scroll as f64 * 0.003).exp() / pinch as f64).clamp(0.2, 5.0);
-                let (eye, dir, t) = under(orbit, at);
-                let point = t.map_or(orbit.target, |t| point_at(eye, dir, t));
-                if t.is_some() || orbit.distance * factor < span * 3.0 + 2000.0 {
-                    orbit.zoom_toward(point, factor);
-                }
-            }
-            if walking {
-                // Where the eyes look, at a speed by the distance ahead (or
-                // to the ground under the eyes when ahead is sky).
-                let b = orbit.camera(fov).basis();
-                let eye = orbit.eye();
-                let ahead = renderer.pick(eye, [b.forward.x as f64, b.forward.y as f64, b.forward.z as f64], 6000.0);
-                let depth = ahead.unwrap_or_else(|| renderer.surface(eye[0], eye[2]).map_or(200.0, |g| (eye[1] - g).abs().max(2.0)));
-                let speed = walk_speed(depth, self.walk_factor, mods.shift, mods.alt) * dt;
-                let (f, r) = (b.forward, b.right);
-                let step = [
-                    (f.x as f64 * keys[0] + r.x as f64 * keys[1]) * speed,
-                    (f.y as f64 * keys[0] + r.y as f64 * keys[1] + keys[2]) * speed,
-                    (f.z as f64 * keys[0] + r.z as f64 * keys[1]) * speed,
-                ];
-                for (t, d) in orbit.target.iter_mut().zip(step) {
-                    *t += d;
-                }
-                ui.ctx().request_repaint();
-            }
             // The numeric pad's views, as Blender's: 1 from the front, 3
             // from the right, 7 from above (Ctrl: the other side), about
             // the point looked at; . in close on the point under the
@@ -1238,7 +1108,7 @@ impl RenderSide {
             });
         }
         let focus = std::mem::take(&mut self.focus_here);
-        if (response.double_clicked() || focus)
+        if focus
             && let Some(at) = pointer
         {
             // In close on the point there, half the way.
@@ -1255,9 +1125,10 @@ impl RenderSide {
             *orbit = framing(&map, reach, doc.world.meta.sea_level as f64);
         }
         // Shift-click: in focus there.
-        if response.clicked()
+        if over
             && mods.shift
-            && let Some(at) = response.interact_pointer_pos()
+            && ui.input(|i| i.pointer.primary_clicked())
+            && let Some(at) = pointer
             && let (_, dir, Some(t)) = under(orbit, at)
         {
             let f = orbit.camera(fov).forward();
@@ -1592,7 +1463,7 @@ impl RenderSide {
         // camera, sun and textures, at the frame rate; stills and
         // animations are always traced.
         let preview = !doc.world.meta.render_traced && self.still.is_none() && self.movie.is_none();
-        if preview {
+        if self.still.is_none() && self.movie.is_none() {
             let (v, tools) = &mut **self.preview.get_or_insert_with(|| {
                 let mut v = crate::view3d::View3d::default();
                 v.mode = crate::map_render::MapMode::TrueColour;
@@ -1600,14 +1471,38 @@ impl RenderSide {
             });
             let sun = self.light.sun_direction();
             v.drive = Some(crate::view3d::Drive {
-                camera: crate::view3d::Camera { target: orbit.target, yaw: -orbit.yaw, pitch: -orbit.pitch, distance: orbit.distance as f32 },
+                draw: preview,
+                input: true,
                 fov: self.fov.to_radians(),
                 sun: (sun.y > 0.0).then_some([sun.x, sun.y, sun.z]),
             });
+            // The camera as the Render has it (a path played, a view of
+            // the numeric pad, framing), then as the view moved it.
+            let camera = crate::view3d::Camera { target: orbit.target, yaw: -orbit.yaw, pitch: -orbit.pitch, distance: orbit.distance as f32 };
+            if self.steered != Some(*orbit) {
+                v.place(camera);
+            }
+            let given = v.camera;
             v.water = true;
             v.catalogue.clone_from(&catalogue);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(view));
             v.ui(&mut child, frame, doc, tools, None, false);
+            let c = v.camera;
+            let moved = Orbit { target: c.target, yaw: -c.yaw, pitch: -c.pitch, distance: c.distance as f64 };
+            // Moving the camera by hand stops a camera path playing, which
+            // would take it back.
+            if v.camera != given && self.playback.playing {
+                self.playback.playing = false;
+            }
+            *orbit = moved;
+            self.steered = Some(moved);
+        }
+        // Kept with the project (not a change to save by itself).
+        let saved = massif_core::world::SavedCamera { target: orbit.target, yaw: orbit.yaw, pitch: orbit.pitch, distance: orbit.distance, lens: Some([self.fov, self.light.focus, self.light.aperture]) };
+        if doc.world.meta.cameras.get("render") != Some(&saved) {
+            doc.world.meta.cameras.insert("render".to_owned(), saved);
+        }
+        if preview {
         } else if let Some(id) = self.texture {
             // A still fits the view, its own shape kept.
             let [w, h] = self.texture_size;
@@ -1895,7 +1790,7 @@ impl RenderSide {
             }
         }
         ui.add_space(4.0);
-        ui.label(RichText::new(tr!("Drag: grab the land · Alt-drag or middle-drag: turn about the point there · Shift-drag: slide · wheel: toward the pointer · right-drag: look around (wheel: walking speed) · W A S D: walk, E or Space up, Q or C down (Shift faster, Alt slower; Space plays while a Timeline is shown) · double-click or .: in close there · Shift-click: focus there · Numpad 1 3 7: views")).size(11.0).color(pal.weak));
+        ui.label(RichText::new(tr!("As the 3D View: drag: turn · right-drag: move · wheel: toward the pointer · W A S D: fly, E up, Q down, at the speed in the corner (Shift faster, Alt slower; the wheel while flying sets it) · double-click: look there · .: in close there · Shift-click: focus there · Numpad 1 3 7: views")).size(11.0).color(pal.weak));
         if keys.hovered {
             self.key_hover = ui.ctx().cumulative_pass_nr();
         }
@@ -2668,14 +2563,6 @@ fn framing(map: &Extent, reach: Option<f64>, sea: f64) -> Orbit {
     Orbit { target: [c[0], sea, c[2]], yaw: 0.65, pitch: -0.55, distance: span * 0.8 }
 }
 
-/// How fast to walk with something `depth` blocks ahead (or below): a
-/// share of that distance a second, so that two blocks over the grass and
-/// two kilometres over the map are both in hand; times `factor` (the wheel
-/// while walking), Shift four times, Alt a quarter.
-fn walk_speed(depth: f64, factor: f64, fast: bool, slow: bool) -> f64 {
-    depth.clamp(2.0, 6000.0) * 0.8 * factor * if fast { 4.0 } else { 1.0 } * if slow { 0.25 } else { 1.0 }
-}
-
 #[cfg(test)]
 mod nav_tests {
     use super::*;
@@ -2724,47 +2611,4 @@ mod nav_tests {
         assert!((near.distance - 1.6).abs() < 1e-9);
     }
 
-    /// Sliding by pixels at a depth moves the view by that many pixels'
-    /// worth of blocks across it.
-    #[test]
-    fn sliding_follows_the_pointer() {
-        let mut o = Orbit { target: [0.0, 64.0, 0.0], yaw: 0.3, pitch: -0.6, distance: 50.0 };
-        let eye = o.eye();
-        o.pan(10.0, 0.0, 0.5);
-        let moved = o.eye();
-        let d = ((moved[0] - eye[0]).powi(2) + (moved[1] - eye[1]).powi(2) + (moved[2] - eye[2]).powi(2)).sqrt();
-        assert!((d - 5.0).abs() < 1e-6, "{d}");
-    }
-
-    /// Walking goes a share of the distance ahead a second: slow over the
-    /// grass, fast over the map; Shift and Alt as in Blender.
-    #[test]
-    fn the_land_held_stays_under_the_pointer() {
-        let mut orbit = Orbit { target: [100.0, 64.0, 100.0], yaw: 0.7, pitch: -0.6, distance: 300.0 };
-        let view = Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(800.0, 600.0));
-        let (from, to) = (egui::pos2(300.0, 400.0), egui::pos2(520.0, 330.0));
-        let (eye, dir) = orbit.ray(50.0, view, from);
-        let t = (64.0 - eye[1]) / dir[1];
-        let held = [eye[0] + dir[0] * t, 64.0, eye[2] + dir[2] * t];
-        let was = orbit;
-        orbit.grab(held, 50.0, view, to);
-        assert_eq!((orbit.yaw, orbit.pitch, orbit.distance, orbit.target[1]), (was.yaw, was.pitch, was.distance, was.target[1]), "level, the view's way kept");
-        let (eye, dir) = orbit.ray(50.0, view, to);
-        let t = (64.0 - eye[1]) / dir[1];
-        let under = [eye[0] + dir[0] * t, eye[2] + dir[2] * t];
-        assert!((under[0] - held[0]).abs() < 1e-6 && (under[1] - held[2]).abs() < 1e-6, "{under:?} against {held:?}");
-        // Above the horizon: nothing.
-        orbit.pitch = -0.1;
-        let was = orbit;
-        orbit.grab(held, 50.0, view, egui::pos2(400.0, 25.0));
-        assert_eq!(orbit, was);
-    }
-
-    #[test]
-    fn walking_speed_follows_the_distance() {
-        assert!(walk_speed(2.0, 1.0, false, false) < 2.0);
-        assert!(walk_speed(2000.0, 1.0, false, false) > 1000.0);
-        assert_eq!(walk_speed(100.0, 1.0, true, false), walk_speed(100.0, 1.0, false, false) * 4.0);
-        assert_eq!(walk_speed(100.0, 1.0, false, true), walk_speed(100.0, 1.0, false, false) / 4.0);
-    }
 }

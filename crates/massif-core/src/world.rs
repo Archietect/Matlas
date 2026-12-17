@@ -67,6 +67,14 @@ pub struct WorldMeta {
     /// than the 3D view's quick one (Preview).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub render_traced: bool,
+    /// The speed of flight with the keys and Spectator, by view (`3d`, the
+    /// 3D views; `render`, the Render Viewport).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub fly: std::collections::BTreeMap<String, Fly>,
+    /// Where each view's camera was left, by view (`3d`, `render`): shown
+    /// again when the project is opened.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub cameras: std::collections::BTreeMap<String, SavedCamera>,
     /// Pictures laid over or under the map to trace over: shown only,
     /// never exported.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -129,6 +137,34 @@ pub struct ExportChoices {
     pub datapacks: Vec<std::path::PathBuf>,
 }
 
+/// How a view flies with the keys: blocks a second, and through solid
+/// blocks or not (as the game's Spectator mode).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Fly {
+    pub speed: f32,
+    #[serde(default)]
+    pub through: bool,
+}
+
+/// A view's camera: turning about `target` at `distance`, and for the
+/// Render its lens (field of view, degrees; focus distance and aperture,
+/// blocks).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SavedCamera {
+    pub target: [f64; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub distance: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens: Option<[f32; 3]>,
+}
+
+impl Default for Fly {
+    fn default() -> Self {
+        Self { speed: 20.0, through: false }
+    }
+}
+
 impl Default for WorldMeta {
     fn default() -> Self {
         Self {
@@ -149,6 +185,8 @@ impl Default for WorldMeta {
             cover_steep: false,
             animation: None,
             render_traced: false,
+            fly: Default::default(),
+            cameras: Default::default(),
             references: Vec::new(),
             map_id: None,
             head: None,

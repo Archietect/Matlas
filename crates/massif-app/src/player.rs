@@ -107,6 +107,17 @@ impl<'a> MapBlocks<'a> {
                 stack.fluids(cell, &spans, &mut column.fluid);
                 column.solid = spans.iter().map(|s| (s.y0, s.y1)).collect();
             }
+            // The structures' whole blocks (a village's walls and floors).
+            let mut blocks = Vec::new();
+            for s in dim.structures.iter().filter(|s| s.columns().contains(x, z)) {
+                s.column(x, z, &mut blocks);
+                for &(y, k) in &blocks {
+                    let state = s.palette.get(k as usize).map_or("", String::as_str);
+                    if !s.is_air(k) && !crate::block_shapes::is_cross(state) && crate::block_shapes::shape_of(state) == crate::block_shapes::Shape::Full {
+                        column.solid.push((y, y + 1));
+                    }
+                }
+            }
             column
         })
     }
@@ -432,6 +443,12 @@ impl Player {
 /// The blocks a box covers along an axis, from `lo` to `hi`.
 fn cells(lo: f64, hi: f64) -> std::ops::RangeInclusive<i32> {
     (lo + EPS).floor() as i32..=(hi - EPS).floor() as i32
+}
+
+/// Whether a solid block is within `radius` of the eyes at `eye` (a box
+/// round them): the views' cameras keep out of blocks so.
+pub fn eyes_in_blocks(blocks: &mut impl Blocks, eye: [f64; 3], radius: f64) -> bool {
+    overlaps(blocks, eye.map(|c| c - radius), eye.map(|c| c + radius))
 }
 
 /// Whether the box `lo`..`hi` is in a solid block.

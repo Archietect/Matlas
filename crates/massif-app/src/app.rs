@@ -13455,17 +13455,17 @@ mod tests {
         assert_eq!(h.state().render_side.pose_now().unwrap().eye, before.eye, "only over the view");
     }
 
-    /// A left drag over the Render view grabs the land, as a map dragged,
-    /// whatever else is on: while walking, with the camera apart from the
-    /// view, after a double-click in close, after looking around with the
-    /// right button, seen from above; the middle button or Alt with the
-    /// left turns about the point under the pointer, Shift slides across
-    /// the view, and the wheel comes closer to the pointer even while a
-    /// walk key is held.
+    /// The Render view navigates as the 3D View: a left drag turns the
+    /// view, a right drag moves it over the land, the wheel comes closer;
+    /// the keys fly at the speed set in the corner, the same far from the
+    /// land as near it, and the wheel while flying sets that speed, kept
+    /// with the project for the Render. Space is the Timeline's, never a
+    /// way up; a drag stops a camera path playing.
     #[test]
-    fn a_left_drag_always_grabs_the_render_view() {
+    fn the_render_view_navigates_as_the_3d_view() {
         use crate::layout::Side;
         use egui::{Key, PointerButton, Vec2};
+        use egui_kittest::kittest::Queryable;
         let mut h = harness(ThemeChoice::Light);
         h.run_steps(3);
         h.state_mut().layout.show_side(Side::Render);
@@ -13477,139 +13477,83 @@ mod tests {
         }
         let areas: Vec<(crate::layout::AreaId, Rect)> = h.ctx.data(|d| d.get_temp(Id::unique("massif areas"))).unwrap();
         let view = areas.iter().find(|(id, _)| h.state().layout.current().root.editor_of(*id) == Some(EditorKind::RenderView)).map(|(_, r)| *r).unwrap();
-        // Off the minimap and the view's buttons, on the map.
         let from = view.center() + vec2(-view.width() * 0.1, view.height() * 0.1);
-        let drag = |h: &mut egui_kittest::Harness<'static, MassifApp>, button: PointerButton, by: Vec2, mods: Modifiers| {
-            h.event(egui::Event::ModifiersChanged(mods));
+        let drag = |h: &mut egui_kittest::Harness<'static, MassifApp>, button: PointerButton, by: Vec2| {
             h.event(egui::Event::PointerMoved(from));
             h.step();
-            h.event(egui::Event::PointerButton { pos: from, button, pressed: true, modifiers: mods });
+            h.event(egui::Event::PointerButton { pos: from, button, pressed: true, modifiers: Modifiers::NONE });
             h.step();
             for k in 1..=8 {
                 h.event(egui::Event::PointerMoved(from + by * (k as f32 / 8.0)));
                 h.step();
             }
-            h.event(egui::Event::PointerButton { pos: from + by, button, pressed: false, modifiers: mods });
-            h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+            h.event(egui::Event::PointerButton { pos: from + by, button, pressed: false, modifiers: Modifiers::NONE });
             h.run_steps(2);
         };
-        let turns = |h: &mut egui_kittest::Harness<'static, MassifApp>, what: &str| {
-            let (yaw, pitch, target, _) = h.state().render_side.view_now().unwrap();
-            drag(h, PointerButton::Primary, vec2(120.0, -40.0), Modifiers::NONE);
-            let (yaw2, pitch2, target2, _) = h.state().render_side.view_now().unwrap();
-            assert!((yaw2 - yaw).abs() < 1e-5 && (pitch2 - pitch).abs() < 1e-5, "{what}: a left drag kept the view's way");
-            // (W walks down the way the view looks, too.)
-            assert!(what == "walking" || (target2[1] - target[1]).abs() < 1e-6, "{what}: level");
-            assert!((target2[0] - target[0]).hypot(target2[2] - target[2]) > 0.5, "{what}: a left drag moved the camera over the land ({target:?} to {target2:?})");
+        let (yaw, _, target, _) = h.state().render_side.view_now().unwrap();
+        drag(&mut h, PointerButton::Primary, vec2(120.0, 0.0));
+        let (yaw2, _, target2, _) = h.state().render_side.view_now().unwrap();
+        assert!((yaw2 - yaw).abs() > 0.3, "a left drag turned the view ({yaw} to {yaw2})");
+        assert!((0..3).all(|k| (target2[k] - target[k]).abs() < 1e-6), "about the point looked at");
+        h.run_steps(30);
+        let (yaw, _, target, _) = h.state().render_side.view_now().unwrap();
+        drag(&mut h, PointerButton::Secondary, vec2(80.0, 40.0));
+        let (yaw2, _, target2, _) = h.state().render_side.view_now().unwrap();
+        assert!((yaw2 - yaw).abs() < 1e-5, "a right drag kept the view's way");
+        assert!((target2[0] - target[0]).hypot(target2[2] - target[2]) > 0.5, "and moved it over the land");
+        h.run_steps(30);
+        // The wheel comes closer.
+        h.event(egui::Event::PointerMoved(view.center()));
+        h.step();
+        let eye = h.state().render_side.view_now().unwrap().3;
+        let wheel = |h: &mut egui_kittest::Harness<'static, MassifApp>, dy: f32| {
+            h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
         };
-        turns(&mut h, "at first");
-        // Walking: W held through the drag.
+        wheel(&mut h, 120.0);
+        h.run_steps(12);
+        let eye2 = h.state().render_side.view_now().unwrap().3;
+        assert!(eye2[1] < eye[1] - 2.0, "the wheel came closer: {} to {}", eye[1], eye2[1]);
+        // Flying: as far in a time high up as low down.
+        let fly = |h: &mut egui_kittest::Harness<'static, MassifApp>, eye: [f64; 3]| {
+            h.state_mut().render_side.set_view(eye, [eye[0] + 100.0, eye[1] - 10.0, eye[2] + 100.0]);
+            h.run_steps(2);
+            let before = h.state().render_side.view_now().unwrap().3;
+            h.key_down(Key::W);
+            h.run_steps(30);
+            h.key_up(Key::W);
+            h.run_steps(30);
+            let after = h.state().render_side.view_now().unwrap().3;
+            (after[0] - before[0]).hypot(after[2] - before[2])
+        };
+        let (high, low) = (fly(&mut h, [300.0, 900.0, 300.0]), fly(&mut h, [300.0, 120.0, 300.0]));
+        assert!(high > 1.0 && (high / low - 1.0).abs() < 0.2, "one speed high and low: {high} and {low}");
+        // The wheel while flying: faster, kept with the project.
+        let speed = h.state().doc.world.meta.fly.get("render").map_or(20.0, |f| f.speed);
         h.key_down(Key::W);
-        h.run_steps(2);
-        turns(&mut h, "walking");
+        h.step();
+        wheel(&mut h, 200.0);
+        h.run_steps(6);
         h.key_up(Key::W);
         h.run_steps(2);
-        // The camera apart from the view: the view turns, the camera stays.
-        h.state_mut().render_side.set_lock_camera(false);
-        h.run_steps(2);
-        let camera = h.state().render_side.pose_now().unwrap();
-        turns(&mut h, "Lock Camera to View off");
-        assert_eq!(h.state().render_side.pose_now().unwrap().eye, camera.eye, "the camera stayed");
-        h.state_mut().render_side.set_lock_camera(true);
-        // After a double-click in close.
-        h.event(egui::Event::PointerMoved(from));
-        h.step();
-        for _ in 0..2 {
-            h.event(egui::Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
-            h.step();
-            h.event(egui::Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
-            h.step();
-        }
-        h.run_steps(3);
-        turns(&mut h, "after a double-click");
-        // After looking around with the right button.
-        drag(&mut h, PointerButton::Secondary, vec2(-60.0, 20.0), Modifiers::NONE);
-        turns(&mut h, "after looking around");
-        // Seen from above (Numpad 7).
-        h.event(egui::Event::PointerMoved(from));
-        h.key_press(Key::Num7);
-        h.run_steps(3);
-        turns(&mut h, "from above");
-        // The middle button, and Alt with the left: turning about the point
-        // under the pointer.
-        for (button, mods) in [(PointerButton::Middle, Modifiers::NONE), (PointerButton::Primary, Modifiers::ALT)] {
-            let (yaw, _, _, eye) = h.state().render_side.view_now().unwrap();
-            drag(&mut h, button, vec2(120.0, 0.0), mods);
-            let (yaw2, _, _, eye2) = h.state().render_side.view_now().unwrap();
-            assert!((yaw2 - yaw).abs() > 0.3, "{button:?} {mods:?} turned the view ({yaw} to {yaw2})");
-            assert!((0..3).any(|k| (eye2[k] - eye[k]).abs() > 0.5), "the eye went round the point held");
-        }
-        // Shift: slides, the view's direction kept.
-        let (yaw, pitch, target, _) = h.state().render_side.view_now().unwrap();
-        drag(&mut h, PointerButton::Primary, vec2(80.0, 40.0), Modifiers::SHIFT);
-        let (yaw2, pitch2, target2, _) = h.state().render_side.view_now().unwrap();
-        assert!((yaw2 - yaw).abs() < 1e-4 && (pitch2 - pitch).abs() < 1e-4, "Shift-drag kept the direction");
-        assert!((0..3).any(|k| (target2[k] - target[k]).abs() > 0.5), "Shift-drag slid the view");
-        // The wheel comes closer, W held or not.
-        h.state_mut().render_side.set_view([500.0, 300.0, 500.0], [700.0, 64.0, 700.0]);
-        h.run_steps(2);
-        for walking in [false, true] {
-            if walking {
-                h.key_down(Key::W);
-            }
-            h.event(egui::Event::PointerMoved(view.center()));
-            h.step();
-            let (_, _, _, eye) = h.state().render_side.view_now().unwrap();
-            h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, 120.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
-            h.run_steps(12);
-            if walking {
-                h.key_up(Key::W);
-                h.run_steps(2);
-            }
-            let (_, _, _, eye2) = h.state().render_side.view_now().unwrap();
-            assert!(eye2[1] < eye[1] - 5.0, "the wheel came closer (W held: {walking}): {} to {}", eye[1], eye2[1]);
-        }
-    }
-
-    /// Space goes up and C down in the Render view, as flying in the game,
-    /// unless a Timeline is shown, where Space plays.
-    #[test]
-    fn space_flies_up_in_the_render_view() {
-        use crate::layout::Side;
-        use egui::Key;
-        use egui_kittest::kittest::Queryable;
-        let mut h = harness(ThemeChoice::Light);
-        h.run_steps(3);
-        h.state_mut().layout.show_side(Side::Render);
-        h.run_steps(3);
-        let started = std::time::Instant::now();
-        while h.state().render_side.building() && started.elapsed().as_secs() < 120 {
-            h.step();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        let view = |h: &egui_kittest::Harness<'static, MassifApp>| {
-            let areas: Vec<(crate::layout::AreaId, Rect)> = h.ctx.data(|d| d.get_temp(Id::unique("massif areas"))).unwrap();
-            areas.iter().find(|(id, _)| h.state().layout.current().root.editor_of(*id) == Some(EditorKind::RenderView)).map(|(_, r)| *r).unwrap()
-        };
+        let faster = h.state().doc.world.meta.fly.get("render").map(|f| f.speed).unwrap();
+        assert!(faster > speed * 1.5, "the wheel while flying set the speed: {speed} to {faster}");
+        // Space: the Timeline's, not a way up; E goes up.
         let hold = |h: &mut egui_kittest::Harness<'static, MassifApp>, key: Key| {
-            h.event(egui::Event::PointerMoved(view(h).center()));
+            h.event(egui::Event::PointerMoved(view.center()));
             h.step();
             let y = h.state().render_side.view_now().unwrap().3[1];
             h.key_down(key);
             h.run_steps(10);
             h.key_up(key);
-            h.run_steps(2);
+            h.run_steps(20);
             h.state().render_side.view_now().unwrap().3[1] - y
         };
-        assert!(hold(&mut h, Key::Space) > 0.5, "Space went up");
-        assert!(hold(&mut h, Key::C) < -0.5, "C went down");
-        // A Timeline shown: Space is its own.
+        assert_eq!(hold(&mut h, Key::Space), 0.0, "Space did not move the camera");
+        assert!(hold(&mut h, Key::E) > 0.5, "E went up");
+        assert!(hold(&mut h, Key::Q) < -0.5, "Q went down");
+        // A camera path playing: a drag stops it.
         h.get_by_label("Animation").click();
         h.run_steps(3);
-        assert_eq!(hold(&mut h, Key::Space), 0.0, "Space did not move the camera with a Timeline shown");
-        assert!(hold(&mut h, Key::E) > 0.5, "E still goes up");
-        // A camera path playing: Space plays it, a left drag stops it and
-        // moves the camera.
         {
             let app = h.state_mut();
             let pose = app.render_side.pose_now().unwrap();
@@ -13617,24 +13561,100 @@ mod tests {
             anim.set(0.0, pose);
             anim.set(2.0, massif_core::animation::Pose { eye: [pose.eye[0] + 200.0, pose.eye[1], pose.eye[2]], ..pose });
         }
-        let from = view(&h).center() + vec2(-40.0, 30.0);
         h.event(egui::Event::PointerMoved(from));
         h.step();
         h.key_press(Key::Space);
         h.run_steps(3);
         assert!(h.state().render_side.playing(), "Space played, a Timeline shown");
-        let target = h.state().render_side.view_now().unwrap().2;
-        h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
-        h.step();
-        for k in 1..=8 {
-            h.event(egui::Event::PointerMoved(from + vec2(15.0 * k as f32, 0.0)));
-            h.step();
-        }
-        h.event(egui::Event::PointerButton { pos: from + vec2(120.0, 0.0), button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
-        h.run_steps(3);
+        drag(&mut h, PointerButton::Primary, vec2(120.0, 0.0));
         assert!(!h.state().render_side.playing(), "the drag stopped it");
-        let target2 = h.state().render_side.view_now().unwrap().2;
-        assert!((target2[0] - target[0]).hypot(target2[2] - target[2]) > 0.5, "and moved the camera: {target:?} to {target2:?}");
+        // MASSIF_SNAPSHOT_DIR: the speed of flight in the corner of both.
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(PathBuf::from) {
+            h.get_by_label("Animation").click();
+            h.event(egui::Event::PointerMoved(view.center()));
+            h.run_steps(20);
+            h.render().unwrap().save(dir.join("navigation-render.png")).unwrap();
+            h.state_mut().layout.show_side(Side::World);
+            h.state_mut().layout.active = 3;
+            h.run_steps(3);
+            let mut frames = 0;
+            while frames < 3 || h.state().view3d.pending() > 0 {
+                h.step();
+                frames += 1;
+                if frames > 3000 {
+                    break;
+                }
+            }
+            h.run_steps(20);
+            h.render().unwrap().save(dir.join("navigation-3d.png")).unwrap();
+        }
+    }
+
+    /// The Render's camera and the 3D View's stay where they were left:
+    /// back from another side, and in the project saved and opened again,
+    /// with the Render's lens and the Timeline's keys.
+    #[test]
+    fn the_cameras_are_kept_with_the_project() {
+        use crate::layout::Side;
+        let settle = |h: &mut egui_kittest::Harness<'static, MassifApp>| {
+            h.run_steps(3);
+            let started = std::time::Instant::now();
+            while h.state().render_side.building() && started.elapsed().as_secs() < 120 {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            h.run_steps(3);
+        };
+        let mut h = harness(ThemeChoice::Light);
+        h.run_steps(3);
+        h.state_mut().layout.show_side(Side::Render);
+        settle(&mut h);
+        h.state_mut().render_side.set_view([210.0, 140.0, 190.0], [300.0, 70.0, 260.0]);
+        h.state_mut().render_side.set_look(|l| l.focus = 77.0, 15.0, 35.0);
+        h.run_steps(3);
+        let view = h.state().render_side.view_now().unwrap();
+        {
+            let app = h.state_mut();
+            let pose = app.render_side.pose_now().unwrap();
+            let anim = app.doc.world.meta.animation.get_or_insert_default();
+            anim.set(0.0, pose);
+            anim.set(3.0, massif_core::animation::Pose { eye: [pose.eye[0] + 50.0, pose.eye[1], pose.eye[2]], ..pose });
+        }
+        // To the World side and back.
+        h.state_mut().layout.show_side(Side::World);
+        h.run_steps(3);
+        h.state_mut().layout.show_side(Side::Render);
+        h.run_steps(3);
+        let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 0.01);
+        assert!(near(h.state().render_side.view_now().unwrap().3, view.3), "back from the World side");
+        // Saved and opened again.
+        let three_d = massif_core::world::SavedCamera { target: [120.0, 80.0, 90.0], yaw: 0.4, pitch: 0.6, distance: 70.0, lens: None };
+        h.state_mut().doc.world.meta.cameras.insert("3d".to_owned(), three_d);
+        let dir = std::env::temp_dir().join(format!("massif-cameras-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cameras.massif");
+        massif_format::save(&h.state().doc.world, &path).unwrap();
+        let mut h = harness(ThemeChoice::Light);
+        h.run_steps(3);
+        let ctx = h.ctx.clone();
+        h.state_mut().jobs.push(Job::open(&ctx, path.clone()));
+        while !h.state().jobs.is_empty() {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        h.state_mut().dialog = None;
+        h.run_steps(3);
+        let keys = h.state().doc.world.meta.animation.as_ref().map(|a| a.keys.len());
+        assert_eq!(keys, Some(2), "the Timeline's keys");
+        assert_eq!(h.state().doc.world.meta.cameras.get("3d"), Some(&three_d), "the 3D View's camera");
+        h.state_mut().layout.show_side(Side::Render);
+        settle(&mut h);
+        let again = h.state().render_side.view_now().unwrap();
+        assert!(near(again.3, view.3) && (again.0 - view.0).abs() < 1e-4, "the Render's camera: {again:?} against {view:?}");
+        let pose = h.state().render_side.pose_now().unwrap();
+        assert_eq!(pose.fov, 35.0, "its lens");
+        assert_eq!(h.state().render_side.sky().0.focus, 77.0, "its focus");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Settings keyed on the Timeline follow the playhead: the clouds'

@@ -2487,7 +2487,8 @@ of the ground; the water and the ice of Frost stay as they are.
 **3D View** shows the whole map in 3D, block by block, with the game's textures. Put it in any area; each 3D View area has its own mode, water and camera.
 
 - Left drag turns the view, right drag moves it. Scroll flies toward the land under the cursor and back; Alt + scroll comes closer around the point the view turns about, Shift + scroll moves the view. Double-click looks at the point under the cursor.
-- **W A S D** or the arrows fly over the map, **Q** and **E** go down and up (Shift: faster).
+- **W A S D** or the arrows fly over the map, **Q** and **E** go down and up, at the speed set by the slider at the view's bottom right (blocks a second, 1 to 400), the same near a wall as high over the map; **Shift** three times faster, **Alt** three times slower; the wheel while a flying key is held sets it. The 3D views keep one speed and the Render another, both with the project.
+- The eyes never go into a solid block, of the ground or of a structure: flying or zooming into one, the camera stops at it and slides along it, as a player does, and a block close to the eyes is never cut through. The ghost beside the speed (**Spectator**) lets the camera through, as the game's spectator mode, kept with the speed.
 - The header picks the mode (**Terrain**, **Height**, **Slope**, **Biome**, **Relief**, **True Colour**), **Show water**, **X-ray** (the caves under the ground drawn through it, warm near the surface, cold deep down), **Objects** (the trees, bushes and rocks of the layers shown or hidden: shown by default in Terrain and True Colour, hidden in Height, Slope, Biome and Relief, each family of modes keeping its own choice) and **Density** (the land coloured by how many objects its layers will place, from few in blue to many in red), **Shaders** (the sun: the look of a Minecraft shader pack, with the sun's shadows cast by the hills and the trees, shade where blocks close in, warmer sunlight and the Render side's AgX colours; remembered from one session to the next), **Studio** (the aperture: a plain dark sky, without fog, haze, clouds or shaders, the land whole with its sides; remembered from one session to the next), and buttons to look at the middle of the map view or show the whole map. In Height, Slope and Biome the map's outer sides are drawn in a neutral grey rather than in each edge column's colour all the way down.
 
 Structures (village houses, roads and paths, schematics) show in the 3D views with the game's textures, in Terrain and in True Colour, block for block as the export lays them. Blocks that are not whole cubes keep their shapes: stairs by their facing, half and corner (a roof of stairs is a pitched roof, upside-down stairs make its eaves), slabs low, high or double, fences and fence gates, stone walls, glass panes and iron bars by what they join, doors and trapdoors open or shut, carpets, paths and farmland a sixteenth low, torches, lanterns, ladders, signs and flower pots. The plants of the covers (grass, tall grass, ferns, flowers, bushes, saplings, crops) stand on the ground as the game draws them: two crossed faces cut out of their textures, one block high or two, grass and ferns tinted by the biome. They are drawn within about 220 blocks of the eyes; further off, the ground under them takes a little of their colour.
@@ -3821,32 +3822,25 @@ area draws the viewport at a time; a second one says where it is.
   stays however the camera turns; on a larger map, when the camera goes
   far, the part around it is built in the background while the land
   already there stays shown, and takes its place once whole.
-- A **drag** grabs the land: the camera moves over it, level, the point
-  under the pointer where the drag began staying under it, as a map
-  dragged. The **middle button**, or **Alt** with the left, turns about
-  that point, as Blender's; **Shift-drag** slides across the view, the
-  point held following the pointer, the **wheel** (or a pinch) comes
-  closer to the point under the pointer, a share of the way each step, so
-  that two blocks over the grass and two kilometres over the map are both
-  in hand. **Double-click** (or **.**) comes in close on the point there;
-  on the sky, the whole map. **Numpad 1, 3, 7** look from the front, the
-  right, above (with **Ctrl**, the other side); **Shift-click** focuses the
-  lens there. The left drag moves the camera whatever else is on: while
-  walking, with the camera unlocked, after a double-click or looking
-  around. Moving the camera by hand stops a camera path playing.
+- The view moves as the **3D View** does, with the same buttons and keys:
+  a **left drag** turns it, a **right drag** (or the middle button) moves it
+  over the land, the **wheel** comes toward the land under the pointer,
+  **Alt** + wheel closer around the point it turns about, **Shift** +
+  wheel forward or back. **Double-click** looks at the point there; **.**
+  comes in close on it (on the sky, the whole map). **Numpad 1, 3, 7** look
+  from the front, the right, above (with **Ctrl**, the other side);
+  **Shift-click** focuses the lens there. Moving the camera by hand stops a
+  camera path playing.
 - The **map** button at the view's top right shows a minimap of the whole
   map (remembered): the camera on it with what it sees, and the Timeline's
   path. A click on it puts the camera over that place, its height and its
   way kept; a drag slides it. It is not drawn while an image or an
   animation is being saved.
-- Walk as with Blender's walk navigation: hold the **right button** to look
-  around from where the camera stands, **W A S D** (by their places: Z Q S
-  D on an AZERTY keyboard) to move where you look, **E** or **Space** up and
-  **Q** or **C** down, as flying in the game, at a speed by the distance to
-  what is ahead, **Shift** four times faster, **Alt** four times slower, the
-  **wheel** with the right button held to set it. While a Timeline is
-  shown, **Space** plays and pauses instead; a field being typed in keeps
-  its keys.
+- **W A S D** (by their places: Z Q S D on an AZERTY keyboard) or the
+  arrows fly, **E** up and **Q** down, at the speed of the slider at the
+  view's bottom right (see the 3D View), the Render's own, kept with the
+  project. **Space** is never a way up: while a Timeline is shown it plays
+  and pauses. A field being typed in keeps its keys.
   The view stays denoised at half its resolution while it moves.
 - **Camera** ▸ **Position**: the eye's **Location** to the tenth of a block,
   its **Turn** and **Tilt**. **Lock Camera to View** (on at first): off,
@@ -4476,7 +4470,7 @@ In the 3D view:
 |---|---|
 | Left drag / right drag | Turn / move the view |
 | Scroll, pinch | Come closer / go back |
-| W A S D or arrows, Q / E | Fly over the map, down / up (Shift: faster) |
+| W A S D or arrows, Q / E | Fly over the map, down / up, at the speed in the corner (Shift: faster, Alt: slower; the wheel while flying sets it) |
 | Double-click | Look at the point under the cursor |
 | Header buttons | Look at the middle of the map view; show the whole map |
 | The dot on the 2D map | Where the 3D view is (the point it turns about, or the player, ringed), with a wedge the way it looks; it follows the view live, and dragging it moves the 3D view there. With the grid shown, a small faint plus marks the world's origin, x 0, z 0 |
