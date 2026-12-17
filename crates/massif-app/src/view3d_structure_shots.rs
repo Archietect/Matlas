@@ -598,6 +598,10 @@ fn a_field_of_grass_does_not_show_its_tiles() {
             h.run_steps(5);
             shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-low"), (mx, mz), 2.0, 0.7, 0.3, 14.0);
             shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-far"), (mx, mz), 8.0, 0.7, 0.3, 50.0);
+            // Close, 6 to 15 blocks over the grass: oblique, and from
+            // straight above to measure how alike blocks are.
+            shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-close{}", std::env::var("MASSIF_SHOT_TAG").unwrap_or_default()), (mx, mz), 0.0, 0.7, 0.6, 14.0);
+            shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-above{}", std::env::var("MASSIF_SHOT_TAG").unwrap_or_default()), (mx, mz), 0.0, 0.0, 1.55, 10.0);
             shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-graze{}", std::env::var("MASSIF_SHOT_TAG").unwrap_or_default()), (mx, mz), 2.0, 0.78, 0.04, 60.0);
             h.state_mut().layout.show_side(crate::layout::Side::Render);
             h.run_steps(3);

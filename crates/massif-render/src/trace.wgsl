@@ -1518,11 +1518,14 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
                 uvl = vec3<f32>(turn_uv(uvl.xy, code & 3u, (code & 4u) != 0u, hit.axis == 1), uvl.z);
             }
             let top = hit.axis == 1 && rd.y < 0.0;
+            if (top && (turns & 4u) != 0u && (look.z & 2u) != 0u) {
+                uvl = vec3<f32>(fract(uvl.xy + ground_shift(vec2<i32>(floor(p.xz)))), uvl.z);
+            }
             tint = unpack_rgb(select(m.w, m.z, top));
             // Natural ground a little lighter or darker in wide patches,
             // as the 3D views draw it.
             if (top && (look.z & 2u) != 0u) {
-                tint *= ground_patch(p.xz);
+                tint *= ground_patch(p.xz) * ground_jitter(vec2<i32>(floor(p.xz)));
             }
             if (hit.axis == 0) {
                 tangent = vec3<f32>(0.0, 0.0, select(1.0, -1.0, rd.x < 0.0));

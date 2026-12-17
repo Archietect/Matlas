@@ -31,3 +31,19 @@ fn ground_patch(xz: vec2<f32>) -> vec3<f32> {
     let hue = ground_noise(xz / 28.0 + vec2<f32>(-41.7, 23.9)) - 0.5;
     return (1.0 + 0.3 * light) * vec3<f32>(1.0 + 0.1 * hue, 1.0, 1.0 - 0.1 * hue);
 }
+
+// Where the texture of a natural top that the game turns by position
+// (grass, dirt, sand, stone…) starts in the block at `cell`: shifted by
+// sixteenths of the block (whole texels from 16x up), so that a pack's
+// grass with clumps one picks out from close by does not repeat block
+// after block; the texture tiles, so it stays seamless within the block.
+fn ground_shift(cell: vec2<i32>) -> vec2<f32> {
+    let h = ground_hash(cell + vec2<i32>(7919, -3331));
+    let k = u32(h * 256.0);
+    return vec2<f32>(f32(k & 15u), f32(k >> 4u)) / 16.0;
+}
+
+// Each natural top a little lighter or darker than its neighbours, ±4 %.
+fn ground_jitter(cell: vec2<i32>) -> f32 {
+    return 0.96 + 0.08 * ground_hash(cell + vec2<i32>(-1201, 4409));
+}

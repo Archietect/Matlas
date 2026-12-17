@@ -514,7 +514,12 @@ fn turned_uv(m0: u32, p: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
     }
     let cell = vec3<i32>(floor(p - n * 0.01));
     let code = (w >> (4u + 3u * (turn_hash(cell) >> 30u))) & 7u;
-    return turn_uv(uv, code & 3u, (code & 4u) != 0u, abs(n.y) > 0.5);
+    uv = turn_uv(uv, code & 3u, (code & 4u) != 0u, abs(n.y) > 0.5);
+    // Natural ground's top shifted too (`ground_shift`).
+    if ((w & 8u) != 0u && n.y > 0.5) {
+        uv = fract(uv + ground_shift(cell.xz));
+    }
+    return uv;
 }
 
 /// What multiplies the colour of material `m0`'s face at `p`, normal `n`:
@@ -531,7 +536,7 @@ fn ground_shade(m0: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     if ((w & 8u) == 0u) {
         return vec3<f32>(1.0);
     }
-    return ground_patch(p.xz);
+    return ground_patch(p.xz) * ground_jitter(vec2<i32>(floor(p.xz)));
 }
 
 /// `uv` turned `quarters` (tops only: sides stay upright) and mirrored.
