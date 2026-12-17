@@ -12872,6 +12872,8 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut h = harness(ThemeChoice::Light);
         h.run_steps(4);
+        // The path tracer's image (Rendered), not the Preview.
+        h.state_mut().doc.world.meta.render_traced = true;
         let world = h.state().layout.active;
         let label = |icon, name| theme::with_icon(icon, name);
         let [terrain, world_tab, render] = [label(Icon::MountainSnow, "Terrain"), label(Icon::Map, "World"), label(Icon::Aperture, "Render")].map(|l| h.get_by_label_contains(&l).rect().left());
@@ -13140,6 +13142,8 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut h = harness(ThemeChoice::Light);
         h.run_steps(4);
+        // The path tracer's image (Rendered), not the Preview.
+        h.state_mut().doc.world.meta.render_traced = true;
         let label = |icon, name| theme::with_icon(icon, name);
         let built = |h: &mut egui_kittest::Harness<'static, MassifApp>| {
             let started = std::time::Instant::now();
@@ -13356,6 +13360,8 @@ mod tests {
         use crate::layout::Side;
         let mut h = harness(ThemeChoice::Light);
         h.run_steps(3);
+        // The path tracer's image (Rendered), not the Preview.
+        h.state_mut().doc.world.meta.render_traced = true;
         h.state_mut().layout.show_side(Side::Render);
         h.run_steps(3);
         let started = std::time::Instant::now();
