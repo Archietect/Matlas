@@ -2394,6 +2394,9 @@ savanna, or as a jungle by its river, stays bare.
   map's [species](#species-of-trees) (the list the Forest node picks from),
   or one of the map's own object layers (an imported schematic of palms)
   grown in their place.
+- The **Ground plants** family's density past 100 % also grows its covers'
+  plants denser: the game's Grass grows on half the columns it is painted
+  on, all of them at 200 %; back at 100 % or less, as the game.
 - **Ground plants** and **Flowers**: how much of the ground grows plants,
   how many of them are flowers.
 - **Bushes** under the trees; in deserts, **Cacti**: the share of the

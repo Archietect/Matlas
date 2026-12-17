@@ -223,6 +223,10 @@ fn populated_trees_have_their_leaves() {
     h.run_steps(3);
     let Some(Dialog::Populate(form)) = &mut h.state_mut().dialog else { panic!("the dialog opens") };
     form.settings.villages.on = false;
+    // MASSIF_PLANTS: the ground plants' amount (2 at most).
+    if let Some(d) = std::env::var("MASSIF_PLANTS").ok().and_then(|v| v.parse().ok()) {
+        form.settings.plants.density = d;
+    }
     h.run_steps(10);
     h.get_by_label("Populate").click();
     h.run_steps(2);

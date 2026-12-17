@@ -1,0 +1,3 @@
+**Flowers drawn as flowers, and ground plants that fill the grass**
+
+Flowers, saplings, mushrooms and the other plants laid by Populate or a pack as part of an object (a patch of poppies, oxeye daisies, alliums, lilies of the valley) are drawn in the 3D views as two crossed faces, as the game draws them, rather than as whole cubes with the flower's picture on each side; so is every block, a mod's too, whose model is the game's cross. Ground plants past 100 % in Populate now grow their plants denser too: at 200 % nearly every grass block of a grassy column has its tuft, where before the setting barely changed anything past the game's amount.

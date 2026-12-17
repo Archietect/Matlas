@@ -371,3 +371,33 @@ fn a_group_is_reused_across_families() {
     assert!(petals > 1000, "{petals}");
     assert_eq!(world.registry.object_layers.iter().filter(|l| l.name == "Cherry grove").count(), 1);
 }
+
+/// Ground plants at their most cover nearly every grass block of the
+/// forest's floor with a plant: the covers' own plants as dense as the
+/// slider asks past the game's amount, and back at 1.
+#[test]
+fn ground_plants_at_their_most_cover_the_grass() {
+    let grown = |density: f32| {
+        let mut world = sample();
+        let settings = Settings { plants: Family { on: true, density }, ..Settings::default() };
+        run(&mut world, &settings, None);
+        let reg = &world.registry;
+        let seed = world.meta.seed as u64;
+        let pos = TilePos::new(1, 0);
+        let tile = world.dims[0].ground().view(pos).unwrap();
+        let (mut painted, mut growing) = (0, 0);
+        for (x, z) in (0..128).flat_map(|z| (0..128).map(move |x| (x, z))) {
+            let c = tile.cover.get(local_index(x, z));
+            let Some(def) = reg.cover(c).filter(|d| d.name == "Grass") else { continue };
+            painted += 1;
+            let (x, z) = (pos.x * 128 + x, pos.z * 128 + z);
+            growing += def.growth(x, z, seed).is_some() as usize;
+        }
+        (painted, growing as f32 / painted.max(1) as f32)
+    };
+    let (painted, at_one) = grown(1.0);
+    let (_, at_most) = grown(2.0);
+    assert!(painted > 1000, "Grass painted: {painted}");
+    assert!((at_one - 0.5).abs() < 0.05, "the game's half at 1: {at_one}");
+    assert!(at_most > 0.95, "nearly all at 2: {at_most}");
+}

@@ -1183,6 +1183,23 @@ pub fn lay(edit: &mut Edit, reg: &Registry, rules: &crate::auto::AutoRules, sea:
         }
     }
     laid.layers.sort_by_key(|l| std::cmp::Reverse(l.1));
+    // Past the game's amount, every column that can grows ground plants
+    // already: their covers' own plants grow as much denser (Grass's half
+    // of its columns at 1, all of them at 2), back to the game's at 1 or
+    // less.
+    if settings.plants.on {
+        let more = settings.plants.amount().max(1.0);
+        let defaults = crate::registry::vanilla_covers();
+        for (k, (&was, &n)) in kit.covers.iter().zip(&fin_kit.covers).enumerate() {
+            if [SNOW, SEAGRASS, KELP, CANE, CACTI].contains(&(k as u8)) || count(0, was) == 0 {
+                continue;
+            }
+            let Some(def) = (n as usize).checked_sub(1).and_then(|i| fin.covers.get_mut(i)) else { continue };
+            if let Some(base) = defaults.iter().find(|d| d.name == def.name) {
+                def.density = (base.density * more).min(1.0);
+            }
+        }
+    }
     if fin != *original {
         laid.registry = Some(fin);
     }
