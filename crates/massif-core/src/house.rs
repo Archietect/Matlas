@@ -242,6 +242,21 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
         }
         out.insert([x, top + 2, z], "minecraft:campfire[lit=true,signal_fire=false]".to_owned());
     }
+    // Panes joined to their walls, fences and walls to what is beside them.
+    crate::connect::connect(&mut out);
+    let mut v: Vec<([i32; 3], String)> = out.into_iter().collect();
+    v.sort_by_key(|(p, _)| *p);
+    v
+}
+
+/// A roof by the pack's rules over walls `x0..=x1`, `z0..=z1` (an odd
+/// width across its ridge) whose top row is `ytop`, its ridge along z
+/// (else x), closed at both ends: for a well or a stall. Its gables are
+/// `infill` round a post of `frame`.
+pub fn roof_blocks(walls: (i32, i32, i32, i32), ytop: i32, along_z: bool, frame: &'static str, infill: &'static str) -> Vec<([i32; 3], String)> {
+    let s = Style { stone: [infill; 4], corner_stone: infill, stone_ground: false, frame, infill, floor: infill };
+    let mut out = HashMap::new();
+    roof(&mut out, walls, ytop, along_z, [true, true], &s, &|_, _| false);
     let mut v: Vec<([i32; 3], String)> = out.into_iter().collect();
     v.sort_by_key(|(p, _)| *p);
     v
@@ -368,7 +383,7 @@ mod tests {
         let at = |x: i32, y: i32, z: i32| blocks.get(&[x, y, z]).map(String::as_str).unwrap_or("");
         assert!(at(0, 2, 0).ends_with("_log[axis=y]") && at(8, 3, 4).ends_with("_log[axis=y]"), "corner posts");
         assert!(at(4, 2, 0).ends_with("_log[axis=y]"), "a post on the shared wall");
-        assert_eq!(at(2, 2, 4), "minecraft:glass_pane", "a window in the middle of each cell's face");
+        assert_eq!(at(2, 2, 4), "minecraft:glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]", "a window in the middle of each cell's face, joined to its wall");
         assert!(at(2, 1, 0).contains("_door[half=lower"), "the door on the middle column");
         // The eave row of spruce, a block out at the walls' top; then tiles.
         assert_eq!(at(3, 4, -1), "minecraft:spruce_stairs[facing=south,half=bottom]");
@@ -439,7 +454,7 @@ mod tests {
         let blocks: HashMap<[i32; 3], String> = rooms(&b).into_iter().collect();
         let at = |x: i32, y: i32, z: i32| blocks.get(&[x, y, z]).map(String::as_str).unwrap_or("");
         assert_eq!(at(2, 3, -2), "minecraft:spruce_slab[type=bottom]");
-        assert!(at(1, 1, -2).starts_with("minecraft:stone_brick_wall") && at(1, 2, -2) == "minecraft:spruce_fence");
+        assert!(at(1, 1, -2).starts_with("minecraft:stone_brick_wall") && at(1, 2, -2).starts_with("minecraft:spruce_fence["));
         assert!(at(4, 3, -2).starts_with("minecraft:lantern"));
     }
 }

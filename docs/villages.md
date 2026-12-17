@@ -97,8 +97,12 @@ active one's steps as rows under it (a dot of where each stands, how many
 or Add), the step in hand's hint one line under its row. **New village**
 lists the Village Packs (the last used first, **Bourg (example)** among
 them) and **Add a pack…**: the pack picked starts an empty village of it,
-made active. The Structures tool keeps only the schematics (the game's
-villages and structures, your own) and a button to this panel.
+made active, its first required step in hand (a click on the map places
+it); a step that takes only one, placed, hands over to the next required
+or suggested one. The Structures tool keeps only the schematics (the
+game's villages and structures, your own). Glass panes, iron bars, fences
+and walls saved without their joins (a script's schematic) are joined to
+their neighbours as the game would.
 
 ### Building: Selection for buildings
 

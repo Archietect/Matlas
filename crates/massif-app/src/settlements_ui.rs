@@ -674,6 +674,11 @@ fn layout_press(doc: &mut Document, tools: &mut ToolState, mut s: Settlements, v
             let v = s.village_mut(vid)?;
             v.marks.push(massif_core::settlements::Mark { step: step.id.clone(), shape: massif_core::settlements::Shape::Point(q) });
             fit_outline(v, layout.reach);
+            // A step that takes one, placed: the next one to draw in hand.
+            let placed = v.marks.iter().filter(|m| m.step == step.id).count() as u32;
+            if step.ideal.count.is_some_and(|c| placed >= c[1]) {
+                tools.settle.step = next_step(layout, &v.marks);
+            }
             commit(doc, &tr!("Place {step}", step = step.name.clone()), s);
             Some(tr!("{step} placed", step = step.name.clone()))
         }
@@ -683,6 +688,20 @@ fn layout_press(doc: &mut Document, tools: &mut ToolState, mut s: Settlements, v
             None
         }
     }
+}
+
+/// The step to draw next: the first required one short of its marks, else
+/// the first other with none yet (a main road to add).
+pub fn next_step(layout: &massif_structures::village::layout::Layout, marks: &[massif_core::settlements::Mark]) -> Option<String> {
+    use massif_structures::village::layout::Need;
+    let count = |id: &str| marks.iter().filter(|m| m.step == id).count() as u32;
+    let least = |st: &massif_structures::village::layout::Step| st.ideal.count.map_or(1, |c| c[0].max(1));
+    layout
+        .steps
+        .iter()
+        .find(|st| st.need == Need::Required && count(&st.id) < least(st))
+        .or_else(|| layout.steps.iter().find(|st| st.need != Need::Required && count(&st.id) == 0))
+        .map(|st| st.id.clone())
 }
 
 /// The road or wall of the step in hand clicked so far, ended: kept as
@@ -897,6 +916,9 @@ fn theme_of(tools: &mut ToolState, pack: &str) -> Option<(String, String)> {
         return Some((String::new(), pack.to_owned()));
     }
     let dir = pack_dir(pack)?;
+    // The folders of Massif's own packs of before are dropped: a project
+    // built with them rebuilds with the current ones.
+    tools.village.packs.retain(|p| !is_stale_builtin(p));
     if !tools.village.packs.contains(&dir) {
         tools.village.packs.push(dir.clone());
     }
@@ -1515,7 +1537,7 @@ pub fn village_packs(tools: &ToolState) -> Vec<(String, String)> {
     out.extend(installed.iter().map(|i| (i.id.to_string(), i.name.clone())));
     let themes = tools.village.rt.themes(&tools.village.packs);
     let own = [example_pack_root(), medieval_pack_root()];
-    for d in tools.village.packs.iter().filter(|d| !installed.iter().any(|i| i.dir == **d) && !own.contains(d)) {
+    for d in tools.village.packs.iter().filter(|d| !installed.iter().any(|i| i.dir == **d) && !own.contains(d) && !is_stale_builtin(d)) {
         let name = themes.iter().find(|t| t.dir.starts_with(d) && !t.pack.is_empty()).map_or_else(|| d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), |t| t.pack.clone());
         out.push((format!("folder:{}", d.display()), name));
     }
@@ -1568,6 +1590,15 @@ fn builtin_packs() -> std::path::PathBuf {
     }
 }
 
+/// Whether `dir` is an older version of one of Massif's own packs
+/// (`builtin-packs/medieval-1`, written by an earlier Massif): its pack and
+/// theme bear the same names as the current one's, which must win, so it
+/// is never read.
+pub fn is_stale_builtin(dir: &std::path::Path) -> bool {
+    let current = [medieval_pack_root(), example_pack_root()];
+    dir.starts_with(builtin_packs()) && !current.iter().any(|c| c.parent().is_some_and(|p| dir.starts_with(p)))
+}
+
 /// Where the example pack's folder is, written or not.
 fn example_pack_root() -> std::path::PathBuf {
     builtin_packs().join("bourg-1").join("Bourg")
@@ -1576,7 +1607,7 @@ fn example_pack_root() -> std::path::PathBuf {
 /// Where the Medieval pack's folder is, written or not (its version in
 /// the name: a new one is written when the pack changes).
 fn medieval_pack_root() -> std::path::PathBuf {
-    builtin_packs().join("medieval-4").join("Medieval")
+    builtin_packs().join("medieval-5").join("Medieval")
 }
 
 /// The folder of Village Pack `pack` (an installed package's id, Massif's
@@ -1912,6 +1943,8 @@ fn new_village(doc: &mut Document, tools: &mut ToolState, pack: &str) -> Feedbac
     tools.settle.laying = true;
     tools.structure.village = false;
     tools.structure.selected = None;
+    // Its first step in hand, ready for a click on the map.
+    tools.settle.step = layout_in(tools, pack).and_then(|l| next_step(&l, &[]));
     Some(tr!("{name}: draw its steps on the map", name))
 }
 

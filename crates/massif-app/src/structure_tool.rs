@@ -1102,12 +1102,6 @@ pub fn settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document, catalogu
     if crate::settlements_ui::laying(tools) {
         crate::settlements_ui::read_picked(tools);
     }
-    hint(ui, tr!("Custom villages are laid out in the Villages panel."));
-    if button(ui, theme::with_icon(Icon::Castle, tr!("Villages panel"))).clicked() {
-        tools.settle.open_panel = true;
-    }
-    ui.add_space(6.0);
-    ui.separator();
     // The other list folded away while a village is picked, so that its
     // settings come close under the list.
     if village_now {
@@ -1847,7 +1841,9 @@ impl VillageRuntime {
             let mut all = massif_structures::village::built_in();
             let mut errors = Vec::new();
             let mut problems = Vec::new();
-            for p in packs {
+            // Never an older copy of one of Massif's own packs, whose names
+            // would hide the current one's.
+            for p in packs.iter().filter(|p| !crate::settlements_ui::is_stale_builtin(p)) {
                 match massif_structures::village::read_pack_checked(p) {
                     Ok(r) => {
                         all.extend(r.themes);

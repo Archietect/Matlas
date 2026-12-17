@@ -1250,6 +1250,40 @@ fn new_village_opens_its_menu_each_time() {
 /// square. Rendered close in True Colour, on the map and in 3D, with
 /// MASSIF_SNAPSHOT_DIR.
 #[test]
+fn an_old_project_s_village_rebuilds_with_the_current_medieval_pack() {
+    // The settings of an earlier Massif list its own copy of Medieval, of
+    // the same names (its houses boxes): the current one is built.
+    builtin_packs_dir();
+    let dir = std::path::PathBuf::from(std::env::var_os("MASSIF_BUILTIN_PACKS_DIR").unwrap());
+    let old = massif_structures::village::medieval::write_medieval_pack(&dir.join("medieval-1")).unwrap();
+    assert!(crate::settlements_ui::is_stale_builtin(&old));
+    let mut h = app(Tool::Structure);
+    h.set_size(egui::vec2(1920.0, 1080.0));
+    h.state_mut().tools.village.packs = vec![old.clone()];
+    h.run_steps(4);
+    new_village_of(&mut h, "Medieval");
+    // Its rallying point is in hand at once; placed, the main road next.
+    assert_eq!(h.state().tools.settle.step.as_deref(), Some("square"));
+    zoom(&mut h, 1.6, [230.0, 250.0]);
+    h.run_steps(3);
+    click(&mut h, 230.0, 250.0);
+    h.run_steps(3);
+    assert_eq!(h.state().tools.settle.step.as_deref(), Some("main_road"));
+    let vid = settlements(&h).villages[0].id;
+    {
+        let app = h.state_mut();
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
+    }
+    h.run_steps(2);
+    settle_jobs(&mut h, 120);
+    let tools = &h.state().tools;
+    assert!(!tools.village.packs.contains(&old), "{:?}", tools.village.packs);
+    let theme = tools.village.theme_named("Medieval", "Medieval").expect("the Medieval theme");
+    assert!(!theme.dir.starts_with(dir.join("medieval-1")), "{:?}", theme.dir);
+    assert!(settlements(&h).buildings.iter().filter(|b| b.village == Some(vid) && b.name == "House").count() >= 5);
+}
+
+#[test]
 fn a_medieval_village_grows_round_its_square() {
     builtin_packs_dir();
     let mut h = app(Tool::Structure);
@@ -1304,7 +1338,8 @@ fn a_medieval_village_grows_round_its_square() {
                 [b.origin[0] as f64 + s[0] as f64 / 2.0, b.origin[2] as f64 + s[2] as f64 / 2.0]
             })
             .unwrap_or([230.0, 250.0]);
-        for (name, at, distance, pitch) in [("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 26.0, 0.32), ("medieval-village-square", [230.0, 250.0], 42.0, 1.05)] {
+        let well = settlements(&h).buildings.iter().find(|b| b.village == Some(vid) && b.name == "Well").map_or([230.0, 250.0], |b| [b.origin[0] as f64 + 3.5, b.origin[2] as f64 + 3.5]);
+        for (name, at, distance, pitch) in [("medieval-village-well", well, 16.0, 0.35), ("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 26.0, 0.32), ("medieval-village-square", [230.0, 250.0], 42.0, 1.05)] {
             {
                 let app = h.state_mut();
                 let doc = &app.doc;

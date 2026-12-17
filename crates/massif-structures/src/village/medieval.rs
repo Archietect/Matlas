@@ -89,6 +89,71 @@ fn write_houses(root: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The pack's wells, into `root/well/`: a rim of stone five blocks square
+/// a block above the ground (stone bricks or cobblestone, mossy here and
+/// there), water in its shaft, a spruce post at each corner under beams,
+/// and over it a little roof by the pack's rules, a lantern hanging on a
+/// chain from its ridge.
+fn write_wells(root: &Path) -> std::io::Result<()> {
+    let found = 3;
+    for (k, bricks) in [true, false].into_iter().enumerate() {
+        let mut b: std::collections::HashMap<[i32; 3], String> = std::collections::HashMap::new();
+        let mix = |x: i32, y: i32, z: i32| {
+            let h = (x * 7 + y * 13 + z * 5 + k as i32 * 3).rem_euclid(5);
+            match (bricks, h) {
+                (true, 0) => "minecraft:mossy_stone_bricks",
+                (true, 1) => "minecraft:cracked_stone_bricks",
+                (true, _) => "minecraft:stone_bricks",
+                (false, 0 | 1) => "minecraft:mossy_cobblestone",
+                (false, _) => "minecraft:cobblestone",
+            }
+        };
+        for z in 0..5 {
+            for x in 0..5 {
+                let rim = x == 0 || z == 0 || x == 4 || z == 4;
+                b.insert([x, 0, z], "minecraft:cobblestone".into());
+                for y in 1..found {
+                    b.insert([x, y, z], if rim { mix(x, y, z).into() } else { "minecraft:water[level=0]".into() });
+                }
+                if rim {
+                    b.insert([x, found, z], mix(x, found, z).into());
+                }
+                let corner = (x == 0 || x == 4) && (z == 0 || z == 4);
+                if corner {
+                    for y in found + 1..found + 3 {
+                        b.insert([x, y, z], "minecraft:spruce_log[axis=y]".into());
+                    }
+                }
+            }
+        }
+        // Beams round the top of the posts.
+        let ytop = found + 3;
+        for i in 0..5 {
+            for (p, axis) in [([i, ytop, 0], "x"), ([i, ytop, 4], "x"), ([0, ytop, i], "z"), ([4, ytop, i], "z")] {
+                b.entry(p).or_insert(format!("minecraft:spruce_log[axis={axis}]"));
+            }
+        }
+        // The roof along x, its gables of spruce planks round a post; a
+        // ridge beam under its apex, the chain and the lantern under it.
+        for (p, s) in massif_core::house::roof_blocks((0, 4, 0, 4), ytop, false, "minecraft:spruce_log", "minecraft:spruce_planks") {
+            b.entry(p).or_insert(s);
+        }
+        for x in 1..4 {
+            b.insert([x, ytop + 2, 2], "minecraft:spruce_log[axis=x]".into());
+        }
+        b.insert([2, ytop + 1, 2], "minecraft:chain[axis=y,waterlogged=false]".into());
+        b.insert([2, ytop, 2], "minecraft:lantern[hanging=true,waterlogged=false]".into());
+        massif_core::connect::connect(&mut b);
+        let lo = [0, 1, 2].map(|a| b.keys().map(|p| p[a]).min().unwrap_or(0));
+        let hi = [0, 1, 2].map(|a| b.keys().map(|p| p[a]).max().unwrap_or(0));
+        let size = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1];
+        let mut placed: super::testpack::Blocks = b.into_iter().map(|(p, s)| ([p[0] - lo[0], p[1] - lo[1], p[2] - lo[2]], s, None)).collect();
+        placed.sort_by_key(|b| b.0);
+        super::testpack::write(root, &format!("well/well_{}.nbt", k + 1), (size, placed))?;
+    }
+    Ok(())
+}
+
 /// Write the Medieval pack into `dir` (`dir/Medieval/…`): its folder.
 pub fn write_medieval_pack(dir: &Path) -> std::io::Result<PathBuf> {
     let root = dir.join("Medieval");
@@ -102,6 +167,7 @@ pub fn write_medieval_pack(dir: &Path) -> std::io::Result<PathBuf> {
     }
     write_houses(&root)?;
     super::testpack::write_wells_and_props(&root)?;
+    write_wells(&root)?;
     let mut files = serde_json::Map::new();
     for (path, _) in FILES.iter().filter(|(p, _)| p.starts_with("market/")) {
         let name = path.trim_start_matches("market/");

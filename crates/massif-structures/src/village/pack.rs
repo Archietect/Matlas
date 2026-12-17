@@ -402,6 +402,17 @@ pub fn plan_of(path: &Path) -> Result<Plan, String> {
             }
         }
     }
+    // Panes, bars, fences and walls saved without their joining states
+    // (a script's schematic) given them, as the game would.
+    if blocks.iter().any(|b| massif_core::connect::lacks_joins(&b.1)) {
+        let mut states: std::collections::HashMap<[i32; 3], String> = blocks.iter().map(|b| (b.0, b.1.clone())).collect();
+        massif_core::connect::connect(&mut states);
+        for b in &mut blocks {
+            if let Some(s) = states.remove(&b.0) {
+                b.1 = s;
+            }
+        }
+    }
     Ok(Plan { size, blocks, entities })
 }
 

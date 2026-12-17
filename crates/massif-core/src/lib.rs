@@ -31,6 +31,7 @@ pub mod coast;
 pub mod codec;
 pub mod combined;
 pub mod compose;
+pub mod connect;
 pub mod coords;
 pub mod layer_stack;
 pub mod curve;
