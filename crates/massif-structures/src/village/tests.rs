@@ -912,9 +912,25 @@ fn the_medieval_square_is_paved_and_its_houses_have_gardens() {
     let far: Vec<String> = cells.keys().filter(|(x, z)| (x - centre[0]).abs().max((z - centre[1]).abs()) > 50).filter_map(|&(x, z)| top(x, z, &mut col)).collect();
     assert!(!far.is_empty() && far.iter().all(|b| !b.contains("cobblestone") && !b.contains("stone_bricks")), "{far:?}");
     let stalls: Vec<_> = st.buildings.placed.iter().chain(&st.props.placed).filter(|p| p.kind == "market").collect();
-    // Four stalls round the square, on it, facing its middle; none behind
-    // the church.
-    assert!(stalls.len() >= 3, "{} stalls", stalls.len());
+    // The stalls in rows along the square's sides, on it, facing its
+    // middle: on one line a side, two blocks at least between their
+    // plinths, none within four blocks of a door or in the middle.
+    assert!(stalls.len() >= 2, "{} stalls", stalls.len());
+    for (i, a) in stalls.iter().enumerate() {
+        for b in &stalls[i + 1..] {
+            let gap = (b.min[0] - a.max[0]).max(a.min[0] - b.max[0]).max(b.min[2] - a.max[2]).max(a.min[2] - b.max[2]) - 1;
+            assert!(gap >= 4, "{:?} and {:?}: {gap} between them, plinths included", a.min, b.min);
+            if a.facing == b.facing {
+                let line = |p: &&super::buildings::Placement| match p.facing { Side::North => p.max[2], Side::South => p.min[2], Side::East => p.min[0], Side::West => p.max[0] };
+                assert_eq!(line(a), line(b), "{:?} and {:?} on one line", a.min, b.min);
+            }
+        }
+        for door in st.buildings.placed.iter().map(|p| p.door) {
+            let far = door[0] < a.min[0] - 5 || door[0] > a.max[0] + 5 || door[2] < a.min[2] - 5 || door[2] > a.max[2] + 5;
+            assert!(far, "{:?} within four blocks of the door {door:?}", a.min);
+        }
+        assert!(a.max[0] < centre[0] - 3 || a.min[0] > centre[0] + 3 || a.max[2] < centre[1] - 3 || a.min[2] > centre[1] + 3, "{:?} in the middle", a.min);
+    }
     let church = st.buildings.placed.iter().find(|p| p.kind == "church").unwrap();
     for p in &stalls {
         let mid = [(p.min[0] + p.max[0]) / 2, (p.min[2] + p.max[2]) / 2];

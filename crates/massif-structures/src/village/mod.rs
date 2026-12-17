@@ -371,19 +371,16 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
                             }
                         }
                     }
-                    // With a paved square, its free sides keep two stalls'
-                    // room each, which the lanes go round: they leave by the
-                    // corners and the stalls stand clear of them.
+                    // With a paved square, the sides its market's rows
+                    // stand on keep their room, which the lanes go round,
+                    // leaving by the corners.
                     if theme.paving.is_some() && theme.kind("market").is_some() {
                         let h = theme.square_width() / 2;
-                        let q = (h / 2).max(2);
-                        for side in Side::ALL.iter().filter(|s| !all.contains(s)) {
+                        for side in props::market_sides(&all) {
                             let (n, l) = (side.step(), [side.step()[1].abs(), side.step()[0].abs()]);
-                            for along in [-q, q] {
-                                for d in h - 3..=h + 4 {
-                                    for e in -2..=2 {
-                                        kept.insert((c[0] + n[0] * d + l[0] * (along + e), c[1] + n[1] * d + l[1] * (along + e)));
-                                    }
+                            for d in 1..=h + 2 {
+                                for along in -h..=h {
+                                    kept.insert((c[0] + n[0] * d + l[0] * along, c[1] + n[1] * d + l[1] * along));
                                 }
                             }
                         }

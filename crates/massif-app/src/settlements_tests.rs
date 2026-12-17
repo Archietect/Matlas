@@ -1339,6 +1339,11 @@ fn a_medieval_village_on_steep_hills() {
                     v.go_to(doc, at[0], at[1], false);
                     v.camera.distance = distance;
                     v.camera.pitch = pitch;
+                    // The low shot looks across the square from the side
+                    // away from the church.
+                    if name.ends_with("-low") {
+                        v.camera.yaw += std::f32::consts::FRAC_PI_2;
+                    }
                 }
             }
             for _ in 0..200 {
@@ -1430,7 +1435,7 @@ fn a_medieval_village_grows_round_its_square() {
                     [b.origin[0] as f64 + s[0] as f64 / 2.0, b.origin[2] as f64 + s[2] as f64 / 2.0]
                 })
         };
-        let mut shots: Vec<(String, [f64; 2], f32, f32)> = [("medieval-village-well", well, 16.0, 0.35), ("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 26.0, 0.32), ("medieval-village-square", [230.0, 250.0], 42.0, 1.05)].into_iter().map(|(n, a, d, p)| (n.to_owned(), a, d, p)).collect();
+        let mut shots: Vec<(String, [f64; 2], f32, f32)> = [("medieval-village-well", well, 16.0, 0.35), ("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 26.0, 0.32), ("medieval-village-square", [230.0, 250.0], 42.0, 1.05), ("medieval-village-square-top", [230.0, 250.0], 48.0, 1.5), ("medieval-village-square-low", [230.0, 250.0], 40.0, 0.38)].into_iter().map(|(n, a, d, p)| (n.to_owned(), a, d, p)).collect();
         for (w, name) in [("_w3", "rich"), ("_w2", "middle"), ("_w1", "poor")] {
             if let Some(at) = tier(w) {
                 shots.push((format!("medieval-house-{name}"), at, 24.0, 0.45));
@@ -1446,6 +1451,11 @@ fn a_medieval_village_grows_round_its_square() {
                     v.go_to(doc, at[0], at[1], false);
                     v.camera.distance = distance;
                     v.camera.pitch = pitch;
+                    // The low shot looks across the square from the side
+                    // away from the church.
+                    if name.ends_with("-low") {
+                        v.camera.yaw += std::f32::consts::FRAC_PI_2;
+                    }
                 }
             }
             for _ in 0..200 {

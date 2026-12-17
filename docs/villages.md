@@ -23,7 +23,7 @@ Settings shows the settings of the tool in hand, or of what is selected.
 - The Structures tool lists the **Village Packs** on top: first
   **Medieval**, Massif's own pack (a church facing the square, of two
   models, the town hall beside it, a chapel one time in two in villages of
-  40 buildings or more, up to four market stalls round the square; its
+  40 buildings or more, up to four market stalls in rows along the square's free sides; its
   houses are built from cells, timber-framed, of three wealths: poor on a
   cobblestone plinth and middle on stone bricks under oak roofs, rich of
   stone under deepslate tiles with a porch and a lantern; with awnings,
