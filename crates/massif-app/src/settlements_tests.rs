@@ -1052,7 +1052,7 @@ fn the_example_pack_comes_with_massif() {
     h.set_size(egui::vec2(1920.0, 1080.0));
     h.run_steps(4);
     let packs = crate::settlements_ui::village_packs(&h.state().tools);
-    assert_eq!(packs.iter().take(2).map(|p| p.0.as_str()).collect::<Vec<_>>(), [crate::settlements_ui::MEDIEVAL_PACK, crate::settlements_ui::EXAMPLE_PACK]);
+    assert_eq!(packs.iter().take(3).map(|p| p.0.as_str()).collect::<Vec<_>>(), [crate::settlements_ui::MEDIEVAL_PACK, crate::settlements_ui::JAPANESE_PACK, crate::settlements_ui::EXAMPLE_PACK]);
     save(&mut h, "structures-example-pack");
     new_village_of(&mut h, "Bourg (example)");
     h.run_steps(3);
@@ -1310,6 +1310,12 @@ fn an_old_project_s_village_rebuilds_with_the_current_medieval_pack() {
 /// a main road drawn through it (`road`). Seen from above, then low round
 /// the square and the church (with MASSIF_SNAPSHOT_DIR).
 fn medieval_village_on_steep_hills(road: bool) {
+    village_on_wooded_hills("Medieval", road);
+}
+
+/// A village of pack `pack` (its name in the list) on steep wooded hills:
+/// Populate's trees laid first, as on the user's maps.
+fn village_on_wooded_hills(pack: &str, road: bool) {
     builtin_packs_dir();
     let mut h = app(Tool::Structure);
     h.set_size(egui::vec2(1920.0, 1080.0));
@@ -1317,11 +1323,21 @@ fn medieval_village_on_steep_hills(road: bool) {
         let app = h.state_mut();
         let world = generate(&GenParams { tiles_x: 8, tiles_z: 8, landform: Landform::Hills, relief: 250.0, feature_size: 70.0, seed: 7, ..GenParams::default() });
         app.doc = crate::doc::Document::new(world, None, 51);
+        // A forest over the hills: Edit ▸ Populate whole map as it comes.
+        let doc = &mut app.doc;
+        let reg = doc.world.registry.clone();
+        let sea = doc.world.meta.sea_level;
+        doc.history.begin("Populate", doc.dim);
+        let laid = massif_core::populate::lay(&mut doc.history.edit(&mut doc.world, 0), &reg, &massif_core::auto::AutoRules::default(), sea, &massif_core::populate::Settings::default(), None, &Default::default());
+        doc.commit();
+        if let Some(r) = laid.registry {
+            doc.world.registry = r;
+        }
         app.map_cache.invalidate_all();
         app.view3d.invalidate_all();
     }
     h.run_steps(4);
-    new_village_of(&mut h, "Medieval");
+    new_village_of(&mut h, pack);
     zoom(&mut h, 1.6, [230.0, 250.0]);
     h.run_steps(3);
     click(&mut h, 230.0, 250.0);
@@ -1343,10 +1359,14 @@ fn medieval_village_on_steep_hills(road: bool) {
     let all = settlements(&h);
     let names: Vec<String> = all.buildings.iter().filter(|b| b.village == Some(vid)).map(|b| b.name.clone()).collect();
     eprintln!("{} buildings on the hills: {names:?}", names.len());
-    assert!(names.iter().filter(|n| n.as_str() == "Market").count() >= 2, "{names:?}");
-    assert!(names.iter().any(|n| n == "Church"), "{names:?}");
+    let japanese = pack == "Japanese";
+    if !japanese {
+        assert!(names.iter().filter(|n| n.as_str() == "Market").count() >= 2, "{names:?}");
+    }
+    let temple = if japanese { "Temple" } else { "Church" };
+    assert!(names.iter().any(|n| n == temple), "{names:?}");
     if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_some() {
-        let tag = if road { "medieval-hills-road" } else { "medieval-hills" };
+        let tag = format!("{}-hills{}", pack.to_lowercase(), if road { "-road" } else { "" });
         h.state_mut().tools.select(Tool::Selection);
         for m in h.state_mut().maps.values_mut() {
             m.mode = crate::map_render::MapMode::TrueColour;
@@ -1355,7 +1375,7 @@ fn medieval_village_on_steep_hills(road: bool) {
         h.run_steps(6);
         save(&mut h, &format!("{tag}-map"));
         // The church: the building of that name nearest the square.
-        let church = all.buildings.iter().filter(|b| b.village == Some(vid) && b.name == "Church").map(|b| [b.origin[0], b.origin[2]]).next();
+        let church = all.buildings.iter().filter(|b| b.village == Some(vid) && b.name == temple).map(|b| [b.origin[0], b.origin[2]]).next();
         {
             let app = h.state_mut();
             let id = *app.maps.keys().next().expect("a map area");
@@ -1405,6 +1425,16 @@ fn a_medieval_village_on_steep_hills() {
 #[test]
 fn a_medieval_village_on_steep_hills_with_a_main_road() {
     medieval_village_on_steep_hills(true);
+}
+
+#[test]
+fn a_japanese_village_on_steep_wooded_hills() {
+    village_on_wooded_hills("Japanese", false);
+}
+
+#[test]
+fn a_japanese_village_on_steep_wooded_hills_with_a_sando() {
+    village_on_wooded_hills("Japanese", true);
 }
 
 #[test]

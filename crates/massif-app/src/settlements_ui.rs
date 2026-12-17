@@ -891,7 +891,7 @@ fn new_area(doc: &mut Document, tools: &mut ToolState, s: &mut Settlements, outl
             let id = s.take_id();
             let n = s.villages.len() + 1;
             let name = format!("{} {n}", tr!("Village"));
-            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()).filter(|p| !p.is_empty()).or_else(|| village_packs(tools).into_iter().find(|p| p.0 != EXAMPLE_PACK && p.0 != MEDIEVAL_PACK).map(|p| p.0)), seed: id as u64, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() });
+            s.villages.push(Village { id, name: name.clone(), outline, districts: Vec::new(), pack: Some(tools.settle.village_pack.clone()).filter(|p| !p.is_empty()).or_else(|| village_packs(tools).into_iter().find(|p| p.0 != EXAMPLE_PACK && p.0 != MEDIEVAL_PACK && p.0 != JAPANESE_PACK).map(|p| p.0)), seed: id as u64, locked: false, built: false, streets: Vec::new(), walls: None, marks: Vec::new() });
             // Buildings already there join it.
             let ids: Vec<Id> = s.buildings.iter().map(|b| b.id).collect();
             for b in ids {
@@ -1005,7 +1005,7 @@ pub fn build_village(doc: &Document, tools: &mut ToolState, vid: Id) -> Feedback
         Some(EXAMPLE_PACK) if !cfg!(test) => MEDIEVAL_PACK,
         p => p.unwrap_or(GAME_VILLAGES[0]),
     };
-    if pack == MEDIEVAL_PACK {
+    if pack == MEDIEVAL_PACK || pack == JAPANESE_PACK {
         theme_of(tools, pack);
     }
     let plan = layout_in(tools, pack).map(|l| massif_structures::village::layout::plan(&l, &v.marks)).filter(|p| p.usable());
@@ -1617,13 +1617,13 @@ pub fn village_packs(tools: &ToolState) -> Vec<(String, String)> {
     let installed = crate::workshop::installed(massif_core::package::Kind::VillagePack);
     // Massif's own first: Medieval (the example only in the tests, which
     // build its plain boxes).
-    let mut out: Vec<(String, String)> = vec![(MEDIEVAL_PACK.to_owned(), tr!("Medieval").to_owned())];
+    let mut out: Vec<(String, String)> = vec![(MEDIEVAL_PACK.to_owned(), tr!("Medieval").to_owned()), (JAPANESE_PACK.to_owned(), tr!("Japanese").to_owned())];
     if cfg!(test) {
         out.push((EXAMPLE_PACK.to_owned(), tr!("Bourg (example)").to_owned()));
     }
     out.extend(installed.iter().map(|i| (i.id.to_string(), i.name.clone())));
     let themes = tools.village.rt.themes(&tools.village.packs);
-    let own = [example_pack_root(), medieval_pack_root()];
+    let own = [example_pack_root(), medieval_pack_root(), japanese_pack_root()];
     for d in tools.village.packs.iter().filter(|d| !installed.iter().any(|i| i.dir == **d) && !own.contains(d) && !is_stale_builtin(d)) {
         let name = themes.iter().find(|t| t.dir.starts_with(d) && !t.pack.is_empty()).map_or_else(|| d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), |t| t.pack.clone());
         out.push((format!("folder:{}", d.display()), name));
@@ -1650,6 +1650,10 @@ pub const EXAMPLE_PACK: &str = "builtin:bourg";
 /// facing it and the town hall beside it, the user's builds.
 pub const MEDIEVAL_PACK: &str = "builtin:medieval";
 
+/// Massif's Japanese pack: the village grown round a temple's forecourt,
+/// the sandō its main road, the user's builds.
+pub const JAPANESE_PACK: &str = "builtin:japanese";
+
 /// The folder of the example pack, written into Massif's own folder the
 /// first time it is used (again when Massif's version of it changes).
 fn example_pack_dir() -> Option<std::path::PathBuf> {
@@ -1669,6 +1673,15 @@ fn medieval_pack_dir() -> Option<std::path::PathBuf> {
     Some(root)
 }
 
+/// The folder of the Japanese pack, written as the example's.
+fn japanese_pack_dir() -> Option<std::path::PathBuf> {
+    let root = japanese_pack_root();
+    if !root.join("village.json").exists() {
+        massif_structures::village::japanese::write_japanese_pack(root.parent()?).ok()?;
+    }
+    Some(root)
+}
+
 /// Where Massif's own packs are written.
 fn builtin_packs() -> std::path::PathBuf {
     match std::env::var_os("MASSIF_BUILTIN_PACKS_DIR") {
@@ -1682,7 +1695,7 @@ fn builtin_packs() -> std::path::PathBuf {
 /// theme bear the same names as the current one's, which must win, so it
 /// is never read.
 pub fn is_stale_builtin(dir: &std::path::Path) -> bool {
-    let current = [medieval_pack_root(), example_pack_root()];
+    let current = [medieval_pack_root(), example_pack_root(), japanese_pack_root()];
     dir.starts_with(builtin_packs()) && !current.iter().any(|c| c.parent().is_some_and(|p| dir.starts_with(p)))
 }
 
@@ -1694,7 +1707,12 @@ fn example_pack_root() -> std::path::PathBuf {
 /// Where the Medieval pack's folder is, written or not (its version in
 /// the name: a new one is written when the pack changes).
 fn medieval_pack_root() -> std::path::PathBuf {
-    builtin_packs().join("medieval-7").join("Medieval")
+    builtin_packs().join("medieval-8").join("Medieval")
+}
+
+/// Where the Japanese pack's folder is, written or not.
+fn japanese_pack_root() -> std::path::PathBuf {
+    builtin_packs().join("japanese-1").join("Japanese")
 }
 
 /// The folder of Village Pack `pack` (an installed package's id, Massif's
@@ -1705,6 +1723,9 @@ fn pack_dir(pack: &str) -> Option<std::path::PathBuf> {
     }
     if pack == MEDIEVAL_PACK {
         return medieval_pack_dir();
+    }
+    if pack == JAPANESE_PACK {
+        return japanese_pack_dir();
     }
     match pack.strip_prefix("folder:") {
         Some(path) => Some(std::path::PathBuf::from(path)),

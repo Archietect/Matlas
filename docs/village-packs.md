@@ -155,6 +155,7 @@ optional.
 | `types.<type>.edge` | Placed toward the edge of the village (farms, watchtowers, mills). |
 | `types.<type>.near` | Placed near a building of that type (a forge near the market). Ignored when the pack has no such type. |
 | `types.<type>.prefer` | `"high_ground"`: on the highest plots (a manor). |
+| `types.<type>.place` | `"middle"`: in the middle of the first square, at the land's height there, rather than on a plot (a fountain); market stalls keep clear of it. |
 | `types.<type>.field` | Each keeps a field behind it, away from the road: its side from and to, in blocks, and the crops drawn from (`wheat`, `carrots`, `potatoes`, `beetroots`). |
 | `types.<type>.entrance` | The side its schematics' entrance is on, if not south. |
 | `types.<type>.files.<file>` | One schematic's own `entrance`, `weight` (how often it comes up, 1 by default) and, for a mill, `water`. |
@@ -185,7 +186,12 @@ rules of its own that add up:
   not given).
 - `min_village_size`: the rule applies only to villages with room for that
   many buildings or more.
+- `max_village_size`: the rule applies only to villages with room for at
+  most that many buildings (a well in a hamlet, a fountain past it).
 - `per`: one more for every so many buildings the village has room for.
+- A type the rules ask for comes before the others, but never at the
+  houses' cost: one for each house at most, and a plot it does not fit is
+  left to the others.
 - One rule may be written on the type itself, as `tavern` above; several
   go in `"rules"`, and add up (one church in two plus three chapels:
   `"church": {"count": 1, "chance": 0.5}`, `"chapel": {"count": 3}`).

@@ -283,7 +283,11 @@ pub fn market_sides(taken: &[Side]) -> Vec<Side> {
 #[allow(clippy::too_many_arguments)]
 fn market_rows(out: &mut Props, free: &mut Free, solid: &mut std::collections::HashSet<(i32, i32)>, lanes: &std::collections::HashSet<(i32, i32)>, buildings: &Buildings, area: &Area, theme: &Theme, market: &super::pack::BuildingType, max: usize, c: [i32; 2], taken: &[Side], floor: &dyn Fn(i32, i32) -> i32, rng: &mut Rng) {
     let h = theme.square_width() / 2;
-    let doors: Vec<[i32; 2]> = buildings.placed.iter().map(|p| [p.door[0], p.door[2]]).collect();
+    // (The doors of the buildings round the square; what stands in its
+    // middle, a fountain, only kept clear of.)
+    let middle = |p: &&super::buildings::Placement| theme.kind(&p.kind).is_some_and(|t| t.middle);
+    let doors: Vec<[i32; 2]> = buildings.placed.iter().filter(|p| !middle(p)).map(|p| [p.door[0], p.door[2]]).collect();
+    let mids: Vec<[i32; 4]> = buildings.placed.iter().filter(middle).map(|p| [p.min[0] - 1, p.min[2] - 1, p.max[0] + 1, p.max[2] + 1]).collect();
     // One slot for every stall: the widest and deepest of them, facing in.
     let (w, d) = market.variants.iter().fold((1, 1), |(w, d), v| {
         let (_, _, b) = fit(v, [0, 0], 0, Side::North);
@@ -325,7 +329,8 @@ fn market_rows(out: &mut Props, free: &mut Free, solid: &mut std::collections::H
                     // Its plinth, a block round it.
                     let (x0, z0, x1, z1) = (b.min[0] - 1, b.min[2] - 1, b.max[0] + 1, b.max[2] + 1);
                     let ok = (z0..=z1).all(|z| (x0..=x1).all(|x| area.contains(x, z) && !solid.contains(&(x, z)) && !lanes.contains(&(x, z)) && (x - c[0]).abs().max((z - c[1]).abs()) <= h && (x - c[0]).abs().max((z - c[1]).abs()) > 2))
-                        && doors.iter().all(|dr| dr[0] < x0 - 4 || dr[0] > x1 + 4 || dr[1] < z0 - 4 || dr[1] > z1 + 4);
+                        && doors.iter().all(|dr| dr[0] < x0 - 4 || dr[0] > x1 + 4 || dr[1] < z0 - 4 || dr[1] > z1 + 4)
+                        && mids.iter().all(|m| x1 < m[0] || x0 > m[2] || z1 < m[1] || z0 > m[3]);
                     if !ok {
                         continue;
                     }

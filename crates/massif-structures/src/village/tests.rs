@@ -904,8 +904,9 @@ fn the_medieval_square_is_paved_and_its_houses_have_gardens() {
         col.iter().find(|(y, _)| *y == 63).map(|(_, k)| s.palette[*k as usize].clone())
     };
     let stone = |b: &str| ["cobblestone", "stone_bricks", "andesite", "mossy_cobblestone", "gravel"].iter().any(|n| b == format!("minecraft:{n}"));
-    // The square is paved, but where its stalls stand on their plinths.
-    let square: Vec<String> = (-3..=3).flat_map(|dz| (-3..=3).map(move |dx| (dx, dz))).filter_map(|(dx, dz)| top(centre[0] + dx, centre[1] + dz, &mut col)).collect();
+    // The square is paved round its fountain, but where its stalls stand.
+    let under = |x: i32, z: i32| st.buildings.placed.iter().chain(&st.props.placed).any(|p| x >= p.min[0] - 1 && x <= p.max[0] + 1 && z >= p.min[2] - 1 && z <= p.max[2] + 1);
+    let square: Vec<String> = (-8..=8).flat_map(|dz| (-8..=8).map(move |dx| (centre[0] + dx, centre[1] + dz))).filter(|&(x, z)| !under(x, z)).filter_map(|(x, z)| top(x, z, &mut col)).collect();
     assert!(square.iter().filter(|b| stone(b)).count() * 3 >= square.len() * 2, "{square:?}");
     // Far out, the lanes are dirt.
     let cells = st.roads.cells(&st.area);
@@ -925,7 +926,7 @@ fn the_medieval_square_is_paved_and_its_houses_have_gardens() {
                 assert_eq!(line(a), line(b), "{:?} and {:?} on one line", a.min, b.min);
             }
         }
-        for door in st.buildings.placed.iter().map(|p| p.door) {
+        for door in st.buildings.placed.iter().filter(|p| p.kind != "fountain").map(|p| p.door) {
             let far = door[0] < a.min[0] - 5 || door[0] > a.max[0] + 5 || door[2] < a.min[2] - 5 || door[2] > a.max[2] + 5;
             assert!(far, "{:?} within four blocks of the door {door:?}", a.min);
         }
@@ -991,10 +992,10 @@ impl crate::ground::Ground for Hills {
 /// user met: path cells raised over all their path neighbours, doors off
 /// the land or path in front of them, the centre's buildings, buildings
 /// out of the area, lanes running side by side, the square's height.
-fn measure_hills_village(main_road: bool) -> Vec<String> {
+fn measure_hills_village(japanese: bool, main_road: bool) -> Vec<String> {
     use super::plan::Plan;
-    let t = Temp::new(if main_road { "hills-road" } else { "hills" });
-    let root = super::medieval::write_medieval_pack(&t.0).unwrap();
+    let t = Temp::new(&format!("hills-{japanese}-{main_road}"));
+    let root = if japanese { super::japanese::write_japanese_pack(&t.0).unwrap() } else { super::medieval::write_medieval_pack(&t.0).unwrap() };
     let themes = read_pack(&root).unwrap();
     let th = &themes[0];
     let ground = Hills;
@@ -1027,7 +1028,7 @@ fn measure_hills_village(main_road: bool) -> Vec<String> {
     // Steps of more than one block between path cells side by side.
     // (A stall on a steep square stands on a floor of its own, which
     // may have a step at its edge.)
-    let by_stall = |x: i32, z: i32| st.props.placed.iter().any(|p| p.kind == "market" && x >= p.min[0] - 1 && x <= p.max[0] + 1 && z >= p.min[2] - 1 && z <= p.max[2] + 1);
+    let by_stall = |x: i32, z: i32| st.props.placed.iter().chain(&st.buildings.placed).any(|p| (p.kind == "market" || p.kind == "fountain") && x >= p.min[0] - 1 && x <= p.max[0] + 1 && z >= p.min[2] - 1 && z <= p.max[2] + 1);
     let steep: Vec<(i32, i32)> = road.keys().copied().filter(|&(x, z)| !by_stall(x, z)).filter(|&(x, z)| [(1, 0), (0, 1)].iter().any(|(dx, dz)| road.contains_key(&(x + dx, z + dz)) && (floor(x + dx, z + dz) - floor(x, z)).abs() > 1)).collect();
     if !steep.is_empty() {
         faults.push(format!("{} steps of two blocks or more along the paths, such as {:?}", steep.len(), &steep[..steep.len().min(4)]));
@@ -1050,7 +1051,7 @@ fn measure_hills_village(main_road: bool) -> Vec<String> {
         }
     }
     // The church and the town hall, by the square, facing it.
-    for kind in ["church", "town_hall"] {
+    for kind in if japanese { ["temple", "pagoda"] } else { ["church", "town_hall"] } {
         match houses.iter().find(|p| p.kind == kind) {
             None => faults.push(format!("no {kind}")),
             Some(p) => {
@@ -1087,13 +1088,20 @@ fn measure_hills_village(main_road: bool) -> Vec<String> {
             }
         }
     }
-    eprintln!("{} buildings, {} roads; faults: {faults:#?}", houses.len(), st.roads.lines.len());
+    eprintln!("{} buildings ({:?}), {} roads; faults: {faults:#?}", houses.len(), houses.iter().map(|p| p.kind.as_str()).collect::<Vec<_>>(), st.roads.lines.len());
     faults
 }
 
 #[test]
 fn a_medieval_village_fits_the_hills() {
-    let alone = measure_hills_village(false);
-    let road = measure_hills_village(true);
+    let alone = measure_hills_village(false, false);
+    let road = measure_hills_village(false, true);
     assert!(alone.is_empty() && road.is_empty(), "rallying point alone: {alone:#?}\nwith a main road: {road:#?}");
+}
+
+#[test]
+fn a_japanese_village_fits_the_hills() {
+    let alone = measure_hills_village(true, false);
+    let road = measure_hills_village(true, true);
+    assert!(alone.is_empty() && road.is_empty(), "forecourt alone: {alone:#?}\nwith a sandō: {road:#?}");
 }

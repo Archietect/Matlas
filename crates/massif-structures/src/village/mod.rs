@@ -45,6 +45,7 @@ pub mod plots;
 pub mod props;
 pub mod roads;
 pub mod site;
+pub mod japanese;
 pub mod testpack;
 pub mod walls;
 
@@ -493,7 +494,7 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
             if (-2..=2).any(|k| (-2..=2).any(|j| cells.contains_key(&(front[0] + k, front[1] + j)))) {
                 continue;
             }
-            let Some(&(x, z)) = cells.keys().min_by_key(|c| dist2([c.0, c.1], front)) else { continue };
+            let Some(&(x, z)) = cells.keys().min_by_key(|c| (dist2([c.0, c.1], front), **c)) else { continue };
             if dist2([x, z], front) > 40 * 40 {
                 continue;
             }
@@ -506,9 +507,30 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
         roads.lines.extend(links);
         // The paths at their smoothed heights, whatever the land under the
         // buildings beside them was levelled to.
+        // Each building's door at the height of the path, as smoothed, in
+        // front of it (a block or two up or down), the land under it
+        // levelled again.
+        let cells = roads.cells(&area);
+        let smooth = roads::path_heights(ground, &cells, &HashMap::new());
+        let mut moved = false;
+        for b in buildings.placed.iter_mut() {
+            let f = b.front();
+            let at = (-1..=1).flat_map(|k| (-1..=1).map(move |j| (f[0] + k, f[1] + j))).find(|c| cells.contains_key(c));
+            let Some(c) = at else { continue };
+            let dy = smooth.get(&c).copied().unwrap_or_else(|| ground.floor(c.0, c.1)) - b.door[1];
+            if dy != 0 && dy.abs() <= 2 {
+                b.origin[1] += dy;
+                b.min[1] += dy;
+                b.max[1] += dy;
+                b.door[1] += dy;
+                moved = true;
+            }
+        }
+        if moved {
+            buildings.heights = buildings::levelled(&buildings.placed, &buildings.fields, ground);
+        }
         // The path at each door, and the land just in front of it, at the
         // door's level.
-        let cells = roads.cells(&area);
         let mut pins: HashMap<(i32, i32), i32> = HashMap::new();
         for b in &buildings.placed {
             let s = b.facing.step();
@@ -525,7 +547,7 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
         let mut props = props::props(&Adapted { inner: ground, heights: graded.clone() }, &area, &site, &roads, &reserved, &buildings, theme, p, req.seed);
         // Each stall at the mean height of the square under it: the least
         // cut and fill.
-        for b in props.placed.iter_mut().filter(|b| b.kind == "market") {
+        for b in props.placed.iter_mut().filter(|b| b.kind == "market").chain(buildings.placed.iter_mut().filter(|b| theme.kind(&b.kind).is_some_and(|t| t.middle))) {
             let (mut sum, mut n) = (0, 0);
             for z in b.min[2]..=b.max[2] {
                 for x in b.min[0]..=b.max[0] {
@@ -539,7 +561,7 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
             b.max[1] += dy;
             b.door[1] += dy;
         }
-        for b in props.placed.iter().filter(|b| b.kind == "market") {
+        for b in props.placed.iter().filter(|b| b.kind == "market").chain(buildings.placed.iter().filter(|b| theme.kind(&b.kind).is_some_and(|t| t.middle))) {
             for z in b.min[2]..=b.max[2] {
                 for x in b.min[0]..=b.max[0] {
                     pins.insert((x, z), b.door[1]);

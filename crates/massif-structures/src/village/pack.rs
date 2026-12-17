@@ -130,12 +130,15 @@ pub struct FieldSpec {
 /// How many of a type a village has, by a rule of its pack: `count`
 /// (least and most, drawn with the village's seed), plus one for every
 /// `per` buildings it holds; only for a village of `min_village_size`
-/// buildings or more, and then only by `chance` (0–1). A type's rules add up.
+/// buildings or more (and `max_village_size` or fewer), and then only by
+/// `chance` (0–1). A type's rules add up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CountRule {
     pub count: [u32; 2],
     pub chance: f32,
     pub min_village_size: u32,
+    #[serde(default)]
+    pub max_village_size: Option<u32>,
     pub per: Option<u32>,
 }
 
@@ -161,6 +164,9 @@ pub struct BuildingType {
     pub near: Option<String>,
     /// On the highest plots (a manor).
     pub high_ground: bool,
+    /// In the middle of the first square (a fountain), rather than on a
+    /// plot: `"place": "middle"`.
+    pub middle: bool,
     /// A field beside each (a farm).
     pub field: Option<FieldSpec>,
     pub variants: Vec<Variant>,
@@ -672,6 +678,7 @@ pub fn read_pack_checked(dir: &Path) -> Result<Read, String> {
                     count,
                     chance: chance.clamp(0.0, 1.0) as f32,
                     min_village_size: r.get("min_village_size").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+                    max_village_size: r.get("max_village_size").and_then(|v| v.as_u64()).map(|v| v as u32),
                     per: r.get("per").and_then(|v| v.as_u64()).filter(|n| *n > 0).map(|n| n as u32),
                 });
             }
@@ -689,6 +696,7 @@ pub fn read_pack_checked(dir: &Path) -> Result<Read, String> {
                 edge: f("edge").and_then(|v| v.as_bool()).unwrap_or(edge),
                 near: f("near").and_then(|v| v.as_str()).map(str::to_owned).or(near.map(str::to_owned)),
                 high_ground: f("prefer").and_then(|v| v.as_str()).map_or(high, |p| p == "high_ground"),
+                middle: f("place").and_then(|v| v.as_str()) == Some("middle"),
                 field,
                 name,
                 variants,

@@ -8,8 +8,26 @@
 
 use std::path::{Path, PathBuf};
 
-/// The pack's schematics, as `tools/medieval_pack.py` writes them.
+/// The pack's schematics: those `tools/medieval_pack.py` writes (the
+/// church, chapel, town hall and Massif's stalls), and the user's tavern,
+/// forge, bakery, mill, manor, watchtower, barn, fountain, three houses and
+/// four stalls, as they made them.
 const FILES: &[(&str, &[u8])] = &[
+    ("bakery/boulangerie.schem", include_bytes!("../../assets/medieval/bakery/boulangerie.schem")),
+    ("forge/forge.schem", include_bytes!("../../assets/medieval/forge/forge.schem")),
+    ("fountain/fontaine.schem", include_bytes!("../../assets/medieval/fountain/fontaine.schem")),
+    ("house/maison_bois.schem", include_bytes!("../../assets/medieval/house/maison_bois.schem")),
+    ("house/maison_chaux.schem", include_bytes!("../../assets/medieval/house/maison_chaux.schem")),
+    ("house/maison_colombages.schem", include_bytes!("../../assets/medieval/house/maison_colombages.schem")),
+    ("manor/manoir.schem", include_bytes!("../../assets/medieval/manor/manoir.schem")),
+    ("mill/moulin.schem", include_bytes!("../../assets/medieval/mill/moulin.schem")),
+    ("stable/grange_ecurie.schem", include_bytes!("../../assets/medieval/stable/grange_ecurie.schem")),
+    ("tavern/auberge.schem", include_bytes!("../../assets/medieval/tavern/auberge.schem")),
+    ("watchtower/tour_de_guet.schem", include_bytes!("../../assets/medieval/watchtower/tour_de_guet.schem")),
+    ("market/etal_fleurs.schem", include_bytes!("../../assets/medieval/market/etal_fleurs.schem")),
+    ("market/etal_fruits.schem", include_bytes!("../../assets/medieval/market/etal_fruits.schem")),
+    ("market/etal_outils.schem", include_bytes!("../../assets/medieval/market/etal_outils.schem")),
+    ("market/etal_primeur.schem", include_bytes!("../../assets/medieval/market/etal_primeur.schem")),
     ("chapel/chapelle.schem", include_bytes!("../../assets/medieval/chapel/chapelle.schem")),
     ("church/eglise_2_clochers.schem", include_bytes!("../../assets/medieval/church/eglise_2_clochers.schem")),
     ("church/eglise_base.schem", include_bytes!("../../assets/medieval/church/eglise_base.schem")),
@@ -179,15 +197,35 @@ pub fn write_medieval_pack(dir: &Path) -> std::io::Result<PathBuf> {
             files.insert(name.to_owned(), serde_json::json!({ "door": [w / 2, 0, d - 1] }));
         }
     }
+    for (name, door) in [("etal_primeur.schem", [1, 3, 3]), ("etal_fruits.schem", [2, 3, 3]), ("etal_fleurs.schem", [2, 3, 4]), ("etal_outils.schem", [2, 3, 4])] {
+        files.insert(name.to_owned(), serde_json::json!({ "door": door }));
+    }
+    // The user's three houses among the grammar's, three in ten.
+    let grammar = HOUSES.len() as f64 * 6.0;
+    let theirs = grammar * 0.3 / 0.7 / 3.0;
+    let houses = serde_json::json!({
+        "maison_bois.schem": { "door": [3, 3, 8], "entrance": "south", "weight": theirs },
+        "maison_chaux.schem": { "door": [4, 3, 10], "entrance": "south", "weight": theirs },
+        "maison_colombages.schem": { "door": [5, 3, 12], "entrance": "south", "weight": theirs }
+    });
+    let one = |file: &str, door: [i32; 3]| serde_json::json!({ file: { "door": door, "entrance": "south" } });
     let manifest = serde_json::json!({
         "name": "Medieval",
         "author": "Massif",
-        "description": "A medieval village grown round its square: a church facing it, the town hall beside it, a chapel in larger villages, stalls round the square, houses along winding lanes.",
+        "description": "A medieval village grown round its square: a church facing it, the town hall beside it, a tavern, a forge and a bakery, stalls in rows on the square, houses along winding lanes; a manor, a mill, watchtowers and a barn on its outskirts, a fountain in larger villages.",
         "foundation": 3,
         "sizes": { "small": [7, 11], "medium": [11, 16], "large": [16, 24] },
         "types": {
-            "house": { "share": 0.9, "entrance": "north" },
-            "well": { "max": 1, "centre": true },
+            "house": { "share": 0.9, "entrance": "north", "files": houses },
+            "well": { "max": 1, "centre": true, "rules": [{ "count": 1, "max_village_size": 29 }] },
+            "fountain": { "share": 0, "max": 1, "place": "middle", "rules": [{ "count": 1, "min_village_size": 30 }], "files": one("fontaine.schem", [3, 3, 6]) },
+            "tavern": { "share": 0, "max": 1, "near": "town_hall", "rules": [{ "count": 1, "min_village_size": 20 }], "files": one("auberge.schem", [6, 3, 16]) },
+            "forge": { "share": 0, "max": 1, "count": 1, "files": one("forge.schem", [4, 3, 10]) },
+            "bakery": { "share": 0, "max": 1, "count": 1, "files": one("boulangerie.schem", [4, 3, 8]) },
+            "manor": { "share": 0, "max": 1, "edge": true, "rules": [{ "count": 1, "min_village_size": 30 }], "files": one("manoir.schem", [8, 4, 20]) },
+            "mill": { "share": 0, "max": 1, "edge": true, "prefer": "high_ground", "count": 1, "files": one("moulin.schem", [4, 3, 8]) },
+            "watchtower": { "share": 0, "max": 2, "edge": true, "rules": [{ "count": [1, 2], "min_village_size": 25 }], "files": one("tour_de_guet.schem", [2, 3, 4]) },
+            "stable": { "share": 0, "max": 1, "edge": true, "count": 1, "files": one("grange_ecurie.schem", [5, 3, 14]) },
             "church": { "share": 0, "count": 1, "unique": true },
             "town_hall": { "share": 0, "count": 1 },
             "chapel": { "share": 0, "rules": [{ "count": 1, "chance": 0.5, "min_village_size": 40 }] },
@@ -241,13 +279,22 @@ mod tests {
         assert_eq!(th.kind("town_hall").unwrap().variants.len(), 1);
         // The houses of the grammar, their doors found on their fronts.
         let house = th.kind("house").unwrap();
-        assert_eq!(house.variants.len(), HOUSES.len() * 6);
-        assert!(house.variants.iter().all(|v| v.door_found && v.entrance == crate::village::Side::North), "{:?}", house.variants.iter().filter(|v| !v.door_found).map(|v| &v.file).collect::<Vec<_>>());
+        assert_eq!(house.variants.len(), HOUSES.len() * 6 + 3);
+        for t in ["tavern", "forge", "bakery", "mill", "manor", "watchtower", "stable", "fountain"] {
+            assert_eq!(th.kind(t).map(|k| k.variants.len()), Some(1), "{t}");
+        }
+        assert_eq!(th.kind("market").unwrap().variants.len(), 26);
+        let grammar = |v: &&crate::village::pack::Variant| v.file.file_name().is_some_and(|n| n.to_string_lossy().starts_with("house_"));
+        assert!(house.variants.iter().filter(grammar).all(|v| v.door_found && v.entrance == crate::village::Side::North), "{:?}", house.variants.iter().filter(|v| !v.door_found).map(|v| &v.file).collect::<Vec<_>>());
+        // The user's three, three houses in ten.
+        let (theirs, all): (f32, f32) = (house.variants.iter().filter(|v| !grammar(v)).map(|v| v.weight).sum(), house.variants.iter().map(|v| v.weight).sum());
+        assert!((theirs / all - 0.3).abs() < 0.01, "{}", theirs / all);
         assert_eq!(th.kind("chapel").unwrap().rules[0].min_village_size, 40);
         let market = th.kind("market").unwrap();
-        assert_eq!(market.variants.len(), 22);
-        // The stalls stand on the ground, their doors at its level.
-        assert!(market.variants.iter().all(|v| v.door[1] == 0), "{:?}", market.variants.iter().map(|v| v.door).collect::<Vec<_>>());
+        // Massif's stalls stand on the ground, their doors at its level.
+        let ours: Vec<_> = market.variants.iter().filter(|v| v.file.file_name().is_some_and(|n| n.to_string_lossy().starts_with("stall_"))).collect();
+        assert_eq!(ours.len(), 22);
+        assert!(ours.iter().all(|v| v.door[1] == 0), "{:?}", ours.iter().map(|v| v.door).collect::<Vec<_>>());
         let layout = th.layout.as_ref().unwrap();
         assert_eq!((layout.reach, layout.centre.len()), (80, 2));
         let _ = std::fs::remove_dir_all(&dir);

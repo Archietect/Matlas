@@ -33,7 +33,16 @@ tool in hand, or of what is selected.
   cobblestone plinth and middle on stone bricks under oak roofs, rich of
   stone under deepslate tiles with a porch and a lantern; with awnings,
   shutters and flower boxes; their roofs step out every third row and
-  meet in valleys),
+  meet in valleys; three timber, lime and half-timbered houses built by
+  hand among them, three in ten; a forge, a bakery and a mill on high
+  ground, a stable on the outskirts, and in larger villages a tavern by
+  the town hall, a manor at the edge, one or two watchtowers and a
+  fountain in the middle of the square instead of the well), then
+  **Japanese** (a village of cherry trees grown round a temple's
+  forecourt, its rallying point, the sandō its main road: the hondō
+  facing the forecourt, a pagoda beside it, a bell tower, a torii and a
+  gate, minka and machiya along the lanes, a tea house, a chōzuya, a
+  well, yatai on the forecourt, stone lanterns along the roads),
   then those installed from the Workshop and the folders added with **Add a
   pack…**. Below come
   the game's structures, its villages among them (Plains, Desert, Savanna,
