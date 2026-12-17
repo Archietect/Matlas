@@ -342,7 +342,7 @@ Levels lay rock over the ground or dig into it, each in its own layer that can b
 - Left drag turns the view, right drag moves it.
 - Scroll flies toward the land under the cursor (down to a few blocks over it, whatever the size of the map) and goes back; `Alt` + scroll comes closer around the point the view turns about, `Shift` + scroll moves the view.
 - `W` `A` `S` `D` or the arrows fly over the map, `Q` and `E` go down and up, at the speed of the slider at the view's bottom right, the same near a wall as high up (`Shift`: three times faster, `Alt`: three times slower; the wheel while flying sets it). The 3D views keep one speed and the Render another, with the project.
-- The camera never goes into a solid block: it stops at the ground or a wall and slides along it, and a block close by is never cut through. The ghost beside the speed (**Spectator**) lets it through.
+- The camera never goes into a solid block: at any speed, by keys, wheel, drag or double click, it stops at the ground or a wall and slides along it, and a block close by is never cut through; put inside blocks, it goes to the nearest free spot. The ghost beside the speed (**Spectator**) lets it through.
 - Double-click looks at the point under the cursor.
 - A turn or a move let go while moving goes on a little and dies away; flying with the keys starts and stops softly; a double-click glides to the point.
 - While the view moves it is drawn at a lower resolution, sharp again the moment it stops.

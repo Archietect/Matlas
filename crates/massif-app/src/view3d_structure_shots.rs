@@ -856,3 +856,196 @@ fn the_render_viewport_previews_then_renders() {
     assert!(matches!(h.state().render_side.saved(), Some(Ok(_))), "{:?}", h.state().render_side.saved());
     assert!(out.exists());
 }
+
+/// Whatever the hand does and however fast, the 3D view's eyes never end
+/// in a solid block or under the land (Spectator off): diving with the
+/// keys at the fastest speed and Shift, flying into a cliff of the land
+/// and into a house's wall, the wheel coming closer to the ground, a right
+/// drag panning into the cliff, a double click gliding to the ground, a
+/// left drag turning round a point at the cliff's foot, and a camera found
+/// in the ground (another view's taken over). Every frame is checked; with
+/// MASSIF_SNAPSHOT_DIR, frames of the dive and of the push into the cliff
+/// are saved.
+#[test]
+fn the_camera_never_ends_in_the_ground_or_a_cliff() {
+    use egui::{Key, Modifiers};
+    let dir = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("camera-collision"));
+    if let Some(dir) = &dir {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let mut h = harness_with(ThemeChoice::Dark, ppp());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+    let (mx, mz, g, cliff_x, house_x);
+    {
+        let app = h.state_mut();
+        let mut world = generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: Landform::Flat, ..GenParams::default() });
+        let (lo, hi) = world.dims[0].bounds().unwrap();
+        (mx, mz) = ((lo.x + hi.x + 1) * 64, (lo.z + hi.z + 1) * 64);
+        g = world.dims[0].ground().view(TilePos::containing(mx, mz)).map_or(64.0, |v| v.top.get(massif_core::coords::local_index(mx, mz))).floor() as i32;
+        // A cliff of the land, 30 blocks high, east of the middle.
+        cliff_x = mx + 24;
+        let tiles: Vec<TilePos> = world.dims[0].ground().positions().collect();
+        for t in tiles {
+            let tile = world.dims[0].ground_mut().tile_mut(t).unwrap();
+            for z in 0..128 {
+                for x in 0..128 {
+                    let wx = t.x * 128 + x;
+                    if (cliff_x..cliff_x + 12).contains(&wx) {
+                        tile.top.set(massif_core::coords::local_index(wx, t.z * 128 + z), (g + 30) as f32);
+                    }
+                }
+            }
+        }
+        // A house of blocks west of it.
+        house_x = mx - 40;
+        let house = shapes_house(&world.dims[0], house_x, mz - 3);
+        world.dims[0].structures.push(std::sync::Arc::new(house));
+        app.doc = crate::doc::Document::new(world, None, 52);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Selection);
+    }
+    h.run_steps(3);
+    if let Some(&id) = h.state().maps.keys().next() {
+        h.state_mut().layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+    }
+    h.run_steps(5);
+    let areas: Vec<(crate::layout::AreaId, egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("massif areas"))).unwrap();
+    // The widest 3D View of the workspace.
+    let (vid, view) = areas.iter().filter(|(id, _)| h.state().layout.current().root.editor_of(*id) == Some(crate::layout::EditorKind::View3d)).max_by(|a, b| a.1.area().total_cmp(&b.1.area())).copied().unwrap();
+    let (mxf, mzf, gf) = (mx as f64, mz as f64, g as f64);
+    let put_at = |h: &mut Harness<'_, MassifApp>, eye: [f64; 3], yaw: f32, pitch: f32, distance: f32, speed: f32| {
+        let v = &mut h.state_mut().slot3d(vid);
+        let back = crate::view3d::Camera { target: [0.0; 3], yaw, pitch, distance }.eye();
+        v.place(crate::view3d::Camera { target: std::array::from_fn(|i| eye[i] - back[i]), yaw, pitch, distance });
+        v.fly_speed = speed;
+        h.run_steps(4);
+        // The tiles around built before anything is shown.
+        let mut waited = 0;
+        while waited < 3000 && { let v = h.state_mut().slot3d(vid); v.pending() > 0 || v.building() } {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            waited += 1;
+        }
+    };
+    let put = |h: &mut Harness<'_, MassifApp>, eye: [f64; 3], yaw: f32, pitch: f32, distance: f32| put_at(h, eye, yaw, pitch, distance, 400.0);
+    // The eyes out of every solid block, over the land, after each frame.
+    let check = |h: &mut Harness<'_, MassifApp>, what: &str| {
+        let eye = h.state_mut().slot3d(vid).camera.eye();
+        let dim = h.state().doc.dimension();
+        assert!(!crate::player::eyes_in_blocks(&mut crate::player::MapBlocks::new(dim), eye, 0.19), "{what}: the eyes in blocks at {eye:?}");
+        let (x, z) = (eye[0].floor() as i32, eye[2].floor() as i32);
+        let top = dim.ground().view(TilePos::containing(x, z)).map_or(f32::MIN, |v| v.top.get(massif_core::coords::local_index(x, z))) as f64;
+        assert!(eye[1] > top.floor(), "{what}: the eyes under the land at {eye:?} (its top {top})");
+    };
+    let frames = |h: &mut Harness<'_, MassifApp>, what: &str, steps: usize, keep: &dyn Fn(usize) -> bool| {
+        for k in 0..steps {
+            h.step();
+            check(h, &format!("{what}, frame {k}"));
+            if let Some(dir) = &dir
+                && keep(k)
+            {
+                let ppp = h.ctx.pixels_per_point();
+                h.render().unwrap().save(dir.join(format!("{what}-{k:02}-{ppp}x.png"))).unwrap();
+                eprintln!("{what} {k} eye {:?}", h.state_mut().slot3d(vid).camera.eye());
+            }
+        }
+    };
+    let hold = |h: &mut Harness<'_, MassifApp>, keys: &[Key], shift: bool, what: &str, steps: usize, keep: &dyn Fn(usize) -> bool| {
+        h.event(egui::Event::PointerMoved(view.center()));
+        if shift {
+            h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+        }
+        for &key in keys {
+            h.event(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: if shift { Modifiers::SHIFT } else { Modifiers::NONE } });
+        }
+        frames(h, what, steps, keep);
+        for &key in keys {
+            h.event(egui::Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers: Modifiers::NONE });
+        }
+        h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+        h.run_steps(2);
+    };
+    let moved = |h: &mut Harness<'_, MassifApp>, start: [f64; 3]| {
+        let e = h.state_mut().slot3d(vid).camera.eye();
+        ((e[0] - start[0]).powi(2) + (e[1] - start[1]).powi(2) + (e[2] - start[2]).powi(2)).sqrt()
+    };
+    // Filmed: diving with Q toward the cliff, and flying into it, slowly
+    // enough to see each frame (4 blocks a second, Shift held).
+    put_at(&mut h, [mxf - 10.0, gf + 14.0, mzf], -std::f32::consts::FRAC_PI_2, 0.25, 0.5, 4.0);
+    hold(&mut h, &[Key::Q], true, "dive", 36, &|k| k % 3 == 0);
+    put_at(&mut h, [cliff_x as f64 - 9.0, gf + 8.0, mzf], -std::f32::consts::FRAC_PI_2, 0.05, 0.5, 4.0);
+    hold(&mut h, &[Key::W], true, "cliff", 36, &|k| k % 3 == 0);
+    // Diving with Q, Shift held, at the fastest speed, looking ahead.
+    put(&mut h, [mxf, gf + 25.0, mzf + 30.0], 0.0, 0.35, 0.5);
+    hold(&mut h, &[Key::Q], true, "dive-fast", 40, &|_| false);
+    let eye = h.state_mut().slot3d(vid).camera.eye();
+    assert!(eye[1] < gf + 2.5, "the dive came down to the ground: {eye:?}");
+    // With Page Down, from high up.
+    put(&mut h, [mxf + 5.0, gf + 200.0, mzf], 0.4, -0.6, 0.5);
+    hold(&mut h, &[Key::PageDown], true, "page-down", 60, &|_| false);
+    // Flying into the cliff, east, fast.
+    put(&mut h, [mxf, gf + 8.0, mzf], -std::f32::consts::FRAC_PI_2, 0.1, 0.5);
+    hold(&mut h, &[Key::W], true, "cliff-fast", 40, &|_| false);
+    let eye = h.state_mut().slot3d(vid).camera.eye();
+    assert!(eye[0] > cliff_x as f64 - 2.0, "flew up to the cliff: {eye:?}");
+    // Down and forward together, along the cliff's foot.
+    hold(&mut h, &[Key::W, Key::Q, Key::D], true, "cliff-foot", 30, &|_| false);
+    // Into the house's wall, west, fast.
+    put(&mut h, [house_x as f64 + 30.0, gf + 2.5, mzf], std::f32::consts::FRAC_PI_2, 0.0, 0.5);
+    hold(&mut h, &[Key::W], true, "house", 40, &|_| false);
+    assert!(h.state_mut().slot3d(vid).camera.eye()[0] > house_x as f64 + 4.0, "stopped at the house: {:?}", h.state_mut().slot3d(vid).camera.eye());
+    // The wheel coming closer to the ground under the pointer, a lot.
+    put(&mut h, [mxf - 10.0, gf + 60.0, mzf + 40.0], 0.2, 0.9, 40.0);
+    h.event(egui::Event::PointerMoved(view.center()));
+    for k in 0..30 {
+        h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, 400.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
+        h.step();
+        check(&mut h, &format!("wheel, frame {k}"));
+    }
+    frames(&mut h, "wheel-after", 20, &|_| false);
+    // A right drag panning toward the cliff, low over the land.
+    put(&mut h, [mxf, gf + 3.0, mzf], -std::f32::consts::FRAC_PI_2, 0.3, 6.0);
+    let start = h.state_mut().slot3d(vid).camera.eye();
+    let drag = |h: &mut Harness<'_, MassifApp>, button: PointerButton, by: egui::Vec2, what: &str| {
+        let from = view.center();
+        h.event(egui::Event::PointerMoved(from));
+        h.step();
+        h.event(egui::Event::PointerButton { pos: from, button, pressed: true, modifiers: Modifiers::NONE });
+        h.step();
+        for k in 1..=24 {
+            h.event(egui::Event::PointerMoved(from + by * (k as f32 / 24.0)));
+            h.step();
+            check(h, &format!("{what}, step {k}"));
+        }
+        h.event(egui::Event::PointerButton { pos: from + by, button, pressed: false, modifiers: Modifiers::NONE });
+        frames(h, what, 10, &|_| false);
+    };
+    drag(&mut h, PointerButton::Secondary, egui::vec2(0.0, 700.0), "pan");
+    assert!(moved(&mut h, start) > 1.0, "the drag panned");
+    // A double click on the ground, gliding to it.
+    put(&mut h, [mxf - 20.0, gf + 30.0, mzf + 20.0], 0.6, 0.7, 30.0);
+    h.event(egui::Event::PointerMoved(view.center()));
+    h.step();
+    for _ in 0..2 {
+        h.event(egui::Event::PointerButton { pos: view.center(), button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        h.step();
+        h.event(egui::Event::PointerButton { pos: view.center(), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+        h.step();
+    }
+    frames(&mut h, "double-click", 60, &|_| false);
+    // Turning round a point at the cliff's foot.
+    {
+        let v = &mut h.state_mut().slot3d(vid);
+        v.place(crate::view3d::Camera { target: [cliff_x as f64 - 1.0, gf + 1.0, mzf], yaw: -std::f32::consts::FRAC_PI_2 + 0.01, pitch: 0.2, distance: 9.0 });
+    }
+    h.run_steps(3);
+    drag(&mut h, PointerButton::Primary, egui::vec2(700.0, -150.0), "orbit");
+    // A camera found in the ground, as when another view's is taken over.
+    put(&mut h, [mxf, gf - 6.0, mzf], 0.0, 0.0, 0.5);
+    check(&mut h, "found in the ground");
+    put(&mut h, [cliff_x as f64 + 5.0, gf + 10.0, mzf], 0.0, 0.0, 0.5);
+    check(&mut h, "found in the cliff");
+}

@@ -5875,6 +5875,8 @@ pub struct View3d {
     fly_read: Option<u64>,
     /// The camera where its eyes were last out of solid blocks.
     free_camera: Option<Camera>,
+    /// The map's generation the eyes were last kept out of its blocks for.
+    kept_for: u64,
     /// The near plane drawn closer for blocks near the eyes, for this camera
     /// and generation of the map.
     near_plane: Option<(Camera, u64, Option<f32>)>,
@@ -6174,6 +6176,7 @@ impl Default for View3d {
             through_blocks: false,
             fly_read: None,
             free_camera: None,
+            kept_for: u64::MAX,
             near_plane: None,
             studio_read: false,
             density: false,
@@ -8036,10 +8039,14 @@ impl View3d {
 
         // The eyes keep out of solid blocks, as a player's do, sliding along
         // what they meet (Spectator, by the speed of flight: through them).
-        if !walking && !self.through_blocks && self.free_camera != Some(self.camera) {
+        // Checked again when the camera moved or the map changed under it
+        // (blocks laid where the eyes are, another view's camera taken):
+        // eyes in blocks are pushed out to the nearest free spot.
+        if !walking && !self.through_blocks && (self.free_camera != Some(self.camera) || self.kept_for != doc.generation) {
             self.camera = keep_out(&mut crate::player::MapBlocks::new(doc.dimension()), self.free_camera, self.camera);
-            self.free_camera = Some(self.camera);
         }
+        self.free_camera = Some(self.camera);
+        self.kept_for = doc.generation;
 
         // ---- tiles -----------------------------------------------------------
         drop(section);
@@ -8518,10 +8525,11 @@ impl View3d {
 
 impl View3d {
     /// Put the camera somewhere from outside (a path played, the minimap):
-    /// there, inside blocks or not.
+    /// there, or out of the blocks it would be in, at the nearest free spot
+    /// (Spectator off), without the way there being swept.
     pub fn place(&mut self, camera: Camera) {
         self.camera = camera;
-        self.free_camera = Some(camera);
+        self.free_camera = None;
     }
 
     /// The speed of flight, a slider in the bottom right corner of `rect`,
@@ -8542,31 +8550,151 @@ impl View3d {
 }
 
 /// `want`, the camera as the hand moved it, its eyes kept out of solid
-/// blocks: its turn, its moves along each axis and its distance taken one
-/// by one from `from` (where they were out), each only if the eyes stay
-/// out, so that they slide along a wall rather than stop. Out of blocks at
-/// `from` or not known, as asked.
+/// blocks. The way from `from` (where they were out) is gone a fifth of a
+/// block at a time, so that no speed carries them through a wall or the
+/// ground: at each step its turn, its moves along each axis and its
+/// distance are taken one by one, each as far as the eyes stay out, and a
+/// move stopped is dropped from what is left, so that they slide along a
+/// wall rather than stop; a turn they cannot take round the point looked
+/// at is taken round the eyes. Eyes in blocks at `from`, or `from` not
+/// known (the camera put somewhere), or a jump no hand makes in a frame,
+/// are pushed out to the nearest free spot instead.
 fn keep_out(blocks: &mut impl crate::player::Blocks, from: Option<Camera>, want: Camera) -> Camera {
-    let mut inside = |c: &Camera| crate::player::eyes_in_blocks(blocks, c.eye(), EYE_RADIUS);
-    let Some(mut c) = from.filter(|f| !inside(f)) else { return want };
-    if !inside(&want) {
-        return want;
+    // Under the bottom of the world counts as in blocks: nothing is there.
+    let bottom = blocks.bottom() as f64;
+    let mut inside = |c: &Camera| {
+        let eye = c.eye();
+        eye[1] - EYE_RADIUS < bottom || crate::player::eyes_in_blocks(blocks, eye, EYE_RADIUS)
+    };
+    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    let start = match from {
+        Some(f) if dist(f.eye(), want.eye()) > TELEPORT => None,
+        Some(f) if !inside(&f) => Some(f),
+        Some(mut f) => {
+            f.target[1] += (bottom + EYE_RADIUS - f.eye()[1]).max(0.0);
+            Some(push_out(&mut inside, f))
+        }
+        None => None,
+    };
+    let Some(mut c) = start else {
+        if !inside(&want) {
+            return want;
+        }
+        // From under the world's bottom, the search starts on it.
+        let mut w = want;
+        w.target[1] += (bottom + EYE_RADIUS - w.eye()[1]).max(0.0);
+        return push_out(&mut inside, w);
+    };
+    let mut goal = want;
+    let left = |c: &Camera, goal: &Camera| dist(c.eye(), goal.eye()).max(dist(c.target, goal.target)).max((goal.distance - c.distance).abs() as f64);
+    for _ in 0..20_000 {
+        let rest = left(&c, &goal);
+        if rest < 1e-6 {
+            return goal;
+        }
+        let w = blend(c, goal, (0.2 / rest).min(1.0));
+        let (next, turned_round_eyes) = slide(&mut inside, c, w);
+        // What did not go as far as asked is stopped: dropped from the goal.
+        if let Some(shift) = turned_round_eyes {
+            for (g, d) in goal.target.iter_mut().zip(shift) {
+                *g += d;
+            }
+        }
+        if next.yaw != w.yaw || next.pitch != w.pitch {
+            goal.yaw = next.yaw;
+            goal.pitch = next.pitch;
+        }
+        for i in 0..3 {
+            if (next.target[i] - w.target[i]).abs() > 1e-9 && turned_round_eyes.is_none() {
+                goal.target[i] = next.target[i];
+            }
+        }
+        if next.distance != w.distance {
+            goal.distance = next.distance;
+        }
+        if next == c && left(&next, &goal) >= rest {
+            break;
+        }
+        c = next;
     }
-    let steps: [&dyn Fn(&mut Camera); 5] = [
-        &|n: &mut Camera| {
-            n.yaw = want.yaw;
-            n.pitch = want.pitch;
-        },
-        &|n: &mut Camera| n.target[0] = want.target[0],
-        &|n: &mut Camera| n.target[1] = want.target[1],
-        &|n: &mut Camera| n.target[2] = want.target[2],
-        &|n: &mut Camera| n.distance = want.distance,
-    ];
-    for step in steps {
-        let mut n = c;
-        step(&mut n);
+    c
+}
+
+/// A move of the eyes in one frame longer than flying at the fastest
+/// speed, Shift held, up or down and sideways at once, can make (a tenth
+/// of a second at most): the camera put somewhere, not moved there.
+const TELEPORT: f64 = 250.0;
+
+/// One short step of [`keep_out`] from `c` (out of blocks) toward `w`, and
+/// the shift of the point looked at when the turn was taken round the eyes.
+fn slide(inside: &mut impl FnMut(&Camera) -> bool, mut c: Camera, w: Camera) -> (Camera, Option<[f64; 3]>) {
+    if !inside(&w) {
+        return (w, None);
+    }
+    // The turn: round the point looked at, or else round the eyes.
+    let mut round_eyes = None;
+    let mut n = Camera { yaw: w.yaw, pitch: w.pitch, ..c };
+    if inside(&n) {
+        let eye = c.eye();
+        let back = Camera { target: [0.0; 3], ..n }.eye();
+        let target = std::array::from_fn(|i| eye[i] - back[i]);
+        round_eyes = Some(std::array::from_fn(|i| target[i] - c.target[i]));
+        n.target = target;
+    }
+    if !inside(&n) {
+        c = n;
+    } else {
+        round_eyes = None;
+    }
+    // Each move, or as much of it as keeps the eyes out: they come up to
+    // what stops them.
+    let mut toward = |c: Camera, n: Camera| -> Camera {
         if !inside(&n) {
-            c = n;
+            return n;
+        }
+        let (mut lo, mut hi) = (0.0f64, 1.0f64);
+        for _ in 0..10 {
+            let mid = 0.5 * (lo + hi);
+            if inside(&blend(c, n, mid)) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        blend(c, n, lo)
+    };
+    let shift = round_eyes.unwrap_or([0.0; 3]);
+    for (i, d) in shift.into_iter().enumerate() {
+        let mut n = c;
+        n.target[i] = w.target[i] + d;
+        c = toward(c, n);
+    }
+    c = toward(c, Camera { distance: w.distance, ..c });
+    (c, round_eyes)
+}
+
+/// The camera `t` of the way from `a` to `b`, each of its numbers.
+fn blend(a: Camera, b: Camera, t: f64) -> Camera {
+    let tf = t as f32;
+    Camera {
+        target: std::array::from_fn(|i| a.target[i] + (b.target[i] - a.target[i]) * t),
+        yaw: a.yaw + (b.yaw - a.yaw) * tf,
+        pitch: a.pitch + (b.pitch - a.pitch) * tf,
+        distance: a.distance + (b.distance - a.distance) * tf,
+    }
+}
+
+/// `c` moved to the nearest spot where its eyes are out of blocks: up
+/// first, then across, then down, a quarter of a block further each time.
+fn push_out(inside: &mut impl FnMut(&Camera) -> bool, c: Camera) -> Camera {
+    const WAYS: [[f64; 3]; 6] = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [0.0, -1.0, 0.0]];
+    for k in 1..=2400 {
+        let r = k as f64 * 0.25;
+        for way in WAYS {
+            let n = Camera { target: std::array::from_fn(|i| c.target[i] + way[i] * r), ..c };
+            if !inside(&n) {
+                return n;
+            }
         }
     }
     c
@@ -8606,7 +8734,54 @@ mod keep_out_tests {
         assert_eq!(kept.target[2], 5.0, "slid along it");
         let up = Camera { target: [2.0, 90.0, -4.0], ..at };
         assert_eq!(keep_out(&mut Ground, Some(at), up), up, "free in the air");
-        assert_eq!(keep_out(&mut Ground, None, down), down, "nowhere known out of blocks: as asked");
+        let up_out = keep_out(&mut Ground, None, down);
+        assert!(!crate::player::eyes_in_blocks(&mut Ground, up_out.eye(), EYE_RADIUS) && up_out.eye()[1] < 64.5, "nowhere known out of blocks: pushed out to the surface: {:?}", up_out.eye());
+    }
+
+    /// However far a single frame carries them, the eyes stop at the
+    /// ground and at a wall two blocks thick, never beyond.
+    #[test]
+    fn a_fast_move_does_not_go_through() {
+        let at = Camera { target: [0.0, 70.0, 0.0], yaw: 0.0, pitch: 0.0, distance: 0.5 };
+        for depth in [10.0, 50.0, 200.0] {
+            let kept = keep_out(&mut Ground, Some(at), Camera { target: [1.0, 70.0 - depth, 0.0], ..at });
+            assert!(kept.eye()[1] >= 64.2 - 1e-9 && kept.eye()[1] < 64.25, "dived {depth}: stopped on the ground {:?}", kept.eye());
+        }
+        // Further than a frame's flight: put there, pushed up out of the
+        // ground, and never under the world's bottom.
+        for depth in [500.0, 5000.0] {
+            let kept = keep_out(&mut Ground, Some(at), Camera { target: [1.0, 70.0 - depth, 0.0], ..at });
+            assert!(kept.eye()[1] >= 64.2 - 1e-9 && kept.eye()[1] < 64.5, "put {depth} down: on the ground {:?}", kept.eye());
+        }
+        for far in [20.0, 200.0] {
+            let kept = keep_out(&mut Ground, Some(at), Camera { target: [far, 70.0, 3.0], ..at });
+            assert!(kept.eye()[0] < 10.0 && kept.eye()[0] > 9.75, "through the wall at {far}: {:?}", kept.eye());
+            assert!((kept.target[2] - 3.0).abs() < 1e-9, "slid along it");
+        }
+        // Zoomed in toward a point on the ground, from far off: stops over it.
+        let high = Camera { target: [0.0, 64.0, 0.0], yaw: 0.3, pitch: 0.6, distance: 400.0 };
+        let kept = keep_out(&mut Ground, Some(high), Camera { target: [0.0, 40.0, 0.0], distance: 0.0, ..high });
+        assert!(!crate::player::eyes_in_blocks(&mut Ground, kept.eye(), EYE_RADIUS) && kept.eye()[1] >= 64.2 - 1e-9, "zoomed in: {:?}", kept.eye());
+        // Turned round a point by the wall: the eyes never enter it.
+        let by = Camera { target: [9.0, 70.0, 0.0], yaw: -std::f32::consts::FRAC_PI_2, pitch: 0.0, distance: 6.0 };
+        assert!(by.eye()[0] < 10.0);
+        let mut c = by;
+        for k in 1..=40 {
+            c = keep_out(&mut Ground, Some(c), Camera { yaw: by.yaw + k as f32 * 0.25, ..c });
+            assert!(!crate::player::eyes_in_blocks(&mut Ground, c.eye(), EYE_RADIUS), "turned {k}: {:?}", c.eye());
+        }
+    }
+
+    /// Eyes found in blocks (a view's camera taken over, blocks laid where
+    /// they were) go to the nearest free spot, then move from there.
+    #[test]
+    fn eyes_in_blocks_are_pushed_out() {
+        let buried = Camera { target: [0.0, 50.0, 0.0], yaw: 0.0, pitch: 0.0, distance: 0.5 };
+        let kept = keep_out(&mut Ground, Some(buried), buried);
+        assert!(!crate::player::eyes_in_blocks(&mut Ground, kept.eye(), EYE_RADIUS) && kept.eye()[1] < 64.5, "pushed up to the surface: {:?}", kept.eye());
+        let in_wall = Camera { target: [10.4, 75.0, 0.0], ..buried };
+        let kept = keep_out(&mut Ground, Some(in_wall), in_wall);
+        assert!(kept.eye()[0] < 10.0 && (kept.eye()[1] - 75.0).abs() < 1e-9, "out of the wall sideways: {:?}", kept.eye());
     }
 }
 
