@@ -349,6 +349,10 @@ const STRUCTURE: u8 = 1;
 /// is, in place of the ground's top block as well.
 const SHAPED: u8 = 2;
 
+/// The shape of a [`Fine`] block drawn as two crossed faces, as the game
+/// draws flowers, saplings and grass.
+const CROSSED: u32 = u32::MAX - SHAPED as u32;
+
 /// A structure's block that is not a whole cube (stairs, a slab, a fence,
 /// a door…): at `(x, y, z)`, its boxes (see [`crate::block_shapes`]),
 /// colour and material.
@@ -393,6 +397,9 @@ fn structure_look(st: &massif_core::structures::Structure, k: u16, s: &Standing,
         Some(t) => t.any_state(state, own, biome, 64).map(|v| v.round().clamp(0.0, 255.0) as u8),
         None => own,
     };
+    if crate::block_shapes::crossed(state, cat) {
+        return (color, mat, Some(CROSSED));
+    }
     let shape = match crate::block_shapes::shape_of(state) {
         crate::block_shapes::Shape::Full => None,
         crate::block_shapes::Shape::Boxes(b) => match shapes.iter().position(|x| *x == b) {
@@ -436,6 +443,10 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
     // Each block: its height, colour, material, and what it is (OBJECT,
     // STRUCTURE, or SHAPED + its shape's number).
     let mut blocks: Vec<Vec<StoodBlock>> = vec![Vec::new(); w * d];
+    let cat = crate::true_color::catalogue();
+    // The objects' plants (a patch of flowers, a sapling): crossed faces,
+    // as the game draws them, by object.
+    let mut crosses: HashMap<u32, Vec<bool>> = HashMap::new();
     for p in &placed {
         let def = &reg.objects[p.object as usize];
         let base = bases.get(p.object as usize).copied().unwrap_or(0);
@@ -445,6 +456,7 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
         let foot = if def.source == massif_core::treegen::SOURCE { def.anchor[1] as i32 } else { 0 };
         // Its fallen leaves and petals, which the view would draw as whole
         // blocks, are left to the game.
+        let crossed = crosses.entry(p.object).or_insert_with(|| def.palette.iter().map(|s| crate::block_shapes::crossed(s, cat.as_deref())).collect());
         let fallen: Vec<bool> = if foot > 0 { def.palette.iter().map(|s| s.starts_with("minecraft:leaf_litter") || s.starts_with("minecraft:pink_petals")).collect() } else { Vec::new() };
         for bz in 0..bl {
             for bx in 0..bw {
@@ -458,7 +470,8 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
                 for by in 0..bh {
                     let k = def.at(bx as usize, by as usize, bz as usize);
                     if k != 0 && (by >= foot || top.is_some_and(|t| y + by < t)) && !fallen.get(k as usize).copied().unwrap_or(false) {
-                        column.push((y + by, def.color(k), material(base + k as u32), OBJECT as u32));
+                        let kind = if crossed.get(k as usize).copied().unwrap_or(false) { SHAPED as u32 + CROSSED } else { OBJECT as u32 };
+                        column.push((y + by, def.color(k), material(base + k as u32), kind));
                     }
                 }
             }
@@ -467,7 +480,6 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
     // The structures placed, over the objects as in the export: their
     // blocks (their air, which carves their halls, is not drawn).
     let structure_base = crate::textures::structure_base(reg);
-    let cat = crate::true_color::catalogue();
     let plains = reg.biome_by_id("minecraft:plains").map_or(1, |b| b.0);
     for st in &dim.structures {
         if st.columns().intersect(&area).is_empty() {
@@ -506,6 +518,10 @@ fn object_runs(dim: &Dimension, s: Standing, x0: i32, z0: i32, w: usize, d: usiz
             if kind >= SHAPED as u32 {
                 let (x, z) = (x0 + (c % w) as i32, z0 + (c / w) as i32);
                 out.fine.push(Fine { x, y, z, shape: kind - SHAPED as u32, color, mat });
+                // A plant stands in the air: no run of the column.
+                if kind - SHAPED as u32 == CROSSED {
+                    continue;
+                }
             }
             let kind = kind.min(SHAPED as u32) as u8;
             match out.runs[c].last_mut() {
@@ -1655,8 +1671,12 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
         if i < 0 || j < 0 || i >= n as i32 || j >= n as i32 || solid_at(f.x, f.z, f.y) {
             continue;
         }
-        let Some(boxes) = grid.shapes.get(f.shape as usize) else { continue };
         let c = rgba(f.color, 255);
+        if f.shape == CROSSED {
+            out.plants.push(face(i as u8, j as u8, CROSS, 1, clamp16(f.y), 1, c, f.mat));
+            continue;
+        }
+        let Some(boxes) = grid.shapes.get(f.shape as usize) else { continue };
         let under = rgba(f.color.map(|v| (v as f32 * 0.6) as u8), 255);
         for (k, b) in boxes.iter().enumerate() {
             let [x0, y0, z0, x1, y1, z1] = *b;
@@ -8787,6 +8807,41 @@ mod tests {
         assert!(hidden.iter().all(|c| c.is_empty()), "hidden with the button");
         assert_eq!(density_color(0.0), DENSITY_STOPS[0].1);
         assert_eq!(density_color(1000.0), DENSITY_STOPS[DENSITY_STOPS.len() - 1].1);
+    }
+
+    /// The objects' flowers (a patch of them laid by Populate or a pack)
+    /// stand as crossed faces, as the game draws them, never as whole
+    /// blocks: every block whose model is the game's cross.
+    #[test]
+    fn objects_flowers_are_crossed_not_cubes() {
+        let mut w = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, seed: 3, ..GenParams::default() });
+        let palette = vec!["minecraft:air".to_owned(), "minecraft:poppy".to_owned(), "minecraft:oxeye_daisy".to_owned(), "minecraft:lily_of_the_valley".to_owned()];
+        let k = w.registry.objects.len() as u32;
+        w.registry.objects.push(massif_core::objects::ObjectDef::new("Flowers", [3, 1, 1], palette, vec![1, 2, 3]));
+        let mut def = massif_core::objects::ObjectLayerDef::new("Flowers", &[k], &w.registry);
+        def.spacing = 4;
+        def.density = 1.0;
+        def.soil_only = false;
+        let layer = w.registry.add_object_layer(def);
+        let corner = w.dims[0].bounds().expect("a tile").0;
+        let (x0, z0) = (corner.x * TILE_SIZE, corner.z * TILE_SIZE);
+        let brush = Brush { shape: BrushShape::Circle, radius: 40.0, profile: Profile::Constant, strength: 1.0, rotation: 0.0, mask: None, filter: None, repeat: 1.0 };
+        let mut h = History::default();
+        h.begin("flowers", 0);
+        ops::paint_objects(&mut h.edit(&mut w, 0), &brush, (x0 + 64) as f32, (z0 + 64) as f32, layer, 1);
+        h.commit();
+        let stood = object_runs(&w.dims[0], Standing { reg: &w.registry, seed: w.meta.seed, lava: false, objects: true, truth: None }, x0 + 24, z0 + 24, 80, 80);
+        assert!(stood.fine.iter().filter(|f| f.shape == CROSSED).count() > 30, "the flowers stand crossed");
+        assert!(stood.runs.iter().all(|c| c.is_empty()), "no whole block of them");
+        // Every plant of the game's drawn crossed: its model's parent is the
+        // game's cross (when the game's blocks are read).
+        if let Some(Ok(cat)) = massif_assets::load_newest() {
+            let missed: Vec<&str> = cat.blocks.iter().filter(|b| b.cross && b.id.starts_with("minecraft:") && !crate::block_shapes::crossed(&b.id, Some(&cat))).map(|b| b.id.as_str()).collect();
+            assert!(missed.is_empty(), "{missed:?}");
+            for id in ["minecraft:poppy", "minecraft:oxeye_daisy", "minecraft:allium", "minecraft:azure_bluet", "minecraft:oak_sapling", "minecraft:red_mushroom", "minecraft:dead_bush"] {
+                assert!(cat.block(id).is_some_and(|b| b.cross), "{id}'s model is the game's cross");
+            }
+        }
     }
 
     /// Where the water of MASSIF_WATER_WORLD (a .massif) stands over what

@@ -177,7 +177,7 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
     // A plant crossed over its block is tinted as its faces, its sides
     // (grass and ferns by the plains' grass), as its layer is.
     let structure_colors = structures.iter().map(|s| match cat.block(s) {
-        Some(b) if crate::block_shapes::is_cross(s) && b.top_tint == Tint::None && b.side_tint != Tint::None => {
+        Some(b) if (crate::block_shapes::is_cross(s) || b.cross) && b.top_tint == Tint::None && b.side_tint != Tint::None => {
             let t = b.side_tint.color();
             std::array::from_fn(|k| (b.color[k] as u32 * t[k] as u32 / 255) as u8)
         }
@@ -193,7 +193,7 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
             // Leaves and glass dark between their leaves and panes: what
             // is behind them shows dark through them, as rooms do through
             // windows.
-            let kind = if crate::block_shapes::is_cross(name) {
+            let kind = if crate::block_shapes::is_cross(name) || block.cross {
                 Kind::Cutout
             } else if name.ends_with("lantern") {
                 Kind::Lantern

@@ -15839,6 +15839,7 @@ mod tests {
             color: [150, 110, 70],
             side_color: [150, 110, 70],
             category: massif_assets::Category::Plants,
+            cross: true,
             properties,
         };
         let mut blocks = vec![
@@ -24657,6 +24658,7 @@ mod tests {
             color: [200, 40, 30],
             side_color: [200, 40, 30],
             category: massif_assets::Category::Plants,
+            cross: true,
             properties: Vec::new(),
         };
         let reg = &mut h.state_mut().doc.world.registry;

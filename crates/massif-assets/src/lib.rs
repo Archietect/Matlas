@@ -427,6 +427,9 @@ pub struct Block {
     pub color: [u8; 3],
     pub side_color: [u8; 3],
     pub category: Category,
+    /// Drawn as two crossed planes (its model the game's `block/cross` or
+    /// `block/tinted_cross`, or made from one): a flower, a sapling.
+    pub cross: bool,
     /// Its properties and their values, as its states file names them
     /// (`facing`: north, east…), in the order they first come.
     pub properties: Vec<materials::Property>,
@@ -1744,6 +1747,7 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
                 translucent,
                 tall: *tall,
                 category,
+                cross: chain.iter().any(|m| m == "block/cross" || m == "block/tinted_cross"),
                 properties: properties.clone(),
             }
         })
@@ -1758,7 +1762,7 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
         .map(|(id, def)| {
             let c = def.map_color.unwrap_or([128, 128, 128]);
             let tall = def.property("half").is_some_and(|p| p.values.iter().any(|v| v == "lower") && p.values.iter().any(|v| v == "upper"));
-            Block { id: id.clone(), name: names_en.get(id).cloned().unwrap_or_else(|| display_name(id)), top: None, side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: def.plain_cube(), translucent: false, tall, color: c, side_color: c, category: Category::of(id), properties: def.properties.clone() }
+            Block { id: id.clone(), name: names_en.get(id).cloned().unwrap_or_else(|| display_name(id)), top: None, side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: def.plain_cube(), translucent: false, tall, color: c, side_color: c, category: Category::of(id), cross: false, properties: def.properties.clone() }
         })
         .collect();
     blocks.extend(listed);
@@ -2363,7 +2367,7 @@ mod tests {
     /// groups name the source then the category, the game's first.
     #[test]
     fn ground_blocks_are_told_from_the_rest() {
-        let block = |id: &str, full: bool, translucent: bool, category: Category| Block { id: id.into(), name: id.rsplit(':').next().unwrap().into(), top: Some("block/x".into()), side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: full, translucent, tall: false, color: [1, 2, 3], side_color: [1, 2, 3], category, properties: Vec::new() };
+        let block = |id: &str, full: bool, translucent: bool, category: Category| Block { id: id.into(), name: id.rsplit(':').next().unwrap().into(), top: Some("block/x".into()), side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: full, translucent, tall: false, color: [1, 2, 3], side_color: [1, 2, 3], category, cross: false, properties: Vec::new() };
         let ground = ["conquest:limestone_cobble", "conquest:loamy_dirt", "minecraft:andesite", "conquest:oak_planks"];
         let not = [block("conquest:oak_table", true, false, Category::Wood), block("conquest:stained_glass", true, true, Category::Colored), block("conquest:fern", false, false, Category::Plants), block("conquest:limestone_slab", false, false, Category::Stone), block("conquest:iron_lamp", true, false, Category::Building), block("minecraft:oak_leaves", true, false, Category::Plants)];
         for id in ground {
@@ -2874,7 +2878,7 @@ mod tests {
     #[test]
     fn profiles_give_mod_terrains_their_biomes() {
         let mut reg = Registry::vanilla();
-        let block = |id: &str| Block { id: id.into(), name: display_name(id), top: None, side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: true, translucent: false, tall: false, color: [80, 60, 50], side_color: [80, 60, 50], category: Category::Natural, properties: Vec::new() };
+        let block = |id: &str| Block { id: id.into(), name: display_name(id), top: None, side: None, bottom: None, top_tint: Tint::None, side_tint: Tint::None, full_cube: true, translucent: false, tall: false, color: [80, 60, 50], side_color: [80, 60, 50], category: Category::Natural, cross: false, properties: Vec::new() };
         let t = block_terrain(&mut reg, &block("regions_unexplored:peat_mud"));
         let b = reg.terrain(t).biome_hint.expect("a biome");
         assert_eq!((reg.biome(b).id.as_str(), reg.biome(b).name.as_str()), ("regions_unexplored:bayou", "Bayou"));

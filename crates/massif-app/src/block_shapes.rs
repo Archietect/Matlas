@@ -272,6 +272,12 @@ pub fn is_cross(id: &str) -> bool {
     small_plant(name) || is_double_plant(name) || matches!(name, "seagrass" | "pink_petals_" | "bush" | "firefly_bush" | "short_dry_grass" | "tall_dry_grass" | "cactus_flower" | "open_eyeblossom" | "closed_eyeblossom" | "pitcher_plant" | "nether_sprouts" | "crimson_roots" | "warped_roots")
 }
 
+/// [`is_cross`], or a block of the game's (or a mod's) whose model is the
+/// game's cross, as `cat` reads them.
+pub fn crossed(state: &str, cat: Option<&massif_assets::Catalogue>) -> bool {
+    is_cross(state) || cat.and_then(|c| c.block(state)).is_some_and(|b| b.cross)
+}
+
 /// The plants two blocks high.
 pub fn is_double_plant(name: &str) -> bool {
     let name = name.split('[').next().unwrap_or(name);
