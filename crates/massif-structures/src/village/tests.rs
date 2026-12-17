@@ -918,7 +918,11 @@ fn the_medieval_square_is_paved_and_its_houses_have_gardens() {
     let church = st.buildings.placed.iter().find(|p| p.kind == "church").unwrap();
     for p in &stalls {
         let mid = [(p.min[0] + p.max[0]) / 2, (p.min[2] + p.max[2]) / 2];
-        assert!((mid[0] - centre[0]).abs().max((mid[1] - centre[1]).abs()) <= 8, "{:?} off the square", p.min);
+        let d = (mid[0] - centre[0]).abs().max((mid[1] - centre[1]).abs());
+        assert!((3..=10).contains(&d), "{:?} off the square's edge: {d}", p.min);
+        // Off the lanes across the square.
+        let lanes: Vec<_> = st.roads.lines.iter().filter(|r| r.kind != super::roads::RoadKind::Square).flat_map(|r| r.points.iter().copied()).collect();
+        assert!(!lanes.iter().any(|q| q[0] >= p.min[0] && q[0] <= p.max[0] && q[1] >= p.min[2] && q[1] <= p.max[2]), "{:?} on a lane", p.min);
         let f = p.facing.step();
         assert!(f[0] * (centre[0] - mid[0]) + f[1] * (centre[1] - mid[1]) >= 0, "{:?} faces away", p.min);
         assert!(p.max[0] < church.min[0] || p.min[0] > church.max[0] || p.max[2] < church.min[2] || p.min[2] > church.max[2]);

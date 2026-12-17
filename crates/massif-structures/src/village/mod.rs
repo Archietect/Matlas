@@ -371,6 +371,23 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
                             }
                         }
                     }
+                    // With a paved square, its free sides keep two stalls'
+                    // room each, which the lanes go round: they leave by the
+                    // corners and the stalls stand clear of them.
+                    if theme.paving.is_some() && theme.kind("market").is_some() {
+                        let h = theme.square_width() / 2;
+                        let q = (h / 2).max(2);
+                        for side in Side::ALL.iter().filter(|s| !all.contains(s)) {
+                            let (n, l) = (side.step(), [side.step()[1].abs(), side.step()[0].abs()]);
+                            for along in [-q, q] {
+                                for d in h - 3..=h + 4 {
+                                    for e in -2..=2 {
+                                        kept.insert((c[0] + n[0] * d + l[0] * (along + e), c[1] + n[1] * d + l[1] * (along + e)));
+                                    }
+                                }
+                            }
+                        }
+                    }
                     let lanes = plan::organic(ground, &area, &kept, c, pl.reach.max(40), &taken, main_w, req.seed);
                     r.lines.extend(lanes);
                 } else if pl.side.iter().all(|l| l.len() < 2) {
@@ -443,6 +460,22 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
         let kept: Vec<roads::Road> = roads.lines.drain(..drawn.min(roads.lines.len())).collect();
         roads::prune(&mut roads, &doors);
         roads.lines.splice(0..0, kept);
+    }
+    // A paved square laid level, at its middle's height, where the land
+    // is near it (on a slope, its far side cut in, its near side raised).
+    if theme.paving.is_some() {
+        let h = theme.square_width() / 2;
+        let have: std::collections::HashSet<[i32; 2]> = buildings.heights.iter().map(|e| e.0).collect();
+        for &c in &site.centres {
+            let level = height(ground, c[0], c[1]).0;
+            for z in c[1] - h..=c[1] + h {
+                for x in c[0] - h..=c[0] + h {
+                    if area.contains(x, z) && !have.contains(&[x, z]) && (height(ground, x, z).0 - level).abs() <= 4 {
+                        buildings.heights.push(([x, z], level));
+                    }
+                }
+            }
+        }
     }
     let reserved = walls.as_ref().map(|w| w.reserved()).unwrap_or_default();
     let props = props::props(ground, &area, &site, &roads, &reserved, &buildings, theme, p, req.seed);

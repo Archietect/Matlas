@@ -91,6 +91,16 @@ pub fn props(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, reser
         let max = params.counts.iter().find(|(k, _)| k == "market").map_or(market.max.unwrap_or(4), |c| c.1) as usize;
         // The buildings' footprints and the stalls laid: never under a stall.
         let mut solid: std::collections::HashSet<(i32, i32)> = buildings.placed.iter().flat_map(|p| (p.min[2]..=p.max[2]).flat_map(move |z| (p.min[0]..=p.max[0]).map(move |x| (x, z)))).collect();
+        // The lanes across a square: its paths, which stalls keep off.
+        let lanes: std::collections::HashSet<(i32, i32)> = roads
+            .lines
+            .iter()
+            .filter(|r| r.kind != RoadKind::Square)
+            .flat_map(|r| {
+                let (lo, hi) = (-(r.width - 1) / 2, r.width / 2);
+                r.points.iter().flat_map(move |&[x, z]| (lo..=hi).flat_map(move |dz| (lo..=hi).map(move |dx| (x + dx, z + dz))))
+            })
+            .collect();
         for &c in &site.centres {
             let mut n = 0;
             // Evenly round the square, on its edge, facing its middle: one
@@ -103,7 +113,8 @@ pub fn props(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, reser
             // First one stall a side, each side trying its spots along it
             // in turn; then a second on each side.
             let sides = [Side::North, Side::South, Side::East, Side::West];
-            let ring: Vec<(Side, i32, u8)> = sides.iter().flat_map(|&side| [-q, q, 0].map(|along| (side, along, 0))).chain(sides.iter().flat_map(|&side| [q, -q].map(|along| (side, along, 1)))).collect();
+            let e = (h - 2).max(q);
+            let ring: Vec<(Side, i32, u8)> = sides.iter().flat_map(|&side| [-q, q, -e, e, 0].map(|along| (side, along, 0))).chain(sides.iter().flat_map(|&side| [q, -q, e, -e].map(|along| (side, along, 1)))).collect();
             // A ring spot moves in from the edge until the stall fits.
             // A pack without a paving keeps the stalls' old spots, as the
             // released village node laid them.
@@ -114,7 +125,7 @@ pub fn props(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, reser
             } else {
                 ring
                 .iter()
-                .flat_map(|&(side, along, pass)| (2..h).rev().map(move |off| (side, off, along, pass)))
+                .flat_map(|&(side, along, pass)| ((h - 2).max(2)..h).rev().map(move |off| (side, off, along, pass)))
                 .chain(Side::ALL.iter().flat_map(|&side| [(7, 0), (7, -6), (7, 6)].map(|(off, along)| (side, off, along, 2))))
                 .collect()
             };
@@ -136,7 +147,7 @@ pub fn props(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, reser
                     // Stalls stand on the square's edge, not on its roads.
                     // On the square (clear of the buildings and the other
                     // stalls), or on free ground.
-                    let clear = (b.min[2]..=b.max[2]).all(|z| (b.min[0]..=b.max[0]).all(|x| if even { area.contains(x, z) && !solid.contains(&(x, z)) && (!free.taken.contains(&(x, z)) || road_cells.get(&(x, z)) == Some(&RoadKind::Square)) } else { area.contains(x, z) && !free.taken.contains(&(x, z)) || road_cells.get(&(x, z)) == Some(&RoadKind::Square) }));
+                    let clear = (b.min[2]..=b.max[2]).all(|z| (b.min[0]..=b.max[0]).all(|x| if even { area.contains(x, z) && !solid.contains(&(x, z)) && !lanes.contains(&(x, z)) && (!free.taken.contains(&(x, z)) || road_cells.get(&(x, z)) == Some(&RoadKind::Square)) } else { area.contains(x, z) && !free.taken.contains(&(x, z)) || road_cells.get(&(x, z)) == Some(&RoadKind::Square) }));
                     if !clear {
                         continue;
                     }

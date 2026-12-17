@@ -472,7 +472,8 @@ pub fn lay(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Ground, t
             continue;
         }
         let out: Vec<(i32, i32)> = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().map(|(dx, dz)| (x + dx, z + dz)).filter(|c| !road.contains_key(c)).collect();
-        let edge = !out.is_empty();
+        // A square's edge runs all round it, across the lanes out of it.
+        let edge = if kind == RoadKind::Square { [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dz)| road.get(&(x + dx, z + dz)) != Some(&RoadKind::Square)) } else { !out.is_empty() };
         let mut h = Rng::at(seed, [x, 0, z]);
         let paving = paved(x, z, kind, &mut h);
         if theme.paving.is_some() && edge && kind != RoadKind::Square {

@@ -236,6 +236,8 @@ pub fn organic(ground: &dyn Ground, area: &Area, blocked: &Cells, centre: [i32; 
             }
         }
         let start = along(centre, a, 6.0);
+        // Out of the middle where the square's edge is kept (for stalls).
+        let start = if blocked.contains(&(start[0], start[1])) { centre } else { start };
         let mut d = reach as f32 * (0.7 + rng.float() * 0.3);
         let mut end = along(centre, a, d);
         while d > 20.0 && (!area.contains(end[0], end[1]) || super::height(ground, end[0], end[1]).1) {

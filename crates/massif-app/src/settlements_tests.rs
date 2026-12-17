@@ -1283,6 +1283,72 @@ fn an_old_project_s_village_rebuilds_with_the_current_medieval_pack() {
     assert!(settlements(&h).buildings.iter().filter(|b| b.village == Some(vid) && b.name == "House").count() >= 5);
 }
 
+/// A Medieval village on steep hills, as the user's maps are: its square
+/// laid level and paved all over, its stalls on the edges, off the lanes;
+/// seen from above (with MASSIF_SNAPSHOT_DIR).
+#[test]
+fn a_medieval_village_on_steep_hills() {
+    builtin_packs_dir();
+    let mut h = app(Tool::Structure);
+    h.set_size(egui::vec2(1920.0, 1080.0));
+    {
+        let app = h.state_mut();
+        let world = generate(&GenParams { tiles_x: 8, tiles_z: 8, landform: Landform::Hills, relief: 250.0, feature_size: 70.0, seed: 7, ..GenParams::default() });
+        app.doc = crate::doc::Document::new(world, None, 51);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+    }
+    h.run_steps(4);
+    new_village_of(&mut h, "Medieval");
+    zoom(&mut h, 1.6, [230.0, 250.0]);
+    h.run_steps(3);
+    click(&mut h, 230.0, 250.0);
+    h.run_steps(3);
+    let vid = settlements(&h).villages[0].id;
+    {
+        let app = h.state_mut();
+        crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
+    }
+    h.run_steps(2);
+    settle_jobs(&mut h, 120);
+    let names: Vec<String> = settlements(&h).buildings.iter().filter(|b| b.village == Some(vid)).map(|b| b.name.clone()).collect();
+    eprintln!("{} buildings on the hills: {names:?}", names.len());
+    assert!(names.iter().filter(|n| n.as_str() == "Market").count() >= 2, "{names:?}");
+    if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_some() {
+        h.state_mut().tools.select(Tool::Selection);
+        for m in h.state_mut().maps.values_mut() {
+            m.mode = crate::map_render::MapMode::TrueColour;
+        }
+        zoom(&mut h, 4.0, [230.0, 250.0]);
+        h.run_steps(6);
+        save(&mut h, "medieval-hills-map");
+        {
+            let app = h.state_mut();
+            let id = *app.maps.keys().next().expect("a map area");
+            app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+        }
+        h.run_steps(5);
+        for (name, distance, pitch) in [("medieval-hills-square", 60.0, 1.2), ("medieval-hills-3d", 120.0, 0.6)] {
+            {
+                let app = h.state_mut();
+                let doc = &app.doc;
+                for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+                    v.mode = crate::map_render::MapMode::TrueColour;
+                    v.invalidate_all();
+                    v.go_to(doc, 230.0, 250.0, false);
+                    v.camera.distance = distance;
+                    v.camera.pitch = pitch;
+                }
+            }
+            for _ in 0..200 {
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            save(&mut h, name);
+        }
+    }
+}
+
 #[test]
 fn a_medieval_village_grows_round_its_square() {
     builtin_packs_dir();

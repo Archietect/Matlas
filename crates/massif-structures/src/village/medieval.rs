@@ -196,9 +196,9 @@ pub fn write_medieval_pack(dir: &Path) -> std::io::Result<PathBuf> {
             "square": {
                 "width": 13,
                 "blocks": { "minecraft:cobblestone": 5, "minecraft:stone_bricks": 3, "minecraft:andesite": 3, "minecraft:mossy_cobblestone": 1, "minecraft:gravel": 1 },
-                "edges": { "minecraft:stone_bricks": 3, "minecraft:cobblestone": 2, "minecraft:mossy_cobblestone": 1 },
-                "reach": 16,
-                "fade": 14
+                "edges": { "minecraft:stone_bricks": 6, "minecraft:mossy_stone_bricks": 1 },
+                "reach": 9,
+                "fade": 12
             }
         },
         "gardens": true,
