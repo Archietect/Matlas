@@ -15818,7 +15818,7 @@ mod tests {
             block("minecraft:pink_petals", "Pink Petals", vec![prop("facing", &["north", "east", "south", "west"]), prop("flower_amount", &["1", "2", "3", "4"])]),
         ];
         blocks.sort_by(|a, b| a.id.cmp(&b.id));
-        let cat = massif_assets::Catalogue { version: "1.21.1".into(), source: PathBuf::new(), blocks, textures: Default::default(), mods: Vec::new(), skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes: Vec::new(), colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default() };
+        let cat = massif_assets::Catalogue { version: "1.21.1".into(), source: PathBuf::new(), blocks, textures: Default::default(), mods: Vec::new(), skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes: Vec::new(), colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default(), turns: Default::default() };
         h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(cat));
         let reg = &mut h.state_mut().doc.world.registry;
         let n = reg.add_cover(massif_core::registry::CoverDef::new("Forest floor", [120, 90, 60], &[("conquest:muddy_autumnal_forest_floor_layer[layers=8]", 4), ("minecraft:pink_petals[flower_amount=2]", 8)], 0.6));
@@ -17671,7 +17671,7 @@ mod tests {
         // A catalogue with only the mod's name in it, as in
         // block_palettes_in_the_app.
         let mods = vec![massif_assets::ModInfo { name: "Conquest Reforged".to_owned(), namespaces: vec!["conquest".to_owned()], kind: massif_assets::SourceKind::Mod, ..Default::default() }];
-        let cat = massif_assets::Catalogue { version: "1.20.1".into(), source: PathBuf::new(), blocks: Vec::new(), textures: Default::default(), mods, skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes: Vec::new(), colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default() };
+        let cat = massif_assets::Catalogue { version: "1.20.1".into(), source: PathBuf::new(), blocks: Vec::new(), textures: Default::default(), mods, skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes: Vec::new(), colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default(), turns: Default::default() };
         h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(cat));
 
         // Into the whole map.
@@ -22996,7 +22996,7 @@ mod tests {
         if !h.state().blocks.namespaces().iter().any(|n| n == "conquest") {
             assert!(!h.state().all_palettes().iter().any(|p| p.name == "Conquest Reforged"), "not offered while the mod is not read");
             let mods = vec![massif_assets::ModInfo { name: "Conquest Reforged".to_owned(), namespaces: vec!["conquest".to_owned()], kind: massif_assets::SourceKind::Mod, ..Default::default() }];
-            let cat = massif_assets::Catalogue { version: "1.20.1".into(), source: PathBuf::new(), blocks: Vec::new(), textures: Default::default(), mods, skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes: Vec::new(), colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default() };
+            let cat = massif_assets::Catalogue { version: "1.20.1".into(), source: PathBuf::new(), blocks: Vec::new(), textures: Default::default(), mods, skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes: Vec::new(), colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default(), turns: Default::default() };
             h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(cat));
         }
         assert!(h.state().blocks.namespaces().iter().any(|n| n == "conquest"), "{:?}", h.state().blocks.error);
@@ -26019,7 +26019,7 @@ mod tests {
             biome("regions_unexplored:alpha_grove", "Alpha Grove", "Regions Unexplored"),
             biome("biomesoplenty:mystic_grove", "Mystic Grove", "Biomes O' Plenty"),
         ];
-        let cat = massif_assets::Catalogue { version: "1.21.1".into(), source: PathBuf::new(), blocks: Vec::new(), textures: Default::default(), mods: Vec::new(), skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes, colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default() };
+        let cat = massif_assets::Catalogue { version: "1.21.1".into(), source: PathBuf::new(), blocks: Vec::new(), textures: Default::default(), mods: Vec::new(), skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes, colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default(), turns: Default::default() };
         h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(cat));
         let mut areas = Vec::new();
         h.state().layout.current().root.areas(&mut areas);

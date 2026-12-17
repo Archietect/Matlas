@@ -470,6 +470,11 @@ pub struct Catalogue {
     /// files name them (`layers`, `type`, `waterlogged`): what a mod's
     /// blocks have when no list of them says it.
     pub state_properties: HashMap<String, Vec<String>>,
+    /// The turns the game picks among by position for a block whose first
+    /// state has several models (grass, sand, stone…), by id: each a code,
+    /// its turn about y in quarters | mirrored << 2, repeated as often as
+    /// its weight (see [`turn_codes`]).
+    pub turns: HashMap<String, Vec<u8>>,
 }
 
 /// A biome as the game or a mod defines it.
@@ -1134,6 +1139,8 @@ struct Resolved {
     full_cube: bool,
     /// The model and its parents, by key, the model first.
     chain: Vec<String>,
+    /// Its top face's texture runs right to left (`cube_mirrored`).
+    mirrored: bool,
 }
 
 impl Models {
@@ -1183,6 +1190,12 @@ impl Models {
                         if let Some(t) = face.get("texture").and_then(Value::as_str) {
                             r.faces.entry(dir.clone()).or_insert((t.to_owned(), face.get("tintindex").is_some()));
                         }
+                        if dir == "up"
+                            && let Some(uv) = face.get("uv").and_then(Value::as_array)
+                            && let (Some(u0), Some(u1)) = (uv.first().and_then(Value::as_f64), uv.get(2).and_then(Value::as_f64))
+                        {
+                            r.mirrored = u0 > u1;
+                        }
                     }
                 }
             }
@@ -1209,6 +1222,36 @@ impl Resolved {
             .find_map(|d| self.faces.get(*d))
             .and_then(|(v, tint)| Some((self.texture(v)?, *tint)))
     }
+}
+
+/// The models a block state file's first state picks among by position,
+/// with their turn about y (in quarters) and weight: none when it has one.
+fn first_variants(state: &Value) -> Vec<(String, u8, u32)> {
+    let Some(Value::Array(list)) = state.get("variants").and_then(Value::as_object).and_then(|v| v.values().next()) else {
+        return Vec::new();
+    };
+    if list.len() < 2 {
+        return Vec::new();
+    }
+    list.iter()
+        .filter_map(|v| {
+            let model = v.get("model").and_then(Value::as_str)?.to_owned();
+            let y = v.get("y").and_then(Value::as_i64).unwrap_or(0);
+            let w = v.get("weight").and_then(Value::as_u64).unwrap_or(1).clamp(1, 64) as u32;
+            Some((model, (y.rem_euclid(360) / 90) as u8, w))
+        })
+        .collect()
+}
+
+/// A block's turns as four codes (turn | mirrored << 2), chosen by a hash
+/// of its position: those of [`Catalogue::turns`] spread over four, a
+/// fifth of the time each of five… taken evenly by weight. None when every
+/// turn is the same (nothing to vary).
+pub fn turn_codes(turns: &[u8]) -> Option<[u8; 4]> {
+    if turns.is_empty() || turns.iter().all(|&t| t == turns[0]) {
+        return None;
+    }
+    Some(std::array::from_fn(|k| turns[k * turns.len() / 4]))
 }
 
 /// The first model a block state file points to.
@@ -1602,14 +1645,14 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
     // model of its own where its upper one is the game's cross.
     // Its id, first model, whether it is two blocks high, its upper half's
     // model, its properties' names, and its properties with their values.
-    type StateInfo = (String, Option<String>, bool, Option<String>, Vec<String>, Vec<materials::Property>);
+    type StateInfo = (String, Option<String>, bool, Option<String>, Vec<String>, Vec<materials::Property>, Vec<(String, u8, u32)>);
     let mut states: Vec<StateInfo> = state_files
         .into_par_iter()
         .filter_map(|(id, (k, n))| {
             let state = json(&archives[k].0, &n)?;
             let tall = two_halves(&state);
             let props = if namespace(&id) == "minecraft" { Vec::new() } else { state_property_names(&state) };
-            Some((id, first_model(&state), tall, tall.then(|| upper_model(&state)).flatten(), props, state_properties(&state)))
+            Some((id, first_model(&state), tall, tall.then(|| upper_model(&state)).flatten(), props, state_properties(&state), first_variants(&state)))
         })
         .collect();
     states.sort_by(|a, b| a.0.cmp(&b.0));
@@ -1617,10 +1660,10 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
     let state_properties: HashMap<String, Vec<String>> = states.iter_mut().filter(|s| !s.4.is_empty()).map(|s| (s.0.clone(), std::mem::take(&mut s.4))).collect();
     // Those models and their parents, a generation at a time, read in
     // parallel.
-    let firsts: Vec<Option<String>> = states.iter().map(|(_, first, _, _, _, _)| first.clone()).collect();
+    let firsts: Vec<Option<String>> = states.iter().map(|(_, first, _, _, _, _, _)| first.clone()).collect();
     let mut raw: HashMap<String, Value> = HashMap::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut wanted: Vec<String> = firsts.iter().flatten().chain(states.iter().filter_map(|s| s.3.as_ref())).map(|m| key(m)).collect();
+    let mut wanted: Vec<String> = firsts.iter().flatten().chain(states.iter().filter_map(|s| s.3.as_ref())).chain(states.iter().flat_map(|s| s.6.iter().map(|v| &v.0))).map(|m| key(m)).collect();
     while !wanted.is_empty() {
         wanted.sort();
         wanted.dedup();
@@ -1636,11 +1679,20 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
         raw.extend(parsed);
     }
     let models = Models { raw };
+    // The turns of the blocks whose first state varies by position.
+    let turns: HashMap<String, Vec<u8>> = states
+        .iter()
+        .filter(|s| !s.6.is_empty())
+        .filter_map(|s| {
+            let codes: Vec<u8> = s.6.iter().flat_map(|(m, y, w)| std::iter::repeat_n(y | (models.resolve(m).mirrored as u8) << 2, *w as usize)).collect();
+            turn_codes(&codes).map(|_| (s.0.clone(), codes))
+        })
+        .collect();
 
     let mut blocks: Vec<Block> = states
         .iter()
         .zip(&firsts)
-        .map(|((id, _, tall, upper, _, properties), first)| {
+        .map(|((id, _, tall, upper, _, properties, _), first)| {
             let model = first.as_ref().map(|m| models.resolve(m)).unwrap_or_default();
             let particle = model.textures.get("particle").and_then(|_| model.texture("#particle"));
             let tint = tint_of(id);
@@ -1862,6 +1914,7 @@ pub fn load_with_mods(path: &Path, version: &str, mods: &[PathBuf]) -> Result<Ca
     Ok(Catalogue {
         stonecutting,
         state_properties,
+        turns,
         version: version.to_owned(),
         source: path.to_owned(),
         blocks,
@@ -2625,6 +2678,38 @@ mod tests {
         let stone = cat.block("minecraft:stone").unwrap();
         assert_eq!(stone.top.as_deref(), Some("block/stone"));
         assert!(!stone.translucent);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The turns the game picks among by position: grass turned a quarter at
+    /// a time, stone also mirrored (`cube_mirrored`, its top's texture right
+    /// to left), weights repeated; one model alone, or the same turn
+    /// everywhere, has none.
+    #[test]
+    fn blocks_turned_by_position_are_read() {
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(16, 16, image::Rgba([120, 120, 120, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let files: Vec<(&str, &[u8], bool)> = vec![
+            ("assets/minecraft/blockstates/grass_block.json", br#"{"variants":{"snowy=false":[{"model":"minecraft:block/stone"},{"model":"minecraft:block/stone","y":90},{"model":"minecraft:block/stone","y":180},{"model":"minecraft:block/stone","y":270}],"snowy=true":{"model":"minecraft:block/stone"}}}"#, true),
+            ("assets/minecraft/blockstates/stone.json", br#"{"variants":{"":[{"model":"minecraft:block/stone"},{"model":"minecraft:block/stone_mirrored","weight":2},{"model":"minecraft:block/stone","y":180}]}}"#, true),
+            ("assets/minecraft/blockstates/glass.json", br#"{"variants":{"":{"model":"minecraft:block/stone"}}}"#, true),
+            ("assets/minecraft/blockstates/dirt.json", br#"{"variants":{"":[{"model":"minecraft:block/stone"},{"model":"minecraft:block/stone"}]}}"#, true),
+            ("assets/minecraft/models/block/cube.json", br##"{"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#all"},"north":{"texture":"#all"}}}]}"##, true),
+            ("assets/minecraft/models/block/cube_mirrored.json", br##"{"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"uv":[16,0,0,16],"texture":"#all"},"north":{"uv":[16,0,0,16],"texture":"#all"}}}]}"##, true),
+            ("assets/minecraft/models/block/stone.json", br#"{"parent":"minecraft:block/cube","textures":{"all":"minecraft:block/stone"}}"#, true),
+            ("assets/minecraft/models/block/stone_mirrored.json", br#"{"parent":"minecraft:block/cube_mirrored","textures":{"all":"minecraft:block/stone"}}"#, true),
+            ("assets/minecraft/textures/block/stone.png", &png, false),
+        ];
+        let dir = std::env::temp_dir().join(format!("massif-assets-turns-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("test.jar");
+        std::fs::write(&path, zip::tests_support::tiny_zip(&files)).unwrap();
+        let cat = load(&path, "26.1").unwrap();
+        assert_eq!(cat.turns.get("minecraft:grass_block"), Some(&vec![0, 1, 2, 3]));
+        assert_eq!(cat.turns.get("minecraft:stone"), Some(&vec![0, 4, 4, 2]));
+        assert_eq!(super::turn_codes(&cat.turns["minecraft:stone"]), Some([0, 4, 4, 2]));
+        assert_eq!(super::turn_codes(&[0, 1, 2, 3, 0, 1]), Some([0, 1, 3, 0]));
+        assert!(!cat.turns.contains_key("minecraft:glass") && !cat.turns.contains_key("minecraft:dirt"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

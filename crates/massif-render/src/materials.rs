@@ -87,7 +87,9 @@ impl Class {
 /// * 7: the box around its faces, in pixels: x0, y0, z0, x1, y1, z1, 5
 ///   bits each from the lowest
 /// * 8, 9: its roughness and how metallic it is, 0 to 1, as float bits
-/// * 10: a grass block under blades of grass (1)
+/// * 10: a grass block under blades of grass (1) | the turns it takes by
+///   position << 16 (4 | four codes of 3 bits from bit 4, each a turn about
+///   y in quarters | mirrored << 2; see [`massif_assets::turn_codes`])
 /// * 11: the neighbours whose models reach into this block, one bit each
 ///   (see [`reach_bit`]): their faces are looked at here too
 pub type GpuMaterial = [u32; 12];
@@ -132,6 +134,8 @@ struct Material {
     metal: f32,
     /// A grass block under blades of grass (see [`Materials::grow_blades`]).
     under: bool,
+    /// The turns it takes by position (see [`GpuMaterial`]).
+    turns: u16,
     /// The blocks around a shaped block its model reaches into (see
     /// [`reach_bit`]), and those around one whose models reach into it.
     reach: u32,
@@ -142,10 +146,10 @@ impl Material {
     fn gpu(&self) -> GpuMaterial {
         let flags = self.class as u32 | (self.axis as u32) << 3 | ((self.light > 0) as u32) << 5;
         let rgb = |c: [u8; 3]| c[0] as u32 | (c[1] as u32) << 8 | (c[2] as u32) << 16;
-        [self.top as u32 | (self.side as u32) << 16, self.bottom as u32 | flags << 16, rgb(self.top_tint), rgb(self.side_tint), rgb(self.glow) | (self.light as u32) << 24, self.first_quad, self.quads as u32, self.bounds, self.roughness.to_bits(), self.metal.to_bits(), self.under as u32, self.ghosts]
+        [self.top as u32 | (self.side as u32) << 16, self.bottom as u32 | flags << 16, rgb(self.top_tint), rgb(self.side_tint), rgb(self.glow) | (self.light as u32) << 24, self.first_quad, self.quads as u32, self.bounds, self.roughness.to_bits(), self.metal.to_bits(), self.under as u32 | (self.turns as u32) << 16, self.ghosts]
     }
 
-    const AIR: Material = Material { top: 0, side: 0, bottom: 0, class: Class::Air, axis: 0, light: 0, glow: [0; 3], top_tint: [255; 3], side_tint: [255; 3], first_quad: 0, quads: 0, bounds: 0, roughness: 0.9, metal: 0.0, under: false, reach: 0, ghosts: 0 };
+    const AIR: Material = Material { top: 0, side: 0, bottom: 0, class: Class::Air, axis: 0, light: 0, glow: [0; 3], top_tint: [255; 3], side_tint: [255; 3], first_quad: 0, quads: 0, bounds: 0, roughness: 0.9, metal: 0.0, under: false, turns: 0, reach: 0, ghosts: 0 };
 
     /// A light without a block to draw yet (a torch, a lantern: their
     /// models come with milestone 3).
@@ -575,6 +579,7 @@ impl Materials {
             glow,
             top_tint: tint(top, block.top_tint, block.color),
             side_tint: tint(side, block.side_tint, block.side_color),
+            turns: self.cat.as_ref().and_then(|c| c.turns.get(&full)).and_then(|t| massif_assets::turn_codes(t)).map_or(0, |c| 4 | c.iter().enumerate().fold(0u16, |acc, (k, &v)| acc | (v as u16 & 7) << (4 + 3 * k))),
             ..Material::AIR
         }
     }

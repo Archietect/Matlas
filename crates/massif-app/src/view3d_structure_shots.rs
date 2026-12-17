@@ -530,3 +530,218 @@ fn a_texture_pack_in_the_3d_views_and_the_render() {
     assert_eq!(h.state().settings.texture_pack, None, "Reset brings the game's textures back");
     assert_eq!(h.state().blocks.texture_pack, None);
 }
+
+/// A flat field of grass, without plants, from a little above it: with the
+/// game's turns by position and without them (`before`), with the game's
+/// textures and a resource pack's (MASSIF_TEXTURE_PACK), in True Colour in
+/// the 3D view and in the Render. Renders with MASSIF_SNAPSHOT_DIR, as
+/// field-<before|after>-<16x|pack>-*.
+#[test]
+fn a_field_of_grass_does_not_show_its_tiles() {
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("texture-variation")) else {
+        return;
+    };
+    if massif_assets::find_jars().is_empty() {
+        eprintln!("needs Minecraft: skipping");
+        return;
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_with(ThemeChoice::Dark, ppp());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+    {
+        let app = h.state_mut();
+        let world = generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: Landform::Flat, ..GenParams::default() });
+        app.doc = crate::doc::Document::new(world, None, 51);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Selection);
+    }
+    h.run_steps(5);
+    let (lo, hi) = h.state().doc.world.dims[0].bounds().unwrap();
+    let (mx, mz) = ((lo.x + hi.x + 1) * 64, (lo.z + hi.z + 1) * 64);
+    let ground = {
+        let dim = &h.state().doc.world.dims[0];
+        dim.ground().view(TilePos::containing(mx, mz)).map_or(64.0, |v| v.top.get(massif_core::coords::local_index(mx, mz))) as f64
+    };
+    let (mx, mz) = (mx as f64, mz as f64);
+    let packs: Vec<(&str, Option<PathBuf>)> = std::iter::once(("16x", None)).chain(crate::textures::test_pack().map(|p| ("pack", Some(p)))).collect();
+    for (pack_tag, pack) in packs {
+        load_blocks(&mut h, pack);
+        let turned = h.state().blocks.catalogue.as_ref().map_or(0, |c| c.turns.len());
+        assert!(turned > 10, "the game's blocks turned by position: {turned}");
+        assert!(h.state().blocks.catalogue.as_ref().unwrap().turns.contains_key("minecraft:grass_block"));
+        let read = h.state().blocks.catalogue.clone().unwrap();
+        for when in ["before", "after"] {
+            let mut cat = (*read).clone();
+            if when == "before" {
+                cat.turns.clear();
+            }
+            h.state_mut().blocks.catalogue = Some(std::sync::Arc::new(cat));
+            h.run_steps(3);
+            if let Some(&id) = h.state().maps.keys().next() {
+                h.state_mut().layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+            }
+            h.run_steps(5);
+            {
+                let app = h.state_mut();
+                app.view3d.mode = crate::map_render::MapMode::TrueColour;
+                app.view3d.invalidate_all();
+                let areas: Vec<_> = app.slots3d.keys().copied().collect();
+                for id in areas {
+                    app.slot3d(id).mode = crate::map_render::MapMode::TrueColour;
+                    app.slot3d(id).invalidate_all();
+                    app.layout.view3d.insert(id, crate::layout::View3dLook { mode: crate::map_render::MapMode::TrueColour, water: true });
+                }
+            }
+            h.run_steps(5);
+            shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-low"), (mx, mz), 2.0, 0.7, 0.3, 14.0);
+            shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-far"), (mx, mz), 8.0, 0.7, 0.3, 50.0);
+            h.state_mut().layout.show_side(crate::layout::Side::Render);
+            h.run_steps(3);
+            for _ in 0..2 {
+                h.state_mut().render_side.set_view([mx - 26.0, ground + 9.0, mz + 34.0], [mx + 6.0, ground, mz - 16.0]);
+                h.run_steps(3);
+                let started = std::time::Instant::now();
+                while h.state().render_side.building() && started.elapsed().as_secs() < 300 {
+                    h.step();
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+            let out = dir.join(format!("field-{when}-{pack_tag}-render.png"));
+            let _ = std::fs::remove_file(&out);
+            h.state_mut().render_side.save_still(out.clone(), [1600, 900], 32);
+            let started = std::time::Instant::now();
+            while h.state().render_side.saving() && started.elapsed().as_secs() < 600 {
+                h.step();
+            }
+            eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
+            h.state_mut().layout.show_side(crate::layout::Side::World);
+            h.run_steps(3);
+        }
+    }
+}
+
+/// A village of the Medieval pack, its church's roof of stairs seen in the
+/// 3D view and in the Render, from the same side: the stairs as the game
+/// turns them, the building turned to face its square. Renders with
+/// MASSIF_SNAPSHOT_DIR, as church-*.
+#[test]
+fn the_medieval_church_s_roof_in_both_views() {
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("texture-variation")) else {
+        return;
+    };
+    if massif_assets::find_jars().is_empty() {
+        eprintln!("needs Minecraft: skipping");
+        return;
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let packs = std::env::temp_dir().join(format!("massif-builtin-packs-{}", std::process::id()));
+    // SAFETY: the tests of this run that set it set it to this same value.
+    unsafe { std::env::set_var("MASSIF_BUILTIN_PACKS_DIR", &packs) };
+    let mut h = harness_with(ThemeChoice::Dark, ppp());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+    {
+        let app = h.state_mut();
+        let world = generate(&GenParams { tiles_x: 8, tiles_z: 8, landform: Landform::Plains, ..GenParams::default() });
+        app.doc = crate::doc::Document::new(world, None, 51);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Structure);
+    }
+    h.run_steps(5);
+    let (lo, hi) = h.state().doc.world.dims[0].bounds().unwrap();
+    // Dry land near the middle of the map, 60 blocks from any water.
+    let mid = {
+        let world = &h.state().doc.world;
+        let (dim, sea) = (&world.dims[0], world.meta.sea_level as f32);
+        let top = |x: i32, z: i32| dim.ground().view(TilePos::containing(x, z)).map_or(-64.0, |v| v.top.get(massif_core::coords::local_index(x, z)));
+        let dry = |x: i32, z: i32| (-60..=60).step_by(10).all(|dx| (-60..=60).step_by(10).all(|dz| top(x + dx, z + dz) > sea + 1.0));
+        // Off the middle, where the spawn's pin would take the click.
+        let (cx, cz) = ((lo.x + hi.x + 1) * 64 + 160, (lo.z + hi.z + 1) * 64 + 160);
+        let at = (0..40).flat_map(|r| (0..8).map(move |k| (r * 16, k))).map(|(r, k)| {
+            let a = k as f32 * std::f32::consts::FRAC_PI_4;
+            (cx + (r as f32 * a.cos()) as i32, cz + (r as f32 * a.sin()) as i32)
+        }).find(|&(x, z)| dry(x, z)).expect("dry land");
+        (at.0 as f64, at.1 as f64)
+    };
+    for _ in 0..2 {
+        let m = h.state_mut().maps.values_mut().next().unwrap();
+        m.zoom = 1.6;
+        m.center = [mid.0, mid.1];
+        h.run_steps(2);
+    }
+    h.state_mut().tools.settle.open_panel = true;
+    h.run_steps(3);
+    h.get_by_label_contains("New village").scroll_to_me();
+    h.run_steps(2);
+    h.get_by_label_contains("New village").click();
+    h.run_steps(2);
+    h.get_by_label_contains("Medieval").click();
+    h.run_steps(3);
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, mid.0, mid.1);
+    h.run_steps(2);
+    eprintln!("village at {mid:?}, bounds {lo:?}..{hi:?}: {:?}", h.state().doc.world.dims[0].settlements.villages.iter().map(|v| (v.name.clone(), v.marks.len(), v.outline.len())).collect::<Vec<_>>());
+    h.get_by_label_contains("Build the village").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label_contains("Build the village").click();
+    h.run_steps(2);
+    settle(&mut h, 180);
+    load_blocks(&mut h, None);
+    let (church, turned) = {
+        let dim = &h.state().doc.world.dims[0];
+        for s in &dim.structures {
+            eprintln!("structure {:?} {:?}..{:?}", s.name, s.min, s.max);
+        }
+        let church = dim.structures.iter().find(|s| s.name.to_lowercase().contains("church") || s.name.to_lowercase().contains("eglise")).expect("a church (the structures are listed above)").clone();
+        let stairs: Vec<&String> = church.palette.iter().filter(|p| p.contains("_stairs")).collect();
+        eprintln!("church stairs: {stairs:?}");
+        (church.clone(), stairs.len())
+    };
+    assert!(turned > 0, "the church has stairs");
+    h.state_mut().tools.select(Tool::Selection);
+    h.state_mut().tools.settle.selected.clear();
+    if let Some(&id) = h.state().maps.keys().next() {
+        h.state_mut().layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+    }
+    h.run_steps(5);
+    {
+        let app = h.state_mut();
+        app.view3d.mode = crate::map_render::MapMode::TrueColour;
+        let areas: Vec<_> = app.slots3d.keys().copied().collect();
+        for id in areas {
+            app.slot3d(id).mode = crate::map_render::MapMode::TrueColour;
+            app.layout.view3d.insert(id, crate::layout::View3dLook { mode: crate::map_render::MapMode::TrueColour, water: true });
+        }
+    }
+    h.run_steps(5);
+    let c = [(church.min[0] + church.max[0]) as f64 / 2.0, church.max[1] as f64, (church.min[2] + church.max[2]) as f64 / 2.0];
+    let reach = (church.max[0] - church.min[0]).max(church.max[2] - church.min[2]) as f64;
+    shot_over(&mut h, &dir, "church-3d", (c[0], c[2]), (church.max[1] - church.min[1]) as f64 * 0.6, 0.7, 0.45, reach as f32 * 1.6);
+    h.state_mut().layout.show_side(crate::layout::Side::Render);
+    h.run_steps(3);
+    let eye = [c[0] + reach * 0.6, c[1] + reach * 0.15, c[2] + reach * 0.75];
+    let target = [c[0], c[1] - (church.max[1] - church.min[1]) as f64 * 0.3, c[2]];
+    // Set again once the scene is made: a new scene frames the map.
+    for _ in 0..2 {
+        h.state_mut().render_side.set_view(eye, target);
+        h.run_steps(3);
+        let started = std::time::Instant::now();
+        while h.state().render_side.building() && started.elapsed().as_secs() < 300 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    let out = dir.join("church-render.png");
+    let _ = std::fs::remove_file(&out);
+    h.state_mut().render_side.save_still(out.clone(), [1600, 900], 32);
+    let started = std::time::Instant::now();
+    while h.state().render_side.saving() && started.elapsed().as_secs() < 600 {
+        h.step();
+    }
+    eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
+}

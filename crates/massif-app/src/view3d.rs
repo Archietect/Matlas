@@ -2410,7 +2410,7 @@ fn plant_fragment(in: VertexOut, d: f32) -> vec4<f32> {
 fn game_fragment(in: VertexOut, n: vec3<f32>, d: f32) -> vec4<f32> {
     let view = normalize(in.world - g.eye.xyz);
     let lod = tex_lod(d, abs(dot(n, view)));
-    let uv = face_uv(in.world, n);
+    let uv = turned_uv(in.mat, in.world, n);
     if (in.water > 0.5) {
         let lava = in.color.r > in.color.b;
         let layer = u32(select(g.rock.z, g.rock.w, lava));
@@ -2507,7 +2507,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         let layer = face_layer(in.mat, n, in.world.y);
         if (layer != 0u) {
             let view = normalize(in.world - g.eye.xyz);
-            var base = texel(layer, face_uv(in.world, n), tex_lod(d, abs(dot(n, view)))).rgb;
+            var base = texel(layer, turned_uv(in.mat, in.world, n), tex_lod(d, abs(dot(n, view)))).rgb;
             if (n.y > 0.5) {
                 base *= top_tint(in.mat, in.color.rgb);
             }
@@ -2900,7 +2900,7 @@ fn column_base(col: u32, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t: f32, v
     if (layer == 0u) {
         return to_linear(surface_color(col, p.y, up)) * block_tint(world, n, t);
     }
-    var base = texel(layer, face_uv(world, n), tex_lod(t, abs(dot(n, view_d)))).rgb;
+    var base = texel(layer, turned_uv(mat, world, n), tex_lod(t, abs(dot(n, view_d)))).rgb;
     if (up) {
         base *= cover_tint(pair);
     }

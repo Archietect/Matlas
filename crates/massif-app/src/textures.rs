@@ -225,7 +225,10 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
                 Some(Some(b'z')) => 2,
                 _ => 0,
             };
-            faces = [top, side, bottom, axis];
+            // The turns the game picks among by position (grass, sand,
+            // stone): four codes over the axis (see `turned_uv`).
+            let turns = cat.turns.get(name).and_then(|t| massif_assets::turn_codes(t)).map_or(0, |c| 4 | c.iter().enumerate().fold(0u16, |acc, (k, &v)| acc | (v as u16 & 7) << (4 + 3 * k)));
+            faces = [top, side, bottom, axis | turns];
             // A face the model leaves out shows the top's texture.
             if faces[1] == 0 {
                 faces[1] = top;
@@ -435,16 +438,17 @@ fn face_layer(m0: u32, n: vec3<f32>, y: f32) -> u32 {
     }
     let l = textureLoad(mats, vec2<i32>(i32(m & 1023u), i32(m >> 10u)), 0);
     // A log lying along x or z shows its rings at its ends.
+    let axis = l.w & 3u;
     var end = abs(n.y) > 0.5;
-    if (l.w == 1u) {
+    if (axis == 1u) {
         end = abs(n.x) > 0.5;
-    } else if (l.w == 2u) {
+    } else if (axis == 2u) {
         end = abs(n.z) > 0.5;
     }
     if (!end) {
         return l.y;
     }
-    if (l.w == 0u && n.y < -0.5) {
+    if (axis == 0u && n.y < -0.5) {
         return l.z;
     }
     return l.x;
@@ -471,6 +475,55 @@ fn face_uv(p: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
         return vec2<f32>(fract(-p.z * n.x), 1.0 - fract(p.y));
     }
     return vec2<f32>(fract(p.x * n.z), 1.0 - fract(p.y));
+}
+
+/// A hash of a block's position, the same in the 3D views and the Render:
+/// which of its turns a block takes.
+fn turn_hash(c: vec3<i32>) -> u32 {
+    var h = (u32(c.x) * 73856093u) ^ (u32(c.y) * 19349663u) ^ (u32(c.z) * 83492791u);
+    h ^= h >> 13u;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15u;
+    return h;
+}
+
+/// `uv` on a face turned `n` of a block of material `m0` at `p`, turned and
+/// mirrored as the game picks for its position among the block's turns
+/// (grass, sand, stone…): tops turned, every face mirrored.
+fn turned_uv(m0: u32, p: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
+    var uv = face_uv(p, n);
+    var m = m0;
+    if (m == ROCK) {
+        m = u32(select(g.rock.x, g.rock.y, p.y < 0.0));
+    }
+    if (g.look.x < 0.5 || m == 0u || f32(m) >= g.look.w) {
+        return uv;
+    }
+    let w = textureLoad(mats, vec2<i32>(i32(m & 1023u), i32(m >> 10u)), 0).w;
+    if ((w & 4u) == 0u) {
+        return uv;
+    }
+    let cell = vec3<i32>(floor(p - n * 0.01));
+    let code = (w >> (4u + 3u * (turn_hash(cell) >> 30u))) & 7u;
+    return turn_uv(uv, code & 3u, (code & 4u) != 0u, abs(n.y) > 0.5);
+}
+
+/// `uv` turned `quarters` (tops only: sides stay upright) and mirrored.
+fn turn_uv(uv0: vec2<f32>, quarters: u32, mirrored: bool, top: bool) -> vec2<f32> {
+    var uv = uv0;
+    if (mirrored) {
+        uv.x = 1.0 - uv.x;
+    }
+    if (top) {
+        if (quarters == 1u) {
+            uv = vec2<f32>(1.0 - uv.y, uv.x);
+        } else if (quarters == 2u) {
+            uv = vec2<f32>(1.0 - uv.x, 1.0 - uv.y);
+        } else if (quarters == 3u) {
+            uv = vec2<f32>(uv.y, 1.0 - uv.x);
+        }
+    }
+    return uv;
 }
 
 /// The level of detail of a texture seen `t` blocks away on a face at

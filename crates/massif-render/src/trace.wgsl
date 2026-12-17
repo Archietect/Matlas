@@ -561,6 +561,34 @@ fn face_uv(m: vec4<u32>, p: vec3<f32>, axis: i32, rd: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(uv, f32(layer));
 }
 
+// A hash of a block's position: which of its turns it takes (the same as
+// the 3D views').
+fn turn_hash(c: vec3<i32>) -> u32 {
+    var h = (u32(c.x) * 73856093u) ^ (u32(c.y) * 19349663u) ^ (u32(c.z) * 83492791u);
+    h ^= h >> 13u;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15u;
+    return h;
+}
+
+// uv turned `quarters` (tops only: sides stay upright) and mirrored.
+fn turn_uv(uv0: vec2<f32>, quarters: u32, mirrored: bool, top: bool) -> vec2<f32> {
+    var uv = uv0;
+    if (mirrored) {
+        uv.x = 1.0 - uv.x;
+    }
+    if (top) {
+        if (quarters == 1u) {
+            uv = vec2<f32>(1.0 - uv.y, uv.x);
+        } else if (quarters == 2u) {
+            uv = vec2<f32>(1.0 - uv.x, 1.0 - uv.y);
+        } else if (quarters == 3u) {
+            uv = vec2<f32>(uv.y, 1.0 - uv.x);
+        }
+    }
+    return uv;
+}
+
 // The first block along a ray from ro (inside the scene or not) that stops
 // it, up to tmax.
 // Modes of trace: what the eyes and the bounces see (water stops them, at
@@ -1482,6 +1510,13 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
         } else if (hit.axis >= 0) {
             n[hit.axis] = -sign(rd[hit.axis]);
             uvl = face_uv(m, p, hit.axis, rd);
+            // The turn the game picks for the block's position (grass,
+            // sand, stone…), as the 3D views do.
+            let turns = look.z >> 16u;
+            if ((turns & 4u) != 0u) {
+                let code = (turns >> (4u + 3u * (turn_hash(vec3<i32>(floor(p - n * 0.01))) >> 30u))) & 7u;
+                uvl = vec3<f32>(turn_uv(uvl.xy, code & 3u, (code & 4u) != 0u, hit.axis == 1), uvl.z);
+            }
             let top = hit.axis == 1 && rd.y < 0.0;
             tint = unpack_rgb(select(m.w, m.z, top));
             if (hit.axis == 0) {
@@ -1535,7 +1570,7 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
         // The ground under blades of grass: the grass's colour in their
         // shade, its texture averaged (between thin blades, its pixels
         // would show as a pattern).
-        let under = hit.axis == 1 && rd.y < 0.0 && look.z == 1u;
+        let under = hit.axis == 1 && rd.y < 0.0 && (look.z & 1u) == 1u;
         // A whole block's face in a pack's larger texture: its fine layer.
         if (!fine && !under && hit.axis >= 0 && P.history.y != 0u) {
             let li = u32(uvl.z);

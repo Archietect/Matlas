@@ -6328,7 +6328,7 @@ mod tests {
         ];
         list.sort_by(|a, b| a.id.cmp(&b.id));
         let mods = vec![massif_assets::ModInfo { name: "Conquest Reforged".to_owned(), namespaces: vec!["conquest".to_owned()], kind: massif_assets::SourceKind::Mod, blocks: 4, ..Default::default() }];
-        let cat = massif_assets::Catalogue { version: "1.20.1".into(), source: std::path::PathBuf::new(), blocks: list, textures: Default::default(), mods, skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes: Vec::new(), colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default() };
+        let cat = massif_assets::Catalogue { version: "1.20.1".into(), source: std::path::PathBuf::new(), blocks: list, textures: Default::default(), mods, skipped: Vec::new(), definitions: Default::default(), registered: Default::default(), biomes: Vec::new(), colors: Default::default(), connected: Default::default(), stonecutting: Vec::new(), state_properties: Default::default(), turns: Default::default() };
         let mut lib = BlockLibrary::default();
         lib.catalogue = Some(std::sync::Arc::new(cat));
         let draw = |ui: &mut Ui, s: &mut S| {

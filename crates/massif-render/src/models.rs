@@ -416,13 +416,22 @@ fn models_of(state: &Value, properties: &[(&str, &str)]) -> Vec<(String, i32, i3
         }
     };
     if let Some(variants) = state.get("variants").and_then(Value::as_object) {
-        for (k, v) in variants {
-            let matches = k.is_empty()
+        // A property the state leaves out takes the game's default where
+        // it has a usual one (stairs straight, not waterlogged…): a
+        // structure that writes `facing=east,half=bottom` has straight
+        // stairs, not the first corner listed. Others match any value.
+        let matches = |k: &str, defaults: bool| {
+            k.is_empty()
                 || k.split(',').all(|pair| match pair.split_once('=') {
-                    Some((p, want)) => prop(p).is_none_or(|have| have == want),
+                    Some((p, want)) => match prop(p) {
+                        Some(have) => have == want,
+                        None => !defaults || default_value(p).is_none_or(|d| d == want),
+                    },
                     None => true,
-                });
-            if matches {
+                })
+        };
+        for defaults in [true, false] {
+            if let Some((_, v)) = variants.iter().find(|(k, _)| matches(k, defaults)) {
                 return refs(v);
             }
         }
@@ -436,6 +445,17 @@ fn models_of(state: &Value, properties: &[(&str, &str)]) -> Vec<(String, i32, i3
         }
     }
     out
+}
+
+/// The value the game gives a property a block state leaves out, for the
+/// properties whose default is the same for every block.
+fn default_value(property: &str) -> Option<&'static str> {
+    Some(match property {
+        "shape" => "straight",
+        "waterlogged" | "powered" | "open" | "lit" | "snowy" | "in_wall" | "hanging" | "occupied" | "triggered" | "enabled" | "attached" | "disarmed" | "persistent" => "false",
+        "hinge" => "left",
+        _ => return None,
+    })
 }
 
 /// Whether a multipart's condition holds: every property listed takes one
@@ -566,6 +586,11 @@ mod tests {
         let fence: Value = serde_json::from_str(r#"{"multipart":[{"apply":{"model":"block/oak_fence_post"}},{"when":{"north":"true"},"apply":{"model":"block/oak_fence_side","uvlock":true}},{"when":{"east":"true"},"apply":{"model":"block/oak_fence_side","y":90}},{"when":{"OR":[{"north":"false"},{"east":"true|none"}]},"apply":{"model":"x"}}]}"#).unwrap();
         let picked = models_of(&fence, props(&[("north", "true"), ("east", "true"), ("south", "false"), ("west", "false")]));
         assert_eq!(picked, vec![("block/oak_fence_post".to_owned(), 0, 0), ("block/oak_fence_side".to_owned(), 0, 0), ("block/oak_fence_side".to_owned(), 0, 90), ("x".to_owned(), 0, 0)]);
+        // Stairs whose state leaves out their shape are straight, as in the
+        // game, whatever corner the file lists first.
+        let stairs: Value = serde_json::from_str(r#"{"variants":{"facing=east,half=bottom,shape=inner_left":{"model":"block/stairs_inner","y":270},"facing=east,half=bottom,shape=straight":{"model":"block/stairs"},"facing=east,half=top,shape=straight":{"model":"block/stairs","x":180}}}"#).unwrap();
+        assert_eq!(models_of(&stairs, props(&[("facing", "east"), ("half", "bottom")])), vec![("block/stairs".to_owned(), 0, 0)]);
+        assert_eq!(models_of(&stairs, props(&[("facing", "east"), ("half", "bottom"), ("shape", "inner_left")])), vec![("block/stairs_inner".to_owned(), 0, 270)]);
     }
 
     #[test]

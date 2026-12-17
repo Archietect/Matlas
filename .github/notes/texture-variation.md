@@ -1,0 +1,3 @@
+**Fields without a grid, and stairs right in the Render**
+
+Grass, dirt, sand, stone, deepslate and the other blocks Minecraft turns or mirrors at random by position are now turned the same way in the 3D views and the Render, following their blockstate files and a texture pack's own, so that a wide field no longer shows its texture repeating in a grid, with the game's textures or a pack's. In the Render, stairs whose state leaves out their shape, as the Medieval pack's church writes them, are now straight stairs as in the game rather than corners, so its roofs and eaves look as they do in the 3D view.
