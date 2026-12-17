@@ -142,7 +142,7 @@ pub fn roads(ground: &dyn Ground, area: &Area, blocked: &Cells, plan: &Plan, cen
             lines.push(Road { points: line, kind: RoadKind::Side, width: side_w });
         }
     }
-    (Roads { lines, extra: Vec::new() }, drawn)
+    (Roads { lines, extra: Vec::new(), drawn }, drawn)
 }
 
 /// The sides of the first square the buildings of the centre take, by
@@ -221,8 +221,9 @@ pub fn organic(ground: &dyn Ground, area: &Area, blocked: &Cells, centre: [i32; 
         let a = route(ground, area, blocked, from, mid, 2);
         let b = route(ground, area, blocked, mid, to, 2);
         if a.len() >= 2 && b.len() >= 2 {
-            out.extend(a);
-            out.extend(b.into_iter().skip(1));
+            let mut line = a;
+            line.extend(b.into_iter().skip(1));
+            out.extend(rounded(&line, area, blocked));
         }
     };
     for k in 0..n {
@@ -313,6 +314,47 @@ pub fn walls(area: &Area, roads: &Roads, plan: &Plan) -> Option<Walls> {
     }
     Some(Walls { line, corners, gates })
 }
+
+/// A line of columns with its corners rounded: its points every third
+/// one cut in twice (Chaikin's corners), then block by block again; the
+/// line as it was if the rounded one would cross what it keeps out of.
+fn rounded(line: &[[i32; 2]], area: &Area, blocked: &Cells) -> Vec<[i32; 2]> {
+    if line.len() < 7 {
+        return line.to_vec();
+    }
+    let mut pts: Vec<[f32; 2]> = line.iter().step_by(3).map(|p| [p[0] as f32, p[1] as f32]).collect();
+    let last = line[line.len() - 1];
+    if pts.last() != Some(&[last[0] as f32, last[1] as f32]) {
+        pts.push([last[0] as f32, last[1] as f32]);
+    }
+    for _ in 0..2 {
+        let mut next = vec![pts[0]];
+        for w in pts.windows(2) {
+            let (p, q) = (w[0], w[1]);
+            next.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25]);
+            next.push([p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]);
+        }
+        next.push(*pts.last().expect("points"));
+        pts = next;
+    }
+    let mut out: Vec<[i32; 2]> = Vec::new();
+    for w in pts.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        let n = (q[0] - p[0]).abs().max((q[1] - p[1]).abs()).ceil().max(1.0) as i32;
+        for k in 0..=n {
+            let t = k as f32 / n as f32;
+            let c = [(p[0] + (q[0] - p[0]) * t).round() as i32, (p[1] + (q[1] - p[1]) * t).round() as i32];
+            if out.last() != Some(&c) {
+                out.push(c);
+            }
+        }
+    }
+    if out.iter().skip(2).any(|c| !area.contains(c[0], c[1]) || blocked.contains(&(c[0], c[1]))) {
+        return line.to_vec();
+    }
+    out
+}
+
 
 #[cfg(test)]
 mod tests {

@@ -538,8 +538,11 @@ pub fn lay(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Ground, t
         }
     }
     // The buildings, then the pack's props.
+    // Market stalls stand on the square at its level (a plinth only under
+    // those of a village not laid from its steps, as before).
+    let plinths = theme.paving.is_some() && params.plan.is_none();
     for p in &stages.buildings.placed {
-        if p.kind == "market" && theme.paving.is_some() {
+        if p.kind == "market" && plinths {
             let raised = plinth(&mut b, p);
             lay_placement(&mut b, &mut plans, &raised, 0, &mut unknown);
             continue;
@@ -547,7 +550,7 @@ pub fn lay(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Ground, t
         lay_placement(&mut b, &mut plans, p, p.villagers, &mut unknown);
     }
     for p in &stages.props.placed {
-        if p.kind == "market" && theme.paving.is_some() {
+        if p.kind == "market" && plinths {
             let raised = plinth(&mut b, p);
             lay_placement(&mut b, &mut plans, &raised, 0, &mut unknown);
             continue;

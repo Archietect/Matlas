@@ -950,3 +950,150 @@ fn the_medieval_square_is_paved_and_its_houses_have_gardens() {
     assert!(has("minecraft:poppy") || has("minecraft:dandelion") || has("minecraft:cornflower"), "flower beds");
     assert!(has("minecraft:oak_leaves[distance=1,persistent=true"), "bushes");
 }
+
+/// Stony wooded hills, as the user's maps are: rolling slopes of up to
+/// two blocks in three, outcrops of stone.
+struct Hills;
+
+impl Hills {
+    fn h(x: i32, z: i32) -> i32 {
+        let (x, z) = (x as f32, z as f32);
+        64 + (7.0 * (x / 23.0).sin() * (z / 31.0).cos() + 3.0 * ((x + z) / 11.0).sin() + 2.0 * (z / 9.0).cos()).round() as i32
+    }
+}
+
+impl crate::ground::Ground for Hills {
+    fn min_y(&self) -> i32 {
+        -64
+    }
+    fn max_y(&self) -> i32 {
+        320
+    }
+    fn surface(&self, x: i32, z: i32) -> i32 {
+        Hills::h(x, z)
+    }
+    fn floor(&self, x: i32, z: i32) -> i32 {
+        Hills::h(x, z)
+    }
+    fn block(&self, x: i32, y: i32, z: i32) -> crate::ground::WorldBlock {
+        let h = Hills::h(x, z);
+        if y >= h {
+            crate::ground::WorldBlock::Air
+        } else if y == h - 1 && (x * 7 + z * 13).rem_euclid(17) != 0 {
+            crate::ground::WorldBlock::Solid("minecraft:grass_block".into())
+        } else {
+            crate::ground::WorldBlock::Solid("minecraft:stone".into())
+        }
+    }
+}
+
+/// What a Medieval village laid on the hills measures, for the faults the
+/// user met: path cells raised over all their path neighbours, doors off
+/// the land or path in front of them, the centre's buildings, buildings
+/// out of the area, lanes running side by side, the square's height.
+fn measure_hills_village(main_road: bool) -> Vec<String> {
+    use super::plan::Plan;
+    let t = Temp::new(if main_road { "hills-road" } else { "hills" });
+    let root = super::medieval::write_medieval_pack(&t.0).unwrap();
+    let themes = read_pack(&root).unwrap();
+    let th = &themes[0];
+    let ground = Hills;
+    let rect = BlockRect::new(0, 0, 240, 240);
+    let inside = |x: i32, z: i32| rect.contains(x, z);
+    let centre = [120, 120];
+    let mut marks = vec![massif_core::settlements::Mark { step: "square".into(), shape: massif_core::settlements::Shape::Point(centre) }];
+    if main_road {
+        marks.push(massif_core::settlements::Mark { step: "main_road".into(), shape: massif_core::settlements::Shape::Line(vec![[20, 100], [90, 112], [150, 130], [225, 150]]) });
+    }
+    let plan: Plan = super::layout::plan(th.layout.as_ref().unwrap(), &marks);
+    let req = request(th, rect, &inside, Params { density: 0.7, plan: Some(Box::new(plan)), ..Params::default() });
+    let (st, _) = stages(None, &ground, &req).unwrap();
+    let built = build(None, &ground, &req).unwrap();
+    let floor = |x: i32, z: i32| built.heights.get(&(x, z)).copied().unwrap_or_else(|| Hills::h(x, z));
+    let road = st.roads.cells(&st.area);
+    let mut faults = Vec::new();
+    // Path cells higher than every path cell beside them.
+    let raised: Vec<(i32, i32)> = road
+        .keys()
+        .copied()
+        .filter(|&(x, z)| {
+            let n: Vec<i32> = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().map(|(dx, dz)| (x + dx, z + dz)).filter(|c| road.contains_key(c)).map(|(a, b)| floor(a, b)).collect();
+            !n.is_empty() && n.iter().all(|h| floor(x, z) > *h)
+        })
+        .collect();
+    if !raised.is_empty() {
+        faults.push(format!("{} raised path cells, such as {:?}", raised.len(), &raised[..raised.len().min(4)]));
+    }
+    // Steps of more than one block between path cells side by side.
+    // (A stall on a steep square stands on a floor of its own, which
+    // may have a step at its edge.)
+    let by_stall = |x: i32, z: i32| st.props.placed.iter().any(|p| p.kind == "market" && x >= p.min[0] - 1 && x <= p.max[0] + 1 && z >= p.min[2] - 1 && z <= p.max[2] + 1);
+    let steep: Vec<(i32, i32)> = road.keys().copied().filter(|&(x, z)| !by_stall(x, z)).filter(|&(x, z)| [(1, 0), (0, 1)].iter().any(|(dx, dz)| road.contains_key(&(x + dx, z + dz)) && (floor(x + dx, z + dz) - floor(x, z)).abs() > 1)).collect();
+    if !steep.is_empty() {
+        faults.push(format!("{} steps of two blocks or more along the paths, such as {:?}", steep.len(), &steep[..steep.len().min(4)]));
+    }
+    // Every door at the level of the land or path in front of it, and on
+    // a path or one block off it.
+    let houses: Vec<&buildings::Placement> = st.buildings.placed.iter().filter(|p| p.kind != "market").collect();
+    for p in &houses {
+        let front = p.front();
+        let d = p.door[1] - floor(front[0], front[1]);
+        if d != 0 {
+            faults.push(format!("{} at {:?}: its door {d:+} over the land in front", p.kind, p.door));
+        }
+        let near = (-2..=2).any(|k| (-2..=2).any(|j| road.contains_key(&(front[0] + k, front[1] + j))));
+        if !near {
+            faults.push(format!("{} at {:?}: no path at its door", p.kind, p.door));
+        }
+        if !(st.area.contains(p.min[0], p.min[2]) && st.area.contains(p.max[0], p.max[2])) {
+            faults.push(format!("{} at {:?}: out of the area", p.kind, p.min));
+        }
+    }
+    // The church and the town hall, by the square, facing it.
+    for kind in ["church", "town_hall"] {
+        match houses.iter().find(|p| p.kind == kind) {
+            None => faults.push(format!("no {kind}")),
+            Some(p) => {
+                let to = [centre[0] - p.door[0], centre[1] - p.door[2]];
+                let s = p.facing.step();
+                let d = to[0].abs().max(to[1].abs());
+                if d > th.square_width() / 2 + 6 || s[0] * to[0] + s[1] * to[1] <= 0 {
+                    faults.push(format!("{kind} at {:?} facing {:?}, its door {d} from the square's middle", p.door, p.facing));
+                }
+            }
+        }
+    }
+    // The square at the land's height, within a block.
+    // (The stalls stand on floors levelled under them, a block round.)
+    let h = th.square_width() / 2;
+    let stall = |x: i32, z: i32| st.props.placed.iter().chain(&st.buildings.placed).any(|p| x >= p.min[0] - 1 && x <= p.max[0] + 1 && z >= p.min[2] - 1 && z <= p.max[2] + 1);
+    let off = (-h..=h).flat_map(|dz| (-h..=h).map(move |dx| (centre[0] + dx, centre[1] + dz))).filter(|&(x, z)| road.contains_key(&(x, z)) && !stall(x, z) && (floor(x, z) - Hills::h(x, z)).abs() > 1).count();
+    if off > 0 {
+        faults.push(format!("{off} columns of the square more than a block off the land"));
+    }
+    // Lanes side by side, closer than four blocks for ten blocks or more.
+    let lanes: Vec<&roads::Road> = st.roads.lines.iter().filter(|r| r.kind != roads::RoadKind::Square).collect();
+    for (i, a) in lanes.iter().enumerate() {
+        for b in &lanes[i + 1..] {
+            // Their points 2 to 4 blocks apart, away from where they meet.
+            let near = |p: &[i32; 2], q: &[i32; 2]| (p[0] - q[0]).abs().max((p[1] - q[1]).abs());
+            let meet = a.points.iter().any(|p| b.points.iter().any(|q| near(p, q) <= 1));
+            let close = a.points.iter().filter(|p| {
+                let d = b.points.iter().map(|q| near(p, q)).min().unwrap_or(99);
+                (2..=4).contains(&d) && !(meet && b.points.iter().chain(&a.points).any(|q| near(p, q) <= 6 && b.points.contains(q) && a.points.iter().any(|r| near(r, q) <= 1)))
+            }).count();
+            if close >= 10 {
+                faults.push(format!("two lanes side by side for {close} blocks, by {:?}", a.points.first()));
+            }
+        }
+    }
+    eprintln!("{} buildings, {} roads; faults: {faults:#?}", houses.len(), st.roads.lines.len());
+    faults
+}
+
+#[test]
+fn a_medieval_village_fits_the_hills() {
+    let alone = measure_hills_village(false);
+    let road = measure_hills_village(true);
+    assert!(alone.is_empty() && road.is_empty(), "rallying point alone: {alone:#?}\nwith a main road: {road:#?}");
+}

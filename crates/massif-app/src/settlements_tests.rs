@@ -1305,10 +1305,11 @@ fn an_old_project_s_village_rebuilds_with_the_current_medieval_pack() {
 }
 
 /// A Medieval village on steep hills, as the user's maps are: its square
-/// laid level and paved all over, its stalls on the edges, off the lanes;
-/// seen from above (with MASSIF_SNAPSHOT_DIR).
-#[test]
-fn a_medieval_village_on_steep_hills() {
+/// graded at the land's height and paved, its stalls on the edges, off
+/// the lanes, every door on a path; from its rallying point alone, or with
+/// a main road drawn through it (`road`). Seen from above, then low round
+/// the square and the church (with MASSIF_SNAPSHOT_DIR).
+fn medieval_village_on_steep_hills(road: bool) {
     builtin_packs_dir();
     let mut h = app(Tool::Structure);
     h.set_size(egui::vec2(1920.0, 1080.0));
@@ -1326,31 +1327,51 @@ fn a_medieval_village_on_steep_hills() {
     click(&mut h, 230.0, 250.0);
     h.run_steps(3);
     let vid = settlements(&h).villages[0].id;
+    if road {
+        let app = h.state_mut();
+        let mut s = (*app.doc.dimension().settlements).clone();
+        let v = s.villages.iter_mut().find(|v| v.id == vid).expect("the village");
+        v.marks.push(massif_core::settlements::Mark { step: "main_road".into(), shape: massif_core::settlements::Shape::Line(vec![[168, 230], [205, 240], [262, 262], [292, 270]]) });
+        crate::settlements_ui::commit(&mut app.doc, "Draw the main road", s);
+    }
     {
         let app = h.state_mut();
         crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);
     }
     h.run_steps(2);
     settle_jobs(&mut h, 120);
-    let names: Vec<String> = settlements(&h).buildings.iter().filter(|b| b.village == Some(vid)).map(|b| b.name.clone()).collect();
+    let all = settlements(&h);
+    let names: Vec<String> = all.buildings.iter().filter(|b| b.village == Some(vid)).map(|b| b.name.clone()).collect();
     eprintln!("{} buildings on the hills: {names:?}", names.len());
     assert!(names.iter().filter(|n| n.as_str() == "Market").count() >= 2, "{names:?}");
+    assert!(names.iter().any(|n| n == "Church"), "{names:?}");
     if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_some() {
+        let tag = if road { "medieval-hills-road" } else { "medieval-hills" };
         h.state_mut().tools.select(Tool::Selection);
         for m in h.state_mut().maps.values_mut() {
             m.mode = crate::map_render::MapMode::TrueColour;
         }
-        zoom(&mut h, 4.0, [230.0, 250.0]);
+        zoom(&mut h, 3.0, [230.0, 250.0]);
         h.run_steps(6);
-        save(&mut h, "medieval-hills-map");
+        save(&mut h, &format!("{tag}-map"));
+        // The church: the building of that name nearest the square.
+        let church = all.buildings.iter().filter(|b| b.village == Some(vid) && b.name == "Church").map(|b| [b.origin[0], b.origin[2]]).next();
         {
             let app = h.state_mut();
             let id = *app.maps.keys().next().expect("a map area");
             app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
         }
         h.run_steps(5);
-        let shots: Vec<(String, [f64; 2], f32, f32)> = vec![("medieval-hills-square".into(), [230.0, 250.0], 60.0, 1.2), ("medieval-hills-3d".into(), [230.0, 250.0], 120.0, 0.6)];
-        for (name, at, distance, pitch) in shots {
+        let mut shots: Vec<(String, [f64; 2], f32, f32, f32)> = vec![(format!("{tag}-top"), [230.0, 250.0], 150.0, 1.35, 0.0)];
+        for k in 0..4 {
+            shots.push((format!("{tag}-square-{k}"), [230.0, 250.0], 80.0, 0.5, k as f32 * std::f32::consts::FRAC_PI_2));
+        }
+        if let Some(c) = church {
+            for k in 0..2 {
+                shots.push((format!("{tag}-church-{k}"), [(c[0] as f64 + 230.0) / 2.0, (c[1] as f64 + 250.0) / 2.0], 75.0, 0.45, k as f32 * std::f32::consts::PI));
+            }
+        }
+        for (name, at, distance, pitch, yaw) in shots {
             {
                 let app = h.state_mut();
                 let doc = &app.doc;
@@ -1360,11 +1381,7 @@ fn a_medieval_village_on_steep_hills() {
                     v.go_to(doc, at[0], at[1], false);
                     v.camera.distance = distance;
                     v.camera.pitch = pitch;
-                    // The low shot looks across the square from the side
-                    // away from the church.
-                    if name.ends_with("-low") {
-                        v.camera.yaw += std::f32::consts::FRAC_PI_2;
-                    }
+                    v.camera.yaw += yaw;
                 }
             }
             for _ in 0..200 {
@@ -1372,8 +1389,22 @@ fn a_medieval_village_on_steep_hills() {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             save(&mut h, &name);
+            let app = h.state_mut();
+            for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
+                v.camera.yaw -= yaw;
+            }
         }
     }
+}
+
+#[test]
+fn a_medieval_village_on_steep_hills() {
+    medieval_village_on_steep_hills(false);
+}
+
+#[test]
+fn a_medieval_village_on_steep_hills_with_a_main_road() {
+    medieval_village_on_steep_hills(true);
 }
 
 #[test]

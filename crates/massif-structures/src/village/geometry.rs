@@ -96,7 +96,7 @@ pub fn roads_from(splines: &Splines) -> Roads {
             Some(super::roads::Road { points: l.points.iter().map(|p| [p[0].round() as i32, p[2].round() as i32]).collect(), kind, width: (l.width.round() as i32).max(1) })
         })
         .collect();
-    Roads { lines, extra: Vec::new() }
+    Roads { lines, extra: Vec::new(), drawn: 0 }
 }
 
 /// The walls: their line, closed, and their towers and gates as points.

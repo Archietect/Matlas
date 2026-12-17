@@ -48,6 +48,17 @@ pub struct Placement {
 }
 
 impl Placement {
+    /// The first column out of its box in front of its door: where its
+    /// path starts.
+    pub fn front(&self) -> [i32; 2] {
+        let s = self.facing.step();
+        let mut c = [self.door[0] + s[0], self.door[2] + s[1]];
+        while c[0] >= self.min[0] && c[0] <= self.max[0] && c[1] >= self.min[2] && c[1] <= self.max[2] {
+            c = [c[0] + s[0], c[1] + s[1]];
+        }
+        c
+    }
+
     pub fn bbox(&self) -> BBox {
         BBox { min: self.min, max: self.max }
     }
@@ -259,6 +270,13 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
             break;
         }
         let (floor, wet) = height(ground, plot.door[0], plot.door[1]);
+        // A village laid from its steps: the door at the level of the path
+        // beside it.
+        let floor = if params.plan.is_some() {
+            [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].iter().map(|(dx, dz)| (plot.door[0] + dx, plot.door[1] + dz)).find(|c| road_cells.contains_key(c)).map_or(floor, |c| ground.floor(c.0, c.1))
+        } else {
+            floor
+        };
         if wet {
             continue;
         }
@@ -381,12 +399,17 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
         let facing = plot.side.opposite();
         let margin = params.margin.clamp(0, 8) + rng.between(0, 2);
         // On free land of the area, apart from the others, not too steep.
+        // Never over a road drawn by hand.
+        let drawn_cells: std::collections::HashSet<(i32, i32)> = if plot.kind.is_some() { super::roads::Roads { lines: roads.lines[..roads.drawn.min(roads.lines.len())].to_vec(), extra: Vec::new(), drawn: 0 }.cells(area).into_keys().collect() } else { Default::default() };
         let free = |b: &BBox| -> bool {
             let (mut lo, mut hi) = (i32::MAX, i32::MIN);
             for z in b.min[2] - margin..=b.max[2] + margin {
                 for x in b.min[0] - margin..=b.max[0] + margin {
                     let inner = x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2];
-                    if taken.contains(&(x, z)) || (inner && (!area.contains(x, z) || road_cells.contains_key(&(x, z)))) {
+                    // The centre's buildings stand over a lane (which then
+                    // goes round them), never over the square.
+                    let road = road_cells.get(&(x, z)).is_some_and(|k| plot.kind.is_none() || *k == super::roads::RoadKind::Square) || (plot.kind.is_some() && drawn_cells.contains(&(x, z)));
+                    if taken.contains(&(x, z)) || (inner && (!area.contains(x, z) || road)) {
                         return false;
                     }
                     if inner {
@@ -398,7 +421,9 @@ pub fn buildings(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, r
                     }
                 }
             }
-            hi - lo <= params.max_slope.max(1)
+            // The centre's buildings stand on steeper land, levelled under
+            // them, rather than not at all.
+            plot.kind.is_some() || hi - lo <= params.max_slope.max(1)
         };
         // Along a road drawn by hand, which runs at any angle, a building
         // may stand back from it a few blocks rather than across its edge.

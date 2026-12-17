@@ -74,7 +74,15 @@ tool in hand, or of what is selected.
   road comes near. A pack that asks only for a rallying point grows the
   village round it, as far as the pack says: its centre first (a church
   facing the square, a town hall beside it), then lanes winding out of
-  the square between them. Buildings face the roads on levelled ground, standing
+  the square between them, turning in curves; lanes that would run side
+  by side end where they meet. The church and the town hall always stand
+  on the square, facing it, even on steep land or over a lane, which
+  then goes round them. The square, its corners rounded and its rim
+  ragged, lies at the height of the land, graded smoothly, its stalls on
+  it at its level. Paths follow the ground, smoothed, a block at most
+  from one to the next; every door has a path to it, and each building's
+  door stands at the height of the path in front of it, the land under
+  the rest levelled. Buildings face the roads on levelled ground, standing
   back a few blocks where a road runs at an angle; props line the roads.
   Buildings outside the walls stay, as a town's suburbs. What it
   lays is the village's own: built again, it replaces it (but for the
