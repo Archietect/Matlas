@@ -228,7 +228,9 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
             // The turns the game picks among by position (grass, sand,
             // stone): four codes over the axis (see `turned_uv`).
             let turns = cat.turns.get(name).and_then(|t| massif_assets::turn_codes(t)).map_or(0, |c| 4 | c.iter().enumerate().fold(0u16, |acc, (k, &v)| acc | (v as u16 & 7) << (4 + 3 * k)));
-            faces = [top, side, bottom, axis | turns];
+            // Natural ground: its top shaded in wide patches (`ground_patch`).
+            let natural = if massif_assets::natural_ground(name) { 8 } else { 0 };
+            faces = [top, side, bottom, axis | natural | turns];
             // A face the model leaves out shows the top's texture.
             if faces[1] == 0 {
                 faces[1] = top;
@@ -506,6 +508,23 @@ fn turned_uv(m0: u32, p: vec3<f32>, n: vec3<f32>) -> vec2<f32> {
     let cell = vec3<i32>(floor(p - n * 0.01));
     let code = (w >> (4u + 3u * (turn_hash(cell) >> 30u))) & 7u;
     return turn_uv(uv, code & 3u, (code & 4u) != 0u, abs(n.y) > 0.5);
+}
+
+/// What multiplies the colour of material `m0`'s face at `p`, normal `n`:
+/// natural ground's top shaded in wide patches (as the Render does).
+fn ground_shade(m0: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    var m = m0;
+    if (m == ROCK) {
+        m = u32(select(g.rock.x, g.rock.y, p.y < 0.0));
+    }
+    if (n.y < 0.5 || m == 0u || f32(m) >= g.look.w) {
+        return vec3<f32>(1.0);
+    }
+    let w = textureLoad(mats, vec2<i32>(i32(m & 1023u), i32(m >> 10u)), 0).w;
+    if ((w & 8u) == 0u) {
+        return vec3<f32>(1.0);
+    }
+    return ground_patch(p.xz);
 }
 
 /// `uv` turned `quarters` (tops only: sides stay upright) and mirrored.

@@ -136,6 +136,8 @@ struct Material {
     under: bool,
     /// The turns it takes by position (see [`GpuMaterial`]).
     turns: u16,
+    /// Natural ground, its top shaded in wide patches (`ground.wgsl`).
+    natural: bool,
     /// The blocks around a shaped block its model reaches into (see
     /// [`reach_bit`]), and those around one whose models reach into it.
     reach: u32,
@@ -146,10 +148,10 @@ impl Material {
     fn gpu(&self) -> GpuMaterial {
         let flags = self.class as u32 | (self.axis as u32) << 3 | ((self.light > 0) as u32) << 5;
         let rgb = |c: [u8; 3]| c[0] as u32 | (c[1] as u32) << 8 | (c[2] as u32) << 16;
-        [self.top as u32 | (self.side as u32) << 16, self.bottom as u32 | flags << 16, rgb(self.top_tint), rgb(self.side_tint), rgb(self.glow) | (self.light as u32) << 24, self.first_quad, self.quads as u32, self.bounds, self.roughness.to_bits(), self.metal.to_bits(), self.under as u32 | (self.turns as u32) << 16, self.ghosts]
+        [self.top as u32 | (self.side as u32) << 16, self.bottom as u32 | flags << 16, rgb(self.top_tint), rgb(self.side_tint), rgb(self.glow) | (self.light as u32) << 24, self.first_quad, self.quads as u32, self.bounds, self.roughness.to_bits(), self.metal.to_bits(), self.under as u32 | (self.natural as u32) << 1 | (self.turns as u32) << 16, self.ghosts]
     }
 
-    const AIR: Material = Material { top: 0, side: 0, bottom: 0, class: Class::Air, axis: 0, light: 0, glow: [0; 3], top_tint: [255; 3], side_tint: [255; 3], first_quad: 0, quads: 0, bounds: 0, roughness: 0.9, metal: 0.0, under: false, turns: 0, reach: 0, ghosts: 0 };
+    const AIR: Material = Material { top: 0, side: 0, bottom: 0, class: Class::Air, axis: 0, light: 0, glow: [0; 3], top_tint: [255; 3], side_tint: [255; 3], first_quad: 0, quads: 0, bounds: 0, roughness: 0.9, metal: 0.0, under: false, turns: 0, natural: false, reach: 0, ghosts: 0 };
 
     /// A light without a block to draw yet (a torch, a lantern: their
     /// models come with milestone 3).
@@ -579,6 +581,7 @@ impl Materials {
             glow,
             top_tint: tint(top, block.top_tint, block.color),
             side_tint: tint(side, block.side_tint, block.side_color),
+            natural: massif_assets::natural_ground(&full),
             turns: self.cat.as_ref().and_then(|c| c.turns.get(&full)).and_then(|t| massif_assets::turn_codes(t)).map_or(0, |c| 4 | c.iter().enumerate().fold(0u16, |acc, (k, &v)| acc | (v as u16 & 7) << (4 + 3 * k))),
             ..Material::AIR
         }
@@ -1014,6 +1017,19 @@ fn guess_color(short: &str) -> [u8; 3] {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn natural_ground_and_turns_reach_the_shader() {
+        let Some(jar) = massif_assets::find_jars().into_iter().next() else { return };
+        let cat = Arc::new(massif_assets::load(&jar.path, &jar.version).unwrap());
+        let m = Materials::new(Some(cat), 64);
+        let grass = m.id("minecraft:grass_block", &[("snowy", "false")]);
+        let stone = m.id("minecraft:stone_bricks", &[]);
+        let (_, list, _, _) = m.snapshot();
+        let w = list[grass as usize][10];
+        assert_ne!(w & 2, 0, "grass is natural ground: {w:#x}");
+        assert_ne!((w >> 16) & 4, 0, "grass turns by position: {w:#x}");
+        assert_eq!(list[stone as usize][10] & 2, 0, "stone bricks are not");
+    }
     use super::*;
 
     #[test]

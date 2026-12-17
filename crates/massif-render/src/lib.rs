@@ -24,6 +24,9 @@ pub mod sky;
 mod cloud_noise;
 pub mod style;
 
+/// The slow change of shade over natural ground, shared with the 3D views.
+pub const GROUND_WGSL: &str = include_str!("ground.wgsl");
+
 pub use camera::{Camera, Light};
 pub use gpu::{Memory, Renderer};
 pub use map_source::{Built, Extent, MapBuilder};

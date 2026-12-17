@@ -2433,7 +2433,7 @@ fn game_fragment(in: VertexOut, n: vec3<f32>, d: f32) -> vec4<f32> {
     if (layer != 0u) {
         base = texel(layer, uv, lod).rgb;
         if (n.y > 0.5) {
-            base *= top_tint(in.mat, in.color.rgb);
+            base *= top_tint(in.mat, in.color.rgb) * ground_shade(in.mat, in.world, n);
         }
     }
     var c = game_light(base, n, 1.0, d);
@@ -2509,7 +2509,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
             let view = normalize(in.world - g.eye.xyz);
             var base = texel(layer, turned_uv(in.mat, in.world, n), tex_lod(d, abs(dot(n, view)))).rgb;
             if (n.y > 0.5) {
-                base *= top_tint(in.mat, in.color.rgb);
+                base *= top_tint(in.mat, in.color.rgb) * ground_shade(in.mat, in.world, n);
             }
             return vec4<f32>(shade_lit(base, n, d, 1.0), in.color.a);
         }
@@ -2902,7 +2902,7 @@ fn column_base(col: u32, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t: f32, v
     }
     var base = texel(layer, turned_uv(mat, world, n), tex_lod(t, abs(dot(n, view_d)))).rgb;
     if (up) {
-        base *= cover_tint(pair);
+        base *= cover_tint(pair) * ground_shade(mat, world, n);
     }
     return base;
 }
@@ -2910,17 +2910,19 @@ fn column_base(col: u32, p: vec3<f32>, world: vec3<f32>, n: vec3<f32>, t: f32, v
 /// The top of the packed column `col` seen from afar (sRGB): with the
 /// game's textures, the mean of its block's (the texture's last level of
 /// detail, what it fades to up close), tinted; else its colour.
-fn far_top(col: u32) -> vec3<f32> {
+fn far_top(col: u32, xz: vec2<f32>) -> vec3<f32> {
     let pair = i32((col >> 12u) & 0xfffu);
     let top = textureLoad(palette, vec2<i32>(pair, 0), 0).rgb;
     if (!TEXTURED) {
         return top;
     }
-    let layer = face_layer(textureLoad(pair_mats, vec2<i32>(pair, 0), 0).x, vec3<f32>(0.0, 1.0, 0.0), 0.0);
+    let mat = textureLoad(pair_mats, vec2<i32>(pair, 0), 0).x;
+    let layer = face_layer(mat, vec3<f32>(0.0, 1.0, 0.0), 0.0);
     if (layer == 0u) {
         return top;
     }
-    return pow(texel(layer, vec2<f32>(0.5), 4.0).rgb * cover_tint(pair), vec3<f32>(1.0 / 2.2));
+    let shade = ground_shade(mat, vec3<f32>(xz.x, 0.0, xz.y), vec3<f32>(0.0, 1.0, 0.0));
+    return pow(texel(layer, vec2<f32>(0.5), 4.0).rgb * cover_tint(pair) * shade, vec3<f32>(1.0 / 2.2));
 }
 
 /// The side of the packed column `col` at height `y` seen from afar (sRGB):
@@ -3087,7 +3089,7 @@ fn fs_trace(in: TraceOut) -> TraceFrag {
             let q = corner + size * vec2<f32>(0.25 + 0.5 * f32(k & 1), 0.25 + 0.5 * f32(k >> 1u));
             let col = column(vec2<i32>(floor(q)));
             if ((col & 0xfffu) != 0u) {
-                sum += far_top(col);
+                sum += far_top(col, q);
                 count += 1.0;
             }
         }
@@ -3583,7 +3585,7 @@ impl Renderer3d {
             let (game, textured) = (look == Look::Game, look != Look::Flat);
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
-                source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!("const GAME_LOOK: bool = {game};\nconst TEXTURED: bool = {textured};\n{GLOBALS_WGSL}{}{body}", crate::textures::LOOK_WGSL))),
+                source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!("const GAME_LOOK: bool = {game};\nconst TEXTURED: bool = {textured};\n{GLOBALS_WGSL}{}{}{body}", massif_render::GROUND_WGSL, crate::textures::LOOK_WGSL))),
             })
         };
         // The meshes twice more: solid, and water (its surface a little

@@ -598,25 +598,31 @@ fn a_field_of_grass_does_not_show_its_tiles() {
             h.run_steps(5);
             shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-low"), (mx, mz), 2.0, 0.7, 0.3, 14.0);
             shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-far"), (mx, mz), 8.0, 0.7, 0.3, 50.0);
+            shot_over(&mut h, &dir, &format!("field-{when}-{pack_tag}-graze{}", std::env::var("MASSIF_SHOT_TAG").unwrap_or_default()), (mx, mz), 2.0, 0.78, 0.04, 60.0);
             h.state_mut().layout.show_side(crate::layout::Side::Render);
             h.run_steps(3);
-            for _ in 0..2 {
-                h.state_mut().render_side.set_view([mx - 26.0, ground + 9.0, mz + 34.0], [mx + 6.0, ground, mz - 16.0]);
-                h.run_steps(3);
-                let started = std::time::Instant::now();
-                while h.state().render_side.building() && started.elapsed().as_secs() < 300 {
-                    h.step();
-                    std::thread::sleep(std::time::Duration::from_millis(5));
+            // From a little above, and grazing, low over the grass, as one
+            // sets a shot up: the eyes 2 blocks over it, 120 blocks ahead.
+            let tag = std::env::var("MASSIF_SHOT_TAG").unwrap_or_default();
+            for (view, eye, target) in [("render", [mx - 26.0, ground + 9.0, mz + 34.0], [mx + 6.0, ground, mz - 16.0]), ("graze", [mx - 60.0, ground + 2.0, mz + 60.0], [mx + 25.0, ground - 1.5, mz - 25.0])] {
+                for _ in 0..2 {
+                    h.state_mut().render_side.set_view(eye, target);
+                    h.run_steps(3);
+                    let started = std::time::Instant::now();
+                    while h.state().render_side.building() && started.elapsed().as_secs() < 300 {
+                        h.step();
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
                 }
+                let out = dir.join(format!("field-{when}-{pack_tag}-{view}{tag}.png"));
+                let _ = std::fs::remove_file(&out);
+                h.state_mut().render_side.save_still(out.clone(), [1600, 900], 32);
+                let started = std::time::Instant::now();
+                while h.state().render_side.saving() && started.elapsed().as_secs() < 600 {
+                    h.step();
+                }
+                eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
             }
-            let out = dir.join(format!("field-{when}-{pack_tag}-render.png"));
-            let _ = std::fs::remove_file(&out);
-            h.state_mut().render_side.save_still(out.clone(), [1600, 900], 32);
-            let started = std::time::Instant::now();
-            while h.state().render_side.saving() && started.elapsed().as_secs() < 600 {
-                h.step();
-            }
-            eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
             h.state_mut().layout.show_side(crate::layout::Side::World);
             h.run_steps(3);
         }

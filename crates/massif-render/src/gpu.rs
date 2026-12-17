@@ -384,7 +384,7 @@ impl Renderer {
         // MASSIF_TRACE_WGSL: the trace shader from a file, to try changes to it
         // without building again (tests).
         let trace = std::env::var_os("MASSIF_TRACE_WGSL").and_then(|p| std::fs::read_to_string(p).ok()).filter(|_| cfg!(test));
-        let source = format!("{}\n{}\n{}", crate::sky::ATMOSPHERE, PARAMS, trace.as_deref().unwrap_or(include_str!("trace.wgsl")));
+        let source = format!("{}\n{}\n{}\n{}", crate::sky::ATMOSPHERE, PARAMS, crate::GROUND_WGSL, trace.as_deref().unwrap_or(include_str!("trace.wgsl")));
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("massif render trace"), source: wgpu::ShaderSource::Wgsl(source.into()) });
         let lut = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,

@@ -1247,6 +1247,14 @@ fn first_variants(state: &Value) -> Vec<(String, u8, u32)> {
 /// of its position: those of [`Catalogue::turns`] spread over four, a
 /// fifth of the time each of five… taken evenly by weight. None when every
 /// turn is the same (nothing to vary).
+/// Whether the block is natural ground, whose tops the views shade a few
+/// percent apart in wide patches (see `ground.wgsl` in massif-render).
+pub fn natural_ground(name: &str) -> bool {
+    let short = name.strip_prefix("minecraft:").unwrap_or(name);
+    let short = short.split('[').next().unwrap_or(short);
+    matches!(short, "grass_block" | "dirt" | "coarse_dirt" | "rooted_dirt" | "podzol" | "mycelium" | "sand" | "red_sand" | "gravel" | "moss_block" | "snow_block" | "mud" | "clay" | "dirt_path" | "farmland")
+}
+
 pub fn turn_codes(turns: &[u8]) -> Option<[u8; 4]> {
     if turns.is_empty() || turns.iter().all(|&t| t == turns[0]) {
         return None;
