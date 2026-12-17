@@ -5118,6 +5118,11 @@ impl Camera {
     /// `extent` is the side of the map, `height` that of the image in
     /// pixels.
     pub fn globals(&self, origin: (i32, i32), aspect: f32, extent: f32, sky: Sky, height: u32) -> Globals {
+        self.globals_with(self.fov(), origin, aspect, extent, sky, height)
+    }
+
+    /// The same with a vertical field of view of `fov` radians.
+    pub fn globals_with(&self, fov: f32, origin: (i32, i32), aspect: f32, extent: f32, sky: Sky, height: u32) -> Globals {
         let local = |p: [f64; 3]| Vec3::new((p[0] - origin.0 as f64) as f32, p[1] as f32, (p[2] - origin.1 as f64) as f32);
         let eye = local(self.eye());
         let target = local(self.target);
@@ -5126,13 +5131,13 @@ impl Camera {
         // At a player's eyes, near: their body keeps 0.3 block from walls.
         let near = if self.distance < 2.0 { 0.1 } else { (self.distance * 0.01).clamp(0.2, 8.0) };
         let aspect = aspect.max(0.01);
-        let proj = perspective(self.fov(), aspect, near, far);
+        let proj = perspective(fov, aspect, near, far);
         let view = look_at(eye, target, Vec3::Y);
         let sun = Vec3::new(-0.42, 0.82, -0.38).normalize();
         let f = (target - eye).normalize();
         let s = f.cross(Vec3::Y).normalize();
         let u = s.cross(f);
-        let tan = (self.fov() * 0.5).tan();
+        let tan = (fov * 0.5).tan();
         let unit = |c: [u8; 3], w: f32| [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, w];
         Globals {
             view_proj: (proj * view).to_cols_array_2d(),
@@ -5804,7 +5809,20 @@ const FIRST_LOOK: u8 = u8::MAX;
 type Cells = ((u64, usize, i32), std::sync::Arc<[TilePos]>);
 
 /// The 3D preview editor (shared by every 3D area).
+/// A view drawn from a camera given from outside (the Render's Preview):
+/// it takes no input of its own and draws nothing over the land.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Drive {
+    pub camera: Camera,
+    /// The vertical field of view, radians.
+    pub fov: f32,
+    /// Toward the sun, if it is up.
+    pub sun: Option<[f32; 3]>,
+}
+
 pub struct View3d {
+    /// Drawn from a camera given from outside (see [`Drive`]).
+    pub drive: Option<Drive>,
     pub mode: MapMode,
     pub water: bool,
     /// The annotations show (the tools', set every frame).
@@ -6096,6 +6114,7 @@ impl Default for View3d {
             objects: true,
             objects_analysis: false,
             studio: false,
+            drive: None,
             studio_read: false,
             density: false,
             shaders: false,
@@ -7488,7 +7507,12 @@ impl View3d {
         self.shown_at = ui.input(|i| i.time);
         let pal = Palette::of(ui);
         let rect = ui.available_rect_before_wrap();
-        let response = ui.allocate_rect(rect, Sense::click_and_drag());
+        let drive = self.drive;
+        if let Some(d) = drive {
+            self.camera = d.camera;
+            self.annotations = false;
+        }
+        let response = ui.allocate_rect(rect, if drive.is_some() { Sense::hover() } else { Sense::click_and_drag() });
         let painter = ui.painter_at(rect);
         let Some(render_state) = frame.wgpu_render_state() else {
             painter.rect_filled(rect, 0, pal.canvas);
@@ -7593,7 +7617,7 @@ impl View3d {
         use crate::tools::Use3d;
         let use3d = tools.in_3d_here();
         // The filters' eyedropper takes the click rather than the tool.
-        let sculpting = sculpt && use3d != Use3d::MapOnly && tools.filter_pick.is_none();
+        let sculpting = sculpt && drive.is_none() && use3d != Use3d::MapOnly && tools.filter_pick.is_none();
         // The tools that shape matter in 3D sculpt this far at most; Paint
         // and the map's brushes go as wide as on the map.
         let in_3d = matches!(use3d, Use3d::Sculpt | Use3d::Smooth);
@@ -7601,7 +7625,9 @@ impl View3d {
         // map's brushes, takes whole columns, its footprint straight down.
         let along_slope = matches!(use3d, Use3d::Sculpt | Use3d::Smooth);
         let (shift, alt, command) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.command || i.modifiers.ctrl));
-        let (orbit, pan) = if sculpting {
+        let (orbit, pan) = if drive.is_some() {
+            (false, false)
+        } else if sculpting {
             (
                 (response.dragged_by(PointerButton::Middle) && !shift) || (response.dragged_by(PointerButton::Primary) && alt && !shift),
                 (response.dragged_by(PointerButton::Middle) && shift) || (response.dragged_by(PointerButton::Primary) && shift),
@@ -7685,7 +7711,7 @@ impl View3d {
         // with Alt, closer or farther around what the view turns about;
         // with Shift, forward or back over the land; with ⌘ (Ctrl), the size
         // of the sculpting brush.
-        if response.hovered() {
+        if response.hovered() && drive.is_none() {
             let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta.y + i.smooth_scroll_delta.x));
             let far = (extent * 3.0).max(30000.0);
             if sculpting && command && zoom != 1.0 {
@@ -7872,7 +7898,7 @@ impl View3d {
 
         // Fly with the keyboard while the pointer is over the view: W A S D
         // (or the arrows) move, Q and E go down and up, Shift goes faster.
-        if !walking && response.hovered() && !ui.ctx().egui_wants_keyboard_input() {
+        if !walking && drive.is_none() && response.hovered() && !ui.ctx().egui_wants_keyboard_input() {
             let (dt, keys, faster) = ui.input(|i| {
                 use crate::keymap::{Action, held};
                 let k = |a: Action| held(i, a) as i32 as f64;
@@ -7908,6 +7934,7 @@ impl View3d {
         }
         // Double-click: look at the point under the cursor.
         if !walking
+            && drive.is_none()
             && response.double_clicked()
             && let Some(p) = response.interact_pointer_pos()
         {
@@ -8029,7 +8056,11 @@ impl View3d {
         } else {
             Sky::of(&pal)
         };
-        let mut globals = self.camera.globals(origin, rect.width() / rect.height().max(1.0), extent, sky, region[1].max(1));
+        let fov = drive.map_or(self.camera.fov(), |d| d.fov);
+        let mut globals = self.camera.globals_with(fov, origin, rect.width() / rect.height().max(1.0), extent, sky, region[1].max(1));
+        if let Some(sun) = drive.and_then(|d| d.sun) {
+            globals.sun[0..3].copy_from_slice(&sun);
+        }
         globals.cam_f[3] = inside as u8 as f32;
         // No fog (Settings ▸ Graphics): nothing veiled far off. Under water
         // the water's own murk stays.
@@ -8307,7 +8338,7 @@ impl View3d {
                 }
             }
             // The spawn point: a pin standing on the block players appear on.
-            if doc.dimension().kind == massif_core::world::DimensionKind::Overworld && (tools.show_spawn || tools.tool == Tool::Spawn) {
+            if drive.is_none() && doc.dimension().kind == massif_core::world::DimensionKind::Overworld && (tools.show_spawn || tools.tool == Tool::Spawn) {
                 let [sx, sy, sz] = doc.world.meta.spawn;
                 let feet = [sx as f32 + 0.5, sy as f32, sz as f32 + 0.5];
                 if let Some(at) = to_screen(feet).filter(|p| rect.contains(*p)) {
@@ -8333,7 +8364,7 @@ impl View3d {
         } else if self.build_ms > 0.0 {
             text.push_str(&tr!(" · {build_ms:.0} ms", build_ms = self.build_ms));
         }
-        if self.walk.is_none() {
+        if self.walk.is_none() && drive.is_none() {
             let at = rect.left_bottom() + vec2(10.0, -10.0);
             let galley = painter.layout_no_wrap(text, FontId::proportional(10.5), Color32::WHITE);
             let bg = Rect::from_min_size(at - vec2(4.0, galley.size().y + 4.0), galley.size() + vec2(8.0, 6.0));

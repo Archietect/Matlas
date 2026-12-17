@@ -6504,6 +6504,8 @@ impl MassifApp {
             }
             EditorKind::RenderView => {
                 hui.label(RichText::new(tr!("Beta")).size(10.5).strong().color(pal.accent));
+                hui.add_space(8.0);
+                self.render_side.header(&mut hui, &mut self.doc);
             }
             // The generator's chip on its wide panels (the library and the
             // settings fit the narrowest sidebar without it).

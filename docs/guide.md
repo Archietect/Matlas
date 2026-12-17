@@ -3806,6 +3806,16 @@ camera and the output beside it; **Animation** the viewport over the
 timeline. Areas split, swap, float and change as on the other sides. One
 area draws the viewport at a time; a second one says where it is.
 
+- **Preview** and **Rendered**, in the viewport's header, as Blender's
+  viewport shading. **Preview** (the default) draws the view as the 3D
+  View does, from the same camera, under the same sun, with the same
+  textures, at the screen's frame rate: set the shot and the camera path's
+  keyframes up there. **Rendered** shows the path tracer's image, its
+  samples adding up. **Save image…** and **Render animation…** always
+  trace, whatever the switch says. The choice is kept with the project.
+  A frame of Preview took 5.6 ms, against 16.2 ms for a sample of Rendered
+  (1600 × 900, a 512-block map, drawn and read back).
+
 - The Render side loads the map around the camera, as far as the views'
   view distance (Settings): a map within it is loaded whole once and
   stays however the camera turns; on a larger map, when the camera goes

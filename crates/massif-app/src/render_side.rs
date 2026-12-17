@@ -388,6 +388,9 @@ pub struct RenderSide {
     held: HashSet<egui::Key>,
     grab: Option<([f64; 3], f64)>,
     focus_here: bool,
+    /// Preview: the 3D view's quick image of the same camera and sun (see
+    /// [`crate::view3d::Drive`]), with tools of its own that do nothing.
+    preview: Option<Box<(crate::view3d::View3d, crate::tools::ToolState)>>,
 }
 
 impl Default for RenderSide {
@@ -451,6 +454,7 @@ impl Default for RenderSide {
             held: HashSet::new(),
             grab: None,
             focus_here: false,
+            preview: None,
         }
     }
 }
@@ -806,6 +810,7 @@ impl RenderSide {
         if self.scene.is_some() {
             self.dirty.extend(tiles.iter().copied());
         }
+        self.invalidate_preview(tiles);
     }
 
     /// Where stills, keyframes and the video are taken from: the view, or
@@ -832,6 +837,44 @@ impl RenderSide {
 
     /// The Render Viewport: the map path-traced in `ui`'s whole room. Area
     /// `area` draws it, unless another did in this pass.
+    /// The Render Viewport's header: Preview (the 3D view's quick image)
+    /// or Rendered (the path tracer's), kept with the project.
+    pub fn header(&mut self, ui: &mut Ui, doc: &mut Document) {
+        let traced = doc.world.meta.render_traced;
+        if let Some(k) = crate::widgets::button_group(ui, "render viewport shading", &[tr!("Preview"), tr!("Rendered")], &[!traced, traced]) {
+            let want = k == 1;
+            if want != traced {
+                doc.world.meta.render_traced = want;
+                doc.mark_changed();
+                if !want {
+                    // The 3D view's image builds again from the map as it is.
+                    if let Some(p) = &mut self.preview {
+                        p.0.invalidate_all();
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether the viewport shows the 3D view's quick image (Preview).
+    #[cfg(test)]
+    pub fn previewing(&self, doc: &Document) -> bool {
+        !doc.world.meta.render_traced && self.still.is_none() && self.movie.is_none()
+    }
+
+    /// Whether the Preview's 3D view is still building tiles (tests).
+    #[cfg(test)]
+    pub fn preview_building(&self) -> bool {
+        self.preview.as_ref().is_some_and(|p| p.0.pending() > 0 || p.0.building())
+    }
+
+    /// The tiles edited reach the Preview too.
+    fn invalidate_preview(&mut self, tiles: &[TilePos]) {
+        if let Some(p) = &mut self.preview {
+            p.0.invalidate(tiles);
+        }
+    }
+
     pub fn viewport_ui(&mut self, ui: &mut Ui, area: u64, frame: &eframe::Frame, doc: &mut Document, catalogue: Option<Arc<massif_assets::Catalogue>>) {
         let pal = Palette::of(ui);
         let view = ui.available_rect_before_wrap();
@@ -1429,7 +1472,8 @@ impl RenderSide {
             // A sample at a time on the graphics card (never frames behind
             // the interface), none while the window is in the background.
             let focused = ui.input(|i| i.focused);
-            if (moving || building || scene.renderer.samples < most) && focused {
+            let traced = doc.world.meta.render_traced || self.still.is_some() || self.movie.is_some();
+            if (moving || building || scene.renderer.samples < most) && focused && traced {
                 if !scene.renderer.busy()
                     && let Some(cmd) = scene.renderer.render(&orbit.camera(self.fov), &self.light, moving)
                 {
@@ -1544,7 +1588,27 @@ impl RenderSide {
         if samples <= 1 || self.since.is_some_and(|(_, n)| samples < n) {
             self.since = (samples == 1).then(|| (Instant::now(), 1));
         }
-        if let Some(id) = self.texture {
+        // Preview (the header's switch): the 3D view's image of the same
+        // camera, sun and textures, at the frame rate; stills and
+        // animations are always traced.
+        let preview = !doc.world.meta.render_traced && self.still.is_none() && self.movie.is_none();
+        if preview {
+            let (v, tools) = &mut **self.preview.get_or_insert_with(|| {
+                let mut v = crate::view3d::View3d::default();
+                v.mode = crate::map_render::MapMode::TrueColour;
+                Box::new((v, crate::tools::ToolState::default()))
+            });
+            let sun = self.light.sun_direction();
+            v.drive = Some(crate::view3d::Drive {
+                camera: crate::view3d::Camera { target: orbit.target, yaw: -orbit.yaw, pitch: -orbit.pitch, distance: orbit.distance as f32 },
+                fov: self.fov.to_radians(),
+                sun: (sun.y > 0.0).then_some([sun.x, sun.y, sun.z]),
+            });
+            v.water = true;
+            v.catalogue.clone_from(&catalogue);
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(view));
+            v.ui(&mut child, frame, doc, tools, None, false);
+        } else if let Some(id) = self.texture {
             // A still fits the view, its own shape kept.
             let [w, h] = self.texture_size;
             let fit = if self.still.is_some() {
@@ -1576,6 +1640,7 @@ impl RenderSide {
                 let (done, all) = b.progress();
                 tr!("Building the scene: {done} of {all} tiles", done, all)
             }
+            _ if preview => tr!("Preview").to_owned(),
             (None, _) => trn!("{n} sample a pixel", "{n} samples a pixel", n = scene.renderer.samples),
         };
         let at = view.left_bottom() + vec2(theme::PAD, -theme::PAD);

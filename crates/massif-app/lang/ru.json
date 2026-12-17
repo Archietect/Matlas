@@ -4393,5 +4393,7 @@
  "{name}, {side} × {side}": "{name}, {side} × {side}",
  "{name}: no block textures": "{name}: нет текстур блоков",
  "Its {from} × {from} textures take too much of the graphics card: the 3D views draw them at {to} × {to}.": "Его текстуры {from} × {from} занимают слишком много памяти видеокарты: 3D-виды рисуют их в {to} × {to}.",
- "The Render draws them at {side} × {side} at most.": "Рендер рисует их не больше {side} × {side}."
+ "The Render draws them at {side} × {side} at most.": "Рендер рисует их не больше {side} × {side}.",
+ "Preview": "Предпросмотр",
+ "Rendered": "Рендер"
 }

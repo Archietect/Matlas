@@ -751,3 +751,82 @@ fn the_medieval_church_s_roof_in_both_views() {
     }
     eprintln!("{}: {:?}", out.display(), h.state().render_side.saved());
 }
+
+/// The Render Viewport in Preview (the 3D view's image, the default) and
+/// Rendered (the path tracer's), from the same camera, with the time a
+/// frame takes in each (drawn and read back); Save image… traces whatever
+/// the switch says. Renders with MASSIF_SNAPSHOT_DIR, as viewport-*.
+#[test]
+fn the_render_viewport_previews_then_renders() {
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("render-preview")) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_with(ThemeChoice::Dark, ppp());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+    {
+        let app = h.state_mut();
+        let world = generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: Landform::Plains, ..GenParams::default() });
+        app.doc = crate::doc::Document::new(world, None, 51);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+    }
+    if !massif_assets::find_jars().is_empty() {
+        load_blocks(&mut h, crate::textures::test_pack());
+    }
+    h.state_mut().layout.show_side(crate::layout::Side::Render);
+    h.run_steps(5);
+    assert!(h.state().render_side.previewing(&h.state().doc), "Preview is the default");
+    let (lo, hi) = h.state().doc.world.dims[0].bounds().unwrap();
+    let (mx, mz) = (((lo.x + hi.x + 1) * 64) as f64, ((lo.z + hi.z + 1) * 64) as f64);
+    let sea = h.state().doc.world.meta.sea_level as f64;
+    for _ in 0..2 {
+        h.state_mut().render_side.set_view([mx - 90.0, sea + 40.0, mz + 110.0], [mx + 10.0, sea, mz - 10.0]);
+        h.run_steps(3);
+        let started = std::time::Instant::now();
+        while (h.state().render_side.building() || h.state().render_side.preview_building()) && started.elapsed().as_secs() < 300 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    h.run_steps(20);
+    // The time a frame takes, drawn and read back, the best of three runs
+    // of 20 frames.
+    let frame_ms = |h: &mut Harness<'_, MassifApp>| {
+        (0..3).map(|_| {
+            let t = std::time::Instant::now();
+            for _ in 0..20 {
+                h.step();
+                let _ = h.render();
+            }
+            t.elapsed().as_secs_f64() * 1000.0 / 20.0
+        }).fold(f64::INFINITY, f64::min)
+    };
+    let preview_ms = frame_ms(&mut h);
+    let ppp = h.ctx.pixels_per_point();
+    h.render().unwrap().save(dir.join(format!("viewport-preview-{ppp}x.png"))).unwrap();
+    h.state_mut().doc.world.meta.render_traced = true;
+    h.run_steps(3);
+    assert!(!h.state().render_side.previewing(&h.state().doc));
+    let traced_ms = frame_ms(&mut h);
+    let started = std::time::Instant::now();
+    while h.state().render_side.samples() < 128 && started.elapsed().as_secs() < 120 {
+        h.step();
+    }
+    h.run_steps(5);
+    h.render().unwrap().save(dir.join(format!("viewport-rendered-{ppp}x.png"))).unwrap();
+    eprintln!("frame: Preview {preview_ms:.1} ms, Rendered {traced_ms:.1} ms (a sample a frame)");
+    // Back in Preview, a still is traced all the same.
+    h.state_mut().doc.world.meta.render_traced = false;
+    h.run_steps(3);
+    let out = dir.join("still.png");
+    let _ = std::fs::remove_file(&out);
+    h.state_mut().render_side.save_still(out.clone(), [320, 180], 8);
+    let started = std::time::Instant::now();
+    while h.state().render_side.saving() && started.elapsed().as_secs() < 120 {
+        h.step();
+    }
+    assert!(matches!(h.state().render_side.saved(), Some(Ok(_))), "{:?}", h.state().render_side.saved());
+    assert!(out.exists());
+}

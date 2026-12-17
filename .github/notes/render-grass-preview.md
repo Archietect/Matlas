@@ -1,0 +1,3 @@
+**Render: a quick Preview, and fields that vary**
+
+The Render Viewport's header has **Preview** and **Rendered**, as Blender's viewport shading. Preview, the default, draws the view as the 3D View does, from the same camera, under the same sun and with the same textures, at the screen's frame rate, so that shots and camera keys are set up quickly; Rendered shows the path tracer's image. Save image… and Render animation… always trace, and the choice is kept with the project. The tops of grass, dirt, sand and other natural ground are now a little lighter or darker, greener or yellower, in wide patches, the same in the 3D views and the Render, so that a wide field no longer looks like one texture repeated, with the game's textures or a pack's.

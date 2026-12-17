@@ -63,6 +63,10 @@ pub struct WorldMeta {
     /// The camera path of the Render side's animation, when one was made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animation: Option<crate::animation::Animation>,
+    /// The Render Viewport shows the path tracer's image (Rendered) rather
+    /// than the 3D view's quick one (Preview).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub render_traced: bool,
     /// Pictures laid over or under the map to trace over: shown only,
     /// never exported.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -144,6 +148,7 @@ impl Default for WorldMeta {
             smooth: Default::default(),
             cover_steep: false,
             animation: None,
+            render_traced: false,
             references: Vec::new(),
             map_id: None,
             head: None,

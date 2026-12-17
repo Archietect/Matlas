@@ -4560,5 +4560,7 @@
  "{name}, {side} × {side}": "{name}, {side} × {side}",
  "{name}: no block textures": "{name} : aucune texture de bloc",
  "Its {from} × {from} textures take too much of the graphics card: the 3D views draw them at {to} × {to}.": "Ses textures de {from} × {from} prennent trop de place sur la carte graphique : les vues 3D les dessinent en {to} × {to}.",
- "The Render draws them at {side} × {side} at most.": "Le Rendu les dessine en {side} × {side} au plus."
+ "The Render draws them at {side} × {side} at most.": "Le Rendu les dessine en {side} × {side} au plus.",
+ "Preview": "Aperçu",
+ "Rendered": "Rendu"
 }
