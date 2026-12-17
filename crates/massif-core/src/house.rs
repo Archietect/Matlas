@@ -21,7 +21,13 @@ use std::collections::{HashMap, HashSet};
 
 /// The blocks of a house, by what they are to it.
 pub struct Style {
-    pub plinth: &'static str,
+    /// The stone of the plinth and the ground floor, a mix drawn block by
+    /// block; and that of their corners and round the door.
+    pub stone: [&'static str; 4],
+    pub corner_stone: &'static str,
+    /// The whole ground floor of stone (wealth 2), else a plinth two
+    /// blocks high under the timber (wealth 1).
+    pub stone_ground: bool,
     /// The posts and beams: a log, `axis=` added.
     pub frame: &'static str,
     pub infill: &'static str,
@@ -35,18 +41,29 @@ const APEX: &str = "minecraft:deepslate_tile_slab[type=bottom]";
 const BARGE: &str = "minecraft:spruce_stairs";
 const BARGE_APEX: &str = "minecraft:spruce_slab[type=bottom]";
 
-/// The style of a building of `wealth` (the Designer's 1–5) drawn by
-/// `seed`: spruce frames over white plaster or planks at the first levels,
-/// a stone ground floor from the fourth.
+/// The style of a building of `wealth` (the Designer's 1–5: under 2.5 the
+/// pack's wealth 1, from 2.5 its wealth 2) drawn by `seed`. Wealth 1: a
+/// plinth of cobblestone (a little mossy cobblestone and andesite) two
+/// blocks high under the timber; wealth 2: a ground floor of stone bricks
+/// and polished andesite, chiseled stone at its corners and round the door.
+/// Spruce or stripped spruce posts; oak planks between them (calcite one
+/// house in four).
 pub fn style(wealth: f32, seed: u64) -> Style {
-    let rich = wealth >= 3.5;
-    let infill = ["minecraft:calcite", "minecraft:calcite", "minecraft:birch_planks", "minecraft:calcite"][(seed % 4) as usize];
+    let rich = wealth >= 2.5;
     Style {
-        plinth: if rich { "minecraft:stone_bricks" } else { "minecraft:cobblestone" },
-        frame: if (seed / 4) % 3 == 2 { "minecraft:dark_oak_log" } else { "minecraft:spruce_log" },
-        infill,
+        stone: if rich { ["minecraft:stone_bricks", "minecraft:stone_bricks", "minecraft:polished_andesite", "minecraft:stone_bricks"] } else { ["minecraft:cobblestone", "minecraft:cobblestone", "minecraft:mossy_cobblestone", "minecraft:andesite"] },
+        corner_stone: if rich { "minecraft:chiseled_stone_bricks" } else { "minecraft:cobblestone" },
+        stone_ground: rich,
+        frame: if seed.is_multiple_of(2) { "minecraft:spruce_log" } else { "minecraft:stripped_spruce_log" },
+        infill: if seed % 4 == 3 { "minecraft:calcite" } else { "minecraft:oak_planks" },
         floor: "minecraft:spruce_planks",
     }
+}
+
+/// A block of `mix` for column `x`, `z` at `y`: the same each time.
+fn pick(mix: &[&'static str; 4], x: i32, y: i32, z: i32, seed: u64) -> &'static str {
+    let h = (x as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (y as u64).wrapping_mul(0xc2b2_ae3d_27d4_eb4f) ^ (z as u64).wrapping_mul(0x1656_67b1_9e37_79f9) ^ seed;
+    mix[((h >> 29) % 4) as usize]
 }
 
 const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
@@ -84,24 +101,36 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
             let post = corner || (edge && along.rem_euclid(pitch) == 0);
             let axis = if out_z { "x" } else { "z" };
             let beam = format!("{}[axis={axis}]", s.frame);
-            let floor = if f == 0 { s.plinth.to_owned() } else if edge { beam.clone() } else { s.floor.to_owned() };
+            let floor = if f == 0 { pick(&s.stone, x, y0, z, b.seed).to_owned() } else if edge { beam.clone() } else { s.floor.to_owned() };
             out.insert([x, y0, z], floor);
             if !(edge || corner) {
                 continue;
             }
+            let window = along.rem_euclid(pitch) == pitch / 2;
             for y in 1..ch {
-                let state = if post {
+                // The ground floor's stone: all of it (wealth 2), its corners
+                // chiseled; or a plinth row under the timber (wealth 1).
+                let stone = f == 0 && y < ch - 1 && (s.stone_ground || y == 1);
+                let state = if y == 2 && window && !post {
+                    "minecraft:glass_pane".to_owned()
+                } else if stone && post && s.stone_ground {
+                    s.corner_stone.to_owned()
+                } else if stone {
+                    pick(&s.stone, x, y0 + y, z, b.seed).to_owned()
+                } else if post {
                     format!("{}[axis=y]", s.frame)
                 } else if y == ch - 1 {
                     beam.clone()
-                } else if y == 2 && along.rem_euclid(pitch) == pitch / 2 {
-                    "minecraft:glass_pane".to_owned()
-                } else if f == 0 && b.params.get("wealth").copied().unwrap_or(2.0) >= 3.5 {
-                    s.plinth.to_owned()
                 } else {
                     s.infill.to_owned()
                 };
                 out.insert([x, y0 + y, z], state);
+            }
+            // An awning over each window: a trapdoor shut, a block out.
+            if window && !post
+                && let Some((dx, dz, facing)) = [(0, -1, "north"), (1, 0, "east"), (0, 1, "south"), (-1, 0, "west")].into_iter().find(|(dx, dz, _)| !inside(x + dx, z + dz))
+            {
+                out.insert([x + dx, y0 + 3, z + dz], format!("minecraft:spruce_trapdoor[facing={facing},half=top,open=false]"));
             }
         }
     }
@@ -111,6 +140,14 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
         let (x, z) = (c[0] * px + px / 2, c[2] * pz);
         out.insert([x, 1, z], "minecraft:spruce_door[half=lower,facing=north,hinge=left]".to_owned());
         out.insert([x, 2, z], "minecraft:spruce_door[half=upper,facing=north,hinge=left]".to_owned());
+        // Chiseled stone round the door of a stone ground floor; no awning
+        // over it.
+        out.remove(&[x, 3, z - 1]);
+        if s.stone_ground {
+            for p in [[x - 1, 1, z], [x - 1, 2, z], [x + 1, 1, z], [x + 1, 2, z], [x, 3, z]] {
+                out.insert(p, s.corner_stone.to_owned());
+            }
+        }
     }
     // The roofs: over each rectangle of the top cells, the largest first.
     let top: HashSet<[i32; 3]> = room.iter().filter(|c| !room.contains(&[c[0], c[1] + 1, c[2]])).copied().collect();
@@ -138,6 +175,17 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
         let ytop = (f + 1) * ch - 1;
         let ends = if along_z { [!north, !south] } else { [!west, !east] };
         roof(&mut out, (x0, x1, z0, z1), ytop, along_z, ends, &s);
+    }
+    // A brick chimney in the back wall of the house, beside the middle of
+    // its last cell on the ground, up through the roof over it (a gable or
+    // a slope), a campfire smoking on top.
+    if let Some(c) = room.iter().filter(|c| c[1] == 0).max_by_key(|c| (c[2], -c[0])) {
+        let (x, z) = (c[0] * px + px / 2 + 1, (c[2] + 1) * pz);
+        let top = out.keys().filter(|p| (p[0] - x).abs() <= 1 && (p[2] - z).abs() <= 1).map(|p| p[1]).max().unwrap_or(ch);
+        for y in 0..=top + 1 {
+            out.insert([x, y, z], "minecraft:bricks".to_owned());
+        }
+        out.insert([x, top + 2, z], "minecraft:campfire[lit=true,signal_fire=false]".to_owned());
     }
     let mut v: Vec<([i32; 3], String)> = out.into_iter().collect();
     v.sort_by_key(|(p, _)| *p);
@@ -253,7 +301,13 @@ mod tests {
         // The eave row of spruce, a block out at the walls' top; then tiles.
         assert_eq!(at(3, 4, -1), "minecraft:spruce_stairs[facing=south,half=bottom]");
         assert_eq!(at(3, 5, 0), "minecraft:deepslate_tile_stairs[facing=south,half=bottom]");
-        assert_eq!(at(3, 5, 4), "minecraft:deepslate_tile_stairs[facing=north,half=bottom]");
+        assert_eq!(at(6, 5, 4), "minecraft:deepslate_tile_stairs[facing=north,half=bottom]");
+        // The plinth of stone, the awnings, the chimney through the roof.
+        assert!(["minecraft:cobblestone", "minecraft:mossy_cobblestone", "minecraft:andesite"].contains(&at(1, 1, 0)), "{}", at(1, 1, 0));
+        assert_eq!(at(1, 2, 0), "minecraft:oak_planks");
+        assert!(at(6, 3, -1).contains("spruce_trapdoor[facing=north"), "an awning: {}", at(6, 3, -1));
+        assert_eq!(at(3, 7, 4), "minecraft:bricks");
+        assert!(at(3, 8, 4).starts_with("minecraft:campfire"), "{}", at(3, 8, 4));
         // An odd width: one apex row, a slab.
         assert_eq!(at(3, 7, 2), "minecraft:deepslate_tile_slab[type=bottom]");
         // The barge boards a block out from the gables: stairs stacked

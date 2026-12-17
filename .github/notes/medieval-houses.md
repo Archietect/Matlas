@@ -1,0 +1,3 @@
+**Medieval houses**
+
+The Medieval pack's houses are no longer boxes: thirty-six houses of nine shapes, from a cottage of two cells to L and T plans and houses with an upper storey, built on the same cells as the Building Designer. Each stands on a stone ground floor, rough cobblestone with moss and andesite in a poor house, stone bricks and polished andesite with chiseled corners and door frame in a richer one, under an upper floor of oak planks (now and then calcite) between spruce posts. A spruce awning shades each window, a brick chimney with a campfire rises at the back, and the roof of deepslate tiles runs over timber gables.

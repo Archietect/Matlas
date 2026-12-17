@@ -24,7 +24,8 @@ Settings shows the settings of the tool in hand, or of what is selected.
   **Medieval**, Massif's own pack (a church facing the square, of two
   models, the town hall beside it, a chapel one time in two in villages of
   40 buildings or more, up to four market stalls round the square; its
-  houses are plain boxes until the procedural ones are in), then
+  houses are built from cells, timber-framed on a stone ground floor),
+  then
   **Bourg (example)**, which comes with Massif too (one click places its
   rallying point, and the village grows round it, a main road optional;
   its buildings are plain boxes until real ones are in), then those

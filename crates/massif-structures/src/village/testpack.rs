@@ -8,7 +8,7 @@ use crate::nbt::Compound;
 use crate::testing::template_bytes;
 use std::path::Path;
 
-type Blocks = Vec<([i32; 3], String, Option<Compound>)>;
+pub(crate) type Blocks = Vec<([i32; 3], String, Option<Compound>)>;
 
 /// The look of a box: its walls, its roof, its trim.
 struct Look {
@@ -210,7 +210,7 @@ fn prop(kind: &str) -> ([i32; 3], Blocks) {
     (size, b)
 }
 
-fn write(dir: &Path, rel: &str, (size, blocks): ([i32; 3], Blocks)) -> std::io::Result<()> {
+pub(crate) fn write(dir: &Path, rel: &str, (size, blocks): ([i32; 3], Blocks)) -> std::io::Result<()> {
     let refs: Vec<([i32; 3], &str, Option<Compound>)> = blocks.iter().map(|(p, s, c)| (*p, s.as_str(), c.clone())).collect();
     let path = dir.join(rel);
     if let Some(p) = path.parent() {
@@ -369,10 +369,8 @@ pub fn write_centre_pack(dir: &Path) -> std::io::Result<std::path::PathBuf> {
 }
 
 /// The test pack's buildings, props and walls into `root`.
-/// The test pack's houses, wells and props into `root`: the boxes a pack
-/// whose own buildings are elsewhere is filled with.
-pub(crate) fn write_houses_and_props(root: &Path) -> std::io::Result<()> {
-    write_houses(root)?;
+/// The test pack's wells and props into `root`.
+pub(crate) fn write_wells_and_props(root: &Path) -> std::io::Result<()> {
     write(root, "well/well_1.nbt", well(3, 3))?;
     write(root, "well/well_2.nbt", well(5, 3))?;
     for name in ["lamppost_1", "lamppost_2", "bench_1", "hay_bales_1", "hay_bales_2", "cart_1", "crates_1"] {

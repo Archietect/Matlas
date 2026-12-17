@@ -3,8 +3,8 @@
 //! its town hall beside it, a chapel in larger villages, stalls round the
 //! square. The church, chapel, town hall and stalls are the user's builds
 //! (`tools/medieval_pack.py` makes them from their generator scripts into
-//! `assets/medieval`); its houses are plain boxes until the procedural
-//! ones are in.
+//! `assets/medieval`); its houses are laid by the house grammar of
+//! [`massif_core::house`], of several shapes, both wealths and seeds.
 
 use std::path::{Path, PathBuf};
 
@@ -42,6 +42,53 @@ const FILES: &[(&str, &[u8])] = &[
 /// front (south) at the ground, the stalls having no foundation.
 const STALLS: &[(&str, [i32; 2])] = &[("stall_a", [3, 4]), ("stall_b", [5, 4]), ("stall_c", [5, 7]), ("stall_d", [5, 5])];
 
+/// Cells of a house plan, x and z.
+type Cells = &'static [[i32; 2]];
+
+/// The houses: their cells on the ground and on a storey above, each in
+/// two wealths and two seeds. Their front, with the door, faces north.
+const HOUSES: &[(Cells, Cells)] = &[
+    (&[[0, 0], [0, 1]], &[]),
+    (&[[0, 0], [1, 0]], &[]),
+    (&[[0, 0], [1, 0], [0, 1], [1, 1]], &[]),
+    (&[[0, 0], [1, 0], [0, 1], [1, 1]], &[[0, 0], [1, 0]]),
+    (&[[0, 0], [1, 0], [0, 1]], &[]),
+    (&[[0, 0], [1, 0], [0, 1]], &[[0, 0], [1, 0]]),
+    (&[[0, 0], [1, 0], [2, 0]], &[[0, 0], [1, 0], [2, 0]]),
+    (&[[0, 0], [1, 0], [2, 0], [1, 1]], &[]),
+    (&[[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]], &[]),
+];
+
+/// The houses written as schematics into `root/house/`, from the house
+/// grammar: each set on two more layers of cobblestone under its plinth
+/// (the pack's three of foundation), its eaves and barge boards inside.
+fn write_houses(root: &Path) -> std::io::Result<()> {
+    use massif_core::settlements::{Building, BuildingSource, Cell, CellKind};
+    for (k, (ground, upper)) in HOUSES.iter().enumerate() {
+        for (wealth, seed) in [(2.0, 1u64), (2.0, 6), (3.0, 3), (3.0, 4)] {
+            let mut b = Building::new(1, [0, 0, 0], BuildingSource::Architecture { pack: String::new(), style: "House".into() });
+            b.cells = ground.iter().map(|c| Cell { at: [c[0], 0, c[1]], kind: CellKind::Room }).chain(upper.iter().map(|c| Cell { at: [c[0], 1, c[1]], kind: CellKind::Room })).collect();
+            b.params.insert("wealth".into(), wealth);
+            b.seed = seed + k as u64 * 8;
+            let mut blocks = b.blocks();
+            // Two layers of foundation under the plinth's columns.
+            let plinth: Vec<[i32; 3]> = blocks.iter().filter(|(p, _)| p[1] == 0).map(|(p, _)| *p).collect();
+            for p in plinth {
+                for y in [-2, -1] {
+                    blocks.push(([p[0], y, p[2]], "minecraft:cobblestone".to_owned()));
+                }
+            }
+            let lo = [0, 1, 2].map(|a| blocks.iter().map(|(p, _)| p[a]).min().unwrap_or(0));
+            let hi = [0, 1, 2].map(|a| blocks.iter().map(|(p, _)| p[a]).max().unwrap_or(0));
+            let size = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1];
+            let placed: super::testpack::Blocks = blocks.into_iter().map(|(p, s)| ([p[0] - lo[0], p[1] - lo[1], p[2] - lo[2]], s, None)).collect();
+            let w = if wealth >= 2.5 { 2 } else { 1 };
+            super::testpack::write(root, &format!("house/house_{}_w{w}_{seed}.nbt", k + 1), (size, placed))?;
+        }
+    }
+    Ok(())
+}
+
 /// Write the Medieval pack into `dir` (`dir/Medieval/…`): its folder.
 pub fn write_medieval_pack(dir: &Path) -> std::io::Result<PathBuf> {
     let root = dir.join("Medieval");
@@ -53,7 +100,8 @@ pub fn write_medieval_pack(dir: &Path) -> std::io::Result<PathBuf> {
         }
         std::fs::write(p, bytes)?;
     }
-    super::testpack::write_houses_and_props(&root)?;
+    write_houses(&root)?;
+    super::testpack::write_wells_and_props(&root)?;
     let mut files = serde_json::Map::new();
     for (path, _) in FILES.iter().filter(|(p, _)| p.starts_with("market/")) {
         let name = path.trim_start_matches("market/");
@@ -68,7 +116,7 @@ pub fn write_medieval_pack(dir: &Path) -> std::io::Result<PathBuf> {
         "foundation": 3,
         "sizes": { "small": [7, 11], "medium": [11, 16], "large": [16, 24] },
         "types": {
-            "house": { "share": 0.9 },
+            "house": { "share": 0.9, "entrance": "north" },
             "well": { "max": 1, "centre": true },
             "church": { "share": 0, "count": 1, "unique": true },
             "town_hall": { "share": 0, "count": 1 },
@@ -113,6 +161,10 @@ mod tests {
         let church = th.kind("church").unwrap();
         assert_eq!((church.variants.len(), church.rules.len(), church.variants.iter().all(|v| v.unique)), (2, 1, true));
         assert_eq!(th.kind("town_hall").unwrap().variants.len(), 1);
+        // The houses of the grammar, their doors found on their fronts.
+        let house = th.kind("house").unwrap();
+        assert_eq!(house.variants.len(), HOUSES.len() * 4);
+        assert!(house.variants.iter().all(|v| v.door_found && v.entrance == crate::village::Side::North), "{:?}", house.variants.iter().filter(|v| !v.door_found).map(|v| &v.file).collect::<Vec<_>>());
         assert_eq!(th.kind("chapel").unwrap().rules[0].min_village_size, 40);
         let market = th.kind("market").unwrap();
         assert_eq!(market.variants.len(), 22);

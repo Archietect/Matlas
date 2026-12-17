@@ -1290,14 +1290,21 @@ fn a_medieval_village_grows_round_its_square() {
             app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
         }
         h.run_steps(5);
-        for (name, distance, pitch) in [("medieval-village-3d", 110.0, 0.6), ("medieval-village-3d-close", 55.0, 0.45)] {
+        let house = settlements(&h)
+            .buildings
+            .iter()
+            .filter(|b| b.village == Some(vid) && b.name == "House")
+            .map(|b| [b.origin[0] as f64 + 6.0, b.origin[2] as f64 + 6.0])
+            .min_by(|a, b| ((a[0] - 230.0).hypot(a[1] - 250.0) - 24.0).abs().total_cmp(&((b[0] - 230.0).hypot(b[1] - 250.0) - 24.0).abs()))
+            .unwrap_or([230.0, 250.0]);
+        for (name, at, distance, pitch) in [("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 34.0, 0.3)] {
             {
                 let app = h.state_mut();
                 let doc = &app.doc;
                 for v in std::iter::once(&mut app.view3d).chain(app.extra3d.iter_mut()) {
                     v.mode = crate::map_render::MapMode::TrueColour;
                     v.invalidate_all();
-                    v.go_to(doc, 230.0, 250.0, false);
+                    v.go_to(doc, at[0], at[1], false);
                     v.camera.distance = distance;
                     v.camera.pitch = pitch;
                 }
