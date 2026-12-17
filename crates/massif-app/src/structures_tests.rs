@@ -593,3 +593,82 @@ fn the_structure_picker_shows_cards_and_r_turns() {
         }
     }
 }
+
+/// The Selection tool takes a structure placed with the Structures tool
+/// (here one of the user's schematics), alone of any village: a click
+/// selects it, a drag moves it, R turns it, ⌘C ⌘V copy and paste it,
+/// Delete takes it away; each a step to undo.
+#[test]
+fn the_selection_tool_moves_turns_copies_and_deletes_a_placed_schematic() {
+    let mut h = harness_with(ThemeChoice::Dark, 1.0);
+    h.run_steps(5);
+    let dir = std::env::temp_dir().join(format!("massif-sel-schem-{}", std::process::id()));
+    let root = massif_structures::village::medieval::write_medieval_pack(&dir).unwrap();
+    let well = root.join("well").join("well_1.nbt");
+    let spot = dry_spot(&h);
+    look(&mut h, spot.0 as f64, spot.1 as f64, 3.0);
+    {
+        let s = h.state_mut();
+        s.tools.tool = Tool::Structure;
+        s.tools.structure.village = false;
+        s.tools.structure.schematic = Some(well);
+        assert!(crate::structure_tool::click(&mut s.doc, &mut s.tools, spot.0, spot.1, false).is_some());
+    }
+    settle(&mut h, 60);
+    let placed = h.state().doc.dimension().structures.clone();
+    assert_eq!(placed.len(), 1, "the well placed");
+    let id = placed[0].id;
+    let at = |h: &Harness<'_, MassifApp>| match crate::structure_tool::recipe_of(&h.state().doc.dimension().structures[0]) {
+        Some(massif_structures::placed::Recipe::Schematic { at, turn, .. }) => (at, turn),
+        other => panic!("{other:?}"),
+    };
+    let (start, _) = at(&h);
+    h.state_mut().tools.select(Tool::Selection);
+    h.state_mut().tools.structure.selected = None;
+    h.run_steps(3);
+    // A click on it selects it.
+    let p = map(&h).screen_of(start[0] as f64 + 0.5, start[2] as f64 + 0.5);
+    click_on(&mut h, p, PointerButton::Primary);
+    h.run_steps(3);
+    assert_eq!(h.state().tools.structure.selected, Some(id), "selected with the Selection tool");
+    let shot = |h: &mut Harness<'_, MassifApp>, name: &str| {
+        if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR") {
+            h.run_steps(5);
+            h.render().unwrap().save(std::path::Path::new(&dir).join(format!("selection-{name}.png"))).unwrap();
+        }
+    };
+    h.set_size(egui::vec2(1920.0, 1080.0));
+    h.run_steps(3);
+    let p = map(&h).screen_of(start[0] as f64 + 0.5, start[2] as f64 + 0.5);
+    shot(&mut h, "schematic-selected");
+    // Dragged: moved.
+    let q = map(&h).screen_of(start[0] as f64 + 12.5, start[2] as f64 + 0.5);
+    drag(&mut h, p, q);
+    settle(&mut h, 60);
+    let (moved, turn) = at(&h);
+    assert_eq!(moved[0], start[0] + 12, "moved by the drag");
+    // R: turned a quarter.
+    let id = h.state().doc.dimension().structures[0].id;
+    h.state_mut().tools.structure.selected = Some(id);
+    h.key_press(egui::Key::R);
+    settle(&mut h, 60);
+    let (_, turned) = at(&h);
+    assert_ne!(turned, turn, "turned");
+    // Copied and pasted where the pointer is: two.
+    let id = h.state().doc.dimension().structures[0].id;
+    h.state_mut().tools.structure.selected = Some(id);
+    h.event(egui::Event::Copy);
+    h.run_steps(2);
+    h.event(egui::Event::PointerMoved(map(&h).screen_of(start[0] as f64 + 30.5, start[2] as f64 + 20.5)));
+    h.event(egui::Event::Paste(String::new()));
+    settle(&mut h, 60);
+    assert_eq!(h.state().doc.dimension().structures.len(), 2, "pasted");
+    shot(&mut h, "schematic-pasted");
+    // Deleted: one left.
+    h.state_mut().tools.structure.selected = Some(id);
+    h.key_press(egui::Key::Delete);
+    h.run_steps(3);
+    assert_eq!(h.state().doc.dimension().structures.len(), 1, "deleted");
+    assert!(h.state().doc.dimension().structures.iter().all(|s| s.id != id));
+    let _ = std::fs::remove_dir_all(dir);
+}

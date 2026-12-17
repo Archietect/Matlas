@@ -79,6 +79,16 @@ impl Recipe {
         }
         r
     }
+
+    /// A game structure or schematic turned `turns` quarters further
+    /// (`now`: the turn it was laid at); a village stays as it is.
+    pub fn turned(&self, now: u8, turns: u8) -> Recipe {
+        let mut r = self.clone();
+        if let Recipe::Game { turn, .. } | Recipe::Schematic { turn, .. } = &mut r {
+            *turn = Some((now + turns) % 4);
+        }
+        r
+    }
 }
 
 #[cfg(test)]

@@ -361,7 +361,7 @@ role `square`, and let Massif grow the rest round it:
   and following the land, most with a branch or two; a main road drawn is
   joined to the square by a lane if it does not pass by.
 
-The example **Bourg** asks for a rallying point and, if one wants, a main
+Massif's **Medieval** asks for a rallying point and, if one wants, a main
 road: its church faces the square and its town hall stands beside it.
 
 ## Checking a pack

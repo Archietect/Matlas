@@ -504,6 +504,22 @@ pub fn redo(tools: &mut ToolState, id: u32, recipe: Recipe) {
     }
 }
 
+/// A copy of the structure of `recipe` placed with its middle at `at`
+/// (beside where it was, without), a draw of its own.
+pub fn paste(tools: &mut ToolState, recipe: Recipe, at: Option<(f64, f64)>) -> Feedback {
+    let (x, z) = match &recipe {
+        Recipe::Village { centre, .. } => (centre[0], centre[1]),
+        Recipe::Game { at, .. } | Recipe::Schematic { at, .. } => (at[0], at[2]),
+    };
+    let (dx, dz) = at.map_or((24, 0), |(ax, az)| (ax.floor() as i32 - x, az.floor() as i32 - z));
+    let recipe = recipe.moved(dx, dz);
+    match &recipe {
+        Recipe::Village { .. } => tools.village.rt.ask(VillageJob { recipe, mask: None, replace: None, village: None, parts: Vec::new(), remove: Vec::new() }),
+        Recipe::Game { .. } | Recipe::Schematic { .. } => tools.structure.rt.lock().pending = Some((recipe, None)),
+    }
+    Some(tr!("Pasting it…").to_owned())
+}
+
 /// Take away structure `id`, the land it levelled given back, as one step
 /// to undo.
 pub fn remove(doc: &mut Document, tools: &mut ToolState, id: u32) -> Feedback {
@@ -1083,7 +1099,7 @@ pub fn selected_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document)
                 }
                 hint(ui, tr!("Drag it to move it, its corners to resize it: it is built again."));
             }
-            Some(Recipe::Game { .. } | Recipe::Schematic { .. }) => hint(ui, tr!("Drag it to move it.")),
+            Some(Recipe::Game { .. } | Recipe::Schematic { .. }) => hint(ui, tr!("Drag it to move it; R turns it, ⌘C and ⌘V copy and paste it, Delete takes it away.")),
             None => hint(ui, tr!("Placed before it could be moved: take it away and place it again to move it.")),
         }
     }

@@ -1,0 +1,3 @@
+**Select placed structures, move the rallying point, Medieval alone built in**
+
+The Selection tool takes a structure placed with the Structures tool, one of the game's or one of your schematics, even outside any village: drag it to move it, R turns it, ⌘C and ⌘V copy and paste it, Delete takes it away, each a step to undo. A village's rallying point can be dragged with the Selection tool, or picked again and placed elsewhere with a click; a built village is built again there. Massif now comes with the Medieval pack alone: the Bourg example is gone from the list, and a village made with it keeps what it built and is built with Medieval when built again. The Selection tool's text in Tool Settings is shorter and says what to do first.

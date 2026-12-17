@@ -379,7 +379,7 @@ impl Tool {
             Tool::Pan => tr!("Move the map (also: middle button, Space)."),
             Tool::VillagePlan => tr!("Draw a village's outline on the map, then lay it out by the steps of its pack (roads, zones, walls, a square), checked as you draw, and build it."),
             Tool::BuildingPlace => tr!("Place a building with a click (R turns it), of a type or a random type of a list, or draw a wall along a line."),
-            Tool::Selection => tr!("Select anything: a house, a road, a structure with a click, the whole village or structure with a double-click, Shift for more, a box. Move, turn and spread them; Shift R turns a building; copy, paste, delete."),
+            Tool::Selection => tr!("Click something on the map to move, turn, copy or delete it: a house, a road, a structure."),
         }
     }
 

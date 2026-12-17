@@ -108,6 +108,9 @@ pub struct SettleState {
     /// What was copied.
     #[serde(skip)]
     pub clipboard: (Vec<Building>, Vec<Wall>),
+    /// A structure placed with the Structures tool, copied: its recipe.
+    #[serde(skip)]
+    pub structure_clip: Option<massif_structures::placed::Recipe>,
     /// A building to open in the Building Designer.
     #[serde(skip)]
     pub open_designer: Option<Id>,
@@ -176,6 +179,7 @@ impl Default for SettleState {
             gesture: None,
             points: Vec::new(),
             clipboard: Default::default(),
+            structure_clip: None,
             open_designer: None,
             step: None,
             line: Vec::new(),
@@ -473,7 +477,9 @@ pub fn press(doc: &mut Document, tools: &mut ToolState, at: (f64, f64), pointer:
                 if let Some(m) = marked {
                     tools.settle.selected.clear();
                     tools.settle.mark = Some(m);
-                    return Some(tr!("Selected: Delete deletes it; double-click selects the whole village").into());
+                    // Dragged, it moves.
+                    tools.settle.gesture = Some(Gesture::Move { from: p, to: p });
+                    return Some(tr!("Selected: drag to move it, Delete deletes it; double-click selects the whole village").into());
                 }
                 // A building of a village placed as a structure, or a
                 // structure.
@@ -672,6 +678,25 @@ fn layout_press(doc: &mut Document, tools: &mut ToolState, mut s: Settlements, v
             let q = crate::layout_ui::snap(&v, layout, p);
             let vid = laid_village(doc, tools, &mut s);
             let v = s.village_mut(vid)?;
+            // A step that takes only so many, all placed: the nearest moves
+            // here (the rallying point picked again and clicked elsewhere).
+            let full = step.ideal.count.is_some_and(|c| v.marks.iter().filter(|m| m.step == step.id).count() as u32 >= c[1].max(1));
+            if full {
+                let near = v.marks.iter().enumerate().filter(|(_, m)| m.step == step.id).min_by_key(|(_, m)| match m.shape {
+                    massif_core::settlements::Shape::Point(a) => (a[0] - q[0]).abs() + (a[1] - q[1]).abs(),
+                    _ => i32::MAX,
+                });
+                if let Some((k, _)) = near {
+                    v.marks[k].shape = massif_core::settlements::Shape::Point(q);
+                    fit_outline(v, layout.reach);
+                    commit(doc, &tr!("Move {step}", step = step.name.clone()), s);
+                    let built = doc.dimension().structures.iter().any(|st| st.owner == Some(Item::Village(vid)));
+                    if built {
+                        build_village(doc, tools, vid);
+                    }
+                    return Some(tr!("{step} moved", step = step.name.clone()));
+                }
+            }
             v.marks.push(massif_core::settlements::Mark { step: step.id.clone(), shape: massif_core::settlements::Shape::Point(q) });
             fit_outline(v, layout.reach);
             // A step that takes one, placed: the next one to draw in hand.
@@ -754,6 +779,12 @@ pub fn transformed(doc: &Document, tools: &ToolState) -> Option<Settlements> {
             let (dx, dz) = ((to[0] - from[0]).round() as i32, (to[1] - from[1]).round() as i32);
             let movable: Vec<Item> = sel.iter().copied().filter(|i| !s.is_locked(*i)).collect();
             s.translate_with(&movable, dx, dz, |x, z| Some(ground(doc, x, z)));
+            // A step drawn for a village (its rallying point, a road), moved.
+            if let Some((vid, k)) = tools.settle.mark
+                && let Some(m) = s.village_mut(vid).and_then(|v| v.marks.get_mut(k))
+            {
+                shift_mark(m, dx, dz);
+            }
         }
         Gesture::Spread { from, now, .. } => s.spread(&buildings_of(&s, sel), (now / from).clamp(0.25, 4.0)),
         Gesture::Rotate { from, now, .. } => s.rotate(&buildings_of(&s, sel), quarter_turns(*from, *now)),
@@ -768,6 +799,16 @@ pub fn transformed(doc: &Document, tools: &ToolState) -> Option<Settlements> {
         }
     }
     Some(s)
+}
+
+/// Mark `m` moved by `dx`, `dz` blocks.
+fn shift_mark(m: &mut massif_core::settlements::Mark, dx: i32, dz: i32) {
+    use massif_core::settlements::Shape;
+    match &mut m.shape {
+        Shape::Point(q) => *q = [q[0] + dx, q[1] + dz],
+        Shape::Line(points) => points.iter_mut().for_each(|q| *q = [q[0] + dx, q[1] + dz]),
+        Shape::Cells { .. } => {}
+    }
 }
 
 /// The pointer let go.
@@ -830,7 +871,7 @@ pub fn release(doc: &mut Document, tools: &mut ToolState) -> Feedback {
             // A village built from its pack and moved is built again where
             // it now is.
             let before = doc.dimension().settlements.clone();
-            let moved: Vec<Id> = after.villages.iter().filter(|v| before.village(v.id).is_some_and(|b| b.outline != v.outline)).map(|v| v.id).collect();
+            let moved: Vec<Id> = after.villages.iter().filter(|v| before.village(v.id).is_some_and(|b| b.outline != v.outline || b.marks != v.marks)).map(|v| v.id).collect();
             let done = commit(doc, label, after);
             for vid in moved {
                 if doc.dimension().structures.iter().any(|st| st.owner == Some(Item::Village(vid))) {
@@ -958,7 +999,15 @@ pub fn build_village(doc: &Document, tools: &mut ToolState, vid: Id) -> Feedback
     let owned = |item: Item| doc.dimension().structures.iter().find(|st| st.owner == Some(item)).map(|st| st.id);
     // What was drawn for the steps of its pack's layout, which it is built
     // from once it has a main road.
-    let pack = v.pack.as_deref().unwrap_or(GAME_VILLAGES[0]);
+    // A village of the example pack, no longer offered, is built again
+    // with Medieval (what it built stays until then).
+    let pack = match v.pack.as_deref() {
+        Some(EXAMPLE_PACK) if !cfg!(test) => MEDIEVAL_PACK,
+        p => p.unwrap_or(GAME_VILLAGES[0]),
+    };
+    if pack == MEDIEVAL_PACK {
+        theme_of(tools, pack);
+    }
     let plan = layout_in(tools, pack).map(|l| massif_structures::village::layout::plan(&l, &v.marks)).filter(|p| p.usable());
     let main = match part(tools, &v, pack, &v.outline, None, &holes, &kept, v.walls.as_deref(), plan) {
         Ok(p) => p,
@@ -1240,6 +1289,39 @@ pub fn keys(ctx: &egui::Context, doc: &mut Document, tools: &mut ToolState, hove
             if tools.tool == Tool::VillagePlan {
                 return if del { delete(doc, tools) } else { None };
             }
+            // A structure placed with the Structures tool, selected alone:
+            // turned, copied, pasted or deleted as a building is.
+            if tools.settle.selected.is_empty()
+                && let Some(id) = tools.structure.selected
+                && let Some(st) = doc.dimension().structures.iter().find(|s| s.id == id)
+                && let Some(recipe) = crate::structure_tool::recipe_of(st)
+            {
+                let name = crate::i18n::tr_name(&st.name).to_owned();
+                if turn > 0 || r_key {
+                    let now = match &recipe {
+                        massif_structures::placed::Recipe::Game { turn, seed, .. } | massif_structures::placed::Recipe::Schematic { turn, seed, .. } => crate::structure_tool::schematic_turn(*turn, *seed),
+                        massif_structures::placed::Recipe::Village { .. } => return None,
+                    };
+                    crate::structure_tool::redo(tools, id, recipe.turned(now, if turn > 0 { turn } else { 1 }));
+                    return Some(tr!("Turned a quarter").into());
+                }
+                if copy || cut {
+                    tools.settle.structure_clip = Some(recipe);
+                    tools.settle.clipboard = Default::default();
+                    if cut {
+                        return crate::structure_tool::remove(doc, tools, id);
+                    }
+                    return Some(tr!("{name} copied", name));
+                }
+                if del {
+                    return crate::structure_tool::remove(doc, tools, id);
+                }
+            }
+            if paste && tools.settle.clipboard.0.is_empty() && tools.settle.clipboard.1.is_empty()
+                && let Some(recipe) = tools.settle.structure_clip.clone()
+            {
+                return crate::structure_tool::paste(tools, recipe, hover);
+            }
             if (turn > 0 || r_key) && !tools.settle.selected.is_empty() {
                 let mut s = current(doc);
                 s.rotate(&buildings_of(&s, &tools.settle.selected), if turn > 0 { turn } else { 1 });
@@ -1249,6 +1331,7 @@ pub fn keys(ctx: &egui::Context, doc: &mut Document, tools: &mut ToolState, hove
             if copy || cut {
                 let s = current(doc);
                 let ids = buildings_of(&s, &tools.settle.selected);
+                tools.settle.structure_clip = None;
                 let walls: Vec<Wall> = tools.settle.selected.iter().filter_map(|i| if let Item::Wall(w) = i { s.wall(*w).cloned() } else { None }).collect();
                 tools.settle.clipboard = (ids.iter().filter_map(|id| s.building(*id).cloned()).collect(), walls);
                 let n = tools.settle.clipboard.0.len() + tools.settle.clipboard.1.len();
@@ -1532,8 +1615,12 @@ fn arch_packs() -> Vec<(String, String)> {
 /// them: they are structures of the Structure tool.
 pub fn village_packs(tools: &ToolState) -> Vec<(String, String)> {
     let installed = crate::workshop::installed(massif_core::package::Kind::VillagePack);
-    // Massif's own first: Medieval, then the example.
-    let mut out: Vec<(String, String)> = vec![(MEDIEVAL_PACK.to_owned(), tr!("Medieval").to_owned()), (EXAMPLE_PACK.to_owned(), tr!("Bourg (example)").to_owned())];
+    // Massif's own first: Medieval (the example only in the tests, which
+    // build its plain boxes).
+    let mut out: Vec<(String, String)> = vec![(MEDIEVAL_PACK.to_owned(), tr!("Medieval").to_owned())];
+    if cfg!(test) {
+        out.push((EXAMPLE_PACK.to_owned(), tr!("Bourg (example)").to_owned()));
+    }
     out.extend(installed.iter().map(|i| (i.id.to_string(), i.name.clone())));
     let themes = tools.village.rt.themes(&tools.village.packs);
     let own = [example_pack_root(), medieval_pack_root()];
@@ -2170,11 +2257,11 @@ fn selection_settings(ui: &mut Ui, tools: &mut ToolState, doc: &mut Document) ->
         let step = v.marks.get(k).map(|m| m.step.clone()).unwrap_or_default();
         let name = v.pack.as_deref().and_then(|p| layout_in(tools, p)).and_then(|l| l.step(&step).map(|s| s.name.clone())).unwrap_or(step);
         ui.label(RichText::new(format!("{name} · {}", v.name)).size(11.5).color(Palette::of(ui).weak));
-        hint(ui, tr!("Delete deletes it; double-click selects the whole village. Its steps are drawn with the Structures tool, the village's pack picked."));
+        hint(ui, tr!("Drag it to move it; Delete removes it."));
         return None;
     }
     if sel.is_empty() {
-        hint(ui, tr!("Click a house, a road, a wall or a structure to select it; double-click selects the whole village or structure it belongs to. Shift adds to the selection; drag on free land for a box. The box's corners spread the selection, its round handle turns it; Shift R turns a building. Copy, paste and Delete work over the map."));
+        hint(ui, tr!("Click to select, drag to move. R turns, ⌘C and ⌘V copy and paste, Delete removes. Shift adds to the selection; a drag on free land draws a box; a double-click takes the whole village."));
         ui.add_space(6.0);
         return outline_tree(ui, tools, doc);
     }

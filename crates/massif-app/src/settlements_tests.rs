@@ -1270,6 +1270,27 @@ fn an_old_project_s_village_rebuilds_with_the_current_medieval_pack() {
     h.run_steps(3);
     assert_eq!(h.state().tools.settle.step.as_deref(), Some("main_road"));
     let vid = settlements(&h).villages[0].id;
+    // Picked again and clicked elsewhere, the rallying point moves there.
+    let point = |h: &Harness<'_, MassifApp>| -> Vec<[i32; 2]> { settlements(h).villages[0].marks.iter().filter(|m| m.step == "square").filter_map(|m| if let massif_core::settlements::Shape::Point(q) = m.shape { Some(q) } else { None }).collect() };
+    let before = point(&h);
+    h.state_mut().tools.settle.step = Some("square".into());
+    click(&mut h, 240.0, 255.0);
+    h.run_steps(3);
+    let after = point(&h);
+    assert_eq!(after.len(), 1, "still one rallying point: {after:?}");
+    assert_ne!(after, before, "moved");
+    // Selected with the Selection tool and dragged: moved again.
+    h.state_mut().tools.select(Tool::Selection);
+    h.run_steps(2);
+    drag(&mut h, (after[0][0] as f64 + 0.5, after[0][1] as f64 + 0.5), (after[0][0] as f64 + 8.5, after[0][1] as f64 + 0.5));
+    h.run_steps(3);
+    let dragged = point(&h);
+    assert_eq!(dragged, vec![[after[0][0] + 8, after[0][1]]], "dragged");
+    if std::env::var_os("MASSIF_SNAPSHOT_DIR").is_some() {
+        save(&mut h, "rallying-point-dragged");
+    }
+    h.state_mut().tools.select(Tool::Structure);
+    h.run_steps(2);
     {
         let app = h.state_mut();
         crate::settlements_ui::build_village(&app.doc, &mut app.tools, vid);

@@ -4358,12 +4358,8 @@
  "{step} drawn": "{step}: нарисовано",
  "A wall needs three points or more": "Стене нужно три точки или больше",
  "A road needs two points or more": "Дороге нужно две точки или больше",
- "Click a house, a road, a wall or a structure to select it; double-click selects the whole village or structure it belongs to. Shift adds to the selection; drag on free land for a box. The box's corners spread the selection, its round handle turns it; Shift R turns a building. Copy, paste and Delete work over the map.": "Щёлкните дом, дорогу, стену или структуру, чтобы выбрать; двойной щелчок выбирает всю деревню или структуру целиком. Shift добавляет к выбору; протяните по свободной земле для рамки. Углы рамки раздвигают выбранное, круглая ручка поворачивает; Shift R поворачивает здание. Копирование, вставка и Delete работают над картой.",
- "Delete deletes it; double-click selects the whole village. Its steps are drawn with the Structures tool, the village's pack picked.": "Delete удаляет; двойной щелчок выбирает всю деревню. Её шаги рисуются инструментом «Структуры» с выбранным набором деревни.",
  "Lays its roads, buildings and props from its pack, the land under them levelled": "Кладёт дороги, здания и детали из своего набора, выравнивая землю под ними",
  "New village": "Новая деревня",
- "Select anything: a house, a road, a structure with a click, the whole village or structure with a double-click, Shift for more, a box. Move, turn and spread them; Shift R turns a building; copy, paste, delete.": "Выбирает что угодно: дом, дорогу, структуру щелчком, всю деревню или структуру двойным щелчком, Shift для нескольких, рамкой. Двигайте, поворачивайте, раздвигайте; Shift R поворачивает здание; копирование, вставка, удаление.",
- "Selected: Delete deletes it; double-click selects the whole village": "Выбрано: Delete удаляет; двойной щелчок выбирает всю деревню",
  "This pack declares no steps: draw its main road, and Massif lays the rest.": "Этот набор не задаёт шагов: нарисуйте главную дорогу, остальное положит Massif.",
  "Village": "Деревня",
  "{name} selected as a whole": "{name}: выбрано целиком",
@@ -4396,5 +4392,14 @@
  "Spectator: fly through solid blocks": "Наблюдатель: пролетать сквозь твёрдые блоки",
  " b/s": " бл/с",
  "Speed of flight with the keys (the wheel while flying; Shift faster, Alt slower)": "Скорость полёта клавишами (колесо во время полёта; Shift быстрее, Alt медленнее)",
- "As the 3D View: drag: turn · right-drag: move · wheel: toward the pointer · W A S D: fly, E up, Q down, at the speed in the corner (Shift faster, Alt slower; the wheel while flying sets it) · double-click: look there · .: in close there · Shift-click: focus there · Numpad 1 3 7: views": "Как в 3D-виде: перетаскивание: поворот · правой кнопкой: перемещение · колесо: к указателю · W A S D: полёт, E вверх, Q вниз, со скоростью в углу (Shift быстрее, Alt медленнее; колесо во время полёта задаёт её) · двойной щелчок: посмотреть туда · .: приблизиться · Shift-щелчок: фокус там · цифровой блок 1 3 7: виды"
+ "As the 3D View: drag: turn · right-drag: move · wheel: toward the pointer · W A S D: fly, E up, Q down, at the speed in the corner (Shift faster, Alt slower; the wheel while flying sets it) · double-click: look there · .: in close there · Shift-click: focus there · Numpad 1 3 7: views": "Как в 3D-виде: перетаскивание: поворот · правой кнопкой: перемещение · колесо: к указателю · W A S D: полёт, E вверх, Q вниз, со скоростью в углу (Shift быстрее, Alt медленнее; колесо во время полёта задаёт её) · двойной щелчок: посмотреть туда · .: приблизиться · Shift-щелчок: фокус там · цифровой блок 1 3 7: виды",
+  "Click something on the map to move, turn, copy or delete it: a house, a road, a structure.": "Щёлкните объект на карте, чтобы переместить, повернуть, скопировать или удалить его: дом, дорогу, строение.",
+  "Click to select, drag to move. R turns, ⌘C and ⌘V copy and paste, Delete removes. Shift adds to the selection; a drag on free land draws a box; a double-click takes the whole village.": "Щелчок выделяет, перетаскивание перемещает. R поворачивает, ⌘C и ⌘V копируют и вставляют, Delete удаляет. Shift добавляет к выделению; протяжка по свободной земле рисует рамку; двойной щелчок берёт всю деревню.",
+  "Drag it to move it; Delete removes it.": "Перетащите, чтобы переместить; Delete удаляет.",
+  "Selected: drag to move it, Delete deletes it; double-click selects the whole village": "Выделено: перетащите, чтобы переместить, Delete удаляет; двойной щелчок выделяет всю деревню",
+  "Move {step}": "Переместить {step}",
+  "{step} moved": "{step} перемещён",
+  "{name} copied": "{name} скопировано",
+  "Pasting it…": "Вставка…",
+  "Drag it to move it; R turns it, ⌘C and ⌘V copy and paste it, Delete takes it away.": "Перетащите, чтобы переместить; R поворачивает, ⌘C и ⌘V копируют и вставляют, Delete убирает."
 }

@@ -15,8 +15,13 @@ The direction behind it is `docs/villages-design.md`.
 ## Two tools
 
 Villages take two tools: **Structures** (in **Decor**) places them, and
-**Selection** (in **Navigate**, by the hand) selects anything placed. Tool
-Settings shows the settings of the tool in hand, or of what is selected.
+**Selection** (in **Navigate**, by the hand) selects anything placed: a
+house, a road, a village's rallying point, or a structure placed with the
+Structures tool (one of the game's, one of your schematics), in a village
+or not. Drag it to move it; **R** turns it, **⌘C** and **⌘V** copy and
+paste it, **Delete** takes it away, each a step to undo. A rallying point
+moved rebuilds its village there. Tool Settings shows the settings of the
+tool in hand, or of what is selected.
 
 ### Structures: laying a village out
 
@@ -29,11 +34,7 @@ Settings shows the settings of the tool in hand, or of what is selected.
   stone under deepslate tiles with a porch and a lantern; with awnings,
   shutters and flower boxes; their roofs step out every third row and
   meet in valleys),
-  then
-  **Bourg (example)**, which comes with Massif too (one click places its
-  rallying point, and the village grows round it, a main road optional;
-  its buildings are plain boxes until real ones are in), then those
-  installed from the Workshop and the folders added with **Add a
+  then those installed from the Workshop and the folders added with **Add a
   pack…**. Below come
   the game's structures, its villages among them (Plains, Desert, Savanna,
   Taiga, Snowy), placed as one like a temple, then your schematics.
@@ -97,11 +98,12 @@ checklist (a step taken in hand is drawn with the Structures tool),
 **Rename** or **Delete** it, all in one list: the villages as rows, the
 active one's steps as rows under it (a dot of where each stands, how many
 or Add), the step in hand's hint one line under its row. **New village**
-lists the Village Packs (the last used first, **Bourg (example)** among
-them) and **Add a pack…**: the pack picked starts an empty village of it,
+lists the Village Packs (the last used first) and **Add a pack…**: the pack picked starts an empty village of it,
 made active, its first required step in hand (a click on the map places
 it); a step that takes only one, placed, hands over to the next required
-or suggested one. The Structures tool keeps only the schematics (the
+or suggested one, and picked again, a click elsewhere moves it. A village
+of the former example pack, Bourg, keeps what it built and is built with
+Medieval when built again. The Structures tool keeps only the schematics (the
 game's villages and structures, your own). Glass panes, iron bars, fences
 and walls saved without their joins (a script's schematic) are joined to
 their neighbours as the game would.
