@@ -40,6 +40,11 @@ const TILES: &str = "minecraft:deepslate_tile_stairs";
 const APEX: &str = "minecraft:deepslate_tile_slab[type=bottom]";
 const BARGE: &str = "minecraft:spruce_stairs";
 const BARGE_APEX: &str = "minecraft:spruce_slab[type=bottom]";
+/// A course stepping out of the slope every third row, and the ridge's
+/// sides.
+const COURSE: &str = "minecraft:deepslate_tile_slab[type=bottom]";
+/// The stone foot of a post.
+const WALL_FOOT: &str = "minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=none]";
 
 /// The style of a building of `wealth` (the Designer's 1–5: under 2.5 the
 /// pack's wealth 1, from 2.5 its wealth 2) drawn by `seed`. Wealth 1: a
@@ -83,6 +88,10 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
     }
     let mut out: HashMap<[i32; 3], String> = HashMap::new();
     let floors: HashSet<i32> = room.iter().map(|c| c[1]).collect();
+    // The door's column, in the middle of the front of the first room on
+    // the ground; shutters on two houses in three.
+    let door_at = room.iter().filter(|c| c[1] == 0).min_by_key(|c| (c[2], c[0])).map(|c| (c[0] * px + px / 2, c[2] * pz));
+    let shutters = !(b.seed / 2).is_multiple_of(3);
     for &f in &floors {
         // The columns of a floor: each cell's, shared walls included.
         let cols: HashSet<[i32; 2]> = room.iter().filter(|c| c[1] == f).flat_map(|c| (0..cw).flat_map(move |x| (0..cd).map(move |z| [c[0] * px + x, c[2] * pz + z]))).collect();
@@ -126,18 +135,30 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
                 };
                 out.insert([x, y0 + y, z], state);
             }
-            // An awning over each window: a trapdoor shut, a block out.
+            // An awning over each window: a trapdoor shut, a block out;
+            // shutters beside it, open against the wall; under some, a
+            // flower box.
             if window && !post
                 && let Some((dx, dz, facing)) = [(0, -1, "north"), (1, 0, "east"), (0, 1, "south"), (-1, 0, "west")].into_iter().find(|(dx, dz, _)| !inside(x + dx, z + dz))
             {
                 out.insert([x + dx, y0 + 3, z + dz], format!("minecraft:spruce_trapdoor[facing={facing},half=top,open=false]"));
+                let at_door = f == 0 && door_at == Some((x, z));
+                if shutters && !at_door {
+                    for k in [-1, 1] {
+                        out.insert([x + dx + dz.abs() * k, y0 + 2, z + dz + dx.abs() * k], format!("minecraft:spruce_trapdoor[facing={facing},half=bottom,open=true]"));
+                    }
+                }
+                let roll = pick(&[0, 1, 2, 3].map(|k| ["", "", "box", ""][k]), x, f, z, b.seed ^ 0x0062_6f78);
+                if !at_door && roll == "box" {
+                    out.insert([x + dx, y0 + 1, z + dz], "minecraft:moss_block".to_owned());
+                    out.insert([x + dx, y0 + 2, z + dz], pick(&["minecraft:red_tulip", "minecraft:cornflower", "minecraft:poppy", "minecraft:azure_bluet"], x, f + 1, z, b.seed).to_owned());
+                }
             }
         }
     }
     // The door, in the middle of the front of the first room on the
     // ground: before the roofs, which give way to it.
-    if let Some(c) = room.iter().filter(|c| c[1] == 0).min_by_key(|c| (c[2], c[0])) {
-        let (x, z) = (c[0] * px + px / 2, c[2] * pz);
+    if let Some((x, z)) = door_at {
         out.insert([x, 1, z], "minecraft:spruce_door[half=lower,facing=north,hinge=left]".to_owned());
         out.insert([x, 2, z], "minecraft:spruce_door[half=upper,facing=north,hinge=left]".to_owned());
         // Chiseled stone round the door of a stone ground floor; no awning
@@ -147,14 +168,42 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
             for p in [[x - 1, 1, z], [x - 1, 2, z], [x + 1, 1, z], [x + 1, 2, z], [x, 3, z]] {
                 out.insert(p, s.corner_stone.to_owned());
             }
+            // A porch before the door of a richer house: a slab roof on two
+            // spruce posts standing on stone feet, and beside it a lantern
+            // on a stone foot.
+            for dz in 1..=2 {
+                for dx in -1..=1 {
+                    out.insert([x + dx, 3, z - dz], "minecraft:spruce_slab[type=bottom]".to_owned());
+                }
+            }
+            for dx in [-1, 1] {
+                out.insert([x + dx, 1, z - 2], WALL_FOOT.to_owned());
+                out.insert([x + dx, 2, z - 2], "minecraft:spruce_fence".to_owned());
+            }
+            out.insert([x + 2, 1, z - 2], WALL_FOOT.to_owned());
+            out.insert([x + 2, 2, z - 2], "minecraft:spruce_fence".to_owned());
+            out.insert([x + 2, 3, z - 2], "minecraft:lantern[hanging=false]".to_owned());
         }
     }
     // The roofs: over each rectangle of the top cells, the largest first.
     let top: HashSet<[i32; 3]> = room.iter().filter(|c| !room.contains(&[c[0], c[1] + 1, c[2]])).copied().collect();
-    let mut rects = rectangles(&top);
-    rects.sort_by_key(|(a, b2)| (-a[1], -((b2[0] - a[0] + 1) * (b2[2] - a[2] + 1))));
-    for (a, b2) in rects {
+    // Those with an end open to the rest of the house after the others:
+    // their rows run on into the roofs they meet, the valleys.
+    let mut roofs = Vec::new();
+    // The largest of several at a level is the main body: its ridge along
+    // its longer side, closed at both ends; the others are its wings.
+    let rects = rectangles(&top);
+    let area = |r: &([i32; 3], [i32; 3])| (r.1[0] - r.0[0] + 1) * (r.1[2] - r.0[2] + 1);
+    let main_of = |f: i32| -> Option<([i32; 3], [i32; 3])> {
+        let at: Vec<_> = rects.iter().filter(|r| r.0[1] == f).collect();
+        if at.len() < 2 { None } else { at.into_iter().max_by_key(|r| (area(r), -r.0[2], -r.0[0])).copied() }
+    };
+    // A block column under a roof of the top cells at level `f`, eaves
+    // included: where a wing's roof may run on to meet it.
+    let roofed = |x: i32, z: i32, f: i32| top.iter().any(|c| c[1] == f && x >= c[0] * px - 1 && x <= (c[0] + 1) * px + 1 && z >= c[2] * pz - 1 && z <= (c[2] + 1) * pz + 1);
+    for &(a, b2) in &rects {
         let f = a[1];
+        let main = main_of(f) == Some((a, b2));
         // The rest of the house round it: cells beside it at its level or
         // above, which a roof's end must not stand in.
         let other = |x: i32, z: i32| (f..f + 8).any(|y| room.contains(&[x, y, z])) && !(a[0] <= x && x <= b2[0] && a[2] <= z && z <= b2[2] && top.contains(&[x, f, z]));
@@ -164,7 +213,9 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
         let south = (a[0]..=b2[0]).any(|x| other(x, b2[2] + 1));
         let (across, deep) = (b2[0] - a[0] + 1, b2[2] - a[2] + 1);
         // The ridge along the longer side; a wing's away from what it meets.
-        let along_z = if (north || south) && !(west || east) {
+        let along_z = if main {
+            deep > across
+        } else if (north || south) && !(west || east) {
             true
         } else if (west || east) && !(north || south) {
             false
@@ -173,8 +224,12 @@ pub fn rooms(b: &Building) -> Vec<([i32; 3], String)> {
         };
         let (x0, x1, z0, z1) = (a[0] * px, (b2[0] + 1) * px, a[2] * pz, (b2[2] + 1) * pz);
         let ytop = (f + 1) * ch - 1;
-        let ends = if along_z { [!north, !south] } else { [!west, !east] };
-        roof(&mut out, (x0, x1, z0, z1), ytop, along_z, ends, &s);
+        let ends = if main { [true, true] } else if along_z { [!north, !south] } else { [!west, !east] };
+        roofs.push(((x0, x1, z0, z1), ytop, along_z, ends, f, across * deep));
+    }
+    roofs.sort_by_key(|r| (-r.4, r.3.iter().filter(|e| !**e).count(), -r.5));
+    for (walls, ytop, along_z, ends, f, _) in roofs {
+        roof(&mut out, walls, ytop, along_z, ends, &s, &|x, z| roofed(x, z, f));
     }
     // A brick chimney in the back wall of the house, beside the middle of
     // its last cell on the ground, up through the roof over it (a gable or
@@ -226,7 +281,7 @@ fn rectangles(top: &HashSet<[i32; 3]>) -> Vec<([i32; 3], [i32; 3])> {
 /// upside-down stair under the apex's slab) over a timber gable: a spruce
 /// post in the middle, the infill round it. What stands already (a storey
 /// above, the door) is left as it is.
-fn roof(out: &mut HashMap<[i32; 3], String>, (x0, x1, z0, z1): (i32, i32, i32, i32), ytop: i32, along_z: bool, ends: [bool; 2], s: &Style) {
+fn roof(out: &mut HashMap<[i32; 3], String>, (x0, x1, z0, z1): (i32, i32, i32, i32), ytop: i32, along_z: bool, ends: [bool; 2], s: &Style, roofed: &dyn Fn(i32, i32) -> bool) {
     // In the roof's own frame: `u` across the slope, `v` along the ridge.
     let (u0, u1, v0, v1) = if along_z { (x0, x1, z0, z1) } else { (z0, z1, x0, x1) };
     let at = |u: i32, y: i32, v: i32| if along_z { [u, y, v] } else { [v, y, u] };
@@ -234,21 +289,38 @@ fn roof(out: &mut HashMap<[i32; 3], String>, (x0, x1, z0, z1): (i32, i32, i32, i
     // from the high side (u1), and out of each end (v0, v1).
     let (up_lo, up_hi, out_v0, out_v1) = if along_z { (1, 3, 0, 2) } else { (2, 0, 3, 1) };
     let mid = (u0 + u1) / 2;
-    let mut put = |p: [i32; 3], state: String| {
+    fn put(out: &mut HashMap<[i32; 3], String>, p: [i32; 3], state: String) {
         out.entry(p).or_insert(state);
-    };
+    }
     for k in 0..64 {
         let (ul, ur, y) = (u0 - 1 + k, u1 + 1 - k, ytop + k);
         if ul > ur {
             break;
         }
         let m = if k == 0 { EAVE } else { TILES };
-        for v in v0..=v1 {
+        // An end open to the rest of the house runs on into the roof it
+        // meets, until it reaches it: the valley.
+        let open = |v: i32| [at(ul, y, v), at(ur, y, v)].iter().all(|p| !out.contains_key(p) && roofed(p[0], p[2]));
+        let lo = if ends[0] { v0 } else { (1..16).map(|d| v0 - d).take_while(|&v| open(v)).last().unwrap_or(v0) };
+        let hi = if ends[1] { v1 } else { (1..16).map(|d| v1 + d).take_while(|&v| open(v)).last().unwrap_or(v1) };
+        // A course stepping out every third row, short of the apex.
+        let course = k >= 3 && k % 3 == 0 && ur - ul >= 4;
+        for v in lo..=hi {
             if ul == ur {
-                put(at(ul, y, v), APEX.to_owned());
+                put(out, at(ul, y, v), APEX.to_owned());
             } else {
-                put(at(ul, y, v), format!("{m}[facing={},half=bottom]", FACINGS[up_lo]));
-                put(at(ur, y, v), format!("{m}[facing={},half=bottom]", FACINGS[up_hi]));
+                put(out, at(ul, y, v), format!("{m}[facing={},half=bottom]", FACINGS[up_lo]));
+                put(out, at(ur, y, v), format!("{m}[facing={},half=bottom]", FACINGS[up_hi]));
+                if course && (v0..=v1).contains(&v) {
+                    put(out, at(ul - 1, y, v), COURSE.to_owned());
+                    put(out, at(ur + 1, y, v), COURSE.to_owned());
+                }
+                // The ridge three wide: slabs on the last stairs beside the
+                // apex.
+                if ur - ul == 2 {
+                    put(out, at(ul, y + 1, v), COURSE.to_owned());
+                    put(out, at(ur, y + 1, v), COURSE.to_owned());
+                }
             }
         }
         for (end, (vg, vb, outward)) in [(v0, v0 - 1, out_v0), (v1, v1 + 1, out_v1)].into_iter().enumerate() {
@@ -257,19 +329,19 @@ fn roof(out: &mut HashMap<[i32; 3], String>, (x0, x1, z0, z1): (i32, i32, i32, i
             }
             let inward = FACINGS[(outward + 2) % 4];
             if ul == ur {
-                put(at(ul, y, vb), BARGE_APEX.to_owned());
-                put(at(ul, y - 1, vb), format!("{BARGE}[facing={inward},half=top]"));
+                put(out, at(ul, y, vb), BARGE_APEX.to_owned());
+                put(out, at(ul, y - 1, vb), format!("{BARGE}[facing={inward},half=top]"));
             } else {
-                put(at(ul, y, vb), format!("{BARGE}[facing={},half=bottom]", FACINGS[up_lo]));
-                put(at(ul, y - 1, vb), format!("{BARGE}[facing={},half=top]", FACINGS[up_hi]));
-                put(at(ur, y, vb), format!("{BARGE}[facing={},half=bottom]", FACINGS[up_hi]));
-                put(at(ur, y - 1, vb), format!("{BARGE}[facing={},half=top]", FACINGS[up_lo]));
+                put(out, at(ul, y, vb), format!("{BARGE}[facing={},half=bottom]", FACINGS[up_lo]));
+                put(out, at(ul, y - 1, vb), format!("{BARGE}[facing={},half=top]", FACINGS[up_hi]));
+                put(out, at(ur, y, vb), format!("{BARGE}[facing={},half=bottom]", FACINGS[up_hi]));
+                put(out, at(ur, y - 1, vb), format!("{BARGE}[facing={},half=top]", FACINGS[up_lo]));
             }
             // The timber gable under this row of the roof.
             if y > ytop {
                 for u in (ul + 1).max(u0)..=(ur - 1).min(u1) {
                     let block = if u == mid { format!("{}[axis=y]", s.frame) } else { s.infill.to_owned() };
-                    put(at(u, y, vg), block);
+                    put(out, at(u, y, vg), block);
                 }
             }
         }
@@ -306,10 +378,11 @@ mod tests {
         assert!(["minecraft:cobblestone", "minecraft:mossy_cobblestone", "minecraft:andesite"].contains(&at(1, 1, 0)), "{}", at(1, 1, 0));
         assert_eq!(at(1, 2, 0), "minecraft:oak_planks");
         assert!(at(6, 3, -1).contains("spruce_trapdoor[facing=north"), "an awning: {}", at(6, 3, -1));
-        assert_eq!(at(3, 7, 4), "minecraft:bricks");
-        assert!(at(3, 8, 4).starts_with("minecraft:campfire"), "{}", at(3, 8, 4));
-        // An odd width: one apex row, a slab.
+        assert_eq!(at(3, 8, 4), "minecraft:bricks");
+        assert!(at(3, 9, 4).starts_with("minecraft:campfire"), "{}", at(3, 9, 4));
+        // An odd width: one apex row, a slab; the ridge three wide.
         assert_eq!(at(3, 7, 2), "minecraft:deepslate_tile_slab[type=bottom]");
+        assert_eq!(at(3, 7, 1), "minecraft:deepslate_tile_slab[type=bottom]");
         // The barge boards a block out from the gables: stairs stacked
         // bottom over top, a slab over an upside-down stair at the apex.
         assert_eq!(at(-1, 5, 0), "minecraft:spruce_stairs[facing=south,half=bottom]");
@@ -341,5 +414,32 @@ mod tests {
         assert!(at(0, 5, 0).contains("_log[axis="));
         let top = blocks.iter().filter(|(p, s)| p[2] <= 4 && s.contains("deepslate")).map(|(p, _)| p[1]).max().unwrap();
         assert!(top >= 11, "{top}");
+    }
+
+    #[test]
+    fn roofs_step_out_and_meet_in_valleys_and_richer_houses_have_porches() {
+        // A square of four cells: its roof 9 deep steps out at its fourth
+        // row; shutters beside its windows (seed 2).
+        let mut b = house(&[[0, 0, 0], [1, 0, 0], [0, 0, 1], [1, 0, 1]]);
+        b.seed = 2;
+        let blocks: HashMap<[i32; 3], String> = rooms(&b).into_iter().collect();
+        let at = |x: i32, y: i32, z: i32| blocks.get(&[x, y, z]).map(String::as_str).unwrap_or("");
+        assert_eq!(at(4, 7, 1), "minecraft:deepslate_tile_slab[type=bottom]", "a course stepping out");
+        assert!(at(1, 2, 9).contains("spruce_trapdoor[facing=south,half=bottom,open=true]"), "a shutter: {}", at(1, 2, 9));
+        // An L of one storey: the wing's ridge runs on into the house's
+        // roof, its apex meeting the other's, no barge board between them.
+        let b = house(&[[0, 0, 0], [1, 0, 0], [0, 0, 1]]);
+        let blocks: HashMap<[i32; 3], String> = rooms(&b).into_iter().collect();
+        let at = |x: i32, y: i32, z: i32| blocks.get(&[x, y, z]).map(String::as_str).unwrap_or("");
+        assert_eq!(at(2, 7, 3), "minecraft:deepslate_tile_slab[type=bottom]", "the valley's ridge");
+        assert!(!at(2, 7, 3).contains("spruce"));
+        // A richer house: a porch on posts on stone feet, a lantern beside.
+        let mut b = house(&[[0, 0, 0], [1, 0, 0]]);
+        b.params.insert("wealth".into(), 3.0);
+        let blocks: HashMap<[i32; 3], String> = rooms(&b).into_iter().collect();
+        let at = |x: i32, y: i32, z: i32| blocks.get(&[x, y, z]).map(String::as_str).unwrap_or("");
+        assert_eq!(at(2, 3, -2), "minecraft:spruce_slab[type=bottom]");
+        assert!(at(1, 1, -2).starts_with("minecraft:stone_brick_wall") && at(1, 2, -2) == "minecraft:spruce_fence");
+        assert!(at(4, 3, -2).starts_with("minecraft:lantern"));
     }
 }

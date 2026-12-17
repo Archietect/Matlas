@@ -911,6 +911,18 @@ fn the_medieval_square_is_paved_and_its_houses_have_gardens() {
     let cells = st.roads.cells(&st.area);
     let far: Vec<String> = cells.keys().filter(|(x, z)| (x - centre[0]).abs().max((z - centre[1]).abs()) > 50).filter_map(|&(x, z)| top(x, z, &mut col)).collect();
     assert!(!far.is_empty() && far.iter().all(|b| !b.contains("cobblestone") && !b.contains("stone_bricks")), "{far:?}");
+    let stalls: Vec<_> = st.buildings.placed.iter().chain(&st.props.placed).filter(|p| p.kind == "market").collect();
+    // Four stalls round the square, on it, facing its middle; none behind
+    // the church.
+    assert!(stalls.len() >= 3, "{} stalls", stalls.len());
+    let church = st.buildings.placed.iter().find(|p| p.kind == "church").unwrap();
+    for p in &stalls {
+        let mid = [(p.min[0] + p.max[0]) / 2, (p.min[2] + p.max[2]) / 2];
+        assert!((mid[0] - centre[0]).abs().max((mid[1] - centre[1]).abs()) <= 8, "{:?} off the square", p.min);
+        let f = p.facing.step();
+        assert!(f[0] * (centre[0] - mid[0]) + f[1] * (centre[1] - mid[1]) >= 0, "{:?} faces away", p.min);
+        assert!(p.max[0] < church.min[0] || p.min[0] > church.max[0] || p.max[2] < church.min[2] || p.min[2] > church.max[2]);
+    }
     let has = |b: &str| s.palette.iter().any(|p| p.starts_with(b));
     if st.buildings.placed.iter().chain(&st.props.placed).any(|p| p.kind == "market") {
         assert!(has("minecraft:stone_brick_slab"), "the stalls' plinths");

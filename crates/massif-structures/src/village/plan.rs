@@ -109,7 +109,8 @@ pub fn blocks(points: &[[i32; 2]]) -> Vec<[i32; 2]> {
 /// routed into the zones where the roads leave much of one out.
 /// How many of them were drawn (the first ones), which are kept as they
 /// are when the lanes no door opens on go.
-pub fn roads(ground: &dyn Ground, area: &Area, blocked: &Cells, plan: &Plan, centres: &[[i32; 2]], main_w: i32, side_w: i32) -> (Roads, usize) {
+#[allow(clippy::too_many_arguments)]
+pub fn roads(ground: &dyn Ground, area: &Area, blocked: &Cells, plan: &Plan, centres: &[[i32; 2]], main_w: i32, side_w: i32, square_w: i32) -> (Roads, usize) {
     let inside = |l: Vec<[i32; 2]>| l.into_iter().filter(|p| area.contains(p[0], p[1])).collect::<Vec<_>>();
     let mut lines: Vec<Road> = Vec::new();
     for l in plan.main.iter().filter(|l| l.len() >= 2) {
@@ -120,7 +121,7 @@ pub fn roads(ground: &dyn Ground, area: &Area, blocked: &Cells, plan: &Plan, cen
     }
     lines.retain(|r| r.points.len() >= 2);
     for &c in centres {
-        lines.push(Road { points: vec![c], kind: RoadKind::Square, width: 9 });
+        lines.push(Road { points: vec![c], kind: RoadKind::Square, width: square_w });
     }
     let drawn = lines.len();
     // Lanes into each zone, from the nearest road to the part of it
@@ -180,15 +181,17 @@ pub fn centre_sides(rules: &[super::layout::CentreRule], seed: u64) -> Vec<(Stri
 }
 
 /// The column before the door of the centre's building on `side` of the
-/// square at `c`, among the centre's `sides`: six blocks out, and moved
-/// along its side away from a building on a side next to it, so that the
-/// two stand side by side rather than across the corner.
-pub fn centre_door(c: [i32; 2], side: super::Side, sides: &[super::Side]) -> [i32; 2] {
+/// square at `c`, `square_w` wide, among the centre's `sides`: two blocks
+/// off its edge (six out of a square of nine), and moved along its side
+/// away from a building on a side next to it, so that the two stand side
+/// by side rather than across the corner.
+pub fn centre_door(c: [i32; 2], side: super::Side, sides: &[super::Side], square_w: i32) -> [i32; 2] {
     let n = side.step();
-    let mut door = [c[0] + n[0] * 6, c[1] + n[1] * 6];
+    let (out, along) = (square_w / 2 + 2, square_w / 2 + 3);
+    let mut door = [c[0] + n[0] * out, c[1] + n[1] * out];
     for o in sides.iter().filter(|o| **o != side && **o != side.opposite()) {
         let m = o.step();
-        door = [door[0] - m[0] * 7, door[1] - m[1] * 7];
+        door = [door[0] - m[0] * along, door[1] - m[1] * along];
     }
     door
 }
@@ -329,7 +332,7 @@ mod tests {
         let area = Area::full(BlockRect::new(-10, -10, 120, 120));
         let plan = Plan { main: vec![vec![[0, 50], [110, 50]]], walls: vec![[10, 10], [100, 10], [100, 100], [10, 100]], gates: vec![[55, 12]], ..Plan::default() };
         let ground = crate::ground::Flat { height: 64, water: None };
-        let (roads, drawn) = roads(&ground, &area, &Cells::new(), &plan, &plan.centres(), 5, 3);
+        let (roads, drawn) = roads(&ground, &area, &Cells::new(), &plan, &plan.centres(), 5, 3, 9);
         assert_eq!(drawn, 2);
         let w = walls(&area, &roads, &plan).unwrap();
         assert_eq!((w.line.first(), w.corners.len()), (Some(&[10, 10]), 4));

@@ -1290,14 +1290,21 @@ fn a_medieval_village_grows_round_its_square() {
             app.layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
         }
         h.run_steps(5);
+        // The largest house near the square: an L or a T, often with a porch.
         let house = settlements(&h)
             .buildings
             .iter()
-            .filter(|b| b.village == Some(vid) && b.name == "House")
-            .map(|b| [b.origin[0] as f64 + 6.0, b.origin[2] as f64 + 6.0])
-            .min_by(|a, b| ((a[0] - 230.0).hypot(a[1] - 250.0) - 24.0).abs().total_cmp(&((b[0] - 230.0).hypot(b[1] - 250.0) - 24.0).abs()))
+            .filter(|b| b.village == Some(vid) && b.name == "House" && ((b.origin[0] - 230) as f64).hypot((b.origin[2] - 250) as f64) < 45.0)
+            .max_by_key(|b| {
+                let s = b.size();
+                s[0] * s[2]
+            })
+            .map(|b| {
+                let s = b.size();
+                [b.origin[0] as f64 + s[0] as f64 / 2.0, b.origin[2] as f64 + s[2] as f64 / 2.0]
+            })
             .unwrap_or([230.0, 250.0]);
-        for (name, at, distance, pitch) in [("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 34.0, 0.3), ("medieval-village-square", [230.0, 250.0], 42.0, 1.05)] {
+        for (name, at, distance, pitch) in [("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 26.0, 0.32), ("medieval-village-square", [230.0, 250.0], 42.0, 1.05)] {
             {
                 let app = h.state_mut();
                 let doc = &app.doc;

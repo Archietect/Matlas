@@ -89,27 +89,65 @@ pub fn props(ground: &dyn Ground, area: &Area, site: &Site, roads: &Roads, reser
     // whatever the props setting).
     if let Some(market) = theme.kind("market").filter(|t| t.share <= 0.0) {
         let max = params.counts.iter().find(|(k, _)| k == "market").map_or(market.max.unwrap_or(4), |c| c.1) as usize;
+        // The buildings' footprints and the stalls laid: never under a stall.
+        let mut solid: std::collections::HashSet<(i32, i32)> = buildings.placed.iter().flat_map(|p| (p.min[2]..=p.max[2]).flat_map(move |z| (p.min[0]..=p.max[0]).map(move |x| (x, z)))).collect();
         for &c in &site.centres {
             let mut n = 0;
-            // On the square's edge first; then, where its sides are taken
-            // (the buildings of the centre, the lanes out of it), further
+            // Evenly round the square, on its edge, facing its middle: one
+            // on each side in turn (alternately left and right of the
+            // middle), then the other half of each side; then, where its
+            // edges are taken (the lanes out of it), the old spots further
             // out and along them.
-            let spots: Vec<(Side, i32, i32)> = Side::ALL.iter().flat_map(|&side| [0, -5, 5].map(|along| (side, 5, along))).chain(Side::ALL.iter().flat_map(|&side| [(7, 0), (7, -6), (7, 6), (9, -9), (9, 9), (5, -9), (5, 9)].map(|(off, along)| (side, off, along)))).collect();
-            'sides: for (side, off, along) in spots {
+            let h = theme.square_width() / 2;
+            let q = (h / 2).max(2);
+            // First one stall a side, each side trying its spots along it
+            // in turn; then a second on each side.
+            let sides = [Side::North, Side::South, Side::East, Side::West];
+            let ring: Vec<(Side, i32, u8)> = sides.iter().flat_map(|&side| [-q, q, 0].map(|along| (side, along, 0))).chain(sides.iter().flat_map(|&side| [q, -q].map(|along| (side, along, 1)))).collect();
+            // A ring spot moves in from the edge until the stall fits.
+            // A pack without a paving keeps the stalls' old spots, as the
+            // released village node laid them.
+            let even = theme.paving.is_some();
+            let old = Side::ALL.iter().flat_map(|&side| [0, -5, 5].map(|along| (side, 5, along, 2))).chain(Side::ALL.iter().flat_map(|&side| [(7, 0), (7, -6), (7, 6), (9, -9), (9, 9), (5, -9), (5, 9)].map(|(off, along)| (side, off, along, 2))));
+            let spots: Vec<(Side, i32, i32, u8)> = if !even {
+                old.collect()
+            } else {
+                ring
+                .iter()
+                .flat_map(|&(side, along, pass)| (2..h).rev().map(move |off| (side, off, along, pass)))
+                .chain(Side::ALL.iter().flat_map(|&side| [(7, 0), (7, -6), (7, 6)].map(|(off, along)| (side, off, along, 2))))
+                .collect()
+            };
+            let mut done: Vec<(Side, i32)> = Vec::new();
+            let mut sided: Vec<(Side, u8)> = Vec::new();
+            'sides: for (side, off, along, pass) in spots {
                 {
                     if n >= max {
                         break 'sides;
+                    }
+                    // One a side in each pass, never twice on one spot.
+                    if even && done.contains(&(side, along)) || (pass < 2 && sided.contains(&(side, pass))) || (pass == 1 && done.iter().any(|d| d.0 == side && (d.1 - along).abs() < q)) {
+                        continue;
                     }
                     let s = side.step();
                     let door = [c[0] + s[0] * off + s[1].abs() * along, c[1] + s[1] * off + s[0].abs() * along];
                     let Some(v) = rng.pick(&market.variants) else { break 'sides };
                     let (origin, turn, b) = fit(v, door, floor(door[0], door[1]), side.opposite());
                     // Stalls stand on the square's edge, not on its roads.
-                    let clear = (b.min[2]..=b.max[2]).all(|z| (b.min[0]..=b.max[0]).all(|x| area.contains(x, z) && !free.taken.contains(&(x, z)) || road_cells.get(&(x, z)) == Some(&RoadKind::Square)));
+                    // On the square (clear of the buildings and the other
+                    // stalls), or on free ground.
+                    let clear = (b.min[2]..=b.max[2]).all(|z| (b.min[0]..=b.max[0]).all(|x| if even { area.contains(x, z) && !solid.contains(&(x, z)) && (!free.taken.contains(&(x, z)) || road_cells.get(&(x, z)) == Some(&RoadKind::Square)) } else { area.contains(x, z) && !free.taken.contains(&(x, z)) || road_cells.get(&(x, z)) == Some(&RoadKind::Square) }));
                     if !clear {
                         continue;
                     }
+                    done.push((side, along));
+                    sided.push((side, pass));
                     free.take(b.min, b.max, 1);
+                    for z in b.min[2] - 1..=b.max[2] + 1 {
+                        for x in b.min[0] - 1..=b.max[0] + 1 {
+                            solid.insert((x, z));
+                        }
+                    }
                     let d = crate::geom::place(v.door, origin, turn);
                     out.placed.push(Placement { kind: "market".into(), file: v.file.clone(), origin, turn, min: b.min, max: b.max, door: d, facing: side.opposite(), size: v.class, villagers: 0, key: None });
                     n += 1;

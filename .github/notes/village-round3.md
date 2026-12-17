@@ -1,0 +1,3 @@
+**A larger Medieval square, finer houses**
+
+The Medieval village's square is half as large again, thirteen blocks across, and its market stalls stand on it evenly, one on each side first, all facing its middle and none behind the church. Its houses have shutters beside their windows and flower boxes under some, the richer ones a porch on posts with stone feet and a lantern beside it. Their roofs step out every third row under a thicker ridge, and where the two parts of an L meet, the wing's roof runs on into the other's in a valley. A Village Pack sets its square's size with `roads.square.width`.

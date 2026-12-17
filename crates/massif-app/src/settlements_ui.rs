@@ -1576,7 +1576,7 @@ fn example_pack_root() -> std::path::PathBuf {
 /// Where the Medieval pack's folder is, written or not (its version in
 /// the name: a new one is written when the pack changes).
 fn medieval_pack_root() -> std::path::PathBuf {
-    builtin_packs().join("medieval-3").join("Medieval")
+    builtin_packs().join("medieval-4").join("Medieval")
 }
 
 /// The folder of Village Pack `pack` (an installed package's id, Massif's

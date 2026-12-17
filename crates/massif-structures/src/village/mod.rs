@@ -338,7 +338,7 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
                 site.centres = pl.centres();
                 let main_w = p.street_width.unwrap_or(theme.main.width).clamp(1, 9);
                 let side_w = theme.side.width.min(main_w);
-                let (mut r, n) = plan::roads(ground, &area, &blocked, pl, &site.centres, main_w, side_w);
+                let (mut r, n) = plan::roads(ground, &area, &blocked, pl, &site.centres, main_w, side_w, theme.square_width());
                 drawn = n;
                 if !pl.squares.is_empty() && pl.side.iter().all(|l| l.len() < 2) {
                     // Grown round its square: winding lanes out of it,
@@ -363,7 +363,7 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
                     for (kind, side) in &sides {
                         let Some(t) = theme.kind(kind) else { continue };
                         let (wide, deep) = t.variants.iter().map(|v| (v.size[0].min(v.size[2]), v.size[0].max(v.size[2]))).fold((0, 0), |a, b| (a.0.max(b.0), a.1.max(b.1)));
-                        let door = plan::centre_door(c, *side, &all);
+                        let door = plan::centre_door(c, *side, &all, theme.square_width());
                         let (n, l) = (side.step(), [side.step()[1], side.step()[0]]);
                         for d in -1..=deep + 2 {
                             for e in -(wide / 2 + 2)..=wide / 2 + 2 {
@@ -402,7 +402,7 @@ pub fn stages(lib: Option<&Library>, ground: &dyn Ground, req: &Request) -> Resu
                 .into_iter()
                 .filter(|(kind, _)| theme.kind(kind).is_some())
                 .map(|(kind, side)| {
-                    plots::Plot { door: plan::centre_door(c, side, &all), side, size: pack::SizeClass::Large, district: 0, from_centre: 0.0, main: true, kind: Some(kind) }
+                    plots::Plot { door: plan::centre_door(c, side, &all, theme.square_width()), side, size: pack::SizeClass::Large, district: 0, from_centre: 0.0, main: true, kind: Some(kind) }
                 })
                 .collect();
             plots.splice(0..0, centre);

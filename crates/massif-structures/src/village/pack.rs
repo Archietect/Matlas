@@ -251,6 +251,11 @@ impl Theme {
         self.types.iter().find(|t| t.name == name)
     }
 
+    /// How wide its squares are: its paving's width, else nine blocks.
+    pub fn square_width(&self) -> i32 {
+        self.paving.as_ref().map_or(9, |p| p.style.width).clamp(5, 31)
+    }
+
     pub fn prop(&self, name: &str) -> &[Variant] {
         self.props.iter().find(|p| p.0 == name).map_or(&[], |p| p.1.as_slice())
     }
@@ -735,7 +740,7 @@ pub fn read_pack_checked(dir: &Path) -> Result<Read, String> {
             paving: roads.as_ref().and_then(|r| r.get("square")).cloned().map(|v| Paving {
                 reach: v.get("reach").and_then(|r| r.as_i64()).map_or(14, |r| r.clamp(0, 200) as i32),
                 fade: v.get("fade").and_then(|r| r.as_i64()).map_or(12, |r| r.clamp(0, 200) as i32),
-                style: style(Some(v), 9),
+                style: RoadStyle { width: v.get("width").and_then(|w| w.as_i64()).map_or(9, |w| w.clamp(5, 31) as i32), ..style(Some(v.clone()), 9) },
             }),
             gardens: get("gardens").and_then(|v| v.as_bool()).unwrap_or(false),
         });
