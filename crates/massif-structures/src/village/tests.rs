@@ -878,3 +878,43 @@ fn a_pack_s_rules_say_how_many_of_a_type_a_village_has() {
     assert_eq!(files.len(), 2, "each church once");
     assert_eq!(st.buildings.placed.iter().filter(|b| b.kind == "church").count(), 2);
 }
+
+#[test]
+fn the_medieval_square_is_paved_and_its_houses_have_gardens() {
+    use super::plan::Plan;
+    let t = Temp::new("paving");
+    let root = super::medieval::write_medieval_pack(&t.0).unwrap();
+    let themes = read_pack(&root).unwrap();
+    let th = &themes[0];
+    assert!(th.paving.is_some() && th.gardens);
+    let ground = flat();
+    let rect = BlockRect::new(0, 0, 240, 240);
+    let inside = |x: i32, z: i32| rect.contains(x, z);
+    let centre = [120, 120];
+    let mark = massif_core::settlements::Mark { step: "square".into(), shape: massif_core::settlements::Shape::Point(centre) };
+    let plan: Plan = super::layout::plan(th.layout.as_ref().unwrap(), &[mark]);
+    let req = request(th, rect, &inside, Params { density: 0.7, plan: Some(Box::new(plan)), ..Params::default() });
+    let (st, _) = stages(None, &ground, &req).unwrap();
+    let built = build(None, &ground, &req).unwrap();
+    let s = &built.structure;
+    let mut col = Vec::new();
+    let top = |x: i32, z: i32, col: &mut Vec<(i32, u16)>| -> Option<String> {
+        col.clear();
+        s.column(x, z, col);
+        col.iter().find(|(y, _)| *y == 63).map(|(_, k)| s.palette[*k as usize].clone())
+    };
+    let stone = |b: &str| ["cobblestone", "stone_bricks", "andesite", "mossy_cobblestone", "gravel"].iter().any(|n| b == format!("minecraft:{n}"));
+    // The square is paved, but where its stalls stand on their plinths.
+    let square: Vec<String> = (-3..=3).flat_map(|dz| (-3..=3).map(move |dx| (dx, dz))).filter_map(|(dx, dz)| top(centre[0] + dx, centre[1] + dz, &mut col)).collect();
+    assert!(square.iter().filter(|b| stone(b)).count() * 3 >= square.len() * 2, "{square:?}");
+    // Far out, the lanes are dirt.
+    let cells = st.roads.cells(&st.area);
+    let far: Vec<String> = cells.keys().filter(|(x, z)| (x - centre[0]).abs().max((z - centre[1]).abs()) > 50).filter_map(|&(x, z)| top(x, z, &mut col)).collect();
+    assert!(!far.is_empty() && far.iter().all(|b| !b.contains("cobblestone") && !b.contains("stone_bricks")), "{far:?}");
+    let has = |b: &str| s.palette.iter().any(|p| p.starts_with(b));
+    if st.buildings.placed.iter().chain(&st.props.placed).any(|p| p.kind == "market") {
+        assert!(has("minecraft:stone_brick_slab"), "the stalls' plinths");
+    }
+    assert!(has("minecraft:poppy") || has("minecraft:dandelion") || has("minecraft:cornflower"), "flower beds");
+    assert!(has("minecraft:oak_leaves[distance=1,persistent=true"), "bushes");
+}

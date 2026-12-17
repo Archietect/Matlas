@@ -161,6 +161,8 @@ optional.
 | `props.along_roads` | The props set along the roads, the first the most often (lampposts). |
 | `props.near` | The props set beside the buildings of a type. |
 | `roads.main`, `roads.side` | The blocks of the main and side roads with their weights, their `edges`' blocks if they differ, and their width. Default: the game's dirt path, 3 and 2 wide. |
+| `roads.square` | A paving: its `blocks` and `edges` cover the squares, then the streets out of them for `reach` blocks from a square's middle (default 14), fading into the roads' own blocks over `fade` more (default 12). Where a paved street climbs, a slab of its block makes the step; moss grows here and there in it. With a paving, the edges of the roads are ragged and the market stalls stand on low stone-brick plinths edged with slabs. Default: none. |
+| `gardens` | `true`: flower beds and bushes along the walls of the buildings, clear of the doors and roads, and patches of moss a block further out. Default: `false`. |
 | `foundation` | The layers under the floor of a building with no door found, if not 3. |
 | `villagers` | Villagers per house (0 for none). |
 | `walls` | Walls without pieces of their own: their height, their block, a tower every so many blocks. |

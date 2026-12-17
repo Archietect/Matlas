@@ -358,6 +358,66 @@ fn lay_walls(b: &mut Builder, ground: &dyn Ground, theme: &Theme, walls: &Walls,
     }
 }
 
+/// The slab of a paving block, for a step where the road climbs.
+fn slab_of(block: &str) -> Option<String> {
+    let name = block.strip_prefix("minecraft:")?;
+    let slab = match name {
+        "cobblestone" | "mossy_cobblestone" | "andesite" | "polished_andesite" | "stone" | "smooth_stone" | "granite" | "diorite" | "sandstone" | "red_sandstone" | "blackstone" | "cobbled_deepslate" | "tuff" => format!("{name}_slab"),
+        n if n.ends_with("_bricks") => format!("{}_slab", n.trim_end_matches('s')),
+        n if n.ends_with("_planks") => n.replace("_planks", "_slab"),
+        _ => return None,
+    };
+    Some(format!("minecraft:{slab}[type=bottom,waterlogged=false]"))
+}
+
+/// A low plinth of stone bricks under a market stall, edged with slabs, and
+/// the stall raised onto it.
+fn plinth(b: &mut Builder, p: &Placement) -> Placement {
+    let y = p.door[1];
+    for z in p.min[2] - 1..=p.max[2] + 1 {
+        for x in p.min[0] - 1..=p.max[0] + 1 {
+            let rim = x < p.min[0] || x > p.max[0] || z < p.min[2] || z > p.max[2];
+            b.set([x, y - 1, z], "minecraft:stone_bricks", None);
+            b.set([x, y, z], if rim { "minecraft:stone_brick_slab[type=bottom,waterlogged=false]" } else { "minecraft:stone_bricks" }, None);
+        }
+    }
+    let up = |v: [i32; 3]| [v[0], v[1] + 1, v[2]];
+    Placement { origin: up(p.origin), min: up(p.min), max: up(p.max), door: up(p.door), ..p.clone() }
+}
+
+/// Flower beds and bushes along the walls of the buildings, a block out,
+/// clear of the roads and of the doors; a few patches of moss further out.
+fn lay_gardens(b: &mut Builder, ground: &dyn Ground, road: &HashMap<(i32, i32), RoadKind>, footprints: &[[i32; 4]], placed: &[Placement], seed: u64) {
+    const FLOWERS: [&str; 8] = ["poppy", "dandelion", "cornflower", "azure_bluet", "oxeye_daisy", "allium", "lily_of_the_valley", "red_tulip"];
+    let free = |x: i32, z: i32| !road.contains_key(&(x, z)) && !footprints.iter().any(|f| x >= f[0] && x <= f[2] && z >= f[1] && z <= f[3]);
+    for p in placed.iter().filter(|p| p.kind != "market") {
+        for ring in 1..=2 {
+            let (x0, z0, x1, z1) = (p.min[0] - ring, p.min[2] - ring, p.max[0] + ring, p.max[2] + ring);
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    if (x != x0 && x != x1 && z != z0 && z != z1) || !free(x, z) || ((x - p.door[0]).abs() <= 1 && (z - p.door[2]).abs() <= 1) {
+                        continue;
+                    }
+                    let (floor, wet) = height(ground, x, z);
+                    if wet || b.get([x, floor, z]).is_some() {
+                        continue;
+                    }
+                    let mut h = Rng::at(seed, [x, 7, z]);
+                    let roll = h.below(100);
+                    let block = match ring {
+                        1 if roll < 24 => format!("minecraft:{}", FLOWERS[h.below(FLOWERS.len() as u32) as usize]),
+                        1 if roll < 38 => (if h.below(3) == 0 { "minecraft:flowering_azalea_leaves" } else { "minecraft:oak_leaves" }).to_owned() + "[distance=1,persistent=true,waterlogged=false]",
+                        2 if roll < 12 => "minecraft:moss_carpet".to_owned(),
+                        _ => continue,
+                    };
+                    b.set([x, floor - 1, z], "minecraft:grass_block[snowy=false]", None);
+                    b.set([x, floor, z], &block, None);
+                }
+            }
+        }
+    }
+}
+
 /// Lay `stages` on `ground`: the village's structure, numbered `id`.
 #[allow(clippy::too_many_arguments)]
 pub fn lay(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Ground, theme: &Theme, params: &Params, stages: &Stages, jigsaw: Option<&Jigsaw>, seed: u64, id: u32) -> Result<Built, String> {
@@ -382,13 +442,28 @@ pub fn lay(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Ground, t
     }
     // Roads on the land, a block of their style in its top (their edges'
     // where they have their own); planks over water; slabs where they
-    // climb, if their blocks have them.
+    // climb, if their blocks have them. A pack's paving covers its squares
+    // and the streets near them, fading into the roads further out; the
+    // edges of the roads are ragged, a main road's spilling a block out
+    // here and there; no road runs under a building.
     let road = stages.roads.cells(&stages.area);
+    let footprints: Vec<[i32; 4]> = stages.buildings.placed.iter().chain(&stages.props.placed).map(|p| [p.min[0], p.min[2], p.max[0], p.max[2]]).collect();
+    let built_on = |x: i32, z: i32| footprints.iter().any(|f| x >= f[0] && x <= f[2] && z >= f[1] && z <= f[3]);
+    let squares: Vec<[i32; 2]> = stages.roads.lines.iter().filter(|r| r.kind == RoadKind::Square).filter_map(|r| r.points.first().copied()).collect();
+    let paved = |x: i32, z: i32, kind: RoadKind, h: &mut Rng| -> bool {
+        let Some(p) = &theme.paving else { return false };
+        if kind == RoadKind::Square {
+            return true;
+        }
+        let d = squares.iter().map(|c| ((c[0] - x) as f32).hypot((c[1] - z) as f32)).fold(f32::MAX, f32::min) - p.reach as f32;
+        d <= 0.0 || (d < p.fade as f32 && h.float() > d / p.fade.max(1) as f32)
+    };
     let mut inside: Vec<((i32, i32), RoadKind)> = road.iter().map(|(k, v)| (*k, *v)).collect();
     inside.sort();
     let slab = road_slab(params.road);
+    let mut spills: Vec<(i32, i32)> = Vec::new();
     for &((x, z), kind) in &inside {
-        if b.get([x, adapted.floor(x, z) - 1, z]).is_some() {
+        if b.get([x, adapted.floor(x, z) - 1, z]).is_some() || built_on(x, z) {
             continue;
         }
         let (floor, wet) = height(&adapted, x, z);
@@ -396,18 +471,53 @@ pub fn lay(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Ground, t
             b.set([x, adapted.surface(x, z) - 1, z], "minecraft:oak_planks", None);
             continue;
         }
-        let edge = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dz)| !road.contains_key(&(x + dx, z + dz)));
-        let (middle, edges) = road_blocks(theme, params.road, kind);
+        let out: Vec<(i32, i32)> = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().map(|(dx, dz)| (x + dx, z + dz)).filter(|c| !road.contains_key(c)).collect();
+        let edge = !out.is_empty();
         let mut h = Rng::at(seed, [x, 0, z]);
+        let paving = paved(x, z, kind, &mut h);
+        if theme.paving.is_some() && edge && kind != RoadKind::Square {
+            // Ragged edges: the grass takes a block in now and then, and a
+            // main road's dirt spills out.
+            if h.below(5) == 0 {
+                continue;
+            }
+            if kind == RoadKind::Main && !paving {
+                spills.extend(out.iter().filter(|_| h.below(6) == 0));
+            }
+        }
+        let (middle, edges) = match (&theme.paving, paving) {
+            (Some(p), true) => (p.style.blocks.clone(), if p.style.edges.is_empty() { p.style.blocks.clone() } else { p.style.edges.clone() }),
+            _ => road_blocks(theme, params.road, kind),
+        };
         let state = pick(if edge { &edges } else { &middle }, &mut h).to_owned();
         b.set([x, floor - 1, z], &state, None);
         // A step up to a higher neighbour.
         let climbs = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dz)| road.contains_key(&(x + dx, z + dz)) && adapted.floor(x + dx, z + dz) == floor + 1);
-        match slab {
-            Some(s) if climbs => b.set([x, floor, z], s, None),
+        let step = if paving { slab_of(&state) } else { slab.map(str::to_owned) };
+        match step {
+            Some(s) if climbs => b.set([x, floor, z], &s, None),
+            // Moss in the cracks of the paving.
+            _ if paving && !edge && h.below(30) == 0 => b.set([x, floor, z], "minecraft:moss_carpet", None),
             // Clear what grows over it.
             _ => b.set([x, floor, z], "minecraft:air", None),
         }
+    }
+    spills.sort();
+    spills.dedup();
+    for (x, z) in spills {
+        if built_on(x, z) || b.get([x, adapted.floor(x, z) - 1, z]).is_some() {
+            continue;
+        }
+        let (floor, wet) = height(&adapted, x, z);
+        if !wet {
+            let (_, edges) = road_blocks(theme, params.road, RoadKind::Main);
+            let state = pick(&edges, &mut Rng::at(seed, [x, 1, z])).to_owned();
+            b.set([x, floor - 1, z], &state, None);
+            b.set([x, floor, z], "minecraft:air", None);
+        }
+    }
+    if theme.gardens {
+        lay_gardens(&mut b, &adapted, &road, &footprints, &stages.buildings.placed, seed);
     }
     // Fields: farmland and crops, a row of water every nine.
     for f in &stages.buildings.fields {
@@ -428,9 +538,19 @@ pub fn lay(lib: Option<&Library>, plans: &dyn PlanSource, ground: &dyn Ground, t
     }
     // The buildings, then the pack's props.
     for p in &stages.buildings.placed {
+        if p.kind == "market" && theme.paving.is_some() {
+            let raised = plinth(&mut b, p);
+            lay_placement(&mut b, &mut plans, &raised, 0, &mut unknown);
+            continue;
+        }
         lay_placement(&mut b, &mut plans, p, p.villagers, &mut unknown);
     }
     for p in &stages.props.placed {
+        if p.kind == "market" && theme.paving.is_some() {
+            let raised = plinth(&mut b, p);
+            lay_placement(&mut b, &mut plans, &raised, 0, &mut unknown);
+            continue;
+        }
         lay_placement(&mut b, &mut plans, p, 0, &mut unknown);
     }
     for p in &stages.props.builtin {

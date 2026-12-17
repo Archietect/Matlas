@@ -227,6 +227,23 @@ pub struct Theme {
     /// a village laid in its style with nothing asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<super::layout::Layout>,
+    /// The paving of its squares and of the streets near them, if it has
+    /// one (`roads.square`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paving: Option<Paving>,
+    /// Flower beds and bushes against its buildings' walls, moss round them.
+    #[serde(default)]
+    pub gardens: bool,
+}
+
+/// A pack's paving: its blocks on the squares, then along the streets out
+/// of them for `reach` blocks from a square's middle, fading into the
+/// roads' own blocks over `fade` more.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Paving {
+    pub style: RoadStyle,
+    pub reach: i32,
+    pub fade: i32,
 }
 
 impl Theme {
@@ -264,6 +281,8 @@ pub fn built_in() -> Vec<Theme> {
         foundation: 1,
         villagers: 0,
         layout: None,
+        paving: None,
+        gardens: false,
     };
     let dirt = [("minecraft:dirt_path", 4), ("minecraft:coarse_dirt", 1)];
     vec![
@@ -713,6 +732,12 @@ pub fn read_pack_checked(dir: &Path) -> Result<Read, String> {
             foundation,
             villagers: get("villagers").and_then(|v| v.as_u64()).map_or(1, |v| v.min(8) as u32),
             layout,
+            paving: roads.as_ref().and_then(|r| r.get("square")).cloned().map(|v| Paving {
+                reach: v.get("reach").and_then(|r| r.as_i64()).map_or(14, |r| r.clamp(0, 200) as i32),
+                fade: v.get("fade").and_then(|r| r.as_i64()).map_or(12, |r| r.clamp(0, 200) as i32),
+                style: style(Some(v), 9),
+            }),
+            gardens: get("gardens").and_then(|v| v.as_bool()).unwrap_or(false),
         });
     }
     if themes.is_empty() {

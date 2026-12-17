@@ -1297,7 +1297,7 @@ fn a_medieval_village_grows_round_its_square() {
             .map(|b| [b.origin[0] as f64 + 6.0, b.origin[2] as f64 + 6.0])
             .min_by(|a, b| ((a[0] - 230.0).hypot(a[1] - 250.0) - 24.0).abs().total_cmp(&((b[0] - 230.0).hypot(b[1] - 250.0) - 24.0).abs()))
             .unwrap_or([230.0, 250.0]);
-        for (name, at, distance, pitch) in [("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 34.0, 0.3)] {
+        for (name, at, distance, pitch) in [("medieval-village-3d", [230.0, 250.0], 110.0, 0.6), ("medieval-village-3d-close", [230.0, 250.0], 55.0, 0.45), ("medieval-village-house", house, 34.0, 0.3), ("medieval-village-square", [230.0, 250.0], 42.0, 1.05)] {
             {
                 let app = h.state_mut();
                 let doc = &app.doc;

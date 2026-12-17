@@ -306,7 +306,12 @@ pub fn guess_color(state: &str) -> [u8; 3] {
         let w = wood(n);
         return [w[0].saturating_add(50), w[1].saturating_add(40), w[2].saturating_add(30)];
     }
-    let table: [(&str, [u8; 3]); 25] = [
+    let table: &[(&str, [u8; 3])] = &[
+        // Stone bricks and mossy stones, before the clay bricks and moss.
+        ("mossy_stone_brick", [112, 120, 104]),
+        ("stone_brick", [122, 121, 122]),
+        ("deepslate_brick", [70, 70, 72]),
+        ("mossy_cobblestone", [112, 120, 100]),
         ("snow", [244, 250, 252]),
         ("ice", [146, 182, 250]),
         ("water", [62, 118, 228]),
