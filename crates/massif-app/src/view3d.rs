@@ -7737,7 +7737,8 @@ impl View3d {
         }
         if pan && !walking {
             let d = response.drag_delta();
-            let k = self.camera.distance as f64 * 0.0018;
+            // Farther off, wider; and by the speed of flight, as the keys.
+            let k = self.camera.distance as f64 * 0.0018 * self.hand();
             let (s, c) = (self.camera.yaw.sin() as f64, self.camera.yaw.cos() as f64);
             let step = [-(d.x as f64 * c + d.y as f64 * s) * k, -(-d.x as f64 * s + d.y as f64 * c) * k];
             self.camera.target[0] += step[0];
@@ -7776,7 +7777,8 @@ impl View3d {
         }
         // Gliding to look somewhere.
         if let Some(goal) = self.look_goal {
-            let t = if still { 1.0 } else { 1.0 - (-dt as f64 * 12.0).exp() };
+            // As fast as the speed of flight says.
+            let t = if still { 1.0 } else { 1.0 - (-dt as f64 * (12.0 * self.hand()).clamp(0.6, 120.0)).exp() };
             for (v, g) in self.camera.target.iter_mut().zip(goal) {
                 *v += (g - *v) * t;
             }
@@ -7815,12 +7817,15 @@ impl View3d {
             } else if walking {
                 // Walking, the wheel only sizes the brush.
             } else if shift && scroll != 0.0 {
-                let step = self.camera.distance as f64 * 0.002 * scroll as f64;
+                let step = self.camera.distance as f64 * 0.002 * scroll as f64 * self.hand();
                 let (s, c) = (self.camera.yaw.sin() as f64, self.camera.yaw.cos() as f64);
                 self.camera.target[0] -= s * step;
                 self.camera.target[2] -= c * step;
             } else {
-                let factor = if zoom != 1.0 { 1.0 / zoom } else { (-scroll * 0.003).exp() };
+                // A share of the way a turn of the wheel goes, by the speed
+                // of flight too.
+                let hand = self.hand() as f32;
+                let factor = if zoom != 1.0 { (1.0 / zoom).powf(hand) } else { (-scroll * 0.003 * hand).exp() }.clamp(0.05, 3.0);
                 // Toward the land under the cursor, which stays under it,
                 // the view turning about it from then on: on a large map the
                 // point the view first turns about is high over the land,
@@ -8524,12 +8529,29 @@ impl View3d {
 }
 
 impl View3d {
+    /// How much faster than at the usual speed of flight the mouse moves
+    /// the camera: a drag over the land, the wheel, a glide to a point
+    /// double-clicked go as the speed set in the corner says, as the keys.
+    fn hand(&self) -> f64 {
+        (self.fly_speed / FLY_SPEED) as f64
+    }
+
+    /// Glide to look at `point`, as a double click on it does.
+    #[cfg(test)]
+    pub fn glide_to(&mut self, point: [f64; 3]) {
+        self.look_goal = Some(point);
+    }
+
     /// Put the camera somewhere from outside (a path played, the minimap):
     /// there, or out of the blocks it would be in, at the nearest free spot
     /// (Spectator off), without the way there being swept.
     pub fn place(&mut self, camera: Camera) {
         self.camera = camera;
         self.free_camera = None;
+        // No glide, turn or drift of before carries it off from there.
+        self.look_goal = None;
+        self.spin = [0.0; 2];
+        self.drift = [0.0; 2];
     }
 
     /// The speed of flight, a slider in the bottom right corner of `rect`,

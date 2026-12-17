@@ -1049,3 +1049,78 @@ fn the_camera_never_ends_in_the_ground_or_a_cliff() {
     put(&mut h, [cliff_x as f64 + 5.0, gf + 10.0, mzf], 0.0, 0.0, 0.5);
     check(&mut h, "found in the cliff");
 }
+
+/// The speed of flight set in the corner moves the camera by the mouse as
+/// by the keys: a right drag pans, a turn of the wheel comes closer and a
+/// glide to a double-clicked point goes, much farther at 320 blocks a second than at 20.
+#[test]
+fn the_speed_of_flight_scales_the_mouse() {
+    use egui::Modifiers;
+    let mut h = harness_with(ThemeChoice::Dark, 1.0);
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+    let (mx, mz, g);
+    {
+        let app = h.state_mut();
+        let world = generate(&GenParams { tiles_x: 4, tiles_z: 4, landform: Landform::Flat, ..GenParams::default() });
+        let (lo, hi) = world.dims[0].bounds().unwrap();
+        (mx, mz) = (((lo.x + hi.x + 1) * 64) as f64, ((lo.z + hi.z + 1) * 64) as f64);
+        g = world.dims[0].ground().view(TilePos::containing(mx as i32, mz as i32)).map_or(64.0, |v| v.top.get(massif_core::coords::local_index(mx as i32, mz as i32))) as f64;
+        app.doc = crate::doc::Document::new(world, None, 53);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Selection);
+    }
+    h.run_steps(3);
+    if let Some(&id) = h.state().maps.keys().next() {
+        h.state_mut().layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+    }
+    h.run_steps(5);
+    let areas: Vec<(crate::layout::AreaId, egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("massif areas"))).unwrap();
+    let (vid, view) = areas.iter().filter(|(id, _)| h.state().layout.current().root.editor_of(*id) == Some(crate::layout::EditorKind::View3d)).max_by(|a, b| a.1.area().total_cmp(&b.1.area())).copied().unwrap();
+    let start = crate::view3d::Camera { target: [mx, g + 1.0, mz], yaw: 0.4, pitch: 0.7, distance: 60.0 };
+    let put = |h: &mut Harness<'_, MassifApp>, speed: f32| {
+        let v = h.state_mut().slot3d(vid);
+        v.place(start);
+        v.fly_speed = speed;
+        h.event(egui::Event::PointerMoved(view.center()));
+        h.run_steps(4);
+    };
+    let at = |h: &mut Harness<'_, MassifApp>| h.state_mut().slot3d(vid).camera;
+    let gone = |a: crate::view3d::Camera, b: crate::view3d::Camera| (a.target[0] - b.target[0]).hypot(a.target[2] - b.target[2]);
+    let mut pan = [0.0; 2];
+    let mut wheel = [0.0; 2];
+    let mut glide = [0.0; 2];
+    for (k, speed) in [20.0, 320.0].into_iter().enumerate() {
+        // A right drag of 40 points.
+        put(&mut h, speed);
+        let from = view.center();
+        h.event(egui::Event::PointerButton { pos: from, button: PointerButton::Secondary, pressed: true, modifiers: Modifiers::NONE });
+        h.step();
+        for s in 1..=4 {
+            h.event(egui::Event::PointerMoved(from + egui::vec2(0.0, 10.0 * s as f32)));
+            h.step();
+        }
+        let moved = at(&mut h);
+        h.event(egui::Event::PointerButton { pos: from + egui::vec2(0.0, 40.0), button: PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE });
+        h.event(egui::Event::PointerButton { pos: from + egui::vec2(0.0, 40.0), button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        h.event(egui::Event::PointerButton { pos: from + egui::vec2(0.0, 40.0), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+        h.step();
+        pan[k] = gone(start, moved);
+        // A little turn of the wheel.
+        put(&mut h, speed);
+        h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, 12.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
+        h.run_steps(20);
+        wheel[k] = (start.distance / at(&mut h).distance).ln() as f64;
+        // A glide to a point beside, as a double click starts: a few frames.
+        put(&mut h, speed);
+        h.state_mut().slot3d(vid).glide_to([mx + 2000.0, g, mz]);
+        h.step();
+        glide[k] = gone(start, at(&mut h));
+    }
+    eprintln!("pan {pan:?}, wheel {wheel:?}, glide {glide:?}");
+    assert!(pan[0] > 0.1 && pan[1] > pan[0] * 8.0, "a drag much farther: {pan:?}");
+    assert!(wheel[0] > 0.0 && wheel[1] > wheel[0] * 4.0, "the wheel much farther: {wheel:?}");
+    assert!(glide[0] > 0.1 && glide[1] > glide[0] * 1.3, "the glide faster: {glide:?}");
+}
