@@ -212,7 +212,11 @@ fn populated_trees_have_their_leaves() {
     h.run_steps(5);
     {
         let app = h.state_mut();
-        let world = massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Plains, ..Default::default() });
+        // MASSIF_POPULATE_WORLD: a map of one's own (a .massif) in place of the plains.
+        let world = match std::env::var_os("MASSIF_POPULATE_WORLD") {
+            Some(path) => massif_format::load(std::path::Path::new(&path)).expect("the map opens"),
+            None => massif_core::generate::generate(&massif_core::generate::GenParams { tiles_x: 4, tiles_z: 4, landform: massif_core::generate::Landform::Plains, ..Default::default() }),
+        };
         app.doc = crate::doc::Document::new(world, None, 51);
         app.map_cache.invalidate_all();
         app.view3d.invalidate_all();
@@ -242,6 +246,12 @@ fn populated_trees_have_their_leaves() {
         }
     }
     eprintln!("populated trees: {} objects, {logs} log blocks, {leaves} leaf blocks; palettes {:?}", reg.objects.len(), reg.objects.iter().take(3).map(|o| o.palette.clone()).collect::<Vec<_>>());
+    let bare: Vec<&str> = reg.objects.iter().filter(|o| o.blocks.iter().any(|&b| o.palette.get(b as usize).is_some_and(|s| s.contains("_log"))) && !o.blocks.iter().any(|&b| o.palette.get(b as usize).is_some_and(|s| s.contains("leaves") || s.contains("wart_block") || s.contains("shroomlight")))).map(|o| o.name.as_str()).collect();
+    for o in reg.objects.iter().filter(|o| o.name.starts_with("Bush 2") || o.name.starts_with("Bush 4")) {
+        let inside = reg.object_layers.iter().filter(|l| l.objects.iter().any(|&(k, _)| reg.objects.get(k as usize).is_some_and(|x| std::ptr::eq(x, o)))).map(|l| l.name.as_str()).collect::<Vec<_>>();
+        eprintln!("{}: palette {:?}, size {:?}, source {:?}, in {inside:?}", o.name, o.palette, o.size, o.source);
+    }
+    eprintln!("objects with logs and no leaves: {bare:?}; layers: {:?}", reg.object_layers.iter().map(|l| l.name.as_str()).collect::<Vec<_>>());
     assert!(logs > 0, "trees grew");
     assert!(leaves > logs, "the trees have their leaves: {leaves} leaves for {logs} logs");
     let Some(dir) = dir else { return };
@@ -269,6 +279,7 @@ fn populated_trees_have_their_leaves() {
     }
     h.run_steps(5);
     super::view3d_structure_shots::shot_over(&mut h, &dir, "populate-trees-3d", (at.0 as f64, at.1 as f64), 6.0, 0.7, 0.4, 40.0);
+    super::view3d_structure_shots::shot_over(&mut h, &dir, "populate-trees-3d-far", (at.0 as f64, at.1 as f64), 6.0, 0.7, 0.45, 110.0);
     let ground = h.state().doc.dimension().ground().view(massif_core::TilePos::containing(at.0, at.1)).map_or(64.0, |v| v.top.get(massif_core::coords::local_index(at.0, at.1))) as f64;
     h.state_mut().layout.show_side(crate::layout::Side::Render);
     h.state_mut().doc.world.meta.render_traced = true;

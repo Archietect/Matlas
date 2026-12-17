@@ -215,10 +215,35 @@ pub fn sized(trees: &[ObjectDef]) -> Vec<ObjectDef> {
         .iter()
         .enumerate()
         .map(|(k, t)| {
-            let (scale, what) = if k < half { (0.4, "bush") } else { (0.66, "small") };
-            t.scaled(scale, &format!("{} ({what})", t.name))
+            let (scale, what): (f32, &str) = if k < half { (0.4, "bush") } else { (0.66, "small") };
+            // Never under three blocks across: a bush of three shrunk to
+            // one block was its trunk alone, its leaves gone.
+            let across = t.size[0].min(t.size[2]).max(1) as f32;
+            t.scaled(scale.max((3.0 / across).min(1.0)), &format!("{} ({what})", t.name))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod sized_tests {
+    /// Every tree the pack makes smaller keeps its leaves: a bush of three
+    /// blocks across stays three across.
+    #[test]
+    fn smaller_trees_keep_their_leaves() {
+        let set: Vec<crate::objects::ObjectDef> = super::TreeKind::ALL.iter().flat_map(|k| k.trees()).collect();
+        let mut missing = Vec::new();
+        for o in &set {
+            let has = |o: &crate::objects::ObjectDef, w: &str| o.blocks.iter().any(|&b| o.palette.get(b as usize).is_some_and(|s| s.contains(w)));
+            if has(o, "leaves") {
+                for small in super::sized(std::slice::from_ref(o)) {
+                    if !has(&small, "leaves") {
+                        missing.push(small.name.clone());
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 }
 
 /// What the pack's trees say they were read from.
