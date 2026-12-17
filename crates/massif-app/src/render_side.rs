@@ -355,8 +355,8 @@ pub struct RenderSide {
     /// The render camera, as Blender's camera object, apart from the view
     /// while it is not locked to it: what stills, keyframes and the video
     /// are taken from.
-    lock_camera: bool,
-    camera: Option<Orbit>,
+    /// The next click in the Render Viewport sets the focus distance.
+    pick_focus: bool,
     focus_here: bool,
     /// Preview: the 3D view's quick image of the same camera and sun (see
     /// [`crate::view3d::Drive`]), with tools of its own that do nothing.
@@ -419,8 +419,7 @@ impl Default for RenderSide {
             key_hover: 0,
             timeline_pass: 0,
             most_samples: MOST_SAMPLES,
-            lock_camera: true,
-            camera: None,
+            pick_focus: false,
             focus_here: false,
             preview: None,
         }
@@ -772,10 +771,9 @@ impl RenderSide {
         self.invalidate_preview(tiles);
     }
 
-    /// Where stills, keyframes and the video are taken from: the view, or
-    /// the camera apart from it while it is not locked to the view.
+    /// Where stills, keyframes and the video are taken from: the view.
     fn shot(&self) -> Option<Orbit> {
-        if self.lock_camera { self.orbit } else { self.camera.or(self.orbit) }
+        self.orbit
     }
 
     /// The camera and the sun now, as a keyframe holds them.
@@ -1096,15 +1094,6 @@ impl RenderSide {
                 if i.consume_key(Modifiers::NONE, Key::Period) {
                     self.focus_here = true;
                 }
-                if !self.lock_camera {
-                    if i.consume_key(Modifiers::CTRL | Modifiers::ALT, Key::Num0) {
-                        self.camera = Some(*orbit);
-                    } else if i.consume_key(Modifiers::NONE, Key::Num0)
-                        && let Some(c) = self.camera
-                    {
-                        *orbit = c;
-                    }
-                }
             });
         }
         let focus = std::mem::take(&mut self.focus_here);
@@ -1124,9 +1113,9 @@ impl RenderSide {
         if std::mem::take(&mut self.playback.frame_all) {
             *orbit = framing(&map, reach, doc.world.meta.sea_level as f64);
         }
-        // Shift-click: in focus there.
+        // Shift-click, or a click once Pick is pressed: in focus there.
         if over
-            && mods.shift
+            && (mods.shift || self.pick_focus)
             && ui.input(|i| i.pointer.primary_clicked())
             && let Some(at) = pointer
             && let (_, dir, Some(t)) = under(orbit, at)
@@ -1136,6 +1125,10 @@ impl RenderSide {
             if self.light.aperture == 0.0 {
                 self.light.aperture = 0.4;
             }
+            self.pick_focus = false;
+        }
+        if self.pick_focus && over {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
         }
 
         // The image: as large as the view, in pixels; a still's own size
@@ -1699,91 +1692,84 @@ impl RenderSide {
         }
     }
 
-    /// Camera: its lens, where it stands and looks.
-    pub fn camera_ui(&mut self, ui: &mut Ui, doc: &mut Document) {
+    /// Camera: its lens and depth of field, the camera copied from the 3D
+    /// View (`view3d`, its camera) or framing the map again, and where it
+    /// stands and looks to the tenth, folded away.
+    pub fn camera_ui(&mut self, ui: &mut Ui, doc: &mut Document, view3d: Option<crate::view3d::Camera>) {
         let pal = Palette::of(ui);
         ui.spacing_mut().item_spacing.y = 6.0;
         let mut keys = Keyer::new(doc, self.playback.playhead);
         title(ui, tr!("Lens"));
         let light = &mut self.light;
         well(ui, |ui| {
-            row(ui, tr!("Angle"), |ui| {
+            row(ui, tr!("Field of view"), |ui| {
                 ui.add(Field::new(&mut self.fov, 10.0..=100.0).suffix("°").max_decimals(0));
             });
-            row(ui, tr!("Aperture"), |ui| {
-                let r = ui.add(Field::new(&mut light.aperture, 0.0..=4.0).suffix(" blocks").max_decimals(2));
+        });
+        title(ui, tr!("Depth of field"));
+        well(ui, |ui| {
+            row(ui, tr!("Blur"), |ui| {
+                let r = ui.add(Field::new(&mut light.aperture, 0.0..=4.0).max_decimals(2)).on_hover_text(tr!("0: everything sharp"));
                 keys.diamond(ui, "aperture", light.aperture, &r);
             });
-            row(ui, tr!("Focus"), |ui| {
+            row(ui, tr!("Sharp at"), |ui| {
                 let r = ui.add(Field::new(&mut light.focus, 1.0..=5000.0).logarithmic(true).suffix(" blocks").max_decimals(0));
                 keys.diamond(ui, "focus", light.focus, &r);
             });
+            row(ui, tr!("Pick the sharp point"), |ui| {
+                crate::widgets::switch(ui, &mut self.pick_focus).on_hover_text(tr!("Click a point in the Render Viewport (or Shift-click one at any time)"));
+            });
         });
-        title(ui, tr!("Position"));
         let extent = self.scene.as_ref().map(|s| s.map);
         match (&mut self.orbit, extent) {
             (Some(orbit), Some(extent)) => {
+                ui.horizontal_wrapped(|ui| {
+                    if let Some(c) = view3d
+                        && ui.button(theme::with_icon(Icon::Video, tr!("Copy from 3D View"))).clicked()
+                    {
+                        *orbit = Orbit { target: c.target, yaw: -c.yaw, pitch: -c.pitch, distance: (c.distance as f64).max(0.5) };
+                    }
+                    if ui.button(theme::with_icon(Icon::Map, tr!("Reset view"))).on_hover_text(tr!("The whole map in view")).clicked() {
+                        *orbit = framing(&extent, render_reach(), doc.world.meta.sea_level as f64);
+                    }
+                });
                 let span = extent.width.max(extent.depth) as f64 * 16.0;
                 let (min_y, max_y) = (doc.dimension().min_y as f64, doc.dimension().max_y as f64);
-                well(ui, |ui| {
-                    // Where the eye stands, to the tenth of a block.
-                    let c = extent.center();
-                    let mut eye = orbit.eye();
-                    let before = eye;
-                    row(ui, tr!("Location X"), |ui| {
-                        ui.add(Field::new(&mut eye[0], c[0] - span * 2.0..=c[0] + span * 2.0).max_decimals(1));
-                    });
-                    row(ui, tr!("Location Y"), |ui| {
-                        ui.add(Field::new(&mut eye[1], min_y..=max_y + 4096.0).max_decimals(1));
-                    });
-                    row(ui, tr!("Location Z"), |ui| {
-                        ui.add(Field::new(&mut eye[2], c[2] - span * 2.0..=c[2] + span * 2.0).max_decimals(1));
-                    });
-                    if eye != before {
-                        *orbit = Orbit::from_eye(eye, orbit.yaw, orbit.pitch, orbit.distance);
-                    }
-                    let mut turn = orbit.yaw.to_degrees().rem_euclid(360.0);
-                    row(ui, tr!("Turn"), |ui| {
-                        if ui.add(Field::new(&mut turn, 0.0..=360.0).suffix("°").max_decimals(0)).changed() {
-                            orbit.yaw = turn.to_radians();
+                egui::CollapsingHeader::new(tr!("Exact position")).id_salt("render camera exact").default_open(false).show(ui, |ui| {
+                    well(ui, |ui| {
+                        // Where the eyes stand, to the tenth of a block, and
+                        // which way they look.
+                        let c = extent.center();
+                        let mut eye = orbit.eye();
+                        let before = eye;
+                        row(ui, tr!("Position X"), |ui| {
+                            ui.add(Field::new(&mut eye[0], c[0] - span * 2.0..=c[0] + span * 2.0).max_decimals(1));
+                        });
+                        row(ui, tr!("Position Y"), |ui| {
+                            ui.add(Field::new(&mut eye[1], min_y..=max_y + 4096.0).max_decimals(1));
+                        });
+                        row(ui, tr!("Position Z"), |ui| {
+                            ui.add(Field::new(&mut eye[2], c[2] - span * 2.0..=c[2] + span * 2.0).max_decimals(1));
+                        });
+                        if eye != before {
+                            *orbit = Orbit::from_eye(eye, orbit.yaw, orbit.pitch, orbit.distance);
                         }
-                    });
-                    let mut tilt = orbit.pitch.to_degrees();
-                    row(ui, tr!("Tilt"), |ui| {
-                        if ui.add(Field::new(&mut tilt, -89.0..=68.0).suffix("°").max_decimals(0)).changed() {
-                            orbit.pitch = tilt.to_radians();
-                        }
-                    });
-                    row(ui, tr!("Distance"), |ui| {
-                        ui.add(Field::new(&mut orbit.distance, 3.0..=span * 3.0 + 2000.0).logarithmic(true).suffix(" blocks").max_decimals(0));
+                        // The way it looks: the eyes stay where they are.
+                        let eye = orbit.eye();
+                        let mut heading = orbit.yaw.to_degrees().rem_euclid(360.0);
+                        row(ui, tr!("Heading"), |ui| {
+                            if ui.add(Field::new(&mut heading, 0.0..=360.0).suffix("°").max_decimals(0)).changed() {
+                                *orbit = Orbit::from_eye(eye, heading.to_radians(), orbit.pitch, orbit.distance);
+                            }
+                        });
+                        let mut pitch = orbit.pitch.to_degrees();
+                        row(ui, tr!("Pitch"), |ui| {
+                            if ui.add(Field::new(&mut pitch, -89.0..=68.0).suffix("°").max_decimals(0)).changed() {
+                                *orbit = Orbit::from_eye(eye, orbit.yaw, pitch.to_radians(), orbit.distance);
+                            }
+                        });
                     });
                 });
-                if ui.button(theme::with_icon(Icon::Focus, tr!("Frame the whole map"))).clicked() {
-                    *orbit = framing(&extent, render_reach(), doc.world.meta.sea_level as f64);
-                }
-                // The camera apart from the view, as Blender's: unlocked,
-                // the view moves alone and stills, keyframes and the video
-                // keep to the camera until it is aligned to the view.
-                let view = *orbit;
-                well(ui, |ui| {
-                    row(ui, tr!("Lock Camera to View"), |ui| {
-                        if crate::widgets::switch(ui, &mut self.lock_camera).changed() && !self.lock_camera {
-                            self.camera = Some(view);
-                        }
-                    });
-                });
-                if !self.lock_camera {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button(tr!("Align Camera to View")).on_hover_text(tr!("Put the camera where the view is (Ctrl+Alt+Numpad 0)")).clicked() {
-                            self.camera = Some(view);
-                        }
-                        if ui.button(tr!("View through Camera")).on_hover_text(tr!("Put the view where the camera is (Numpad 0)")).clicked()
-                            && let (Some(c), Some(o)) = (self.camera, self.orbit.as_mut())
-                        {
-                            *o = c;
-                        }
-                    });
-                }
             }
             _ => {
                 ui.label(RichText::new(tr!("The camera is placed once the Render Viewport shows the map.")).size(11.5).color(pal.weak));

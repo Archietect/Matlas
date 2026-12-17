@@ -3845,11 +3845,12 @@ area draws the viewport at a time; a second one says where it is.
   project. **Space** is never a way up: while a Timeline is shown it plays
   and pauses. A field being typed in keeps its keys.
   The view stays denoised at half its resolution while it moves.
-- **Camera** ▸ **Position**: the eye's **Location** to the tenth of a block,
-  its **Turn** and **Tilt**. **Lock Camera to View** (on at first): off,
-  the view moves alone and stills, keyframes and the video keep to the
-  camera; **Align Camera to View** (Ctrl+Alt+Numpad 0) puts it where the
-  view is, **View through Camera** (Numpad 0) the view where it is.
+- The Render Viewport is the camera: moving it moves what stills,
+  keyframes and the video show. **Camera** ▸ **Copy from 3D View** puts it
+  where the 3D View looks from, **Reset view** shows the whole map again,
+  and **Exact position** (folded) gives the eyes' **Position X**, **Y**,
+  **Z** to the tenth of a block and the way they look, **Heading** and
+  **Pitch**.
 - **Sun and sky**: a **Look** to start from (Clear noon: a deep blue sky
   over clear air; Fair weather: cumulus with blue between them; Golden
   hour: the sun low and warm in a haze that glows round it, scattered
@@ -3892,10 +3893,10 @@ area draws the viewport at a time; a second one says where it is.
   through them with a strong forward glow, the light scattered many times
   inside, the sky's light more on their tops and open sides, the land's
   from below.
-- **Camera** ▸ **Lens**: the **Angle** of view, the **Aperture** (0: all
-  sharp) and the **Focus** distance, for a depth of field. **Position**:
-  the point it **looks at**, its **Turn**, **Tilt** and **Distance**, and
-  **Frame the whole map**.
+- **Camera** ▸ **Lens**: the **Field of view**. **Depth of field**: the
+  **Blur** of what is not in focus (0: all sharp) and the distance it is
+  **Sharp at**, which **Pick the sharp point** then a click in the view
+  (or a Shift-click at any time) sets.
 - **Image**: how much the glowing blocks **Glow**, the light's
   **Bounces**, **Clamp indirect** (the most light a bounce brings, 10 at
   first: rare bright paths cut down, so that the image settles sooner with

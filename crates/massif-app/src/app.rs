@@ -6865,7 +6865,7 @@ impl MassifApp {
                 self.render_side.viewport_ui(&mut cui, id, frame, &mut self.doc, catalogue);
             }
             EditorKind::RenderSky => scrolled(&mut cui, &mut |ui| self.render_side.sky_ui(ui, &mut self.doc)),
-            EditorKind::RenderCamera => scrolled(&mut cui, &mut |ui| self.render_side.camera_ui(ui, &mut self.doc)),
+            EditorKind::RenderCamera => scrolled(&mut cui, &mut |ui| self.render_side.camera_ui(ui, &mut self.doc, Some(self.view3d.camera))),
             EditorKind::RenderOutput => scrolled(&mut cui, &mut |ui| self.render_side.output_ui(ui, &mut self.doc)),
             EditorKind::Timeline => {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(theme::PAD as i8 - 1, 8)).show(&mut cui, |ui| self.render_side.timeline_ui(ui, &mut self.doc));
@@ -13461,6 +13461,53 @@ mod tests {
     /// land as near it, and the wheel while flying sets that speed, kept
     /// with the project for the Render. Space is the Timeline's, never a
     /// way up; a drag stops a camera path playing.
+    /// The Render's Camera panel: the lens, depth of field, the camera
+    /// copied from the 3D View or framing the map again, and the exact
+    /// numbers folded away (MASSIF_SNAPSHOT_DIR shoots it).
+    #[test]
+    fn the_render_camera_panel_shows_what_one_tunes() {
+        use crate::layout::Side;
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness(ThemeChoice::Dark);
+        // Tall, for the whole panel to show.
+        h.set_size(egui::vec2(1600.0, 1800.0));
+        h.run_steps(3);
+        h.state_mut().layout.show_side(Side::Render);
+        h.run_steps(3);
+        let started = std::time::Instant::now();
+        while h.state().render_side.building() && started.elapsed().as_secs() < 120 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        h.run_steps(5);
+        let shoot = |h: &mut egui_kittest::Harness<'static, MassifApp>, name: &str| {
+            if let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("render-camera")) {
+                std::fs::create_dir_all(&dir).unwrap();
+                h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
+            }
+        };
+        shoot(&mut h, &format!("panel{}", std::env::var("MASSIF_SHOT_TAG").unwrap_or_default()));
+        assert!(h.query_by_label("Lock Camera to View").is_none(), "no lock: the view is the camera");
+        // The camera as the 3D View has it.
+        let c = crate::view3d::Camera { target: [40.0, 90.0, -30.0], yaw: 0.8, pitch: 0.5, distance: 25.0 };
+        h.state_mut().view3d.camera = c;
+        h.run_steps(2);
+        h.get_by_label_contains("Copy from 3D View").click();
+        h.run_steps(3);
+        let eye = h.state().render_side.view_now().unwrap().3;
+        let want = c.eye();
+        assert!((0..3).all(|k| (eye[k] - want[k]).abs() < 0.05), "copied from the 3D View: {eye:?} for {want:?}");
+        // Its numbers, folded away until asked for.
+        assert!(h.query_by_label("Heading").is_none());
+        h.get_by_label("Exact position").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Heading").is_some() && h.query_by_label("Distance").is_none());
+        shoot(&mut h, &format!("panel-open{}", std::env::var("MASSIF_SHOT_TAG").unwrap_or_default()));
+        h.get_by_label_contains("Reset view").click();
+        h.run_steps(3);
+        assert!(h.state().render_side.view_now().unwrap().3[1] > want[1] + 10.0, "the whole map in view, from high up");
+    }
+
     #[test]
     fn the_render_view_navigates_as_the_3d_view() {
         use crate::layout::Side;
@@ -14157,7 +14204,7 @@ mod tests {
         let first = h.state().render_side.pose_now().unwrap();
         h.state_mut().render_side.scrub(4.0);
         h.run_steps(2);
-        h.get_by_label_contains("Frame the whole map").click();
+        h.get_by_label_contains("Reset view").click();
         h.run_steps(1);
         {
             let app = h.state_mut();
