@@ -1,0 +1,3 @@
+**Medieval houses of three wealths, cleaner roofs and windows**
+
+The Medieval pack's houses come in three wealths: poor ones on a cobblestone plinth and middle ones on stone bricks under oak roofs, rich ones of stone under deepslate tiles with at most one timber storey (a second only on the largest plans). Every roof tile is the right way up: the stepped courses and the ridge beside its apex are whole blocks rather than slabs laid on stairs, and the spruce barge boards end at the eave. A window's awning is a trapdoor shut level with its head rather than floating a block above it, its shutters lie open on the wall either side, and the well's roof follows the same rules.

@@ -65,8 +65,12 @@ const HOUSES: &[(Cells, Cells)] = &[
 fn write_houses(root: &Path) -> std::io::Result<()> {
     use massif_core::settlements::{Building, BuildingSource, Cell, CellKind};
     for (k, (ground, upper)) in HOUSES.iter().enumerate() {
-        for (wealth, seed) in [(2.0, 1u64), (2.0, 6), (3.0, 3), (3.0, 4)] {
+        // Poor, middle and rich, two of each. A rich house's stone ground
+        // floor carries one timber storey: an upper one only over the
+        // largest plans.
+        for (wealth, seed) in [(1.5, 1u64), (1.5, 6), (2.0, 2), (2.0, 5), (3.0, 3), (3.0, 4)] {
             let mut b = Building::new(1, [0, 0, 0], BuildingSource::Architecture { pack: String::new(), style: "House".into() });
+            let upper: &[[i32; 2]] = if wealth >= 2.5 && ground.len() < 4 { &[] } else { upper };
             b.cells = ground.iter().map(|c| Cell { at: [c[0], 0, c[1]], kind: CellKind::Room }).chain(upper.iter().map(|c| Cell { at: [c[0], 1, c[1]], kind: CellKind::Room })).collect();
             b.params.insert("wealth".into(), wealth);
             b.seed = seed + k as u64 * 8;
@@ -82,7 +86,7 @@ fn write_houses(root: &Path) -> std::io::Result<()> {
             let hi = [0, 1, 2].map(|a| blocks.iter().map(|(p, _)| p[a]).max().unwrap_or(0));
             let size = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1];
             let placed: super::testpack::Blocks = blocks.into_iter().map(|(p, s)| ([p[0] - lo[0], p[1] - lo[1], p[2] - lo[2]], s, None)).collect();
-            let w = if wealth >= 2.5 { 2 } else { 1 };
+            let w = if wealth >= 2.5 { 3 } else if wealth >= 1.75 { 2 } else { 1 };
             super::testpack::write(root, &format!("house/house_{}_w{w}_{seed}.nbt", k + 1), (size, placed))?;
         }
     }
@@ -135,7 +139,7 @@ fn write_wells(root: &Path) -> std::io::Result<()> {
         }
         // The roof along x, its gables of spruce planks round a post; a
         // ridge beam under its apex, the chain and the lantern under it.
-        for (p, s) in massif_core::house::roof_blocks((0, 4, 0, 4), ytop, false, "minecraft:spruce_log", "minecraft:spruce_planks") {
+        for (p, s) in massif_core::house::roof_blocks((0, 4, 0, 4), ytop, false, "minecraft:spruce_log", "minecraft:spruce_planks", k == 0) {
             b.entry(p).or_insert(s);
         }
         for x in 1..4 {
@@ -237,7 +241,7 @@ mod tests {
         assert_eq!(th.kind("town_hall").unwrap().variants.len(), 1);
         // The houses of the grammar, their doors found on their fronts.
         let house = th.kind("house").unwrap();
-        assert_eq!(house.variants.len(), HOUSES.len() * 4);
+        assert_eq!(house.variants.len(), HOUSES.len() * 6);
         assert!(house.variants.iter().all(|v| v.door_found && v.entrance == crate::village::Side::North), "{:?}", house.variants.iter().filter(|v| !v.door_found).map(|v| &v.file).collect::<Vec<_>>());
         assert_eq!(th.kind("chapel").unwrap().rules[0].min_village_size, 40);
         let market = th.kind("market").unwrap();
