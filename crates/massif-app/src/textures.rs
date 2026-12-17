@@ -207,8 +207,15 @@ pub fn atlas(reg: &Registry, cat: &Catalogue, most: usize) -> Atlas {
             let mut get = |key: &Option<String>, tint: Tint| key.as_ref().map_or(0, |k| layer(&mut out, k, tint, if water || lava { Kind::Fluid } else { kind }));
             // A crossed plant's faces are its sides: their tint.
             let top_tint = if kind == Kind::Cutout && block.top_tint == Tint::None { block.side_tint } else { block.top_tint };
-            let top = get(&block.top, top_tint);
-            let side = if water || lava { top } else { get(&block.side, block.side_tint) };
+            // The upper half of a two-block plant: its own texture
+            // (tall_grass_top over tall_grass_bottom).
+            let upper = |key: &Option<String>| -> Option<String> {
+                let k = key.as_ref()?;
+                (crate::block_shapes::is_double_plant(name) && state.contains("half=upper")).then(|| k.replace("_bottom", "_top")).filter(|t| cat.texture(t).is_some())
+            };
+            let (top_key, side_key) = (upper(&block.top).or_else(|| block.top.clone()), upper(&block.side).or_else(|| block.side.clone()));
+            let top = get(&top_key, top_tint);
+            let side = if water || lava { top } else { get(&side_key, block.side_tint) };
             // The bottom takes the tint of the top or the sides when it is
             // their texture (leaves, tinted all round): untinted, their
             // grey texture showed like stone under the trees.

@@ -109,6 +109,9 @@ pub struct ExportContext<'a> {
     /// The plants of covers that grow on land and in water, waterlogged
     /// where they stand in it: by their state on land.
     plant_wet: HashMap<u16, u16>,
+    /// Of each state, the half of a two-block plant it is: 1 the lower,
+    /// 2 the upper, 4 more when waterlogged; 0 for every other block.
+    halves: Vec<u8>,
     /// The states of the mods' plants with no `layers` property (Conquest
     /// Reforged's reeds): on layers, they stand on them all the same, the
     /// layers kept under them, as WorldPainter lays them.
@@ -745,6 +748,13 @@ impl<'a> ExportContext<'a> {
         let mat = Materializer::new(reg, world.meta.seed, dim.min_y).with_smooth(&world.meta.smooth);
         let bands = mat.substrate_bands().map(|(y0, y1, b)| (y0, y1, b.map(|b| b.0)));
         let eighths = states.iter().map(|(name, props)| state_eighths(name, props)).collect();
+        let halves = states.iter().map(|(name, props)| {
+            if !is_tall_plant(name) {
+                return 0;
+            }
+            let has = |k: &str, v: &str| props.iter().any(|(pk, pv)| pk == k && pv == v);
+            (if has("half", "upper") { 2 } else { 1 }) | if has("waterlogged", "true") { 4 } else { 0 }
+        }).collect();
         Ok(Self {
             eighths,
             reg,
@@ -779,6 +789,7 @@ impl<'a> ExportContext<'a> {
             snowy,
             plant_layers,
             plant_wet,
+            halves,
             perched,
             sitting,
             cover_layers,
@@ -1361,6 +1372,29 @@ fn write_compounds(w: &mut NbtWriter, name: &str, list: &[(&[u8], Option<[i32; 3
             w.byte("keepPacked", 0);
         }
         w.end();
+    }
+}
+
+/// Take out the halves of two-block plants (tall grass, sunflowers…) whose
+/// other half is not in its place: a lower one without its upper over it,
+/// an upper one without its lower under it; the water stays where one was
+/// waterlogged. Blocks are looked at up to `top`.
+fn mend_halves(ctx: &ExportContext, blocks: &mut [u16], top: i32) {
+    let half = |s: u16| ctx.halves.get(s as usize).copied().unwrap_or(0);
+    let rows = (blocks.len() / 256).min((top - ctx.min_y).max(0) as usize + 1);
+    for y in 0..rows {
+        for c in 0..256 {
+            let at = (y << 8) | c;
+            let h = half(blocks[at]);
+            let alone = match h & 3 {
+                1 => y + 1 >= blocks.len() / 256 || half(blocks[at + 256]) & 3 != 2,
+                2 => y == 0 || half(blocks[at - 256]) & 3 != 1,
+                _ => false,
+            };
+            if alone {
+                blocks[at] = if h & 4 != 0 { ctx.water } else { 0 };
+            }
+        }
     }
 }
 
@@ -1980,6 +2014,9 @@ fn fill_chunk(
     if ctx.has_structures() {
         top = top.max(lay_structures(ctx, bx0, bz0, blocks));
     }
+    // No half of a two-block plant left alone, where a structure, a path
+    // or a tree took the other's place.
+    mend_halves(ctx, blocks, top);
     // The sections that hold something; those above are air.
     let filled = (((top.min(max_y) - min_y).max(0) as usize).div_ceil(16)).min(sections);
     *dirty = filled * SECTION_VOLUME;

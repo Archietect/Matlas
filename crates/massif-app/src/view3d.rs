@@ -1703,9 +1703,22 @@ fn build_tile_part(dim: &Dimension, reg: &Registry, sea: f32, seed: i64, tile: T
                     continue;
                 }
                 let mat = *mats.entry(state.to_owned()).or_insert_with(|| material(base + crate::textures::structure_state(state)));
-                let h = if crate::block_shapes::is_double_plant(state) && !solid_at(x, z, top.y1 + 1) && !grid.taken.contains(&(x, top.y1 + 1, z)) { 2 } else { 1 };
                 let color = rgba(color, 255);
-                out.plants.push(face(i as u8, j as u8, CROSS, 1, clamp16(top.y1), h, color, mat));
+                // A two-block plant: its lower half, and its upper half over
+                // it with its own texture, where there is room (as the
+                // export, which leaves no half alone).
+                if crate::block_shapes::is_double_plant(state) {
+                    if solid_at(x, z, top.y1 + 1) || grid.taken.contains(&(x, top.y1 + 1, z)) {
+                        continue;
+                    }
+                    let name = state.split('[').next().unwrap_or(state);
+                    let upper = format!("{name}[half=upper]");
+                    let up = *mats.entry(upper.clone()).or_insert_with(|| material(base + crate::textures::structure_state(&upper)));
+                    out.plants.push(face(i as u8, j as u8, CROSS, 1, clamp16(top.y1), 1, color, mat));
+                    out.plants.push(face(i as u8, j as u8, CROSS, 1, clamp16(top.y1 + 1), 1, color, up));
+                    continue;
+                }
+                out.plants.push(face(i as u8, j as u8, CROSS, 1, clamp16(top.y1), 1, color, mat));
             }
         }
     }
