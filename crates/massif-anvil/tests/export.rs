@@ -3786,3 +3786,55 @@ fn a_smooth_cover_of_conquest_grass_keeps_the_ground_layers() {
     assert_eq!(r.block(x, 65, z), "minecraft:air", "one plant");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Populate's ground plants on moss are exported as on grass: a map of
+/// plains half of the Moss terrain, populated, has as many plants over its
+/// moss blocks as over its grass blocks.
+#[test]
+fn ground_plants_on_moss_are_exported() {
+    let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, ..GenParams::default() });
+    let moss = world.registry.terrain_by_name("Moss").unwrap().0;
+    let tiles: Vec<TilePos> = world.dims[0].ground().positions().collect();
+    for &t in &tiles {
+        let tile = world.dims[0].ground_mut().tile_mut(t).unwrap();
+        for z in 0..128 {
+            for x in 64..128 {
+                tile.terrain.set(local_index(x, z), moss);
+            }
+        }
+    }
+    {
+        use massif_core::populate::{Settings, Steps, lay};
+        let reg = world.registry.clone();
+        let sea = world.meta.sea_level;
+        let mut history = History::new(4);
+        history.begin("Populate", 0);
+        let laid = lay(&mut history.edit(&mut world, 0), &reg, &massif_core::auto::AutoRules::default(), sea, &Settings::default(), None, &Steps::default());
+        history.commit();
+        if let Some(r) = &laid.registry {
+            world.registry = r.clone();
+        }
+    }
+    let dir = temp_dir("moss-plants");
+    export(&world.snapshot(), &dir, &ExportOptions::default(), &Progress::default()).unwrap();
+    let mut reader = Reader::new(&dir);
+    let mut counts: HashMap<(String, bool), usize> = HashMap::new();
+    let t = tiles[0];
+    for z in 0..128 {
+        for x in 0..128 {
+            let (wx, wz) = (t.x * 128 + x, t.z * 128 + z);
+            let top = world.dims[0].ground().view(t).unwrap().top.get(local_index(x, z)).floor() as i32;
+            // The top is the height of the ground's surface: its block under it.
+            let ground = reader.block(wx, top - 1, wz);
+            let above = reader.block(wx, top, wz);
+            let plant = above != "minecraft:air";
+            *counts.entry((ground.to_string(), plant)).or_default() += 1;
+        }
+    }
+    let n = |g: &str, p: bool| counts.get(&(g.to_string(), p)).copied().unwrap_or(0);
+    eprintln!("{counts:?}");
+    let grass = n("minecraft:grass_block", true) as f32 / (n("minecraft:grass_block", true) + n("minecraft:grass_block", false)).max(1) as f32;
+    let on_moss = n("minecraft:moss_block", true) as f32 / (n("minecraft:moss_block", true) + n("minecraft:moss_block", false)).max(1) as f32;
+    assert!(n("minecraft:moss_block", false) + n("minecraft:moss_block", true) > 3000, "moss on the ground: {counts:?}");
+    assert!(grass > 0.1 && on_moss > grass * 0.6, "plants on moss {on_moss} as on grass {grass}");
+}

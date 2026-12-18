@@ -401,3 +401,63 @@ fn ground_plants_at_their_most_cover_the_grass() {
     assert!((at_one - 0.5).abs() < 0.05, "the game's half at 1: {at_one}");
     assert!(at_most > 0.95, "nearly all at 2: {at_most}");
 }
+
+/// Ground plants grow on moss as on grass: a forest half of grass, half of
+/// moss blocks, populated, has as many of them on either half.
+#[test]
+fn ground_plants_grow_on_moss_as_on_grass() {
+    let mut world = sample();
+    let reg = world.registry.clone();
+    let moss = reg.terrain_by_name("Moss").unwrap().0;
+    let pos = TilePos::new(1, 0);
+    {
+        let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+        for z in 0..128 {
+            for x in 64..128 {
+                tile.terrain.set(local_index(x, z), moss);
+            }
+        }
+    }
+    run(&mut world, &Settings::default(), None);
+    let reg = &world.registry;
+    let seed = world.meta.seed as u64;
+    let tile = world.dims[0].ground().view(pos).unwrap();
+    let mut grown = [0usize; 2];
+    for (x, z) in (0..128).flat_map(|z| (0..128).map(move |x| (x, z))) {
+        let c = tile.cover.get(local_index(x, z));
+        let Some(def) = reg.cover(c) else { continue };
+        if !def.underwater && def.growth(pos.x * 128 + x, pos.z * 128 + z, seed).is_some() {
+            grown[(x >= 64) as usize] += 1;
+        }
+    }
+    eprintln!("plants on grass {}, on moss {}", grown[0], grown[1]);
+    assert!(grown[0] > 500, "plants on the grass: {grown:?}");
+    assert!(grown[1] as f32 > grown[0] as f32 * 0.6, "as many on the moss: {grown:?}");
+}
+
+/// A terrain mostly of rock with moss and grass in it (a mossy rock) gets
+/// ground plants, which the export lays on its moss and grass alone.
+#[test]
+fn a_mossy_rock_gets_ground_plants() {
+    let count = |mossy: bool| {
+        let mut world = sample();
+        let (stone, moss) = (world.registry.terrain_by_name("Stone").unwrap().0, world.registry.intern_block("minecraft:moss_block", [89, 109, 45]));
+        if mossy {
+            let t = &mut world.registry.terrains[stone as usize];
+            t.strata[0].blocks = vec![(t.strata[0].blocks[0].0, 60), (moss, 40)];
+        }
+        let pos = TilePos::new(1, 0);
+        {
+            let tile = world.dims[0].ground_mut().tile_mut(pos).unwrap();
+            for i in 0..128 * 128 {
+                tile.terrain.set(i, stone);
+            }
+        }
+        run(&mut world, &Settings::default(), None);
+        let tile = world.dims[0].ground().view(pos).unwrap();
+        (0..128 * 128).filter(|&i| world.registry.cover(tile.cover.get(i)).is_some_and(|d| d.soil_only && !d.underwater)).count()
+    };
+    let (bare, mossy) = (count(false), count(true));
+    eprintln!("plants painted on stone {bare}, on mossy stone {mossy}");
+    assert!(mossy > 2000 && mossy > bare * 4 + 1000, "{bare} on stone, {mossy} on mossy stone");
+}

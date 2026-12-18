@@ -1124,3 +1124,86 @@ fn the_speed_of_flight_scales_the_mouse() {
     assert!(wheel[0] > 0.0 && wheel[1] > wheel[0] * 4.0, "the wheel much farther: {wheel:?}");
     assert!(glide[0] > 0.1 && glide[1] > glide[0] * 1.3, "the glide faster: {glide:?}");
 }
+
+/// Bands of moss, of a mossy stone (stone with moss in it) and of grass on a
+/// flat map, populated: their ground plants seen close in True Colour.
+/// Renders with MASSIF_SNAPSHOT_DIR, as moss-plants-*.
+#[test]
+fn moss_grows_its_plants_as_grass() {
+    let Some(dir) = std::env::var_os("MASSIF_SNAPSHOT_DIR").map(|d| PathBuf::from(d).join("moss-plants")) else {
+        return;
+    };
+    if massif_assets::find_jars().is_empty() {
+        eprintln!("needs Minecraft: skipping");
+        return;
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_with(ThemeChoice::Dark, ppp());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+    let mut world = generate(&GenParams { tiles_x: 2, tiles_z: 2, landform: Landform::Flat, ..GenParams::default() });
+    let moss = world.registry.terrain_by_name("Moss").unwrap().0;
+    let stone = world.registry.terrain_by_name("Stone").unwrap().0;
+    let moss_block = world.registry.intern_block("minecraft:moss_block", [89, 109, 45]);
+    {
+        let t = &mut world.registry.terrains[stone as usize];
+        t.strata[0].blocks = vec![(t.strata[0].blocks[0].0, 60), (moss_block, 40)];
+    }
+    let (lo, hi) = world.dims[0].bounds().unwrap();
+    let (mx, mz) = ((lo.x + hi.x + 1) * 64, (lo.z + hi.z + 1) * 64);
+    let tiles: Vec<TilePos> = world.dims[0].ground().positions().collect();
+    for &t in &tiles {
+        let tile = world.dims[0].ground_mut().tile_mut(t).unwrap();
+        for z in 0..128 {
+            for x in 0..128 {
+                let wx = t.x * 128 + x;
+                if wx < mx - 12 {
+                    tile.terrain.set(massif_core::coords::local_index(x, z), moss);
+                } else if wx < mx + 12 {
+                    tile.terrain.set(massif_core::coords::local_index(x, z), stone);
+                }
+            }
+        }
+    }
+    {
+        use massif_core::populate::{Settings, Steps, lay};
+        let reg = world.registry.clone();
+        let sea = world.meta.sea_level;
+        let mut history = massif_core::history::History::new(4);
+        history.begin("Populate", 0);
+        let laid = lay(&mut history.edit(&mut world, 0), &reg, &massif_core::auto::AutoRules::default(), sea, &Settings::default(), None, &Steps::default());
+        history.commit();
+        if let Some(r) = &laid.registry {
+            world.registry = r.clone();
+        }
+    }
+    {
+        let app = h.state_mut();
+        app.doc = crate::doc::Document::new(world, None, 51);
+        app.map_cache.invalidate_all();
+        app.view3d.invalidate_all();
+        app.tools = crate::tools::ToolState::default();
+        app.tools.select(Tool::Selection);
+    }
+    h.run_steps(5);
+    load_blocks(&mut h, None);
+    if let Some(&id) = h.state().maps.keys().next() {
+        h.state_mut().layout.current_mut().root.set_editor(id, crate::layout::EditorKind::View3d);
+    }
+    h.run_steps(5);
+    {
+        let app = h.state_mut();
+        app.view3d.mode = crate::map_render::MapMode::TrueColour;
+        app.view3d.invalidate_all();
+        let areas: Vec<_> = app.slots3d.keys().copied().collect();
+        for id in areas {
+            app.slot3d(id).mode = crate::map_render::MapMode::TrueColour;
+            app.slot3d(id).invalidate_all();
+            app.layout.view3d.insert(id, crate::layout::View3dLook { mode: crate::map_render::MapMode::TrueColour, water: true });
+        }
+    }
+    h.run_steps(5);
+    // Looking along the bands (moss on the left, grass on the right).
+    shot_over(&mut h, &dir, "moss-plants-close", (mx as f64, mz as f64), 1.0, 0.0, 0.35, 22.0);
+    shot_over(&mut h, &dir, "moss-plants-wide", (mx as f64, mz as f64), 2.0, 0.0, 0.6, 50.0);
+}

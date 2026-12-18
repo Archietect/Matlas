@@ -762,6 +762,9 @@ struct Chooser<'a> {
     /// A desert's and a badlands' rules, for arid land whatever its biome.
     arid: [Rule; 2],
     grounds: Vec<Ground>,
+    /// Of every terrain, whether its top holds any soil, if not mostly: a
+    /// mossy rock's moss and grass, which plants grow on.
+    soily: Vec<bool>,
     kit: Kit,
     /// The trees and plants a column's annotation lets grow, by its number
     /// (see [`VEGETATION`]).
@@ -791,6 +794,7 @@ impl<'a> Chooser<'a> {
             rules: reg.biomes.iter().map(|b| rule(&b.id)).collect(),
             arid: [rule("minecraft:desert"), rule("minecraft:badlands")],
             grounds: Ground::of_terrains(reg),
+            soily: reg.terrains.iter().map(|t| t.strata.first().is_some_and(|s| s.blocks.iter().any(|b| crate::registry::is_soil(&reg.blocks[b.0.0 as usize].state)))).collect(),
             vegetation: vegetation_of(reg),
             kit,
             taken: dim.structures.iter().map(|s| BlockRect::new(s.min[0] - 2, s.min[2] - 2, s.max[0] + 3, s.max[2] + 3)).collect(),
@@ -852,7 +856,9 @@ impl<'a> Chooser<'a> {
             return out;
         }
         let ground = self.grounds.get(f.terrain as usize).copied().unwrap_or(Ground::Grass);
-        let soil = matches!(ground, Ground::Grass | Ground::ForestFloor | Ground::Moss | Ground::Mud | Ground::Mycelium);
+        // Ground plants keep to soil blocks (`CoverDef::soil_only`): on a
+        // terrain mostly of rock or sand, they grow on its moss and grass.
+        let soil = matches!(ground, Ground::Grass | Ground::ForestFloor | Ground::Moss | Ground::Mud | Ground::Mycelium) || self.soily.get(f.terrain as usize).copied().unwrap_or(false);
         // The vegetation group the column grows, if any: by the water, one
         // near water only, as much less as it is further; elsewhere the
         // others, each over its share of the land, in patches.

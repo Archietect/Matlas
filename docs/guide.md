@@ -1537,7 +1537,9 @@ at all, typed or picked from the game's blocks — with its colour on the map
 and the **opacity** it shows at, a **density** (the
 share of the painted ground where something grows), a **height** (cane and
 cactus 1 to 3 blocks), **only on soil** (grass, dirt, podzol, moss, mud:
-plants pop off sand and stone in the game) and **where** it grows:
+plants pop off sand and stone in the game; on a terrain that mixes rock
+with moss or grass, such as a mossy stone, they grow on its moss and grass
+blocks alone, and Populate lays its ground plants there) and **where** it grows:
 **Ground**, **Ground & water** (on dry ground and in water no deeper than
 the plant is high, rising out of it and waterlogged where its block can be:
 reeds by a river, one cover for the bank and the shallows), **Under water**
