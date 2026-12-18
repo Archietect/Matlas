@@ -582,7 +582,10 @@ impl Materials {
             top_tint: tint(top, block.top_tint, block.color),
             side_tint: tint(side, block.side_tint, block.side_color),
             natural: massif_assets::natural_ground(&full),
-            turns: self.cat.as_ref().and_then(|c| c.turns.get(&full)).and_then(|t| massif_assets::turn_codes(t)).map_or(0, |c| 4 | c.iter().enumerate().fold(0u16, |acc, (k, &v)| acc | (v as u16 & 7) << (4 + 3 * k))),
+            // Low bits of the packed flags below the four variant codes:
+            // bit 1 marks leaves, which let some light through.
+            turns: (u16::from(short.ends_with("_leaves")) << 1)
+                | self.cat.as_ref().and_then(|c| c.turns.get(&full)).and_then(|t| massif_assets::turn_codes(t)).map_or(0, |c| 4 | c.iter().enumerate().fold(0u16, |acc, (k, &v)| acc | (v as u16 & 7) << (4 + 3 * k))),
             ..Material::AIR
         }
     }

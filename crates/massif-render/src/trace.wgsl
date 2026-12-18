@@ -1252,7 +1252,7 @@ fn schlick(f0: vec3<f32>, c: f32) -> vec3<f32> {
 }
 
 fn ggx_d(nh: f32, a2: f32) -> f32 {
-    let d = nh * nh * (a2 - 1.0) + 1.0;
+    let d = max(1.0 - min(nh*nh,1.0) * (1.0 - a2), a2);
     return a2 / (PI * d * d);
 }
 
@@ -1268,7 +1268,8 @@ fn brdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, e: vec3<f32>) -> v
     if (nl <= 0.0 || nv <= 0.0) {
         return vec3<f32>(0.0);
     }
-    let h = normalize(v + l);
+    let hv = v + l;
+    let h = hv * inverseSqrt(max(dot(hv,hv),1e-12));
     let f = schlick(s.f0, dot(v, h));
     let a2 = max(s.alpha * s.alpha, 1e-6);
     let spec = f * ggx_d(max(dot(n, h), 0.0), a2) * smith_g1(nl, a2) * smith_g1(nv, a2) / (4.0 * nl * nv);
@@ -1305,6 +1306,9 @@ fn wave_height(p: vec2<f32>) -> f32 {
 
 // The water's surface turned by its waves.
 fn wave_normal(p: vec2<f32>) -> vec3<f32> {
+    if (P.water.y <= 1e-5 || P.water.x <= 0.0) {
+        return vec3<f32>(0.0, 1.0, 0.0);
+    }
     let e = 0.1 / P.water.y;
     let h = wave_height(p);
     let dx = (wave_height(p + vec2<f32>(e, 0.0)) - h) / e;
@@ -1370,14 +1374,20 @@ fn block_light(p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, seed: ptr<f
     let q = vec3<f32>(f32(lights[at]), f32(lights[at + 1u]), f32(lights[at + 2u])) + jitter;
     let glow = materials[lights[at + 3u] * 3u + 1u].x;
     let to = q - p;
-    let d2 = max(dot(to, to), 0.25);
-    let d = sqrt(d2);
+    let distance2 = dot(to, to);
+    if (distance2 < 1e-8) { return vec3<f32>(0.0); }
+    let d2 = max(distance2, 0.25); // limit irradiance, never shorten a direction
+    let d = sqrt(distance2);
     let l = to / d;
     if (dot(n, l) <= 0.0) {
         return vec3<f32>(0.0);
     }
     // Up to the light's own block, which it lights from inside.
-    let shadow = trace(p, l, max(d - 0.75, 0.0), SHADOW);
+    // Stop at the near face of the emitter's voxel along this ray.
+    let inside = select(vec3<f32>(1.0) - jitter, jitter, l > vec3<f32>(0.0));
+    let lengths = inside / max(abs(l), vec3<f32>(1e-7));
+    let exit_length = min(lengths.x, min(lengths.y, lengths.z));
+    let shadow = trace(p, l, max(d - exit_length - EPS, 0.0), SHADOW);
     if (shadow.found) {
         return vec3<f32>(0.0);
     }
@@ -1485,6 +1495,7 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
         var tangent = vec3<f32>(1.0, 0.0, 0.0);
         var bitangent = vec3<f32>(0.0, 0.0, 1.0);
         var blade = 1.0;
+        var variant = 0u;
         let is_blade = hit.axis == -2;
         // A model's face with a texture of the fine atlas.
         var fine = false;
@@ -1513,11 +1524,14 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
             // The turn the game picks for the block's position (grass,
             // sand, stone…), as the 3D views do.
             let turns = look.z >> 16u;
-            if ((turns & 4u) != 0u) {
-                let code = (turns >> (4u + 3u * (turn_hash(vec3<i32>(floor(p - n * 0.01))) >> 30u))) & 7u;
-                uvl = vec3<f32>(turn_uv(uvl.xy, code & 3u, (code & 4u) != 0u, hit.axis == 1), uvl.z);
-            }
             let top = hit.axis == 1 && rd.y < 0.0;
+            let cell_key = turn_hash(vec3<i32>(floor(p - n * 0.01)));
+            if ((turns & 4u) != 0u) {
+                variant = (turns >> (4u + 3u * (cell_key >> 30u))) & 7u;
+            }
+            if (variant != 0u) {
+                uvl = vec3<f32>(turn_uv(uvl.xy, variant & 3u, (variant & 4u) != 0u, hit.axis == 1), uvl.z);
+            }
             if (top && (turns & 4u) != 0u && (look.z & 2u) != 0u) {
                 uvl = vec3<f32>(fract(uvl.xy + ground_shift(vec2<i32>(floor(p.xz)))), uvl.z);
             }
@@ -1552,16 +1566,21 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
         if (realistic && class_of(m) == CLASS_WATER) {
             // Water's surface: a mirror or a window, as Fresnel says; its
             // waves on top.
+            let geometric = n;
+            let eta = select(1.0 / 1.33, 1.33, in_water);
             if (hit.axis == 1) {
                 let w = wave_normal(p.xz);
-                n = select(-w, w, n.y > 0.0);
+                let perturbed = select(-w, w, n.y > 0.0);
+                if (dot(rd,perturbed) < 0.0 && dot(geometric,reflect(rd,perturbed)) > 0.0
+                        && dot(geometric,refract(rd,perturbed,eta)) <= 0.0) {
+                    n = perturbed;
+                }
             }
             guide(vec3<f32>(1.0), n, hit.t);
             let c = clamp(-dot(rd, n), 0.0, 1.0);
-            let eta = select(1.0 / 1.33, 1.33, in_water);
             let f = fresnel(c, eta);
             let t = refract(rd, n, eta);
-            let off = n * max(EPS, max(abs(p.x), max(abs(p.y), abs(p.z))) * 3e-7);
+            let off = geometric * max(EPS, max(abs(p.x), max(abs(p.y), abs(p.z))) * 3e-7);
             if (rand(seed) < f || dot(t, t) == 0.0) {
                 rd = reflect(rd, n);
                 ro = p + off;
@@ -1609,9 +1628,20 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
         var f0 = 0.04;
         if (P.wet.w > 0.5 && !fine) {
             let nm = textureSampleLevel(normal_maps, atlas_sampler, uvl.xy, i32(uvl.z), lod);
-            let xy = nm.rg * 2.0 - 1.0;
+            // Undo the UV transform in the normal's tangent plane.
+            var xy = nm.rg * 2.0 - 1.0;
+            if (hit.axis == 1) {
+                switch (variant & 3u) {
+                    case 1u: { xy = vec2<f32>(xy.y, -xy.x); }
+                    case 2u: { xy = -xy; }
+                    case 3u: { xy = vec2<f32>(-xy.y, xy.x); }
+                    default: {}
+                }
+            }
+            if ((variant & 4u) != 0u) { xy.x = -xy.x; }
             let local = vec3<f32>(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
-            let bent = normalize(tangent * local.x + bitangent * local.y + n * local.z);
+            let vec_n = tangent * local.x + bitangent * local.y + n * local.z;
+            let bent = vec_n * inverseSqrt(max(dot(vec_n,vec_n),1e-10));
             if (dot(bent, -rd) > 0.02) {
                 ns = bent;
             }
@@ -1640,7 +1670,10 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
         }
         surf.alpha = max(rough * rough, 0.002);
         surf.f0 = mix(vec3<f32>(mix(f0, 0.02, pud)), surf.albedo, metal);
-        surf.diffuse = surf.albedo * (1.0 - metal) * occlusion;
+        // Allocate a share of the diffuse budget to thin transmission.
+        let leaf = ((look.z >> 16u) & 2u) != 0u;
+        let transmit = select(0.0, select(0.18, 0.28, is_blade), leaf || is_blade);
+        surf.diffuse = surf.albedo * (1.0 - metal) * occlusion * (1.0 - transmit);
         guide(surf.albedo, ns, hit.t);
         if (emission > 0.0) {
             sum += capped(throughput * surf.albedo * emission * 4.0 * P.media.z, bounce);
@@ -1678,14 +1711,16 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
                 }
                 sum += capped(throughput * brdf(surf, ns, v, l, light), bounce);
             }
-        } else if (is_blade && P.sun.y > -0.05) {
+        } else if (transmit > 0.0 && dot(n,l) < 0.0 && P.sun.y > -0.05) {
             // The sun behind a blade: through it, its green glow (a thin
             // leaf lets some half of the light through, tinted by itself).
             let back = p - n * max(EPS, max(abs(p.x), max(abs(p.y), abs(p.z))) * 3e-7);
             let shadow = trace(back, l, 1e30, SHADOW);
             if (!shadow.found) {
-                let light = SUN_LIGHT * sun_through_media(back.y);
-                sum += capped(throughput * surf.albedo * surf.albedo * light * (0.5 * abs(dot(n, l)) / PI), bounce);
+                var light = SUN_LIGHT * sun_through_media(back.y);
+                if (bounce == 0u) { light *= cloud_shadow(back, seed); }
+                let trans_weight = transmit * (1.0 - metal) * occlusion * abs(dot(n,l)) / PI;
+                sum += capped(throughput * surf.albedo * surf.albedo * light * trans_weight, bounce);
             }
         }
         if (bounce == P.info.z) {
@@ -1708,8 +1743,11 @@ fn radiance(ro_in: vec3<f32>, rd_in: vec3<f32>, seed: ptr<function, u32>) -> vec
             rd = l2;
             mirror = surf.alpha < 0.01;
         } else {
-            throughput *= surf.diffuse * (vec3<f32>(1.0) - f) / (1.0 - p_spec);
             rd = cosine_sample(ns, seed);
+            // Use the same half-vector Fresnel term as direct lighting.
+            let hv = v + rd;
+            let hv_cos = dot(v, hv) * inverseSqrt(max(dot(hv, hv),1e-12));
+            throughput *= surf.diffuse * (vec3<f32>(1.0) - schlick(surf.f0,hv_cos)) / (1.0 - p_spec);
             if (dot(rd, n) <= 0.0) {
                 break;
             }
@@ -1770,11 +1808,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     LOD_U = rand(&seed);
     SHARP = true;
     G_SET = false;
-    var l = min(radiance(eye, dir, &seed), vec3<f32>(32.0));
+    var l = radiance(eye, dir, &seed);
     if (!finite(l)) {
         l = vec3<f32>(0.0);
     }
-    if (!G_SET) {
+    // Preserve hue at the existing radiance limit rather than clipping channels.
+    l = max(l,vec3<f32>(0.0));
+    l *= 32.0 / max(32.0,max(l.x,max(l.y,l.z)));
+    if (!G_SET || !finite(G_NORMAL) || !finite(G_ALBEDO)) {
+        G_SET = false;
         guide(vec3<f32>(1.0), vec3<f32>(0.0), FAR);
     }
     let albedo = clamp(G_ALBEDO, vec3<f32>(0.0), vec3<f32>(1.0));

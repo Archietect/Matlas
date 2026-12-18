@@ -1,0 +1,3 @@
+**Finer light in the Render**
+
+The Render's lights of blocks, water, leaves and grass are more exact. Lanterns, torches and glowstone keep their colour where they are brightest instead of turning white, and they light what is right beside them from the right way. The water's waves no longer bend the light through the surface in impossible ways. Leaves and blades of grass let a share of the sun through without adding light that was not there, so backlit grass is less washed out. The relief of a resource pack's normal maps follows its texture when the game turns it. The Render's own denoiser keeps edges sharper and settles sooner: the noise of 64 samples is reached after 29 instead of 33. It renders no slower.

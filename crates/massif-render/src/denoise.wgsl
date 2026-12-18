@@ -137,7 +137,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             vblur += load(u32(q.y) * w + u32(q.x)).w * k;
         }
     }
-    let sigma_l = 4.0 * sqrt(max(vblur, 0.0)) + 1e-4;
+    // Use pairwise variance, keeping uncertainty local to each edge.
+    let local_variance = max(0.0, 0.5 * (centre.w + vblur));
     let l_p = luminance(centre.rgb);
     let g_p = geo[i];
     let z_p = bitcast<f32>(g_p.y);
@@ -166,6 +167,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 continue;
             }
             let c = load(j);
+            let sigma_l = 4.0 * sqrt(0.5 * (local_variance + max(c.w,0.0))) + 1e-4;
             var wgt = kernel[abs(kx)] * kernel[abs(ky)] * exp(-abs(luminance(c.rgb) - l_p) / sigma_l);
             if (!sky_p) {
                 // Facing the same way, and on the middle's plane.
@@ -182,5 +184,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             weights += wgt;
         }
     }
-    store(i, vec4<f32>(sum / weights, var_sum / (weights * weights)));
+    if (weights > 1e-6) {
+        store(i, vec4<f32>(sum / weights, var_sum / (weights * weights)));
+    } else {
+        store(i, centre);
+    }
 }
